@@ -19,6 +19,13 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.Constant;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunctionConfig;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.CurveConfig;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -96,8 +103,31 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
     @Configurable(name = "es.notify.scale")
     private Vector3f scale = new Vector3f(1f, 1f, 1f);
 
-    @Configurable(name = "es.notify.attached", tips = "es.notify.attached.tips")
-    private boolean attached = true;
+    /**
+     * How much of the bone's movement the effect takes, <b>over the window</b> — a number, not a
+     * flag: Constant 1 follows the bone for the whole window (what a Timed Effect did before this
+     * and still does by default), Constant 0 fires and forgets, and a Curve says which part of the
+     * window is attached and which is not.
+     *
+     * <p>⚠️ Photon's own {@code NumberFunction}, with Photon's own editor — a sword trail that lets
+     * go halfway through a swing is the same shape of authoring as every emitter value in the FX
+     * this notify plays, and the curve widget is already written. {@code x} is the window's progress
+     * {@code [0, 1]}; {@code y} is the follow weight, and between 0 and 1 the effect sits
+     * proportionally between where it let go and where the bone has reached.
+     */
+    /**
+     * ⚠️ Null is "follow it, plainly" — the default, and deliberately not {@code constant(1)}.
+     * Photon's {@code NumberFunction} interface holds a {@code Codec} built from a Minecraft registry
+     * in its static initialiser, so touching the type at all outside a running game throws: writing
+     * the default as a constant took every headless test that saves a Timed Effect down with it.
+     */
+    @Nullable
+    @Configurable(name = "es.notify.attached", tips = "es.notify.attached.tips", persisted = false)
+    @NumberFunctionConfig(
+            types = {Constant.class, Curve.class},
+            min = 0f, max = 1f, defaultValue = 1.0f,
+            curveConfig = @CurveConfig(bound = {0, 1}, xAxis = "window", yAxis = "attached"))
+    private NumberFunction attach;
 
     @Configurable(name = "es.notify.destroy_at_end", tips = "es.notify.destroy_at_end.tips")
     private boolean destroyAtEnd = false;
@@ -146,13 +176,79 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
         this.bone = BoneName.of(bone);
     }
 
+    /**
+     * Whether the effect starts out following the bone — {@link PlaysEffect}'s question, asked once
+     * when the effect is spawned. The rest of the window is {@link #attachAt}, pushed every tick.
+     */
     @Override
     public boolean attached() {
-        return attached;
+        return attachAt(0f) > 0f;
     }
 
+    /** The plain two answers: follow it (the default, which holds no Photon object at all) or do not. */
     public void setAttached(boolean attached) {
-        this.attached = attached;
+        this.attach = attached ? null : NumberFunction.constant(0f);
+    }
+
+    @Nullable
+    public NumberFunction attach() {
+        return attach;
+    }
+
+    /** Null goes back to "follow it for the whole window". */
+    public void setAttach(@Nullable NumberFunction attach) {
+        this.attach = attach;
+    }
+
+    /**
+     * ⚠️⚠️ Attached is written and read <b>by hand</b>, not by the persisted walk.
+     *
+     * <p>Photon's {@code NumberFunction} is persisted through a codec its own plugin registers, and
+     * only on a client ({@code PhotonLDLibPlugin}); the type's static initialiser builds that codec
+     * from a Minecraft registry. Left to the walk, every headless save of a Timed Effect died with
+     * "No payload found for NumberFunction" — including the clip codec's own tests. Written this way,
+     * a notify that has no curve (the default, and every clip authored before this) never touches the
+     * type at all, and one that has can only be read where Photon is loaded, which is where a
+     * client-only notify lives anyway.
+     */
+    @Override
+    public CompoundTag save() {
+        CompoundTag tag = super.save();
+        if (attach != null) {
+            NumberFunction.CODEC.encodeStart(NbtOps.INSTANCE, attach).result()
+                    .ifPresent(encoded -> tag.put("attach", encoded));
+        }
+        return tag;
+    }
+
+    /**
+     * ⚠️ Also reads the boolean {@code Attached} of a clip saved before it became a number. The field
+     * was renamed on the way ({@code attached} → {@code attach}), so nothing else would have looked
+     * at the old key and every such notify would have come back attached — silently re-attaching
+     * effects an author had deliberately let go of.
+     */
+    @Override
+    public void load(@Nullable CompoundTag tag) {
+        super.load(tag);
+        attach = null;
+        if (tag == null) {
+            return;
+        }
+        if (tag.contains("attach")) {
+            attach = NumberFunction.CODEC.parse(NbtOps.INSTANCE, tag.get("attach")).result().orElse(null);
+        } else if (tag.contains("attached")) {
+            setAttached(tag.getBoolean("attached"));
+        }
+    }
+
+    /** The follow weight at {@code progress} through the window, clamped to {@code [0, 1]}. */
+    public float attachAt(float progress) {
+        if (attach == null) {
+            return 1f;   // nothing authored: follow the bone, as a Timed Effect always has
+        }
+        float at = Math.max(0f, Math.min(1f, progress));
+        Number value = attach.get(at, () -> 1f);
+        return value == null ? 1f : Math.max(0f, Math.min(1f, value.floatValue()));
     }
 
     @Override
@@ -344,6 +440,10 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
     }
 
     private void push(Running running, NotifyContext ctx) {
+        // ⚠️ Every tick, not once at the start: Attached is a curve over the window, so "follow the
+        // bone until the blade passes, then let the trail hang in the air" is one field rather than
+        // two notifies.
+        running.instance.setFollow(attachAt(progressAt(running.elapsed, ctx.event().duration(), Progress.FORWARD)));
         pushBindings(running.instance, running.elapsed, ctx.event().duration(), ctx.env().curves());
     }
 

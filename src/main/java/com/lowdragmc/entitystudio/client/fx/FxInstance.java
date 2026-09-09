@@ -80,6 +80,16 @@ public final class FxInstance implements FxHandle {
         return aliveProbe != null && aliveProbe.getAsBoolean();
     }
 
+    /**
+     * How much of the anchor's movement this effect takes from now on, {@code [0, 1]} — what a Timed
+     * Effect pushes every tick from its Attached curve. Nothing on a test double.
+     */
+    public void setFollow(float weight) {
+        if (executor != null) {
+            executor.setFollow(weight);
+        }
+    }
+
     /** Stops it: {@code force} drops what is visible at once, otherwise what is in the air drains. */
     @Override
     public void stop(boolean force) {

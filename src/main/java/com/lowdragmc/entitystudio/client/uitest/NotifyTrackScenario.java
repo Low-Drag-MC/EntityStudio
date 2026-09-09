@@ -469,14 +469,19 @@ public class NotifyTrackScenario implements UIScenario {
                     return effect != null && effect.isState() && effect.track() == 0
                             && Math.abs(effect.time() - (PLACE_AT + 3f)) < 0.1f;
                 })
-                .check("its Details draw the effect as a search over the fx files, with Attached and Destroy At End, and the Advanced fold's two slot pickers", ctx -> {
+                .check("its Details draw the effect as a search over the fx files, Attached as a number function, and the Advanced fold's two slot pickers", ctx -> {
                     int pickers = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator.class).size();
                     int booleans = rows(ctx, BooleanConfigurator.class).size();
                     int selectors = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator.class).size();
-                    ctx.log("search pickers " + pickers + ", boolean rows " + booleans + ", selectors " + selectors);
-                    // the effect, the progress object and the progress slot; attached, destroy at end,
-                    // dedicated server, follower, fire in editor; the Notify Progress selector
-                    return pickers == 3 && booleans == 5 && selectors == 1;
+                    int numbers = rows(ctx, com.lowdragmc.photon.client.gameobject.emitter.data
+                            .number.configurator.NumberFunctionConfigurator.class).size();
+                    ctx.log("search pickers " + pickers + ", boolean rows " + booleans
+                            + ", selectors " + selectors + ", number functions " + numbers);
+                    // the effect, the progress object and the progress slot; destroy at end, dedicated
+                    // server, follower, fire in editor — ⚠️ FOUR booleans now, not five: Attached
+                    // stopped being a checkbox when it became a number over the window, and it is
+                    // drawn by Photon's own number-function control instead
+                    return pickers == 3 && booleans == 4 && selectors == 1 && numbers == 1;
                 })
                 // a notify with a transform of its own gets the viewport's gizmo while it alone is
                 // inspected: the gizmo shows bone × offset and writes the offset back, so the author
@@ -704,8 +709,77 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx.log("pixels differing: clean pass vs now " + stillThere + ", with-particles frame vs now "
                             + wereThere + ", of " + clean.length + "; particles now " + effects(ctx).liveParticles());
                     return clean.length == without.length && stillThere < 150 && wereThere > 150;
-                })
-                .step("undo the effect notify", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                });
+
+        // ---- 4c-bis. Attached is a NUMBER over the window, not a flag: Constant 1 follows the bone
+        // the whole way (the default), Constant 0 fires and forgets, a Curve says which part of the
+        // window is which. Photon's own NumberFunction and its own editor — the same control every
+        // emitter value in the FX uses.
+        //
+        // ⚠️ Here rather than in JUnit, and that is the point: NumberFunction builds a codec from a
+        // Minecraft registry in its static initialiser, so a headless test cannot construct one at
+        // all. This runs in a real client, where the author would be.
+        s.group("a Timed Effect's Attached is a curve over its window", g -> {
+            g.check("a fresh one follows the bone all the way, holding no curve", ctx -> {
+                TimedEffectNotify notify = (TimedEffectNotify) effectNotify(ctx).instance();
+                ctx.log("attach = " + notify.attach() + ", at 0.5 = " + notify.attachAt(0.5f));
+                return notify.attach() == null && notify.attachAt(0.5f) == 1f && notify.attached();
+            });
+            g.step("hold the bone for the first quarter of the window, then let go", ctx -> {
+                TimedEffectNotify notify = (TimedEffectNotify) effectNotify(ctx).instance();
+                notify.setAttach(new com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve(
+                        0f, 1f, 0f, 1f, "window", "attached",
+                        new com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.ECBCurves(
+                                0f, 1f, 0.2f, 1f, 0.3f, 0f, 1f, 0f)));
+                doc(ctx).notifyEdited();
+            }).settleMs(300)
+                    .check("the window says so along its length", ctx -> {
+                        TimedEffectNotify notify = (TimedEffectNotify) effectNotify(ctx).instance();
+                        ctx.log("attached at 0.05 = " + notify.attachAt(0.05f)
+                                + ", at 0.8 = " + notify.attachAt(0.8f));
+                        // ⚠️ 0.15, not 0, and measured: the curve is one cubic Bezier across the
+                        // window, so it reaches zero at the far end rather than at the control point
+                        // — 0.99 early and 0.10 late is what this shape actually says.
+                        return notify.attachAt(0.05f) > 0.9f && notify.attachAt(0.8f) < 0.15f
+                                && notify.attachAt(0.8f) < notify.attachAt(0.05f)
+                                && notify.attached();
+                    });
+            g.step("save the clip", ctx -> EsUiTest.pressIn(ctx, view(ctx), "es_clip_save"))
+                    .settleMs(600)
+                    .check("and the curve comes back out of the file", ctx -> {
+                        Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
+                        ctx.require("the copy re-read from disk", fromDisk != null);
+                        TimedEffectNotify back = null;
+                        for (int i = 0; i < fromDisk.notifyCount(); i++) {
+                            if (fromDisk.notify(i).instance() instanceof TimedEffectNotify timed) {
+                                back = timed;
+                            }
+                        }
+                        ctx.require("the file has the timed effect", back != null);
+                        ctx.log("from disk: at 0.05 = " + back.attachAt(0.05f) + ", at 0.8 = " + back.attachAt(0.8f));
+                        return back.attachAt(0.05f) > 0.9f && back.attachAt(0.8f) < 0.15f;
+                    });
+            // ⚠️ The old files: a clip saved while Attached was a boolean has to keep its answer. The
+            // field was renamed on the way, so without the migration every one of them would come back
+            // attached — silently re-attaching effects an author had let go of.
+            g.check("a notify saved when Attached was a flag still says what it said", ctx -> {
+                TimedEffectNotify legacy = new TimedEffectNotify(TEST_FX);
+                var tag = legacy.save();
+                tag.remove("attach");
+                tag.putBoolean("attached", false);
+                TimedEffectNotify back = new TimedEffectNotify();
+                back.load(tag);
+                ctx.log("legacy attached=false read back as " + back.attachAt(0.5f));
+                return !back.attached() && back.attachAt(0.5f) == 0f;
+            });
+            g.step("put it back to following the bone", ctx -> {
+                TimedEffectNotify notify = (TimedEffectNotify) effectNotify(ctx).instance();
+                notify.setAttach(null);
+                doc(ctx).notifyEdited();
+            }).settleMs(300);
+        });
+
+        s.step("undo the effect notify", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .settleMs(300)
                 .check("and it is gone again", ctx -> effectNotify(ctx) == null
                         && doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1);

@@ -110,4 +110,33 @@ class TimedEffectAdvancedTest {
         assertEquals(TimedEffectNotify.Progress.NONE, plain.progress(), "a notify saved before Advanced existed reads as plain");
         assertTrue(plain.curves().isEmpty());
     }
+
+    // ---- Attached: a number over the window rather than a flag ----
+
+    /**
+     * A fresh notify follows the bone for the whole window, as a Timed Effect always has — and holds
+     * no Photon object at all while it says so.
+     *
+     * <p>⚠️ That is the only half of this field a headless test can reach. Photon's
+     * {@code NumberFunction} builds a codec from a Minecraft registry in its static initialiser, so
+     * constructing a constant or a curve here throws before the assertion runs; what an author writes
+     * into the field is covered where it is written, in {@code es_notify_tracks}.
+     */
+    @Test
+    void attachedIsOneAcrossTheWindowByDefault() {
+        TimedEffectNotify notify = new TimedEffectNotify("photon:test");
+
+        assertTrue(notify.attached());
+        assertEquals(1f, notify.attachAt(0f), 1e-4f);
+        assertEquals(1f, notify.attachAt(0.5f), 1e-4f);
+        assertEquals(1f, notify.attachAt(1f), 1e-4f);
+        assertEquals(1f, notify.attachAt(-1f), 1e-4f);
+        assertEquals(1f, notify.attachAt(2f), 1e-4f);
+    }
+
+    /** And a notify with nothing authored writes no Attached at all — the file is as it was. */
+    @Test
+    void aNotifyThatFollowsTheBoneWritesNothingForIt() {
+        assertFalse(new TimedEffectNotify("photon:test").save().contains("attach"));
+    }
 }

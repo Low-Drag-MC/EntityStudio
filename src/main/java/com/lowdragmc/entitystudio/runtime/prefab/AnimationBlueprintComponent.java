@@ -1722,6 +1722,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * One row per blueprint variable, writing straight into the live instance — the "drag a
      * parameter, watch the blend" workflow (M4 exit criterion). Triggers show as momentary
      * checkboxes: ticking arms the trigger, which un-ticks itself once a transition consumes it.
+     *
+     * <p>⚠️ In a group of their own, which folds. This is the one part of the component that is as
+     * long as the author made it — a blueprint with twenty variables buried the component's own four
+     * rows (Blueprint, Skeleton, Layers, Speed) under a list that could not be collapsed. It opens
+     * expanded, because watching a variable while the blend moves is what it is for.
      */
     private void buildParameterRows(ConfiguratorGroup father) {
         AnimGraphInstance inst = instance();
@@ -1729,6 +1734,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             return;
         }
         ParameterTable params = inst.binding().graph().params();
+        if (params.variableCount() == 0) {
+            return;   // no heading for nothing: a blueprint may declare no variables at all
+        }
+        ConfiguratorGroup variables = new ConfiguratorGroup("es.abp.variables", true);
+        father.addConfigurator(variables);
+        father = variables;
         for (int i = 0; i < params.variableCount(); i++) {
             final int slot = params.slotOf(i);
             String label = params.name(i);

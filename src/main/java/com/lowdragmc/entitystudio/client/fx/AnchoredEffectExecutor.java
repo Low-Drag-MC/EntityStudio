@@ -35,7 +35,21 @@ import org.joml.Vector3f;
 public final class AnchoredEffectExecutor extends FXEffectExecutor {
 
     private final EffectAnchor anchor;
-    private final boolean attached;
+    /**
+     * How much of the anchor's movement the effect takes, this frame — 1 follows it exactly, 0 leaves
+     * it where it is, and between the two it sits proportionally between the place it let go of and
+     * the place the anchor has reached.
+     *
+     * <p>A number rather than a flag because a Timed Effect drives it from a curve over its window:
+     * "attached for the first third of the swing, then let go" is a thing an author wants to say, and
+     * a ramp between the two is a thing they want to be able to say smoothly. Whoever spawns the
+     * effect sets it once (see the boolean constructor) and may keep setting it.
+     */
+    private float follow;
+    /** Where the effect was the last frame it was fully attached — what a partial follow blends from. */
+    private final Vector3f released = new Vector3f();
+    private final Quaternionf releasedOrientation = new Quaternionf();
+    private boolean holding;
     private final Matrix4f anchorMatrix = new Matrix4f();
     private final Vector3f position = new Vector3f();
     private final Quaternionf orientation = new Quaternionf();
@@ -50,7 +64,18 @@ public final class AnchoredEffectExecutor extends FXEffectExecutor {
     public AnchoredEffectExecutor(FX fx, Level level, EffectAnchor anchor, boolean attached) {
         super(fx, level);
         this.anchor = anchor;
-        this.attached = attached;
+        this.follow = attached ? 1f : 0f;
+    }
+
+    /**
+     * How much of the anchor's movement to take from now on, clamped to {@code [0, 1]}.
+     *
+     * <p>Called every tick by a Timed Effect whose Attached is a curve. Going below 1 remembers where
+     * the effect is at that moment, so the blend has something to come back from; reaching 1 again
+     * hands it back to the anchor outright.
+     */
+    public void setFollow(float weight) {
+        this.follow = Math.max(0f, Math.min(1f, weight));
     }
 
     public EffectAnchor anchor() {
@@ -119,15 +144,38 @@ public final class AnchoredEffectExecutor extends FXEffectExecutor {
      */
     @Override
     public void updateFXObjectFrame(IFXObject fxObject, float partialTicks) {
-        if (attached && runtime != null && fxObject == runtime.root && anchor.world(anchorMatrix, partialTicks)) {
-            place(fxObject);
+        if (runtime == null || fxObject != runtime.root || follow <= 0f) {
+            // let go: the effect keeps whatever transform it had, and Photon carries it on from there
+            holding = false;
+            return;
         }
+        if (!anchor.world(anchorMatrix, partialTicks)) {
+            return;
+        }
+        place(fxObject);
     }
 
-    /** The offset is in the anchor's frame, the rotation composes onto the anchor's, the scale is the author's. */
+    /**
+     * The offset is in the anchor's frame, the rotation composes onto the anchor's, the scale is the
+     * author's — and the whole thing is taken by {@link #follow}, so a half-attached effect sits
+     * halfway between where it let go and where the anchor has got to.
+     */
     private void place(IFXObject root) {
         anchorMatrix.transformPosition(offset, position);
         anchorMatrix.getNormalizedRotation(orientation).mul(rotation);
+        if (follow < 1f) {
+            if (!holding) {
+                // the first frame of a partial follow: remember where it is, or the blend would have
+                // nothing to come from and would snap to the anchor
+                released.set(root.transform().localPosition());
+                releasedOrientation.set(root.transform().localRotation());
+                holding = true;
+            }
+            position.set(released).lerp(position, follow);
+            orientation.set(releasedOrientation.slerp(orientation, follow, new Quaternionf()));
+        } else {
+            holding = false;
+        }
         root.updatePos(new Vector3f(position));
         root.updateRotation(new Quaternionf(orientation));
         root.updateScale(new Vector3f(scale));
