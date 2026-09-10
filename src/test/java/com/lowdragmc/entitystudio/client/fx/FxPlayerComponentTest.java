@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FXPlayerComponent} where there is no client: the type is not registered here, as on a
+ * {@link PhotonFxPlayerComponent} where there is no client: the type is not registered here, as on a
  * dedicated server, so a prefab carrying one loads it as an {@link UnknownComponent} with its data
  * intact — and the component itself, built by hand, means to play without ever reaching Photon.
  */
@@ -35,7 +35,7 @@ class FxPlayerComponentTest {
         data.putString("effect", "photon:test");
         data.putBoolean("loop", true);
         CompoundTag component = new CompoundTag();
-        component.putString("type", FXPlayerComponent.TYPE);
+        component.putString("type", PhotonFxPlayerComponent.TYPE);
         component.put("data", data);
         ListTag components = new ListTag();
         components.add(component);
@@ -46,18 +46,18 @@ class FxPlayerComponentTest {
 
     @Test
     void aServerLoadsItAsAnUnknownComponentAndWritesItBackIntact() {
-        assertFalse(ESComponents.of(FXPlayerComponent.TYPE).isRegistered(),
+        assertFalse(ESComponents.of(PhotonFxPlayerComponent.TYPE).isRegistered(),
                 "nothing here registered the client's type — as on a dedicated server");
         ESObject loaded = ESObject.deserialize(objectWithFxPlayer());
         assertEquals(1, loaded.components().size());
         ESComponent component = loaded.components().get(0);
         assertTrue(component instanceof UnknownComponent, "stood in for, not dropped: " + component);
-        assertEquals(FXPlayerComponent.TYPE, component.type());
+        assertEquals(PhotonFxPlayerComponent.TYPE, component.type());
         assertFalse(component instanceof com.lowdragmc.entitystudio.runtime.fx.FxPlayer,
                 "and a script's Play FX node finds nothing to drive");
         CompoundTag written = loaded.serialize();
         CompoundTag back = written.getList("components", 10).getCompound(0);
-        assertEquals(FXPlayerComponent.TYPE, back.getString("type"));
+        assertEquals(PhotonFxPlayerComponent.TYPE, back.getString("type"));
         assertEquals("photon:test", back.getCompound("data").getString("effect"));
         assertTrue(back.getCompound("data").getBoolean("loop"), "every byte of the client's settings survived");
     }
@@ -66,14 +66,14 @@ class FxPlayerComponentTest {
     void itMeansToPlayWhetherOrNotThereIsAnythingToPlayInto() {
         ESObject root = new ESObject("Root");
         PrefabInstance tree = PrefabInstance.in(PrefabAssets.NONE).editor(true).adopt(root);
-        FXPlayerComponent player = new FXPlayerComponent();
+        PhotonFxPlayerComponent player = new PhotonFxPlayerComponent();
         player.setPlayOnEnable(false);
         root.addComponent(player);
         assertFalse(player.isPlaying());
         assertNull(player.instance());
         assertNull(FxSpawns.levelOf(tree), "a tree that rides nothing and that no preview bound has no level");
 
-        player.setEffect("photon:test");
+        player.setFx("photon:test");
         player.play();
         assertTrue(player.isPlaying(), "the intent is kept even where nothing draws");
         assertNull(player.instance(), "and no runtime was conjured without a level");
@@ -85,20 +85,20 @@ class FxPlayerComponentTest {
         assertNull(player.instance());
         // ⚠️ existing(), not of(): of() would MAKE the registry and then report it empty, which is
         // the same answer for "nothing registered" and for "nothing ever asked"
-        assertNull(LiveEffects.existing(tree), "no registry was ever made for this tree");
+        assertNull(LivePhotonFx.existing(tree), "no registry was ever made for this tree");
     }
 
     @Test
     void theSettingsRoundTripThroughTheComponentsOwnSerialization() {
-        FXPlayerComponent player = new FXPlayerComponent();
-        player.setEffect("photon:test");
+        PhotonFxPlayerComponent player = new PhotonFxPlayerComponent();
+        player.setFx("photon:test");
         player.setLoop(true);
         player.setAttached(false);
         player.setPlayOnEnable(false);
         CompoundTag tag = player.serialize();
-        FXPlayerComponent back = new FXPlayerComponent();
+        PhotonFxPlayerComponent back = new PhotonFxPlayerComponent();
         back.deserialize(tag);
-        assertEquals("photon:test", back.effect());
+        assertEquals("photon:test", back.fx());
         assertTrue(back.loop());
         assertFalse(back.attached());
         assertFalse(back.playOnEnable());

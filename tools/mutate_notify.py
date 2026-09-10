@@ -244,7 +244,7 @@ MUTATIONS = [
      "        if (!bone.isEmpty() && bones.boneWorld(bone, dest, partialTicks)) {\n",
      "        if (!bone.isEmpty() && bones.boneWorld(bone, dest)) {\n"),
 
-    # ⚠️ The executor handing Photon's partialTicks to the anchor (AnchoredEffectExecutor.
+    # ⚠️ The executor handing Photon's partialTicks to the anchor (PhotonFxExecutor.
     # updateFXObjectFrame: `anchor.world(anchorMatrix, partialTicks)` -> `anchor.world(anchorMatrix, 1f)`)
     # is killed by no JUnit or GameTest: it needs a body walking under a real client. es_character's
     # group "an attached effect rides the body between ticks" is the test — run against the 1f
@@ -256,40 +256,40 @@ MUTATIONS = [
     # PrefabInstance.destroy() detaches every object (attachToTree(null)) before anything can ask —
     # the check was redundant and has been removed rather than kept as a guard nothing reaches.
 
-    ("*LiveEffectsTest*",
+    ("*LivePhotonFxTest*",
      "dead handles are never pruned",
-     "src/main/java/com/lowdragmc/entitystudio/client/fx/LiveEffects.java",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/LivePhotonFx.java",
      "        live.removeIf(instance -> !instance.isAlive());\n",
      ""),
 
-    ("*LiveEffectsTest*",
+    ("*LivePhotonFxTest*",
      "stopAll drops instead of draining",
-     "src/main/java/com/lowdragmc/entitystudio/client/fx/LiveEffects.java",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/LivePhotonFx.java",
      "            instance.stop(force);\n",
      "            instance.stop(true);\n"),
 
-    ("*LiveEffectsTest*",
+    ("*LivePhotonFxTest*",
      "a destroyed tree tells nobody beside it",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PrefabInstance.java",
      "            for (Runnable listener : listeners) {\n                listener.run();\n            }\n",
      ""),
 
     # ---- the advanced timed effect (doc 27 §9.5): what the window writes into the fx every tick
-    ("*TimedEffectAdvancedTest*",
+    ("*TimedPhotonFxAdvancedTest*",
      "the progress is written whether or not anyone asked for it",
-     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedEffectNotify.java",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
      "        if (progress != Progress.NONE && !progressPath.isEmpty()) {\n",
      "        if (!progressPath.isEmpty()) {\n"),
 
-    ("*TimedEffectAdvancedTest*",
+    ("*TimedPhotonFxAdvancedTest*",
      "a curve the pose has not got is written as NaN",
-     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedEffectNotify.java",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
      "            if (!Float.isNaN(value)) {\n                fx.set(i < curveObjects.length ? curveObjects[i] : \"\", path, value);\n            }\n",
      "            fx.set(i < curveObjects.length ? curveObjects[i] : \"\", path, value);\n"),
 
-    ("*TimedEffectAdvancedTest*",
+    ("*TimedPhotonFxAdvancedTest*",
      "reverse progress counts up like forward",
-     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedEffectNotify.java",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
      "        return mode == Progress.REVERSE ? 1f - progress : progress;\n",
      "        return progress;\n"),
 

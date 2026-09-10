@@ -18,20 +18,20 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link LiveEffects}: the handles of one tree, pruned when dead, found again by who started them,
+ * {@link LivePhotonFx}: the handles of one tree, pruned when dead, found again by who started them,
  * and all stopped when the tree is destroyed. The handles here have no FX behind them — what
  * "alive" and "stop" mean is supplied — because a particle engine is exactly what JUnit has not got.
  */
-class LiveEffectsTest {
+class LivePhotonFxTest {
 
     /** A handle whose life this test controls. */
     private static final class Fake {
         boolean alive = true;
         final List<Boolean> stops = new ArrayList<>();
-        final FxInstance handle;
+        final PhotonFxInstance handle;
 
-        Fake(EffectSource source) {
-            handle = new FxInstance(source, () -> alive, force -> {
+        Fake(PhotonFxSource source) {
+            handle = new PhotonFxInstance(source, () -> alive, force -> {
                 stops.add(force);
                 alive = false;
             });
@@ -42,23 +42,23 @@ class LiveEffectsTest {
         return PrefabInstance.in(PrefabAssets.NONE).editor(true).adopt(new ESObject("Root"));
     }
 
-    private static EffectSource.Notify swing() {
-        return new EffectSource.Notify("attack", 3, 0, "Swing");
+    private static PhotonFxSource.Notify swing() {
+        return new PhotonFxSource.Notify("attack", 3, 0, "Swing");
     }
 
     @Test
     void oneRegistryPerTree() {
         PrefabInstance a = tree();
         PrefabInstance b = tree();
-        assertNull(LiveEffects.existing(a), "nothing until something registers");
-        assertSame(LiveEffects.of(a), LiveEffects.of(a));
-        assertNotSame(LiveEffects.of(a), LiveEffects.of(b));
-        assertSame(LiveEffects.of(a), LiveEffects.existing(a));
+        assertNull(LivePhotonFx.existing(a), "nothing until something registers");
+        assertSame(LivePhotonFx.of(a), LivePhotonFx.of(a));
+        assertNotSame(LivePhotonFx.of(a), LivePhotonFx.of(b));
+        assertSame(LivePhotonFx.of(a), LivePhotonFx.existing(a));
     }
 
     @Test
     void aDeadHandleIsGoneByTheNextQuestion() {
-        LiveEffects effects = LiveEffects.of(tree());
+        LivePhotonFx effects = LivePhotonFx.of(tree());
         Fake first = new Fake(swing());
         Fake second = new Fake(swing());
         effects.register(first.handle);
@@ -71,12 +71,12 @@ class LiveEffectsTest {
 
     @Test
     void foundAgainByTheNotifysLabelAndByTheComponent() {
-        LiveEffects effects = LiveEffects.of(tree());
+        LivePhotonFx effects = LivePhotonFx.of(tree());
         ESComponent component = new MeshRendererComponent();
         Fake windowOne = new Fake(swing());
-        Fake windowTwo = new Fake(new EffectSource.Notify("attack", 3, 1, "Swing"));
-        Fake other = new Fake(new EffectSource.Notify("attack", 4, 0, "Dust"));
-        Fake owned = new Fake(new EffectSource.Component(component));
+        Fake windowTwo = new Fake(new PhotonFxSource.Notify("attack", 3, 1, "Swing"));
+        Fake other = new Fake(new PhotonFxSource.Notify("attack", 4, 0, "Dust"));
+        Fake owned = new Fake(new PhotonFxSource.Component(component));
         for (Fake fake : List.of(windowOne, windowTwo, other, owned)) {
             effects.register(fake.handle);
         }
@@ -90,9 +90,9 @@ class LiveEffectsTest {
 
     @Test
     void stopAllStopsEveryOneTheWayItWasAsked() {
-        LiveEffects effects = LiveEffects.of(tree());
+        LivePhotonFx effects = LivePhotonFx.of(tree());
         Fake a = new Fake(swing());
-        Fake b = new Fake(new EffectSource.Script("dust"));
+        Fake b = new Fake(new PhotonFxSource.Script("dust"));
         effects.register(a.handle);
         effects.register(b.handle);
         effects.stopAll(false);
@@ -104,12 +104,12 @@ class LiveEffectsTest {
     @Test
     void destroyingTheTreeDropsEveryEffectAndForgetsTheRegistry() {
         PrefabInstance tree = tree();
-        LiveEffects effects = LiveEffects.of(tree);
+        LivePhotonFx effects = LivePhotonFx.of(tree);
         Fake a = new Fake(swing());
         effects.register(a.handle);
         tree.destroy();
         assertEquals(List.of(true), a.stops, "dropped at once: there is no body left to drain from");
-        assertNull(LiveEffects.existing(tree), "the registry went with the tree");
+        assertNull(LivePhotonFx.existing(tree), "the registry went with the tree");
     }
 
     /**
@@ -122,9 +122,9 @@ class LiveEffectsTest {
     @Test
     void anEmptyRegistryIsReleasedByTheTreesEndToo() {
         PrefabInstance tree = tree();
-        assertNotNull(LiveEffects.of(tree), "asking made one");
-        assertNotNull(LiveEffects.existing(tree));
+        assertNotNull(LivePhotonFx.of(tree), "asking made one");
+        assertNotNull(LivePhotonFx.existing(tree));
         tree.destroy();
-        assertNull(LiveEffects.existing(tree), "and the tree's end took it, with nothing in it");
+        assertNull(LivePhotonFx.existing(tree), "and the tree's end took it, with nothing in it");
     }
 }

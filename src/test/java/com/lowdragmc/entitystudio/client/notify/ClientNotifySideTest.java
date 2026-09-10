@@ -35,8 +35,8 @@ class ClientNotifySideTest {
     @Test
     void theServerSideOfASharedJvmPlaysNothing() {
         PlaySoundNotify sound = new PlaySoundNotify("minecraft:entity.player.attack.sweep");
-        PlayEffectNotify effect = new PlayEffectNotify("photon:test");
-        TimedEffectNotify timed = new TimedEffectNotify("photon:test");
+        PlayPhotonFxNotify effect = new PlayPhotonFxNotify("photon:test");
+        TimedPhotonFxNotify timed = new TimedPhotonFxNotify("photon:test");
         assertDoesNotThrow(() -> sound.notify(deliveryOn(false, false, NotifyEvent.instant(1, 0.5f, 0, sound))));
         assertDoesNotThrow(() -> effect.notify(deliveryOn(false, false, NotifyEvent.instant(2, 0.5f, 0, effect))));
         assertDoesNotThrow(() -> {
@@ -71,10 +71,10 @@ class ClientNotifySideTest {
     @Test
     void theTypesAreWhatTheyClaimAndPlaceableOnBothAssets() {
         assertEquals(NotifyKind.INSTANT, PlaySoundNotify.TYPE.kind());
-        assertEquals(NotifyKind.INSTANT, PlayEffectNotify.TYPE.kind());
-        assertEquals(NotifyKind.STATE, TimedEffectNotify.TYPE.kind());
+        assertEquals(NotifyKind.INSTANT, PlayPhotonFxNotify.TYPE.kind());
+        assertEquals(NotifyKind.STATE, TimedPhotonFxNotify.TYPE.kind());
         for (var type : new com.lowdragmc.entitystudio.core.notify.NotifyType<?>[]{
-                PlaySoundNotify.TYPE, PlayEffectNotify.TYPE, TimedEffectNotify.TYPE}) {
+                PlaySoundNotify.TYPE, PlayPhotonFxNotify.TYPE, TimedPhotonFxNotify.TYPE}) {
             assertTrue(type.canBePlaced(NotifySource.CLIP), type + " on a clip");
             assertTrue(type.canBePlaced(NotifySource.MONTAGE), type + " on a montage");
         }
@@ -84,8 +84,8 @@ class ClientNotifySideTest {
     @Test
     void theLabelIsTheAssetsName() {
         assertEquals("entity.player.attack.sweep", new PlaySoundNotify("minecraft:entity.player.attack.sweep").label());
-        assertEquals("test", new PlayEffectNotify("photon:test").label());
-        assertEquals("swing", new TimedEffectNotify("photon:vfx/swing").label());
-        assertEquals("", new PlayEffectNotify().label(), "nothing picked yet: the type's name stands in");
+        assertEquals("test", new PlayPhotonFxNotify("photon:test").label());
+        assertEquals("swing", new TimedPhotonFxNotify("photon:vfx/swing").label());
+        assertEquals("", new PlayPhotonFxNotify().label(), "nothing picked yet: the type's name stands in");
     }
 }

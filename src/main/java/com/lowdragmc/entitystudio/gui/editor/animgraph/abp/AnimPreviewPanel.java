@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
+import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
@@ -21,7 +22,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.entitystudio.client.notify.PreviewEffects;
+import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -92,7 +93,7 @@ public class AnimPreviewPanel extends UIElement {
     private AnimationBlueprintComponent driver;
     /** The preview's particle scene, for effect notifies; null on a headless server. */
     @Nullable
-    private PreviewEffects effects;
+    private PreviewPhotonFx effects;
     /** The subject the current tree was built from — both halves, model AND rig override. */
     private String builtFrom = NEVER_BUILT;
     /** Counts down to the frame the camera is framed on (bone poses must exist first). */
@@ -156,9 +157,9 @@ public class AnimPreviewPanel extends UIElement {
             layout.flex(1);
         });
         // Photon's particle manager on the level BEFORE createScene copies it into the renderer;
-        // an effect notify the blueprint crosses plays into it (PreviewEffects)
+        // an effect notify the blueprint crosses plays into it (PreviewPhotonFx)
         TrackedDummyWorld level = new TrackedDummyWorld();
-        effects = PreviewEffects.attach(level);
+        effects = PreviewPhotonFx.attach(level);
         sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
         // ⚠️ BEFORE, never after: Scene.createScene has claimed the after-slot for the pass that
         // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
@@ -180,7 +181,7 @@ public class AnimPreviewPanel extends UIElement {
         ViewAxes.attachTo(sceneEditor.scene);
         adapter = new PrefabSceneAdapter(sceneEditor);
         PreviewStatsOverlay.attachTo(sceneEditor,
-                PreviewStatsOverlay.of(adapter, this::previewRoot, this::previewedSkeleton, this::previewEffects),
+                PreviewStatsOverlay.of(adapter, this::previewRoot, this::previewedSkeleton, this::previewPhotonFx),
                 PreviewStatsOverlay::isShown);
         addChild(sceneEditor);
         if (withTransport) {
@@ -390,9 +391,9 @@ public class AnimPreviewPanel extends UIElement {
         // edit is the subject, and one object may carry only one pose source. So the driver TAKES
         // ITS PLACE, and its rig with it — re-bound by name when the Target Skeleton is another rig.
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
-        component.putNotifyService(PreviewEffects.class, effects);
+        component.putNotifyService(PreviewPhotonFx.class, effects);
         if (effects != null) {
-            com.lowdragmc.entitystudio.client.fx.LiveEffects.of(built.tree()).bindLevel(effects.level());
+            LivePhotonFx.of(built.tree()).bindLevel(effects.level());
         }
         host = built.driverHost();
         hostHomePosition.set(host.transform().localPosition());
@@ -494,7 +495,7 @@ public class AnimPreviewPanel extends UIElement {
     /** The live evaluation instance behind the preview — what the Preview Values panel writes to. */
     /** The particle scene effect notifies play into here, for a test that counts what is in the air. */
     @Nullable
-    public PreviewEffects previewEffects() {
+    public PreviewPhotonFx previewPhotonFx() {
         return effects;
     }
 

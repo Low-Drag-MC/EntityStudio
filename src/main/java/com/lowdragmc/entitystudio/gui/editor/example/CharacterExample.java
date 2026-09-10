@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -345,7 +345,7 @@ public final class CharacterExample {
         // and a burst of particles at the body as the swing starts — a Photon FX, client-only too;
         // a client without the fx file plays nothing and says so once
         NotifyEvent burst = NotifyEvent.instant(3, 0.1f * length, 1,
-                new com.lowdragmc.entitystudio.client.notify.PlayEffectNotify(ATTACK_EFFECT));
+                new PlayPhotonFxNotify(ATTACK_EFFECT));
         Montage montage = new Montage(name + ATTACK, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, List.of(segment))),
                 List.of(new MontageSection("Default", 0f)),

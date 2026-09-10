@@ -28,22 +28,22 @@ import java.util.Objects;
  * at a bone with an offset, a rotation and a scale, attached to it or left where it was, and then
  * left to live out its own timeline. A looping FX lives until the body does — nothing owns it after
  * the spawn, which is what {@link #loopingHint()} says under the picker; a window that ends is
- * {@link TimedEffectNotify}.
+ * {@link TimedPhotonFxNotify}.
  *
  * <p>A client class registered by the client alone ({@link ClientNotifyTypes}); see
  * {@link PlaySoundNotify} for why the environment is asked which side is delivering, and
- * {@link EffectNotifies#spawn} for where the effect goes.
+ * {@link PhotonFxNotifies#spawn} for where the FX goes.
  */
-public final class PlayEffectNotify extends ConfiguredInstantNotify
-        implements PlaysEffect {
+public final class PlayPhotonFxNotify extends ConfiguredInstantNotify
+        implements PlaysPhotonFx {
 
-    public static final String ID = "es:play_effect";
-    public static final NotifyType<PlayEffectNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.INSTANT, PlayEffectNotify::new).color(0xFFC79BFF).build());
+    public static final String ID = "es:play_photon_fx";
+    public static final NotifyType<PlayPhotonFxNotify> TYPE = NotifyTypes.register(
+            NotifyType.builder(ID, NotifyKind.INSTANT, PlayPhotonFxNotify::new).color(0xFFC79BFF).build());
 
     /** The Photon FX id, {@code namespace:path} under {@code assets/<ns>/fx/}; drawn as a search, not a text field. */
     @Persisted
-    private String effect = "";
+    private String fx = "";
 
     @Configurable(name = "es.notify.bone", tips = "es.notify.bone.tips")
     private BoneName bone = BoneName.EMPTY;
@@ -60,24 +60,24 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
     @Configurable(name = "es.notify.attached", tips = "es.notify.attached.tips")
     private boolean attached = true;
 
-    /** Editor only, 0 = a fresh one every time — see {@link PlaysEffect#editorSeed()}. */
+    /** Editor only, 0 = a fresh one every time — see {@link PlaysPhotonFx#editorSeed()}. */
     @Configurable(name = "es.notify.editor_seed", tips = "es.notify.editor_seed.tips")
     private int editorSeed = 0;
 
-    public PlayEffectNotify() {
+    public PlayPhotonFxNotify() {
     }
 
-    public PlayEffectNotify(String effect) {
-        setEffect(effect);
+    public PlayPhotonFxNotify(String fx) {
+        setFx(fx);
     }
 
     @Override
-    public String effect() {
-        return effect;
+    public String fx() {
+        return fx;
     }
 
-    public void setEffect(String effect) {
-        this.effect = effect == null ? "" : effect;
+    public void setFx(String fx) {
+        this.fx = fx == null ? "" : fx;
     }
 
     @Override
@@ -143,15 +143,15 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
         return TYPE;
     }
 
-    /** {@code GetNotifyName}: the effect's own name. */
+    /** {@code GetNotifyName}: the FX's own name. */
     @Override
     public String label() {
-        return FxPickers.labelOf(effect);
+        return FxPickers.labelOf(fx);
     }
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        FxPickers.addEffectPicker(father, "es.notify.effect", () -> effect, this::setEffect);
+        FxPickers.addPhotonFxPicker(father, "es.notify.fx", () -> fx, this::setFx);
         father.addConfigurator(loopingHint());
         ConfiguratorParser.createConfigurators(father, this);
     }
@@ -165,31 +165,31 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
      */
     private Configurator loopingHint() {
         var hint = new Label();
-        hint.setValue(Component.translatable("es.notify.effect.looping.hint"));
+        hint.setValue(Component.translatable("es.notify.fx.looping.hint"));
         hint.textStyle(style -> style.textColor(ColorPattern.RED.color)
                 .textWrap(TextWrap.WRAP)
                 .adaptiveWidth(false).adaptiveHeight(true));
         hint.layout(l -> l.flex(1));
-        var row = new Configurator("es.notify.effect.looping").addInlineChild(hint);
-        row.setId("es_notify_effect_looping");
+        var row = new Configurator("es.notify.fx.looping").addInlineChild(hint);
+        row.setId("es_notify_fx_looping");
         row.setDisplay(hasLoopingEmitter());
-        // the picker changes the effect without rebuilding the pane, so the row follows it
+        // the picker changes the FX without rebuilding the pane, so the row follows it
         row.addEventListener(UIEvents.TICK, e -> row.setDisplay(hasLoopingEmitter()));
         return row;
     }
 
-    /** Memoised per effect id: the FX is parsed once, not once a tick. */
+    /** Memoised per FX id: the FX is parsed once, not once a tick. */
     public boolean hasLoopingEmitter() {
-        if (!Objects.equals(effect, loopingCheckedFor)) {
-            loopingCheckedFor = effect;
-            looping = FxPickers.hasLoopingEmitter(effect);
+        if (!Objects.equals(fx, loopingCheckedFor)) {
+            loopingCheckedFor = fx;
+            looping = FxPickers.hasLoopingEmitter(fx);
         }
         return looping;
     }
 
     /**
-     * Which effect id {@link #looping} was worked out for. Null until the first question, and
-     * {@link #effect} is never null — so the first question always looks, and no sentinel string
+     * Which FX id {@link #looping} was worked out for. Null until the first question, and
+     * {@link #fx} is never null — so the first question always looks, and no sentinel string
      * has to be invented for "not asked yet".
      */
     @Nullable
@@ -198,6 +198,6 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
 
     @Override
     public void notify(NotifyContext ctx) {
-        EffectNotifies.spawn(ctx, this);
+        PhotonFxNotifies.spawn(ctx, this);
     }
 }

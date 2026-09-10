@@ -47,7 +47,7 @@ public final class PreviewFxTimeline {
     }
 
     /** One effect to start, and the montage time it starts at. */
-    public record Spawn(float at, PlaysEffect effect, int notifyId) {
+    public record Spawn(float at, PlaysPhotonFx effect, int notifyId) {
     }
 
     /** Where a replay lands: a preview's particle scene, or a recorder in a test. */
@@ -71,7 +71,7 @@ public final class PreviewFxTimeline {
     public static List<Spawn> spawnsAt(List<ClipDocument.NotifyItem> notifies, float target) {
         List<Spawn> out = new ArrayList<>();
         for (ClipDocument.NotifyItem item : notifies) {
-            if (!(item.instance() instanceof PlaysEffect effect) || effect.effect().isEmpty()) {
+            if (!(item.instance() instanceof PlaysPhotonFx plays) || plays.fx().isEmpty()) {
                 continue;
             }
             if (item.time() > target + EPSILON) {
@@ -80,7 +80,7 @@ public final class PreviewFxTimeline {
             if (item.isState() && target >= item.endTime() - EPSILON) {
                 continue;
             }
-            out.add(new Spawn(item.time(), effect, item.id()));
+            out.add(new Spawn(item.time(), plays, item.id()));
         }
         out.sort(Comparator.comparingDouble(Spawn::at));
         return out;

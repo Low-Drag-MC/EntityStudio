@@ -14,7 +14,7 @@ import org.joml.Matrix4f;
  * {@code hand.R} and anchoring it to the bone {@code hand.R} put it in the same place; the
  * difference is only who names it — a prefab's structure, or a skeleton-level asset.
  */
-public final class ObjectAnchor implements EffectAnchor {
+public final class ObjectAnchor implements FxAnchor {
 
     private final ESObject object;
     private final Matrix4f scratch = new Matrix4f();

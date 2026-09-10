@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
 import com.lowdragmc.entitystudio.client.notify.PlaySoundNotify;
-import com.lowdragmc.entitystudio.client.notify.TimedEffectNotify;
+import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
+import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
@@ -445,7 +449,7 @@ public class NotifyTrackScenario implements UIScenario {
                         && doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1);
 
         // ---- 4c. Timed Effect: a Photon FX in the preview, from the menu to the pixels
-        String timedEffect = Component.translatable(TimedEffectNotify.TYPE.langKey()).getString();
+        String timedEffect = Component.translatable(TimedPhotonFxNotify.TYPE.langKey()).getString();
         s.check("the client sees the test fx", ctx -> {
             var all = com.lowdragmc.photon.client.fx.FXHelper.listAllFX();
             ctx.log("fx on this client: " + all);
@@ -516,7 +520,7 @@ public class NotifyTrackScenario implements UIScenario {
                 .settleMs(300)
                 .check("the offset moved by that half block in the body's frame, the document is dirty, and the drag is one history step", ctx -> {
                     var target = view(ctx).preview().gizmoTarget();
-                    TimedEffectNotify notify = (TimedEffectNotify) effectNotify(ctx).instance();
+                    TimedPhotonFxNotify notify = (TimedPhotonFxNotify) effectNotify(ctx).instance();
                     Vector3f to = ctx.get(DRAGGED_TO);
                     int before = ctx.get(HISTORY_BEFORE);
                     int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
@@ -551,13 +555,13 @@ public class NotifyTrackScenario implements UIScenario {
                 .step("undo the drag", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .settleMs(300)
                 .check("undo put the offset back", ctx -> {
-                    Vector3f offset = ((TimedEffectNotify) effectNotify(ctx).instance()).locationOffset();
+                    Vector3f offset = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).locationOffset();
                     ctx.log("offset after undo " + offset);
                     return offset.length() < 1e-4f;
                 })
                 .step("point it at the test fx, a second long, removed when the window closes", ctx -> {
                     ClipDocument.NotifyItem effect = effectNotify(ctx);
-                    TimedEffectNotify notify = (TimedEffectNotify) effect.instance();
+                    TimedPhotonFxNotify notify = (TimedPhotonFxNotify) effect.instance();
                     notify.setDestroyAtEnd(true);
                     doc(ctx).setNotifyDuration(effect, 1f);
                     doc(ctx).notifyEdited();
@@ -591,8 +595,8 @@ public class NotifyTrackScenario implements UIScenario {
                 })
                 .step("now point it at the test fx, bind the window's progress to one of its float slots, rewind to just before it and play", ctx -> {
                     ClipDocument.NotifyItem effect = effectNotify(ctx);
-                    TimedEffectNotify notify = (TimedEffectNotify) effect.instance();
-                    notify.setEffect(TEST_FX);
+                    TimedPhotonFxNotify notify = (TimedPhotonFxNotify) effect.instance();
+                    notify.setFx(TEST_FX);
                     // the first object of the fx with a float slot — whatever the author called them
                     String object = "";
                     String slot = "";
@@ -609,7 +613,7 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx.put(PROGRESS_OBJECT, object);
                     ctx.put(PROGRESS_SLOT, slot);
                     ctx.put(PROGRESS_LAST, -1f);
-                    notify.setProgress(TimedEffectNotify.Progress.FORWARD);
+                    notify.setProgress(TimedPhotonFxNotify.Progress.FORWARD);
                     notify.setProgressTarget(object, slot);
                     doc(ctx).notifyEdited();
                     float from = Math.max(0f, effect.time() - 0.3f);
@@ -654,9 +658,9 @@ public class NotifyTrackScenario implements UIScenario {
         // the body's registry knows the effect while the window is open: by the notify's name, with
         // the bone it hangs from — what a script's Get Montage FX answers with, and what a tree going
         // away stops
-        s.check("the body's LiveEffects holds one instance, the window's, under the notify's name", ctx -> {
+        s.check("the body's LivePhotonFx holds one instance, the window's, under the notify's name", ctx -> {
             var effects = liveEffects(ctx);
-            var all = effects == null ? java.util.List.<com.lowdragmc.entitystudio.client.fx.FxInstance>of() : effects.all();
+            var all = effects == null ? java.util.List.<PhotonFxInstance>of() : effects.all();
             String label = effectNotify(ctx).label();
             var byName = effects == null ? java.util.List.of() : effects.ofNotify(label);
             ctx.log("live effects " + all + ", by name '" + label + "' " + byName.size());
@@ -665,7 +669,7 @@ public class NotifyTrackScenario implements UIScenario {
             }
             var instance = all.get(0);
             return instance.isAlive() && byName.get(0) == instance
-                    && instance.source() instanceof com.lowdragmc.entitystudio.client.fx.EffectSource.Notify notify
+                    && instance.source() instanceof PhotonFxSource.Notify notify
                     && notify.label().equals(label) && notify.eventId() == effectNotify(ctx).id()
                     && instance.anchor() instanceof com.lowdragmc.entitystudio.client.fx.BoneAnchor;
         });
@@ -721,12 +725,12 @@ public class NotifyTrackScenario implements UIScenario {
         // all. This runs in a real client, where the author would be.
         s.group("a Timed Effect's Attached is a curve over its window", g -> {
             g.check("a fresh one follows the bone all the way, holding no curve", ctx -> {
-                TimedEffectNotify notify = (TimedEffectNotify) effectNotify(ctx).instance();
+                TimedPhotonFxNotify notify = (TimedPhotonFxNotify) effectNotify(ctx).instance();
                 ctx.log("attach = " + notify.attach() + ", at 0.5 = " + notify.attachAt(0.5f));
                 return notify.attach() == null && notify.attachAt(0.5f) == 1f && notify.attached();
             });
             g.step("hold the bone for the first quarter of the window, then let go", ctx -> {
-                TimedEffectNotify notify = (TimedEffectNotify) effectNotify(ctx).instance();
+                TimedPhotonFxNotify notify = (TimedPhotonFxNotify) effectNotify(ctx).instance();
                 notify.setAttach(new com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve(
                         0f, 1f, 0f, 1f, "window", "attached",
                         new com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.ECBCurves(
@@ -734,7 +738,7 @@ public class NotifyTrackScenario implements UIScenario {
                 doc(ctx).notifyEdited();
             }).settleMs(300)
                     .check("the window says so along its length", ctx -> {
-                        TimedEffectNotify notify = (TimedEffectNotify) effectNotify(ctx).instance();
+                        TimedPhotonFxNotify notify = (TimedPhotonFxNotify) effectNotify(ctx).instance();
                         ctx.log("attached at 0.05 = " + notify.attachAt(0.05f)
                                 + ", at 0.8 = " + notify.attachAt(0.8f));
                         // ⚠️ 0.15, not 0, and measured: the curve is one cubic Bezier across the
@@ -749,9 +753,9 @@ public class NotifyTrackScenario implements UIScenario {
                     .check("and the curve comes back out of the file", ctx -> {
                         Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
                         ctx.require("the copy re-read from disk", fromDisk != null);
-                        TimedEffectNotify back = null;
+                        TimedPhotonFxNotify back = null;
                         for (int i = 0; i < fromDisk.notifyCount(); i++) {
-                            if (fromDisk.notify(i).instance() instanceof TimedEffectNotify timed) {
+                            if (fromDisk.notify(i).instance() instanceof TimedPhotonFxNotify timed) {
                                 back = timed;
                             }
                         }
@@ -763,17 +767,17 @@ public class NotifyTrackScenario implements UIScenario {
             // field was renamed on the way, so without the migration every one of them would come back
             // attached — silently re-attaching effects an author had let go of.
             g.check("a notify saved when Attached was a flag still says what it said", ctx -> {
-                TimedEffectNotify legacy = new TimedEffectNotify(TEST_FX);
+                TimedPhotonFxNotify legacy = new TimedPhotonFxNotify(TEST_FX);
                 var tag = legacy.save();
                 tag.remove("attach");
                 tag.putBoolean("attached", false);
-                TimedEffectNotify back = new TimedEffectNotify();
+                TimedPhotonFxNotify back = new TimedPhotonFxNotify();
                 back.load(tag);
                 ctx.log("legacy attached=false read back as " + back.attachAt(0.5f));
                 return !back.attached() && back.attachAt(0.5f) == 0f;
             });
             g.step("put it back to following the bone", ctx -> {
-                TimedEffectNotify notify = (TimedEffectNotify) effectNotify(ctx).instance();
+                TimedPhotonFxNotify notify = (TimedPhotonFxNotify) effectNotify(ctx).instance();
                 notify.setAttach(null);
                 doc(ctx).notifyEdited();
             }).settleMs(300);
@@ -1175,7 +1179,7 @@ public class NotifyTrackScenario implements UIScenario {
                 float length = document.duration();
                 ctx.require("the clip is long enough to scrub inside a window", length > 1f);
                 float at = length * 0.2f;
-                TimedEffectNotify effect = new TimedEffectNotify(TEST_FX);
+                TimedPhotonFxNotify effect = new TimedPhotonFxNotify(TEST_FX);
                 ClipDocument.NotifyItem window = document.addNotify(at, 0, effect);
                 document.setNotifyDuration(window, length * 0.6f);
                 ctx.put(SCRUB_WINDOW_ID, window.id());
@@ -1247,7 +1251,7 @@ public class NotifyTrackScenario implements UIScenario {
                 // the effect's natural death would coincide and the group would pass regardless.
                 ctx.require("the clip is long enough for the wrap to beat the effect's own death",
                         length > 3f);
-                var window = document.addNotify(length - 0.5f, 0, new TimedEffectNotify(TEST_FX));
+                var window = document.addNotify(length - 0.5f, 0, new TimedPhotonFxNotify(TEST_FX));
                 document.setNotifyDuration(window, 0.4f);
                 ctx.put(SCRUB_WINDOW_ID, window.id());
                 view(ctx).state().setPlayhead(length - 0.7f);
@@ -1499,25 +1503,25 @@ public class NotifyTrackScenario implements UIScenario {
 
     /** The preview body's effect registry, or null when nothing has registered there yet. */
     @Nullable
-    private static com.lowdragmc.entitystudio.client.fx.LiveEffects liveEffects(TestContext ctx) {
+    private static LivePhotonFx liveEffects(TestContext ctx) {
         var root = view(ctx).preview().previewRoot();
         var tree = root == null ? null : root.tree();
-        return tree == null ? null : com.lowdragmc.entitystudio.client.fx.LiveEffects.existing(tree);
+        return tree == null ? null : LivePhotonFx.existing(tree);
     }
 
     /** The one Timed Effect notify in the document, or null. */
     @Nullable
     private static ClipDocument.NotifyItem effectNotify(TestContext ctx) {
         for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
-            if (item.instance() instanceof TimedEffectNotify) {
+            if (item.instance() instanceof TimedPhotonFxNotify) {
                 return item;
             }
         }
         return null;
     }
 
-    private static com.lowdragmc.entitystudio.client.notify.PreviewEffects effects(TestContext ctx) {
-        var effects = view(ctx).preview().previewEffects();
+    private static PreviewPhotonFx effects(TestContext ctx) {
+        var effects = view(ctx).preview().previewPhotonFx();
         ctx.require("the preview has a particle scene", effects != null);
         return effects;
     }

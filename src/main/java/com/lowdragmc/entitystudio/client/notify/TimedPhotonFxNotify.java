@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.client.notify;
 
-import com.lowdragmc.entitystudio.client.fx.FxInstance;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.core.notify.CurveReader;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
-import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.notify.ConfiguredStateNotify;
@@ -36,8 +35,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>Timed Effect</b> — Unreal's {@code UAnimNotifyState_TimedParticleEffect} /
- * {@code TimedNiagaraEffect} ({@code AnimNotifyState_TimedParticleEffect.cpp:18-65}): the effect
+ * <b>Timed Photon FX</b> — Unreal's {@code UAnimNotifyState_TimedParticleEffect} /
+ * {@code TimedNiagaraEffect} ({@code AnimNotifyState_TimedParticleEffect.cpp:18-65}): the FX
  * is spawned when the window opens and stopped when it closes. {@code destroyAtEnd} is Unreal's
  * {@code bDestroyAtEnd}: off lets what is already in the air drain ({@code DeactivateSystem}), on
  * removes it at once ({@code DestroyComponent}). A window cut short — the animation stopped, the
@@ -51,16 +50,16 @@ import java.util.function.Supplier;
  * and one of its dotted keys ({@link FxHandle#set}). The window does not stretch the FX: the FX runs
  * at its own pace, the window bounds it and tells it how far along it is.
  *
- * <p>The {@link Running} state — the {@link FxInstance} and the seconds elapsed — is the window's,
+ * <p>The {@link Running} state — the {@link PhotonFxInstance} and the seconds elapsed — is the window's,
  * returned from {@link #begin} and handed back to {@link #end}. Nothing is kept on the notify,
- * which every body playing the clip shares; the body's {@code LiveEffects} holds the instance too,
+ * which every body playing the clip shares; the body's {@code LivePhotonFx} holds the instance too,
  * under the notify's name, for anything that asks.
  */
-public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNotify.Running> implements PlaysEffect {
+public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhotonFxNotify.Running> implements PlaysPhotonFx {
 
-    public static final String ID = "es:timed_effect";
-    public static final NotifyType<TimedEffectNotify> TYPE = NotifyTypes.register(
-            NotifyType.builder(ID, NotifyKind.STATE, TimedEffectNotify::new).color(0xFF9B7BFF).build());
+    public static final String ID = "es:timed_photon_fx";
+    public static final NotifyType<TimedPhotonFxNotify> TYPE = NotifyTypes.register(
+            NotifyType.builder(ID, NotifyKind.STATE, TimedPhotonFxNotify::new).color(0xFF9B7BFF).build());
 
     /** How the window's progress reaches the FX — Unreal's {@code ENiagaraAnimNotifyProgressType}. */
     public enum Progress {
@@ -80,16 +79,16 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
 
     /** What an open window holds: its playback, and how long it has been open by the dispatch clock. */
     public static final class Running {
-        public final FxInstance instance;
+        public final PhotonFxInstance instance;
         float elapsed;
 
-        Running(FxInstance instance) {
+        Running(PhotonFxInstance instance) {
             this.instance = instance;
         }
     }
 
     @Persisted
-    private String effect = "";
+    private String fx = "";
 
     @Configurable(name = "es.notify.bone", tips = "es.notify.bone.tips")
     private BoneName bone = BoneName.EMPTY;
@@ -105,7 +104,7 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
 
     /**
      * How much of the bone's movement the effect takes, <b>over the window</b> — a number, not a
-     * flag: Constant 1 follows the bone for the whole window (what a Timed Effect did before this
+     * flag: Constant 1 follows the bone for the whole window (what a Timed Photon FX did before this
      * and still does by default), Constant 0 fires and forgets, and a Curve says which part of the
      * window is attached and which is not.
      *
@@ -119,7 +118,7 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
      * ⚠️ Null is "follow it, plainly" — the default, and deliberately not {@code constant(1)}.
      * Photon's {@code NumberFunction} interface holds a {@code Codec} built from a Minecraft registry
      * in its static initialiser, so touching the type at all outside a running game throws: writing
-     * the default as a constant took every headless test that saves a Timed Effect down with it.
+     * the default as a constant took every headless test that saves a Timed Photon FX down with it.
      */
     @Nullable
     @Configurable(name = "es.notify.attached", tips = "es.notify.attached.tips", persisted = false)
@@ -132,7 +131,7 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
     @Configurable(name = "es.notify.destroy_at_end", tips = "es.notify.destroy_at_end.tips")
     private boolean destroyAtEnd = false;
 
-    /** Editor only, 0 = a fresh one every time — see {@link PlaysEffect#editorSeed()}. */
+    /** Editor only, 0 = a fresh one every time — see {@link PlaysPhotonFx#editorSeed()}. */
     @Configurable(name = "es.notify.editor_seed", tips = "es.notify.editor_seed.tips")
     private int editorSeed = 0;
 
@@ -150,20 +149,20 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
     @Persisted
     private String[] curvePaths = new String[0];
 
-    public TimedEffectNotify() {
+    public TimedPhotonFxNotify() {
     }
 
-    public TimedEffectNotify(String effect) {
-        setEffect(effect);
+    public TimedPhotonFxNotify(String fx) {
+        setFx(fx);
     }
 
     @Override
-    public String effect() {
-        return effect;
+    public String fx() {
+        return fx;
     }
 
-    public void setEffect(String effect) {
-        this.effect = effect == null ? "" : effect;
+    public void setFx(String fx) {
+        this.fx = fx == null ? "" : fx;
     }
 
     @Override
@@ -177,8 +176,8 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
     }
 
     /**
-     * Whether the effect starts out following the bone — {@link PlaysEffect}'s question, asked once
-     * when the effect is spawned. The rest of the window is {@link #attachAt}, pushed every tick.
+     * Whether the FX starts out following the bone — {@link PlaysPhotonFx}'s question, asked once
+     * when the FX is spawned. The rest of the window is {@link #attachAt}, pushed every tick.
      */
     @Override
     public boolean attached() {
@@ -205,7 +204,7 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
      *
      * <p>Photon's {@code NumberFunction} is persisted through a codec its own plugin registers, and
      * only on a client ({@code PhotonLDLibPlugin}); the type's static initialiser builds that codec
-     * from a Minecraft registry. Left to the walk, every headless save of a Timed Effect died with
+     * from a Minecraft registry. Left to the walk, every headless save of a Timed Photon FX died with
      * "No payload found for NumberFunction" — including the clip codec's own tests. Written this way,
      * a notify that has no curve (the default, and every clip authored before this) never touches the
      * type at all, and one that has can only be read where Photon is loaded, which is where a
@@ -244,7 +243,7 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
     /** The follow weight at {@code progress} through the window, clamped to {@code [0, 1]}. */
     public float attachAt(float progress) {
         if (attach == null) {
-            return 1f;   // nothing authored: follow the bone, as a Timed Effect always has
+            return 1f;   // nothing authored: follow the bone, as a Timed Photon FX always has
         }
         float at = Math.max(0f, Math.min(1f, progress));
         Number value = attach.get(at, () -> 1f);
@@ -347,32 +346,32 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
 
     @Override
     public String label() {
-        return FxPickers.labelOf(effect);
+        return FxPickers.labelOf(fx);
     }
 
     // ---- inspector
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        FxPickers.addEffectPicker(father, "es.notify.effect", () -> effect, this::setEffect);
+        FxPickers.addPhotonFxPicker(father, "es.notify.fx", () -> fx, this::setFx);
         ConfiguratorParser.createConfigurators(father, this);
         father.addConfigurator(advancedRows());
     }
 
     /** Persona's Advanced fold on the Niagara notify: the progress parameter and the curve pairs. */
     private Configurator advancedRows() {
-        ConfiguratorGroup group = new ConfiguratorGroup("es.notify.advanced_effect", true);
+        ConfiguratorGroup group = new ConfiguratorGroup("es.notify.advanced_fx", true);
         SelectorConfigurator<Progress> mode = new SelectorConfigurator<>("es.notify.progress",
                 () -> progress, this::setProgress, Progress.NONE, false, List.of(Progress.values()),
                 value -> value.name().charAt(0) + value.name().substring(1).toLowerCase(Locale.ROOT));
         mode.setTips(net.minecraft.network.chat.Component.translatable("es.notify.progress.tips"));
         group.addConfigurator(mode);
-        FxPickers.addObjectPicker(group, "es.notify.progress_object", () -> effect,
+        FxPickers.addObjectPicker(group, "es.notify.progress_object", () -> fx,
                 () -> progressObject, value -> progressObject = value);
         // FLOAT only, both here and on a curve row: what these rows write is a fraction, and an INT
         // slot offered one turns a 0..1 ramp into a step function that reads as an FX that ignores
         // the window (doc 27 §9.5)
-        FxPickers.addSlotPicker(group, "es.notify.progress_slot", () -> effect, () -> progressObject,
+        FxPickers.addSlotPicker(group, "es.notify.progress_slot", () -> fx, () -> progressObject,
                 FxPickers.FLOAT_ONLY, () -> progressPath, value -> progressPath = value);
         group.addConfigurator(curveRows());
         return group;
@@ -400,9 +399,9 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
         curve.textField.setId("es_notify_curve_name");
         curve.setTips(net.minecraft.network.chat.Component.translatable("es.notify.curve_name.tips"));
         row.addConfigurator(curve);
-        FxPickers.addObjectPicker(row, "es.notify.curve_object", () -> effect,
+        FxPickers.addObjectPicker(row, "es.notify.curve_object", () -> fx,
                 () -> get.get().object(), value -> set.accept(new CurveBinding(get.get().curve(), value, get.get().path())));
-        FxPickers.addSlotPicker(row, "es.notify.curve_slot", () -> effect, () -> get.get().object(),
+        FxPickers.addSlotPicker(row, "es.notify.curve_slot", () -> fx, () -> get.get().object(),
                 FxPickers.FLOAT_ONLY,
                 () -> get.get().path(), value -> set.accept(new CurveBinding(get.get().curve(), get.get().object(), value)));
         return row;
@@ -413,7 +412,7 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
     @Override
     @Nullable
     public Running begin(NotifyContext ctx) {
-        FxInstance instance = EffectNotifies.spawn(ctx, this);
+        PhotonFxInstance instance = PhotonFxNotifies.spawn(ctx, this);
         if (instance == null) {
             return null;
         }

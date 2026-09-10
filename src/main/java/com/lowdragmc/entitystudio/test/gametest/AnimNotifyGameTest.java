@@ -589,7 +589,7 @@ public final class AnimNotifyGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aClientOnlyTypeIsUnknownToTheServerAndNeverFires(GameTestHelper helper) {
-        for (String clientOnly : List.of("es:play_sound", "es:play_effect", "es:timed_effect")) {
+        for (String clientOnly : List.of("es:play_sound", "es:play_photon_fx", "es:timed_photon_fx")) {
             assertTrue(helper, "the server does not register " + clientOnly, !NotifyTypes.has(clientOnly));
         }
         CompoundTag tag = new CompoundTag();

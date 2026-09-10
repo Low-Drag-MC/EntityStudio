@@ -38,7 +38,7 @@ class BoneAnchorTest {
         return root;
     }
 
-    private static Vector3f where(EffectAnchor anchor) {
+    private static Vector3f where(FxAnchor anchor) {
         Matrix4f world = new Matrix4f();
         assertTrue(anchor.world(world), "the anchor is somewhere");
         return world.getTranslation(new Vector3f());

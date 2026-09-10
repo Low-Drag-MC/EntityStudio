@@ -17,8 +17,8 @@ import java.util.List;
 
 /**
  * The client's {@link FxPlayback}: what a script's FX nodes reach on the side that draws. Spawns
- * through the same {@link AnchoredEffectExecutor} the notifies and the FX Player use, registers
- * with the tree's {@link LiveEffects}, and finds effects back the same way.
+ * through the same {@link PhotonFxExecutor} the notifies and the FX Player use, registers
+ * with the tree's {@link LivePhotonFx}, and finds effects back the same way.
  */
 public final class ClientFxPlayback implements FxPlayback {
 
@@ -54,13 +54,13 @@ public final class ClientFxPlayback implements FxPlayback {
     }
 
     @Nullable
-    private static FxHandle spawn(PrefabInstance tree, String fx, EffectAnchor anchor, boolean attached,
+    private static FxHandle spawn(PrefabInstance tree, String fx, FxAnchor anchor, boolean attached,
                                   Vector3f offset, Vector3f rotationDegrees, Vector3f scale, String tag) {
         // ⚠️ The tree's side FIRST, before anything else here is touched. This playback is installed
         // process-wide, so a script on the INTEGRATED server reaches it too; a server tree gets the
         // dedicated server's answer — nothing here draws — rather than an FX loaded on the server
         // thread, which compiles shaders off the render thread and breaks every Photon material for
-        // the session. Before LiveEffects too: asking that map to make a registry would be the
+        // the session. Before LivePhotonFx too: asking that map to make a registry would be the
         // server thread writing the client's static state, which is the same bug one door along.
         Entity host = tree.host();
         if (host != null && !host.level().isClientSide()) {
@@ -71,24 +71,24 @@ public final class ClientFxPlayback implements FxPlayback {
             return null;
         }
         return FxSpawns.spawn(level, fx, anchor, attached, offset, rotationDegrees, scale,
-                new EffectSource.Script(tag == null ? "" : tag), tree);
+                new PhotonFxSource.Script(tag == null ? "" : tag), tree);
     }
 
     @Override
     public List<FxHandle> ofNotify(PrefabInstance tree, String label) {
-        LiveEffects effects = LiveEffects.existing(tree);
+        LivePhotonFx effects = LivePhotonFx.existing(tree);
         return effects == null ? List.of() : new ArrayList<>(effects.ofNotify(label));
     }
 
     @Override
     public List<FxHandle> ofTag(PrefabInstance tree, String tag) {
-        LiveEffects effects = LiveEffects.existing(tree);
+        LivePhotonFx effects = LivePhotonFx.existing(tree);
         return effects == null ? List.of() : new ArrayList<>(effects.ofTag(tag));
     }
 
     @Override
     public void stopAll(PrefabInstance tree, boolean force) {
-        LiveEffects effects = LiveEffects.existing(tree);
+        LivePhotonFx effects = LivePhotonFx.existing(tree);
         if (effects != null) {
             effects.stopAll(force);
         }

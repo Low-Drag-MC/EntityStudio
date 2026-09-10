@@ -11,7 +11,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Plays a Photon FX at an {@link EffectAnchor}, with an offset, a rotation and a scale in the
+ * Plays a Photon FX at an {@link FxAnchor}, with an offset, a rotation and a scale in the
  * anchor's frame, and follows the anchor every frame while {@code attached}.
  *
  * <p>Photon's {@code EntityEffectExecutor} is welded to an entity's eye position; this one asks an
@@ -32,9 +32,9 @@ import org.joml.Vector3f;
  * change and de-duplicates by FX, and neither is wanted for a notify that may legitimately fire
  * the same effect twice in a swing.
  */
-public final class AnchoredEffectExecutor extends FXEffectExecutor {
+public final class PhotonFxExecutor extends FXEffectExecutor {
 
-    private final EffectAnchor anchor;
+    private final FxAnchor anchor;
     /**
      * How much of the anchor's movement the effect takes, this frame — 1 follows it exactly, 0 leaves
      * it where it is, and between the two it sits proportionally between the place it let go of and
@@ -61,7 +61,7 @@ public final class AnchoredEffectExecutor extends FXEffectExecutor {
      * @param anchor   what the effect hangs from
      * @param attached whether to follow the anchor after spawning, or leave the effect where it spawned
      */
-    public AnchoredEffectExecutor(FX fx, Level level, EffectAnchor anchor, boolean attached) {
+    public PhotonFxExecutor(FX fx, Level level, FxAnchor anchor, boolean attached) {
         super(fx, level);
         this.anchor = anchor;
         this.follow = attached ? 1f : 0f;
@@ -78,7 +78,7 @@ public final class AnchoredEffectExecutor extends FXEffectExecutor {
         this.follow = Math.max(0f, Math.min(1f, weight));
     }
 
-    public EffectAnchor anchor() {
+    public FxAnchor anchor() {
         return anchor;
     }
 

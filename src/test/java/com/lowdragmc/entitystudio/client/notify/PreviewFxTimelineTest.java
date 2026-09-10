@@ -38,7 +38,7 @@ class PreviewFxTimelineTest {
 
         @Override
         public void spawn(PreviewFxTimeline.Spawn spawn) {
-            calls.add("spawn " + spawn.effect().effect() + "@" + spawn.at());
+            calls.add("spawn " + spawn.effect().fx() + "@" + spawn.at());
         }
     }
 
@@ -48,13 +48,13 @@ class PreviewFxTimelineTest {
 
     /** A Play Effect at {@code time} on the montage's own notify track. */
     private static ClipDocument.NotifyItem effectAt(MontageDocument document, String fx, float time) {
-        PlayEffectNotify notify = new PlayEffectNotify(fx);
+        PlayPhotonFxNotify notify = new PlayPhotonFxNotify(fx);
         return document.addNotify(time, 0, notify);
     }
 
     /** A Timed Effect window at {@code time} lasting {@code duration}. */
     private static ClipDocument.NotifyItem windowAt(MontageDocument document, String fx, float time, float duration) {
-        TimedEffectNotify notify = new TimedEffectNotify(fx);
+        TimedPhotonFxNotify notify = new TimedPhotonFxNotify(fx);
         ClipDocument.NotifyItem item = document.addNotify(time, 0, notify);
         document.setNotifyDuration(item, duration);
         return item;
@@ -106,7 +106,7 @@ class PreviewFxTimelineTest {
         List<PreviewFxTimeline.Spawn> spawns = PreviewFxTimeline.spawnsAt(document.notifies(), 1f);
 
         assertEquals(List.of("photon:early", "photon:late"),
-                spawns.stream().map(s -> s.effect().effect()).toList());
+                spawns.stream().map(s -> s.effect().fx()).toList());
     }
 
     // ---- the replay itself ----
@@ -189,7 +189,7 @@ class PreviewFxTimelineTest {
         PreviewFxTimeline.Spawn spawn = PreviewFxTimeline.spawnsAt(document.notifies(), 1.5f).get(0);
         assertEquals(0L, PreviewFxTimeline.seedOf(spawn), "0 means the level's own random, as in a world");
 
-        ((PlayEffectNotify) item.instance()).setEditorSeed(4242);
+        ((PlayPhotonFxNotify) item.instance()).setEditorSeed(4242);
 
         assertEquals(4242L, PreviewFxTimeline.seedOf(PreviewFxTimeline.spawnsAt(document.notifies(), 1.5f).get(0)));
     }

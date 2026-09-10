@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
+import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
+import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
@@ -26,7 +28,7 @@ public class PreviewSceneView extends View {
     public final TrackedDummyWorld level = new TrackedDummyWorld();
     public final PrefabSceneAdapter adapter = new PrefabSceneAdapter(sceneEditor);
     /** The particle scene an FX Player on the previewed prefab plays into. */
-    private final com.lowdragmc.entitystudio.client.notify.PreviewEffects effects;
+    private final PreviewPhotonFx effects;
 
     public PreviewSceneView() {
         super("entitystudio.view.preview", Icons.MESH);
@@ -35,8 +37,8 @@ public class PreviewSceneView extends View {
             layout.heightPercent(100);
         });
         // Photon's particle manager goes onto the level BEFORE createScene, which copies it into the
-        // renderer — an FX Player component on the prefab plays into it (PreviewEffects)
-        effects = com.lowdragmc.entitystudio.client.notify.PreviewEffects.attach(level);
+        // renderer — an FX Player component on the prefab plays into it (PreviewPhotonFx)
+        effects = PreviewPhotonFx.attach(level);
         sceneEditor.scene
                 .createScene(level)
                 .setTickWorld(true)
@@ -71,13 +73,13 @@ public class PreviewSceneView extends View {
     public void showPrefab(@Nullable PrefabInstance tree) {
         if (tree != null) {
             // the tree rides no entity here; its effects go into this viewport's particle scene
-            com.lowdragmc.entitystudio.client.fx.LiveEffects.of(tree).bindLevel(level);
+            LivePhotonFx.of(tree).bindLevel(level);
         }
         adapter.show(tree);
     }
 
     /** The particle scene, for a test that counts what is in the air. */
-    public com.lowdragmc.entitystudio.client.notify.PreviewEffects previewEffects() {
+    public PreviewPhotonFx previewPhotonFx() {
         return effects;
     }
 }

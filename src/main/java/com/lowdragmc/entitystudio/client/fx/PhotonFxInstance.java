@@ -33,21 +33,21 @@ import java.util.function.Consumer;
  *
  * <p><b>Ownership.</b> The particle engine owns the particles and is the only thing that ticks
  * them; this handle owns nothing and goes dead ({@link #isAlive} false) when the runtime finishes,
- * is destroyed, or its engine discards it — a level change, a clear command. {@link LiveEffects}
+ * is destroyed, or its engine discards it — a level change, a clear command. {@link LivePhotonFx}
  * keeps the handles of one tree so they can be found again and prunes the dead ones.
  */
-public final class FxInstance implements FxHandle {
+public final class PhotonFxInstance implements FxHandle {
 
     @Nullable
-    private final AnchoredEffectExecutor executor;
-    private final EffectSource source;
+    private final PhotonFxExecutor executor;
+    private final PhotonFxSource source;
     // a stand-in for tests, which have no particle engine: what "alive" and "stop" mean is supplied
     @Nullable
     private final BooleanSupplier aliveProbe;
     @Nullable
     private final Consumer<Boolean> stopper;
 
-    public FxInstance(AnchoredEffectExecutor executor, EffectSource source) {
+    public PhotonFxInstance(PhotonFxExecutor executor, PhotonFxSource source) {
         this.executor = executor;
         this.source = source;
         this.aliveProbe = null;
@@ -55,19 +55,19 @@ public final class FxInstance implements FxHandle {
     }
 
     /** A handle with no FX behind it — what a registry test registers. */
-    FxInstance(EffectSource source, BooleanSupplier alive, Consumer<Boolean> stop) {
+    PhotonFxInstance(PhotonFxSource source, BooleanSupplier alive, Consumer<Boolean> stop) {
         this.executor = null;
         this.source = source;
         this.aliveProbe = alive;
         this.stopper = stop;
     }
 
-    public EffectSource source() {
+    public PhotonFxSource source() {
         return source;
     }
 
     @Nullable
-    public EffectAnchor anchor() {
+    public FxAnchor anchor() {
         return executor == null ? null : executor.anchor();
     }
 
@@ -195,6 +195,6 @@ public final class FxInstance implements FxHandle {
 
     @Override
     public String toString() {
-        return "FxInstance(" + source + (isAlive() ? ", alive" : ", dead") + ")";
+        return "PhotonFxInstance(" + source + (isAlive() ? ", alive" : ", dead") + ")";
     }
 }

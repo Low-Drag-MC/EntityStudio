@@ -3,11 +3,11 @@ package com.lowdragmc.entitystudio.runtime.fx;
 /**
  * <b>One playing FX, as both sides may speak of it.</b>
  *
- * <p>The client's {@code FxInstance} is the only implementation, and it wraps a Photon runtime that
+ * <p>The client's {@code PhotonFxInstance} is the only implementation, and it wraps a Photon runtime that
  * a dedicated server never has. Scripts and components that live on both sides hold this instead:
  * on a client it is the real thing, on a server nothing ever hands one out ({@link FxPlayback} is
  * absent there) and every node that would ask for one answers null. What the interface offers is
- * exactly what Photon offers a running FX and nothing invented over it — see {@code FxInstance}.
+ * exactly what Photon offers a running FX and nothing invented over it — see {@code PhotonFxInstance}.
  */
 public interface FxHandle {
 

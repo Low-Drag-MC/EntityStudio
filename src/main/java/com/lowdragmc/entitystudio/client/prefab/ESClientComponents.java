@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 
@@ -12,7 +13,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
  * list ({@link ComponentIcons}), both keyed by the same
  * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType} — and, as the one exception to
  * "a component is the same class on a dedicated server", the types that are <b>purely
- * presentation</b> and of no use to a server at all ({@code FXPlayerComponent}): those are
+ * presentation</b> and of no use to a server at all ({@code PhotonFxPlayerComponent}): those are
  * registered here alone, and a server loads a prefab carrying one with an {@code UnknownComponent}
  * in its place, data intact. The same split the client-only notify types keep (doc 27 §6-5).
  *
@@ -49,12 +50,12 @@ public final class ESClientComponents {
         // asked Photon for an FX there, which compiled shaders off the render thread and broke every
         // Photon material for the session. The flag makes a server TREE demote it (PrefabInstance).
         ESComponents.register(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.of(
-                        com.lowdragmc.entitystudio.client.fx.FXPlayerComponent.TYPE,
-                        com.lowdragmc.entitystudio.client.fx.FXPlayerComponent::new)
+                        PhotonFxPlayerComponent.TYPE,
+                        PhotonFxPlayerComponent::new)
                 .category(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.RENDERING)
                 .allowMultiple()
                 .clientOnly());
-        ComponentIcons.register(ESComponents.of(com.lowdragmc.entitystudio.client.fx.FXPlayerComponent.TYPE),
+        ComponentIcons.register(ESComponents.of(PhotonFxPlayerComponent.TYPE),
                 Icons.GRADIENT);
         // by type object, not by string: a typo used to mean "silently never drawn", and the two
         // registries could name a type this one does not have

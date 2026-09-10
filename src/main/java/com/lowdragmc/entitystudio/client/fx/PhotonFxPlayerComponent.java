@@ -13,9 +13,10 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>FX Player</b> — plays one Photon FX at the object it sits on: Unity's {@code ParticleSystem}
- * on a GameObject, Unreal's {@code UNiagaraComponent} on an actor. The object's transform is the
- * effect's; there is no offset here because there is no need for one — move the object.
+ * <b>Photon FX Player</b> — plays one Photon FX at the object it sits on: Unity's
+ * {@code ParticleSystem} on a GameObject, Unreal's {@code UNiagaraComponent} on an actor. The
+ * object's transform is the FX's; there is no offset here because there is no need for one — move
+ * the object.
  *
  * <p><b>Client only</b>, and <b>not because of where it is registered</b>. A dedicated server never
  * has the class, but an integrated server shares the client's process and the client's registry,
@@ -28,19 +29,28 @@ import org.jetbrains.annotations.Nullable;
  * a client through {@code es_client_rpc}, and the client's script calls {@link #play()}. That is
  * the split the notify types keep too (doc 27 §9.5).
  *
- * <p>The component owns at most one {@link FxInstance} at a time and is that instance's
- * {@link EffectSource.Component source} in the tree's {@link LiveEffects}, so a script's
+ * <p>The component owns at most one {@link PhotonFxInstance} at a time and is that instance's
+ * {@link PhotonFxSource.Component source} in the tree's {@link LivePhotonFx}, so a script's
  * <i>Get Component FX</i> finds it and the tree's end stops it. Where it plays: the host entity's
- * level in a world, the level a preview bound to the tree ({@link LiveEffects#bindLevel}) in an
+ * level in a world, the level a preview bound to the tree ({@link LivePhotonFx#bindLevel}) in an
  * editor — a preview that bound none shows nothing, and says so once.
  */
-public final class FXPlayerComponent extends ESComponent implements FxPlayer {
+public final class PhotonFxPlayerComponent extends ESComponent implements FxPlayer {
 
     public static final String TYPE = "fx_player";
 
-    /** The Photon FX id, {@code namespace:path} under {@code assets/<ns>/fx/}; drawn as a search, not a text field. */
-    @Persisted
-    private String effect = "";
+    /**
+     * The Photon FX id, {@code namespace:path} under {@code assets/<ns>/fx/}; drawn as a search, not
+     * a text field.
+     *
+     * <p>⚠️ The <b>key stays {@code "effect"}</b> while the field is called {@code fx}: this
+     * component is in prefabs an author has already saved, and the key is what a saved tree carries.
+     * Renaming it would leave those components loading with no FX at all — a silent blank, not an
+     * error. The two notify types are a different case: their <i>type ids</i> changed with this
+     * rename, so nothing of theirs loads to be blanked ({@code es:timed_photon_fx}).
+     */
+    @Persisted(key = "effect")
+    private String fx = "";
 
     /** Unreal's {@code bAutoActivate}, Unity's Play On Awake: starts when the component starts. */
     @Configurable(name = "es.fx_player.play_on_enable", tips = "es.fx_player.play_on_enable.tips")
@@ -55,7 +65,7 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
     private boolean attached = true;
 
     @Nullable
-    private transient FxInstance instance;
+    private transient PhotonFxInstance instance;
     private transient boolean playing;
     private transient boolean warnedNoLevel;
 
@@ -66,12 +76,12 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
 
     // ---- what it plays
 
-    public String effect() {
-        return effect;
+    public String fx() {
+        return fx;
     }
 
-    public void setEffect(String effect) {
-        this.effect = effect == null ? "" : effect;
+    public void setFx(String fx) {
+        this.fx = fx == null ? "" : fx;
     }
 
     public boolean playOnEnable() {
@@ -109,7 +119,7 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
     @Override
     public void stop(boolean force) {
         playing = false;
-        FxInstance current = instance;
+        PhotonFxInstance current = instance;
         instance = null;
         if (current != null) {
             current.stop(force);
@@ -129,7 +139,7 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
 
     /** The live instance, for a test or an owner that wants Photon's own object. */
     @Nullable
-    public FxInstance fxInstance() {
+    public PhotonFxInstance fxInstance() {
         return instance;
     }
 
@@ -157,7 +167,7 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
         if (!playing) {
             return;
         }
-        FxInstance current = instance;
+        PhotonFxInstance current = instance;
         if (current != null && current.isAlive()) {
             return;
         }
@@ -170,14 +180,14 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
     }
 
     private void spawn() {
-        FxInstance previous = instance;
+        PhotonFxInstance previous = instance;
         instance = null;
         if (previous != null) {
             previous.stop(true);
         }
         ESObject object = owner();
         PrefabInstance tree = object == null ? null : object.tree();
-        if (tree == null || effect.isEmpty()) {
+        if (tree == null || fx.isEmpty()) {
             return;
         }
         Level level = FxSpawns.levelOf(tree);
@@ -198,15 +208,15 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
         if (!level.isClientSide()) {
             return;
         }
-        instance = FxSpawns.spawn(level, effect, new ObjectAnchor(object), attached,
-                new EffectSource.Component(this), tree);
+        instance = FxSpawns.spawn(level, fx, new ObjectAnchor(object), attached,
+                new PhotonFxSource.Component(this), tree);
     }
 
     // ---- inspector
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        FxPickers.addEffectPicker(father, "es.fx_player.effect", () -> effect, this::setEffect);
+        FxPickers.addPhotonFxPicker(father, "es.fx_player.fx", () -> fx, this::setFx);
         ConfiguratorParser.createConfigurators(father, this);
     }
 }

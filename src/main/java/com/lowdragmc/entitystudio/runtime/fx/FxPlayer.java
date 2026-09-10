@@ -5,7 +5,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * <b>A component that plays one FX at its object</b> — what a script's Play / Stop FX nodes drive.
  *
- * <p>Implemented by the client's {@code FXPlayerComponent}. A server tree carries an
+ * <p>Implemented by the client's {@code PhotonFxPlayerComponent}. A server tree carries an
  * {@code UnknownComponent} in its place, which is not one of these, so a node that asks
  * {@code instanceof FxPlayer} does nothing there — the server neither knows the runtime nor
  * pretends to, and a server-side script that wants an effect asks a client through

@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.fx.FXPlayerComponent;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -84,13 +84,13 @@ public class FxPlayerWorldScenario implements UIScenario {
                     + " as '" + component.type() + "' with " + component.serialize()));
             sc.check("it is an UnknownComponent, never the client class", component instanceof UnknownComponent);
             sc.check("under the FX player's id, data intact", component != null
-                    && FXPlayerComponent.TYPE.equals(component.type())
+                    && PhotonFxPlayerComponent.TYPE.equals(component.type())
                     && "photon:test".equals(component.serialize().getString("effect")));
         });
 
         // ---- the client's side: the real component, playing
         s.timeoutMs(15_000).waitUntil("the client's copy is the FX player, and it plays", ctx -> {
-                    FXPlayerComponent player = clientPlayer(ctx);
+                    PhotonFxPlayerComponent player = clientPlayer(ctx);
                     ctx.log("client-side: " + (player == null ? "no FX player yet"
                             : "playing " + player.isPlaying() + ", instance " + player.fxInstance()));
                     return player != null && player.isPlaying() && player.fxInstance() != null
@@ -105,14 +105,14 @@ public class FxPlayerWorldScenario implements UIScenario {
     }
 
     @Nullable
-    private static FXPlayerComponent clientPlayer(TestContext ctx) {
+    private static PhotonFxPlayerComponent clientPlayer(TestContext ctx) {
         PrefabInstance tree = EsUiTest.studioHandle(ctx);
         ESObject emitter = tree == null ? null : childNamed(tree.root(), EMITTER);
         if (emitter == null) {
             return null;
         }
         for (ESComponent component : emitter.components()) {
-            if (component instanceof FXPlayerComponent player) {
+            if (component instanceof PhotonFxPlayerComponent player) {
                 return player;
             }
         }

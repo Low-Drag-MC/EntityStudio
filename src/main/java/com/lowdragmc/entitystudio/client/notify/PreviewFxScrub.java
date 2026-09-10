@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.client.fx.BoneAnchor;
-import com.lowdragmc.entitystudio.client.fx.EffectSource;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
 import com.lowdragmc.entitystudio.client.fx.FxSpawns;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
@@ -33,7 +33,7 @@ public final class PreviewFxScrub {
     /** What the preview can tell this about the body the effects hang from. */
     public interface Scene {
         @Nullable
-        PreviewEffects effects();
+        PreviewPhotonFx effects();
 
         /** The pose an effect's bone is read from, or null while nothing resolves. */
         @Nullable
@@ -74,7 +74,7 @@ public final class PreviewFxScrub {
      */
     public void follow(boolean enabled, boolean playing, float playhead, int documentVersion,
                        List<ClipDocument.NotifyItem> notifies) {
-        PreviewEffects fx = scene.effects();
+        PreviewPhotonFx fx = scene.effects();
         if (fx == null) {
             return;
         }
@@ -111,7 +111,7 @@ public final class PreviewFxScrub {
      * round's, and three loops show three of everything.
      */
     public void looped(boolean clearOnLoop) {
-        PreviewEffects fx = scene.effects();
+        PreviewPhotonFx fx = scene.effects();
         if (fx != null && clearOnLoop) {
             fx.particles().clear();
             simTime = 0f;
@@ -119,7 +119,7 @@ public final class PreviewFxScrub {
     }
 
     /** Hands the scene back its own clock — when the switch goes off, or the transport starts. */
-    public void resume(PreviewEffects fx) {
+    public void resume(PreviewPhotonFx fx) {
         if (paused) {
             fx.particles().play();
             paused = false;
@@ -127,7 +127,7 @@ public final class PreviewFxScrub {
     }
 
     /** What the scene does for a replay: drop everything, tick, start one effect. */
-    private PreviewFxTimeline.Sim sim(PreviewEffects fx) {
+    private PreviewFxTimeline.Sim sim(PreviewPhotonFx fx) {
         return new PreviewFxTimeline.Sim() {
             @Override
             public void clear() {
@@ -154,11 +154,11 @@ public final class PreviewFxScrub {
                 if (bones == null) {
                     return;
                 }
-                PlaysEffect effect = spawn.effect();
-                FxSpawns.spawn(fx.level(), effect.effect(),
-                        new BoneAnchor(bones, effect.bone(), null, scene.body()),
-                        effect.attached(), effect.locationOffset(), effect.rotationOffset(), effect.scale(),
-                        new EffectSource.Script(SCRUB_TAG), scene.tree(), PreviewFxTimeline.seedOf(spawn));
+                PlaysPhotonFx plays = spawn.effect();
+                FxSpawns.spawn(fx.level(), plays.fx(),
+                        new BoneAnchor(bones, plays.bone(), null, scene.body()),
+                        plays.attached(), plays.locationOffset(), plays.rotationOffset(), plays.scale(),
+                        new PhotonFxSource.Script(SCRUB_TAG), scene.tree(), PreviewFxTimeline.seedOf(spawn));
             }
         };
     }

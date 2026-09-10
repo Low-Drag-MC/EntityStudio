@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * two-character escape, compiles and runs exactly like the escape — and turns the file into a
  * <i>binary</i> in git's eyes: no diff, no {@code add -p}, no hunk-level blame, a merge that cannot
  * be resolved by hand. This repository has done it three times, the last one in production code
- * ({@code PlayEffectNotify}), each time noticed only weeks or commits later. A test is cheaper than
+ * ({@code PlayPhotonFxNotify}), each time noticed only weeks or commits later. A test is cheaper than
  * a fourth time.
  *
  * <p>Java, JSON and the mutation tools' Python are checked: all three are text this project reviews

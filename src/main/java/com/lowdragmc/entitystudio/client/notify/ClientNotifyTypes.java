@@ -23,7 +23,7 @@ public final class ClientNotifyTypes {
 
     public static void bootstrap() {
         NotifyTypes.register(PlaySoundNotify.TYPE);
-        NotifyTypes.register(PlayEffectNotify.TYPE);
-        NotifyTypes.register(TimedEffectNotify.TYPE);
+        NotifyTypes.register(PlayPhotonFxNotify.TYPE);
+        NotifyTypes.register(TimedPhotonFxNotify.TYPE);
     }
 }

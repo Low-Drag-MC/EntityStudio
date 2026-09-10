@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
-import com.lowdragmc.entitystudio.client.notify.PreviewEffects;
+import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
@@ -115,7 +115,7 @@ public final class PreviewStatsOverlay extends UIElement {
     public static PreviewStats.Source of(@Nullable PrefabSceneAdapter adapter,
                                          Supplier<@Nullable ESObject> root,
                                          Supplier<@Nullable Skeleton> rig,
-                                         Supplier<@Nullable PreviewEffects> effects) {
+                                         Supplier<@Nullable PreviewPhotonFx> effects) {
         return new PreviewStats.Source() {
             @Override
             public float animationMillis() {
@@ -131,7 +131,7 @@ public final class PreviewStatsOverlay extends UIElement {
 
             @Override
             public int particles() {
-                PreviewEffects scene = effects.get();
+                PreviewPhotonFx scene = effects.get();
                 return scene == null ? -1 : scene.liveParticles();
             }
         };

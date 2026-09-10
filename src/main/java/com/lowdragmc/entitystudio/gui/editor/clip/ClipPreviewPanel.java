@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
@@ -17,7 +18,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.entitystudio.client.notify.PreviewEffects;
+import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
@@ -75,7 +76,7 @@ public class ClipPreviewPanel extends UIElement
     private AnimationComponent driver;
     /** The preview's particle scene, for effect notifies; null on a headless server. */
     @Nullable
-    private PreviewEffects effects;
+    private PreviewPhotonFx effects;
     private String builtFrom = NEVER_BUILT;
 
     /** What {@link #focusJoint} last put the gizmo on; see {@link #gizmoTarget()}. */
@@ -117,9 +118,9 @@ public class ClipPreviewPanel extends UIElement
         });
         gizmoBracket = new com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket(sceneEditor);
         // Photon's particle manager goes onto the level BEFORE createScene, which copies it into the
-        // renderer; an effect notify crossed by this preview plays into it (PreviewEffects)
+        // renderer; an effect notify crossed by this preview plays into it (PreviewPhotonFx)
         TrackedDummyWorld level = new TrackedDummyWorld();
-        effects = PreviewEffects.attach(level);
+        effects = PreviewPhotonFx.attach(level);
         sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
         // ⚠️ A wireframe ground plane, not a floor made of concrete blocks. The blend space and
         // blueprint previews both draw PreviewGrid; a checkerboard of real blocks made this one the
@@ -156,7 +157,7 @@ public class ClipPreviewPanel extends UIElement
         com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
         com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(sceneEditor,
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.of(
-                        adapter, this::previewRoot, this::skeleton, this::previewEffects),
+                        adapter, this::previewRoot, this::skeleton, this::previewPhotonFx),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay::isShown);
 
         addEventListener(UIEvents.TICK, e -> tick());
@@ -465,7 +466,7 @@ public class ClipPreviewPanel extends UIElement
             new com.lowdragmc.entitystudio.client.notify.PreviewFxScrub(
                     new com.lowdragmc.entitystudio.client.notify.PreviewFxScrub.Scene() {
                         @Override
-                        public PreviewEffects effects() {
+                        public PreviewPhotonFx effects() {
                             return effects;
                         }
 
@@ -597,9 +598,9 @@ public class ClipPreviewPanel extends UIElement
         AnimationComponent component = PreviewRig.takeOver(built, new AnimationComponent());
         component.setLiveClip(state.document::toAsset);
         component.setNotifyListener(this::onNotifyFired);
-        component.notifyEnvironment().putService(PreviewEffects.class, effects);
+        component.notifyEnvironment().putService(PreviewPhotonFx.class, effects);
         if (effects != null) {
-            com.lowdragmc.entitystudio.client.fx.LiveEffects.of(built.tree()).bindLevel(effects.level());
+            LivePhotonFx.of(built.tree()).bindLevel(effects.level());
         }
         previewTree = built.tree();
         previewRoot = built.root();
@@ -645,7 +646,7 @@ public class ClipPreviewPanel extends UIElement
     /** The component posing the preview, or null while no source model resolves. */
     /** The particle scene effect notifies play into here, for a test that counts what is in the air. */
     @Nullable
-    public PreviewEffects previewEffects() {
+    public PreviewPhotonFx previewPhotonFx() {
         return effects;
     }
 

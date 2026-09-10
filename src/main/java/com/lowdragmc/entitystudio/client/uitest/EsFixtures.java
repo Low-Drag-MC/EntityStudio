@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
@@ -1045,8 +1046,8 @@ public final class EsFixtures {
         ESObject emitter = new ESObject("Emitter");
         root.addChild(emitter);
         emitter.transform().localPosition().set(0f, 1f, 0f);
-        var player = new com.lowdragmc.entitystudio.client.fx.FXPlayerComponent();
-        player.setEffect("photon:test");
+        var player = new PhotonFxPlayerComponent();
+        player.setFx("photon:test");
         player.setLoop(true);   // fifty ticks of particles, again and again: alive whenever a check asks
         emitter.addComponent(player);
         return writePrefab("FxSubject", root);

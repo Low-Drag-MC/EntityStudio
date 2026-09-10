@@ -8,7 +8,7 @@ import org.joml.Matrix4f;
  * <p>The one question an attached effect asks every frame, separated from who is asking it. A
  * notify anchors to a bone by name ({@link BoneAnchor}); a component anchors to the object it sits
  * on ({@link ObjectAnchor}); a script may anchor to either. The executor that follows the anchor
- * ({@link AnchoredEffectExecutor}) knows none of that — it composes the notify's offset onto
+ * ({@link PhotonFxExecutor}) knows none of that — it composes the notify's offset onto
  * whatever matrix comes back and moves the FX root there, which is the whole of Unreal's
  * {@code AttachToComponent(MeshComp, SocketName)} as seen from the particle system.
  *
@@ -21,7 +21,7 @@ import org.joml.Matrix4f;
  * lands where the body is drawn, not where the tick left it — anchored at the tick an effect sits
  * still for three frames and jumps on the fourth.
  */
-public interface EffectAnchor {
+public interface FxAnchor {
 
     /**
      * The anchor's world matrix — position, orientation and scale of the thing the effect hangs

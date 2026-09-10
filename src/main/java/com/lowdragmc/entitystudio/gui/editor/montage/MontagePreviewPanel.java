@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
@@ -22,7 +23,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.entitystudio.client.notify.PreviewEffects;
+import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.entitystudio.client.notify.PreviewFxScrub;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -72,7 +73,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     private AnimationBlueprintComponent driver;
     /** The preview's particle scene, for effect notifies; null on a headless server. */
     @Nullable
-    private PreviewEffects effects;
+    private PreviewPhotonFx effects;
     private String builtFrom = NEVER_BUILT;
 
     /** The graph the driver runs, rebuilt when the preview slot changes; identity is what the driver watches. */
@@ -123,9 +124,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             layout.flex(1);
         });
         // Photon's particle manager on the level BEFORE createScene copies it into the renderer;
-        // an effect notify the montage crosses plays into it (PreviewEffects)
+        // an effect notify the montage crosses plays into it (PreviewPhotonFx)
         TrackedDummyWorld level = new TrackedDummyWorld();
-        effects = PreviewEffects.attach(level);
+        effects = PreviewPhotonFx.attach(level);
         sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
         // ⚠️ BEFORE, never after: Scene.createScene has claimed the after-slot for the pass that
         // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
@@ -157,7 +158,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
         com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(sceneEditor,
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.of(
-                        adapter, this::previewRoot, this::previewedSkeleton, this::previewEffects),
+                        adapter, this::previewRoot, this::previewedSkeleton, this::previewPhotonFx),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay::isShown);
         addEventListener(UIEvents.TICK, e -> tick());
     }
@@ -297,7 +298,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     /** Holds the effects to the playhead while the viewport's FX Scrub option is on. */
     private final PreviewFxScrub fxScrub = new PreviewFxScrub(new PreviewFxScrub.Scene() {
         @Override
-        public PreviewEffects effects() {
+        public PreviewPhotonFx effects() {
             return effects;
         }
 
@@ -638,9 +639,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // the same swap the blueprint preview makes, with the by-name rebind when the skeleton is
         // not the subject's own
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
-        component.putNotifyService(PreviewEffects.class, effects);
+        component.putNotifyService(PreviewPhotonFx.class, effects);
         if (effects != null) {
-            com.lowdragmc.entitystudio.client.fx.LiveEffects.of(built.tree()).bindLevel(effects.level());
+            LivePhotonFx.of(built.tree()).bindLevel(effects.level());
         }
         // the body root motion moves, and where it stands now — Loop and Reset brings it back here
         host = built.driverHost();
@@ -715,7 +716,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
     /** The particle scene effect notifies play into here, for a test that counts what is in the air. */
     @Nullable
-    public PreviewEffects previewEffects() {
+    public PreviewPhotonFx previewPhotonFx() {
         return effects;
     }
 

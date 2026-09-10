@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.gui.editor.example.InputExample;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
@@ -365,14 +366,14 @@ public class CharacterScenario implements UIScenario {
                 ctx.require("the client installed its FX playback", playback != null);
                 var handle = playback.spawnAt(tree.root(), FOLLOW_FX, true, new org.joml.Vector3f(),
                         new org.joml.Vector3f(), new org.joml.Vector3f(1f, 1f, 1f), "follow");
-                ctx.require("the fx spawned", handle instanceof com.lowdragmc.entitystudio.client.fx.FxInstance);
+                ctx.require("the fx spawned", handle instanceof PhotonFxInstance);
                 ctx.put(FOLLOW_HANDLE, handle);
             });
             g.timeoutMs(8_000).waitUntil("the effect's root stands between the last tick and this one, not on the tick",
                     ctx -> {
                         LocalPlayer player = ctx.mc().player;
                         var tree = ESEntityRuntime.instance(player, MOUNT);
-                        var fx = ctx.<com.lowdragmc.entitystudio.client.fx.FxInstance>get(FOLLOW_HANDLE);
+                        var fx = ctx.<PhotonFxInstance>get(FOLLOW_HANDLE);
                         var root = new org.joml.Vector3f();
                         if (!fx.rootPosition(root)) {
                             return false;
@@ -401,7 +402,7 @@ public class CharacterScenario implements UIScenario {
                                 + ", off the last tick by " + offLast + ", off the stride by " + alongStride);
                         return stride > 0.05 && offTick > 0.02f && offLast > 0.02f && alongStride < 0.01f;
                     });
-            g.step("stop it", ctx -> ctx.<com.lowdragmc.entitystudio.client.fx.FxInstance>get(FOLLOW_HANDLE).stop(true));
+            g.step("stop it", ctx -> ctx.<PhotonFxInstance>get(FOLLOW_HANDLE).stop(true));
         });
 
         s.group("a left click attacks: predicted here, served by the integrated server under the same key", g -> {

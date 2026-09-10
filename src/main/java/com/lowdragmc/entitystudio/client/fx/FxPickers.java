@@ -33,7 +33,7 @@ public final class FxPickers {
      * @param father the group to add the row to
      * @param nameKey the row's label key; its {@code .tips} is the tooltip
      */
-    public static void addEffectPicker(ConfiguratorGroup father, String nameKey, Supplier<String> current, Consumer<String> chosen) {
+    public static void addPhotonFxPicker(ConfiguratorGroup father, String nameKey, Supplier<String> current, Consumer<String> chosen) {
         // asked when the search runs, like the sibling pickers: a row built before the packs were
         // walked would offer nothing for the rest of its life. FXHelper.listAllFX caches the answer
         // and drops it on reload, so asking per keystroke costs one volatile read

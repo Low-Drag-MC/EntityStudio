@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
+import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import org.jetbrains.annotations.Nullable;
@@ -348,9 +350,9 @@ public class MontageEditorScenario implements UIScenario {
         s.settleMs(300);
         EsUiTest.hoverMenuBranch(s, "open Add Notify... for an effect", "Add Notify...");
         s.settleMs(300);
-        EsUiTest.clickMenuLeaf(s, "pick Play Effect", "Play Effect");
+        EsUiTest.clickMenuLeaf(s, "pick Play Photon FX", "Play Photon FX");
         s.settleMs(400)
-                .check("a Play Effect landed, and the viewport's gizmo came on for it, bar and all", ctx -> {
+                .check("a Play Photon FX landed, and the viewport's gizmo came on for it, bar and all", ctx -> {
                     var notifies = doc(ctx).notifies();
                     var target = view(ctx).preview().gizmoTarget();
                     boolean bar = view(ctx).preview().sceneEditor().gizmoBar.isDisplayed();
@@ -473,32 +475,32 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.log("undo stack across the drop: " + before + " -> " + now);
                     return now == before + 1;
                 })
-                // a Play Effect fires its FX and lets go of it, so an FX whose emitter loops on its
-                // own never ends — the Details pane says so in red, exactly when the chosen FX is one
-                // (Photon's emitters loop by default; Unreal refuses such a system, we warn)
+                // a Play Photon FX fires its FX and lets go of it, so an FX whose emitter loops on
+                // its own never ends — the Details pane says so in red, exactly when the chosen FX
+                // is one (Photon's emitters loop by default; Unreal refuses such a system, we warn)
                 .check("the looping line under the picker shows exactly when the FX has a looping emitter", ctx -> {
-                    var effect = playEffect(ctx);
-                    var hint = ctx.el("#es_notify_effect_looping");
-                    boolean loops = com.lowdragmc.entitystudio.client.fx.FxPickers.hasLoopingEmitter(effect.effect());
-                    ctx.log("effect '" + effect.effect() + "' looping emitter: " + loops + ", hint shown: " + hint.isVisible());
+                    var plays = playEffect(ctx);
+                    var hint = ctx.el("#es_notify_fx_looping");
+                    boolean loops = com.lowdragmc.entitystudio.client.fx.FxPickers.hasLoopingEmitter(plays.fx());
+                    ctx.log("fx '" + plays.fx() + "' looping emitter: " + loops + ", hint shown: " + hint.isVisible());
                     return hint.isVisible() == loops;
                 })
                 .step("point it at an id no .fx answers to", ctx -> {
                     var item = playEffectItem(ctx);
-                    ((com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) item.instance()).setEffect("es:nothing_here");
+                    ((PlayPhotonFxNotify) item.instance()).setFx("es:nothing_here");
                 })
                 .settleMs(200)
-                .check("and the line goes away", ctx -> !ctx.el("#es_notify_effect_looping").isVisible())
+                .check("and the line goes away", ctx -> !ctx.el("#es_notify_fx_looping").isVisible())
                 .step("and back at the test fx", ctx -> {
                     var item = playEffectItem(ctx);
-                    ((com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) item.instance()).setEffect(TEST_FX);
+                    ((PlayPhotonFxNotify) item.instance()).setFx(TEST_FX);
                 })
                 .settleMs(200)
-                .check("and it follows", ctx -> ctx.el("#es_notify_effect_looping").isVisible()
+                .check("and it follows", ctx -> ctx.el("#es_notify_fx_looping").isVisible()
                         == com.lowdragmc.entitystudio.client.fx.FxPickers.hasLoopingEmitter(TEST_FX))
                 .step("give it a bone no rig has", ctx -> {
                     var item = playEffectItem(ctx);
-                    ((com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) item.instance()).setBone("nope_bone");
+                    ((PlayPhotonFxNotify) item.instance()).setBone("nope_bone");
                     doc(ctx).notifyEdited();
                 })
                 .settleMs(300)
@@ -1326,7 +1328,7 @@ public class MontageEditorScenario implements UIScenario {
             g.step("put a timed effect window at 0.2 s, stop the transport and stand a quarter into it", ctx -> {
                 var document = doc(ctx);
                 var window = document.addNotify(0.2f, 0,
-                        new com.lowdragmc.entitystudio.client.notify.TimedEffectNotify(TEST_FX));
+                        new TimedPhotonFxNotify(TEST_FX));
                 document.setNotifyDuration(window, 0.8f);
                 ctx.put(FX_WINDOW_ID, window.id());
                 view(ctx).preview().stop();
@@ -1447,10 +1449,10 @@ public class MontageEditorScenario implements UIScenario {
             // NotifyList.notifyEdited() — nothing else; the steps above went through moveNotify,
             // which is a different way to reach touch(). Emptying notifyEdited's body would leave
             // every check above green and put the reported bug straight back.
-            g.step("clear the effect on the notify itself, then say it was edited", ctx -> {
+            g.step("clear the FX on the notify itself, then say it was edited", ctx -> {
                 var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
                 ctx.require("the window is still there", window != null);
-                ((com.lowdragmc.entitystudio.client.notify.TimedEffectNotify) window.instance()).setEffect("");
+                ((TimedPhotonFxNotify) window.instance()).setFx("");
                 doc(ctx).notifyEdited();
             }).settleMs(500)
                     .check("the scene follows an edit that moved nothing on the timeline", ctx -> {
@@ -1459,9 +1461,9 @@ public class MontageEditorScenario implements UIScenario {
                                 + ", playhead " + state(ctx).playhead());
                         return now == 0 && Math.abs(state(ctx).playhead() - 0.4f) < 1e-3f;
                     });
-            g.step("point it back at the test effect the same way", ctx -> {
+            g.step("point it back at the test fx the same way", ctx -> {
                 var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
-                ((com.lowdragmc.entitystudio.client.notify.TimedEffectNotify) window.instance()).setEffect(TEST_FX);
+                ((TimedPhotonFxNotify) window.instance()).setFx(TEST_FX);
                 doc(ctx).notifyEdited();
             }).settleMs(500)
                     .check("and it comes back, still at the same playhead", ctx -> {
@@ -1692,7 +1694,7 @@ public class MontageEditorScenario implements UIScenario {
 
     /** How many particles the montage preview's own scene holds — not the world's. */
     private static int particles(TestContext ctx) {
-        var effects = view(ctx).preview().previewEffects();
+        var effects = view(ctx).preview().previewPhotonFx();
         return effects == null ? 0 : effects.liveParticles();
     }
 
@@ -1975,7 +1977,7 @@ public class MontageEditorScenario implements UIScenario {
     @Nullable
     private static ClipDocument.NotifyItem playEffectItem(TestContext ctx) {
         for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
-            if (item.instance() instanceof com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) {
+            if (item.instance() instanceof PlayPhotonFxNotify) {
                 return item;
             }
         }
@@ -1983,9 +1985,9 @@ public class MontageEditorScenario implements UIScenario {
     }
 
     @Nullable
-    private static com.lowdragmc.entitystudio.client.notify.PlayEffectNotify playEffect(TestContext ctx) {
+    private static PlayPhotonFxNotify playEffect(TestContext ctx) {
         ClipDocument.NotifyItem item = playEffectItem(ctx);
-        return item == null ? null : (com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) item.instance();
+        return item == null ? null : (PlayPhotonFxNotify) item.instance();
     }
 
     /** The Bone field of whatever the Details pane is showing, or null. */

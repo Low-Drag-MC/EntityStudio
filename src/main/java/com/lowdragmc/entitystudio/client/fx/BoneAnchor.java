@@ -18,7 +18,7 @@ import org.joml.Matrix4f;
  * and the pose the animation instance holds is what answers, whether or not a joint drives an
  * object in this tree.
  */
-public final class BoneAnchor implements EffectAnchor {
+public final class BoneAnchor implements FxAnchor {
 
     private final BoneLocator bones;
     private final String bone;

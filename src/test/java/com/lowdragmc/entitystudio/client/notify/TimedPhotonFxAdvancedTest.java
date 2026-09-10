@@ -16,11 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The advanced half of {@link TimedEffectNotify}: the window's progress and the pose's curves
+ * The advanced half of {@link TimedPhotonFxNotify}: the window's progress and the pose's curves
  * reach the FX's slots the way Unreal's {@code TimedNiagaraEffectAdvanced} pushes them into Niagara
  * user parameters — and the settings survive the file.
  */
-class TimedEffectAdvancedTest {
+class TimedPhotonFxAdvancedTest {
 
     @BeforeAll
     static void accessors() {
@@ -43,23 +43,23 @@ class TimedEffectAdvancedTest {
 
     @Test
     void progressRunsForwardOrReverseOverTheWindowAndIsClamped() {
-        assertEquals(0.25f, TimedEffectNotify.progressAt(0.25f, 1f, TimedEffectNotify.Progress.FORWARD), 1e-6f);
-        assertEquals(0.75f, TimedEffectNotify.progressAt(0.25f, 1f, TimedEffectNotify.Progress.REVERSE), 1e-6f);
-        assertEquals(1f, TimedEffectNotify.progressAt(3f, 1f, TimedEffectNotify.Progress.FORWARD), 1e-6f, "past the end is the end");
-        assertEquals(0f, TimedEffectNotify.progressAt(3f, 1f, TimedEffectNotify.Progress.REVERSE), 1e-6f);
-        assertEquals(1f, TimedEffectNotify.progressAt(0.1f, 0f, TimedEffectNotify.Progress.FORWARD), 1e-6f,
+        assertEquals(0.25f, TimedPhotonFxNotify.progressAt(0.25f, 1f, TimedPhotonFxNotify.Progress.FORWARD), 1e-6f);
+        assertEquals(0.75f, TimedPhotonFxNotify.progressAt(0.25f, 1f, TimedPhotonFxNotify.Progress.REVERSE), 1e-6f);
+        assertEquals(1f, TimedPhotonFxNotify.progressAt(3f, 1f, TimedPhotonFxNotify.Progress.FORWARD), 1e-6f, "past the end is the end");
+        assertEquals(0f, TimedPhotonFxNotify.progressAt(3f, 1f, TimedPhotonFxNotify.Progress.REVERSE), 1e-6f);
+        assertEquals(1f, TimedPhotonFxNotify.progressAt(0.1f, 0f, TimedPhotonFxNotify.Progress.FORWARD), 1e-6f,
                 "a window of no length is over at once, not a division by zero");
     }
 
     @Test
     void theWindowsProgressAndThePosesCurvesReachTheirSlots() {
-        TimedEffectNotify notify = new TimedEffectNotify("photon:test");
-        notify.setProgress(TimedEffectNotify.Progress.FORWARD);
+        TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
+        notify.setProgress(TimedPhotonFxNotify.Progress.FORWARD);
         notify.setProgressTarget("emitter", "rate");
         notify.setCurves(List.of(
-                new TimedEffectNotify.CurveBinding("Mouth", "emitter", "size"),
-                new TimedEffectNotify.CurveBinding("Nobody", "emitter", "thickness"),
-                new TimedEffectNotify.CurveBinding("", "emitter", "unbound")));
+                new TimedPhotonFxNotify.CurveBinding("Mouth", "emitter", "size"),
+                new TimedPhotonFxNotify.CurveBinding("Nobody", "emitter", "thickness"),
+                new TimedPhotonFxNotify.CurveBinding("", "emitter", "unbound")));
         CurveReader curves = name -> "Mouth".equals(name) ? 0.7f : Float.NaN;
         Recording fx = new Recording();
 
@@ -74,15 +74,15 @@ class TimedEffectAdvancedTest {
 
     @Test
     void nothingIsWrittenWhenNothingIsBound() {
-        TimedEffectNotify notify = new TimedEffectNotify("photon:test");
+        TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
         Recording fx = new Recording();
         notify.pushBindings(fx, 0.5f, 1f, name -> 1f);
         assertTrue(fx.written.isEmpty(), "the plain Timed Effect touches no slot");
-        notify.setProgress(TimedEffectNotify.Progress.FORWARD);
+        notify.setProgress(TimedPhotonFxNotify.Progress.FORWARD);
         notify.pushBindings(fx, 0.5f, 1f, name -> 1f);
         assertTrue(fx.written.isEmpty(), "progress with no slot chosen has nowhere to go");
         // a slot chosen but Progress left at None: the author's word is None, and the slot keeps its authored value
-        notify.setProgress(TimedEffectNotify.Progress.NONE);
+        notify.setProgress(TimedPhotonFxNotify.Progress.NONE);
         notify.setProgressTarget("emitter", "rate");
         notify.pushBindings(fx, 0.5f, 1f, name -> 1f);
         assertTrue(fx.written.isEmpty(), "None writes nothing even with a slot picked");
@@ -90,24 +90,24 @@ class TimedEffectAdvancedTest {
 
     @Test
     void theAdvancedSettingsSurviveTheFile() {
-        TimedEffectNotify notify = new TimedEffectNotify("photon:test");
-        notify.setProgress(TimedEffectNotify.Progress.REVERSE);
+        TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
+        notify.setProgress(TimedPhotonFxNotify.Progress.REVERSE);
         notify.setProgressTarget("emitter", "rate");
-        notify.setCurves(List.of(new TimedEffectNotify.CurveBinding("Mouth", "emitter", "size"),
-                new TimedEffectNotify.CurveBinding("Blink", "eyes", "duration")));
+        notify.setCurves(List.of(new TimedPhotonFxNotify.CurveBinding("Mouth", "emitter", "size"),
+                new TimedPhotonFxNotify.CurveBinding("Blink", "eyes", "duration")));
         CompoundTag tag = notify.save();
 
-        TimedEffectNotify back = new TimedEffectNotify();
+        TimedPhotonFxNotify back = new TimedPhotonFxNotify();
         back.load(tag);
-        assertEquals("photon:test", back.effect());
-        assertEquals(TimedEffectNotify.Progress.REVERSE, back.progress());
+        assertEquals("photon:test", back.fx());
+        assertEquals(TimedPhotonFxNotify.Progress.REVERSE, back.progress());
         assertEquals("emitter", back.progressObject());
         assertEquals("rate", back.progressPath());
         assertEquals(notify.curves(), back.curves());
 
-        TimedEffectNotify plain = new TimedEffectNotify();
-        plain.load(new TimedEffectNotify("photon:test").save());
-        assertEquals(TimedEffectNotify.Progress.NONE, plain.progress(), "a notify saved before Advanced existed reads as plain");
+        TimedPhotonFxNotify plain = new TimedPhotonFxNotify();
+        plain.load(new TimedPhotonFxNotify("photon:test").save());
+        assertEquals(TimedPhotonFxNotify.Progress.NONE, plain.progress(), "a notify saved before Advanced existed reads as plain");
         assertTrue(plain.curves().isEmpty());
     }
 
@@ -124,7 +124,7 @@ class TimedEffectAdvancedTest {
      */
     @Test
     void attachedIsOneAcrossTheWindowByDefault() {
-        TimedEffectNotify notify = new TimedEffectNotify("photon:test");
+        TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
 
         assertTrue(notify.attached());
         assertEquals(1f, notify.attachAt(0f), 1e-4f);
@@ -137,6 +137,6 @@ class TimedEffectAdvancedTest {
     /** And a notify with nothing authored writes no Attached at all — the file is as it was. */
     @Test
     void aNotifyThatFollowsTheBoneWritesNothingForIt() {
-        assertFalse(new TimedEffectNotify("photon:test").save().contains("attach"));
+        assertFalse(new TimedPhotonFxNotify("photon:test").save().contains("attach"));
     }
 }

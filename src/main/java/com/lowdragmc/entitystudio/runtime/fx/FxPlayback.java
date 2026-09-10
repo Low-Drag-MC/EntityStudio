@@ -14,7 +14,7 @@ import java.util.List;
  *
  * <p>An interface in common code so that the nodes can be common code too: a script graph is one
  * asset that runs on the server and on every client, and the nodes in it must load everywhere. The
- * client's implementation is {@code ClientFxPlayback}, over {@code LiveEffects}.
+ * client's implementation is {@code ClientFxPlayback}, over {@code LivePhotonFx}.
  */
 public interface FxPlayback {
 
