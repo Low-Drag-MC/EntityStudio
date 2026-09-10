@@ -401,6 +401,14 @@ UITEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
      "        running.instance.setPlayRate(PhotonFxNotifies.rateFor(ctx, this));\n",
      ""),
+
+    # doc 27 §9.15: a bone-less FX hangs off the body, and the body is what root motion moves —
+    # the montage preview used to answer previewRoot here, which never moves, so a replayed FX sat
+    # at the tree's origin while a played one travelled
+    ("the montage preview calls the unmoving tree root the body",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontagePreviewPanel.java",
+     "    public ESObject body() {\n        return host != null ? host : previewRoot;\n    }\n",
+     "    public ESObject body() {\n        return previewRoot;\n    }\n"),
 ]
 
 

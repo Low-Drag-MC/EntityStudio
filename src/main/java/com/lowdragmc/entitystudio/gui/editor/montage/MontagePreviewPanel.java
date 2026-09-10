@@ -309,7 +309,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
         @Override
         public ESObject body() {
-            return previewRoot;
+            return MontagePreviewPanel.this.body();
         }
 
         @Override
@@ -759,10 +759,23 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         return current == null ? null : current.boneLocator();
     }
 
+    /**
+     * <b>The body an FX or a gizmo hangs off</b> — the object the driver sits on, which is the one
+     * root motion carries ({@link #host}), not the tree's root.
+     *
+     * <p>⚠️ It used to be {@code previewRoot}, and that was a real bug an author saw: root motion
+     * moves {@link #host} (the pose source's object, {@code PreviewRig.Built.driverHost}) while
+     * {@code previewRoot} is the {@code "Preview"} object the rig was built under and never moves.
+     * The <b>live</b> dispatch anchors an FX to {@code ctx.host()}, which the driver sets to its own
+     * owner ({@code AnimationBlueprintComponent.setHost(owner())}) — so a played FX travelled with
+     * the body while the same FX replayed by a timeline drag ({@code PreviewFxScrub}, which asks
+     * this) appeared back at the origin. The clip editor never had it: there, root motion moves
+     * {@code previewRoot} itself, so both answers were the same object's ancestor chain.
+     */
     @Override
     @Nullable
     public ESObject body() {
-        return previewRoot;
+        return host != null ? host : previewRoot;
     }
 
     @Override

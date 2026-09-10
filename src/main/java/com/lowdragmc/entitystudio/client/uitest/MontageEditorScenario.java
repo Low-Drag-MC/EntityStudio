@@ -1317,6 +1317,73 @@ public class MontageEditorScenario implements UIScenario {
                 })
                 .step("stop", ctx -> view(ctx).preview().stop()));
 
+        // ---- 9b. An FX with NO BONE hangs off the body — and the body is the one root motion
+        // carries, on the scrub path as well as while playing.
+        //
+        // ⚠️⚠️ The reported bug: dragging the playhead into a travelling segment put the replayed
+        // FX back at the tree's origin. An empty bone name falls through to the "body"
+        // ({@code BoneAnchor}: Unreal's GetSocketTransform order), and the two paths disagreed about
+        // which object that is — the live dispatch uses the driver's owner (what root motion moves),
+        // the scrub replay asked the panel, which answered {@code previewRoot} (the object the rig
+        // was built under, which never moves).
+        //
+        // ⚠️ Asserted against the BODY's world position rather than "not zero": a check that only
+        // said "away from the origin" would pass on any FX that happened to be somewhere, and the
+        // travel here is what makes the two objects differ at all — so the distance from home is
+        // asserted too, or the whole thing could pass with the body standing still.
+        s.group("an FX with no bone follows the body the root motion moved, on the scrub path too", g -> {
+            // ⚠️ Near the END of the travelling segment, not just inside it: measured, 0.3 s in the
+            // body has moved 1.3 mm — the travel curve ramps — and a check that asks "has it moved"
+            // there is asking about noise. The previous group's own scrub proves the end has moved.
+            g.step("put a window with no bone at the end of the travelling segment, and stand in it", ctx -> {
+                var document = doc(ctx);
+                float end = document.duration();
+                float at = Math.max(ctx.<Float>get(RM_SEGMENT_AT), end - 0.5f);
+                var notify = new TimedPhotonFxNotify(TEST_FX);   // bone left empty: the body
+                var window = document.addNotify(at, 0, notify);
+                document.setNotifyDuration(window, end - at);
+                ctx.put(FX_WINDOW_ID, window.id());
+                view(ctx).preview().stop();
+                view(ctx).state().setRootMotionProcess(RootMotionPreview.Process.LOOP_AND_RESET);
+                view(ctx).timeline().setPlayhead(end - 0.05f);
+            }).settleMs(500);
+            EsUiTest.pickViewOption(g, "turn FX Scrub on", "#es_montage_view_options", "FX Scrub");
+            g.settleMs(600)
+                    .timeoutMs(8_000)
+                    .waitUntil("the scrub replayed the window's FX", ctx -> scrubbedFx(ctx) != null)
+                    .check("it stands where the body stands, which is not where the body started", ctx -> {
+                        var host = view(ctx).preview().driver().owner();
+                        Vector3f body = new Vector3f(host.transform().position());
+                        Vector3f fx = new Vector3f();
+                        ctx.require("the replayed FX has a runtime to ask", scrubbedFx(ctx).rootPosition(fx));
+                        float travelled = new Vector3f(host.transform().localPosition())
+                                .sub(ctx.<Vector3f>get(RM_HOME)).length();
+                        float apart = new Vector3f(fx).sub(body).length();
+                        ctx.log("body at " + body + " (travelled " + travelled + " from home), fx at " + fx
+                                + ", apart " + apart);
+                        return travelled > 0.05f && apart < 0.05f;
+                    });
+            EsUiTest.pickViewOption(g, "turn FX Scrub off again", "#es_montage_view_options", "FX Scrub");
+            // ⚠️ Hand the scene back EMPTY. Switching the scrub off does not take its replayed
+            // copies with it, and `photon:test` drains over fifty ticks — §10 opens by asserting a
+            // stopped preview shows nothing, and it went red on this group's leftovers.
+            g.step("take the window back out, stop, and clear what this group put in the air", ctx -> {
+                var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                if (window != null) {
+                    doc(ctx).removeNotify(window);
+                }
+                view(ctx).preview().stop();
+                var tree = view(ctx).preview().previewTree();
+                if (tree != null) {
+                    com.lowdragmc.entitystudio.client.fx.LivePhotonFx.of(tree).stopAll(true);
+                }
+            }).settleMs(400)
+                    .check("the scene is empty again for whoever comes next", ctx -> {
+                        ctx.log("particles left behind: " + particles(ctx));
+                        return particles(ctx) == 0;
+                    });
+        });
+
         // ---- 10. FX Scrub: the effects stand for the playhead, not for the time since they fired
         //
         // ⚠️ The claim that matters is REPRODUCIBILITY, not "something is on screen". A scrub into a
@@ -1787,13 +1854,22 @@ public class MontageEditorScenario implements UIScenario {
      * the check that uses this.
      */
     private static float scrubbedRate(TestContext ctx) {
+        var replayed = scrubbedFx(ctx);
+        ctx.require("the scrub replayed the window's FX", replayed != null);
+        return replayed.appliedRate();
+    }
+
+    /** The FX the scrub replay put in the scene, or null — its copies carry the scrub's own tag. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.client.fx.PhotonFxInstance scrubbedFx(TestContext ctx) {
         var tree = view(ctx).preview().previewTree();
-        ctx.require("the preview has a tree", tree != null);
-        var live = com.lowdragmc.entitystudio.client.fx.LivePhotonFx.existing(tree);
-        ctx.require("the tree has an FX registry", live != null);
+        var live = tree == null ? null
+                : com.lowdragmc.entitystudio.client.fx.LivePhotonFx.existing(tree);
+        if (live == null) {
+            return null;
+        }
         var replayed = live.ofTag("preview-scrub");
-        ctx.require("the scrub replayed the window's FX", !replayed.isEmpty());
-        return replayed.get(0).appliedRate();
+        return replayed.isEmpty() ? null : replayed.get(0);
     }
 
     /**
