@@ -157,6 +157,13 @@ class ESCommonComponentsTest {
      *       instead of three frames behind it. The default {@code WHEN_DRAWN} visibility is the right
      *       one here for once: a body nobody drew needs no draw-accurate volume, and it falls back to
      *       the tick placement, which is correct rather than degraded.</li>
+     *   <li>{@code physics_bone} measures what the rig is doing in the world — how fast it is
+     *       travelling and turning — so that the solver, which runs in the rig's own space on a
+     *       worker, has something to be thrown about by. ⚠️ Frame and not tick because that
+     *       measurement has to be against the same clock the simulation steps on; a tick sample would
+     *       give a chain a turn rate that jumps three times a frame. The <i>simulation</i> is not
+     *       here at all — it is a pose post-pass inside the animation's own evaluation, which is
+     *       what keeps it off this list twice over.</li>
      * </ul>
      */
     @Test
@@ -169,7 +176,8 @@ class ESCommonComponentsTest {
                 framing.add(type.id());
             }
         }
-        assertEquals(List.of("animation", "animation_blueprint", "collider", "player_input"),
+        assertEquals(List.of("animation", "animation_blueprint", "collider", "physics_bone",
+                        "player_input"),
                 framing.stream().sorted().toList());
     }
 
