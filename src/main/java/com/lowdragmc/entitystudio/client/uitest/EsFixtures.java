@@ -1134,29 +1134,44 @@ public final class EsFixtures {
     }
 
     /**
-     * A body carrying one capsule collider, a block above its feet.
+     * A body carrying <b>one of each shape</b> — a capsule, a box and a sphere.
      *
-     * <p>⚠️ <b>A capsule</b>, not the default box. The capsule is the shape with an axis and rounded
-     * caps — the arcs are hand-written in two different classes — and a fixture that used the
-     * default would leave every line of that unexercised while looking like collider coverage.
+     * <p>⚠️ All three on purpose. Each is a separate piece of hand-written geometry — the capsule's
+     * two rings and four cap arcs, the box's twelve edges, the sphere's three great circles — and
+     * until this carried all of them the in-world outline had only ever drawn a capsule, leaving the
+     * other two written and never once executed.
      *
-     * <p>No mover and no input: this is for looking at, and a body that walked away would make a
-     * pixel count depend on where it walked.
+     * <p>No model and no mover: an import brings its own scale (the fox's shrank a one-block offset
+     * to two centimetres and made an assertion about the volume's height a lie), and a body that
+     * walked away would make a pixel count depend on where it walked. What this is for is the lines
+     * <i>we</i> draw, which need no mesh to hang off.
      */
     public static ResourceLocation createColliderPrefab() {
-        // ⚠️ No model. An import brings its own scale — the fox's shrank a one-block offset to two
-        // centimetres and made this fixture's first assertion about the volume's height a lie — and
-        // what this is for is looking at the lines WE draw, which need no mesh to hang off.
         ESObject root = new ESObject("ColliderSubject");
-        ESObject volume = new ESObject("HurtBox");
-        root.addChild(volume);
-        volume.transform().localPosition().set(0f, 1f, 0f);
-        var collider = new com.lowdragmc.entitystudio.runtime.collision.ColliderComponent();
-        collider.shape().kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.CAPSULE;
-        collider.shape().radius = 0.45f;
-        collider.shape().halfHeight = 0.7f;
-        volume.addComponent(collider);
+        root.addChild(volume("HurtBox", 0f, 1f, 0f, shape -> {
+            shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.CAPSULE;
+            shape.radius = 0.45f;
+            shape.halfHeight = 0.7f;
+        }));
+        root.addChild(volume("HeadBox", 0.9f, 2.6f, 0f, shape -> {
+            shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.BOX;
+            shape.halfExtents.set(0.35f, 0.35f, 0.35f);
+        }));
+        root.addChild(volume("Aura", -0.9f, 2.6f, 0f, shape -> {
+            shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.SPHERE;
+            shape.radius = 0.5f;
+        }));
         return writePrefab("ColliderSubject", root);
+    }
+
+    private static ESObject volume(String name, float x, float y, float z,
+                                   Consumer<com.lowdragmc.entitystudio.core.collision.EsShape> shape) {
+        ESObject object = new ESObject(name);
+        object.transform().localPosition().set(x, y, z);
+        var collider = new com.lowdragmc.entitystudio.runtime.collision.ColliderComponent();
+        shape.accept(collider.shape());
+        object.addComponent(collider);
+        return object;
     }
 
     private static ESObject importFox(String name) {

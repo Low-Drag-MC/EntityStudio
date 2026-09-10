@@ -95,16 +95,20 @@ public class ColliderOutlineScenario implements UIScenario {
             }
         }).settleMs(800);
 
-        s.group("the client's tree really carries the capsule", g -> {
-            g.check("one collider, and it is a capsule", ctx -> {
+        s.group("the client's tree really carries all three shapes", g -> {
+            g.check("a capsule, a box and a sphere", ctx -> {
                 List<ColliderComponent> found = colliders(ctx);
-                ctx.log("colliders on the client = " + found.size());
-                return found.size() == 1 && found.get(0).shape().kind == EsShape.Kind.CAPSULE;
+                ctx.log("colliders on the client = " + found.stream()
+                        .map(c -> c.shape().kind.name()).toList());
+                return found.size() == 3
+                        && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.CAPSULE)
+                        && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.BOX)
+                        && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.SPHERE);
             });
             // ⚠️ In the world, not merely constructed. A collider whose volume never reached the
             // collision world would draw an outline at the origin and this is what says so.
             g.check("and it is in the collision world, where the body is", ctx -> {
-                ColliderComponent collider = colliders(ctx).get(0);
+                ColliderComponent collider = capsule(ctx);
                 var subject = EsUiTest.studioEntity(ctx);
                 // ⚠️ The absolute position. The other one is measured from the collision world's
                 // origin and comparing it against a level coordinate would be comparing two frames.
@@ -152,6 +156,13 @@ public class ColliderOutlineScenario implements UIScenario {
             });
             g.screenshot("22_hitboxes_off_again");
         });
+    }
+
+    /** The capsule one — the volume this scenario's placement checks are about. */
+    private static ColliderComponent capsule(TestContext ctx) {
+        return colliders(ctx).stream()
+                .filter(c -> c.shape().kind == EsShape.Kind.CAPSULE)
+                .findFirst().orElseThrow();
     }
 
     private static List<ColliderComponent> colliders(TestContext ctx) {
