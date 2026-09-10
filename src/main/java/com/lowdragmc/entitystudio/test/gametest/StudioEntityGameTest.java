@@ -327,9 +327,16 @@ public final class StudioEntityGameTest {
         probe.value = "after";
         probe.clearStateDirty();
 
-        // real ticks, because the audit is staggered against the game time and a loop inside one
-        // tick asks the same question two hundred times. AUDIT_PERIOD is 64; this is two rounds.
-        helper.runAfterDelay(140, () -> {
+        // Real ticks, because the audit is staggered against the game time and a loop inside one
+        // tick asks the same question two hundred times.
+        //
+        // ⚠️ Six rounds of AUDIT_PERIOD (64), not two. The audit fires on the ticks where
+        // `(entityId + gameTime) % 64 == 0`, so two rounds is two chances — and a chance is only
+        // taken on a tick this entity is actually ticked on. This test failed about twice in
+        // eleven suite runs at 140 ticks, always with "expected 0, got 1", which is what losing
+        // both of two chances looks like from the outside. Nothing about the audit is per-round,
+        // so more rounds costs nothing and asserts the same thing.
+        helper.runAfterDelay(400, () -> {
             // capturing now reports nothing new only if something already published it — and the one
             // thing that could have is the audit, because nobody declared this change
             var schema = probe.stateSchema();
