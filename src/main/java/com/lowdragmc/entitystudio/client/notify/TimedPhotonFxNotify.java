@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.notify.ConfiguredStateNotify;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -131,6 +132,25 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     @Configurable(name = "es.notify.destroy_at_end", tips = "es.notify.destroy_at_end.tips")
     private boolean destroyAtEnd = false;
 
+    /**
+     * @see PhotonFxNotifies#rateFor
+     */
+    @Configurable(name = "es.notify.play_rate", tips = "es.notify.play_rate.tips")
+    @ConfigNumber(range = {0, 10})
+    private float playRate = 1f;
+
+    /**
+     * Unreal's {@code bApplyRateScaleAsTimeDilation}.
+     *
+     * <p>⚠️ Pushed <b>every tick</b> here rather than only at the spawn Unreal sets it on: a
+     * montage's rate is a runtime number a script can change mid-play ({@code Set Play Rate}), and a
+     * window that read it once would keep an FX at the speed the window happened to open at.
+     *
+     * @see PhotonFxNotifies#rateFor
+     */
+    @Configurable(name = "es.notify.follow_animation_rate", tips = "es.notify.follow_animation_rate.tips")
+    private boolean followAnimationRate = false;
+
     /** Editor only, 0 = a fresh one every time — see {@link PlaysPhotonFx#editorSeed()}. */
     @Configurable(name = "es.notify.editor_seed", tips = "es.notify.editor_seed.tips")
     private int editorSeed = 0;
@@ -163,6 +183,24 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
 
     public void setFx(String fx) {
         this.fx = fx == null ? "" : fx;
+    }
+
+    @Override
+    public float playRate() {
+        return playRate;
+    }
+
+    public void setPlayRate(float playRate) {
+        this.playRate = Math.max(0f, playRate);
+    }
+
+    @Override
+    public boolean followsAnimationRate() {
+        return followAnimationRate;
+    }
+
+    public void setFollowAnimationRate(boolean follow) {
+        this.followAnimationRate = follow;
     }
 
     @Override
@@ -443,6 +481,10 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
         // bone until the blade passes, then let the trail hang in the air" is one field rather than
         // two notifies.
         running.instance.setFollow(attachAt(progressAt(running.elapsed, ctx.event().duration(), Progress.FORWARD)));
+        // likewise every tick: a montage's rate is a runtime number (Montage_Play's argument, a
+        // script's Set Play Rate), so a window that read it only at its spawn would hold the FX at
+        // whatever speed the window happened to open at
+        running.instance.setPlayRate(PhotonFxNotifies.rateFor(ctx, this));
         pushBindings(running.instance, running.elapsed, ctx.event().duration(), ctx.env().curves());
     }
 

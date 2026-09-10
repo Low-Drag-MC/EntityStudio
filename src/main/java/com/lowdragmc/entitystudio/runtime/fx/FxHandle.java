@@ -21,6 +21,16 @@ public interface FxHandle {
     void restart();
 
     /**
+     * How fast it plays: 1 normal, 0.5 half speed, 0 frozen. Scales both the particles and the FX's
+     * own timeline ({@code FXRuntime.setRate}); above 1 it costs the extra simulated time and
+     * nothing else.
+     */
+    void setPlayRate(float rate);
+
+    /** The rate {@link #setPlayRate} last set, 1 by default. */
+    float playRate();
+
+    /**
      * Overrides one of the FX's runtime slots: {@code object} is an object's name in the FX editor,
      * {@code path} the same dotted key its timeline uses ({@code "physics.friction"}). False when
      * there is no such object or slot.

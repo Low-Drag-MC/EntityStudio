@@ -19,6 +19,19 @@ public interface PlaysPhotonFx extends PlacedNotify {
     boolean attached();
 
     /**
+     * How fast the FX plays: 1 normal, 0.5 half speed. Multiplied by the animation's own rate when
+     * {@link #followsAnimationRate()} says so — see {@link PhotonFxNotifies#rateFor}.
+     */
+    float playRate();
+
+    /**
+     * Whether the animation's playback rate multiplies into the FX's — Unreal's
+     * {@code bApplyRateScaleAsTimeDilation} ({@code AnimNotifyState_TimedNiagaraEffect.cpp:40-43},
+     * which sets the spawned component's {@code SetCustomTimeDilation(Animation->RateScale)}).
+     */
+    boolean followsAnimationRate();
+
+    /**
      * The random seed the <b>editor preview</b> gives this FX, or 0 for a fresh one each time.
      *
      * <p>Only the preview reads it: in a world every playback should look a little different, which

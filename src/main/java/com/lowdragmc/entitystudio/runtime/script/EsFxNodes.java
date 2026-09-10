@@ -267,6 +267,35 @@ public final class EsFxNodes {
     }
 
     /**
+     * How fast a playback runs — 1 normal, 0.5 half speed, 0 frozen. Unreal's
+     * {@code SetCustomTimeDilation} on the spawned Niagara component.
+     *
+     * <p>Scales the particles <b>and</b> the FX's own timeline together ({@code FXRuntime.setRate}).
+     * Above 1 it costs the extra simulated time (the simulation sub-steps) and nothing else.
+     */
+    @NodeAttribute(name = "es_fx_set_play_rate", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetFxPlayRate extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public FxHandle instance;
+        @InputPort
+        public float rate = 1f;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            FxHandle handle = ctx.getInput("instance", FxHandle.class, null);
+            Float rate = ctx.getInput("rate", Float.class, 1f);
+            if (handle != null) {
+                handle.setPlayRate(rate == null ? 1f : rate);
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * Writes a number into one of the FX's runtime slots — Unreal's {@code Set Float Parameter}.
      * {@code object} is an object's name in the FX editor, {@code path} the slot's key, the same
      * dotted key the FX timeline's control track uses ({@code "physics.friction"}).

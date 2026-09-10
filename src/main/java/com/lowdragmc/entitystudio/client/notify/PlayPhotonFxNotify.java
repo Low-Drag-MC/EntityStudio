@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.runtime.notify.ConfiguredInstantNotify;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -60,6 +61,15 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify
     @Configurable(name = "es.notify.attached", tips = "es.notify.attached.tips")
     private boolean attached = true;
 
+    /** @see PhotonFxNotifies#rateFor */
+    @Configurable(name = "es.notify.play_rate", tips = "es.notify.play_rate.tips")
+    @ConfigNumber(range = {0, 10})
+    private float playRate = 1f;
+
+    /** Unreal's {@code bApplyRateScaleAsTimeDilation}. @see PhotonFxNotifies#rateFor */
+    @Configurable(name = "es.notify.follow_animation_rate", tips = "es.notify.follow_animation_rate.tips")
+    private boolean followAnimationRate = false;
+
     /** Editor only, 0 = a fresh one every time — see {@link PlaysPhotonFx#editorSeed()}. */
     @Configurable(name = "es.notify.editor_seed", tips = "es.notify.editor_seed.tips")
     private int editorSeed = 0;
@@ -78,6 +88,24 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify
 
     public void setFx(String fx) {
         this.fx = fx == null ? "" : fx;
+    }
+
+    @Override
+    public float playRate() {
+        return playRate;
+    }
+
+    public void setPlayRate(float playRate) {
+        this.playRate = Math.max(0f, playRate);
+    }
+
+    @Override
+    public boolean followsAnimationRate() {
+        return followAnimationRate;
+    }
+
+    public void setFollowAnimationRate(boolean follow) {
+        this.followAnimationRate = follow;
     }
 
     @Override

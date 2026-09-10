@@ -30,10 +30,13 @@ class TimedPhotonFxAdvancedTest {
     /** A playback that remembers what was written where. */
     private static final class Recording implements FxHandle {
         final Map<String, Object> written = new LinkedHashMap<>();
+        float rate = 1f;
 
         @Override public boolean isAlive() { return true; }
         @Override public void stop(boolean force) { }
         @Override public void restart() { }
+        @Override public void setPlayRate(float rate) { this.rate = rate; }
+        @Override public float playRate() { return rate; }
         @Override public boolean set(String object, String path, Object value) {
             written.put(object + "/" + path, value);
             return true;

@@ -21,11 +21,15 @@ import java.util.function.Consumer;
  * back to the script.
  *
  * <p>The API is exactly what Photon already offers a running FX and nothing invented over it:
- * stop (drain or drop), restart (a fresh emit), an object by name, and the named runtime slots on
- * that object — the same {@code RuntimeValue} layer Photon's own control track writes through, so
- * an authored value is overridden rather than replaced and {@link #clear} hands it back. There is
- * no seek and no playback rate: Photon's timeline clock is one tick per tick
- * ({@code TimelinePlayer.tick}) and a rate would have to be added there first (doc 27 §9.5).
+ * stop (drain or drop), restart (a fresh emit), a playback rate, an object by name, and the named
+ * runtime slots on that object — the same {@code RuntimeValue} layer Photon's own control track
+ * writes through, so an authored value is overridden rather than replaced and {@link #clear} hands
+ * it back. There is still no <b>seek</b>: Photon's clock only moves forward.
+ *
+ * <p>⚠️ The rate needed a Photon change and got one ({@link FXRuntime#setRate}, Photon 2.2.6.c):
+ * the objects' {@code selfTimeScale} was already there, but the timeline's master clock was
+ * {@code localTime++} and ignored it, so a slowed FX ran its particles slowly and its own
+ * activator/control/signal clips at full speed. Both halves move together now (doc 27 §9.14).
  *
  * <p>What an <i>author</i> browses — the names of an FX's objects, the slots one of them offers —
  * is asked of the asset rather than of a playback, because an editor row is drawn before anything
@@ -106,8 +110,54 @@ public final class PhotonFxInstance implements FxHandle {
         if (executor != null) {
             executor.stop(true);
             executor.start();
+            // ⚠️ Re-pushed: a restart is a fresh emit, and a runtime that has been re-emitted is
+            // back at its authored speed — a Timed Photon FX restarted mid-window would otherwise
+            // silently return to 1x
+            applyPlayRate();
         }
     }
+
+    /**
+     * How fast this playback runs — Photon's {@link FXRuntime#setRate}, which scales the particle
+     * simulation <b>and</b> the FX's own timeline. Unreal's equivalent is a Niagara component's
+     * {@code SetCustomTimeDilation}, which its Timed Niagara notify sets from the animation's rate.
+     *
+     * <p>Remembered here as well as pushed down: the runtime may not exist yet (a spawn that
+     * resolved to nothing, a test double), and a restart re-emits it at the authored speed.
+     */
+    @Override
+    public void setPlayRate(float rate) {
+        playRate = Math.max(0f, rate);
+        applyPlayRate();
+    }
+
+    @Override
+    public float playRate() {
+        return playRate;
+    }
+
+    /**
+     * The rate <b>Photon</b> is holding — the runtime's root time scale, which every object inherits
+     * and spends as its per-tick {@code dt}. Negative when there is no runtime to ask.
+     *
+     * <p>⚠️ Exists for a test, and only because {@link #playRate()} cannot do that job: it answers
+     * from this object's own field, so it would read 0.25 whether or not anything downstream ever
+     * heard of it. This one is the far side of the bridge.
+     */
+    public float appliedRate() {
+        FXRuntime runtime = executor == null ? null : executor.getRuntime();
+        return runtime == null ? -1f : runtime.getRoot().getSelfTimeScale();
+    }
+
+    private void applyPlayRate() {
+        FXRuntime runtime = executor == null ? null : executor.getRuntime();
+        if (runtime != null) {
+            runtime.setRate(playRate);
+        }
+    }
+
+    /** What {@link #setPlayRate} was last given; 1 until something asks otherwise. */
+    private float playRate = 1f;
 
     /** An object of the running FX by the name the author gave it in the FX editor, or null. */
     @Nullable

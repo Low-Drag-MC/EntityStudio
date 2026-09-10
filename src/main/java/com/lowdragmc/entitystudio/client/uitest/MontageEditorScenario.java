@@ -1472,6 +1472,41 @@ public class MontageEditorScenario implements UIScenario {
                         return now > 0 && Math.abs(state(ctx).playhead() - 0.4f) < 1e-3f;
                     });
             g.screenshot("99_montage_fx_scrub");
+            // ---- Play Rate: the number has to reach PHOTON, not just our own field.
+            //
+            // ⚠️⚠️ Asserted on the far side of the bridge — {@code appliedRate()} reads the FX
+            // runtime's root time scale, which is what Photon spends as each object's per-tick dt.
+            // Reading our own {@code playRate()} back would pass with the push to Photon deleted,
+            // which is the whole failure this is here to catch.
+            //
+            // ⚠️ Why not "a frozen FX puts nothing in the air": measured, `photon:test` holds a
+            // steady 2 particles from its first tick to its last and emits its t=0 burst before any
+            // clock runs, so the count reads 2 at every rate including 0. Counting particles cannot
+            // tell 0x from 1x with this FX.
+            //
+            // ⚠️ This is the SCRUB path (FX Scrub is on in this group), which spawns its own copies
+            // and so has to carry the rate itself — see PreviewFxScrub.spawn. The playing path's
+            // per-tick push and the montage-rate multiplication are PhotonFxPlayRateTest's.
+            g.step("set the window's FX to quarter speed, the way the Details pane would", ctx -> {
+                var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                ctx.require("the window is still there", window != null);
+                ((TimedPhotonFxNotify) window.instance()).setPlayRate(0.25f);
+                doc(ctx).notifyEdited();
+            }).settleMs(600)
+                    .check("Photon is holding the FX at a quarter speed", ctx -> {
+                        float applied = scrubbedRate(ctx);
+                        ctx.log("Photon's root time scale: " + applied + ", particles " + particles(ctx));
+                        return Math.abs(applied - 0.25f) < 1e-4f;
+                    });
+            g.step("and back to full speed", ctx -> {
+                ((TimedPhotonFxNotify) doc(ctx).notifyById(ctx.get(FX_WINDOW_ID)).instance()).setPlayRate(1f);
+                doc(ctx).notifyEdited();
+            }).settleMs(600)
+                    .check("and it follows back to 1x", ctx -> {
+                        float applied = scrubbedRate(ctx);
+                        ctx.log("Photon's root time scale after: " + applied);
+                        return Math.abs(applied - 1f) < 1e-4f;
+                    });
             // the author's other example: a force-remove empties the scene where it stands
             g.step("delete the notify outright", ctx ->
                             doc(ctx).removeNotify(doc(ctx).notifyById(ctx.get(FX_WINDOW_ID))))
@@ -1483,6 +1518,58 @@ public class MontageEditorScenario implements UIScenario {
                     });
             EsUiTest.pickViewOption(g, "turn FX Scrub off again", "#es_montage_view_options", "FX Scrub");
             g.settleMs(300).check("it is off", ctx -> !state(ctx).scrubFx());
+        });
+
+        // ---- 10a2. Follow Animation Rate, on a window that is ALREADY OPEN — the per-tick push.
+        //
+        // ⚠️⚠️ <b>The MONTAGE's rate is changed, not the notify's</b>, and that is the whole design of
+        // this check. Editing the notify was tried first and proved nothing: a mutation that pushed
+        // the rate only at the spawn stayed green, because the document changing restarts the
+        // montage instance ({@code MontagePreviewPanel.followTransport} → {@code restartWith}) and
+        // the window re-opens with a fresh spawn. {@code MontagePlayer.setPlayRateOf} touches no
+        // document at all — the same call a script's Set Play Rate makes — so the only thing that
+        // can carry it to an FX already in the air is the per-tick push. Unreal, which sets its
+        // Niagara dilation once at the spawn, does not do this.
+        s.group("a montage whose rate changes carries its open FX window with it", g -> {
+            g.step("put a long FX window that follows the animation, and play into it", ctx -> {
+                var document = doc(ctx);
+                var notify = new TimedPhotonFxNotify(TEST_FX);
+                notify.setFollowAnimationRate(true);
+                var window = document.addNotify(0.1f, 0, notify);
+                document.setNotifyDuration(window, 3f);
+                ctx.put(FX_WINDOW_ID, window.id());
+                view(ctx).timeline().setPlayhead(0f);
+                view(ctx).preview().play();
+            }).settleMs(400)
+                    .timeoutMs(8_000)
+                    .waitUntil("the window opened and its own FX is playing", ctx -> !windowFx(ctx).isEmpty())
+                    .check("and it started at the montage's speed", ctx -> {
+                        float applied = windowFx(ctx).get(0).appliedRate();
+                        ctx.log("Photon's root time scale at the spawn: " + applied);
+                        return Math.abs(applied - 1f) < 1e-4f;
+                    });
+            g.step("halve the PLAYING montage's rate, as a script's Set Play Rate does", ctx -> {
+                var montages = view(ctx).preview().montages();
+                ctx.require("the preview has a montage player", montages != null);
+                ctx.require("something is playing", !montages.instances().isEmpty());
+                int id = montages.instances().get(0).instanceId();
+                ctx.require("the rate was accepted", montages.setPlayRateOf(id, 0.5f));
+            })
+                    .timeoutMs(4_000)
+                    .waitUntil("the FX that is already in the air slows with it", ctx -> {
+                        var live = windowFx(ctx);
+                        if (live.isEmpty()) {
+                            return false;
+                        }
+                        return Math.abs(live.get(0).appliedRate() - 0.5f) < 1e-4f;
+                    });
+            g.step("stop, and take the window back out", ctx -> {
+                view(ctx).preview().stop();
+                var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                if (window != null) {
+                    doc(ctx).removeNotify(window);
+                }
+            }).settleMs(300);
         });
 
         // ---- 10b. Clear FX On Loop, from this menu.
@@ -1690,6 +1777,45 @@ public class MontageEditorScenario implements UIScenario {
     private static int statsPixels(TestContext ctx) {
         // wide tolerance: text at 0.7 scale is mostly antialiased — see es_clip_authoring §8
         return EsUiTest.countPixels(statsOverlay(ctx), 0xFFE6E6E6, 30);
+    }
+
+    /**
+     * The time scale <b>Photon</b> is holding for the FX the scrub replay put in the scene.
+     *
+     * <p>The replay tags its copies {@code preview-scrub} ({@code PreviewFxScrub.SCRUB_TAG}); the
+     * rate is read off the runtime's root rather than off our own field, which is the point — see
+     * the check that uses this.
+     */
+    private static float scrubbedRate(TestContext ctx) {
+        var tree = view(ctx).preview().previewTree();
+        ctx.require("the preview has a tree", tree != null);
+        var live = com.lowdragmc.entitystudio.client.fx.LivePhotonFx.existing(tree);
+        ctx.require("the tree has an FX registry", live != null);
+        var replayed = live.ofTag("preview-scrub");
+        ctx.require("the scrub replayed the window's FX", !replayed.isEmpty());
+        return replayed.get(0).appliedRate();
+    }
+
+    /**
+     * The FX a notify window of this preview is playing, as the body's own registry holds them.
+     *
+     * <p>Told from the scrub replay's copies by their source: a window's are
+     * {@code PhotonFxSource.Notify}, a replay's are {@code Script("preview-scrub")}.
+     */
+    private static List<com.lowdragmc.entitystudio.client.fx.PhotonFxInstance> windowFx(TestContext ctx) {
+        var tree = view(ctx).preview().previewTree();
+        var live = tree == null ? null
+                : com.lowdragmc.entitystudio.client.fx.LivePhotonFx.existing(tree);
+        if (live == null) {
+            return List.of();
+        }
+        List<com.lowdragmc.entitystudio.client.fx.PhotonFxInstance> found = new java.util.ArrayList<>();
+        for (var instance : live.all()) {
+            if (instance.source() instanceof com.lowdragmc.entitystudio.client.fx.PhotonFxSource.Notify) {
+                found.add(instance);
+            }
+        }
+        return found;
     }
 
     /** How many particles the montage preview's own scene holds — not the world's. */

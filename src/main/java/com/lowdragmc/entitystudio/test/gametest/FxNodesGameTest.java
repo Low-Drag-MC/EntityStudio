@@ -228,6 +228,7 @@ public final class FxNodesGameTest {
         String stopped = "";
         String set = "";
         boolean alive = true;
+        float rate = 1f;
 
         @Override
         public boolean isAlive() {
@@ -243,6 +244,16 @@ public final class FxNodesGameTest {
         @Override
         public void restart() {
             alive = true;
+        }
+
+        @Override
+        public void setPlayRate(float rate) {
+            this.rate = rate;
+        }
+
+        @Override
+        public float playRate() {
+            return rate;
         }
 
         @Override

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.client.fx.BoneAnchor;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
 import com.lowdragmc.entitystudio.client.fx.FxSpawns;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
@@ -155,10 +156,21 @@ public final class PreviewFxScrub {
                     return;
                 }
                 PlaysPhotonFx plays = spawn.effect();
-                FxSpawns.spawn(fx.level(), plays.fx(),
+                PhotonFxInstance replayed = FxSpawns.spawn(fx.level(), plays.fx(),
                         new BoneAnchor(bones, plays.bone(), null, scene.body()),
                         plays.attached(), plays.locationOffset(), plays.rotationOffset(), plays.scale(),
                         new PhotonFxSource.Script(SCRUB_TAG), scene.tree(), PreviewFxTimeline.seedOf(spawn));
+                if (replayed != null) {
+                    // ⚠️ The replay has to carry the Play Rate as well, or a paused preview shows the
+                    // FX at full speed while the same frame in a world shows it slowed — the scrub
+                    // spawns its own copies (this path, not PhotonFxNotifies.spawn) and would
+                    // otherwise leave every one of them at 1x.
+                    //
+                    // The notify's own rate alone, deliberately: Follow Animation Rate multiplies by
+                    // the montage's rate, and a scrub is a reconstruction of a moment with nothing
+                    // advancing — there is no montage rate in effect to honour.
+                    replayed.setPlayRate(plays.playRate());
+                }
             }
         };
     }

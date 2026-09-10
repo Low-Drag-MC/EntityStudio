@@ -744,6 +744,12 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         return previewRoot;
     }
 
+    /** This viewport's private tree — where its {@code LivePhotonFx} registry hangs. A test hook. */
+    @Nullable
+    public PrefabInstance previewTree() {
+        return previewTree;
+    }
+
     // ---- TimelineHost.Preview: what a timeline row places against, and the gizmo it may borrow
 
     @Override

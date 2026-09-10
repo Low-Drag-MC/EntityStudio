@@ -481,11 +481,11 @@ public class NotifyTrackScenario implements UIScenario {
                             .number.configurator.NumberFunctionConfigurator.class).size();
                     ctx.log("search pickers " + pickers + ", boolean rows " + booleans
                             + ", selectors " + selectors + ", number functions " + numbers);
-                    // the effect, the progress object and the progress slot; destroy at end, dedicated
-                    // server, follower, fire in editor — ⚠️ FOUR booleans now, not five: Attached
-                    // stopped being a checkbox when it became a number over the window, and it is
-                    // drawn by Photon's own number-function control instead
-                    return pickers == 3 && booleans == 4 && selectors == 1 && numbers == 1;
+                    // the fx, the progress object and the progress slot; destroy at end, follow
+                    // animation rate, dedicated server, follower, fire in editor — ⚠️ Attached is
+                    // NOT among the booleans: it stopped being a checkbox when it became a number
+                    // over the window, and is drawn by Photon's own number-function control instead
+                    return pickers == 3 && booleans == 5 && selectors == 1 && numbers == 1;
                 })
                 // a notify with a transform of its own gets the viewport's gizmo while it alone is
                 // inspected: the gizmo shows bone × offset and writes the offset back, so the author

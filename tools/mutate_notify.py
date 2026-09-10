@@ -31,6 +31,7 @@ TYPES = "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyTypes.java"
 CLIP = "src/main/java/com/lowdragmc/entitystudio/core/clip/Clip.java"
 CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/NotifyCodec.java"
 LIST = "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/NotifyList.java"
+NOTIFIES = "src/main/java/com/lowdragmc/entitystudio/client/notify/PhotonFxNotifies.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -317,6 +318,37 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxTimeline.java",
      "        return simVersion != documentVersion || Math.abs(playhead - simTime) > EPSILON;\n",
      "        return simVersion > 0 && simVersion != documentVersion || Math.abs(playhead - simTime) > EPSILON;\n"),
+
+    # ---- Play Rate (doc 27 §9.14): the notify's own rate, times the montage's when asked
+    ("*PhotonFxPlayRateTest*",
+     "the animation's rate is ignored even when the switch is on",
+     NOTIFIES,
+     "        return rate * animationRate(ctx);\n",
+     "        return rate;\n"),
+
+    ("*PhotonFxPlayRateTest*",
+     "the animation's rate is applied whether or not the switch is on",
+     NOTIFIES,
+     "        if (!notify.followsAnimationRate()) {\n            return rate;\n        }\n",
+     "        if (false) {\n            return rate;\n        }\n"),
+
+    ("*PhotonFxPlayRateTest*",
+     "a backwards montage plays its FX backwards, which is not a rate",
+     NOTIFIES,
+     "        return instance == null ? 1f : Math.abs(instance.playRate());\n",
+     "        return instance == null ? 1f : instance.playRate();\n"),
+
+    ("*PhotonFxPlayRateTest*",
+     "an id no instance answers to reads as some other montage's rate",
+     NOTIFIES,
+     "        MontageInstance instance = montages.instance(id);\n",
+     "        MontageInstance instance = montages.instances().isEmpty() ? null : montages.instances().get(0);\n"),
+
+    ("*PhotonFxPlayRateTest*",
+     "a negative Play Rate is kept instead of being clamped to frozen",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
+     "    public void setPlayRate(float playRate) {\n        this.playRate = Math.max(0f, playRate);\n    }\n",
+     "    public void setPlayRate(float playRate) {\n        this.playRate = playRate;\n    }\n"),
 ]
 
 
@@ -344,6 +376,68 @@ GAMETEST_MUTATIONS = [
      "        dest.translation((float) host.getX(), (float) host.getY(), (float) host.getZ());\n"
      "        dest.rotate(IESEntity.of(host).esOrientation(1f, new Quaternionf()));\n"),
 ]
+
+
+# uitest-only: (label, path, old, new). Each entry is one `es_montage_editor` (~75 s).
+#
+# ⚠️ These three are the pushes no headless suite can reach: whether the rate actually arrives at
+# Photon. The JUnit table above proves the arithmetic, and would stay green with every one of them
+# deleted — the uitest reads the FX runtime's own root time scale (PhotonFxInstance.appliedRate),
+# which is the far side of the bridge.
+UITEST_MUTATIONS = [
+    ("the rate never reaches Photon (the runtime is never told)",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/PhotonFxInstance.java",
+     "        FXRuntime runtime = executor == null ? null : executor.getRuntime();\n"
+     "        if (runtime != null) {\n            runtime.setRate(playRate);\n        }\n",
+     "        FXRuntime runtime = executor == null ? null : executor.getRuntime();\n"
+     "        if (runtime == null) {\n            runtime.setRate(playRate);\n        }\n"),
+
+    ("the scrub replay spawns its copies at full speed",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxScrub.java",
+     "                    replayed.setPlayRate(plays.playRate());\n",
+     ""),
+
+    ("the window pushes the rate only at its spawn, not every tick",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
+     "        running.instance.setPlayRate(PhotonFxNotifies.rateFor(ctx, this));\n",
+     ""),
+]
+
+
+def run_uitest(_entry=None):
+    """One `es_montage_editor` through the PARALLEL runner; None when it passed (SURVIVED).
+
+    ⚠️ Through runParTest and not a bare `runClient -PldTest=…`: the two runners disagree, and the
+    one the suite is verified with is the one a sweep has to use (see tools/mutate_preview_stats.py,
+    where a direct run's baseline failed on a step nine sections from anything it touched).
+    """
+    proc = subprocess.run(
+        launcher() + ["runParTest", "verifyParTest", "-PldTest=es_montage_editor",
+                      "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                      "--console=plain"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+    text = proc.stdout + proc.stderr
+    if compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    report = pathlib.Path("build/ldlib2-uitest-par/shard0/report.txt")
+    said = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+    if proc.returncode == 0 and "status    : PASS" in said:
+        return None
+    lines = [line.strip() for line in said.splitlines() if "[FAIL]" in line or "[ERR ]" in line]
+    return lines[:5] or ["(failed with no recognisable report)"]
+
+
+def main_uitest(only=None):
+    table = select(UITEST_MUTATIONS, only, 0)
+    if not table:
+        print("no uitest mutation label contains", repr(only))
+        return
+    fails = run_uitest()
+    if fails:
+        print("ABORTED: es_montage_editor does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    sweep(table, run_uitest, lambda entry: entry)
 
 
 def launcher():
@@ -472,4 +566,9 @@ def main(only=None):
 if __name__ == "__main__":
     import sys
     only = argv_value("--only")
-    main_gametest(only) if "--gametest" in sys.argv else main(only)
+    if "--gametest" in sys.argv:
+        main_gametest(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
+    else:
+        main(only)
