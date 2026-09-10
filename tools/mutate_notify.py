@@ -648,6 +648,17 @@ def launcher():
     return ["cmd", "/c", str(bat.resolve())] if bat.exists() else ["bash", "gradlew"]
 
 
+#: How every runner here reads a build's output.
+#:
+#: ⚠️ **UTF-8 with replacement, not ``text=True``.** ``text=True`` decodes with the system locale,
+#: which on this machine is cp1252 — and a Gradle run whose output contains one byte cp1252 has no
+#: character for (a stack trace, a log line with an em dash, a test name with an arrow) makes
+#: ``subprocess.run`` hand back ``stdout=None`` **without raising**. The runner then crashes on
+#: ``proc.stdout + proc.stderr`` mid-sweep, or — worse, if it happened to be guarded — reads an
+#: empty verdict and calls every mutation killed. Cost an MP sweep to find.
+DECODE = {"encoding": "utf-8", "errors": "replace"}
+
+
 def compile_failed(text):
     return any("Compilation failed" in line or ("error:" in line and ".java" in line)
                for line in text.splitlines())
@@ -655,8 +666,8 @@ def compile_failed(text):
 
 def run_gametests():
     proc = subprocess.run(launcher() + ["runGameTestServer", "--console=plain", "-q"],
-                          capture_output=True, text=True, timeout=1800)
-    text = proc.stdout + proc.stderr
+                          capture_output=True, timeout=1800, **DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
     if compile_failed(text):
         return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
     if proc.returncode == 0 and "required tests passed" in text:
@@ -671,13 +682,15 @@ def run_tests(suites):
     args = ["test"]
     for pattern in patterns:
         args += ["--tests", pattern]
-    proc = subprocess.run(command + args + ["--console=plain", "-q"], capture_output=True, text=True, timeout=900)
+    proc = subprocess.run(command + args + ["--console=plain", "-q"], capture_output=True,
+                          timeout=900, **DECODE)
     if proc.returncode == 0:
         return None
-    lines = (proc.stdout + proc.stderr).splitlines()
+    output = (proc.stdout or "") + (proc.stderr or "")
+    lines = output.splitlines()
     # ⚠️ a mutation that does not COMPILE also fails the build, and that is not a kill: the tests
     # never ran. Tell the two apart, or a sweep of typos reads as a clean sweep.
-    if compile_failed(proc.stdout + proc.stderr):
+    if compile_failed(output):
         return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
     fails = [line.strip() for line in lines if "FAILED" in line and ">" in line]
     # "1 test completed, 1 failed" for a suite of one, "N tests completed" otherwise

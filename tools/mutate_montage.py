@@ -31,6 +31,7 @@ tools/mutate_script.py and tools/mutate_rpc.py borrow it. This file keeps only i
 and the one runner that is its own, ``run_mp``. There used to be a copy here, and it had drifted.
 """
 import importlib.util
+import os
 import pathlib
 import subprocess
 import sys
@@ -882,22 +883,38 @@ def main_uitest(only=None):
 def run_mp():
     """One run of the montage multi-client scenario — the only runner this file still owns.
 
-    ⚠️ No -q. The verdict line ("LDLib2 MP test: n/n scenarios passed") is written through
-    Gradle's own lifecycle logger, which -q silences — and a runner that cannot see the verdict
-    reads every run as a failure, which reads as "every mutation was killed".
+    ⚠️ No -q. The verdict line is written through Gradle's own lifecycle logger, which -q silences —
+    and a runner that cannot see the verdict reads every run as a failure, which reads as "every
+    mutation was killed".
+
+    ⚠️⚠️ <b>Two spellings, because the one this was written against is gone.</b> LDLib2 used to end a
+    run with "n/n scenarios passed" and now ends it with "multi-process test: PASS (n/n scenarios,
+    ...)". Reading only the old one made every run — including the baseline — look like a failure, so
+    this whole table has been aborting before its first mutation ever since that message changed, and
+    saying so in a way that reads like the scenario being broken. Found while writing the collision
+    sweep, which shares this shape; both accept either now.
 
     Headless, as every MP run is: two real client windows are not something a sweep should open.
+
+    ⚠️⚠️ ``LDLIB2_TEST_EARLY_WINDOW=false`` in the ENVIRONMENT, not as a ``-P`` property: the client
+    sub-builds do not inherit Gradle properties. Without it, on a machine with a display, the run
+    comes back with the server's report and no client half — and the verdict reader calls that a
+    failed baseline.
     """
+    environment = dict(os.environ)
+    environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
     proc = subprocess.run(_mod.launcher()
                           + ["runMpTest", "-PldMpTest=es_mp_montage", "-PldTestHeadless", "--console=plain"],
-                          capture_output=True, text=True, timeout=1800)
-    text = proc.stdout + proc.stderr
+                          capture_output=True, timeout=1800, env=environment, **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
     if _mod.compile_failed(text):
         return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
-    if proc.returncode == 0 and "scenarios passed" in text and "0/1" not in text:
+    passed = "multi-process test: PASS" in text or "scenarios passed" in text
+    if proc.returncode == 0 and passed and "0/1" not in text:
         return None
     fails = [line.strip() for line in text.splitlines()
-             if "scenarios passed" in line or "FAILED scenario" in line or "-> FAIL" in line]
+             if "scenarios passed" in line or "multi-process test" in line
+             or "FAILED scenario" in line or "-> FAIL" in line]
     return fails[:5] or ["(build failed for another reason — read the output)"]
 
 
