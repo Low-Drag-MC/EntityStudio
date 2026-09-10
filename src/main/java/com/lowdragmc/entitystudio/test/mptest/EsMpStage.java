@@ -34,6 +34,8 @@ public final class EsMpStage {
     public static final String WATCHER = "B";
     /** What the watcher calls the driver: {@code ServerContext.player(role)}'s naming convention. */
     public static final String DRIVER_NAME = MPRoles.usernameFor(DRIVER);
+    /** And what the driver calls the watcher. */
+    public static final String WATCHER_NAME = MPRoles.usernameFor(WATCHER);
 
     /** Where the driver starts. Clear of spawn, on the superflat surface. */
     public static final double X = 8.5;

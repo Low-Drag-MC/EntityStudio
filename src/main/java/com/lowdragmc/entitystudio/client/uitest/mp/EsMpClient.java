@@ -12,6 +12,8 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
+import java.util.List;
+
 /**
  * <b>Everything a multi-process scenario needs from a client, behind one class name.</b>
  *
@@ -162,6 +164,104 @@ public final class EsMpClient {
         viewer.setXRot((float) -Math.toDegrees(Math.atan2(dy, flat)));
         viewer.setYHeadRot(viewer.getYRot());
         viewer.yBodyRot = viewer.getYRot();
+    }
+
+    /**
+     * Aims this client's crosshair at a point in the world.
+     *
+     * <p>⚠️ <b>Here rather than in the scenario</b>, and that is not tidiness. A dedicated server
+     * scans every {@code MPScenario} class to register it, and a scenario whose bytecode names
+     * {@code LocalPlayer} cannot be loaded there at all — {@code "Attempted to load class
+     * net/minecraft/client/player/LocalPlayer for invalid dist DEDICATED_SERVER"}, after which the
+     * server silently runs one scenario fewer and its half of the run never happens. Client-only
+     * verbs live in this class, which no server ever scans.
+     */
+    public static void lookAtPoint(TestContext ctx, double x, double y, double z) {
+        LocalPlayer viewer = ctx.mc().player;
+        if (viewer == null) {
+            return;
+        }
+        var eye = viewer.getEyePosition();
+        double dx = x - eye.x;
+        double dy = y - eye.y;
+        double dz = z - eye.z;
+        double flat = Math.sqrt(dx * dx + dz * dz);
+        viewer.setYRot((float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0));
+        viewer.setXRot((float) -Math.toDegrees(Math.atan2(dy, flat)));
+        viewer.setYHeadRot(viewer.getYRot());
+        viewer.yBodyRot = viewer.getYRot();
+        // so the pick uses the new angles on this very frame rather than interpolating from the old
+        viewer.setOldPosAndRot();
+    }
+
+    /** What this client's crosshair is on, or null — the real {@code GameRenderer.pick} answer. */
+    @Nullable
+    public static Entity crosshairEntity(TestContext ctx) {
+        var hit = ctx.mc().hitResult;
+        return hit instanceof net.minecraft.world.phys.EntityHitResult entityHit
+                ? entityHit.getEntity() : null;
+    }
+
+    /**
+     * Swings at whatever the crosshair is on; answers what that was.
+     *
+     * <p>The real path a click takes: the target came from this client's own pick, and what leaves
+     * the machine is an interact packet naming it — which the server then re-checks for reach.
+     */
+    @Nullable
+    public static Entity attackCrosshairTarget(TestContext ctx) {
+        Entity target = crosshairEntity(ctx);
+        if (target != null) {
+            ctx.mc().gameMode.attack(ctx.mc().player, target);
+            ctx.mc().player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        }
+        return target;
+    }
+
+    /**
+     * Uses what is in the main hand — a right-click, through the real path.
+     *
+     * <p>{@code MultiPlayerGameMode.useItem} is what a held click reaches, and it does both halves:
+     * the {@code ServerboundUseItemPacket} goes out and the item's own client-side use runs. A
+     * scenario that only spawned a projectile on the server would be testing the server twice.
+     */
+    public static String useHeldItem(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player == null) {
+            return "no player";
+        }
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        var held = player.getItemInHand(hand);
+        var result = ctx.mc().gameMode.useItem(player, hand);
+        return "held=" + held + " slot=" + player.getInventory().selected
+                + " result=" + result + " mode=" + ctx.mc().gameMode.getPlayerMode();
+    }
+
+    /**
+     * Where <b>this client's own copy</b> of another player's first collider is, or null.
+     *
+     * <p>⚠️ The client's copy, which is the point: a collider is placed independently on each
+     * machine, from that machine's own idea of where the body is and what pose it is in. Comparing
+     * this against the server's answer is the only way to find out whether the two ever disagree —
+     * and if they do, a player aims at a volume the server does not have there.
+     */
+    @Nullable
+    public static net.minecraft.world.phys.Vec3 colliderPosition(TestContext ctx, String username) {
+        Player who = playerNamed(ctx, username);
+        if (who == null) {
+            return null;
+        }
+        var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(who);
+        if (runtime == null) {
+            return null;
+        }
+        List<com.lowdragmc.entitystudio.runtime.collision.ColliderComponent> found =
+                new java.util.ArrayList<>();
+        for (var tree : runtime.all()) {
+            tree.root().getComponentsInChildren(
+                    com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class, found);
+        }
+        return found.isEmpty() ? null : found.get(0).worldPositionAbsolute();
     }
 
     /**

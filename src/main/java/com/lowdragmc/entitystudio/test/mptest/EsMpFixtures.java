@@ -70,6 +70,7 @@ public final class EsMpFixtures {
     public static void install() {
         write(STRAFE_LOCKED, 0f);
         write(STRAFE_FREE, 180f);
+        writeHighCollider();
         writeScriptRole();
         writeScriptRpc();
         writeScriptMontage();
@@ -517,6 +518,33 @@ public final class EsMpFixtures {
      * never moves. Two multi-client scenarios went red on the <i>watcher</i> with "the driver is not
      * strafing", which reads as a replication fault and was an authoring one.
      */
+    /** A body whose only content is one hurt volume, eight blocks over its head. */
+    public static final ResourceLocation HIGH_COLLIDER = PrefabLoader.defaultId("mp_high_collider");
+
+    /**
+     * A prefab carrying a single collider far above the body it rides.
+     *
+     * <p>⚠️ <b>Far above on purpose</b>, and it is what makes {@code es_mp_collider_hit} mean
+     * something: with the volume anywhere near the body, vanilla's own reach check passes on its
+     * own and the scenario would be green with the server-side reach hook deleted.
+     *
+     * <p>No mover and no input — this body is aimed at, not driven, and a mover would let it drift
+     * out from under the volume between the aim and the click.
+     */
+    private static void writeHighCollider() {
+        ESObject root = new ESObject("HighCollider");
+        ESObject volume = new ESObject("HurtBox");
+        volume.transform().localPosition().set(0f, 8f, 0f);
+        var collider = new com.lowdragmc.entitystudio.runtime.collision.ColliderComponent();
+        collider.shape().kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.SPHERE;
+        collider.shape().radius = 0.9f;
+        volume.addComponent(collider);
+        root.addChild(volume);
+        if (!PrefabLoader.write(HIGH_COLLIDER, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + HIGH_COLLIDER);
+        }
+    }
+
     private static void write(ResourceLocation id, float bodyLookLeash) {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();
