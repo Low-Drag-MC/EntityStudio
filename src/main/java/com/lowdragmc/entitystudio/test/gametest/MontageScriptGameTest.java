@@ -565,6 +565,80 @@ public final class MontageScriptGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>Montage Set Play Rate / Get Montage Play Rate</b> on a montage that is already playing —
+     * Unreal's {@code Montage_SetPlayRate} / {@code Montage_GetPlayRate} (both BlueprintCallable,
+     * {@code AnimInstance.h:681-719}). {@code Play Montage}'s own rate pin can only decide the speed
+     * at the start; this is the pair that changes it afterwards.
+     *
+     * <p>⚠️ The rate read back is not the whole assertion — a getter echoing a setter proves nothing
+     * about the montage. What is asserted after it is that <b>the playhead moves at the new rate</b>.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aScriptChangesTheRateOfAMontageAlreadyPlaying(GameTestHelper helper) {
+        CompoundTag script = playRateScript();
+        Montage montage = attack();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, slotBlueprint(),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? montage : null),
+                root -> {
+                    ScriptComponent fresh = new ScriptComponent();
+                    fresh.setScriptRef(SCRIPT_REF);
+                    root.addComponent(fresh);
+                });
+        component.setUpdateRateOptimization(false);
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        frames = 0;
+        until(helper, pig, "Begin Play played it and set the rate", () -> scripted.runner() != null
+                && scripted.runner().variable("afterRate") != null, 3);
+        EsScriptRunner runner = scripted.runner();
+        assertEq(helper, "the rate Play Montage started it at", 2f, runner.variable("startRate"));
+        assertEq(helper, "the rate the script set on it", 0.5f, runner.variable("afterRate"));
+        var instance = component.montages().instances().get(0);
+        assertEq(helper, "and the instance itself is at that rate", 0.5f, instance.playRate());
+
+        // ⚠️ The part a getter cannot fake: eight frames at 0.5 must cover about half of what rate
+        // 1 would — and a quarter of the 2 it was played at.
+        float before = instance.position();
+        for (int i = 0; i < 8; i++) {
+            frameThenTick(pig);
+            frames++;
+        }
+        float moved = instance.position() - before;
+        float full = 8f * 0.05f;   // eight frames of a twentieth of a second, at rate 1
+        assertTrue(helper, "moved " + moved + "s, which should be about half of " + full,
+                moved > full * 0.3f && moved < full * 0.75f);
+        helper.succeed();
+    }
+
+    /**
+     * Begin Play → Play Montage(rate 2) → startRate = Get Montage Play Rate → Set Play Rate(0.5)
+     * → afterRate = Get Montage Play Rate. Neither of the two names a montage, so both act on
+     * whatever is playing — Unreal's null behaviour.
+     */
+    private static CompoundTag playRateScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
+        setInputConstant(play, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
+        setInputConstant(play, "playRate", 2f);
+        wire(model, begin, "next", play, "trigger");
+        NodeModel readBefore = addNode(model, EsMontageNodes.GetMontagePlayRate.class, new Vector2f(600, 150));
+        NodeModel startRate = setFrom(model, "startRate", readBefore, "playRate", 600, 0);
+        wire(model, play, "next", startRate, "trigger");
+        NodeModel set = addNode(model, EsMontageNodes.MontageSetPlayRate.class, new Vector2f(900, 0));
+        setInputConstant(set, "playRate", 0.5f);
+        wire(model, startRate, "next", set, "trigger");
+        NodeModel readAfter = addNode(model, EsMontageNodes.GetMontagePlayRate.class, new Vector2f(1200, 150));
+        wire(model, set, "next", setFrom(model, "afterRate", readAfter, "playRate", 1200, 0), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     /** Exposed {@code attack} (montage asset type); Tick → Play Montage(montage ← attack) → played, gated on not playing. */
     private static CompoundTag variableMontageScript() {
         EsScriptGraph graph = new EsScriptGraph();

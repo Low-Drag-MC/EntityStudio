@@ -460,6 +460,79 @@ public final class EsMontageNodes {
         }
     }
 
+    /**
+     * {@code Montage_SetPlayRate}: changes the speed of a montage that is <b>already playing</b>,
+     * which {@code Play Montage}'s own rate pin can only do at the start.
+     *
+     * <p>With no montage named it sets every active one, as Unreal's does
+     * ({@code AnimInstance.cpp:3100-3111}).
+     *
+     * <p>⚠️ Runs where it is called and is <b>replicated by state, not by call</b>: the rate is part
+     * of a montage's replicated record ({@code MontageReplication}), so a server-side script's
+     * change reaches the clients on the next update — and an owning client that changes it alone
+     * will be pulled back to the authority's rate. A Timed Photon FX with Follow Animation Rate on
+     * follows the new rate on its next tick (doc 27 §9.14).
+     */
+    @NodeAttribute(name = "es_montage_set_play_rate", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class MontageSetPlayRate extends AnnotatedNode {
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineMontagePin(ctx);
+        }
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        @InputPort
+        public ESObject target;
+        /** 1 is normal speed; negative plays backwards, as {@code Montage_SetPlayRate} allows. */
+        @InputPort
+        public float playRate = 1f;
+        /** False when nothing was playing to be sped up. */
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Set Montage Play Rate"));
+            Selection which = selectionOf(context, montageRef(ctx), "Set Montage Play Rate");
+            Float rate = ctx.getInput("playRate", Float.class, 1f);
+            boolean ok = player != null && which.valid()
+                    && player.setPlayRate(rate == null ? 1f : rate, which.montage());
+            ctx.setOutput("ok", ok);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * {@code Montage_GetPlayRate}: the speed the montage is playing at, <b>0 when it is not
+     * playing</b> — Unreal's own answer, and what tells "stopped" from "frozen at rate 0".
+     */
+    @NodeAttribute(name = "es_montage_get_play_rate", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetMontagePlayRate extends AnnotatedNode {
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineMontagePin(ctx);
+        }
+        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        @InputPort
+        public ESObject target;
+
+        @OutputPort
+        public float playRate;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Get Montage Play Rate"));
+            Selection which = selectionOf(context, montageRef(ctx), "Get Montage Play Rate");
+            ctx.setOutput("playRate", player != null && which.valid() ? player.playRate(which.montage()) : 0f);
+        }
+    }
+
     /** {@code Montage_GetPosition} and {@code Montage_GetCurrentSection}: 0 and empty when nothing plays. */
     @NodeAttribute(name = "es_get_montage_position", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetMontagePosition extends AnnotatedNode {

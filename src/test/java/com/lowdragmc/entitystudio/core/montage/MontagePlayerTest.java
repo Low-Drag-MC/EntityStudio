@@ -976,6 +976,51 @@ class MontagePlayerTest {
     }
 
     /**
+     * <b>No montage named = every active one</b>, which is Unreal's answer for a rate
+     * ({@code AnimInstance.cpp:3100-3111}: "If no Montage reference, do it on all active ones").
+     *
+     * <p>⚠️ Deliberately different from its neighbours: {@code setPosition(null)} and
+     * {@code position(null)} act on <i>one</i> instance, because a place in one montage means
+     * nothing in another. "Two montages in slow motion" is a sentence that makes sense; "two
+     * montages at the same second" is not. Asserted with two groups playing at once — with one, the
+     * loop would be indistinguishable from the old "whichever active one is found first".
+     */
+    @Test
+    void aRateWithNoMontageNamedReachesEveryPlayingOne() {
+        Clip first = clip("one", 4f);
+        Clip second = clip("two", 4f);
+        Montage upper = montage("upper", "UpperBody", List.of(slot("UpperBody", second)),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false);
+        MontagePlayer player = player(new Library().with(first, second), new Recorder());
+        MontageInstance one = player.instance(player.play(plain(first)));
+        MontageInstance two = player.instance(player.play(upper));
+        assertNotNull(two, "the second group plays alongside the first");
+
+        assertTrue(player.setPlayRate(0.5f, null));
+        assertEquals(0.5f, one.playRate(), 0f);
+        assertEquals(0.5f, two.playRate(), 0f, "the second one too, not just the first found");
+    }
+
+    /** {@code Montage_GetPlayRate}: what it is playing at, and <b>0</b> when it is not playing. */
+    @Test
+    void theRateCanBeReadBackAndNothingPlayingReadsZero() {
+        Clip clip = clip("long", 4f);
+        Montage montage = plain(clip);
+        MontagePlayer player = player(new Library().with(clip), new Recorder());
+        assertEquals(0f, player.playRate(montage), 0f, "nothing is playing yet");
+
+        player.play(montage, 0.25f, 0f, true);
+        assertEquals(0.25f, player.playRate(montage), 1e-6f, "the rate it was played at");
+        assertEquals(0.25f, player.playRate(null), 1e-6f, "and the current one answers the same");
+
+        assertTrue(player.setPlayRate(2f, montage));
+        assertEquals(2f, player.playRate(montage), 1e-6f);
+
+        player.terminateAll();
+        assertEquals(0f, player.playRate(montage), 0f, "a montage that stopped has no rate, not 1");
+    }
+
+    /**
      * ⚠️ Everything that changes what a replicated record would say bumps the version — that is
      * what the component replicating montages asks instead of diffing records every tick. A rate,
      * a pause and a wholesale terminate are all such changes and none of them used to say so.

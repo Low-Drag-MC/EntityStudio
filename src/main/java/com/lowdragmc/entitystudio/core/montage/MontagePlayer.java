@@ -355,15 +355,53 @@ public final class MontagePlayer {
         return linked;
     }
 
-    /** {@code Montage_SetPlayRate}. */
+    /**
+     * {@code Montage_SetPlayRate}: the named montage's active instance, or — for null — <b>every</b>
+     * active one, which is what Unreal does ({@code AnimInstance.cpp:3090-3112}: "If no Montage
+     * reference, do it on all active ones").
+     *
+     * <p>⚠️ Null is the only case where this differs from its neighbours: {@link #setPosition} and
+     * {@link #position} answer for one instance, because a position is a place in one montage and
+     * there is no sense in giving two montages the same one. A rate is a multiplier and applies to
+     * as many as are running — a character playing an upper-body and a full-body montage in
+     * slow motion means both.
+     *
+     * @return whether anything was set at all
+     */
     public boolean setPlayRate(float playRate, @Nullable Montage montage) {
-        MontageInstance instance = target(montage);
-        if (instance == null) {
-            return false;
+        if (montage != null) {
+            MontageInstance instance = target(montage);
+            if (instance == null) {
+                return false;
+            }
+            instance.setPlayRate(playRate);
+            version++;
+            return true;
         }
-        instance.setPlayRate(playRate);
-        version++;
-        return true;
+        boolean any = false;
+        for (MontageInstance instance : instances) {
+            if (instance.isActive()) {
+                instance.setPlayRate(playRate);
+                any = true;
+            }
+        }
+        if (any) {
+            version++;
+        }
+        return any;
+    }
+
+    /**
+     * {@code Montage_GetPlayRate}: the rate of the named montage's instance, or of the current one;
+     * <b>0 when it is not playing</b>, as Unreal answers ({@code AnimInstance.h:715-719}).
+     *
+     * <p>Unreal also has {@code Montage_GetEffectivePlayRate}, which multiplies in the asset's own
+     * {@code RateScale}. A montage here has no such constant — the rate a play was made with is the
+     * whole of it — so the two would be the same number and only one exists.
+     */
+    public float playRate(@Nullable Montage montage) {
+        MontageInstance instance = target(montage);
+        return instance == null ? 0f : instance.playRate();
     }
 
     /** {@code Montage_SetPosition}. */

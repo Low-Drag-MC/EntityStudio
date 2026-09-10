@@ -266,11 +266,43 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/asset/MontageCodec.java",
      "            curves[i] = ClipCodec.readCurve(curvesTag.getCompound(i));\n",
      "            curves[i] = ClipCodec.readCurve(new CompoundTag());\n"),
+
+    # ---- Montage_SetPlayRate / Montage_GetPlayRate (doc 27 §9.14; UE AnimInstance.h:681-719)
+    ("*MontagePlayerTest*",
+     "a rate with no montage named reaches only the first playing one",
+     PLAYER,
+     "            if (instance.isActive()) {\n"
+     "                instance.setPlayRate(playRate);\n"
+     "                any = true;\n"
+     "            }\n",
+     "            if (instance.isActive()) {\n"
+     "                instance.setPlayRate(playRate);\n"
+     "                any = true;\n"
+     "                break;\n"
+     "            }\n"),
+
+    ("*MontagePlayerTest*",
+     "a montage that is not playing reports a rate of 1 rather than 0",
+     PLAYER,
+     "    public float playRate(@Nullable Montage montage) {\n"
+     "        MontageInstance instance = target(montage);\n"
+     "        return instance == null ? 0f : instance.playRate();\n",
+     "    public float playRate(@Nullable Montage montage) {\n"
+     "        MontageInstance instance = target(montage);\n"
+     "        return instance == null ? 1f : instance.playRate();\n"),
 ]
 
 
 # GameTest-only: (label, path, old, new). Each entry is one full runGameTestServer.
 GAMETEST_MUTATIONS = [
+    # doc 27 §9.14: the Set Play Rate node ignores its pin and leaves the montage where it was
+    ("the Set Play Rate node drops the rate it was given",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java",
+     "            boolean ok = player != null && which.valid()\n"
+     "                    && player.setPlayRate(rate == null ? 1f : rate, which.montage());\n",
+     "            boolean ok = player != null && which.valid()\n"
+     "                    && player.setPlayRate(1f, which.montage());\n"),
+
     ("the server never poses a montage",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
      "        advanceMontagesAlone(montageStep(deltaSeconds));\n        evaluateServerPose();\n",
