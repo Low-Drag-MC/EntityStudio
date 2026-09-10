@@ -78,9 +78,16 @@ public class ColliderPartEntity extends PartEntity<Entity> {
         }
     }
 
-    /** Follows the volume. Called from the collider's own tick, on the server. */
+    /**
+     * Follows the volume. Called from the collider's own tick, on the server.
+     *
+     * <p>⚠️ The <b>absolute</b> position, not {@code worldPosition()}. That one is measured from the
+     * collision world's origin — small numbers, which is the point of it — and an entity's position
+     * is a level coordinate. Using the wrong one puts the part a million blocks from the body it
+     * belongs to, and nothing about it looks wrong until an entity scan comes back empty.
+     */
     public void follow() {
-        var at = collider.worldPosition();
+        var at = collider.worldPositionAbsolute();
         // centred on the volume: the box is built from the feet, so drop it by half its height
         setPos(at.x, at.y - size.height() / 2f, at.z);
     }

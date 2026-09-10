@@ -295,12 +295,42 @@ public final class PrefabInstance {
      * rate, plainest when walking with an effect on the hand.
      */
     public Matrix4f hostToWorld(Matrix4f dest, float partialTicks) {
+        return hostToWorld(dest, partialTicks, 0.0, 0.0, 0.0);
+    }
+
+    /**
+     * The same matrix, <b>measured from {@code origin} instead of from the level's zero</b>.
+     *
+     * <h2>⚠️ Why an origin has to be passed in at all</h2>
+     *
+     * <p>The line below is where a {@code double} world position becomes a {@code float} one, and
+     * a float's resolution is <b>relative to its magnitude</b>. Near spawn the gap between two
+     * representable numbers is a ten-thousandth of a block; at a million blocks out it is 6 cm; at
+     * eleven million — where a game test's structures live — it is a <b>whole block</b>, and at the
+     * world border two.
+     *
+     * <p>Everything composed after this point is tree-local and small, so this one translation is
+     * the entire problem. Subtracting an origin near the body makes the number small too, and the
+     * whole chain is then accurate to a micrometre.
+     *
+     * <p>It matters most to collision: a hurt box is <i>smaller than a block</i>, so an error of one
+     * block is larger than the thing being tested, and two code paths that round independently
+     * disagree by more than the volume's own size. It caught three collider tests out intermittently
+     * before it was understood. Callers that only ever draw are unaffected — a renderer works in
+     * camera-relative space and never takes an absolute position out of this — which is why the
+     * zero-origin overload above is left exactly as it was.
+     *
+     * @param originX where the caller is measuring from; hits and positions are relative to it
+     */
+    public Matrix4f hostToWorld(Matrix4f dest, float partialTicks,
+                                double originX, double originY, double originZ) {
         Entity host = this.host;
         if (host == null) {
             return dest.identity();
         }
         net.minecraft.world.phys.Vec3 at = host.getPosition(partialTicks);
-        dest.translation((float) at.x, (float) at.y, (float) at.z);
+        dest.translation((float) (at.x - originX), (float) (at.y - originY),
+                (float) (at.z - originZ));
         dest.rotate(IESEntity.of(host).esOrientation(partialTicks, new Quaternionf()));
         dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
         float scale = hostScale();

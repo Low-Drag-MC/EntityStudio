@@ -90,9 +90,9 @@ public final class CollisionQueryGameTest {
     private static List<CollisionQueries.Contact> fromAbove(Stack stack, Entity except) {
         Pig body = stack.body();
         return CollisionQueries.cast(body.level(), null,
-                new Vector3f((float) body.getX(), (float) (body.getY() + 5.0), (float) body.getZ()),
+                new net.minecraft.world.phys.Vec3(body.getX(), body.getY() + 5.0, body.getZ()),
                 UPRIGHT,
-                new Vector3f((float) body.getX(), (float) (body.getY() + 0.2), (float) body.getZ()),
+                new net.minecraft.world.phys.Vec3(body.getX(), body.getY() + 0.2, body.getZ()),
                 CollisionChannels.ATTACK_ID, CollisionChannels.HURT_ID, except);
     }
 
@@ -255,8 +255,8 @@ public final class CollisionQueryGameTest {
         ESGameTestHelpers.tick(target);
 
         EsShape window = EsShape.sphere(1.5f);
-        Vector3f at = new Vector3f((float) target.getX(), (float) (target.getY() + 1.1),
-                (float) target.getZ());
+        var at = new net.minecraft.world.phys.Vec3(target.getX(), target.getY() + 1.1,
+                target.getZ());
 
         List<Entity> hit = CollisionQueries.overlap(target.level(), window, at, UPRIGHT,
                 CollisionChannels.ATTACK_ID, CollisionChannels.HURT_ID, null);

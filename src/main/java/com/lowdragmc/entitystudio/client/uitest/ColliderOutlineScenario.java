@@ -106,12 +106,14 @@ public class ColliderOutlineScenario implements UIScenario {
             g.check("and it is in the collision world, where the body is", ctx -> {
                 ColliderComponent collider = colliders(ctx).get(0);
                 var subject = EsUiTest.studioEntity(ctx);
-                var at = collider.worldPosition();
+                // ⚠️ The absolute position. The other one is measured from the collision world's
+                // origin and comparing it against a level coordinate would be comparing two frames.
+                var at = collider.worldPositionAbsolute();
                 ctx.log("volume at " + at + ", body at " + subject.position());
                 return collider.isInWorld()
-                        && Math.abs(at.x - subject.getX()) < 0.5f
-                        && Math.abs(at.z - subject.getZ()) < 0.5f
-                        && at.y > subject.getY() + 0.5f;
+                        && Math.abs(at.x - subject.getX()) < 0.5
+                        && Math.abs(at.z - subject.getZ()) < 0.5
+                        && at.y > subject.getY() + 0.5;
             });
         });
 

@@ -89,6 +89,10 @@ public final class EsCollisionNodes {
         return value == null ? new Vector3f() : value;
     }
 
+    private static net.minecraft.world.phys.Vec3 point(Vector3f v) {
+        return new net.minecraft.world.phys.Vec3(v.x, v.y, v.z);
+    }
+
     private static boolean flag(ExecContext ctx, String port) {
         Boolean value = ctx.getInput(port, Boolean.class, false);
         return value != null && value;
@@ -146,7 +150,7 @@ public final class EsCollisionNodes {
                 Level level = host == null ? null : host.level();
                 if (level != null) {
                     found.addAll(CollisionQueries.overlap(level, volume.shape(),
-                            volume.worldPosition(), volume.worldRotation(),
+                            volume.worldPositionAbsolute(), volume.worldRotation(),
                             volume.channel(), channel(ctx, "targetChannel", CollisionChannels.HURT_ID),
                             flag(ctx, "includeSelf") ? null : host));
                 }
@@ -202,8 +206,12 @@ public final class EsCollisionNodes {
             Entity blocker = null;
             Vector3f point = new Vector3f();
             if (self != null) {
+                // ⚠️ A graph's vector pin is a float, so a trace's ends are already only as good as
+                // a float at that magnitude — accurate near spawn, a block out at eleven million.
+                // Nothing here can improve on what the pin carried; what it must not do is lose
+                // more, which is why everything after this point is a Vec3.
                 List<CollisionQueries.Contact> contacts = CollisionQueries.cast(self.level(), null,
-                        vec(ctx, "from"), UPRIGHT, vec(ctx, "to"),
+                        point(vec(ctx, "from")), UPRIGHT, point(vec(ctx, "to")),
                         channel(ctx, "queryChannel", CollisionChannels.ATTACK_ID),
                         channel(ctx, "targetChannel", CollisionChannels.HURT_ID),
                         flag(ctx, "includeSelf") ? null : self);
@@ -214,7 +222,8 @@ public final class EsCollisionNodes {
                 }
                 CollisionQueries.Contact first = CollisionQueries.first(contacts);
                 if (first != null) {
-                    point.set(first.point());
+                    point.set((float) first.point().x, (float) first.point().y,
+                            (float) first.point().z);
                 }
                 CollisionQueries.Contact stopped = CollisionQueries.blocker(contacts);
                 blocker = stopped == null ? null : stopped.entity();

@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
@@ -89,14 +90,19 @@ public final class ColliderGameTest {
      * somebody else's pig three times before that was noticed; this one kept the long ray a while
      * longer, and would go the same way the moment a scene landed close enough.
      */
-    private static CollisionBackend.Hit rayAt(Pig pig, double height, long queryChannel, long target) {
+    private static CollisionWorld.Hit rayAt(Pig pig, double height, long queryChannel, long target) {
         CollisionWorld world = CollisionWorld.existing(pig.level());
         if (world == null) {
             return null;
         }
+        // ⚠️ Doubles all the way. Building these as floats is what made these tests intermittent:
+        // a game test's structures sit eleven million blocks out, where a float cannot express half
+        // a block and the ray and the volume it is aimed at round apart by more than the volume's
+        // own radius.
         return world.castRay(
-                new Vector3f((float) pig.getX() - 1.2f, (float) (pig.getY() + height), (float) pig.getZ()),
-                new Vector3f(2.4f, 0f, 0f), queryChannel, target);
+                new Vec3(pig.getX() - 1.2, pig.getY() + height, pig.getZ()),
+                new Vec3(pig.getX() + 1.2, pig.getY() + height, pig.getZ()),
+                queryChannel, target);
     }
 
     /**
@@ -119,12 +125,63 @@ public final class ColliderGameTest {
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
 
-        CollisionBackend.Hit hit = rayAt(pig, 1.0, ANY, hurt());
+        CollisionWorld.Hit hit = rayAt(pig, 1.0, ANY, hurt());
         assertTrue(helper, "a ray through the volume finds it", hit != null);
         assertEq(helper, "and it is the collider component, not a native handle", collider, hit.owner());
 
         assertTrue(helper, "a ray well below the volume finds nothing", rayAt(pig, -1.0, ANY, hurt()) == null);
         assertTrue(helper, "and one well above it finds nothing", rayAt(pig, 4.0, ANY, hurt()) == null);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The volume is where the body is to within a millimetre</b>, eleven million blocks from
+     * spawn.
+     *
+     * <p>⚠️ This is the assertion that pins the collision world's origin, and it is worth having
+     * because the bug it guards looked for three rounds like a flaky test. A {@code float}'s
+     * resolution is relative to its magnitude: near spawn the gap between two representable numbers
+     * is a ten-thousandth of a block, at a million it is 6 cm, and <b>here — where every game test's
+     * structures are placed — it is a whole block</b>. A collider is smaller than a block, so a
+     * position narrowed to a float out here is not slightly wrong, it is further out than the volume
+     * is wide, and a ray aimed at the body misses it about one time in five.
+     *
+     * <p>The tolerance is a millimetre rather than a block on purpose: it passes only while the
+     * whole chain keeps its doubles until the numbers are small, and fails the moment anything casts
+     * a world coordinate to a float again.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theVolumeIsPlacedPreciselyFarFromSpawn(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        ColliderComponent collider = mounted(helper, pig, c -> {
+        });
+        ESGameTestHelpers.tick(pig);
+        ESGameTestHelpers.tick(pig);
+
+        // the test is only worth anything where a float cannot do the job
+        assertTrue(helper, "this scene really is far from spawn (" + pig.getX() + ")",
+                Math.abs(pig.getX()) > 1_000_000 || Math.abs(pig.getZ()) > 1_000_000);
+
+        // ⚠️ Nudged onto a coordinate a float cannot hold out here, and that is the difference
+        // between this test and a decorative one. Game test scenes are placed at different offsets,
+        // and a scene that happened to land on a whole number would round exactly — so the first
+        // draft of this passed against a version that narrowed each side before subtracting, which
+        // is precisely the mistake it is here to catch. A fraction of a block cannot survive a cast
+        // at eleven million; it survives the subtraction.
+        pig.setPos(pig.getX() + 0.317, pig.getY(), pig.getZ() + 0.719);
+        ESGameTestHelpers.tick(pig);
+
+        Vec3 at = collider.worldPositionAbsolute();
+        // the collider sits one block above its object, and the object is at the tree root
+        assertEq(helper, "x is the body's", pig.getX(), at.x, 0.001);
+        assertEq(helper, "z is the body's", pig.getZ(), at.z, 0.001);
+        assertEq(helper, "and y is one block above it", pig.getY() + 1.0, at.y, 0.001);
         helper.succeed();
     }
 
@@ -152,17 +209,17 @@ public final class ColliderGameTest {
 
         // ⚠️ A ray fixed in space, so that "it moved" cannot be satisfied by a ray that moved with
         // it — rayAt follows the pig, and on its own would pass against a volume welded to the world
-        Vector3f from = new Vector3f((float) pig.getX() - 1.2f, (float) (pig.getY() + 1.0), (float) pig.getZ());
-        Vector3f along = new Vector3f(2.4f, 0f, 0f);
+        Vec3 from = new Vec3(pig.getX() - 1.2, pig.getY() + 1.0, pig.getZ());
+        Vec3 to = new Vec3(pig.getX() + 1.2, pig.getY() + 1.0, pig.getZ());
         CollisionWorld world = CollisionWorld.existing(pig.level());
-        assertTrue(helper, "the fixed ray finds it too", world.castRay(from, along, ANY, hurt()) != null);
+        assertTrue(helper, "the fixed ray finds it too", world.castRay(from, to, ANY, hurt()) != null);
 
         pig.setPos(pig.getX(), pig.getY(), pig.getZ() + 3);
         ESGameTestHelpers.tick(pig);
 
         assertTrue(helper, "the volume went with the body", rayAt(pig, 1.0, ANY, hurt()) != null);
         assertTrue(helper, "and is no longer where it was",
-                world.castRay(from, along, ANY, hurt()) == null);
+                world.castRay(from, to, ANY, hurt()) == null);
         helper.succeed();
     }
 
@@ -390,15 +447,16 @@ public final class ColliderGameTest {
         assertTrue(helper, "upright, a ray 0.8 higher still hits it", rayAt(pig, 1.8, ANY, hurt()) != null);
         // ...and nothing is 0.8 to the side of a capsule 0.12 thick
         CollisionWorld world = CollisionWorld.existing(pig.level());
-        Vector3f side = new Vector3f((float) pig.getX() + 0.8f, (float) (pig.getY() + 1.0), (float) pig.getZ() - 4f);
+        Vec3 sideFrom = new Vec3(pig.getX() + 0.8, pig.getY() + 1.0, pig.getZ() - 1.5);
+        Vec3 sideTo = new Vec3(pig.getX() + 0.8, pig.getY() + 1.0, pig.getZ() + 1.5);
         assertTrue(helper, "upright, a ray 0.8 to the side misses",
-                world.castRay(side, new Vector3f(0f, 0f, 8f), ANY, hurt()) == null);
+                world.castRay(sideFrom, sideTo, ANY, hurt()) == null);
 
         collider.rotationDegrees().set(0f, 0f, 90f);
         ESGameTestHelpers.tick(pig);
 
         assertTrue(helper, "laid on its side, the ray to the side now hits",
-                world.castRay(side, new Vector3f(0f, 0f, 8f), ANY, hurt()) != null);
+                world.castRay(sideFrom, sideTo, ANY, hurt()) != null);
         assertTrue(helper, "and the one above no longer does", rayAt(pig, 1.8, ANY, hurt()) == null);
         helper.succeed();
     }

@@ -105,8 +105,14 @@ public final class CollisionNodesGameTest {
         Vector3f traceTo = new Vector3f();
         if (withVictim) {
             Pig victim = pig(helper, new BlockPos(3, 2, 1));
-            ColliderGameTest.mounted(helper, victim, c -> {
-            });
+            // ⚠️ A generous volume, and the reason is Trace's one documented limit: its ends come
+            // from graph vector pins, which are floats, so a trace aimed at an absolute world
+            // position is only as accurate as a float at that magnitude — and a game test's
+            // structures sit eleven million blocks out, where that is half a block. This test is
+            // about the node being wired to the query layer at all; sizing the target so a float's
+            // rounding cannot flip the answer keeps it about that, rather than about arithmetic
+            // the node cannot do anything about.
+            ColliderGameTest.mounted(helper, victim, c -> c.shape().radius = 2f);
             ESGameTestHelpers.tick(victim);
             ESGameTestHelpers.tick(victim);
             // ⚠️ Straight down through the victim, not along the ground: game test scenes share one

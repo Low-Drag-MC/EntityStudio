@@ -65,17 +65,17 @@ public final class VanillaHits {
         if (CollisionWorld.existing(level) == null) {
             return null;   // nothing has ever placed a volume here
         }
-        List<CollisionQueries.Contact> contacts = CollisionQueries.cast(level, null,
-                new Vector3f((float) from.x, (float) from.y, (float) from.z), UPRIGHT,
-                new Vector3f((float) to.x, (float) to.y, (float) to.z),
-                CollisionChannels.VANILLA_HIT_ID, CollisionChannels.HURT_ID, shooter);
+        // ⚠️ The Vec3s go through untouched. Narrowing them to floats here — which this did, and
+        // which reads like a harmless conversion — throws away exactly the bits the collision
+        // world's origin exists to keep, and no amount of care downstream puts them back.
+        List<CollisionQueries.Contact> contacts = CollisionQueries.cast(level, null, from, UPRIGHT,
+                to, CollisionChannels.VANILLA_HIT_ID, CollisionChannels.HURT_ID, shooter);
         for (CollisionQueries.Contact contact : contacts) {
             Entity host = contact.entity();
             if (host == null || host == shooter || !filter.test(host)) {
                 continue;
             }
-            Vec3 at = new Vec3(contact.point().x, contact.point().y, contact.point().z);
-            return new Hit(host, at, from.distanceToSqr(at));
+            return new Hit(host, contact.point(), from.distanceToSqr(contact.point()));
         }
         return null;
     }
@@ -107,7 +107,7 @@ public final class VanillaHits {
                     || !collider.visibleToVanillaHits()) {
                 continue;
             }
-            Vector3f at = collider.worldPosition();
+            Vec3 at = collider.worldPositionAbsolute();
             double r = collider.shape().boundingRadius();
             AABB box = new AABB(at.x - r, at.y - r, at.z - r, at.x + r, at.y + r, at.z + r);
             if (player.canInteractWithEntity(box, padding)) {

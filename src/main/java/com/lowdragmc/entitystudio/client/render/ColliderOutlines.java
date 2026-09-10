@@ -76,8 +76,13 @@ public final class ColliderOutlines {
                              ColliderComponent collider) {
         boolean live = collider.isInWorld();
         int colour = live ? IN_WORLD : OUT_OF_WORLD;
-        Vector3f at = new Vector3f(collider.worldPosition())
-                .sub((float) camera.x, (float) camera.y, (float) camera.z);
+        // ⚠️ Absolute minus camera, subtracted as doubles and narrowed once — the same rule the
+        // collision world's origin follows, and for the same reason. Taking the relative position
+        // and subtracting the camera would be mixing two different frames; taking the absolute one
+        // as a float first would throw away the very bits that make it land on the model.
+        Vec3 absolute = collider.worldPositionAbsolute();
+        Vector3f at = new Vector3f((float) (absolute.x - camera.x), (float) (absolute.y - camera.y),
+                (float) (absolute.z - camera.z));
         Quaternionf turn = new Quaternionf(collider.worldRotation());
         Matrix4f pose = poseStack.last().pose();
         for (float[] line : edges(collider.shape())) {

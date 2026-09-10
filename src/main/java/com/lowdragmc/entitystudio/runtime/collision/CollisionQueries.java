@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -53,7 +54,7 @@ public final class CollisionQueries {
      * @param blocking whether this one ended the cast
      */
     public record Contact(ColliderComponent collider, @Nullable Entity entity,
-                          Vector3f point, Vector3f normal, float fraction, boolean blocking) {
+                          Vec3 point, Vector3f normal, float fraction, boolean blocking) {
     }
 
     /**
@@ -69,7 +70,7 @@ public final class CollisionQueries {
      * @param except        left out of the answer, and it is almost always the attacker: without it
      *                      the first thing every swing hits is its own body
      */
-    public static List<Entity> overlap(Level level, EsShape shape, Vector3f at, Quaternionf rotation,
+    public static List<Entity> overlap(Level level, EsShape shape, Vec3 at, Quaternionf rotation,
                                        String queryChannel, String targetChannel,
                                        @Nullable Entity except) {
         CollisionWorld world = CollisionWorld.existing(level);
@@ -97,16 +98,15 @@ public final class CollisionQueries {
      * @param from  where the cast starts, in level space
      * @param to    where it ends — the whole segment, not a direction
      */
-    public static List<Contact> cast(Level level, @Nullable EsShape shape, Vector3f from,
-                                     Quaternionf rotation, Vector3f to, String queryChannel,
+    public static List<Contact> cast(Level level, @Nullable EsShape shape, Vec3 from,
+                                     Quaternionf rotation, Vec3 to, String queryChannel,
                                      String targetChannel, @Nullable Entity except) {
         CollisionWorld world = CollisionWorld.existing(level);
         if (world == null) {
             return List.of();
         }
-        Vector3f translation = new Vector3f(to).sub(from);
         List<Contact> found = new ArrayList<>(2);
-        world.castAll(shape, from, rotation, translation,
+        world.castAll(shape, from, rotation, to,
                 CollisionChannels.bit(queryChannel), CollisionChannels.bit(targetChannel),
                 (owner, point, normal, fraction) -> {
                     if (!(owner instanceof ColliderComponent collider)) {
@@ -117,9 +117,11 @@ public final class CollisionQueries {
                         return false;
                     }
                     boolean blocks = collider.responseTo(queryChannel) == ChannelResponse.BLOCK;
-                    // ⚠️ Copied. The backend hands the same two vectors to every hit, so keeping
-                    // the reference would leave every contact in this list pointing at the last one
-                    found.add(new Contact(collider, entity, new Vector3f(point),
+                    // ⚠️ Copied, and the point is put back into level coordinates on the way. The
+                    // backend hands the same two vectors to every hit, so keeping the reference
+                    // would leave every contact in this list pointing at the last one; and the
+                    // point it hands over is measured from the world's origin, not the level's.
+                    found.add(new Contact(collider, entity, world.absolute(point),
                             new Vector3f(normal), fraction, blocks));
                     return blocks;
                 });

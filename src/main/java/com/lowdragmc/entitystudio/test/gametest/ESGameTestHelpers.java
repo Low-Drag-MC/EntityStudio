@@ -326,6 +326,20 @@ public final class ESGameTestHelpers {
         }
     }
 
+    /**
+     * The same in double, for a world coordinate.
+     *
+     * <p>⚠️ Not an overload for tidiness: a {@code float} version silently narrows both sides, and a
+     * measurement about whether a level position survived its arithmetic would then be made with the
+     * very conversion it is checking for. Negated for NaN exactly as above.
+     */
+    public static void assertEq(GameTestHelper helper, String label, double expected, double actual,
+                                double epsilon) {
+        if (!(Math.abs(expected - actual) <= epsilon)) {
+            helper.fail(label + ": expected " + expected + " (±" + epsilon + "), got " + actual);
+        }
+    }
+
     public static void assertTrue(GameTestHelper helper, String label, boolean condition) {
         if (!condition) {
             helper.fail(label + ": expected true");

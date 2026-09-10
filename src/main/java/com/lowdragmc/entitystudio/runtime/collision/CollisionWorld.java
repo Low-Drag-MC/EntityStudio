@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -97,6 +98,41 @@ public final class CollisionWorld {
     private int volumes;
     private boolean closed;
 
+    /**
+     * <b>Where this world measures from.</b> Everything the backend is told is relative to it.
+     *
+     * <h2>⚠️ Why it cannot just be the level's zero</h2>
+     *
+     * <p>Box3D is {@code float} throughout — {@code B3Vec3} is three of them and there is not one
+     * {@code double} in its API, because the library it ports is float by design. A float's
+     * resolution is relative to its magnitude: a ten-thousandth of a block near spawn, 6 cm at a
+     * million out, a <b>whole block</b> at eleven million, two at the world border.
+     *
+     * <p>A collider is <i>smaller than a block</i>. Placed on a one-block grid it can be a whole
+     * diameter from where it belongs, a swing of 20 cm either does not move it or teleports it a
+     * block, and two code paths that round the same coordinate independently disagree by more than
+     * the volume's own size. That is not a wrong answer occasionally — past eight million blocks it
+     * is a coin toss, and Minecraft's border is thirty.
+     *
+     * <p>Measured from a point near the bodies instead, every number handed over is a few tens of
+     * blocks and accurate to a micrometre.
+     */
+    private double originX;
+    private double originY;
+    private double originZ;
+    private boolean originSet;
+
+    /**
+     * How far from the origin a body can be before its precision is worth worrying about.
+     *
+     * <p>A million blocks, because that is where a float's step reaches 6 cm — still smaller than
+     * any hurt box, and thirty times better than the block-sized step this whole arrangement exists
+     * to escape. Inside a hundred thousand it is 8 mm; inside a thousand, a hundredth of a
+     * millimetre. So <b>one origin covers essentially any amount of play</b>, and the question of
+     * moving it barely arises.
+     */
+    private static final double GOOD_RANGE = 1_000_000.0;
+
     private CollisionWorld(Level level) {
         this.level = level;
         this.thread = Thread.currentThread();
@@ -150,6 +186,77 @@ public final class CollisionWorld {
         return level;
     }
 
+    // ---- the origin ----
+
+    public double originX() {
+        return originX;
+    }
+
+    public double originY() {
+        return originY;
+    }
+
+    public double originZ() {
+        return originZ;
+    }
+
+    /**
+     * Makes sure the origin is somewhere useful for {@code at}, and answers whether it moved.
+     *
+     * <h2>⚠️ It moves only while the world is empty</h2>
+     *
+     * <p>The obvious design — follow whatever is furthest away — has a hole in it. Moving the origin
+     * puts <b>every volume already written</b> into the wrong frame, and they are only put right
+     * when their own components next write them, which for a component that has already ticked is
+     * the <i>next</i> tick. For that one tick every hurt box in the level would be thousands of
+     * blocks from its body: far worse than the imprecision it was trying to avoid.
+     *
+     * <p>So the origin is chosen when there is nothing to invalidate, and after that it stays. That
+     * is not a compromise in practice: from one origin, a float still resolves 8 mm a hundred
+     * thousand blocks away and 6 cm at a million, and everything with a prefab on it is near a
+     * player. An empty world re-anchors freely, which is what happens when the last body in a
+     * dimension goes and play resumes somewhere else entirely.
+     *
+     * <p>Snapped to a coarse grid so that a body wandering near a boundary cannot make it twitch.
+     */
+    public boolean anchorNear(double x, double y, double z) {
+        boolean near = originSet
+                && Math.abs(x - originX) < GOOD_RANGE
+                && Math.abs(y - originY) < GOOD_RANGE
+                && Math.abs(z - originZ) < GOOD_RANGE;
+        if (near) {
+            return false;
+        }
+        if (originSet && volumes > 0) {
+            // ⚠️ Two groups of bodies a million blocks apart, which one origin cannot serve. The far
+            // one keeps working with a coarser grid rather than everything being wrenched at once.
+            WarnOnce.warn("collision-origin-spread",
+                    "[es] a collider {} blocks from this level's collision origin — it stays "
+                            + "hittable but less precisely. One origin cannot serve two groups this "
+                            + "far apart.", (long) Math.abs(x - originX));
+            return false;
+        }
+        originX = Math.floor(x / 1024.0) * 1024.0;
+        originY = Math.floor(y / 1024.0) * 1024.0;
+        originZ = Math.floor(z / 1024.0) * 1024.0;
+        originSet = true;
+        generation++;
+        return true;
+    }
+
+    /**
+     * Bumped whenever the origin moves.
+     *
+     * <p>What a collider compares against to notice that everything it wrote is now in the wrong
+     * frame — the same way it notices a changed channel — so it rebuilds instead of sitting in the
+     * old one.
+     */
+    public int generation() {
+        return generation;
+    }
+
+    private int generation;
+
     /** How many volumes this level is holding. Nothing in production reads it; a test and a debug overlay do. */
     public int volumeCount() {
         return volumes;
@@ -190,8 +297,22 @@ public final class CollisionWorld {
     }
 
     /**
-     * The nearest volume a ray meets, or null. {@code translation} is the whole ray, not a
-     * direction.
+     * What a query found: whose volume, where in the <b>level</b>, and how far along the cast.
+     *
+     * <p>⚠️ A {@link Vec3} for the point, where the backend hands back a {@code Vector3f}. It is the
+     * one number that leaves this world and is compared against other world positions, and a float
+     * cannot hold one of those far from spawn — which is the whole reason the world has an origin.
+     */
+    public record Hit(Object owner, Vec3 point, Vector3f normal, float fraction) {
+    }
+
+    /**
+     * The nearest volume a ray between two <b>level-absolute</b> points meets, or null.
+     *
+     * <p>⚠️ <b>Doubles in, doubles out.</b> A caller that narrowed its position to a float before
+     * handing it over has already lost the bits this world exists to keep — eleven million blocks
+     * out a float cannot express half a block — and subtracting an origin afterwards cannot put back
+     * what the cast threw away. Anything holding a {@code Vec3} must arrive here with it.
      *
      * @param queryChannel what is asking — a sword's {@code es:attack}, so that a volume ignoring
      *                     that channel is not found. {@code ~0} to be nothing in particular.
@@ -199,37 +320,74 @@ public final class CollisionWorld {
      *                     {@code es:hurt}
      */
     @Nullable
-    public CollisionBackend.Hit castRay(Vector3f origin, Vector3f translation,
-                                        long queryChannel, long targetMask) {
+    public Hit castRay(Vec3 from, Vec3 to, long queryChannel, long targetMask) {
         if (closed || !onOurThread("casting a ray")) {
             return null;
         }
+        anchorNear(from.x, from.y, from.z);
+        Vector3f start = relative(from, new Vector3f());
+        Vector3f travel = travel(from, to);
         synchronized (CollisionBackend.NATIVE) {
-            return world.castRay(origin, translation, queryChannel, targetMask);
+            return absolute(world.castRay(start, travel, queryChannel, targetMask));
         }
     }
 
     /** The nearest volume a swept shape meets, or null. The shape's own rotation is honoured. */
     @Nullable
-    public CollisionBackend.Hit castShape(EsShape shape, Vector3f origin, Quaternionf rotation,
-                                          Vector3f translation, long queryChannel, long targetMask) {
+    public Hit castShape(EsShape shape, Vec3 from, Quaternionf rotation, Vec3 to,
+                         long queryChannel, long targetMask) {
         if (closed || !onOurThread("sweeping a shape")) {
             return null;
         }
+        anchorNear(from.x, from.y, from.z);
+        Vector3f start = relative(from, new Vector3f());
+        Vector3f travel = travel(from, to);
         synchronized (CollisionBackend.NATIVE) {
-            return world.castShape(shape, origin, rotation, translation, queryChannel, targetMask);
+            return absolute(
+                    world.castShape(shape, start, rotation, travel, queryChannel, targetMask));
         }
     }
 
     /** Every volume a shape sitting still overlaps — an attack window, an aura, a trigger. */
-    public List<Object> overlap(EsShape shape, Vector3f origin, Quaternionf rotation,
+    public List<Object> overlap(EsShape shape, Vec3 at, Quaternionf rotation,
                                 long queryChannel, long targetMask) {
         if (closed || !onOurThread("overlapping a shape")) {
             return List.of();
         }
+        anchorNear(at.x, at.y, at.z);
+        Vector3f where = relative(at, new Vector3f());
         synchronized (CollisionBackend.NATIVE) {
-            return world.overlap(shape, origin, rotation, queryChannel, targetMask);
+            return world.overlap(shape, where, rotation, queryChannel, targetMask);
         }
+    }
+
+    /** A level-absolute point in this world's frame. */
+    public Vector3f relative(Vec3 at, Vector3f dest) {
+        return dest.set((float) (at.x - originX), (float) (at.y - originY),
+                (float) (at.z - originZ));
+    }
+
+    /** Where a point in this world's frame really is. */
+    public Vec3 absolute(Vector3f at) {
+        return new Vec3(at.x + originX, at.y + originY, at.z + originZ);
+    }
+
+    /**
+     * The whole segment as a displacement.
+     *
+     * <p>⚠️ Subtracted as doubles before narrowing. Casting each end to a float first and taking the
+     * difference is the same mistake at one remove: two eleven-million-block numbers rounded to a
+     * one-block grid give a length that can be a block out on a swing of twenty centimetres.
+     */
+    private static Vector3f travel(Vec3 from, Vec3 to) {
+        return new Vector3f((float) (to.x - from.x), (float) (to.y - from.y),
+                (float) (to.z - from.z));
+    }
+
+    @Nullable
+    private Hit absolute(@Nullable CollisionBackend.Hit hit) {
+        return hit == null ? null
+                : new Hit(hit.owner(), absolute(hit.point()), hit.normal(), hit.fraction());
     }
 
     /**
@@ -238,14 +396,16 @@ public final class CollisionWorld {
      * <p>What {@code BLOCK} needs — see {@link CollisionBackend.World#castAll}. {@code shape} may be
      * null for a bare ray. Most callers want {@link CollisionQueries} rather than this.
      */
-    public void castAll(@Nullable EsShape shape, Vector3f origin, Quaternionf rotation,
-                        Vector3f translation, long queryChannel, long targetMask,
-                        CollisionBackend.CastSink sink) {
+    public void castAll(@Nullable EsShape shape, Vec3 from, Quaternionf rotation, Vec3 to,
+                        long queryChannel, long targetMask, CollisionBackend.CastSink sink) {
         if (closed || !onOurThread("casting through a world")) {
             return;
         }
+        anchorNear(from.x, from.y, from.z);
+        Vector3f start = relative(from, new Vector3f());
+        Vector3f travel = travel(from, to);
         synchronized (CollisionBackend.NATIVE) {
-            world.castAll(shape, origin, rotation, translation, queryChannel, targetMask, sink);
+            world.castAll(shape, start, rotation, travel, queryChannel, targetMask, sink);
         }
     }
 

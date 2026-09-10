@@ -475,10 +475,15 @@ GAMETEST_MUTATIONS = [
     # doc 27 §9.6: the host matrix at the frame's position, not the tick's (HostToWorldGameTest)
     ("the host matrix ignores the frame and sits on the tick",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PrefabInstance.java",
+     # re-anchored after the collision origin landed: the translation is now measured from an
+     # origin and spans three lines, so the old anchor stopped matching (a drifted anchor is a
+     # false positive in verify_no_mutations, not a passing mutation)
      "        net.minecraft.world.phys.Vec3 at = host.getPosition(partialTicks);\n"
-     "        dest.translation((float) at.x, (float) at.y, (float) at.z);\n"
+     "        dest.translation((float) (at.x - originX), (float) (at.y - originY),\n"
+     "                (float) (at.z - originZ));\n"
      "        dest.rotate(IESEntity.of(host).esOrientation(partialTicks, new Quaternionf()));\n",
-     "        dest.translation((float) host.getX(), (float) host.getY(), (float) host.getZ());\n"
+     "        dest.translation((float) (host.getX() - originX), (float) (host.getY() - originY),\n"
+     "                (float) (host.getZ() - originZ));\n"
      "        dest.rotate(IESEntity.of(host).esOrientation(1f, new Quaternionf()));\n"),
 ]
 

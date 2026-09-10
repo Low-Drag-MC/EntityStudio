@@ -291,6 +291,8 @@ public class ColliderComponent extends ESComponent {
     /** The filter {@link #volume} was made with — see the note in {@link #updateTick}. */
     private transient long registeredChannel;
     private transient long registeredMask;
+    /** The world's origin generation this volume was placed in — see {@link CollisionWorld#generation()}. */
+    private transient int registeredGeneration = -1;
     /** What was last written to the backend, so a volume that has not moved costs no native call. */
     private final transient Matrix4f world = new Matrix4f();
     private final transient Vector3f position = new Vector3f();
@@ -377,6 +379,18 @@ public class ColliderComponent extends ESComponent {
                 && registeredChannel == wantChannel && registeredMask == wantMask) {
             return;
         }
+        // ⚠️ Before the volume is made, so the first transform written is already in the world's
+        // frame — and so a body appearing far from everything else moves the origin rather than
+        // being placed on a grid too coarse to hold it.
+        CollisionWorld world = CollisionWorld.of(level);
+        Entity host = host();
+        if (host != null) {
+            world.anchorNear(host.getX(), host.getY(), host.getZ());
+        }
+        if (volume != null && registeredIn == level && registeredGeneration == world.generation()
+                && registeredChannel == wantChannel && registeredMask == wantMask) {
+            return;
+        }
         release();
         if (wantChannel == 0L) {
             // an asset naming a channel nothing registered: inert, and said once rather than every
@@ -386,10 +400,11 @@ public class ColliderComponent extends ESComponent {
                             + "be found. Registered: {}", channel, CollisionChannels.ids());
             return;
         }
-        volume = CollisionWorld.of(level).add(shape, wantChannel, wantMask, this);
+        volume = world.add(shape, wantChannel, wantMask, this);
         registeredIn = level;
         registeredChannel = wantChannel;
         registeredMask = wantMask;
+        registeredGeneration = world.generation();
     }
 
     /** Computes this collider's place and writes it, or takes the volume out of the world. */
@@ -489,9 +504,18 @@ public class ColliderComponent extends ESComponent {
         if (owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {
             return false;   // a reference pose is a matrix, not a place
         }
+        // ⚠️ Measured from the world's origin, not from the level's zero. This is the one place a
+        // double world position would otherwise become a float one, and a float's resolution is
+        // relative to its magnitude — a whole block, eleven million out. A collider is smaller than
+        // a block, so that error is bigger than the thing being placed. See CollisionWorld.originX.
+        CollisionWorld collisionWorld = registeredIn == null ? null
+                : CollisionWorld.existing(registeredIn);
+        double ox = collisionWorld == null ? 0 : collisionWorld.originX();
+        double oy = collisionWorld == null ? 0 : collisionWorld.originY();
+        double oz = collisionWorld == null ? 0 : collisionWorld.originZ();
         // ⚠️ 1 from the tick path, and only the frame path passes anything else — see updateFrame.
         // Both sides have to agree on where this volume was, and a server has no partial ticks.
-        tree.hostToWorld(dest, partialTicks).mul(owner.transform().localToWorld());
+        tree.hostToWorld(dest, partialTicks, ox, oy, oz).mul(owner.transform().localToWorld());
         // YXZ, the order the rest of this project turns things in
         localTurn.identity()
                 .rotateY((float) Math.toRadians(rotation.y))
@@ -527,13 +551,26 @@ public class ColliderComponent extends ESComponent {
     private transient boolean inWorld;
 
     /**
-     * Where this volume was last put, in level space — the same value the backend has.
+     * Where this volume was last put, <b>measured from its collision world's origin</b> — the same
+     * value the backend has.
      *
-     * <p>Live and reused, not a copy: this is read once per query by a script node, on the tick
-     * thread, immediately after {@link #updateTick} wrote it. Anything keeping it must copy.
+     * <p>⚠️ Not a level position. A float cannot hold one of those far from spawn, which is the
+     * whole reason the world has an origin ({@code CollisionWorld.originX}). Use
+     * {@link #worldPositionAbsolute()} for anything compared against a level coordinate.
+     *
+     * <p>Live and reused, not a copy: read once per query, on the tick thread, immediately after
+     * the write. Anything keeping it must copy.
      */
     public Vector3f worldPosition() {
         return position;
+    }
+
+    /** Where this volume is <b>in the level</b>, in full precision. */
+    public net.minecraft.world.phys.Vec3 worldPositionAbsolute() {
+        CollisionWorld world = registeredIn == null ? null : CollisionWorld.existing(registeredIn);
+        return world == null
+                ? new net.minecraft.world.phys.Vec3(position.x, position.y, position.z)
+                : world.absolute(position);
     }
 
     /** How it is turned, in level space. Live and reused — see {@link #worldPosition()}. */
@@ -581,6 +618,7 @@ public class ColliderComponent extends ESComponent {
         registeredIn = null;
         registeredChannel = 0L;
         registeredMask = 0L;
+        registeredGeneration = -1;
         inWorld = false;
     }
 }
