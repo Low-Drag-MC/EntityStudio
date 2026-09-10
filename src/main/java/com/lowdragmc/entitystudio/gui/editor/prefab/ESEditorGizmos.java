@@ -34,5 +34,11 @@ public final class ESEditorGizmos {
         ComponentGizmos.register(
                 ESComponents.of(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.TYPE),
                 ColliderGizmo.KIND, new ColliderGizmo());
+        // ⚠️ The gizmo is the whole of authoring a physics bone: a cone angle and a damping mean
+        // nothing typed into a box, and the only way anyone tunes them is watching the tail move.
+        ComponentGizmos.register(
+                ESComponents.of(
+                        com.lowdragmc.entitystudio.runtime.physicsbone.PhysicsBoneComponent.TYPE),
+                PhysicsBoneGizmo.KIND, new PhysicsBoneGizmo());
     }
 }

@@ -1,0 +1,186 @@
+package com.lowdragmc.entitystudio.gui.editor.prefab;
+
+import com.lowdragmc.entitystudio.core.physicsbone.AnimPhysBody;
+import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneChain;
+import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.physicsbone.PhysicsBoneComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
+import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import oshi.util.tuples.Pair;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>What a physics bone looks like in the viewport</b>: the simulated chain, and the balls it has to
+ * miss.
+ *
+ * <p>The gizmo is the whole of authoring this. A cone angle, a damping and a sphere radius are three
+ * numbers that mean nothing on their own — an author types them, watches the tail, and adjusts. The
+ * preview is where that happens, so the preview has to show both what the solver is doing and what it
+ * is being kept out of.
+ *
+ * <p>⚠️ <b>The chain is drawn where the solver has it, not where the animation does.</b> That is the
+ * point: the two differ by exactly the amount this feature adds, so a chain drawn from the animated
+ * pose would be a picture of the feature being switched off.
+ */
+public class PhysicsBoneGizmo implements IComponentGizmo<PhysicsBoneComponent> {
+
+    /** The kind's name in the viewport's gizmo menu. */
+    public static final String KIND = "es.gizmo.physics_bones";
+
+    private static final int SELECTED = 0xFFFFC83C;
+    private static final int IDLE = 0xFF7FB8FF;
+    /** The limit spheres, in a colour that reads as "not part of the chain". */
+    private static final int LIMIT = 0x80FF7A7A;
+    private static final int SEGMENTS = 12;
+
+    @Override
+    public void draw(PhysicsBoneComponent component, ESObject owner, GizmoContext context) {
+        PhysicsBoneChain chain = component.chain();
+        var buffer = context.bufferSource().getBuffer(RenderType.lines());
+        context.poseStack().pushPose();
+        // ⚠️ Into the RIG's space, not the owner's. The solver works in model space — the frame the
+        // pose source's matrices are in — and the component is usually but not necessarily on the rig
+        // object itself. Composing the two transforms costs one matrix and makes the gizmo correct
+        // wherever the component was dropped.
+        Matrix4f toRig = rigSpace(component, owner);
+        if (toRig != null) {
+            context.poseStack().last().pose().mul(toRig);
+        }
+        if (chain.isBuilt() && chain.bodyCount() > 0) {
+            RenderBufferUtils.drawEdges(context.poseStack(), buffer, chainEdges(chain),
+                    context.selected() ? SELECTED : IDLE);
+        }
+        List<Pair<Vector3f, Vector3f>> limits = limitEdges(component);
+        if (!limits.isEmpty()) {
+            RenderBufferUtils.drawEdges(context.poseStack(), buffer, limits, LIMIT);
+        }
+        context.poseStack().popPose();
+    }
+
+    /**
+     * A box around the first limit sphere, or a small one at the origin.
+     *
+     * <p>⚠️ Not around the chain. The chain is where the <i>simulation</i> put it, which moves every
+     * frame — a pick shape that followed it would be a target that runs away from the cursor. What an
+     * author clicks to select a physics bone is the component's own place on the rig.
+     */
+    @Override
+    public VoxelShape pickShape(PhysicsBoneComponent component) {
+        return Shapes.box(-0.15, -0.15, -0.15, 0.15, 0.15, 0.15);
+    }
+
+    /** {@code ownerToWorld⁻¹ · rigToWorld}, or null when there is no rig to draw in. */
+    private static Matrix4f rigSpace(PhysicsBoneComponent component, ESObject owner) {
+        IPoseSource source = owner.findPoseSource();
+        ESObject rig = source == null ? null : source.poseRoot();
+        if (rig == null || rig == owner) {
+            return null;
+        }
+        return new Matrix4f(owner.transform().localToWorld()).invert()
+                .mul(rig.transform().localToWorld());
+    }
+
+    // ---- the outlines ----
+
+    /** Each simulated body as a box, plus a line from one to the next so the chain reads as a chain. */
+    private static List<Pair<Vector3f, Vector3f>> chainEdges(PhysicsBoneChain chain) {
+        List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
+        Vector3f previous = null;
+        for (int i = 0; i < chain.bodyCount(); i++) {
+            AnimPhysBody body = chain.body(i);
+            box(lines, body, 0.03f);
+            Vector3f at = new Vector3f(body.position);
+            if (previous != null) {
+                lines.add(new Pair<>(previous, at));
+            }
+            previous = at;
+        }
+        return lines;
+    }
+
+    /** A small cross at each body — enough to read the chain's shape without hiding the model. */
+    private static void box(List<Pair<Vector3f, Vector3f>> lines, AnimPhysBody body, float size) {
+        Vector3f at = body.position;
+        for (int axis = 0; axis < 3; axis++) {
+            float[] arm = new float[3];
+            arm[axis] = size;
+            Vector3f offset = new Vector3f(arm[0], arm[1], arm[2]);
+            body.orientation.transform(offset);
+            lines.add(new Pair<>(new Vector3f(at).sub(offset), new Vector3f(at).add(offset)));
+        }
+    }
+
+    /**
+     * The limit spheres, where their bones currently have them.
+     *
+     * <p>Read out of the pose the same way the solver reads them, so a sphere drawn here is the sphere
+     * the chain is being kept out of rather than a second description of it.
+     */
+    private static List<Pair<Vector3f, Vector3f>> limitEdges(PhysicsBoneComponent component) {
+        List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
+        ESObject owner = component.owner();
+        IPoseSource source = owner == null ? null : owner.findPoseSource();
+        Skeleton skeleton = source == null ? null : source.poseSkeleton();
+        ModelPose pose = source == null ? null : source.modelPose();
+        Vector3f at = new Vector3f();
+        // ⚠️ The same scale the runtime applies. A gizmo drawn in authored blocks while the solver
+        // works in scaled model units would be a picture of a sphere that is not the one doing the
+        // work — the worst kind of gizmo, because it looks like the setting is wrong.
+        float scale = component.modelUnitsPerBlock();
+        for (PhysicsBoneLimit limit : component.limits()) {
+            if (!(limit.radius > 0f)) {
+                continue;
+            }
+            at.set(limit.offset).mul(scale);
+            String bone = limit.bone.name();
+            if (!bone.isEmpty()) {
+                if (skeleton == null || pose == null) {
+                    continue;
+                }
+                int joint = skeleton.indexOf(bone);
+                if (joint < 0 || joint >= pose.size()) {
+                    continue;
+                }
+                pose.matrix(joint).transformPosition(at);
+            }
+            float radius = limit.radius * scale;
+            circle(lines, radius, at, 0, 2);
+            circle(lines, radius, at, 0, 1);
+            circle(lines, radius, at, 2, 1);
+        }
+        return lines;
+    }
+
+    /** One great circle of {@code radius} about {@code at}, in the plane of two axes. */
+    private static void circle(List<Pair<Vector3f, Vector3f>> lines, float radius, Vector3f at,
+                               int axisA, int axisB) {
+        Vector3f previous = null;
+        Vector3f first = null;
+        for (int i = 0; i < SEGMENTS; i++) {
+            double angle = i * 2 * Math.PI / SEGMENTS;
+            float[] xyz = new float[3];
+            xyz[axisA] = (float) (Math.cos(angle) * radius);
+            xyz[axisB] = (float) (Math.sin(angle) * radius);
+            Vector3f point = new Vector3f(xyz[0], xyz[1], xyz[2]).add(at);
+            if (previous != null) {
+                lines.add(new Pair<>(previous, point));
+            } else {
+                first = point;
+            }
+            previous = point;
+        }
+        if (previous != null) {
+            lines.add(new Pair<>(previous, first));
+        }
+    }
+}
