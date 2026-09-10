@@ -140,9 +140,24 @@ public final class Box3DBackend implements CollisionBackend {
         // ⚠️ Every call into this library is serialised — see CollisionBackend.NATIVE for the two
         // crashes that established that, both of which need a client and a server in one process.
         synchronized (NATIVE) {
-            return new Box3DWorld();
+            Box3DWorld made = new Box3DWorld();
+            if (made.isValid()) {
+                return made;
+            }
+            // ⚠️ Asked, rather than assumed from a count. A world is made per LEVEL, and a heavily
+            // modded server has a lot of dimensions — but {@code B3.GetMaxWorldCount()} answers
+            // zero, which is no answer at all, so there is no number to check against. What there
+            // is, is the world telling us whether it came out usable; a level that cannot have one
+            // degrades to no colliders instead of querying a broken world.
+            EntityStudio.LOGGER.warn("[es] Box3D would not give another world — this level's "
+                    + "colliders will not be hittable. Levels holding one so far: {}", LIVE_WORLDS);
+            made.close();
+            return null;
         }
     }
+
+    /** How many worlds are open. Only for the message above, and for a test that makes several. */
+    static int LIVE_WORLDS;
 
     /** A query world: no gravity, no stepping, no sleeping, one thread. */
     private static final class Box3DWorld implements World {
@@ -181,6 +196,13 @@ public final class Box3DBackend implements CollisionBackend {
             // allocation rather than a Java one
             def.dispose();
             noGravity.dispose();
+            if (world.IsValid()) {
+                LIVE_WORLDS++;
+            }
+        }
+
+        boolean isValid() {
+            return world.IsValid();
         }
 
         @Override
@@ -522,6 +544,9 @@ public final class Box3DBackend implements CollisionBackend {
                 return;
             }
             closed = true;   // before the walk, so each body's forget() leaves the list alone
+            if (world.IsValid()) {
+                LIVE_WORLDS--;
+            }
             for (Box3DBody body : List.copyOf(bodies)) {
                 body.close();
             }

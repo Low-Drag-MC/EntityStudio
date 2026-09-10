@@ -294,6 +294,51 @@ public final class CollisionBackendGameTest {
     }
 
     /**
+     * <b>Several worlds at once, each answering only about its own bodies.</b>
+     *
+     * <p>⚠️ There is a world <b>per level</b>, so a server holding the overworld, the nether, the end
+     * and whatever a mod pack adds wants one each — and in single player every one of those exists
+     * twice, once per side. Whether the library has a ceiling is not knowable from it:
+     * {@code B3.GetMaxWorldCount()} answers zero, which is no answer. So the ceiling is not relied on
+     * — {@code createWorld} asks each new world whether it came out usable and degrades that level
+     * to no colliders if it did not — and this asserts the part that matters either way: eight of
+     * them coexist, and a body in one is invisible to the others.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void severalWorldsCoexistAndDoNotSeeEachOther(GameTestHelper helper) {
+        CollisionBackend backend = new Box3DBackend();
+        if (!backend.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        int count = 8;
+        java.util.List<CollisionBackend.World> worlds = new java.util.ArrayList<>(count);
+        try {
+            for (int i = 0; i < count; i++) {
+                CollisionBackend.World world = backend.createWorld();
+                assertTrue(helper, "world " + i + " was given", world != null);
+                worlds.add(world);
+                CollisionBackend.Body body =
+                        world.add(EsShape.sphere(0.5f), hurt(), hurt(), "in-world-" + i);
+                body.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
+            }
+            // ⚠️ Every world is asked, not just one: a body leaking between them would show up as
+            // the wrong owner, and asking one world would find its own and prove nothing
+            for (int i = 0; i < count; i++) {
+                CollisionBackend.Hit hit = worlds.get(i).castRay(FROM_X, ALONG_X, ANY, hurt());
+                assertTrue(helper, "world " + i + " finds its own body", hit != null);
+                assertEq(helper, "and only its own", "in-world-" + i, hit.owner());
+            }
+        } finally {
+            for (CollisionBackend.World world : worlds) {
+                world.close();
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
      * <b>Closing a world that still holds bodies, and then closing the bodies.</b>
      *
      * <p>Not a query test — a lifetime one, and the failure it guards is not a wrong answer. A
