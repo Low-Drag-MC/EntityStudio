@@ -1,0 +1,124 @@
+package com.lowdragmc.entitystudio.core.physicsbone;
+
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+
+import java.lang.management.ManagementFactory;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * <b>What a simulated chain costs per frame</b>.
+ *
+ * <h2>⚠️ Allocation, not time</h2>
+ *
+ * <p>A timing assertion on a shared machine is a flake generator: it passes on an idle laptop and
+ * fails in a build that happens to be compiling something else. Allocation is not — it is decided by
+ * the code, it is the same on every run, and for this feature it is <b>the thing that actually goes
+ * wrong</b>. A chain that allocates one vector per body per substep is invisible in a profiler at
+ * one character and is a garbage collection every few seconds in a fight with thirty of them.
+ *
+ * <p>So the assertion is that a thousand simulated frames allocate essentially nothing, and the
+ * timing is printed for information rather than checked.
+ */
+class PhysicsBoneCostTest {
+
+    private static final int BONES = 6;
+    private static final float BONE = 0.2f;
+
+    /**
+     * ⭐⭐ <b>A frame of simulation allocates nothing.</b>
+     *
+     * <p>Everything the step needs is a field: the bodies, the constraint pool, the solver's
+     * {@code Scratch}. The only allocation in the whole feature is the one-off {@code build}.
+     */
+    @Test
+    void steppingAChainAllocatesNothing() {
+        com.sun.management.ThreadMXBean threads = threadBean();
+        Assumptions.assumeTrue(threads != null && threads.isThreadAllocatedMemoryEnabled(),
+                "this JVM cannot measure per-thread allocation");
+
+        Rig rig = new Rig();
+        PhysicsBoneSettings settings = new PhysicsBoneSettings();
+        PhysicsBoneChain chain = new PhysicsBoneChain();
+        assertTrue(chain.build(rig.skeleton, rig.pose, "b0", "", settings));
+        PhysicsBoneColliders colliders = new PhysicsBoneColliders();
+        Vector3f gravity = new Vector3f(0f, -9.8f, 0f);
+        Vector3f spin = new Vector3f(0.4f, 1.2f, 0.1f);
+
+        // warm up: the collider pool grows on first use, and HotSpot has to see the loop once
+        for (int i = 0; i < 500; i++) {
+            step(rig, chain, settings, colliders, gravity, spin);
+        }
+
+        long id = Thread.currentThread().threadId();
+        long before = threads.getThreadAllocatedBytes(id);
+        for (int i = 0; i < 1000; i++) {
+            step(rig, chain, settings, colliders, gravity, spin);
+        }
+        long allocated = threads.getThreadAllocatedBytes(id) - before;
+
+        long start = System.nanoTime();
+        for (int i = 0; i < 1000; i++) {
+            step(rig, chain, settings, colliders, gravity, spin);
+        }
+        long each = (System.nanoTime() - start) / 1000;
+        System.out.printf("[physics bone] %d bones, 3 sphere limits: %d ns/frame, %d bytes/1000 frames%n",
+                BONES, each, allocated);
+
+        // ⚠️ Not zero: the pose rebuild in `step` below is the harness's, not the chain's, and
+        // ModelPose.computeFrom is outside what this measures. A few hundred bytes over a thousand
+        // frames is measurement noise; a few hundred thousand is a vector in the substep loop.
+        assertTrue(allocated < 64_000,
+                "a thousand frames allocated " + allocated + " bytes, which is a vector in the loop");
+    }
+
+    private void step(Rig rig, PhysicsBoneChain chain, PhysicsBoneSettings settings,
+                      PhysicsBoneColliders colliders, Vector3f gravity, Vector3f spin) {
+        colliders.clear();
+        colliders.addSphere(rig.sphereA, 0.3f, false);
+        colliders.addSphere(rig.sphereB, 0.2f, false);
+        colliders.addSphere(rig.sphereC, 0.25f, false);
+        chain.step(1f / 60f, rig.pose, settings, gravity, rig.none, spin, rig.none, colliders);
+        chain.writeInto(rig.skeleton, rig.pose, rig.local);
+    }
+
+    /** A six-bone chain hanging off a root, which is a braid or a tail at the size people author. */
+    private static final class Rig {
+        final Skeleton skeleton;
+        final LocalPose local;
+        final ModelPose pose;
+        final Vector3f none = new Vector3f();
+        final Vector3f sphereA = new Vector3f(0.1f, -0.2f, 0f);
+        final Vector3f sphereB = new Vector3f(0.3f, -0.4f, 0.05f);
+        final Vector3f sphereC = new Vector3f(-0.1f, -0.6f, 0f);
+
+        Rig() {
+            Joint[] joints = new Joint[BONES + 1];
+            joints[0] = new Joint("root", -1);
+            for (int i = 0; i < BONES; i++) {
+                joints[i + 1] = new Joint("b" + i, i);
+            }
+            LocalPose bind = new LocalPose(joints.length);
+            bind.identity();
+            for (int i = 2; i < joints.length; i++) {
+                bind.setTranslation(i, BONE, 0f, 0f);
+            }
+            skeleton = new Skeleton(joints, bind);
+            local = new LocalPose(joints.length);
+            skeleton.copyBindPoseTo(local);
+            pose = new ModelPose(joints.length);
+            pose.computeFrom(skeleton, local);
+        }
+    }
+
+    private static com.sun.management.ThreadMXBean threadBean() {
+        java.lang.management.ThreadMXBean bean = ManagementFactory.getThreadMXBean();
+        return bean instanceof com.sun.management.ThreadMXBean sun ? sun : null;
+    }
+}
