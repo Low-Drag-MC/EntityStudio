@@ -123,13 +123,43 @@ public final class CollisionQueries {
                     // point it hands over is measured from the world's origin, not the level's.
                     found.add(new Contact(collider, entity, world.absolute(point),
                             new Vector3f(normal), fraction, blocks));
-                    return blocks;
+                    // ⚠️⚠️ NEVER stops the traversal, however blocking this one is — see below.
+                    return false;
                 });
         // ⚠️ Sorted here rather than trusted from the backend. A broad phase walks its tree in tree
         // order, not along the ray, so "nearest first" is only true once somebody makes it true —
         // and the caller of a sweep is usually about to take the first element.
         found.sort((a, b) -> Float.compare(a.fraction(), b.fraction()));
-        return found;
+        return upToTheFirstBlocker(found);
+    }
+
+    /**
+     * Everything up to and including the first volume along the cast that blocks it.
+     *
+     * <h2>⚠️ Why the sink cannot do this itself</h2>
+     *
+     * <p>Returning "stop" from the sink is what the backend offers and it is <b>the wrong tool
+     * here</b>, because the sink is called in the broad phase's <i>tree</i> order. That is not the
+     * order along the ray — the note on the sort above says so, and the truncation has to obey the
+     * same warning. Stopping on the first hit that <i>reports</i> as blocking ends the cast at
+     * whichever blocking volume the tree happened to reach first, and every volume nearer than it
+     * that the tree had not visited yet is simply never seen.
+     *
+     * <p>Concretely: an arrow flying past a wing and into a shield, where the tree reaches the
+     * shield first. The wing is nearer, the arrow should have met it, and the cast is over before it
+     * is asked. The list then looks perfectly ordered — one contact, sorted — and there is nothing
+     * in it to say the other one is missing.
+     *
+     * <p>So everything on the segment is collected, sorted by distance, and cut here. It costs
+     * visiting the volumes behind a blocker, which for a level's worth of hurt boxes is a handful.
+     */
+    private static List<Contact> upToTheFirstBlocker(List<Contact> sorted) {
+        for (int i = 0; i < sorted.size(); i++) {
+            if (sorted.get(i).blocking()) {
+                return new ArrayList<>(sorted.subList(0, i + 1));
+            }
+        }
+        return sorted;
     }
 
     /**

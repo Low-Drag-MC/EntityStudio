@@ -186,6 +186,145 @@ public final class CollisionQueryGameTest {
     }
 
     /**
+     * <b>Four volumes the broad phase reports <i>out of order</i>, and the one the cast meets
+     * first.</b>
+     *
+     * <h2>⚠️ The fan is the fixture</h2>
+     *
+     * <p>Stacked straight up, Box3D happens to report a vertical ray's hits nearest-first — measured
+     * here for two through twelve volumes, both insertion orders. Fanned sideways it does not: the
+     * tree splits on x, and with four the reported order is
+     * {@code [0.787, 0.831, 0.720, 0.922]} — the <b>nearest</b> volume third. That is not a quirk to
+     * work around, it is the contract: the walk is a plain stack over the tree with no ordering by
+     * distance in it at all.
+     *
+     * <p>So this arrangement is not decoration; it is the only one in which the difference between
+     * "stop when a blocking hit is reported" and "stop at the nearest blocking hit" is visible. The
+     * numbers are asserted below, because a fixture that quietly went back to sorted would leave a
+     * test that cannot fail.
+     *
+     * @return the four volumes, <b>nearest first</b>
+     */
+    private static List<ColliderComponent> fanned(GameTestHelper helper, Pig body) {
+        CollisionChannels.bootstrap();
+        var tree = MoverPrefabs.giveBody(body, () -> {
+            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("fan");
+            for (int k = 0; k < 4; k++) {
+                var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("V" + k);
+                ColliderComponent collider = new ColliderComponent();
+                collider.shape().kind = EsShape.Kind.SPHERE;
+                collider.shape().radius = 0.4f;
+                collider.offset().set((k % 3 - 1) * 0.35f, 0.6f + k * 0.6f, 0f);
+                carrier.addComponent(collider);
+                root.addChild(carrier);
+            }
+            return root;
+        });
+        assertTrue(helper, "the tree built", tree != null);
+        List<ColliderComponent> on = new java.util.ArrayList<>();
+        tree.root().getComponentsInChildren(ColliderComponent.class, on);
+        assertEq(helper, "four volumes are on it", 4, on.size());
+        ESGameTestHelpers.tick(body);
+        ESGameTestHelpers.tick(body);
+        // document order is bottom-up, and the cast comes down from above
+        java.util.Collections.reverse(on);
+        return on;
+    }
+
+    /** The ray the fan is arranged around: straight down, through all four. */
+    private static List<CollisionQueries.Contact> throughTheFan(Pig body) {
+        return CollisionQueries.cast(body.level(), null,
+                new net.minecraft.world.phys.Vec3(body.getX(), body.getY() + 9.0, body.getZ()),
+                UPRIGHT,
+                new net.minecraft.world.phys.Vec3(body.getX(), body.getY() + 0.1, body.getZ()),
+                CollisionChannels.ATTACK_ID, CollisionChannels.HURT_ID, null);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A blocker hides everything behind it — even when the tree finds it last.</b>
+     *
+     * <p>The truncation used to be done by returning "stop" from the sink, which happens
+     * <b>during</b> the tree walk. That walk is not ordered by distance ({@link #fanned}), so the
+     * cast ended at whichever blocking volume the tree reached first and reported, sorted and
+     * blameless-looking, a list with things in it that were <i>behind</i> the blocker.
+     *
+     * <p>Here the nearest volume is the one that blocks and the tree reports it <b>third</b>. The old
+     * code let the two it had already seen through — an arrow that stops at a shield, and a list
+     * still claiming it grazed two things on the far side of it. Everything is collected and cut by
+     * distance now, so the answer is the blocker and nothing else.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBlockerHidesEverythingBehindItEvenWhenTheTreeFindsItLast(
+            GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        List<ColliderComponent> fan = fanned(helper, body);
+
+        // ---- the premise: the broad phase does NOT hand them over nearest first ----
+        List<ColliderComponent> reported = new java.util.ArrayList<>();
+        CollisionWorld world = CollisionWorld.existing(body.level());
+        world.castAll(null,
+                new net.minecraft.world.phys.Vec3(body.getX(), body.getY() + 9.0, body.getZ()),
+                UPRIGHT,
+                new net.minecraft.world.phys.Vec3(body.getX(), body.getY() + 0.1, body.getZ()),
+                CollisionChannels.bit(CollisionChannels.ATTACK_ID),
+                CollisionChannels.bit(CollisionChannels.HURT_ID),
+                (owner, point, normal, fraction) -> {
+                    reported.add((ColliderComponent) owner);
+                    return false;
+                });
+        EntityStudio.LOGGER.info("[es-test] the nearest volume is reported at index {}, and the "
+                        + "second-nearest at index {}",
+                reported.indexOf(fan.get(0)), reported.indexOf(fan.get(1)));
+        assertEq(helper, "the broad phase saw all four", 4, reported.size());
+        assertTrue(helper, "two volumes are reported before the nearest one, which is what makes "
+                        + "the difference between the two truncations visible at all",
+                reported.indexOf(fan.get(0)) >= 2);
+        assertEq(helper, "and the second-nearest is the one it reports first",
+                0, reported.indexOf(fan.get(1)));
+
+        assertEq(helper, "with nothing blocking, all four are met", 4, throughTheFan(body).size());
+
+        // ---- (a) the blocker is the nearest: nothing behind it survives ----
+        fan.get(0).setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
+        ESGameTestHelpers.tick(body);
+
+        List<CollisionQueries.Contact> contacts = throughTheFan(body);
+
+        assertEq(helper, "the nearest volume blocks, so it is the only thing in the answer",
+                1, contacts.size());
+        assertEq(helper, "and it is that volume", fan.get(0), contacts.get(0).collider());
+        assertTrue(helper, "reported as blocking", contacts.get(0).blocking());
+
+        // ---- (b) ⭐ the blocker is NOT the nearest, and the tree reaches it first ----
+        //
+        // This is the half that catches a sink which steers the cast. The second-nearest volume is
+        // the first thing the tree reports, so "stop when a blocking hit comes in" ends the walk
+        // before the nearest volume is ever visited — and the answer comes back tidy, sorted, and
+        // missing the thing the cast actually met first. Doc 28's own example: an arrow that stops
+        // at a shield has still passed through the cape in front of it.
+        fan.get(0).setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.OVERLAP);
+        fan.get(1).setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.BLOCK);
+        ESGameTestHelpers.tick(body);
+
+        List<CollisionQueries.Contact> behind = throughTheFan(body);
+
+        assertEq(helper, "the overlap in front of the blocker is still met, and the two behind "
+                        + "are not", 2, behind.size());
+        assertEq(helper, "nearest first, and it is the overlap", fan.get(0),
+                behind.get(0).collider());
+        assertTrue(helper, "which did not stop the cast", !behind.get(0).blocking());
+        assertEq(helper, "then the blocker", fan.get(1), behind.get(1).collider());
+        assertTrue(helper, "which did", behind.get(1).blocking());
+        helper.succeed();
+    }
+
+    /**
      * <b>The asker is left out.</b>
      *
      * <p>Not a nicety: an attack volume sweeping from a body's own hand starts inside that body's
