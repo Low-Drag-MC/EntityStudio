@@ -49,9 +49,18 @@ public class ProjectileUtilMixin {
     /**
      * The crosshair's overload — {@code GameRenderer.pick}, and so melee's target too.
      *
-     * <p>The {@code distance} argument is a squared reach that vanilla uses to reject a hit that is
-     * too far; the caller re-checks it afterwards, so nothing is needed here beyond being nearer
-     * than what vanilla found.
+     * <p>The {@code distance} argument is a squared reach vanilla uses to reject a hit that is too
+     * far, and nothing is done with it here because <b>the caller re-checks, twice</b>. Read from
+     * {@code GameRenderer.pick(Entity, double, double, float)}: the segment handed in is already cut
+     * to the longer of the two ranges, the entity answer is kept only when it is nearer than the
+     * block the same look already hit ({@code entityhitresult.getLocation().distanceToSqr(vec3) <
+     * d2}), and whatever survives goes through {@code filterHitResult(..., entityInteractionRange)},
+     * which turns anything out of reach into a miss. So a collider cannot be picked through a wall
+     * or beyond arm's length, and re-deriving vanilla's shrinking budget here would only be a second
+     * version of that rule to keep in step.
+     *
+     * <p>⚠️ This overload's result <b>does</b> carry the true clip point, so it is the one thing
+     * measured directly — unlike the thrown one below.
      */
     @Inject(
             method = "getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;"
@@ -62,7 +71,7 @@ public class ProjectileUtilMixin {
             Entity shooter, Vec3 startVec, Vec3 endVec, AABB boundingBox,
             Predicate<Entity> filter, double distance,
             CallbackInfoReturnable<EntityHitResult> callback) {
-        entitystudio$refine(shooter, startVec, endVec, filter, callback);
+        entitystudio$refine(shooter, startVec, endVec, filter, callback, -1f);
     }
 
     /** The thrown overload — arrows, snowballs, tridents, anything through {@code getHitResult}. */
@@ -76,7 +85,7 @@ public class ProjectileUtilMixin {
             Level level, Entity projectile, Vec3 startVec, Vec3 endVec, AABB boundingBox,
             Predicate<Entity> filter, float inflationAmount,
             CallbackInfoReturnable<EntityHitResult> callback) {
-        entitystudio$refine(projectile, startVec, endVec, filter, callback);
+        entitystudio$refine(projectile, startVec, endVec, filter, callback, inflationAmount);
     }
 
     /**
@@ -84,19 +93,55 @@ public class ProjectileUtilMixin {
      *
      * <p>⚠️ Strictly sooner. A body whose collider and whose own box are both on the line would
      * otherwise flip between the two on rounding, and the hit location is what an arrow sticks at.
+     *
+     * @param inflation the thrown overload's inflation, or a negative number for the crosshair one —
+     *                  see {@link #entitystudio$vanillaDistanceSqr}
      */
     private static void entitystudio$refine(Entity shooter, Vec3 startVec, Vec3 endVec,
                                             Predicate<Entity> filter,
-                                            CallbackInfoReturnable<EntityHitResult> callback) {
+                                            CallbackInfoReturnable<EntityHitResult> callback,
+                                            float inflation) {
         VanillaHits.Hit ours = VanillaHits.nearest(shooter, startVec, endVec, filter);
         if (ours == null) {
             return;
         }
         EntityHitResult vanilla = callback.getReturnValue();
         if (vanilla != null
-                && startVec.distanceToSqr(vanilla.getLocation()) <= ours.distanceSqr()) {
+                && entitystudio$vanillaDistanceSqr(vanilla, startVec, endVec, inflation)
+                <= ours.distanceSqr()) {
             return;
         }
         callback.setReturnValue(new EntityHitResult(ours.entity(), ours.location()));
+    }
+
+    /**
+     * How far along the line vanilla's own answer really was.
+     *
+     * <h2>⚠️ The thrown overload throws its hit location away</h2>
+     *
+     * <p>It ends with {@code new EntityHitResult(entity)} — the one-argument constructor, which fills
+     * the location in as {@code entity.position()}: <b>the target's feet</b>, not where the line met
+     * it. The crosshair overload uses the two-argument one and keeps the clip point.
+     *
+     * <p>So asking a returned {@code EntityHitResult} where it was hit gives two different kinds of
+     * answer depending on which overload made it, and comparing a collider against the wrong one
+     * decides hits wrongly in both directions. An arrow shot downward at something standing below
+     * measures four blocks to the feet and one to the box it actually clipped: a collider two blocks
+     * along then looks nearer than a body vanilla met first, and takes the hit off it — visibly, as
+     * an arrow passing through one thing to strike another.
+     *
+     * <p>Recomputed here rather than worked around, with vanilla's own inflation, so the two answers
+     * are measured the same way.
+     */
+    private static double entitystudio$vanillaDistanceSqr(EntityHitResult vanilla, Vec3 startVec,
+                                                          Vec3 endVec, float inflation) {
+        if (inflation < 0f) {
+            return startVec.distanceToSqr(vanilla.getLocation());   // already the clip point
+        }
+        AABB box = vanilla.getEntity().getBoundingBox().inflate(inflation);
+        return box.clip(startVec, endVec)
+                .map(startVec::distanceToSqr)
+                // no clip means the segment started inside the box, which vanilla treats as here
+                .orElse(0.0);
     }
 }
