@@ -379,8 +379,42 @@ public final class MontageInstance {
     }
 
     void setPosition(float newPosition) {
+        // ⚠️ PUT here rather than moved here, so the next window has to cross what sits at this
+        // very position — a play's Start At, a scrub, a jump. See positionPlaced.
+        //
+        // ⚠️⚠️ Only ever SET, never cleared, and only by a placement that moved something. Cleared
+        // here, a fresh play would lose it: MontagePlayer.play seeds a new instance with
+        // setPosition(startAt), and startAt is 0 on an instance already at 0. Set unconditionally,
+        // a re-placement onto the position the playhead already sits at — which is what a paused
+        // editor does every frame — would make the next step cross a notify it just crossed.
+        positionPlaced |= newPosition != position;
         position = newPosition;
     }
+
+    /**
+     * Whether the playhead was <b>placed</b> where it is rather than having moved there — a fresh
+     * play, a {@code SetPosition}, a jump, a section link that teleports.
+     *
+     * <p>The crossing window is half-open ({@code (prev, cur]}, {@code Clip.collectNotifies}), so a
+     * <b>point</b> notify sitting exactly where a play begins is never inside one: the first step
+     * asks {@code (0, 0.05]} and a notify at 0 fails {@code 0 > 0}. The clip players both nudge the
+     * first window's lower bound past the playhead for this ({@code AnimationComponent
+     * .playheadJustSet}, {@code SequencePlayerNode.justReset}); this is the montage's copy of that
+     * rule, and without it an FX or a sound at the very start of a montage — or at the start of any
+     * section a link jumps back to, which is how a montage loops — silently never fired. A
+     * <b>window</b> was never affected: its rule is {@code start <= cur && end > prev}.
+     *
+     * <p>⚠️ Unreal does <b>not</b> do this ({@code FAnimMontageInstance::Advance} hands
+     * {@code PreviousSubStepPosition} straight to {@code HandleEvents}), which is why "put nothing
+     * on frame 0" is folklore there. Ours is deliberate: two of our three players already crossed
+     * their start, so a notify that fired on a clip and not on a montage was our own inconsistency.
+     *
+     * <p>⚠️⚠️ Set on a section link only when the playhead <b>teleported</b>
+     * ({@code position != positionBeforeFiringEvents}). Two adjacent sections share a boundary —
+     * {@code sectionStart(next) == sectionEnd(current)} — and a notify sitting exactly on it has
+     * already been crossed as the end of the first section; nudging there would fire it twice.
+     */
+    private boolean positionPlaced = true;
 
     void setPlayRate(float rate) {
         playRate = rate;
@@ -453,7 +487,7 @@ public final class MontageInstance {
 
                 float positionBeforeFiringEvents = position;
                 if (moved && !interrupted) {
-                    handleEvents(previousSubStepPosition, position, marker);
+                    handleEvents(crossFrom(previousSubStepPosition), position, marker);
                     if (terminated) {
                         return;
                     }
@@ -468,6 +502,9 @@ public final class MontageInstance {
                     if (recentNext >= 0) {
                         position = playingForward ? montage.sectionStart(recentNext)
                                 : montage.sectionEnd(recentNext) - endOffset;
+                        // a link that jumped somewhere else is a placement; two adjacent sections
+                        // share their boundary and moved nothing — see positionPlaced
+                        positionPlaced = position != positionBeforeFiringEvents;
                         result = SubStepResult.MOVED;
                         boolean looped = current == recentNext;
                         player.queueSectionChanged(this, montage.sectionName(recentNext), looped);
@@ -491,6 +528,24 @@ public final class MontageInstance {
         if (!interrupted) {
             player.notifySink().tick(this, deltaSeconds);
         }
+    }
+
+    /**
+     * The lower bound of this step's crossing window: the position the step began at, nudged just
+     * past it once when the playhead was <b>placed</b> there rather than having moved there.
+     *
+     * <p>One-shot: the flag is consumed here, so only the first step after a play, a scrub or a
+     * teleporting link crosses its own start. See {@link #positionPlaced}.
+     */
+    private float crossFrom(float previousSubStepPosition) {
+        if (!positionPlaced) {
+            return previousSubStepPosition;
+        }
+        positionPlaced = false;
+        // outwards, in the direction the step came from — a backwards play crosses its start from
+        // above; the collectors take a bound outside the montage (AnimationComponent does the same)
+        return playingForward ? previousSubStepPosition - KINDA_SMALL
+                : previousSubStepPosition + KINDA_SMALL;
     }
 
     private boolean hasTimeRemaining() {

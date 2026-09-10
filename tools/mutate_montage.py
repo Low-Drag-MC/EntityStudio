@@ -267,6 +267,36 @@ MUTATIONS = [
      "            curves[i] = ClipCodec.readCurve(curvesTag.getCompound(i));\n",
      "            curves[i] = ClipCodec.readCurve(new CompoundTag());\n"),
 
+    # ---- a notify at the position a play/scrub/lap begins at (doc 24 §4.14b)
+    ("*MontageZeroNotifyTest*",
+     "the first window after a placement starts at the playhead, so a notify on it is missed",
+     INSTANCE,
+     "        positionPlaced = false;\n"
+     "        // outwards, in the direction the step came from — a backwards play crosses its start from\n"
+     "        // above; the collectors take a bound outside the montage (AnimationComponent does the same)\n"
+     "        return playingForward ? previousSubStepPosition - KINDA_SMALL\n"
+     "                : previousSubStepPosition + KINDA_SMALL;\n",
+     "        positionPlaced = false;\n"
+     "        return previousSubStepPosition;\n"),
+
+    ("*MontageZeroNotifyTest*",
+     "every step crosses its own start, not only the one after a placement",
+     INSTANCE,
+     "        if (!positionPlaced) {\n            return previousSubStepPosition;\n        }\n",
+     "        if (false) {\n            return previousSubStepPosition;\n        }\n"),
+
+    ("*MontageZeroNotifyTest*",
+     "a section link nudges even when the two sections share their boundary",
+     INSTANCE,
+     "                        positionPlaced = position != positionBeforeFiringEvents;\n",
+     "                        positionPlaced = true;\n"),
+
+    ("*MontageZeroNotifyTest*",
+     "a placement onto the position it already sits at still counts as a placement",
+     INSTANCE,
+     "        positionPlaced |= newPosition != position;\n",
+     "        positionPlaced = true;\n"),
+
     # ---- Montage_SetPlayRate / Montage_GetPlayRate (doc 27 §9.14; UE AnimInstance.h:681-719)
     ("*MontagePlayerTest*",
      "a rate with no montage named reaches only the first playing one",
