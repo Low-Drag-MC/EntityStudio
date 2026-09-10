@@ -1122,6 +1122,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         StudioProfiler.countAnimator(frameRate == null || frameRate.shouldEvaluate());
         if (posed) {
             poseVersion++;
+            // ⚠️ Inside `posed`, and that is load-bearing. On a frame the update rate skipped,
+            // `advanceFrame` leaves the model pose holding the PREVIOUS frame's output — which for a
+            // physics-bone chain is its own simulated result. Running the modifiers there would feed
+            // the simulation back into itself, and the chain would wander further from the body every
+            // skipped frame until the reset distance caught it.
+            runPosePostPasses(frameStep, current.localPose());
         }
         if (frameUpdate) {
             applyRootMotion();

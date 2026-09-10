@@ -299,7 +299,14 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
             return;
         }
         var tree = owner.tree();
-        if (!isPlaying() || tree == null || !tree.isPlaying()) {
+        if (tree == null || !tree.isPlaying()) {
+            return;
+        }
+        // ⚠️ A stopped clip still gets a frame when something is modifying its pose. A physics bone
+        // has to keep settling while the character stands there on a finished, non-looping idle —
+        // and without this the whole simulation freezes the moment the playhead reaches the end,
+        // leaving the tail wherever it happened to be. Costs one boolean on a clip nobody modifies.
+        if (!isPlaying() && !hasPosePostPasses()) {
             return;
         }
         frameStep = deltaSeconds;
@@ -331,8 +338,20 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
      */
     @Override
     public void evaluateFrame() {
-        if (frameStep > 0f) {
-            step(frameStep);
+        if (frameStep <= 0f) {
+            return;
+        }
+        boolean posed = step(frameStep);
+        if (hasPosePostPasses()) {
+            // ⚠️⚠️ The pose is put back first when the playhead did not move. Otherwise the modifiers
+            // read the model pose they themselves wrote last frame and feed their own output back
+            // in — a tail that drifts a little further from the body every frame, for ever, and
+            // never looks like anything but a bad simulation.
+            if (!posed) {
+                applyPose();
+            }
+            // the pose modifiers, in order — see IPosePostPass for why they are the source's job
+            runPosePostPasses(frameStep, pose);
         }
     }
 
@@ -368,9 +387,10 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     }
 
     /** The worker-safe half of {@link #advance}: move the playhead, record what it crossed, pose. */
-    private void step(float seconds) {
+    /** @return whether the pose was recomposed — false for a clip that is stopped or finished */
+    private boolean step(float seconds) {
         if (!playing || seconds <= 0f) {
-            return;
+            return false;
         }
         resolveIfLive();   // editing while it plays has to show, see resolveIfLive
         float previous = playheadJustSet ? time - 1e-4f : time;
@@ -388,6 +408,7 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
             notifyQueue.collectFrom(resolved, previous, time, resolved.loop(), 1f, true, 0);
         }
         applyPose();
+        return true;
     }
 
     /**
