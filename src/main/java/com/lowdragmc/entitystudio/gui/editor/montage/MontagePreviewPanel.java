@@ -155,7 +155,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                                 "es.preview.fx_clear_on_loop", state::clearFxOnLoop, state::setClearFxOnLoop),
                         com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.option())));
         com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
-        com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(sceneEditor.scene,
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(sceneEditor,
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.of(
                         adapter, this::previewRoot, this::previewedSkeleton, this::previewEffects),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay::isShown);

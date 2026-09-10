@@ -5,8 +5,8 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Scene;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import dev.vfyjxf.taffy.style.TaffyPosition;
@@ -36,12 +36,19 @@ public final class PreviewStatsOverlay extends UIElement {
     private static final float SCALE = 0.7f;
     private static final float LINE = 8f;
     private static final float PADDING = 3f;
-    /** Room for four lines of the widest reading — the plate itself measures its text when it draws. */
-    private static final int WIDTH = 112;
+    /**
+     * The box the plate is drawn inside — four lines of the widest reading, plus room to be pushed
+     * clear of the gizmo bar ({@link #leftEdge()}). The plate itself measures its own text; this
+     * only has to contain it, and the element draws nothing of its own and takes no clicks.
+     */
+    private static final int WIDTH = 144;
     private static final int HEIGHT = 40;
 
     private final PreviewStats.Source source;
     private final BooleanSupplier shown;
+    /** Something inside the scene's left edge to start clear of — the gizmo bar. See {@link #attachTo}. */
+    @Nullable
+    private UIElement clearOf;
 
     public PreviewStatsOverlay(PreviewStats.Source source, BooleanSupplier shown) {
         this.source = source;
@@ -58,15 +65,23 @@ public final class PreviewStatsOverlay extends UIElement {
     }
 
     /**
-     * Puts the readout on a scene, top-left, shown while {@code shown} says so.
+     * Puts the readout on a viewport, top-left, shown while {@code shown} says so.
      *
      * <p>Top-left because {@link ViewAxes} has the bottom-left of every one of these viewports, and
      * because that is the corner Unreal puts its own statistics in.
+     *
+     * <p>⚠️ Takes the whole {@link SceneEditor} rather than its scene, for the <b>gizmo bar</b>: it
+     * is a vertical strip of buttons drawn inside the scene's own left edge, so a readout that
+     * simply started at the left had its first four characters behind those icons — "58 fps" read
+     * "fps". The clip editor has the bar (it poses bones); the montage and skeleton viewports switch
+     * the gizmo off and do not, so the readout follows the bar rather than budgeting for it.
      */
-    public static PreviewStatsOverlay attachTo(Scene scene, PreviewStats.Source source, BooleanSupplier shown) {
+    public static PreviewStatsOverlay attachTo(SceneEditor sceneEditor, PreviewStats.Source source,
+                                               BooleanSupplier shown) {
         PreviewStatsOverlay overlay = new PreviewStatsOverlay(source, shown);
         overlay.setId("es_preview_stats");
-        scene.addChild(overlay);
+        overlay.clearOf = sceneEditor.gizmoBar;
+        sceneEditor.scene.addChild(overlay);
         return overlay;
     }
 
@@ -129,14 +144,24 @@ public final class PreviewStatsOverlay extends UIElement {
             return;
         }
         List<String> lines = lines();
-        float x = getPositionX() + PADDING;
+        float left = leftEdge();
         float y = getPositionY() + PADDING;
-        DrawerHelper.drawSolidRect(context.graphics, getPositionX(), getPositionY(),
+        DrawerHelper.drawSolidRect(context.graphics, left, getPositionY(),
                 width(lines), PADDING * 2 + LINE * lines.size(), BACKGROUND);
         for (int i = 0; i < lines.size(); i++) {
-            DrawerHelper.drawText(context.graphics, lines.get(i), x, y + i * LINE, SCALE,
+            DrawerHelper.drawText(context.graphics, lines.get(i), left + PADDING, y + i * LINE, SCALE,
                     i == 0 ? TEXT_COLOR : DIM_COLOR, false);
         }
+    }
+
+    /** Where the plate starts: this element's own left edge, or clear of the gizmo bar if it is up. */
+    private float leftEdge() {
+        float left = getPositionX();
+        if (clearOf == null || !clearOf.isDisplayed()) {
+            return left;
+        }
+        float barRight = clearOf.getPositionX() + clearOf.getSizeWidth();
+        return barRight > left ? barRight + PADDING : left;
     }
 
     /**

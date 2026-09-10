@@ -989,7 +989,8 @@ public class SkeletonEditorScenario implements UIScenario {
                         return on > off + 60 && on > off * 1.3f
                                 && !lines.get(1).startsWith("0 tris")
                                 && lines.get(2).endsWith(shown.jointCount() + " bones");
-                    });
+                    })
+                    .screenshot("80_skeleton_display_info");
             EsUiTest.pickViewOption(g, "turn Display Info off again", "#es_skeleton_view_options", "Display Info");
             g.settleMs(600)
                     .check("and the corner goes back to being the viewport", ctx -> {

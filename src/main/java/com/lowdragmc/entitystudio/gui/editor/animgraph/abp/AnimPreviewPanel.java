@@ -179,7 +179,7 @@ public class AnimPreviewPanel extends UIElement {
                 List.of(PreviewStatsOverlay.option())));
         ViewAxes.attachTo(sceneEditor.scene);
         adapter = new PrefabSceneAdapter(sceneEditor);
-        PreviewStatsOverlay.attachTo(sceneEditor.scene,
+        PreviewStatsOverlay.attachTo(sceneEditor,
                 PreviewStatsOverlay.of(adapter, this::previewRoot, this::previewedSkeleton, this::previewEffects),
                 PreviewStatsOverlay::isShown);
         addChild(sceneEditor);

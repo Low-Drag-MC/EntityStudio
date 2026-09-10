@@ -1356,7 +1356,8 @@ public class MontageEditorScenario implements UIScenario {
                         ctx.log("menu after the click: " + said);
                         return said.size() == 4 && said.contains("FX Scrub")
                                 && said.contains("Display Info");
-                    });
+                    })
+                    .screenshot("80b_view_menu_open");
             EsUiTest.clickMenuLeaf(g, "tick Clear FX On Loop from the same menu", "Clear FX On Loop");
             g.settleMs(200)
                     .check("both were written without reopening it", ctx -> {
@@ -1610,7 +1611,8 @@ public class MontageEditorScenario implements UIScenario {
                                 && lines.get(2).endsWith(rig.jointCount() + " bones")
                                 // this viewport HAS a particle scene of its own, so it says so
                                 && lines.get(3).endsWith(" particles");
-                    });
+                    })
+                    .screenshot("80_montage_display_info");
             EsUiTest.pickViewOption(g, "turn Display Info off again", "#es_montage_view_options", "Display Info");
             g.settleMs(600)
                     .check("and the corner goes back to being the viewport", ctx -> {

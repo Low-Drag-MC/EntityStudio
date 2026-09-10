@@ -1908,7 +1908,8 @@ public class ClipAuthoringScenario implements UIScenario {
                         float millis = view(ctx).preview().adapter().animationMillis();
                         ctx.log("first line '" + lines.get(0) + "', the adapter measured " + millis + " ms");
                         return millis > 0f && lines.get(0).contains(" ms") && !lines.get(0).contains("anim -");
-                    });
+                    })
+                    .screenshot("80_clip_display_info");
             EsUiTest.pickViewOption(g, "turn Display Info off again", "#es_clip_view_options", "Display Info");
             g.settleMs(600)
                     .check("and the corner goes back to being the viewport", ctx -> {

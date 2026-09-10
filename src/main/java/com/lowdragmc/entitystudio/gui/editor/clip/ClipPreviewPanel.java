@@ -154,7 +154,7 @@ public class ClipPreviewPanel extends UIElement
         // was a second place to look for controls of the same viewport.
         buildViewportActions(sceneEditor.topBar);
         com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
-        com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(sceneEditor.scene,
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(sceneEditor,
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.of(
                         adapter, this::previewRoot, this::skeleton, this::previewEffects),
                 com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay::isShown);
