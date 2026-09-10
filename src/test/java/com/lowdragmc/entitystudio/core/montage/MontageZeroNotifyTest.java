@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import org.junit.jupiter.api.Test;
 
@@ -39,15 +37,6 @@ class MontageZeroNotifyTest {
                 TestNotifies.point(0f, "PointAtZero"),
                 TestNotifies.state(0f, 0.5f, "WindowAtZero"),
                 TestNotifies.point(0.5f, "Midway"));
-    }
-
-    private static List<String> drain(MontagePlayerTest.Recorder recorder) {
-        List<String> said = new ArrayList<>();
-        for (NotifyFire fire : recorder.fires) {
-            said.add(fire.phase() + ":" + fire.name());
-        }
-        recorder.fires.clear();
-        return said;
     }
 
     @Test

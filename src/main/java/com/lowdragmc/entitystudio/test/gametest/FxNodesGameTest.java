@@ -252,11 +252,6 @@ public final class FxNodesGameTest {
         }
 
         @Override
-        public float playRate() {
-            return rate;
-        }
-
-        @Override
         public boolean set(String object, String path, Object value) {
             set = object + "|" + path + "|" + value;
             return true;

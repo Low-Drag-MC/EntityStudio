@@ -36,7 +36,6 @@ class TimedPhotonFxAdvancedTest {
         @Override public void stop(boolean force) { }
         @Override public void restart() { }
         @Override public void setPlayRate(float rate) { this.rate = rate; }
-        @Override public float playRate() { return rate; }
         @Override public boolean set(String object, String path, Object value) {
             written.put(object + "/" + path, value);
             return true;

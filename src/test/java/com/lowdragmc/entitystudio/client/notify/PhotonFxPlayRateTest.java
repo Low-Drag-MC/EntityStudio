@@ -159,6 +159,26 @@ class PhotonFxPlayRateTest {
         assertEquals(0f, PhotonFxNotifies.rateFor(delivery(null, 0), window), 1e-6f);
     }
 
+    /**
+     * ⚠️ <b>Why both clamps exist.</b> The setter refuses a negative and so does the effective rate,
+     * which looks like one guard too many until you remember where a notify's fields also come
+     * from: a <b>file</b>. Loading writes the field through the accessors and never calls the setter,
+     * so a hand-edited or downgraded asset can carry -2 — and a negative handed to Photon would be
+     * a rate nothing downstream has a meaning for.
+     */
+    @Test
+    void aNegativeRateThatCameFromAFileIsStillFrozenAndNotBackwards() {
+        TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
+        notify.setPlayRate(2f);
+        var tag = notify.save();
+        tag.putFloat("playRate", -2f);   // what the setter would have refused
+        TimedPhotonFxNotify loaded = new TimedPhotonFxNotify();
+        loaded.load(tag);
+        assertEquals(-2f, loaded.playRate(), 1e-6f, "the file's value is what it is");
+        assertEquals(0f, PhotonFxNotifies.rateFor(delivery(null, 0), loaded), 1e-6f,
+                "and the rate anything is played at is never negative");
+    }
+
     @Test
     void bothSettingsSurviveTheFile() {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");

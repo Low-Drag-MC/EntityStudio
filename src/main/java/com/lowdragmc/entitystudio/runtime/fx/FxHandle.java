@@ -24,11 +24,13 @@ public interface FxHandle {
      * How fast it plays: 1 normal, 0.5 half speed, 0 frozen. Scales both the particles and the FX's
      * own timeline ({@code FXRuntime.setRate}); above 1 it costs the extra simulated time and
      * nothing else.
+     *
+     * <p>Write-only, deliberately: nothing asks a handle how fast it is going — a notify knows what
+     * it asked for and a script has its own number — so a getter here would be an interface method
+     * with no caller and two test doubles to implement. What the FX <b>actually</b> holds is a
+     * different question, and {@code PhotonFxInstance.appliedRate} is where a test asks it.
      */
     void setPlayRate(float rate);
-
-    /** The rate {@link #setPlayRate} last set, 1 by default. */
-    float playRate();
 
     /**
      * Overrides one of the FX's runtime slots: {@code object} is an object's name in the FX editor,

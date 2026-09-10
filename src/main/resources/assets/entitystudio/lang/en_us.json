@@ -371,7 +371,7 @@
   "es.preview.options": "View",
   "es.preview.options.tips": "What this viewport draws and how it plays. A tick is on.",
   "es.preview.fx_scrub": "FX Scrub",
-  "es.preview.fx_scrub.tips": "Effects stand for the playhead, not for the time since they fired: while paused, moving the playhead replays them from their own notify so a window shows the effect at the age that moment calls for. Costs a re-simulation on every move; pin an Editor Seed on a notify to get the same picture twice.",
+  "es.preview.fx_scrub.tips": "FX stand for the playhead, not for the time since they fired: while paused, moving the playhead replays them from their own notify so a window shows its FX at the age that moment calls for. Costs a re-simulation on every move; pin an Editor Seed on a notify to get the same picture twice.",
   "es.preview.fx_clear_on_loop": "Clear FX On Loop",
   "es.preview.fx_clear_on_loop.tips": "Each time round, whatever the last round left in the air goes with it. Off, an effect that outlives the animation piles up one copy per loop.",
   "es.preview.stats": "Display Info",

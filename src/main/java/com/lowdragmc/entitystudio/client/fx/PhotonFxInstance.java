@@ -131,18 +131,13 @@ public final class PhotonFxInstance implements FxHandle {
         applyPlayRate();
     }
 
-    @Override
-    public float playRate() {
-        return playRate;
-    }
-
     /**
      * The rate <b>Photon</b> is holding — the runtime's root time scale, which every object inherits
      * and spends as its per-tick {@code dt}. Negative when there is no runtime to ask.
      *
-     * <p>⚠️ Exists for a test, and only because {@link #playRate()} cannot do that job: it answers
-     * from this object's own field, so it would read 0.25 whether or not anything downstream ever
-     * heard of it. This one is the far side of the bridge.
+     * <p>⚠️ Exists for a test, and only because reading back {@link #setPlayRate}'s own field could
+     * not do that job: it would answer 0.25 whether or not anything downstream ever heard of it.
+     * This one is the far side of the bridge.
      */
     public float appliedRate() {
         FXRuntime runtime = executor == null ? null : executor.getRuntime();
