@@ -1164,6 +1164,46 @@ public final class EsFixtures {
         return writePrefab("ColliderSubject", root);
     }
 
+    /** The fox's tail, bottom to top — a real three-bone chain in a real imported rig. */
+    public static final String TAIL_ROOT = "b_Tail01_012";
+    public static final String TAIL_TIP = "b_Tail03_014";
+    /** A bone the tail should not swing through — the fox's own hip, right in front of it. */
+    public static final String TAIL_BLOCKER = "b_Hip_01";
+
+    /**
+     * <b>The fox, with a physics bone on its tail.</b>
+     *
+     * <p>⚠️ A real imported rig rather than a hand-built chain, and the fox rather than anything else,
+     * because the fox is the one asset in this library with a genuine chain in it:
+     * {@code b_Tail01_012 → b_Tail02_013 → b_Tail03_014}. Everything a hand-built test cannot reach
+     * lives in that difference — bone names with an exporter's numbering on them, a rig whose model
+     * space is about a hundred units tall, bones whose local axes are not the ones anybody would have
+     * chosen, and a scale on the rig object that every length has to pass through.
+     *
+     * <p>The clip the import wired up stays: a tail that only moves because the whole fox is being
+     * dragged around would not exercise the thing that matters, which is a chain lagging behind a pose
+     * that is itself moving.
+     */
+    public static ResourceLocation createPhysicsBoneFoxPrefab() {
+        ESObject root = importFox("TailSubject");
+        var bone = new com.lowdragmc.entitystudio.runtime.physicsbone.PhysicsBoneComponent();
+        bone.setRootBone(TAIL_ROOT);
+        // ⚠️ Deliberately loose and heavy. The assertion is "the simulated tail is somewhere the
+        // animation did not put it", and a stiff, well-damped chain that hugs the animation would be
+        // the right look and a test that cannot fail either way.
+        bone.settings().coneAngle = 75f;
+        bone.settings().gravityScale = 2f;
+        // ⚠️ Unreal's own default damping, not something looser. A loosely damped chain looks more
+        // dramatic and never comes to rest inside a test's patience — the scenario's limit-sphere
+        // group has to be able to say "the tail had stopped, then the ball moved it", and at 0.4 it
+        // was still swinging visibly ten seconds after the animation was paused.
+        bone.settings().linearDamping = 0.7f;
+        bone.settings().angularDamping = 0.7f;
+        bone.settings().thickness = 0.05f;
+        root.addComponent(bone);
+        return writePrefab("TailSubject", root);
+    }
+
     private static ESObject volume(String name, float x, float y, float z,
                                    Consumer<com.lowdragmc.entitystudio.core.collision.EsShape> shape) {
         ESObject object = new ESObject(name);
