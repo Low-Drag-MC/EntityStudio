@@ -26,8 +26,12 @@ public final class ChannelRule {
     /**
      * One string for both NBT and the wire.
      *
-     * <p>{@code "es:hurt=BLOCK"}. Split on the <b>last</b> {@code =} because a channel id contains a
-     * colon and never an equals sign, so the separator cannot be part of the name.
+     * <p>{@code "es:hurt=BLOCK"}. Split on the <b>last</b> {@code =}, and that is not the same
+     * choice as the first: a channel id is an arbitrary string a mod chose, so nothing stops one
+     * containing an equals sign, while a response name is one of three words and never does. So the
+     * last separator is always the real one and the first may not be — splitting there would take
+     * {@code "mymod:a=b=BLOCK"} to the channel {@code "mymod:a"}, which nothing registered, and the
+     * row would go quietly inert.
      */
     public static final Codec<ChannelRule> CODEC =
             Codec.STRING.xmap(ChannelRule::parse, ChannelRule::write);
