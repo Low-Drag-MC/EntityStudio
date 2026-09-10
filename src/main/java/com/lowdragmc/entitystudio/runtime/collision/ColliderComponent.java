@@ -158,6 +158,23 @@ public class ColliderComponent extends ESComponent {
     @Configurable(name = "es.collider.rotation", tips = "es.collider.rotation.tips")
     protected Vector3f rotation = new Vector3f();
 
+    /**
+     * Whether this volume also gets a {@link ColliderPartEntity} — a second hittable box on the
+     * body, in the level's own entity scan.
+     *
+     * <p>⚠️ <b>Off, and it is not the way to be hittable.</b> Everything <i>aimed</i> already finds
+     * this volume at its true shape ({@code ProjectileUtilMixin}), and nothing about this flag
+     * changes that. What it adds is the one thing a hook of ours cannot: being visible to
+     * <b>somebody else's</b> code — an explosion, another mod's area attack — which finds its
+     * targets with {@code level.getEntities(box)} and will never call us.
+     *
+     * <p>Off by default because it is not free. The level scans every part it holds, linearly, on
+     * every one of those calls, and the box is an axis-aligned approximation of the real volume. A
+     * handful per body is the intended scale, not one per collider.
+     */
+    @Configurable(name = "es.collider.expose_part", tips = "es.collider.expose_part.tips")
+    protected boolean exposePartEntity = false;
+
     @Override
     public String type() {
         return TYPE;
@@ -243,6 +260,11 @@ public class ColliderComponent extends ESComponent {
         this.channel = channel;
     }
 
+    /** See {@link #exposePartEntity} — off is the right answer for almost every volume. */
+    public void setExposePartEntity(boolean expose) {
+        this.exposePartEntity = expose;
+    }
+
     public void setDefaultResponse(ChannelResponse response) {
         this.defaultResponse = response;
     }
@@ -289,6 +311,7 @@ public class ColliderComponent extends ESComponent {
         }
         ensureVolume(level);
         writeTransform(1f);
+        syncPart(level);
     }
 
     /**
@@ -407,6 +430,40 @@ public class ColliderComponent extends ESComponent {
         inWorld = true;
     }
 
+    /** The part standing for this volume in the level's entity scan, or null — see {@link #exposePartEntity}. */
+    @Nullable
+    private transient ColliderPartEntity part;
+
+    /**
+     * Keeps the part in step with the flag, the shape and the place.
+     *
+     * <p>⚠️ Taken away as soon as the volume leaves the world, not merely moved. A part left behind
+     * while its bone has no pose is a box an explosion damages the body through, sitting wherever it
+     * was last valid — which is the same lie the volume itself is kept out of the world to avoid,
+     * and this is the only other thing that could tell it.
+     */
+    private void syncPart(Level level) {
+        Entity host = host();
+        boolean wanted = exposePartEntity && isActive() && inWorld && host != null;
+        if (!wanted) {
+            dropPart();
+            return;
+        }
+        if (part == null) {
+            part = new ColliderPartEntity(host, this);
+            ColliderPartEntity.register(level, part);
+        }
+        part.refreshSize();
+        part.follow();
+    }
+
+    private void dropPart() {
+        if (part != null) {
+            ColliderPartEntity.unregister(registeredIn != null ? registeredIn : level(), part);
+            part = null;
+        }
+    }
+
     private static boolean finite(Vector3f v) {
         return Float.isFinite(v.x) && Float.isFinite(v.y) && Float.isFinite(v.z);
     }
@@ -516,6 +573,7 @@ public class ColliderComponent extends ESComponent {
     }
 
     private void release() {
+        dropPart();
         if (volume != null) {
             volume.close();
             volume = null;

@@ -80,15 +80,23 @@ public final class ColliderGameTest {
     /** A query that is nothing in particular, so a volume's response table cannot filter it out. */
     private static final long ANY = ~0L;
 
-    /** A ray along +X at a height, through wherever the pig currently is. */
+    /**
+     * A short ray along +X at a height, through wherever the pig currently is.
+     *
+     * <p>⚠️ <b>Short — 2.4 blocks, not 8.</b> Game test scenes share one level and the collision
+     * world is per level, so a long horizontal ray runs straight into the neighbouring test's
+     * bodies. {@code CollisionQueryGameTest} was written with an eight-block ray first and reported
+     * somebody else's pig three times before that was noticed; this one kept the long ray a while
+     * longer, and would go the same way the moment a scene landed close enough.
+     */
     private static CollisionBackend.Hit rayAt(Pig pig, double height, long queryChannel, long target) {
         CollisionWorld world = CollisionWorld.existing(pig.level());
         if (world == null) {
             return null;
         }
         return world.castRay(
-                new Vector3f((float) pig.getX() - 4f, (float) (pig.getY() + height), (float) pig.getZ()),
-                new Vector3f(8f, 0f, 0f), queryChannel, target);
+                new Vector3f((float) pig.getX() - 1.2f, (float) (pig.getY() + height), (float) pig.getZ()),
+                new Vector3f(2.4f, 0f, 0f), queryChannel, target);
     }
 
     /**
@@ -144,8 +152,8 @@ public final class ColliderGameTest {
 
         // ⚠️ A ray fixed in space, so that "it moved" cannot be satisfied by a ray that moved with
         // it — rayAt follows the pig, and on its own would pass against a volume welded to the world
-        Vector3f from = new Vector3f((float) pig.getX() - 4f, (float) (pig.getY() + 1.0), (float) pig.getZ());
-        Vector3f along = new Vector3f(8f, 0f, 0f);
+        Vector3f from = new Vector3f((float) pig.getX() - 1.2f, (float) (pig.getY() + 1.0), (float) pig.getZ());
+        Vector3f along = new Vector3f(2.4f, 0f, 0f);
         CollisionWorld world = CollisionWorld.existing(pig.level());
         assertTrue(helper, "the fixed ray finds it too", world.castRay(from, along, ANY, hurt()) != null);
 

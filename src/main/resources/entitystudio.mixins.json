@@ -9,7 +9,8 @@
     "LivingEntityMixin",
     "PlayerMixin",
     "ProjectileUtilMixin",
-    "ServerInteractReachMixin"
+    "ServerInteractReachMixin",
+    "ServerLevelPartsAccessor"
   ],
   "client": [
     "client.CameraMixin",

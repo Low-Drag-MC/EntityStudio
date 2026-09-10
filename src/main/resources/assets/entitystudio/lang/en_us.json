@@ -375,6 +375,8 @@
   "es.collider.rule_response.tips": "Ignore, Overlap or Block - see the Responses tooltip.",
   "es.collider.offset": "Offset",
   "es.collider.offset.tips": "Where the shape sits relative to the object it is on, in blocks. A joint's origin is at the joint, so a capsule down a forearm is centred half its length away from the bone it belongs to.",
+  "es.collider.expose_part": "Expose Part Entity",
+  "es.collider.expose_part.tips": "Also give this volume a part entity, so code that finds its targets by scanning for entities - an explosion, another mod's area attack - can hit it. Off by default and NOT how a collider becomes hittable: arrows and the crosshair already find it at its true shape. A part is an axis-aligned box around the volume and the level scans every one it holds, so use a handful per body, not one per collider.",
   "es.collider.rotation": "Rotation",
   "es.collider.rotation.tips": "The shape's own turn relative to its object, in degrees. Needed by the two shapes that have an axis: a capsule is laid along its local Y.",
   "es.collider.kind": "Shape",
