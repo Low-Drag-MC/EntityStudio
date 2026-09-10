@@ -375,13 +375,12 @@ public class ColliderComponent extends ESComponent {
     private void ensureVolume(Level level) {
         long wantChannel = channelBit();
         long wantMask = queryMask();
-        if (volume != null && registeredIn == level
-                && registeredChannel == wantChannel && registeredMask == wantMask) {
-            return;
-        }
-        // ⚠️ Before the volume is made, so the first transform written is already in the world's
-        // frame — and so a body appearing far from everything else moves the origin rather than
-        // being placed on a grid too coarse to hold it.
+        // ⚠️ Before the comparison, not after it, and this is the second version of the method. The
+        // first asked "has anything changed" first and only consulted the world if something had —
+        // which made the generation test below unreachable (any state that got to it had already
+        // failed an identical, weaker test) and meant a settled collider never told the world where
+        // its body is. Both halves matter: the origin is what a far-away body needs moved, and the
+        // generation is how a volume finds out it happened.
         CollisionWorld world = CollisionWorld.of(level);
         Entity host = host();
         if (host != null) {

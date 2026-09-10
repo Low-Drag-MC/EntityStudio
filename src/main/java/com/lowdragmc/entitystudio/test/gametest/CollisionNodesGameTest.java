@@ -97,7 +97,15 @@ public final class CollisionNodesGameTest {
      * An attacker carrying a script and one {@code es:attack} volume, and — when {@code withVictim}
      * — a second body two blocks away carrying an ordinary hurt volume.
      */
+    /** The running script and the body it rides, which one test has to move. */
+    private record Running(EsScriptRunner runner, Pig attacker) {
+    }
+
     private static EsScriptRunner run(GameTestHelper helper, boolean withVictim) {
+        return running(helper, withVictim).runner();
+    }
+
+    private static Running running(GameTestHelper helper, boolean withVictim) {
         CollisionChannels.bootstrap();
         buildFloor(helper);
 
@@ -150,7 +158,7 @@ public final class CollisionNodesGameTest {
             frameThenTick(attacker);
         }
         assertTrue(helper, "the script ran", scripted.runner() != null);
-        return scripted.runner();
+        return new Running(scripted.runner(), attacker);
     }
 
     /** ⭐ A script asks its own attack volume what it is touching, and is told. */
@@ -165,6 +173,54 @@ public final class CollisionNodesGameTest {
 
         assertEq(helper, "Overlap Collider found the other body", true, runner.variable("hit"));
         assertEq(helper, "and Trace met it too", true, runner.variable("traceHit"));
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The node asks where the blade is <i>now</i>, not where it was last tick.</b>
+     *
+     * <h2>Why a whole test for one line</h2>
+     *
+     * <p>A collider ticks at {@code TickOrder.COLLISION} = 200, <i>after</i> the animation that
+     * moves it. Everything that asks it questions runs earlier — a script component at
+     * {@code DEFAULT} = 0, an attack notify from inside the animation update itself. So within one
+     * tick the volume in the world is still where it was at the end of the <b>previous</b> one, and
+     * without {@code ColliderComponent.syncNow} every swing in the game is tested against a blade one
+     * tick behind the one being drawn. Standing still nobody could tell; in a fight it is the
+     * difference between a hit and a miss.
+     *
+     * <h2>⚠️ Written because deleting that call changed nothing</h2>
+     *
+     * <p>The two tests above tick four times before asking, so the volume has caught up by then
+     * whether or not anything pulled it — they were green with {@code syncNow()} removed. What is
+     * needed is a query in the <b>same tick</b> as a move, and that is what this does: the body is
+     * put twenty blocks up and asked once.
+     *
+     * <p>⚠️ {@code tick}, not {@code frameThenTick}. The frame pass writes the volume too
+     * ({@code ColliderComponent.updateFrame}), so framing first would place it before the script
+     * ever ran and this would be green against the bug for a second reason.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theOverlapUsesThisTicksBladeAndNotLastTicks(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Running running = running(helper, true);
+        EsScriptRunner runner = running.runner();
+        assertEq(helper, "it starts on the victim", true, runner.variable("hit"));
+
+        // ⚠️ Straight up, where a game test scene has no neighbours. Sideways would move the blade
+        // into whatever the next scene along put there.
+        Pig attacker = running.attacker();
+        attacker.setPos(attacker.getX(), attacker.getY() + 20.0, attacker.getZ());
+
+        ESGameTestHelpers.tick(attacker);
+
+        assertEq(helper, "one tick later — the same tick as the move — the blade is already gone "
+                + "from the victim", false, runner.variable("hit"));
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
     }

@@ -469,8 +469,17 @@ public final class CollisionWorld {
             }
         }
 
+        /**
+         * ⚠️ <b>Guarded like the writes, because it is a native read.</b> It is tempting to let a
+         * read through — nothing is being mutated — and that is not what the rule is about: the
+         * body may be being destroyed by the level's thread while this one is reading it, which is
+         * a use-after-free and takes the process with it. This project has already had that exact
+         * crash once, from the render thread, through {@code ColliderComponent.isInWorld} before it
+         * was made a cached flag. Nothing in production calls this; the tests do, and leaving the
+         * one unguarded door open is how the next caller finds it.
+         */
         public boolean isEnabled() {
-            if (closed || body == null) {
+            if (closed || body == null || !owner.onOurThread("reading a collider")) {
                 return false;
             }
             synchronized (CollisionBackend.NATIVE) {
@@ -489,7 +498,11 @@ public final class CollisionWorld {
                     body.close();
                 }
             }
-            if (owner != null) {
+            // ⚠️ Not while the world is closing. close() zeroes the count and then walks its bodies,
+            // so counting each of them out again drives it negative — and a negative count reads as
+            // "empty" to anchorNear, which would let the origin move under a level that still has
+            // volumes in it if the world were ever reopened. Cheap to get right, invisible to spot.
+            if (owner != null && !owner.closed) {
                 owner.volumes--;
             }
         }
