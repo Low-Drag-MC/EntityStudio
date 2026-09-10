@@ -1,0 +1,246 @@
+"""Mutation check for physics bones (doc 29: the AnimDynamics port and the component around it).
+
+    python tools/mutate_physicsbone.py            # the JUnit table — the solver, seconds each
+    python tools/mutate_physicsbone.py --uitest   # the scenario table (~2 min per entry)
+
+The solver is arithmetic over arrays, which is the whole reason it is not a physics engine: almost
+every claim about it is a JUnit assertion and a mutation of a few lines. The table below is
+correspondingly large where the collision one had to lean on GameTests.
+
+⚠️ What no table here can reach, said plainly rather than left to look like coverage:
+
+  * **Allocation.** {@code PhysicsBoneCostTest} asserts a thousand frames allocate nothing, and there
+    is no mutation of "allocates more" that is not just writing worse code. Deleting the assertion is
+    the risk, and `verify_no_mutations` is what watches for that.
+  * **Whether it looks right.** A tail that swings but swings wrongly passes everything here. That is
+    what the preview and the gizmo are for, and it is why the gizmo draws the simulated chain rather
+    than the animated one.
+"""
+import importlib.util
+import os
+import pathlib
+import subprocess
+import sys
+
+_notify = importlib.util.spec_from_file_location(
+    "_mutate_notify", pathlib.Path(__file__).with_name("mutate_notify.py"))
+_mod = importlib.util.module_from_spec(_notify)
+_notify.loader.exec_module(_mod)
+
+CORE = "src/main/java/com/lowdragmc/entitystudio/core/physicsbone/"
+RUNTIME = "src/main/java/com/lowdragmc/entitystudio/runtime/"
+
+# (suites, label, path, old, new)
+MUTATIONS = [
+    ("*PhysicsBoneChainTest*",
+     "gravity is not applied, so nothing ever falls",
+     CORE + "AnimPhys.java",
+     "        float impulse = body.mass * body.gravityScale * deltaTime;",
+     "        float impulse = 0f;"),
+
+    ("*PhysicsBoneChainTest*",
+     "the damping is linear in dt again, so the result depends on the frame rate",
+     CORE + "AnimPhys.java",
+     "        body.linearMomentum.mul(body.linearKept(deltaTime));\n"
+     "        body.angularMomentum.mul(body.angularKept(deltaTime));",
+     "        body.linearMomentum.mul(1f - body.linearDamping * deltaTime);\n"
+     "        body.angularMomentum.mul(1f - body.angularDamping * deltaTime);"),
+
+    ("*PhysicsBoneChainTest*",
+     "the bias is never removed, so the chain shivers for ever",
+     CORE + "AnimPhysLinearLimit.java",
+     "        targetSpeed = targetSpeedWithoutBias;",
+     "        ;"),
+
+    # ⚠️ All three axes, not one. The first version of this entry mutated only the X line and
+    # survived: a chain that has come to rest hangs straight down, so its X separation error — and
+    # with it the bias on that axis — is already zero. A mutation has to be able to change the
+    # answer, and one axis of a three-axis joint at rest cannot.
+    ("*PhysicsBoneChainTest*",
+     "the chain link asks for the same speed with and without bias — the settling bug",
+     CORE + "AnimPhysLimits.java",
+     "        nextLinear().set(bodyA, bodyB, pointA, pointB, axisX, sx, 0f, -Float.MAX_VALUE, Float.MAX_VALUE);\n"
+     "        nextLinear().set(bodyA, bodyB, pointA, pointB, axisY, sy, 0f, -Float.MAX_VALUE, Float.MAX_VALUE);\n"
+     "        nextLinear().set(bodyA, bodyB, pointA, pointB, axisZ, sz, 0f, -Float.MAX_VALUE, Float.MAX_VALUE);",
+     "        nextLinear().set(bodyA, bodyB, pointA, pointB, axisX, sx, sx, -Float.MAX_VALUE, Float.MAX_VALUE);\n"
+     "        nextLinear().set(bodyA, bodyB, pointA, pointB, axisY, sy, sy, -Float.MAX_VALUE, Float.MAX_VALUE);\n"
+     "        nextLinear().set(bodyA, bodyB, pointA, pointB, axisZ, sz, sz, -Float.MAX_VALUE, Float.MAX_VALUE);"),
+
+    ("*PhysicsBoneChainTest*",
+     "the cone limit is not applied, so a tight chain flops",
+     CORE + "PhysicsBoneChain.java",
+     "                limits.coneAngle(deltaTime, parent, forwards[i - 1], body, forwards[i],\n"
+     "                        settings.coneAngle, AnimPhys.JOINT_BIAS);",
+     "                ;"),
+
+    ("*PhysicsBoneChainTest*",
+     "the chain is not linked, so every body falls on its own",
+     CORE + "PhysicsBoneChain.java",
+     "                limits.positionNailed(deltaTime, parent, parentAnchors[i], body, scratchB);",
+     "                ;"),
+
+    ("*PhysicsBoneChainTest*",
+     "the root is not nailed to its animated bone, so the chain comes off",
+     CORE + "PhysicsBoneChain.java",
+     "                limits.positionNailed(deltaTime, null, anchorPosition, body, scratchB);",
+     "                ;"),
+
+    ("*PhysicsBoneChainTest*",
+     "a teleport is not detected, so the chain is dragged across the map",
+     CORE + "PhysicsBoneChain.java",
+     "        if (scratchA.distanceSquared(bodies[0].position)\n"
+     "                > settings.resetDistance * settings.resetDistance || !bodies[0].isFinite()) {",
+     "        if (false) {"),
+
+    ("*PhysicsBoneChainTest*",
+     "the fictitious forces are dropped, so turning on the spot moves nothing",
+     CORE + "AnimPhys.java",
+     "        if (angularVel.lengthSquared() > 1.0E-12f || angularAcc.lengthSquared() > 1.0E-12f) {",
+     "        if (false) {"),
+
+    ("*PhysicsBoneChainTest*",
+     "the sphere limit never pushes anything out",
+     CORE + "PhysicsBoneColliders.java",
+     "            } else if (gap - body.collisionRadius < 0f) {\n"
+     "                limits.sphericalOuter(deltaTime, body, centres[i], radii[i]);",
+     "            } else if (false) {\n"
+     "                limits.sphericalOuter(deltaTime, body, centres[i], radii[i]);"),
+
+    ("*PhysicsBoneChainTest*",
+     "nothing hanging off the chain is re-derived",
+     CORE + "PhysicsBoneChain.java",
+     "        for (int i = lowest + 1; i < skeleton.jointCount(); i++) {\n            if (touched[i]) {",
+     "        for (int i = skeleton.jointCount(); i < skeleton.jointCount(); i++) {\n            if (touched[i]) {"),
+
+    ("*PhysicsBoneChainTest*",
+     "the substep is variable, so a chain settles differently at 30 fps and 120",
+     CORE + "PhysicsBoneChain.java",
+     "        float fixed = 1f / Math.max(1, settings.substepHz);\n"
+     "        int steps = (int) ((deltaTime + timeDebt) / fixed);",
+     "        float fixed = deltaTime;\n        int steps = 1;\n"
+     "        if (false) steps = (int) ((deltaTime + timeDebt) / fixed);"),
+
+    ("*PhysicsBoneChainTest*",
+     "a tip name that is not under the root builds a chain anyway",
+     CORE + "PhysicsBoneChain.java",
+     "        if (at != root) {\n            return null;   // the tip is not under the root at all\n        }",
+     "        if (false) {\n            return null;\n        }"),
+
+    ("*PhysicsBoneChainTest*",
+     "the body's box is a cube whatever the bone, so a long link twists like a short one",
+     CORE + "PhysicsBoneChain.java",
+     "            body.setBox(\n"
+     "                    t + Math.abs(forwards[i].x) * Math.max(0f, half - t),\n"
+     "                    t + Math.abs(forwards[i].y) * Math.max(0f, half - t),\n"
+     "                    t + Math.abs(forwards[i].z) * Math.max(0f, half - t),\n"
+     "                    1f);",
+     "            body.setBox(t, t, t, 1f);"),
+]
+
+# Mutations only the running client can judge: the wiring between a component, a pose source, a
+# frame and a rig's scale. One scenario run each (~2 min).
+#
+#     python tools/mutate_physicsbone.py --uitest
+UITEST_MUTATIONS = [
+    ("the post-pass is never registered, so the solver never edits a pose",
+     RUNTIME + "physicsbone/PhysicsBoneComponent.java",
+     "            if (source != null) {\n                source.addPosePostPass(this);\n            }",
+     "            if (false) {\n                source.addPosePostPass(this);\n            }"),
+
+    ("the pose source never runs its modifiers",
+     RUNTIME + "prefab/AnimationComponent.java",
+     "            runPosePostPasses(frameStep, pose);",
+     "            ;"),
+
+    # ⚠️ Labels are printed to a console this machine decodes as cp1252, so they must stay ASCII.
+    # A warning sign in this one crashed the sweep inside `print` — after the restore, luckily, so
+    # nothing was left mutated, but the run was lost and the reason looked nothing like the cause.
+    ("the rig's scale is ignored, which is the bug that made the fox's tail hang still",
+     RUNTIME + "physicsbone/PhysicsBoneComponent.java",
+     "        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance tree = tree();\n"
+     "        if (tree != null && tree.host() != null) {",
+     "        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance tree = tree();\n"
+     "        if (false) {"),
+
+    ("the authored lengths are not converted into the rig's model units",
+     RUNTIME + "physicsbone/PhysicsBoneComponent.java",
+     "        settings.copyScaledInto(inModelUnits, modelUnitsPerBlock);",
+     "        settings.copyInto(inModelUnits);"),
+
+    ("a limit sphere is placed in authored blocks rather than model units",
+     RUNTIME + "physicsbone/PhysicsBoneComponent.java",
+     "            float radius = limit.radius * modelUnitsPerBlock;\n"
+     "            scratchLimit.set(limit.offset).mul(modelUnitsPerBlock);",
+     "            float radius = limit.radius;\n            scratchLimit.set(limit.offset);"),
+
+]
+
+# ⚠️ Tried and removed: "a disabled physics bone keeps bending bones", which deletes the
+# `if (!isActive()) return;` at the top of `applyToPose`. It survives, and it survives because it is
+# **unreachable**: switching a component off fires `onDisable`, which takes it off the pose source's
+# modifier list, so `applyToPose` is never called on a disabled component in the first place. The
+# guard is a second lock on a door that is already bolted, and no test can tell it is there. Kept in
+# the source because the registration is the kind of thing a later change breaks quietly; recorded
+# here so the next sweep does not spend a run rediscovering that it cannot be killed.
+
+
+def run_uitest():
+    """One run of the physics-bone scenario.
+
+    ⚠️ ``LDLIB2_TEST_EARLY_WINDOW=false`` in the environment — the client sub-builds do not inherit
+    Gradle properties, and without it a machine with a display opens a real window and the run stalls
+    until the watchdog kills it, with not one ``[uitest]`` line in the log.
+
+    ⚠️ UTF-8 with replacement, not ``text=True``: the system locale cannot decode a Gradle log that
+    contains one byte it has no character for, and ``subprocess`` then hands back ``stdout=None``
+    without raising. See ``_mod.DECODE``.
+    """
+    environment = dict(os.environ)
+    environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
+    proc = subprocess.run(_mod.launcher()
+                          + ["runParTest", "verifyParTest", "-PldTest=es_physics_bone",
+                             "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                             "--console=plain"],
+                          capture_output=True, timeout=1800, env=environment, **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    if proc.returncode == 0 and "parallel test: PASS" in text:
+        return None
+    fails = [line.strip() for line in text.splitlines()
+             if "parallel test:" in line or "[ASSERT]" in line or "ERROR -" in line]
+    return fails[:5] or ["(build failed for another reason — read the output)"]
+
+
+def main(only=None):
+    table = _mod.select(MUTATIONS, only, 1)
+    if not table:
+        print("no mutation label contains", repr(only))
+        return
+    every = sorted({p for suites, *_ in table
+                    for p in (suites if isinstance(suites, list) else [suites])})
+    fails = _mod.run_tests(every)
+    if fails:
+        print("ABORTED: the suites do not pass unmutated, so nothing below would mean anything:",
+              *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: _mod.run_tests(entry[0]), lambda entry: entry[1:])
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 0)
+    if not table:
+        print("no scenario mutation label contains", repr(only))
+        return
+    fails = run_uitest()
+    if fails:
+        print("ABORTED: the scenario does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: run_uitest(), lambda entry: entry)
+
+
+if __name__ == "__main__":
+    only = _mod.argv_value("--only")
+    main_uitest(only) if "--uitest" in sys.argv else main(only)
