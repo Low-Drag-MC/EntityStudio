@@ -148,9 +148,24 @@ GAMETEST_MUTATIONS = [
 
     ("the filter is not rebuilt when the response table changes",
      "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
-     "                && registeredChannel == wantChannel && registeredMask == wantMask) {\n"
+     "                && registeredChannel == wantChannel && registeredMask == wantMask && sameScale) {\n"
      "            return;\n        }\n        release();",
      "                ) {\n            return;\n        }\n        release();"),
+
+    # ⚠️ The half that has no second gate: the volume is BUILT from its dimensions, so a scale that
+    # changes after it was made has to rebuild it. Without this a collider on an object somebody
+    # scaled keeps the size it was first seen at — which is what it did for a while, and what
+    # `aScaledObjectScalesItsVolume` is for.
+    ("a volume is not rebuilt when its object's scale changes",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
+     "        boolean sameScale = registeredScale > 0f\n"
+     "                && Math.abs(wantScale - registeredScale) <= registeredScale * 1.0E-3f;",
+     "        boolean sameScale = registeredScale > 0f;"),
+
+    ("a volume is built at the authored size whatever its object's scale",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java",
+     "        volume = world.add(scaledShape(wantScale), wantChannel, wantMask, this);",
+     "        volume = world.add(shape, wantChannel, wantMask, this);"),
 
     ("an overlap reports a body once per volume it carries",
      "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQueries.java",
