@@ -496,22 +496,22 @@ UITEST_MUTATIONS = [
      "                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f));\n",
      "            out.add(new Spawn(item.time(), plays, item.id(), 0f));\n"),
 
-    # doc 27 §10.2: a COLOR slot is a gradient on Photon's timeline, so its channelCount() is 0 and
-    # its apply(target, float[]) is empty — a drive animates one per component and writes it through
-    # ColorPropertyType's own door
+    # doc 27 §10.2.1: a COLOR slot is a gradient of stops on Photon's timeline — its channelCount()
+    # is 0 and its apply(target, float[]) is an empty method — so a colour drive samples Photon's own
+    # colour function and writes it through ColorPropertyType's own door
     ("a colour is written through the applier that does nothing with channels",
      "src/main/java/com/lowdragmc/entitystudio/client/fx/PhotonFxInstance.java",
-     "        if (type instanceof ColorPropertyType color) {\n"
-     "            color.applyFunction(target, colorOf(values, channels));\n"
-     "            return true;\n"
-     "        }\n",
-     ""),
+     "            color.applyFunction(target, colorOf(values, channels));\n",
+     "            color.apply(target, values);\n"),
 
-    ("a colour is as wide as Photon counts its channels, which is none",
-     "src/main/java/com/lowdragmc/entitystudio/client/fx/FxPropertyTypes.java",
-     "        if (type instanceof ColorPropertyType color) {\n"
-     "            return color.isHDR(target) ? HDR_COLOR_CHANNELS : COLOR_CHANNELS;\n"
-     "        }\n",
+    ("a colour drive samples its gradient where the window opened rather than where it is",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/FxColorDrive.java",
+     "        HDRColor sampled = sample(progress);\n",
+     "        HDRColor sampled = sample(0f);\n"),
+
+    ("an HDR colour loses the intensity Photon keeps beside it",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/FxColorDrive.java",
+     "        if (channelCount() > CHANNELS) {\n            out[CHANNELS] = sampled.getIntensity();\n        }\n",
      ""),
 
     # ⚠️ No entry for "a picker opens on the last query's candidates": that fix is in LDLib2's own
