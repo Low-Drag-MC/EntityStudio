@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import com.lowdragmc.entitystudio.client.fx.FxProperties;
-import com.lowdragmc.entitystudio.client.fx.FxPropertyTypes;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
@@ -64,44 +63,21 @@ public class FxDriveTrackEditor extends CurveRowEditor {
         return curves;
     }
 
-    /** Alpha and intensity, after the three {@link #AXIS_COLORS} that double as R / G / B. */
-    private static final int[] COLOR_EXTRAS = {0xFFD0D0D0, 0xFFE0E0A0};
-
     /**
-     * X / Y / Z for a vector, R / G / B / A (/ intensity) for a colour, and the plain curve colour
-     * for a scalar — the axis colours serve both, as Unreal's transform curve colours do.
+     * X / Y / Z for a vector and the plain curve colour for a scalar — the axis colours, as Unreal's
+     * transform curve colours do. Nothing here is wider than three: a colour is the one property that
+     * is, and it is not keyframed ({@code FxColorDrive}), so it has no row.
      */
     private static int colorOf(FxPropertyDrive drive, int channel) {
         if (drive.channelCount() <= 1) {
             return FLOAT_COLOR;
         }
-        return channel < AXIS_COLORS.length ? AXIS_COLORS[channel]
-                : COLOR_EXTRAS[Math.min(channel - AXIS_COLORS.length, COLOR_EXTRAS.length - 1)];
+        return AXIS_COLORS[Math.min(channel, AXIS_COLORS.length - 1)];
     }
 
     private static String channelLabel(FxPropertyDrive drive, int channel) {
         String property = FxProperties.propertyLabel(drive.property());
-        return drive.channelCount() > 1 ? property + "." + channelName(drive, channel) : property;
-    }
-
-    /**
-     * What one curve of a multi-channel property is called.
-     *
-     * <p>A colour is the one property wider than three, and it is the components of a colour rather
-     * than of a vector — an author reading {@code startColor.y} would have to work out that y is
-     * green (doc 27 §10.2).
-     */
-    private static String channelName(FxPropertyDrive drive, int channel) {
-        if (drive.channelCount() < FxPropertyTypes.COLOR_CHANNELS) {
-            return axis(channel);
-        }
-        return switch (channel) {
-            case 0 -> "r";
-            case 1 -> "g";
-            case 2 -> "b";
-            case 3 -> "a";
-            default -> "intensity";
-        };
+        return drive.channelCount() > 1 ? property + "." + axis(channel) : property;
     }
 
     @Nullable

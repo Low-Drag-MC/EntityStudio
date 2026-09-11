@@ -34,7 +34,12 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
 
-    /** Room for a window whose length is zero — a state notify may be dragged down to nothing. */
+    /**
+     * A floor under the window's length, so that the progress↔seconds conversion never divides by
+     * zero. Not a case the editor can produce — {@code NotifyList.setDuration} keeps a state notify
+     * at {@code MIN_STATE_DURATION} (1/30 s) — but this is the only division in the class, and a
+     * window arriving from a file is not the editor's to vouch for.
+     */
     private static final float MIN_WINDOW = KeyedDocument.TIME_EPSILON;
 
     private final NotifyDocument document;
@@ -109,12 +114,6 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
         builtLength = length;
         pulled = source;
         read(source, start, length);
-    }
-
-    @Override
-    protected void pull() {
-        pulled = null;   // whatever is there, take it again
-        sync();
     }
 
     /**

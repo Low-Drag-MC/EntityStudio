@@ -21,10 +21,6 @@ import java.util.List;
  */
 public record NotifyLane(int index, String name, List<ClipTrack> children) implements ClipTrack {
 
-    public NotifyLane(int index, String name) {
-        this(index, name, List.of());
-    }
-
     @Override
     public String key() {
         return "notify:" + index;

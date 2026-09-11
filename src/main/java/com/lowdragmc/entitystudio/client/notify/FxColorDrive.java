@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.notify;
 
+import com.lowdragmc.entitystudio.client.fx.FxPropertyTypes;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
@@ -48,11 +49,6 @@ import java.util.function.Supplier;
  */
 public final class FxColorDrive implements FxDrive {
 
-    /** What is sampled, for the four cells {@code r, g, b, a} take. */
-    public static final int CHANNELS = 4;
-    /** And a fifth for an HDR colour's intensity, which Photon keeps beside the colour. */
-    public static final int HDR_CHANNELS = 5;
-
     /** Photon's own seed argument; a colour function that is not random ignores it. */
     private static final Supplier<Float> NO_SEED = () -> 0f;
 
@@ -71,8 +67,13 @@ public final class FxColorDrive implements FxDrive {
      * <p>{@code defaultValue} is an ARGB int in disguise ({@code Color.loadConfig} casts it), and
      * {@code -1} is opaque white — what a freshly switched type starts at before
      * {@link #seeded} replaces it with the slot's own colour.
+     *
+     * <p>⚠️ {@code persisted = false} for the same reason {@code TimedPhotonFxNotify.attach} carries
+     * it: a {@code NumberFunction} has no default codec that works outside a running game, so it is
+     * written by hand in {@link #save} and anything that walked this class for persisted fields would
+     * fail with "No payload found for NumberFunction".
      */
-    @Configurable(name = "es.notify.drive_color", tips = "es.notify.drive_color.tips")
+    @Configurable(name = "es.notify.drive_color", tips = "es.notify.drive_color.tips", persisted = false)
     @NumberFunctionConfig(types = {Color.class, Gradient.class, HDRConstantColor.class, HDRGradient.class},
             defaultValue = -1)
     @Nullable
@@ -114,10 +115,17 @@ public final class FxColorDrive implements FxDrive {
         return !object.isEmpty() && !property.isEmpty() && color != null;
     }
 
-    /** Five for an HDR colour, four otherwise — see {@link FxDrive#channelCount}. */
+    /**
+     * Five for an HDR colour, four otherwise — see {@link FxDrive#channelCount}.
+     *
+     * <p>⚠️ The counts are {@link FxPropertyTypes}', not ours: the door this is pushed through
+     * ({@code PhotonFxInstance.drive}) checks the width against those same two constants, and a
+     * second copy of the number here would reject every colour the day one of them moved.
+     */
     @Override
     public int channelCount() {
-        return color instanceof HDRColorFunction ? HDR_CHANNELS : CHANNELS;
+        return color instanceof HDRColorFunction
+                ? FxPropertyTypes.HDR_COLOR_CHANNELS : FxPropertyTypes.COLOR_CHANNELS;
     }
 
     @Override
@@ -148,8 +156,8 @@ public final class FxColorDrive implements FxDrive {
         out[1] = sampled.getG();
         out[2] = sampled.getB();
         out[3] = sampled.getA();
-        if (channelCount() > CHANNELS) {
-            out[CHANNELS] = sampled.getIntensity();
+        if (channelCount() > FxPropertyTypes.COLOR_CHANNELS) {
+            out[FxPropertyTypes.COLOR_CHANNELS] = sampled.getIntensity();
         }
         return fx.drive(object, property, out, channelCount());
     }

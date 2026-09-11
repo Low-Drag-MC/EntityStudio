@@ -32,27 +32,10 @@ public final class FxProperties {
     private FxProperties() {
     }
 
-    /** Whether the property is one of the object's own transform components rather than a runtime slot. */
-    public static boolean isTransform(String property) {
-        return property != null && property.startsWith(TRANSFORM_PREFIX);
-    }
-
     /** The slot path behind a {@code config.} property, or {@code ""} for anything else. */
     public static String slotPath(String property) {
         return property != null && property.startsWith(CONFIG_PREFIX)
                 ? property.substring(CONFIG_PREFIX.length()) : "";
-    }
-
-    /**
-     * The last segment of a property path — {@code "position"}, {@code "friction"} — which is what a
-     * narrow row has room for. The full path is the tooltip's business.
-     */
-    public static String shortName(String property) {
-        if (property == null) {
-            return "";
-        }
-        int dot = property.lastIndexOf('.');
-        return dot < 0 ? property : property.substring(dot + 1);
     }
 
     /**

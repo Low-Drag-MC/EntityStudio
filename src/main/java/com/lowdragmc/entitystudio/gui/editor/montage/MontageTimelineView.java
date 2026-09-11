@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.FxDriveTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyLane;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineView;
@@ -46,7 +47,7 @@ public class MontageTimelineView extends TimelineView {
         for (int lane = 0; lane < trackNames.size(); lane++) {
             // an FX notify's property animations hang under the track its notify is on — doc 27 §10
             notifyLanes.add(new NotifyLane(lane, trackNames.get(lane),
-                    com.lowdragmc.entitystudio.gui.editor.clip.timeline.FxDriveTrack.rowsOf(document, lane)));
+                    FxDriveTrack.rowsOf(document, lane)));
         }
         // the group's + adds a TRACK — Persona's "Add Notify Track"; a notify is added on a track
         roots.add(new ClipTrack.Group("notifies",

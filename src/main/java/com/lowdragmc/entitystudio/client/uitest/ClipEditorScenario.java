@@ -224,8 +224,10 @@ public class ClipEditorScenario implements UIScenario {
                     ClipEditorView view = copyView(ctx);
                     ctx.require("the copy is open", view != null);
                     view.state().setPlayhead(NOTIFY_AT);
+                    // no children: this stands for the lane only long enough to address its row,
+                    // which is by key — what hangs under it is the timeline's business
                     var lane = new com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyLane(0,
-                            view.state().document.notifyTrackNames().get(0));
+                            view.state().document.notifyTrackNames().get(0), java.util.List.of());
                     com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor.INSTANCE.addAt(
                             view.timeline(), lane, view.timeline().stateForTest(lane), NOTIFY_AT);
                 })

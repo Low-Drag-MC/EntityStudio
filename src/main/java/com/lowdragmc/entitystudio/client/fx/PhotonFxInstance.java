@@ -211,10 +211,11 @@ public final class PhotonFxInstance implements FxHandle {
      * into the authored config.
      *
      * <p><b>Colour is the one Photon does not keyframe in channels</b> — a {@code COLOR} slot is a
-     * gradient of ARGB stops on its timeline — so a drive animates one per component and writes it
-     * as a static colour through {@code ColorPropertyType}'s own door, the same
-     * {@code RuntimeValue<NumberFunction>} slot its gradient writes. Photon does exactly this for a
-     * moment of its own gradient ({@code ColorAnimatedProperty.sampleFunction}).
+     * gradient of ARGB stops on its timeline — so a drive animates one as <b>Photon's own colour or
+     * gradient</b> ({@code FxColorDrive}) and what arrives here is that function sampled where the
+     * window has got to: a static colour, written through {@code ColorPropertyType}'s own door, the
+     * same {@code RuntimeValue<NumberFunction>} slot its gradient writes. Photon does exactly this
+     * for a moment of its own gradient ({@code ColorAnimatedProperty.sampleFunction}).
      *
      * <p>⚠️ <b>Photon's list, not a lookup of our own.</b> Resolving {@code config.} paths by
      * building a {@code ConfigPropertyType} from the binding — which reads like the obvious
@@ -271,8 +272,10 @@ public final class PhotonFxInstance implements FxHandle {
     }
 
     /**
-     * ⚠️ Clamped. A curve is dragged by hand and an author will take a channel past its ends without
-     * meaning anything by it; an ARGB byte wraps, so 1.2 alpha would come out as <i>transparent</i>.
+     * ⚠️ Clamped, because what is on the far side is a byte. An HDR colour arrives split into a
+     * colour and an intensity ({@code HDRColor.fromPremultiplied}), and anything that hands this door
+     * a component past its ends — an HDR function written into a plain slot, a drive built by an
+     * addon — would wrap rather than saturate: 1.2 alpha would come out <i>transparent</i>.
      */
     private static float clamp01(float value) {
         return Math.max(0f, Math.min(1f, value));

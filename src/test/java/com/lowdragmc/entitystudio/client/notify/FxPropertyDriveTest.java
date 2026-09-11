@@ -170,19 +170,17 @@ class FxPropertyDriveTest {
     /** What a property is called: Photon's own {@code path()}, and the two halves it splits into. */
     @Test
     void transformAndSlotPropertiesAreToldApartByTheirPath() {
-        assertTrue(FxProperties.isTransform(FxProperties.POSITION));
-        assertTrue(FxProperties.isTransform(FxProperties.ROTATION));
-        assertTrue(FxProperties.isTransform(FxProperties.SCALE));
-        assertFalse(FxProperties.isTransform("config.physics.friction"));
+        // Photon's own spelling, which is what a drive stores and what PhotonFxInstance looks up
+        assertEquals("transform.position", FxProperties.POSITION);
+        assertEquals("transform.rotation", FxProperties.ROTATION);
+        assertEquals("transform.scale", FxProperties.SCALE);
         assertEquals("physics.friction", FxProperties.slotPath("config.physics.friction"));
         assertEquals("", FxProperties.slotPath(FxProperties.POSITION), "a transform has no slot behind it");
-        assertEquals("friction", FxProperties.shortName("config.physics.friction"));
-        assertEquals("position", FxProperties.shortName(FxProperties.POSITION));
-
-        FxPropertyDrive drive = new FxPropertyDrive("trail", "config.physics.friction",
-                new ClipCurve[]{ramp(0f, 1f)});
-        assertFalse(drive.isTransform());
-        assertEquals("physics.friction", drive.slotPath());
+        // what a timeline row and its channels are called: the path without the prefix that only
+        // says which kind it is, which is the same for half the catalogue
+        assertEquals("physics.friction", FxProperties.propertyLabel("config.physics.friction"));
+        assertEquals("position", FxProperties.propertyLabel(FxProperties.POSITION));
+        assertEquals("whatever", FxProperties.propertyLabel("whatever"), "a path with neither prefix");
     }
 
     /** ⚠️ A record hands out its array by reference; these curves are a saved notify's own state. */

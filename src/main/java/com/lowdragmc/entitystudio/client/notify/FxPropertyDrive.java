@@ -51,7 +51,7 @@ public record FxPropertyDrive(String object, String property, ClipCurve[] channe
     }
 
     /** One key at the window's start: a constant, and the shape a curve grows from. */
-    public static ClipCurve constant(float value, Interpolation interp) {
+    private static ClipCurve constant(float value, Interpolation interp) {
         return new ClipCurve("", interp, new float[]{0f}, new float[]{value});
     }
 
@@ -92,16 +92,6 @@ public record FxPropertyDrive(String object, String property, ClipCurve[] channe
     @Override
     public boolean isComplete() {
         return !object.isEmpty() && !property.isEmpty() && channels.length > 0;
-    }
-
-    /** Whether this drives a transform component rather than a runtime slot. */
-    public boolean isTransform() {
-        return FxProperties.isTransform(property);
-    }
-
-    /** The slot path behind a {@code config.} property, or {@code ""} for a transform one. */
-    public String slotPath() {
-        return FxProperties.slotPath(property);
     }
 
     /**

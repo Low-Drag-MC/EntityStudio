@@ -25,10 +25,12 @@ import java.util.List;
  * <p>⚠️ <b>Colour is the one Photon does not count in channels.</b> A {@code COLOR} slot
  * ({@code startColor}, {@code colorOverLifetime.color}, a beam's colour…) is a gradient of ARGB
  * stops on Photon's own timeline, so its {@code channelCount()} is 0 and its
- * {@code apply(target, float[])} is an empty method. A notify animates one as <b>curves per
- * component</b> instead — red, green, blue, alpha, and intensity where the slot is HDR — and writes
- * it through the same door Photon's own gradient uses ({@code ColorPropertyType.applyFunction}).
- * {@link #widthOf} is the one place that says how wide a property is, and everything else asks it.
+ * {@code apply(target, float[])} is an empty method. A notify animates one as <b>Photon's own colour
+ * or gradient</b> ({@code FxColorDrive}), sampled at the window's progress and written through the
+ * same door Photon's own gradient uses ({@code ColorPropertyType.applyFunction}) — which takes the
+ * {@link #COLOR_CHANNELS} a colour is made of, or {@link #HDR_COLOR_CHANNELS} for an HDR slot. Those
+ * two are the only place that number is written down, for the producer ({@code FxColorDrive}) and
+ * the door ({@code PhotonFxInstance.drive}) both.
  *
  * @see FxProperties for how a property is spelled
  */
@@ -74,22 +76,6 @@ public final class FxPropertyTypes {
     /** Whether a drive can write this property at all: it has channels, or it is a colour. */
     private static boolean isDrivable(AnimatedPropertyType type) {
         return type.channelCount() > 0 || type instanceof ColorPropertyType;
-    }
-
-    /**
-     * <b>How many values this property takes.</b> Photon's own channel count, except for a colour —
-     * which Photon does not count in channels at all — where it is the four a colour is made of, or
-     * {@link #HDR_COLOR_CHANNELS} when the slot carries an intensity too. 0 for a property no drive
-     * can write.
-     *
-     * <p>A colour is <b>not</b> keyframed per channel: it is authored as Photon's own colour or
-     * gradient ({@code FxColorDrive}) and these are the cells its sample arrives in.
-     */
-    public static int widthOf(@Nullable AnimatedPropertyType type, FXObject target) {
-        if (type instanceof ColorPropertyType color) {
-            return color.isHDR(target) ? HDR_COLOR_CHANNELS : COLOR_CHANNELS;
-        }
-        return type == null ? 0 : type.channelCount();
     }
 
     // ---- over the asset: what an editor row browses, before anything is playing
