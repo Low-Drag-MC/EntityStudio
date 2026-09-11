@@ -125,10 +125,11 @@ public final class ClipCodec {
     }
 
     /**
-     * ⚠️ Package-private rather than private: {@code MontageCodec} writes a montage's own curves
-     * with it. One spelling of the format, so a curve reads back the same whichever asset carries it.
+     * ⚠️ Public rather than private: {@code MontageCodec} writes a montage's own curves with it, and
+     * so does an FX notify's property drive ({@code FxPropertyDrive}, which carries curves of its
+     * own). One spelling of the format, so a curve reads back the same whichever asset carries it.
      */
-    static CompoundTag writeCurve(ClipCurve curve) {
+    public static CompoundTag writeCurve(ClipCurve curve) {
         CompoundTag tag = new CompoundTag();
         tag.putString("name", curve.name());
         tag.putByte("interp", (byte) curve.interp().ordinal());
@@ -137,7 +138,7 @@ public final class ClipCodec {
         return tag;
     }
 
-    static ClipCurve readCurve(CompoundTag tag) {
+    public static ClipCurve readCurve(CompoundTag tag) {
         return new ClipCurve(
                 tag.getString("name"),
                 Interpolation.values()[tag.getByte("interp")],

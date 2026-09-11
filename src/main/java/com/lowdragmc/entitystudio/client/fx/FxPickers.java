@@ -7,8 +7,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXHelper;
-import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
-import com.lowdragmc.photon.client.gameobject.FXObject;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
 import net.minecraft.network.chat.Component;
@@ -19,7 +17,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -53,12 +50,13 @@ public final class FxPickers {
     }
 
     /**
-     * A picker over the runtime slots of {@code object} in the FX {@code fx} names whose kind is in
-     * {@code accepted} — what the value this row will feed can actually be written into.
+     * A picker over the properties of {@code object} in the FX {@code fx} names that a drive can
+     * animate — its own transform, and each of its runtime slots that has keyframable channels
+     * ({@link FxPropertyTypes#paths}).
      */
-    public static void addSlotPicker(ConfiguratorGroup father, String nameKey, Supplier<String> fx, Supplier<String> object,
-                                     Set<ConfigValueType> accepted, Supplier<String> current, Consumer<String> chosen) {
-        warmOnTick(addSearch(father, nameKey, current, chosen, () -> slotPaths(fx.get(), object.get(), accepted)), fx);
+    public static void addPropertyPicker(ConfiguratorGroup father, String nameKey, Supplier<String> fx,
+                                         Supplier<String> object, Supplier<String> current, Consumer<String> chosen) {
+        warmOnTick(addSearch(father, nameKey, current, chosen, () -> FxPropertyTypes.paths(fx.get(), object.get())), fx);
     }
 
     private static Configurator addSearch(ConfiguratorGroup father, String nameKey, Supplier<String> current, Consumer<String> chosen,
@@ -116,39 +114,6 @@ public final class FxPickers {
         }
         return names;
     }
-
-    /**
-     * The runtime slots of {@code object}'s kind whose type is in {@code accepted}, as the dotted
-     * keys {@code FxHandle.set} takes. What is offered is the caller's business, because what will
-     * be written is: a 0..1 progress offered an INT slot is rounded to a step function, and a
-     * colour slot handed a number sits there as the wrong type and fails the first read.
-     */
-    public static List<String> slotPaths(String fxId, String object, Set<ConfigValueType> accepted) {
-        FX fx = fxOf(fxId);
-        if (fx == null || object == null || object.isEmpty()) {
-            return List.of();
-        }
-        for (IFXObject candidate : fx.getFxData().objects()) {
-            if (object.equals(candidate.name()) && candidate instanceof FXObject fxObject) {
-                List<String> paths = new ArrayList<>();
-                for (var binding : fxObject.getFXObjectType().runtimeBindings()) {
-                    if (accepted.contains(binding.type)) {
-                        paths.add(binding.path);
-                    }
-                }
-                return paths;
-            }
-        }
-        return List.of();
-    }
-
-    /** {@link #slotPaths} narrowed to the FLOAT slots — what a 0..1 progress is written into without being rounded away. */
-    public static List<String> floatSlotPaths(String fxId, String object) {
-        return slotPaths(fxId, object, FLOAT_ONLY);
-    }
-
-    /** What a progress or a curve — a fraction — may be written into. */
-    public static final Set<ConfigValueType> FLOAT_ONLY = Set.of(ConfigValueType.FLOAT);
 
     /**
      * Whether any emitter of the FX loops on its own — Photon's per-emitter {@code looping}, which

@@ -1,0 +1,87 @@
+package com.lowdragmc.entitystudio.client.notify;
+
+import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * A playback that remembers what was written where — what a notify's drives can be watched through
+ * without a client, a Photon runtime or a particle engine.
+ *
+ * <p>⚠️ Each write is kept as a <b>copy of its own channels</b>, {@code channels} of them. The array
+ * handed to {@link #drive} is one scratch buffer shared by every drive of the window, so keeping the
+ * reference would make every recorded write read as the last one, and keeping its whole length would
+ * record cells that belong to a different property.
+ */
+final class RecordingFx implements FxHandle {
+
+    final Map<String, float[]> written = new LinkedHashMap<>();
+    final Map<String, Object> slots = new LinkedHashMap<>();
+    float rate = 1f;
+    /** What {@link #drive} answers — a real FX says no to a property its objects have not got. */
+    boolean accepts = true;
+
+    @Override
+    public boolean isAlive() {
+        return true;
+    }
+
+    @Override
+    public void stop(boolean force) {
+    }
+
+    @Override
+    public void restart() {
+    }
+
+    @Override
+    public void setPlayRate(float rate) {
+        this.rate = rate;
+    }
+
+    @Override
+    public boolean set(String object, String path, Object value) {
+        slots.put(key(object, path), value);
+        return true;
+    }
+
+    @Override
+    public boolean drive(String object, String property, float[] values, int channels) {
+        if (!accepts) {
+            return false;
+        }
+        written.put(key(object, property), Arrays.copyOf(values, channels));
+        return true;
+    }
+
+    @Override
+    public boolean clear(String object, String path) {
+        return slots.remove(key(object, path)) != null;
+    }
+
+    /** The single channel of a scalar property's last write. */
+    float value(String object, String property) {
+        return written.get(key(object, property))[0];
+    }
+
+    /** Every channel of its last write. */
+    float[] values(String object, String property) {
+        return written.get(key(object, property));
+    }
+
+    /** How many channels the last write claimed — the width a real FX checks against its property. */
+    int channels(String object, String property) {
+        float[] recorded = written.get(key(object, property));
+        return recorded == null ? 0 : recorded.length;
+    }
+
+    boolean wrote(String object, String property) {
+        return written.containsKey(key(object, property));
+    }
+
+    private static String key(String object, String property) {
+        return object + "/" + property;
+    }
+}

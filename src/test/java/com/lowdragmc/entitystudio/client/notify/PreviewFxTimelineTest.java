@@ -180,6 +180,35 @@ class PreviewFxTimelineTest {
                 sim.calls);
     }
 
+    // ---- how far through its window each one is ----
+
+    /**
+     * <b>What a window's property animations should read at the moment being reconstructed.</b>
+     *
+     * <p>A scrubbed preview has no elapsed time to push from — the playhead is standing still — so
+     * the progress comes from where the playhead sits inside the window. Without it a scrubbed
+     * preview shows the FX at its authored value while the same frame in a world shows it driven.
+     */
+    @Test
+    void aWindowsProgressIsWhereThePlayheadSitsInsideIt() {
+        MontageDocument document = document();
+        windowAt(document, "photon:a", 1f, 2f);
+
+        assertEquals(0f, PreviewFxTimeline.spawnsAt(document.notifies(), 1f).get(0).progress(), 1e-5f,
+                "on the frame it opens");
+        assertEquals(0.25f, PreviewFxTimeline.spawnsAt(document.notifies(), 1.5f).get(0).progress(), 1e-5f);
+        assertEquals(0.95f, PreviewFxTimeline.spawnsAt(document.notifies(), 2.9f).get(0).progress(), 1e-5f);
+    }
+
+    /** An instant effect has no window to be part-way through, and nothing that reads one. */
+    @Test
+    void anInstantEffectHasNoProgress() {
+        MontageDocument document = document();
+        effectAt(document, "photon:a", 0.2f);
+
+        assertEquals(0f, PreviewFxTimeline.spawnsAt(document.notifies(), 5f).get(0).progress(), 1e-5f);
+    }
+
     // ---- the seed ----
 
     @Test

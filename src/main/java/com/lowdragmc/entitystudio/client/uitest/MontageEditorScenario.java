@@ -1,8 +1,16 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.fx.FxPickers;
+import com.lowdragmc.entitystudio.client.fx.FxProperties;
+import com.lowdragmc.entitystudio.client.fx.FxPropertyTypes;
+import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.photon.client.fx.timeline.property.ConfigPropertyType;
+import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
@@ -61,6 +69,8 @@ public class MontageEditorScenario implements UIScenario {
     /** The user's Photon effect, the one the other FX scenarios play. */
     private static final String TEST_FX = "photon:test";
     private static final String FX_WINDOW_ID = "fx_window_id";
+    private static final String DRIVE_OBJECT = "drive_object";
+    private static final String DRIVE_SLOT = "drive_slot";
     private static final String FX_AT_EARLY = "fx_at_early";
     private static final String FX_AT_LATE = "fx_at_late";
     private static final String SLOTS_BEFORE = "slots_before";
@@ -1573,6 +1583,90 @@ public class MontageEditorScenario implements UIScenario {
                         float applied = scrubbedRate(ctx);
                         ctx.log("Photon's root time scale after: " + applied);
                         return Math.abs(applied - 1f) < 1e-4f;
+                    });
+            // ---- what the window ANIMATES has to reach the FX on the scrub path too (doc 27 §10.5)
+            //
+            // ⚠️⚠️ A scrub has no elapsed time — it reconstructs a moment — so the window cannot push
+            // its property animations from a clock the way a playing one does. The progress comes
+            // from where the playhead sits inside the window, and this is the only check that says
+            // the value crossed into Photon: it is read back off the FX's own runtime slot.
+            g.step("animate one of the fx's float properties from 0 to 1 across the window", ctx -> {
+                var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                ctx.require("the window is still there", window != null);
+                String object = "";
+                String property = "";
+                for (String candidate : FxPickers.objectNames(TEST_FX)) {
+                    var target = FxPropertyTypes.authored(TEST_FX, candidate);
+                    if (target == null) {
+                        continue;
+                    }
+                    for (var type : FxPropertyTypes.drivable(target.getFXObjectType())) {
+                        if (type instanceof ConfigPropertyType config
+                                && config.valueType() == ConfigValueType.FLOAT) {
+                            object = candidate;
+                            property = type.path();
+                            break;
+                        }
+                    }
+                    if (!property.isEmpty()) {
+                        break;
+                    }
+                }
+                ctx.require("the test fx has an object with a float property", !property.isEmpty());
+                ctx.put(DRIVE_OBJECT, object);
+                ctx.put(DRIVE_SLOT, FxProperties.slotPath(property));
+                ((TimedPhotonFxNotify) window.instance()).setDrives(List.of(new FxPropertyDrive(
+                        object, property, new ClipCurve[]{new ClipCurve("", Interpolation.LINEAR,
+                        new float[]{0f, 1f}, new float[]{0f, 1f})})));
+                doc(ctx).notifyEdited();
+            }).settleMs(600)
+                    .check("the montage's own timeline grew a row for it", ctx -> {
+                        var headers = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(),
+                                "es_montage_drive_header_drive_");
+                        ctx.log("drive rows on the montage timeline = " + headers.size());
+                        return headers.size() == 1;
+                    })
+                    .check("the fx's slot reads the curve at the progress the playhead stands at", ctx -> {
+                        var fx = scrubbedFx(ctx);
+                        ctx.require("the scrub replayed the window's FX", fx != null);
+                        Object value = fx.slotValue(ctx.get(DRIVE_OBJECT), ctx.get(DRIVE_SLOT));
+                        ctx.log("playhead " + state(ctx).playhead() + ", slot reads " + value);
+                        // the window is [0.2, 1.0) and the playhead stands at 0.4 — a quarter in
+                        return value instanceof Number number && Math.abs(number.floatValue() - 0.25f) < 0.02f;
+                    });
+            g.step("drag the playhead three quarters of the way through the window", ctx ->
+                            view(ctx).timeline().setPlayhead(0.8f)).settleMs(600)
+                    .check("and the value follows the playhead rather than the clock", ctx -> {
+                        var fx = scrubbedFx(ctx);
+                        ctx.require("the scrub replayed the window's FX", fx != null);
+                        Object value = fx.slotValue(ctx.get(DRIVE_OBJECT), ctx.get(DRIVE_SLOT));
+                        ctx.log("playhead " + state(ctx).playhead() + ", slot reads " + value);
+                        return value instanceof Number number && Math.abs(number.floatValue() - 0.75f) < 0.02f;
+                    });
+            g.step("take the animation off again", ctx -> {
+                ((TimedPhotonFxNotify) doc(ctx).notifyById(ctx.get(FX_WINDOW_ID)).instance())
+                        .setDrives(List.of());
+                doc(ctx).notifyEdited();
+            }).settleMs(600)
+                    .check("the slot is back to the value the FX's author gave it", ctx -> {
+                        var fx = scrubbedFx(ctx);
+                        ctx.require("the scrub replayed the window's FX", fx != null);
+                        Object value = fx.slotValue(ctx.get(DRIVE_OBJECT), ctx.get(DRIVE_SLOT));
+                        var headers = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(),
+                                "es_montage_drive_header_drive_");
+                        ctx.log("slot reads " + value + " with nothing animating it, rows " + headers.size());
+                        // ⚠️ Not "some number": 0.25 is what the animation was writing here, so a
+                        // slot left overridden would read exactly that and pass a laxer check
+                        return headers.isEmpty() && value instanceof Number number
+                                && Math.abs(number.floatValue() - 0.25f) > 0.02f;
+                    });
+            // ⚠️ Put back where this group's other steps expect to find it, in a step of its own:
+            // setting it in the same step as an edit that rebuilds the preview did not stick.
+            g.step("stand a quarter into the window again", ctx ->
+                            view(ctx).timeline().setPlayhead(0.4f)).settleMs(400)
+                    .check("the playhead is back where the rest of the group expects it", ctx -> {
+                        ctx.log("playhead " + state(ctx).playhead());
+                        return Math.abs(state(ctx).playhead() - 0.4f) < 1e-3f;
                     });
             // the author's other example: a force-remove empties the scene where it stands
             g.step("delete the notify outright", ctx ->

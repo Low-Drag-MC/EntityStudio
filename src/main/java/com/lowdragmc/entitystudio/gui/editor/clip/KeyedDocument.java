@@ -31,6 +31,17 @@ public abstract class KeyedDocument {
     /** Named float curves, in the order they are shown and written. */
     private final List<Curve> curves = new ArrayList<>();
 
+    /**
+     * Editable views over keys that belong to <b>something else in the document</b> — an FX notify's
+     * property animation, whose curves live on the notify (doc 27 §10).
+     *
+     * <p>Kept by key rather than rebuilt with the rows: the timeline's rows are value objects made
+     * fresh on every rebuild, but a channel is <i>identity</i> to everything that edits keys — the
+     * undo stack holds {@code Map<KeyChannel, snapshot>} — so a row that handed out a new channel
+     * object each time would undo into an orphan.
+     */
+    private final java.util.Map<String, ExternalChannel> external = new java.util.HashMap<>();
+
     /** Bumped by every mutation; a document's caches rebuild only when it moves. */
     private int version;
 
@@ -38,9 +49,36 @@ public abstract class KeyedDocument {
         return version;
     }
 
-    /** Says something changed. Subclasses may override to invalidate more, but must call {@code super}. */
+    /**
+     * Says something changed. Subclasses may override to invalidate more, but must call
+     * {@code super}.
+     *
+     * <p>⚠️ Also where {@linkplain ExternalChannel external channels} are written back. Every path
+     * that edits a key ends here — a drag, a paste, an undo's snapshot restore, the Details pane —
+     * and the thing on the far side of an external channel is read by the <b>preview</b> every tick,
+     * so "flush it when the author is finished" would be a preview that lags a drag by however long
+     * the author holds the mouse.
+     */
     protected void touch() {
         version++;
+        for (ExternalChannel channel : external.values()) {
+            channel.push();
+        }
+    }
+
+    /**
+     * The external channel under {@code key}, made by {@code factory} the first time it is asked
+     * for — see {@link #external}.
+     */
+    @SuppressWarnings("unchecked")
+    public <T extends ExternalChannel> T externalChannel(String key, java.util.function.Supplier<T> factory) {
+        ExternalChannel existing = external.get(key);
+        if (existing != null) {
+            return (T) existing;
+        }
+        T made = factory.get();
+        external.put(key, made);
+        return made;
     }
 
     // ------------------------------------------------------------------ nested types
@@ -67,6 +105,42 @@ public abstract class KeyedDocument {
         /** What the details pane and element ids call this channel. */
         public abstract String label();
 
+        /**
+         * Where this channel's keys may sit, in the timeline's own seconds — anywhere from zero on,
+         * for a channel that is part of the animation itself.
+         *
+         * <p>A channel belonging to something <i>placed</i> in the animation says otherwise: an FX
+         * notify's property animation is authored over its own window, so a key outside the window is
+         * not a key that fires late, it is a key with nowhere to go. Clamped by the document rather
+         * than at each of the five places that move a key — the graph's drag, its double-click, a
+         * group drag, a paste and the Details pane's time field — so there is one answer.
+         */
+        protected float lowestTime() {
+            return 0f;
+        }
+
+        protected float highestTime() {
+            return Float.MAX_VALUE;
+        }
+
+        /**
+         * How few keys this channel may be left with. Zero for the animation's own channels: a row
+         * whose last key was deleted is a legitimate transient state there and is simply left out of
+         * the asset.
+         *
+         * <p>⚠️ One, for a channel whose keys <b>are</b> a value something reads every frame. An FX
+         * property animation with an empty channel has nothing to write, and a {@link ClipCurve}
+         * cannot be built without a key at all — so the alternative to refusing the last removal is a
+         * row that looks deletable and an exception at the next save.
+         */
+        protected int minKeys() {
+            return 0;
+        }
+
+        final float clampTime(float time) {
+            return Math.max(lowestTime(), Math.min(highestTime(), time));
+        }
+
         public Interpolation interp() { return interp; }
         public int keyCount() { return keys.size(); }
         public Key key(int index) { return keys.get(index); }
@@ -81,6 +155,31 @@ public abstract class KeyedDocument {
         }
 
         public float endTime() { return keys.isEmpty() ? 0f : keys.get(keys.size() - 1).time; }
+    }
+
+    /**
+     * A channel whose keys are <b>kept somewhere else</b> and edited through here.
+     *
+     * <p>The keys in this object are the editable copy; {@link #push} writes them back to wherever
+     * they live and {@link #pull} reads them in again. Both ends have to be covered: an author drags
+     * a key (push), and the thing behind it is replaced under the editor by an undo of the notify
+     * itself, or its window is moved so the same keys mean different instants (pull).
+     *
+     * <p>The document calls {@link #push} on every mutation; when the far side changes is the
+     * subclass's business to notice — {@code FxDriveChannel} compares the curve object it last
+     * wrote, so an identity check is the whole of its invalidation.
+     */
+    public abstract static class ExternalChannel extends KeyChannel {
+
+        protected ExternalChannel(Interpolation interp) {
+            super(interp);
+        }
+
+        /** Writes the keys back. Called after every edit of this document. */
+        protected abstract void push();
+
+        /** Reads the keys in from the far side, replacing what is here. */
+        protected abstract void pull();
     }
 
     /**
@@ -231,7 +330,7 @@ public abstract class KeyedDocument {
      * @param value copied, not retained.
      */
     public Key insertKey(KeyChannel channel, float time, float[] value) {
-        float at = Math.max(0f, time);
+        float at = channel.clampTime(time);
         int comp = channel.components();
         Key existing = keyAt(channel, at);
         if (existing != null) {
@@ -275,8 +374,9 @@ public abstract class KeyedDocument {
         return i;
     }
 
+    /** @return false when the channel may not go that empty ({@link KeyChannel#minKeys}), or had no such key. */
     public boolean removeKey(KeyChannel channel, Key key) {
-        if (!channel.keys.remove(key)) return false;
+        if (channel.keys.size() <= channel.minKeys() || !channel.keys.remove(key)) return false;
         touch();
         return true;
     }
@@ -288,7 +388,7 @@ public abstract class KeyedDocument {
      *         rather than silently merging two keys into one.
      */
     public boolean moveKey(KeyChannel channel, Key key, float newTime) {
-        float at = Math.max(0f, newTime);
+        float at = channel.clampTime(newTime);
         if (at == key.time) return true;
         Key blocker = keyAt(channel, at);
         if (blocker != null && blocker != key) {

@@ -1,12 +1,20 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.fx.FxPickers;
+import com.lowdragmc.entitystudio.client.fx.FxProperties;
+import com.lowdragmc.entitystudio.client.fx.FxPropertyTypes;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
+import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.notify.PlaySoundNotify;
 import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.photon.client.fx.timeline.property.ConfigPropertyType;
+import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
@@ -84,9 +92,10 @@ public class NotifyTrackScenario implements UIScenario {
     private static final String SECOND_ID = "second_id";
     private static final String HISTORY_BEFORE = "history_before";
     private static final String DRAGGED_TO = "dragged_to";
-    private static final String PROGRESS_OBJECT = "progress_object";
-    private static final String PROGRESS_SLOT = "progress_slot";
-    private static final String PROGRESS_LAST = "progress_last";
+    private static final String DRIVE_HISTORY = "drive_history";
+    private static final String DRIVE_OBJECT = "drive_object";
+    private static final String DRIVE_SLOT = "drive_slot";
+    private static final String DRIVE_LAST = "drive_last";
     private static final String TIME_BEFORE = "time_before";
     private static final String PAIR_BEFORE = "pair_before";
     private static final String BOX_FROM = "box_from";
@@ -473,7 +482,7 @@ public class NotifyTrackScenario implements UIScenario {
                     return effect != null && effect.isState() && effect.track() == 0
                             && Math.abs(effect.time() - (PLACE_AT + 3f)) < 0.1f;
                 })
-                .check("its Details draw the effect as a search over the fx files, Attached as a number function, and the Advanced fold's two slot pickers", ctx -> {
+                .check("its Details draw the effect as a search over the fx files, Attached as a number function, and nothing it does not animate", ctx -> {
                     int pickers = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator.class).size();
                     int booleans = rows(ctx, BooleanConfigurator.class).size();
                     int selectors = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator.class).size();
@@ -481,11 +490,24 @@ public class NotifyTrackScenario implements UIScenario {
                             .number.configurator.NumberFunctionConfigurator.class).size();
                     ctx.log("search pickers " + pickers + ", boolean rows " + booleans
                             + ", selectors " + selectors + ", number functions " + numbers);
-                    // the fx, the progress object and the progress slot; destroy at end, follow
-                    // animation rate, dedicated server, follower, fire in editor — ⚠️ Attached is
-                    // NOT among the booleans: it stopped being a checkbox when it became a number
-                    // over the window, and is drawn by Photon's own number-function control instead
-                    return pickers == 3 && booleans == 5 && selectors == 1 && numbers == 1;
+                    // the fx and nothing else, because a fresh window animates nothing; destroy at
+                    // end, follow animation rate, dedicated server, follower, fire in editor —
+                    // ⚠️ Attached is NOT among the booleans: it stopped being a checkbox when it
+                    // became a number over the window, and is drawn by Photon's own control instead
+                    return pickers == 1 && booleans == 5 && selectors == 0 && numbers == 1;
+                })
+                // ⚠️ And the list that says WHAT it animates is real: a row is two pickers — which
+                // object of the FX, and which of its properties (doc 27 §10). The rows only exist
+                // once the author adds one, which is the whole difference from the fixed Progress /
+                // Anim Curve rows this replaced.
+                .step("add a property animation to it", ctx ->
+                        EsUiTest.pressIn(ctx, view(ctx).details(), "es_notify_drive_add"))
+                .settleMs(400)
+                .check("the notify has one, and it drew a picker for the object and one for the property", ctx -> {
+                    var drives = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives();
+                    int pickers = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator.class).size();
+                    ctx.log("drives = " + drives.size() + ", search pickers now " + pickers);
+                    return drives.size() == 1 && pickers == 3;
                 })
                 // a notify with a transform of its own gets the viewport's gizmo while it alone is
                 // inspected: the gizmo shows bone × offset and writes the offset back, so the author
@@ -593,28 +615,41 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx.require("nothing is playing with no effect chosen", effects(ctx).liveParticles() == 0);
                     ctx.put(FRAME_CLEAN, EsUiTest.pixelSnapshot(view(ctx).preview()));
                 })
-                .step("now point it at the test fx, bind the window's progress to one of its float slots, rewind to just before it and play", ctx -> {
+                .step("now point it at the test fx, animate one of its float properties across the window, rewind to just before it and play", ctx -> {
                     ClipDocument.NotifyItem effect = effectNotify(ctx);
                     TimedPhotonFxNotify notify = (TimedPhotonFxNotify) effect.instance();
                     notify.setFx(TEST_FX);
-                    // the first object of the fx with a float slot — whatever the author called them
+                    // the first float-slot property of the fx — whatever the author called them. Float
+                    // because this asserts through the slot's own value, and a function slot answers
+                    // with a NumberFunction rather than a number.
                     String object = "";
-                    String slot = "";
-                    for (String candidate : com.lowdragmc.entitystudio.client.fx.FxPickers.objectNames(TEST_FX)) {
-                        var slots = com.lowdragmc.entitystudio.client.fx.FxPickers.floatSlotPaths(TEST_FX, candidate);
-                        if (!slots.isEmpty()) {
-                            object = candidate;
-                            slot = slots.get(0);
+                    String property = "";
+                    for (String candidate : FxPickers.objectNames(TEST_FX)) {
+                        var target = FxPropertyTypes.authored(TEST_FX, candidate);
+                        if (target == null) {
+                            continue;
+                        }
+                        for (var type : FxPropertyTypes.drivable(target.getFXObjectType())) {
+                            if (type instanceof ConfigPropertyType config
+                                    && config.valueType() == ConfigValueType.FLOAT) {
+                                object = candidate;
+                                property = type.path();
+                                break;
+                            }
+                        }
+                        if (!property.isEmpty()) {
                             break;
                         }
                     }
-                    ctx.log("progress bound to " + object + " / " + slot);
-                    ctx.require("the test fx has an object with a float slot", !slot.isEmpty());
-                    ctx.put(PROGRESS_OBJECT, object);
-                    ctx.put(PROGRESS_SLOT, slot);
-                    ctx.put(PROGRESS_LAST, -1f);
-                    notify.setProgress(TimedPhotonFxNotify.Progress.FORWARD);
-                    notify.setProgressTarget(object, slot);
+                    ctx.log("animating " + object + " / " + property);
+                    ctx.require("the test fx has an object with a float property", !property.isEmpty());
+                    ctx.put(DRIVE_OBJECT, object);
+                    ctx.put(DRIVE_SLOT, FxProperties.slotPath(property));
+                    ctx.put(DRIVE_LAST, -1f);
+                    // a ramp over the window's own 0..1 — the shape the author draws on the timeline
+                    notify.setDrives(java.util.List.of(new FxPropertyDrive(object, property,
+                            new ClipCurve[]{new ClipCurve("", Interpolation.LINEAR,
+                                    new float[]{0f, 1f}, new float[]{0f, 1f})})));
                     doc(ctx).notifyEdited();
                     float from = Math.max(0f, effect.time() - 0.3f);
                     view(ctx).state().setPlayhead(from);
@@ -628,22 +663,27 @@ public class NotifyTrackScenario implements UIScenario {
             ctx.log("playhead " + at + ", window [" + effect.time() + ", " + effect.endTime() + "), particles " + live);
             return live > 0 && at >= effect.time() && at < effect.endTime();
         });
-        // Unreal's TimedNiagaraEffectAdvanced: the window's normalized progress is written into the
-        // fx's slot on every tick of the window, so two samples apart read as rising within [0, 1]
-        s.timeoutMs(5_000).waitUntil("the window's progress is being written into the fx's slot, and rising", ctx -> {
+        // the property animation reaches the FX: the ramp is sampled at the window's own progress and
+        // written through Photon's RuntimeValue layer on every tick of the window, so two samples
+        // apart read as rising within the curve's [0, 1]
+        //
+        // ⚠️ Read back off the slot itself rather than out of the notify: what this has to prove is
+        // that the value crossed into Photon, which is the half a JUnit test of the sampling cannot
+        // see. A slot that never moves reads as the FX's authored value and fails here.
+        s.timeoutMs(5_000).waitUntil("the animated property is reaching the fx's slot, and rising", ctx -> {
             var effects = liveEffects(ctx);
             if (effects == null || effects.all().isEmpty()) {
                 return false;
             }
             var instance = effects.all().get(0);
-            String object = ctx.get(PROGRESS_OBJECT);
-            String slot = ctx.get(PROGRESS_SLOT);
+            String object = ctx.get(DRIVE_OBJECT);
+            String slot = ctx.get(DRIVE_SLOT);
             Object value = instance.slotValue(object, slot);
-            float last = ctx.get(PROGRESS_LAST);
+            float last = ctx.get(DRIVE_LAST);
             float now = value instanceof Number number ? number.floatValue() : Float.NaN;
             ctx.log("slot " + object + "/" + slot + " (" + instance.slotType(object, slot) + ") reads " + value + ", last " + last);
             boolean rising = !Float.isNaN(now) && now > last && now >= 0f && now <= 1f;
-            ctx.put(PROGRESS_LAST, now);
+            ctx.put(DRIVE_LAST, now);
             return rising && last >= 0f;
         });
         // ⚠️ Pause FIRST, then photograph the frozen pose, then WAIT for the effect to show. The
@@ -781,6 +821,90 @@ public class NotifyTrackScenario implements UIScenario {
                 notify.setAttach(null);
                 doc(ctx).notifyEdited();
             }).settleMs(300);
+        });
+
+        // ---- 4c-ter. What the window ANIMATES is a keyed row of its own, under the notify's track
+        // (doc 27 §10). The binding is chosen in the Inspector; the curve is drawn here, beside the
+        // window it is authored across — which is the whole reason it is here and not in a view of
+        // its own.
+        //
+        // ⚠️ The conversion is what this proves, and only a real row can: the notify stores the
+        // curve over the window's own 0..1, the timeline draws and drags in seconds. A version that
+        // stored seconds would pass every JUnit test of the sampling and put the keys in the wrong
+        // place on screen.
+        s.group("a Timed Effect's property animation is a keyed row under its own track", g -> {
+            g.step("remember how deep the history is", ctx ->
+                    ctx.put(DRIVE_HISTORY, EsUiTest.editor(ctx).historyView.getUndoStack().size()));
+            g.check("the property animation added earlier has a row", ctx -> {
+                var headers = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_drive_header_drive_");
+                ctx.log("drive rows = " + headers.size() + ", drives on the notify = "
+                        + ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().size());
+                return headers.size() == 1;
+            });
+            g.step("expand it into its graph", ctx ->
+                    EsUiTest.pressIn(ctx, view(ctx), "es_clip_expand_drive_")).settleMs(400);
+            g.timeoutMs(5_000).waitUntil("the graph is laid out", ctx -> {
+                var box = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_curve_box_drive_");
+                return !box.isEmpty() && box.get(0).getSizeHeight() > 8f;
+            });
+            g.check("its two keys are drawn at the two ends of the WINDOW", ctx -> {
+                ClipDocument.NotifyItem item = effectNotify(ctx);
+                float[] first = driveKeyPoint(ctx, 0);
+                float[] last = driveKeyPoint(ctx, 1);
+                float open = view(ctx).timeline().timeToScreenX(item.time());
+                float close = view(ctx).timeline().timeToScreenX(item.endTime());
+                ctx.log("keys at x " + first[0] + " and " + last[0]
+                        + "; the window is [" + open + ", " + close + "] on screen");
+                // ⚠️ Not "somewhere inside": a curve authored over 0..1 that was read as seconds
+                // would put both keys in the first second of the CLIP, which is inside a window
+                // that happens to start at 1.35s — the numbers have to be the window's own ends.
+                return Math.abs(first[0] - open) < 3f && Math.abs(last[0] - close) < 3f;
+            });
+            EsUiTest.drag(g, "drag the first key to the middle of the window",
+                    ctx -> driveKeyPoint(ctx, 0),
+                    ctx -> new float[]{view(ctx).timeline().timeToScreenX(
+                            effectNotify(ctx).time() + effectNotify(ctx).duration() / 2f),
+                            driveKeyPoint(ctx, 0)[1]});
+            g.settleMs(400).check("the notify now holds it half way through the window", ctx -> {
+                var drive = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().get(0);
+                float at = drive.channel(0).startTime();
+                ctx.log("the first key is at progress " + at + " of the window");
+                return Math.abs(at - 0.5f) < 0.05f;
+            });
+            EsUiTest.drag(g, "drag it far past the end of the window",
+                    ctx -> driveKeyPoint(ctx, 0),
+                    ctx -> new float[]{view(ctx).timeline().timeToScreenX(
+                            effectNotify(ctx).endTime() + 2f), driveKeyPoint(ctx, 0)[1]});
+            g.settleMs(400).check("it stopped at the window's far end rather than leaving it", ctx -> {
+                var drive = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().get(0);
+                float first = drive.channel(0).startTime();
+                float last = drive.channel(0).endTime();
+                ctx.log("progresses now " + first + " .. " + last + " over " + drive.channel(0).keyCount() + " keys");
+                // the key ahead of it holds the far end, so this one stops just short: what matters
+                // is that the curve is still inside 0..1 and still has both its keys
+                return drive.channel(0).keyCount() == 2 && first >= 0f && first <= 1f
+                        && last >= 0f && last <= 1f && first < last;
+            });
+            g.screenshot("96c_notify_fx_drive_row");
+            // ⚠️ And it undoes. A drive's keys are not in the document — they live on the notify —
+            // so the undo path is a snapshot restore into the row's channel followed by a write back
+            // out to the notify. Without that second half an undo would put the row's dots back and
+            // leave the notify, and so the preview, holding what the drag had made.
+            g.step("undo the drags", ctx -> {
+                int before = ctx.get(DRIVE_HISTORY);
+                for (int i = 0; i < 8 && EsUiTest.editor(ctx).historyView.getUndoStack().size() > before; i++) {
+                    EsUiTest.editor(ctx).historyView.undo();
+                }
+            }).settleMs(400)
+                    .check("the notify's curve is back where it started, and so is the history", ctx -> {
+                        var drive = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().get(0);
+                        int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
+                        ctx.log("history " + now + ", wanted " + ctx.<Integer>get(DRIVE_HISTORY)
+                                + "; progresses " + drive.channel(0).startTime() + " .. " + drive.channel(0).endTime());
+                        return now == ctx.<Integer>get(DRIVE_HISTORY)
+                                && Math.abs(drive.channel(0).startTime()) < 1e-3f
+                                && Math.abs(drive.channel(0).endTime() - 1f) < 1e-3f;
+                    });
         });
 
         s.step("undo the effect notify", ctx -> EsUiTest.editor(ctx).historyView.undo())
@@ -1388,6 +1512,23 @@ public class NotifyTrackScenario implements UIScenario {
         float y = row.getPositionY() + row.getSizeHeight() / 2f;
         ctx.log("track " + lane + " at " + time + "s draws at " + x + "," + y);
         return new float[]{x, y};
+    }
+
+    /**
+     * The centre of the drive row's {@code index}-th keyframe element, left to right.
+     *
+     * <p>By screen order rather than by element id: an id carries the key's <i>index in the
+     * channel</i>, which is renumbered the moment a drag takes one key past another — so "the one on
+     * the left" is the only way for a scenario to mean the same key twice.
+     */
+    private static float[] driveKeyPoint(TestContext ctx, int index) {
+        var keys = new ArrayList<>(EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_key_drive_"));
+        keys.removeIf(key -> !key.isDisplayed());
+        ctx.require("the drive row has at least " + (index + 1) + " keyframe elements", keys.size() > index);
+        keys.sort(java.util.Comparator.comparingDouble(UIElement::getPositionX));
+        UIElement key = keys.get(index);
+        return new float[]{key.getPositionX() + key.getSizeWidth() / 2f,
+                key.getPositionY() + key.getSizeHeight() / 2f};
     }
 
     /** The window §4e adds on the first track. */

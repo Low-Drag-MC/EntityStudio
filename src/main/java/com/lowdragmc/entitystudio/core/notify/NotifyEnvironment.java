@@ -30,17 +30,7 @@ public final class NotifyEnvironment {
     private boolean editorPreview;
     private boolean clientSide;
     private BoneLocator bones = BoneLocator.NONE;
-    private CurveReader curves = CurveReader.NONE;
     private final Map<Class<?>, Object> services = new HashMap<>();
-
-    /** The pose's named curves — see {@link CurveReader}; {@link CurveReader#NONE} where nothing evaluates any. */
-    public CurveReader curves() {
-        return curves;
-    }
-
-    public void setCurves(@Nullable CurveReader curves) {
-        this.curves = curves == null ? CurveReader.NONE : curves;
-    }
 
     /** A preview is playing this: an event whose {@link NotifyEvent#fireInEditor()} is off is skipped. */
     public boolean editorPreview() {

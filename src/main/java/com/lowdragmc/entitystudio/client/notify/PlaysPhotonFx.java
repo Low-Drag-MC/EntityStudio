@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
+import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 
 /**
  * A notify that starts a Photon FX — {@link PlayPhotonFxNotify} and {@link TimedPhotonFxNotify}.
@@ -40,4 +41,17 @@ public interface PlaysPhotonFx extends PlacedNotify {
      * cannot unless the particles start from the same numbers.
      */
     int editorSeed();
+
+    /**
+     * Writes whatever this notify animates on the FX, as of {@code progress} through its window
+     * (doc 27 §10) — nothing, for a notify that animates nothing.
+     *
+     * <p>⚠️ Exists for the <b>preview's replay</b>. While an animation plays, a window pushes its
+     * property animations every tick out of its own elapsed time; a paused, scrubbed preview has no
+     * elapsed time — it reconstructs a moment — so the same values have to be pushed once, at the
+     * progress the playhead implies. Without it a scrubbed preview shows the FX at its authored
+     * value while the same frame in a world shows it driven.
+     */
+    default void pushDrives(FxHandle fx, float progress) {
+    }
 }

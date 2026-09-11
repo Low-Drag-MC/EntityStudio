@@ -2,7 +2,8 @@ package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
-import com.lowdragmc.entitystudio.core.notify.CurveReader;
+import com.lowdragmc.entitystudio.client.fx.FxPropertyTypes;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
@@ -16,8 +17,6 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.Constant;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
@@ -31,7 +30,6 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -43,13 +41,14 @@ import java.util.function.Supplier;
  * removes it at once ({@code DestroyComponent}). A window cut short — the animation stopped, the
  * preview rewound — closes the same way.
  *
- * <p><b>Advanced</b> is Unreal's {@code TimedNiagaraEffectAdvanced}
- * ({@code AnimNotifyState_TimedNiagaraEffect.cpp:177-262}): every tick the window's normalized
- * progress — {@code elapsed / duration}, forward or reversed — and any named curves of the pose
- * are written into runtime slots of the FX, the same {@code RuntimeValue} layer Photon's own
- * control track writes. Unreal names a Niagara user parameter; here a slot is an object of the FX
- * and one of its dotted keys ({@link FxHandle#set}). The window does not stretch the FX: the FX runs
- * at its own pace, the window bounds it and tells it how far along it is.
+ * <p><b>What it animates</b> is a list of {@link FxPropertyDrive}s: one property of one object of
+ * the FX, over the window's own {@code 0..1}. Unreal's equivalent
+ * ({@code TimedNiagaraEffectAdvanced}, {@code AnimNotifyState_TimedNiagaraEffect.cpp:177-262}) can
+ * only push floats into named Niagara user parameters — the window's progress, and curves of the pose
+ * looked up by name — so it is the VFX artist who decides inside the system what those floats mean.
+ * We reach the properties themselves ({@link FxHandle#drive}), which is both more and simpler; see
+ * {@link FxPropertyDrive} for what that replaced. The window still does not stretch the FX: the FX
+ * runs at its own pace ({@link #playRate}), and the window bounds it and says how far along it is.
  *
  * <p>The {@link Running} state — the {@link PhotonFxInstance} and the seconds elapsed — is the window's,
  * returned from {@link #begin} and handed back to {@link #end}. Nothing is kept on the notify,
@@ -61,22 +60,6 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     public static final String ID = "es:timed_photon_fx";
     public static final NotifyType<TimedPhotonFxNotify> TYPE = NotifyTypes.register(
             NotifyType.builder(ID, NotifyKind.STATE, TimedPhotonFxNotify::new).color(0xFF9B7BFF).build());
-
-    /** How the window's progress reaches the FX — Unreal's {@code ENiagaraAnimNotifyProgressType}. */
-    public enum Progress {
-        NONE,
-        FORWARD,
-        REVERSE
-    }
-
-    /** One curve of the pose forwarded into one slot of the FX — Unreal's {@code FCurveParameterPair}. */
-    public record CurveBinding(String curve, String object, String path) {
-        public CurveBinding {
-            curve = curve == null ? "" : curve;
-            object = object == null ? "" : object;
-            path = path == null ? "" : path;
-        }
-    }
 
     /** What an open window holds: its playback, and how long it has been open by the dispatch clock. */
     public static final class Running {
@@ -155,19 +138,15 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     @Configurable(name = "es.notify.editor_seed", tips = "es.notify.editor_seed.tips")
     private int editorSeed = 0;
 
-    // ---- advanced: drawn by hand under their own fold, not by the parser
-    @Persisted
-    private Progress progress = Progress.NONE;
-    @Persisted
-    private String progressObject = "";
-    @Persisted
-    private String progressPath = "";
-    @Persisted
-    private String[] curveNames = new String[0];
-    @Persisted
-    private String[] curveObjects = new String[0];
-    @Persisted
-    private String[] curvePaths = new String[0];
+    /**
+     * <b>What this window animates on its FX</b> — one entry per property (doc 27 §10). Drawn by
+     * hand under its own fold and saved by hand, because a drive carries curves.
+     *
+     * <p>Sampled at the window's own {@code 0..1} every tick it is open, so the envelope belongs to
+     * the window rather than to the FX asset. This replaced Unreal's two float-through-a-middleman
+     * mechanisms — see {@link FxPropertyDrive}.
+     */
+    private List<FxPropertyDrive> drives = List.of();
 
     public TimedPhotonFxNotify() {
     }
@@ -255,6 +234,11 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
             NumberFunction.CODEC.encodeStart(NbtOps.INSTANCE, attach).result()
                     .ifPresent(encoded -> tag.put("attach", encoded));
         }
+        // by hand, like the curves of a clip: a drive carries keyframes, and the annotation-driven
+        // accessors have no shape for one
+        if (!drives.isEmpty()) {
+            tag.put("drives", FxPropertyDrive.saveAll(drives));
+        }
         return tag;
     }
 
@@ -268,6 +252,7 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     public void load(@Nullable CompoundTag tag) {
         super.load(tag);
         attach = null;
+        drives = List.of();
         if (tag == null) {
             return;
         }
@@ -275,6 +260,10 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
             attach = NumberFunction.CODEC.parse(NbtOps.INSTANCE, tag.get("attach")).result().orElse(null);
         } else if (tag.contains("attached")) {
             setAttached(tag.getBoolean("attached"));
+        }
+        if (tag.contains("drives")) {
+            drives = List.copyOf(FxPropertyDrive.loadAll(
+                    tag.getList("drives", net.minecraft.nbt.Tag.TAG_COMPOUND)));
         }
     }
 
@@ -331,50 +320,25 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
         this.scale.set(scale);
     }
 
-    // ---- advanced
+    // ---- what the window animates
 
-    public Progress progress() {
-        return progress;
+    /** The property animations this window drives, in the order the author added them. */
+    public List<FxPropertyDrive> drives() {
+        return drives;
     }
 
-    public void setProgress(Progress progress) {
-        this.progress = progress == null ? Progress.NONE : progress;
+    public void setDrives(List<FxPropertyDrive> drives) {
+        this.drives = drives == null ? List.of() : List.copyOf(drives);
     }
 
-    public String progressObject() {
-        return progressObject;
-    }
-
-    public String progressPath() {
-        return progressPath;
-    }
-
-    /** Where the progress goes: an object of the FX and one of its numeric slots. */
-    public void setProgressTarget(String object, String path) {
-        this.progressObject = object == null ? "" : object;
-        this.progressPath = path == null ? "" : path;
-    }
-
-    public List<CurveBinding> curves() {
-        List<CurveBinding> bindings = new ArrayList<>(curveNames.length);
-        for (int i = 0; i < curveNames.length; i++) {
-            bindings.add(new CurveBinding(curveNames[i],
-                    i < curveObjects.length ? curveObjects[i] : "",
-                    i < curvePaths.length ? curvePaths[i] : ""));
+    /** Replaces one entry — what an editor row does when a picker or a curve changes. */
+    public void setDrive(int index, FxPropertyDrive drive) {
+        if (index < 0 || index >= drives.size() || drive == null) {
+            return;
         }
-        return bindings;
-    }
-
-    public void setCurves(List<CurveBinding> bindings) {
-        curveNames = new String[bindings.size()];
-        curveObjects = new String[bindings.size()];
-        curvePaths = new String[bindings.size()];
-        for (int i = 0; i < bindings.size(); i++) {
-            CurveBinding binding = bindings.get(i);
-            curveNames[i] = binding.curve();
-            curveObjects[i] = binding.object();
-            curvePaths[i] = binding.path();
-        }
+        List<FxPropertyDrive> copy = new ArrayList<>(drives);
+        copy.set(index, drive);
+        drives = List.copyOf(copy);
     }
 
     @Override
@@ -393,56 +357,72 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     public void buildConfigurator(ConfiguratorGroup father) {
         FxPickers.addPhotonFxPicker(father, "es.notify.fx", () -> fx, this::setFx);
         ConfiguratorParser.createConfigurators(father, this);
-        father.addConfigurator(advancedRows());
+        father.addConfigurator(driveRows());
     }
 
-    /** Persona's Advanced fold on the Niagara notify: the progress parameter and the curve pairs. */
-    private Configurator advancedRows() {
-        ConfiguratorGroup group = new ConfiguratorGroup("es.notify.advanced_fx", true);
-        SelectorConfigurator<Progress> mode = new SelectorConfigurator<>("es.notify.progress",
-                () -> progress, this::setProgress, Progress.NONE, false, List.of(Progress.values()),
-                value -> value.name().charAt(0) + value.name().substring(1).toLowerCase(Locale.ROOT));
-        mode.setTips(net.minecraft.network.chat.Component.translatable("es.notify.progress.tips"));
-        group.addConfigurator(mode);
-        FxPickers.addObjectPicker(group, "es.notify.progress_object", () -> fx,
-                () -> progressObject, value -> progressObject = value);
-        // FLOAT only, both here and on a curve row: what these rows write is a fraction, and an INT
-        // slot offered one turns a 0..1 ramp into a step function that reads as an FX that ignores
-        // the window (doc 27 §9.5)
-        FxPickers.addSlotPicker(group, "es.notify.progress_slot", () -> fx, () -> progressObject,
-                FxPickers.FLOAT_ONLY, () -> progressPath, value -> progressPath = value);
-        group.addConfigurator(curveRows());
-        return group;
-    }
-
-    private Configurator curveRows() {
-        ArrayConfiguratorGroup<CurveBinding> rows = new ArrayConfiguratorGroup<>("es.notify.curves", true,
-                this::curves, this::curveRow, false);
-        rows.setAddDefault(() -> new CurveBinding("", "", ""));
+    /**
+     * <b>What the window animates</b>: the list of targets, and nothing else.
+     *
+     * <p>The <i>curves</i> are drawn on the timeline under the notify, where the rest of the
+     * animation's keys are and where the window's length is visible — the author asked for the
+     * binding list here and the editing there. So a row is two pickers: which object of the FX, and
+     * which of its properties.
+     */
+    private Configurator driveRows() {
+        // ⚠️ Open, and re-read every tick (LDLib2's forceUpdate), for one reason each:
+        //
+        // Open, because the + that adds a binding is inside the fold and a collapsed fold hides it —
+        // there is nothing else in the pane that says a window can animate anything at all.
+        //
+        // Re-read, because the list changes from <b>outside</b> this pane: every key dragged on the
+        // timeline replaces the drive it belongs to (a record carrying curves), and an undo replaces
+        // the lot. A row holding the object it was built with would hand that stale copy back the
+        // next time a picker on it changed — throwing away every key the author had drawn since.
+        ArrayConfiguratorGroup<FxPropertyDrive> rows = new ArrayConfiguratorGroup<>("es.notify.drives", false,
+                this::drives, this::driveRow, true);
+        rows.setAddDefault(() -> new FxPropertyDrive("", "", null));
         rows.setCanAdd(true);
         rows.setCanRemove(true);
         rows.setCanReorder(true);
-        rows.setOnUpdate(bindings -> setCurves(List.copyOf(bindings)));
-        rows.addButton.setId("es_notify_curve_add");
-        rows.removeButton.setId("es_notify_curve_remove");
+        rows.setOnUpdate(list -> setDrives(List.copyOf(list)));
+        rows.addButton.setId("es_notify_drive_add");
+        rows.removeButton.setId("es_notify_drive_remove");
         return rows;
     }
 
-    private Configurator curveRow(Supplier<CurveBinding> get, Consumer<CurveBinding> set) {
+    private Configurator driveRow(Supplier<FxPropertyDrive> get, Consumer<FxPropertyDrive> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         row.setCanCollapse(false);
-        StringConfigurator curve = new StringConfigurator("es.notify.curve_name",
-                () -> get.get().curve(), value -> set.accept(new CurveBinding(value, get.get().object(), get.get().path())),
-                "", false);
-        curve.textField.setId("es_notify_curve_name");
-        curve.setTips(net.minecraft.network.chat.Component.translatable("es.notify.curve_name.tips"));
-        row.addConfigurator(curve);
-        FxPickers.addObjectPicker(row, "es.notify.curve_object", () -> fx,
-                () -> get.get().object(), value -> set.accept(new CurveBinding(get.get().curve(), value, get.get().path())));
-        FxPickers.addSlotPicker(row, "es.notify.curve_slot", () -> fx, () -> get.get().object(),
-                FxPickers.FLOAT_ONLY,
-                () -> get.get().path(), value -> set.accept(new CurveBinding(get.get().curve(), get.get().object(), value)));
+        FxPickers.addObjectPicker(row, "es.notify.drive_object", () -> fx,
+                () -> get.get().object(), value -> set.accept(rebound(get.get(), value, get.get().property())));
+        FxPickers.addPropertyPicker(row, "es.notify.drive_property", () -> fx, () -> get.get().object(),
+                () -> get.get().property(), value -> set.accept(rebound(get.get(), get.get().object(), value)));
         return row;
+    }
+
+    /**
+     * A drive aimed somewhere new, with curves that fit where it now points.
+     *
+     * <p>A property says how many channels it has and whether it holds or slides between keys, so
+     * moving a row from a colour-free scalar to a vector cannot keep the old curves: it is seeded
+     * flat at the FX's <b>own authored value</b>, which is the one change that is invisible until the
+     * author moves a key.
+     *
+     * <p>⚠️ Same width keeps the curves, and so does a property the FX cannot answer for: an FX that
+     * failed to load, or one whose author renamed a slot, would otherwise quietly throw away an
+     * envelope the moment its row was touched.
+     */
+    private FxPropertyDrive rebound(FxPropertyDrive drive, String object, String property) {
+        String to = property == null ? "" : property;
+        if (drive.object().equals(object) && drive.property().equals(to)) {
+            return drive;
+        }
+        float[] authored = FxPropertyTypes.capture(fx, object, to);
+        if (authored == null || authored.length == drive.channelCount()) {
+            return drive.retargeted(object, to);
+        }
+        return FxPropertyDrive.seeded(object, to, authored,
+                FxPropertyTypes.stepped(fx, object, to) ? Interpolation.STEP : Interpolation.LINEAR);
     }
 
     // ---- the window
@@ -477,42 +457,47 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     }
 
     private void push(Running running, NotifyContext ctx) {
+        float progress = progressAt(running.elapsed, ctx.event().duration());
         // ⚠️ Every tick, not once at the start: Attached is a curve over the window, so "follow the
         // bone until the blade passes, then let the trail hang in the air" is one field rather than
         // two notifies.
-        running.instance.setFollow(attachAt(progressAt(running.elapsed, ctx.event().duration(), Progress.FORWARD)));
+        running.instance.setFollow(attachAt(progress));
         // likewise every tick: a montage's rate is a runtime number (Montage_Play's argument, a
         // script's Set Play Rate), so a window that read it only at its spawn would hold the FX at
         // whatever speed the window happened to open at
         running.instance.setPlayRate(PhotonFxNotifies.rateFor(ctx, this));
-        pushBindings(running.instance, running.elapsed, ctx.event().duration(), ctx.env().curves());
+        pushDrives(running.instance, progress);
     }
 
     /**
-     * Writes what is bound: the window's progress into its slot, each named curve into its own.
-     * A curve the pose has not got ({@code NaN}) is left alone, as Unreal's
-     * {@code GetCurveValue} returning false leaves the parameter alone.
+     * Drives every property this window animates, sampled at the window's own {@code 0..1}.
+     *
+     * <p>The handle and the progress and nothing else: that is the whole of what a drive needs, so a
+     * test can watch what is written without a client, and the editor's scrub replay can push the
+     * same values for a playhead that is standing still ({@code PreviewFxScrub}).
      */
-    void pushBindings(FxHandle fx, float elapsed, float duration, CurveReader curves) {
-        if (progress != Progress.NONE && !progressPath.isEmpty()) {
-            fx.set(progressObject, progressPath, progressAt(elapsed, duration, progress));
-        }
-        for (int i = 0; i < curveNames.length; i++) {
-            String name = curveNames[i];
-            String path = i < curvePaths.length ? curvePaths[i] : "";
-            if (name.isEmpty() || path.isEmpty()) {
-                continue;
+    @Override
+    public void pushDrives(FxHandle fx, float progress) {
+        for (FxPropertyDrive drive : drives) {
+            if (drive.channelCount() > channelScratch.length) {
+                channelScratch = new float[drive.channelCount()];
             }
-            float value = curves.curve(name);
-            if (!Float.isNaN(value)) {
-                fx.set(i < curveObjects.length ? curveObjects[i] : "", path, value);
-            }
+            drive.push(fx, progress, channelScratch);
         }
     }
 
-    /** {@code elapsed / duration} clamped to {@code [0, 1]}, reversed when asked — Unreal's {@code GetNotifyProgress}. */
-    static float progressAt(float elapsed, float duration, Progress mode) {
-        float progress = Math.max(0f, Math.min(1f, elapsed / Math.max(duration, 1e-6f)));
-        return mode == Progress.REVERSE ? 1f - progress : progress;
+    /**
+     * Sampling room, reused by every drive of every window — three cells, which is every property
+     * Photon has, and grown by the loop above rather than trusted to stay that way.
+     *
+     * <p>⚠️ On the notify and not on {@link Running}: a notify is shared by every body playing the
+     * clip, but this is written and read inside one {@link #pushDrives} call on the client thread —
+     * the same reason {@code SlotNode} keeps its sample scratch on the evaluation state.
+     */
+    private float[] channelScratch = new float[3];
+
+    /** {@code elapsed / duration} clamped to {@code [0, 1]} — where the window has got to. */
+    static float progressAt(float elapsed, float duration) {
+        return Math.max(0f, Math.min(1f, elapsed / Math.max(duration, 1e-6f)));
     }
 }

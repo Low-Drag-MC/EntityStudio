@@ -39,6 +39,28 @@ public interface FxHandle {
      */
     boolean set(String object, String path, Object value);
 
+    /**
+     * <b>Drives one whole property of one object from sampled channel values</b> — what an FX
+     * notify's property animation writes every tick (doc 27 §10).
+     *
+     * <p>{@code property} is Photon's own property identity: {@code "transform.position"},
+     * {@code "transform.rotation"} (degrees), {@code "transform.scale"}, or {@code "config." + slot
+     * path} for a runtime slot. The typed write is Photon's ({@code AnimatedPropertyType.apply}), so
+     * a numeric slot, a three-channel one and a transform are all reached the same way and none of
+     * the boxing is guessed at here.
+     *
+     * <p>Unlike {@link #set}, which takes the caller's own already-typed value, this hands raw
+     * channel numbers to the property that knows what they mean.
+     *
+     * @param values   the channels, in the first {@code channels} cells; a caller sampling several
+     *                 properties into one scratch array leaves whatever it likes past them
+     * @param channels how many of {@code values} are this property's — which must be all the property
+     *                 has, or nothing is written: a drive whose channels no longer match the FX it
+     *                 names is skipped, not half-applied
+     * @return false when the FX has no such object, no such property, or one of another width
+     */
+    boolean drive(String object, String property, float[] values, int channels);
+
     /** Hands the slot back to its authored value. */
     boolean clear(String object, String path);
 }

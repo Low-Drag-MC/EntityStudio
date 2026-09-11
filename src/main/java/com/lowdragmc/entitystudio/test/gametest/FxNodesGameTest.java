@@ -258,6 +258,11 @@ public final class FxNodesGameTest {
         }
 
         @Override
+        public boolean drive(String object, String property, float[] values, int channels) {
+            return false;   // no script node drives a property; a notify's window does, and owns its own tests
+        }
+
+        @Override
         public boolean clear(String object, String path) {
             return true;
         }

@@ -46,8 +46,15 @@ public final class PreviewFxTimeline {
     private PreviewFxTimeline() {
     }
 
-    /** One effect to start, and the montage time it starts at. */
-    public record Spawn(float at, PlaysPhotonFx effect, int notifyId) {
+    /**
+     * One effect to start, the montage time it starts at, and how far through its window the moment
+     * being reconstructed is — {@code 0} for an instant notify, which has no window.
+     *
+     * <p>The progress is computed here, where the target time is known, rather than in the scene:
+     * what an effect's property animations should read at this moment is part of "what stands for
+     * this time", and it is assertable without a particle engine.
+     */
+    public record Spawn(float at, PlaysPhotonFx effect, int notifyId, float progress) {
     }
 
     /** Where a replay lands: a preview's particle scene, or a recorder in a test. */
@@ -80,7 +87,8 @@ public final class PreviewFxTimeline {
             if (item.isState() && target >= item.endTime() - EPSILON) {
                 continue;
             }
-            out.add(new Spawn(item.time(), plays, item.id()));
+            out.add(new Spawn(item.time(), plays, item.id(), item.isState()
+                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f));
         }
         out.sort(Comparator.comparingDouble(Spawn::at));
         return out;

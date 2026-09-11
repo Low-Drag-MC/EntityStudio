@@ -170,6 +170,9 @@ public final class PreviewFxScrub {
                     // the montage's rate, and a scrub is a reconstruction of a moment with nothing
                     // advancing — there is no montage rate in effect to honour.
                     replayed.setPlayRate(plays.playRate());
+                    // and what the window animates, at the progress this moment stands for: a
+                    // playhead that is standing still has no elapsed time for the window to push from
+                    plays.pushDrives(replayed, spawn.progress());
                 }
             }
         };

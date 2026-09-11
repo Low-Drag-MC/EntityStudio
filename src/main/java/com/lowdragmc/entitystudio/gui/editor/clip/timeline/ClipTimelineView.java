@@ -43,7 +43,8 @@ public class ClipTimelineView extends TimelineView {
         List<ClipTrack> notifyLanes = new ArrayList<>();
         List<String> trackNames = document.notifyTrackNames();
         for (int lane = 0; lane < trackNames.size(); lane++) {
-            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane)));
+            // an FX notify's property animations hang under the track its notify is on — doc 27 §10
+            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane), FxDriveTrack.rowsOf(document, lane)));
         }
         // the group's + adds a TRACK — Persona's "Add Notify Track"; a notify is added on a track
         roots.add(new ClipTrack.Group("notifies",

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.photon.client.fx.FXRuntime;
+import com.lowdragmc.photon.client.fx.timeline.AnimatedPropertyType;
 import com.lowdragmc.photon.client.gameobject.FXObject;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.RuntimeBinding;
@@ -31,9 +32,9 @@ import java.util.function.Consumer;
  * {@code localTime++} and ignored it, so a slowed FX ran its particles slowly and its own
  * activator/control/signal clips at full speed. Both halves move together now (doc 27 §9.14).
  *
- * <p>What an <i>author</i> browses — the names of an FX's objects, the slots one of them offers —
+ * <p>What an <i>author</i> browses — the names of an FX's objects, the properties one of them offers —
  * is asked of the asset rather than of a playback, because an editor row is drawn before anything
- * is playing: {@code FxPickers.objectNames} / {@code FxPickers.slotPaths}.
+ * is playing: {@link FxPickers#objectNames} / {@link FxPropertyTypes#paths}.
  *
  * <p><b>Ownership.</b> The particle engine owns the particles and is the only thing that ticks
  * them; this handle owns nothing and goes dead ({@link #isAlive} false) when the runtime finishes,
@@ -154,11 +155,29 @@ public final class PhotonFxInstance implements FxHandle {
     /** What {@link #setPlayRate} was last given; 1 until something asks otherwise. */
     private float playRate = 1f;
 
-    /** An object of the running FX by the name the author gave it in the FX editor, or null. */
+    /**
+     * An object of the running FX by the name the author gave it in the FX editor, or null.
+     *
+     * <p>⚠️ <b>Never the runtime's own root.</b> {@code FXRuntime} adds a synthetic
+     * {@code EmptyFXObject} named {@code "root"} ahead of the authored ones and
+     * {@code findObject} walks that map in order, so an FX whose author happened to name an object
+     * {@code root} would resolve to the wrong one — and that one is the object <b>the anchor drives
+     * every frame</b> ({@code PhotonFxExecutor.place}), so a transform animation aimed at it would
+     * be fighting the anchor. Only authored objects are addressable, which is also the rule the
+     * author asked for: the animation system reaches children, not the body it hangs off.
+     */
     @Nullable
     public IFXObject object(String name) {
         FXRuntime runtime = executor == null ? null : executor.getRuntime();
-        return runtime == null ? null : runtime.findObject(name);
+        if (runtime == null) {
+            return null;
+        }
+        for (IFXObject candidate : runtime.findObjects(name)) {
+            if (candidate != runtime.root) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     /**
@@ -173,6 +192,45 @@ public final class PhotonFxInstance implements FxHandle {
             return false;
         }
         binding.slot(target(object)).setRaw(coerce(binding.type, value));
+        return true;
+    }
+
+    /**
+     * <b>Drives a whole property from sampled channel values</b> — an FX notify's property animation
+     * (doc 27 §10), through <b>Photon's own applier</b> rather than a second guess at its types.
+     *
+     * <p>The property is found in the object kind's own {@code animatableProperties()} — the same
+     * list Photon's timeline offers, keyed by the same {@code path()} — and applied by it:
+     * {@code transform.*} writes the object's local transform, {@code config.*} builds the slot's
+     * effective value ({@code NumberFunction} for a function slot, an {@code Integer} for an int one,
+     * three channels for a vector) and writes it into the {@code RuntimeValue} override layer, never
+     * into the authored config.
+     *
+     * <p>⚠️ <b>Photon's list, not a lookup of our own.</b> Resolving {@code config.} paths by
+     * building a {@code ConfigPropertyType} from the binding — which reads like the obvious
+     * shortcut — is wrong for a {@code COLOR} slot: colour is a gradient rather than channels and is
+     * Photon's separate {@code ColorPropertyType}, and {@code ConfigPropertyType} handed a colour
+     * slot <i>throws</i> from its first apply. Zero-channel properties are refused here too, so the
+     * one Photon cannot drive from channel values can never be reached at all.
+     *
+     * <p>⚠️ This is also why {@link #set} is not the door a drive uses: {@code set} takes an
+     * already-typed value and only knows how to coerce numbers, so a function slot handed a float
+     * would sit there as the wrong type and fail its first read.
+     */
+    @Override
+    public boolean drive(String object, String property, float[] values, int channels) {
+        FXObject target = target(object);
+        if (target == null || values == null || values.length < channels) {
+            return false;
+        }
+        AnimatedPropertyType type = FxPropertyTypes.find(target.getFXObjectType(), property);
+        // exactly, not at least: the cells past a drive's own channels belong to another drive of the
+        // same window, so a two-channel drive let through to a three-channel property would follow
+        // its curves on x and y and something unrelated on z
+        if (type == null || type.channelCount() != channels) {
+            return false;
+        }
+        type.apply(target, values);
         return true;
     }
 

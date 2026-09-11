@@ -24,6 +24,11 @@ import java.util.Set;
  */
 public interface NotifyDocument extends TimelineDocument {
 
+    /** The open document as notify tracks — either timeline's; see {@link ClipTimelineContext#state}. */
+    static NotifyDocument of(ClipTimelineContext ctx) {
+        return (NotifyDocument) ctx.state().timelineDocument();
+    }
+
     /** This document's notifies and tracks. The only thing an implementation supplies. */
     NotifyList notifyLanes();
 

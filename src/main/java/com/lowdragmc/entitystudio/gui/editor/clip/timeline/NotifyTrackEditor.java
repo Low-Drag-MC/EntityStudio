@@ -82,9 +82,17 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         boolean renaming;
     }
 
+    /**
+     * ⚠️ Open, so a notify's own keyed rows are visible without being hunted for. A lane's children
+     * are an FX notify's property animations ({@link FxDriveTrack}) and nothing else, so a track
+     * without them has no expander and this changes nothing — but a binding added in the Inspector
+     * appearing on the timeline is the whole point of putting it there.
+     */
     @Override
     public PointUIState<NotifyItem> createState() {
-        return new NotifyLaneState();
+        NotifyLaneState state = new NotifyLaneState();
+        state.expanded = true;
+        return state;
     }
 
     // ---- the lane ------------------------------------------------------------------------------
@@ -105,7 +113,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
 
     /** The document as notify tracks — the one thing this editor needs of it, on either timeline. */
     private static NotifyDocument document(ClipTimelineContext ctx) {
-        return (NotifyDocument) ctx.state().timelineDocument();
+        return NotifyDocument.of(ctx);
     }
 
     private static int laneOf(ClipTrack track) {
