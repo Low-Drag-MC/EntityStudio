@@ -207,12 +207,14 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
         return null;
     }
 
+    /** The keyframed animation behind this channel, or null — a colour one has no curves to edit. */
     @Nullable
     private FxPropertyDrive driveOf(@Nullable ClipDocument.NotifyItem item) {
         if (item == null) {
             return null;
         }
         var drives = ((TimedPhotonFxNotify) item.instance()).drives();
-        return driveIndex < drives.size() ? drives.get(driveIndex) : null;
+        return driveIndex < drives.size() && drives.get(driveIndex) instanceof FxPropertyDrive drive
+                ? drive : null;
     }
 }

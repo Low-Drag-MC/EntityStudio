@@ -81,21 +81,25 @@ class TimedPhotonFxDrivesTest {
     }
 
     /**
-     * A colour is five channels wide at most (r/g/b/a and an HDR slot's intensity) — wider than the
-     * three the scratch starts at, so the push has to grow it rather than truncate the drive.
+     * The sampling room grows for a drive wider than a vector, rather than truncating it.
+     *
+     * <p>⚠️ A <b>colour</b> is the wide one in practice — four cells, five for an HDR one — and it is
+     * the reason this is not a fixed three. It cannot be built here: a colour animation holds a
+     * Photon function, whose static initialiser wants a Minecraft registry
+     * ({@code FxColorDrive}). What a width of five does to the scratch is the same either way.
      */
     @Test
-    void aColourIsPushedWholeEvenThoughItIsWiderThanAVector() {
+    void aDriveWiderThanAVectorIsPushedWhole() {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
-        notify.setDrives(List.of(new FxPropertyDrive("trail", "config.startColor", new ClipCurve[]{
+        notify.setDrives(List.of(new FxPropertyDrive("trail", "config.wide", new ClipCurve[]{
                 ramp(0f, 1f), ramp(0.25f, 0.25f), ramp(0.5f, 0.5f), ramp(1f, 1f), ramp(1f, 3f)})));
         RecordingFx fx = new RecordingFx();
 
         notify.pushDrives(fx, 0.5f);
 
-        assertEquals(5, fx.channels("trail", "config.startColor"));
+        assertEquals(5, fx.channels("trail", "config.wide"));
         assertArrayEquals(new float[]{0.5f, 0.25f, 0.5f, 1f, 2f},
-                fx.values("trail", "config.startColor"), 1e-5f);
+                fx.values("trail", "config.wide"), 1e-5f);
     }
 
     @Test

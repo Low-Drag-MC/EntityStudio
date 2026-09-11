@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import com.lowdragmc.entitystudio.client.fx.FxProperties;
+import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
@@ -52,16 +53,25 @@ public record FxDriveTrack(int notifyId, int driveIndex, String label) implement
         return 2;
     }
 
-    /** The rows for every property animation of every FX notify on {@code lane}, in the notifies' order. */
+    /**
+     * The rows for every property animation of every FX notify on {@code lane}, in the notifies'
+     * order.
+     *
+     * <p>⚠️ <b>Keyframed animations only.</b> A colour animation has no curves to draw — it is
+     * Photon's own colour or gradient, authored in the Inspector with Photon's own control, and a
+     * gradient is already a function of the window's {@code 0..1} (doc 27 §10.2.1).
+     */
     public static List<ClipTrack> rowsOf(NotifyDocument document, int lane) {
         List<ClipTrack> rows = new ArrayList<>();
         for (ClipDocument.NotifyItem item : document.notifies()) {
             if (item.track() != lane || !(item.instance() instanceof TimedPhotonFxNotify notify)) {
                 continue;
             }
-            List<FxPropertyDrive> drives = notify.drives();
+            List<FxDrive> drives = notify.drives();
             for (int i = 0; i < drives.size(); i++) {
-                rows.add(new FxDriveTrack(item.id(), i, labelOf(notify, drives.get(i))));
+                if (drives.get(i) instanceof FxPropertyDrive curves) {
+                    rows.add(new FxDriveTrack(item.id(), i, labelOf(notify, curves)));
+                }
             }
         }
         return rows;
@@ -71,7 +81,7 @@ public record FxDriveTrack(int notifyId, int driveIndex, String label) implement
      * {@code "<notify> / <object> / <property>"} — three names because all three vary: one notify may
      * animate two objects, and two notifies on one track may animate the same one.
      */
-    private static String labelOf(TimedPhotonFxNotify notify, FxPropertyDrive drive) {
+    private static String labelOf(TimedPhotonFxNotify notify, FxDrive drive) {
         return notify.label() + " / " + drive.object() + " / " + FxProperties.propertyLabel(drive.property());
     }
 }

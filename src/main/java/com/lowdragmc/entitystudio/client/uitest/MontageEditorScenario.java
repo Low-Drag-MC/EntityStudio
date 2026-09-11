@@ -3,14 +3,20 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.fx.FxProperties;
 import com.lowdragmc.entitystudio.client.fx.FxPropertyTypes;
+import com.lowdragmc.entitystudio.client.notify.FxColorDrive;
+import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.lowdraglib2.math.GradientColor;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.photon.client.fx.timeline.property.ColorPropertyType;
 import com.lowdragmc.photon.client.fx.timeline.property.ConfigPropertyType;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.Gradient;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRConstantColor;
 import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
 import com.lowdragmc.photon.client.gameobject.FXObject;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
@@ -75,6 +81,7 @@ public class MontageEditorScenario implements UIScenario {
     private static final String DRIVE_SLOT = "drive_slot";
     private static final String DRIVE_COLOR = "drive_color";
     private static final String DRIVE_PROPERTY = "drive_property";
+    private static final String DRIVE_FUNCTIONS = "drive_functions";
     private static final String FX_AT_EARLY = "fx_at_early";
     private static final String FX_AT_LATE = "fx_at_late";
     private static final String SLOTS_BEFORE = "slots_before";
@@ -1669,7 +1676,7 @@ public class MontageEditorScenario implements UIScenario {
             // per component and writes it as a static colour through ColorPropertyType's own door.
             // startColor / colorOverLifetime are the obvious things to animate over a swing, and
             // they were the author's first question about this feature.
-            g.step("animate a colour property of the same object, red rising across the window", ctx -> {
+            g.step("animate a colour property of the same object with a Photon gradient", ctx -> {
                 var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
                 ctx.require("the window is still there", window != null);
                 String object = ctx.get(DRIVE_OBJECT);
@@ -1683,20 +1690,13 @@ public class MontageEditorScenario implements UIScenario {
                     }
                 }
                 ctx.require("the object has a colour property", !property.isEmpty());
-                // as wide as the slot is — five channels when it is HDR, four when it is not
-                float[] authored = FxPropertyTypes.capture(TEST_FX, object, property);
-                ctx.require("its authored colour reads back", authored != null && authored.length >= 4);
-                ClipCurve[] channels = new ClipCurve[authored.length];
-                for (int i = 0; i < channels.length; i++) {
-                    channels[i] = i == 0
-                            ? new ClipCurve("", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{0f, 1f})
-                            : FxPropertyDrive.constant(authored[i], Interpolation.LINEAR);
-                }
-                ctx.log("animating " + object + " / " + property + " over " + channels.length
-                        + " channels, authored " + java.util.Arrays.toString(authored));
+                // ⚠️ Photon's OWN gradient, which is a function of 0..1 — the window's progress is
+                // that t, so there is no conversion anywhere. Black at the start, red at the end.
+                GradientColor ramp = new GradientColor(0xFF000000, 0xFFFF0000);
+                ctx.log("animating " + object + " / " + property + " with a gradient");
                 ctx.put(DRIVE_COLOR, property);
                 ((TimedPhotonFxNotify) window.instance()).setDrives(
-                        List.of(new FxPropertyDrive(object, property, channels)));
+                        List.of(new FxColorDrive(object, property, new Gradient(ramp))));
                 doc(ctx).notifyEdited();
             }).settleMs(600)
                     .check("the fx's colour slot reads the curve at the playhead's progress", ctx -> {
@@ -1717,6 +1717,24 @@ public class MontageEditorScenario implements UIScenario {
                         float red = scrubbedRed(ctx);
                         ctx.log("playhead " + state(ctx).playhead() + ", red in the slot = " + red);
                         return Math.abs(red - 0.25f) < 0.02f;
+                    });
+            // ⚠️ And an HDR colour, which Photon keeps as a colour PLUS an intensity: a drive that
+            // dropped the intensity would quietly dim an emitter its author had turned up, and the
+            // gradient above cannot see that (its own intensity is 1). Last, because it replaces the
+            // gradient the checks above read.
+            g.step("animate it with an HDR colour turned up instead", ctx -> {
+                var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                ctx.require("the window is still there", window != null);
+                ((TimedPhotonFxNotify) window.instance()).setDrives(List.of(new FxColorDrive(
+                        ctx.get(DRIVE_OBJECT), ctx.get(DRIVE_COLOR),
+                        new HDRConstantColor(new HDRColor(1f, 0.5f, 0f, 1f, 2f)))));
+                doc(ctx).notifyEdited();
+            }).settleMs(600)
+                    .check("the slot holds that colour at that intensity", ctx -> {
+                        HDRColor now = scrubbedColor(ctx);
+                        ctx.log("the slot reads " + now);
+                        return Math.abs(now.getR() - 1f) < 0.01f && Math.abs(now.getG() - 0.5f) < 0.01f
+                                && Math.abs(now.getIntensity() - 2f) < 0.01f;
                     });
             // ---- the pickers a drive is bound with (the author's report: "after I clear the text no
             // candidates appear until I type any character"). Driven here because the Details pane is
@@ -1783,6 +1801,40 @@ public class MontageEditorScenario implements UIScenario {
                         // there is must not replace what the author already filled in.
                         return component.isOpen() && candidateRows(component) > 1
                                 && component.textField.getValue().equals(ctx.<String>get(DRIVE_PROPERTY));
+                    })
+                    // ⚠️⚠️ And a COLOUR row draws PHOTON'S OWN control, which is the whole of the
+                    // author's second complaint about this feature: "curve 设置颜色太反直觉了吧。你不
+                    // 能都直接复用 photon 的组件吗？". Chosen through the picker, so what is asserted is
+                    // the row the editor builds and not a constructor call (doc 27 §10.2.1).
+                    .step("pick a colour property in that row", ctx -> {
+                        var picker = propertyPicker(ctx);
+                        ctx.require("the row still has a property picker", picker != null);
+                        var target = FxPropertyTypes.authored(TEST_FX, ctx.get(DRIVE_OBJECT));
+                        ctx.require("the object is in the fx", target != null);
+                        String colour = "";
+                        for (var type : FxPropertyTypes.drivable(target.getFXObjectType())) {
+                            if (type instanceof ColorPropertyType) {
+                                colour = type.path();
+                                break;
+                            }
+                        }
+                        ctx.require("the object has a colour property", !colour.isEmpty());
+                        ctx.put(DRIVE_COLOR, colour);
+                        ctx.put(DRIVE_FUNCTIONS, photonFunctionRows(ctx));
+                        picker.searchComponent.setSelected(colour);
+                    }).settleMs(700)
+                    .check("the row became a colour one, with Photon's own colour control on it", ctx -> {
+                        var drives = ((TimedPhotonFxNotify) doc(ctx).notifyById(ctx.get(FX_WINDOW_ID))
+                                .instance()).drives();
+                        int functions = photonFunctionRows(ctx);
+                        int before = ctx.get(DRIVE_FUNCTIONS);
+                        ctx.log("drives = " + drives + ", Photon number-function rows " + before
+                                + " -> " + functions);
+                        // ⚠️ One MORE than before, not "at least one": the notify's own Attached field
+                        // is drawn by the same control, so a count of one says nothing about the row.
+                        return drives.size() == 1 && drives.get(0) instanceof FxColorDrive colour
+                                && colour.property().equals(ctx.<String>get(DRIVE_COLOR))
+                                && colour.color() != null && functions == before + 1;
                     })
                     .step("take the row back off", ctx -> {
                         ((TimedPhotonFxNotify) doc(ctx).notifyById(ctx.get(FX_WINDOW_ID)).instance())
@@ -2102,6 +2154,18 @@ public class MontageEditorScenario implements UIScenario {
         return listed + Math.max(0, scrolled - 1);
     }
 
+    /**
+     * How many of <b>Photon's own number-function controls</b> the Details pane is drawing — a
+     * colour, a gradient and the notify's Attached curve are all one of these.
+     */
+    private static int photonFunctionRows(TestContext ctx) {
+        List<com.lowdragmc.photon.client.gameobject.emitter.data.number.configurator
+                .NumberFunctionConfigurator> found = new java.util.ArrayList<>();
+        collectRows(view(ctx).details(), com.lowdragmc.photon.client.gameobject.emitter.data.number
+                .configurator.NumberFunctionConfigurator.class, found);
+        return found.size();
+    }
+
     /** Which of the dropdown's two paths is live, and what each holds — they read alike from outside. */
     private static String paths(com.lowdragmc.lowdraglib2.gui.ui.elements.SearchComponent<?> component) {
         return "list " + (component.listView.isDisplayed() ? "shown" : "hidden") + " with "
@@ -2118,6 +2182,11 @@ public class MontageEditorScenario implements UIScenario {
      * assumed here — what is asserted is the colour that arrived, not the shape it arrived in.
      */
     private static float scrubbedRed(TestContext ctx) {
+        return scrubbedColor(ctx).getR();
+    }
+
+    /** The whole colour the slot is holding — the same reading with the intensity kept. */
+    private static HDRColor scrubbedColor(TestContext ctx) {
         var replayed = scrubbedFx(ctx);
         ctx.require("the scrub replayed the window's FX", replayed != null);
         var object = replayed.object(ctx.get(DRIVE_OBJECT));
@@ -2125,7 +2194,7 @@ public class MontageEditorScenario implements UIScenario {
         FXObject target = (FXObject) object;
         var type = FxPropertyTypes.find(target.getFXObjectType(), ctx.get(DRIVE_COLOR));
         ctx.require("and that object still has the colour property", type instanceof ColorPropertyType);
-        return ((ColorPropertyType) type).captureHDRColor(target).getR();
+        return ((ColorPropertyType) type).captureHDRColor(target);
     }
 
     /** The FX the scrub replay put in the scene, or null — its copies carry the scrub's own tag. */

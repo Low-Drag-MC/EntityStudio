@@ -1207,6 +1207,8 @@
   "es.notify.drive_object.tips": "The object of the FX this animates. Only the objects the FX's author made - the root the notify itself moves is not one of them.",
   "es.notify.drive_property": "Property",
   "es.notify.drive_property.tips": "Which of the object's properties this animates: its own transform, or one of its named slots. Draw the curves on the timeline, under the notify.",
+  "es.notify.drive_color": "Color",
+  "es.notify.drive_color.tips": "The color over the window, as a color or a gradient - the same control the FX editor uses. A gradient runs from the moment the window opens to the moment it closes.",
   "es.notify.bone": "Bone",
   "es.notify.bone.tips": "The joint it plays at. Empty is the centre of the body.",
   "es.notify.preview_2d": "Preview Ignore Attenuation",

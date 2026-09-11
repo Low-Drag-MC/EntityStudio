@@ -13,6 +13,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -118,17 +119,23 @@ class FxPropertyDriveTest {
         assertArrayEquals(new float[]{90f, 180f, 0f}, back.sample(1f, out), 1e-4f);
     }
 
+    /**
+     * ⚠️ Read back through {@link FxDrive#loadAll}, which is the door the notify uses and the one
+     * that decides <b>which kind</b> of animation a tag is. A keyframed one must not be taken for a
+     * colour: the colour class holds a Photon function and cannot even be loaded here.
+     */
     @Test
     void aListOfDrivesSurvivesTheFileInOrder() {
-        List<FxPropertyDrive> drives = List.of(
+        List<FxDrive> drives = List.of(
                 new FxPropertyDrive("trail", "config.size", new ClipCurve[]{ramp(1f, 0f)}),
                 new FxPropertyDrive("sparks", FxProperties.POSITION,
                         new ClipCurve[]{ramp(0f, 1f), ramp(0f, 2f), ramp(0f, 3f)}));
 
-        ListTag tag = FxPropertyDrive.saveAll(drives);
-        List<FxPropertyDrive> back = FxPropertyDrive.loadAll(tag);
+        ListTag tag = FxDrive.saveAll(drives);
+        List<FxDrive> back = FxDrive.loadAll(tag);
 
         assertEquals(2, back.size());
+        assertInstanceOf(FxPropertyDrive.class, back.get(0));
         assertEquals("trail", back.get(0).object());
         assertEquals("sparks", back.get(1).object());
         assertEquals(1, back.get(0).channelCount());

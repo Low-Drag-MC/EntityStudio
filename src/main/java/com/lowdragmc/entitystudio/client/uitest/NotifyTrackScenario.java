@@ -889,7 +889,7 @@ public class NotifyTrackScenario implements UIScenario {
                             effectNotify(ctx).time() + effectNotify(ctx).duration() / 2f),
                             driveKeyPoint(ctx, 0)[1]});
             g.settleMs(400).check("the notify now holds it half way through the window", ctx -> {
-                var drive = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().get(0);
+                var drive = curveDrive(ctx);
                 float at = drive.channel(0).startTime();
                 ctx.log("the first key is at progress " + at + " of the window");
                 return Math.abs(at - 0.5f) < 0.05f;
@@ -906,7 +906,7 @@ public class NotifyTrackScenario implements UIScenario {
             // itself, which needs the stack exactly as deep as this group found it.
             undoOnce(g, "undo the drag");
             g.check("the notify's curve is back where it started, and so is the history", ctx -> {
-                var drive = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().get(0);
+                var drive = curveDrive(ctx);
                 int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
                 ctx.log("history " + now + ", wanted " + ctx.<Integer>get(DRIVE_HISTORY)
                         + "; progresses " + drive.channel(0).startTime() + " .. " + drive.channel(0).endTime());
@@ -919,7 +919,7 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx -> new float[]{view(ctx).timeline().timeToScreenX(
                             effectNotify(ctx).endTime() + 2f), driveKeyPoint(ctx, 0)[1]});
             g.settleMs(400).check("it stopped at the window's far end rather than leaving it", ctx -> {
-                var drive = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().get(0);
+                var drive = curveDrive(ctx);
                 float first = drive.channel(0).startTime();
                 float last = drive.channel(0).endTime();
                 ctx.log("progresses now " + first + " .. " + last + " over " + drive.channel(0).keyCount() + " keys");
@@ -930,7 +930,7 @@ public class NotifyTrackScenario implements UIScenario {
             });
             undoOnce(g, "undo that drag too");
             g.check("the curve and the history are as this group found them", ctx -> {
-                var drive = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().get(0);
+                var drive = curveDrive(ctx);
                 int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
                 ctx.log("history " + now + ", wanted " + ctx.<Integer>get(DRIVE_HISTORY)
                         + "; progresses " + drive.channel(0).startTime() + " .. " + drive.channel(0).endTime());
@@ -1544,6 +1544,14 @@ public class NotifyTrackScenario implements UIScenario {
         float y = row.getPositionY() + row.getSizeHeight() / 2f;
         ctx.log("track " + lane + " at " + time + "s draws at " + x + "," + y);
         return new float[]{x, y};
+    }
+
+    /** The effect notify's first property animation, as the keyframed kind this section drives. */
+    private static FxPropertyDrive curveDrive(TestContext ctx) {
+        var drives = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives();
+        ctx.require("the notify has a property animation", !drives.isEmpty());
+        ctx.require("and it is the keyframed kind", drives.get(0) instanceof FxPropertyDrive);
+        return (FxPropertyDrive) drives.get(0);
     }
 
     /** One step off the history stack, logged — the drive row's drags are undone one at a time. */

@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.fx;
 
-import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.timeline.AnimatedPropertyType;
 import com.lowdragmc.photon.client.fx.timeline.property.ColorPropertyType;
@@ -78,10 +77,13 @@ public final class FxPropertyTypes {
     }
 
     /**
-     * <b>How many curves a drive gives this property.</b> Photon's own channel count, except for a
-     * colour, which it keyframes as a gradient and we keyframe per component — and whose width
-     * depends on the slot: {@link #HDR_COLOR_CHANNELS} for an HDR one, {@link #COLOR_CHANNELS}
-     * otherwise. 0 for a property this cannot drive.
+     * <b>How many values this property takes.</b> Photon's own channel count, except for a colour —
+     * which Photon does not count in channels at all — where it is the four a colour is made of, or
+     * {@link #HDR_COLOR_CHANNELS} when the slot carries an intensity too. 0 for a property no drive
+     * can write.
+     *
+     * <p>A colour is <b>not</b> keyframed per channel: it is authored as Photon's own colour or
+     * gradient ({@code FxColorDrive}) and these are the cells its sample arrives in.
      */
     public static int widthOf(@Nullable AnimatedPropertyType type, FXObject target) {
         if (type instanceof ColorPropertyType color) {
@@ -120,24 +122,14 @@ public final class FxPropertyTypes {
      * what the FX's author placed the object at, and for a slot the authored config value (a function
      * slot's value at its own {@code t=0}). It is what Photon seeds a new timeline property from too.
      *
-     * <p>⚠️ A colour is captured through Photon's HDR reading and split into its components, because
-     * that is how a drive animates one — {@code capture} itself answers an empty array for a colour,
-     * its channels being a gradient rather than curves.
+     * <p>⚠️ Null for a <b>colour</b>, whose authored value is a Photon function rather than numbers:
+     * a colour drive seeds itself from {@code ColorPropertyType.captureHDRColor} and holds that
+     * function, not four floats.
      */
     public static float @Nullable [] capture(String fxId, String object, @Nullable String property) {
         FXObject target = authored(fxId, object);
         AnimatedPropertyType type = target == null ? null : find(target.getFXObjectType(), property);
-        if (type == null) {
-            return null;
-        }
-        if (type instanceof ColorPropertyType color) {
-            HDRColor authored = color.captureHDRColor(target);
-            return color.isHDR(target)
-                    ? new float[]{authored.getR(), authored.getG(), authored.getB(), authored.getA(),
-                            authored.getIntensity()}
-                    : new float[]{authored.getR(), authored.getG(), authored.getB(), authored.getA()};
-        }
-        return type.capture(target);
+        return type == null || type instanceof ColorPropertyType ? null : type.capture(target);
     }
 
     /**

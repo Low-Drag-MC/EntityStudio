@@ -114,13 +114,18 @@ public class FxDriveTrackEditor extends CurveRowEditor {
         return null;
     }
 
+    /**
+     * The keyframed animation this row draws, or null: the notify was deleted or its binding list
+     * shortened under an open row — or the row's entry is a <b>colour</b> now, which has no curves
+     * (the property picker can turn one into the other).
+     */
     @Nullable
     private static FxPropertyDrive driveOf(@Nullable TimedPhotonFxNotify notify, FxDriveTrack row) {
         if (notify == null || row.driveIndex() >= notify.drives().size()) {
-            return null;   // the notify was deleted, or its binding list shortened, under an open row
+            return null;
         }
-        FxPropertyDrive drive = notify.drives().get(row.driveIndex());
-        return drive.channelCount() == 0 ? null : drive;
+        return notify.drives().get(row.driveIndex()) instanceof FxPropertyDrive drive
+                && drive.channelCount() > 0 ? drive : null;
     }
 
     // ------------------------------------------------------------------ header

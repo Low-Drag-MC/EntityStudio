@@ -232,15 +232,25 @@ public final class PhotonFxInstance implements FxHandle {
             return false;
         }
         AnimatedPropertyType type = FxPropertyTypes.find(target.getFXObjectType(), property);
+        if (type == null) {
+            return false;
+        }
+        // ⚠️ A colour takes four channels or five: the fifth is an HDR colour's intensity, and which
+        // of the two arrives is the author's choice of colour function rather than the slot's — so
+        // both are accepted and a plain colour in an HDR slot simply means intensity 1.
+        if (type instanceof ColorPropertyType color) {
+            if (channels != FxPropertyTypes.COLOR_CHANNELS
+                    && channels != FxPropertyTypes.HDR_COLOR_CHANNELS) {
+                return false;
+            }
+            color.applyFunction(target, colorOf(values, channels));
+            return true;
+        }
         // exactly, not at least: the cells past a drive's own channels belong to another drive of the
         // same window, so a two-channel drive let through to a three-channel property would follow
         // its curves on x and y and something unrelated on z
-        if (type == null || FxPropertyTypes.widthOf(type, target) != channels) {
+        if (type.channelCount() != channels) {
             return false;
-        }
-        if (type instanceof ColorPropertyType color) {
-            color.applyFunction(target, colorOf(values, channels));
-            return true;
         }
         type.apply(target, values);
         return true;

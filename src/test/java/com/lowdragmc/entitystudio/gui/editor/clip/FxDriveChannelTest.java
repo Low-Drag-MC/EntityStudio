@@ -54,7 +54,7 @@ class FxDriveChannelTest {
         }
 
         ClipCurve authored() {
-            return notify.drives().get(0).channel(0);
+            return ((FxPropertyDrive) notify.drives().get(0)).channel(0);
         }
 
         float authoredAt(float progress) {
@@ -293,7 +293,7 @@ class FxDriveChannelTest {
                 () -> new FxDriveChannel(document, item.id(), 0, 1, "position.y"));
         document.setKeyValue(y, y.key(1), 0, 9f);
 
-        FxPropertyDrive drive = notify.drives().get(0);
+        FxPropertyDrive drive = (FxPropertyDrive) notify.drives().get(0);
         assertEquals(1f, drive.channel(0).valueAt(1f), EPS, "x untouched");
         assertEquals(9f, drive.channel(1).valueAt(1f), EPS);
         assertEquals(3f, drive.channel(2).valueAt(1f), EPS, "z untouched");
