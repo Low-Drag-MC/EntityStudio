@@ -32,6 +32,10 @@ CLIP = "src/main/java/com/lowdragmc/entitystudio/core/clip/Clip.java"
 CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/NotifyCodec.java"
 LIST = "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/NotifyList.java"
 NOTIFIES = "src/main/java/com/lowdragmc/entitystudio/client/notify/PhotonFxNotifies.java"
+TIMED = "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java"
+DRIVE = "src/main/java/com/lowdragmc/entitystudio/client/notify/FxPropertyDrive.java"
+CHANNEL = "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/FxDriveChannel.java"
+KEYED = "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/KeyedDocument.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -275,24 +279,86 @@ MUTATIONS = [
      "            for (Runnable listener : listeners) {\n                listener.run();\n            }\n",
      ""),
 
-    # ---- the advanced timed effect (doc 27 §9.5): what the window writes into the fx every tick
-    ("*TimedPhotonFxAdvancedTest*",
-     "the progress is written whether or not anyone asked for it",
-     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
-     "        if (progress != Progress.NONE && !progressPath.isEmpty()) {\n",
-     "        if (!progressPath.isEmpty()) {\n"),
+    # ---- what the window ANIMATES on its fx (doc 27 §10): one property of one object over 0..1
+    ("*TimedPhotonFxDrivesTest*",
+     "the window's progress is its elapsed seconds, unnormalised",
+     TIMED,
+     "        return Math.max(0f, Math.min(1f, elapsed / Math.max(duration, 1e-6f)));\n",
+     "        return Math.max(0f, elapsed);\n"),
 
-    ("*TimedPhotonFxAdvancedTest*",
-     "a curve the pose has not got is written as NaN",
-     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
-     "            if (!Float.isNaN(value)) {\n                fx.set(i < curveObjects.length ? curveObjects[i] : \"\", path, value);\n            }\n",
-     "            fx.set(i < curveObjects.length ? curveObjects[i] : \"\", path, value);\n"),
+    ("*TimedPhotonFxDrivesTest*",
+     "a drive is pushed with the whole scratch rather than its own width",
+     DRIVE,
+     "                && fx.drive(object, property, sample(progress, out), channels.length);\n",
+     "                && fx.drive(object, property, sample(progress, out), out.length);\n"),
 
-    ("*TimedPhotonFxAdvancedTest*",
-     "reverse progress counts up like forward",
-     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
-     "        return mode == Progress.REVERSE ? 1f - progress : progress;\n",
-     "        return progress;\n"),
+    ("*FxPropertyDriveTest*",
+     "an unfinished row is guessed at instead of skipped",
+     DRIVE,
+     "        return !object.isEmpty() && !property.isEmpty() && channels.length > 0;\n",
+     "        return channels.length > 0;\n"),
+
+    ("*FxPropertyDriveTest*",
+     "the channels a record was built from are held by reference",
+     DRIVE,
+     "        channels = channels == null ? new ClipCurve[0] : channels.clone();\n",
+     "        channels = channels == null ? new ClipCurve[0] : channels;\n"),
+
+    # ---- the one conversion between the notify's 0..1 and the timeline's seconds (doc 27 §10.4)
+    ("*FxDriveChannelTest*",
+     "a drive's keys are read as seconds rather than as progress",
+     CHANNEL,
+     "            keys.add(new KeyedDocument.Key(start + times[k] * length, new float[]{value},\n",
+     "            keys.add(new KeyedDocument.Key(times[k], new float[]{value},\n"),
+
+    ("*FxDriveChannelTest*",
+     "a dragged key is written back as seconds rather than as progress",
+     CHANNEL,
+     "            float at = Math.max(0f, Math.min(1f, (key.time() - start) / length));\n",
+     "            float at = Math.max(0f, Math.min(1f, key.time()));\n"),
+
+    ("*FxDriveChannelTest*",
+     "a tangent crosses the two time axes unconverted",
+     CHANNEL,
+     "            float in = cubic ? values[k * 3] / length : 0f;\n",
+     "            float in = cubic ? values[k * 3] : 0f;\n"),
+
+    ("*FxDriveChannelTest*",
+     "a window that has moved is never read again",
+     CHANNEL,
+     "        if (source == pulled && start == builtStart && length == builtLength) {\n",
+     "        if (source == pulled) {\n"),
+
+    ("*FxDriveChannelTest*",
+     "the keys are never written back out to the notify",
+     KEYED,
+     "        for (ExternalChannel channel : external.values()) {\n            channel.push();\n        }\n",
+     ""),
+
+    ("*FxDriveChannelTest*",
+     "a key may be dragged outside the window it is authored across",
+     KEYED,
+     "        float at = channel.clampTime(newTime);\n",
+     "        float at = Math.max(0f, newTime);\n"),
+
+    ("*FxDriveChannelTest*",
+     "a channel that must hold a value may be emptied",
+     KEYED,
+     "        if (channel.keys.size() <= channel.minKeys() || !channel.keys.remove(key)) return false;\n",
+     "        if (!channel.keys.remove(key)) return false;\n"),
+
+    ("*FxDriveChannelTest*",
+     "the row hands out a fresh channel object every time it is asked",
+     KEYED,
+     "        ExternalChannel existing = external.get(key);\n        if (existing != null) {\n            return (T) existing;\n        }\n",
+     ""),
+
+    ("*PreviewFxTimelineTest*",
+     "a scrubbed window is replayed as if it had just opened",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxTimeline.java",
+     "            out.add(new Spawn(item.time(), plays, item.id(), item.isState()\n"
+     "                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f));\n",
+     "            out.add(new Spawn(item.time(), plays, item.id(), 0f));\n"),
 
     # ⚠️ The half a viewport cannot show on its own: an edit moves nothing on the timeline, so a
     # scrub that only watches the playhead goes on showing the old effect for a notify the author has
@@ -409,6 +475,25 @@ UITEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontagePreviewPanel.java",
      "    public ESObject body() {\n        return host != null ? host : previewRoot;\n    }\n",
      "    public ESObject body() {\n        return previewRoot;\n    }\n"),
+
+    # doc 27 §10.5: a scrub reconstructs a moment, so what the window animates has to be pushed
+    # once at the progress the playhead implies — there is no elapsed time to push it from
+    ("the scrub replay leaves the animated properties at their authored values",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxScrub.java",
+     "                    plays.pushDrives(replayed, spawn.progress());\n",
+     ""),
+
+    ("a scrubbed window is replayed as if it had just opened",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxTimeline.java",
+     "            out.add(new Spawn(item.time(), plays, item.id(), item.isState()\n"
+     "                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f));\n",
+     "            out.add(new Spawn(item.time(), plays, item.id(), 0f));\n"),
+
+    ("the montage's timeline offers no row for what a window animates",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageTimelineView.java",
+     "            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane),\n"
+     "                    com.lowdragmc.entitystudio.gui.editor.clip.timeline.FxDriveTrack.rowsOf(document, lane)));\n",
+     "            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane)));\n"),
 ]
 
 
