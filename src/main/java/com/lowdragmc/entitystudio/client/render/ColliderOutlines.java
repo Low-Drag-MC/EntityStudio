@@ -86,11 +86,28 @@ public final class ColliderOutlines {
                 (float) (absolute.z - camera.z));
         Quaternionf turn = new Quaternionf(collider.worldRotation());
         Matrix4f pose = poseStack.last().pose();
-        for (float[] line : edges(collider.shape())) {
+        // ⚠️ At the scale the VOLUME was built at, not at the authored numbers. A collider follows
+        // its object's world scale (`ColliderComponent.worldScale`), so an outline drawn from the
+        // authored radius is a picture of a volume nothing tests against the moment anything in the
+        // chain is scaled — which is the failure this whole drawing exists to catch.
+        for (float[] line : edges(scaled(collider))) {
             segment(buffer, pose,
                     place(line[0], line[1], line[2], turn, at),
                     place(line[3], line[4], line[5], turn, at), colour);
         }
+    }
+
+    /** The collider's shape at its object's world scale, or the shape itself when there is none. */
+    private static EsShape scaled(ColliderComponent collider) {
+        float scale = collider.worldScale();
+        if (Math.abs(scale - 1f) < 1.0E-4f) {
+            return collider.shape();
+        }
+        EsShape shape = collider.shape().copy();
+        shape.radius *= scale;
+        shape.halfHeight *= scale;
+        shape.halfExtents.mul(scale);
+        return shape;
     }
 
     private static Vector3f place(float x, float y, float z, Quaternionf turn, Vector3f at) {

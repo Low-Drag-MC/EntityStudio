@@ -437,4 +437,75 @@ public final class CollisionQueryGameTest {
         assertEq(helper, "putting it back puts it back in the world", 2, fromAbove(stack, null).size());
         helper.succeed();
     }
+
+    /**
+     * ⭐⭐ <b>A scaled object scales its volume</b> — the size as well as the place.
+     *
+     * <p>Unity scales a collider by its Transform's lossy scale and Unreal by the component's world
+     * scale; this does the same through {@code ColliderComponent.worldScale}. ⚠️ The half that is
+     * easy to get wrong is the <b>size</b>: a version of this took the object's position and heading
+     * and handed the physics world the authored radius, so a volume on a scaled bone moved with it
+     * and stayed the size it was typed at. Nothing said so — the queries all passed, the outline was
+     * drawn at the number in the field, and the only symptom was a hurt box that did not match the
+     * model it was on.
+     *
+     * <p>Measured where it can only be the size: a point a quarter of a block outside the authored
+     * sphere and a quarter inside the doubled one.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aScaledObjectScalesItsVolume(GameTestHelper helper) {
+        CollisionChannels.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        // ⚠️ The place is on the OBJECT and the offset is ZERO, which is what makes this a test about
+        // size. Put the height on the collider's offset instead and scaling the object moves the
+        // volume as well as growing it — correctly, since an offset is a distance in the object's own
+        // space — and a probe at a fixed point then cannot tell "it grew" from "it moved".
+        var tree = MoverPrefabs.giveBody(body, () -> {
+            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("body");
+            var carrier = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Ball");
+            carrier.transform().localPosition(0f, 1f, 0f);
+            ColliderComponent collider = new ColliderComponent();
+            collider.shape().kind = EsShape.Kind.SPHERE;
+            collider.shape().radius = 0.4f;
+            carrier.addComponent(collider);
+            root.addChild(carrier);
+            return root;
+        });
+        assertTrue(helper, "the tree built", tree != null);
+        List<ColliderComponent> on = new java.util.ArrayList<>();
+        tree.root().getComponentsInChildren(ColliderComponent.class, on);
+        assertEq(helper, "one volume is on it", 1, on.size());
+        ColliderComponent ball = on.get(0);
+        ESGameTestHelpers.tick(body);
+        ESGameTestHelpers.tick(body);
+
+        // a quarter of a block outside a sphere of 0.4, and a quarter inside one of 0.8
+        net.minecraft.world.phys.Vec3 justOutside = new net.minecraft.world.phys.Vec3(
+                body.getX() + 0.6, body.getY() + 1.0, body.getZ());
+        EsShape probe = EsShape.sphere(0.05f);
+        assertTrue(helper, "nothing is there at the authored radius of 0.4",
+                CollisionQueries.overlap(body.level(), probe, justOutside, UPRIGHT,
+                        CollisionChannels.ATTACK_ID, CollisionChannels.HURT_ID, null).isEmpty());
+
+        // ⚠️ Two ticks: the volume is rebuilt at its new size on the tick after the scale changed.
+        ball.owner().transform().localScale(2f, 2f, 2f);
+        ESGameTestHelpers.tick(body);
+        ESGameTestHelpers.tick(body);
+        assertEq(helper, "the component knows what it is scaled by", 2f, ball.worldScale(), 1e-3f);
+        assertTrue(helper, "and the volume now reaches out there",
+                CollisionQueries.overlap(body.level(), probe, justOutside, UPRIGHT,
+                        CollisionChannels.ATTACK_ID, CollisionChannels.HURT_ID, null)
+                        .contains(body));
+
+        // …and back, so the scene leaves nothing behind for the next test in this batch
+        ball.owner().transform().localScale(1f, 1f, 1f);
+        ESGameTestHelpers.tick(body);
+        ESGameTestHelpers.tick(body);
+        assertTrue(helper, "and shrinks again when the object does",
+                CollisionQueries.overlap(body.level(), probe, justOutside, UPRIGHT,
+                        CollisionChannels.ATTACK_ID, CollisionChannels.HURT_ID, null).isEmpty());
+        helper.succeed();
+    }
 }

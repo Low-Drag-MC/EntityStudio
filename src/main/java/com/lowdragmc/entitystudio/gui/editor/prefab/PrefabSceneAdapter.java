@@ -304,8 +304,7 @@ public class PrefabSceneAdapter {
         if (EditorVisibility.isHidden(object)) {
             return;
         }
-        // ⚠️ The object's transform is pushed inside ComponentGizmos, per gizmo: a collider wants the
-        // object's place without its scale and a physics chain wants it with — see drawsUnscaled.
+        // the object's transform is pushed inside ComponentGizmos, around each gizmo
         ComponentGizmos.draw(object,
                 new GizmoContext(poseStack, buffers, partialTicks, isSelected(object)));
         List<ESObject> children = object.childObjects();

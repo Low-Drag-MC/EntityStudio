@@ -399,8 +399,15 @@ public class ColliderComponent extends ESComponent {
         if (host != null) {
             world.anchorNear(host.getX(), host.getY(), host.getZ());
         }
+        float wantScale = worldScale();
+        // ⚠️ A relative comparison, and it is a rebuild rather than a resize because a physics shape
+        // is built once from its dimensions. A thousandth is far below what anybody can see and far
+        // above the wobble in a matrix that is recomposed every frame — compared exactly, a body
+        // whose scale ends in a float's last bit would rebuild its volume for ever.
+        boolean sameScale = registeredScale > 0f
+                && Math.abs(wantScale - registeredScale) <= registeredScale * 1.0E-3f;
         if (volume != null && registeredIn == level && registeredGeneration == world.generation()
-                && registeredChannel == wantChannel && registeredMask == wantMask) {
+                && registeredChannel == wantChannel && registeredMask == wantMask && sameScale) {
             return;
         }
         release();
@@ -412,12 +419,61 @@ public class ColliderComponent extends ESComponent {
                             + "be found. Registered: {}", channel, CollisionChannels.ids());
             return;
         }
-        volume = world.add(shape, wantChannel, wantMask, this);
+        volume = world.add(scaledShape(wantScale), wantChannel, wantMask, this);
         registeredIn = level;
         registeredChannel = wantChannel;
         registeredMask = wantMask;
         registeredGeneration = world.generation();
+        registeredScale = wantScale;
     }
+
+    /**
+     * <b>How much bigger this volume is than the numbers on it</b> — the uniform scale standing
+     * between the object and the level.
+     *
+     * <p>The object's own chain ({@code localToWorld}, which is where a scaled bone or a scaled rig
+     * shows up) times whatever the mount adds ({@code PrefabInstance.hostScale}, normally 1 — see
+     * {@code ESMountFlags.FIT_HOST}).
+     *
+     * <p>⚠️ Uniform, because a physics shape is: Box3D has a sphere and a capsule, not an ellipsoid.
+     * A non-uniformly scaled object gets its largest axis, which is what Unity does with a
+     * {@code SphereCollider} and its {@code lossyScale} and for the same reason.
+     */
+    public float worldScale() {
+        ESObject owner = owner();
+        if (owner == null) {
+            return 1f;
+        }
+        float chain = uniformScale(owner.transform().localToWorld());
+        PrefabInstance tree = tree();
+        return chain * (tree == null ? 1f : tree.hostScale());
+    }
+
+    /** The authored shape at that scale, or the authored shape itself when there is no scaling. */
+    private EsShape scaledShape(float scale) {
+        if (Math.abs(scale - 1f) < 1.0E-4f) {
+            return shape;
+        }
+        EsShape scaled = shape.copy();
+        scaled.radius *= scale;
+        scaled.halfHeight *= scale;
+        scaled.halfExtents.mul(scale);
+        return scaled;
+    }
+
+    /** The largest axis of a matrix's scale — see {@link #worldScale()} for why the largest. */
+    private static float uniformScale(org.joml.Matrix4f matrix) {
+        float x = (float) Math.sqrt(matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01()
+                + matrix.m02() * matrix.m02());
+        float y = (float) Math.sqrt(matrix.m10() * matrix.m10() + matrix.m11() * matrix.m11()
+                + matrix.m12() * matrix.m12());
+        float z = (float) Math.sqrt(matrix.m20() * matrix.m20() + matrix.m21() * matrix.m21()
+                + matrix.m22() * matrix.m22());
+        float largest = Math.max(x, Math.max(y, z));
+        return Float.isFinite(largest) && largest > 1.0E-4f ? largest : 1f;
+    }
+
+    private transient float registeredScale;
 
     /** Computes this collider's place and writes it, or takes the volume out of the world. */
     private void writeTransform(float partialTicks) {
@@ -527,21 +583,13 @@ public class ColliderComponent extends ESComponent {
         double oz = collisionWorld == null ? 0 : collisionWorld.originZ();
         // ⚠️ 1 from the tick path, and only the frame path passes anything else — see updateFrame.
         // Both sides have to agree on where this volume was, and a server has no partial ticks.
+        // ⚠️ The object's WHOLE transform, scale included — so a scaled object scales its volume, the
+        // way a Unity collider follows its Transform's lossy scale and a UE collision component
+        // follows its world scale. The scale reaches the shape's own size through
+        // {@link #worldScale()}, which is what the volume is built at; applying it to the offset here
+        // and not to the radius there is the one combination that is wrong, and was this method's
+        // bug for a while — a volume whose centre moved with the object and whose size did not.
         tree.hostToWorld(dest, partialTicks, ox, oy, oz).mul(owner.transform().localToWorld());
-        // ⚠️⚠️ The object's place and heading, WITHOUT whatever scale the chain carries — and then
-        // the offset applied to that. The shape's own numbers were always in blocks (nothing scales
-        // a radius on its way to the physics world), so an offset measured through a scaled rig was
-        // the one field of this component that meant something else: on a model imported at 0.024,
-        // "move it up 1" was two centimetres while "radius 1" was a block. Stripping the scale here
-        // is what makes the two agree, and makes the drawn outline the volume that is queried.
-        dest.getTranslation(scratchAt);
-        dest.getUnnormalizedRotation(scratchTurn);
-        if (scratchTurn.lengthSquared() > 1.0E-12f) {
-            scratchTurn.normalize();
-        } else {
-            scratchTurn.identity();
-        }
-        dest.translationRotate(scratchAt.x, scratchAt.y, scratchAt.z, scratchTurn);
         // YXZ, the order the rest of this project turns things in
         localTurn.identity()
                 .rotateY((float) Math.toRadians(rotation.y))
@@ -554,9 +602,6 @@ public class ColliderComponent extends ESComponent {
     }
 
     private final transient Quaternionf localTurn = new Quaternionf();
-    /** Where the object is and which way it faces, pulled out so the scale can be left behind. */
-    private final transient Vector3f scratchAt = new Vector3f();
-    private final transient Quaternionf scratchTurn = new Quaternionf();
 
     /**
      * Whether the last placement put this volume in the world — see the class note on unposed
@@ -648,6 +693,7 @@ public class ColliderComponent extends ESComponent {
         registeredChannel = 0L;
         registeredMask = 0L;
         registeredGeneration = -1;
+        registeredScale = 0f;
         inWorld = false;
     }
 }

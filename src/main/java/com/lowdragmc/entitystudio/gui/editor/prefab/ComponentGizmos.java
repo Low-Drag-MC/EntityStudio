@@ -167,41 +167,16 @@ public final class ComponentGizmos {
                 if (!draws(entry.kindKey(), context.selected())) {
                     continue;
                 }
-                IComponentGizmo<ESComponent> gizmo = (IComponentGizmo<ESComponent>) entry.gizmo();
-                // ⚠️ The transform is pushed HERE, per gizmo, because which matrix is the right one
-                // is the gizmo's own answer — see IComponentGizmo.drawsUnscaled.
+                // ⚠️ The object's WHOLE transform, scale included — every gizmo here describes
+                // something that scales with the object it is on. A collider does too: its volume is
+                // built at the object's world scale (`ColliderComponent.worldScale`), the way a Unity
+                // collider follows its Transform's lossy scale.
                 context.poseStack().pushPose();
-                context.poseStack().mulPose(gizmo.drawsUnscaled()
-                        ? unscaled(object) : object.transform().localToWorld());
-                gizmo.draw(component, object, context);
+                context.poseStack().mulPose(object.transform().localToWorld());
+                ((IComponentGizmo<ESComponent>) entry.gizmo()).draw(component, object, context);
                 context.poseStack().popPose();
             }
         }
-    }
-
-    /** ⚠️ Render thread only, like everything here; one scratch rather than a matrix per gizmo. */
-    private static final Matrix4f UNSCALED = new Matrix4f();
-    private static final Vector3f AT = new Vector3f();
-    private static final Quaternionf TURN = new Quaternionf();
-
-    /**
-     * An object's place and heading with its scale taken out — the matrix
-     * {@code ColliderComponent.writeTransform} effectively works in.
-     *
-     * <p>{@code getUnnormalizedRotation} then {@code normalize}, and not {@code getNormalizedRotation},
-     * for the reason the collider itself documents: the latter is only correct for a matrix whose
-     * upper 3×3 is already orthonormal, and one with a scale in it is not.
-     */
-    private static Matrix4f unscaled(ESObject object) {
-        Matrix4f world = object.transform().localToWorld();
-        world.getTranslation(AT);
-        world.getUnnormalizedRotation(TURN);
-        if (TURN.lengthSquared() > 1e-12f) {
-            TURN.normalize();
-        } else {
-            TURN.identity();
-        }
-        return UNSCALED.translationRotate(AT.x, AT.y, AT.z, TURN);
     }
 
     /**

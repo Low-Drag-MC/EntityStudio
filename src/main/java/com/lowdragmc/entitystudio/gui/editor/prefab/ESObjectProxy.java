@@ -143,7 +143,28 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
             return local;
         }
         Matrix4f world = data.transform().localToWorld();
-        return local.move(world.m30(), world.m31(), world.m32());
+        // ⚠️ Scaled by the object's own scale, because that is what is DRAWN: a gizmo is pushed
+        // through the whole transform, and a collider's volume is built at that scale too. A pick box
+        // left at the authored size would be a click target that does not match the outline around
+        // it, which is the mismatch this round exists to remove.
+        float scale = uniformScale(world);
+        var bounds = local.bounds();
+        return net.minecraft.world.phys.shapes.Shapes.create(
+                bounds.minX * scale, bounds.minY * scale, bounds.minZ * scale,
+                bounds.maxX * scale, bounds.maxY * scale, bounds.maxZ * scale)
+                .move(world.m30(), world.m31(), world.m32());
+    }
+
+    /** The largest axis of a matrix's scale — the same rule {@code ColliderComponent} follows. */
+    private static float uniformScale(Matrix4f matrix) {
+        float x = (float) Math.sqrt(matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01()
+                + matrix.m02() * matrix.m02());
+        float y = (float) Math.sqrt(matrix.m10() * matrix.m10() + matrix.m11() * matrix.m11()
+                + matrix.m12() * matrix.m12());
+        float z = (float) Math.sqrt(matrix.m20() * matrix.m20() + matrix.m21() * matrix.m21()
+                + matrix.m22() * matrix.m22());
+        float largest = Math.max(x, Math.max(y, z));
+        return Float.isFinite(largest) && largest > 1.0E-4f ? largest : 1f;
     }
 
     /**
