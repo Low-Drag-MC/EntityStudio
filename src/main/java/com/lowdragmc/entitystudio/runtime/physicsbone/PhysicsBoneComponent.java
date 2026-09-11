@@ -270,20 +270,20 @@ public class PhysicsBoneComponent extends ESComponent implements IPosePostPass {
             scratchQ.identity();
         }
         // ⚠️⚠️ The rig's scale is not a detail. glTF carries no unit convention, so a model's own
-        // space can be anything — the Khronos fox is about a hundred units tall where a Mixamo rig is
-        // about one — and an entity normalises it with a scale on the rig object. Every length and
-        // every acceleration crossing between the world and the simulation has to go through it, or
-        // a fox's tail gets a gravity a hundred times too small and a reset distance a hundred times
-        // too short, and the chain decides it has been teleported on every frame.
+        // space can be anything — the Khronos fox is about eighty units tall where a Mixamo rig is
+        // about one — and the prefab carries a scale that says how many blocks one of those units
+        // is. Every length and every acceleration crossing between the world and the simulation has
+        // to go through it, or a fox's tail gets a gravity eighty times too small and a reset
+        // distance eighty times too short, and the chain decides it has been teleported every frame.
+        //
+        // ⚠️ Read off the composed matrix rather than from the prefab's recorded height, and that
+        // is now the WHOLE answer in a document as well as on an entity. It used to need a second
+        // branch for the editor, because the fitting happened at draw time on the host and a
+        // document has no host — so the preview's matrix carried no scale at all and the authored
+        // lengths had to be guessed at from `unitHeight / 1.8`. The scale lives on the transform
+        // now, in both places, so the guess is gone.
         float scale = uniformScale(scratchMatrix);
         modelUnitsPerBlock = scale > 1.0E-4f ? 1f / scale : 1f;
-        if (tree != null && tree.host() == null && tree.unitHeight() > 1.0E-3f) {
-            // ⚠️ The preview has no host to be normalised against, so the matrix above carries no
-            // scale and every authored length would be read as a model unit. The model's own
-            // measured height is the only thing there is to go on: treat it as a character's, so
-            // that a thickness tuned in the preview means the same thing once it is on an entity.
-            modelUnitsPerBlock = tree.unitHeight() / 1.8f;
-        }
 
         // gravity, turned out of the world and into the rig
         float g = gravityOf();

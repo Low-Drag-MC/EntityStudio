@@ -571,7 +571,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             var tree = root == null ? null : root.tree();
             var move = MontageRootMotionMove.of(
                     instance.assetRef(), instance.position(), instance.playRate(), instance.montage().length(),
-                    tree == null ? 1f : tree.hostScale());
+                    tree == null ? 1f : tree.modelToBlocks());
             if (mover.queueLayeredMove(move)) {
                 carried = instance.instanceId();
             } else {

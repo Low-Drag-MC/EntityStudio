@@ -87,6 +87,24 @@ public final class ESMountFlags {
      */
     public static final int HIDE_SELF_RENDER = 1 << 2;
 
+    /**
+     * <b>Scale this prefab so it is as tall as the host.</b>
+     *
+     * <p>⚠️ Off by default, and it did not use to be a switch at all: every mounted tree was scaled
+     * by {@code hostHeight / unitHeight}, invisibly, at draw time. That threw away the size the
+     * author gave the prefab — a fox and a dragon on the same entity came out exactly as tall as
+     * each other — and it made the editor and the game disagree about a model's size, because a
+     * document has no host to be scaled against. A prefab now renders at the size its root
+     * transform says, in both, and this is the opt-in for the case the old rule existed for: one rig
+     * standing in for whatever body it is put on (see {@link #SKIN}), where "as tall as the host" is
+     * the whole point and the host is not known when the prefab is authored.
+     *
+     * <p>It needs {@link com.lowdragmc.entitystudio.runtime.prefab.ESObject#unitHeight()} — the size
+     * recorded when the model was imported — to have something to divide by. A prefab that never
+     * recorded one is left alone.
+     */
+    public static final int FIT_HOST = 1 << 3;
+
     /** First bit a third party may claim. Everything below is reserved. */
     public static final int CUSTOM_0 = 1 << 8;
 
@@ -134,7 +152,8 @@ public final class ESMountFlags {
     private static final List<Named> BITS = List.of(
             new Named("control", CONTROL),
             new Named("hide_host_render", HIDE_HOST_RENDER),
-            new Named("hide_self_render", HIDE_SELF_RENDER));
+            new Named("hide_self_render", HIDE_SELF_RENDER),
+            new Named("fit_host", FIT_HOST));
 
     /** Every name {@code /es mount} suggests, presets first. */
     public static List<String> names() {

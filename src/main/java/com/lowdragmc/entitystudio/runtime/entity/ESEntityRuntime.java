@@ -384,6 +384,7 @@ public final class ESEntityRuntime {
             }
             PrefabInstance built = PrefabInstance
                     .forEntity(entity, () -> controls(mount.id()))
+                    .fittedToHost(() -> fitsHost(mount.id()))
                     .instantiate(mount.prefab());
             if (built == null) {
                 retries.put(mount.id(), RETRY_TICKS);
@@ -548,6 +549,13 @@ public final class ESEntityRuntime {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         ESMount mount = mounts == null ? null : mounts.find(mountId);
         return mount != null && mount.controls();
+    }
+
+    /** As above, for {@link ESMountFlags#FIT_HOST} — read live for the same reason. */
+    private boolean fitsHost(String mountId) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        ESMount mount = mounts == null ? null : mounts.find(mountId);
+        return mount != null && mount.fitsHost();
     }
 
     // ---- replication slots: entity-wide, because a slot number spans every mount ----

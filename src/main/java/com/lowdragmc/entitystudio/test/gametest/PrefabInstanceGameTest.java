@@ -153,6 +153,17 @@ public final class PrefabInstanceGameTest {
     }
 
     /**
+     * A root as the importer leaves it: measured at {@code measuredHeight} of its own units, with
+     * the scale that puts it into blocks written onto its transform — {@code PrefabBuilder.fitToBlocks}.
+     */
+    private static ESObject imported(String name, float measuredHeight) {
+        ESObject root = new ESObject(name);
+        root.transform().localScale().mul(ESObject.AUTHORED_HEIGHT / measuredHeight);
+        root.setUnitHeight(ESObject.AUTHORED_HEIGHT);
+        return root;
+    }
+
+    /**
      * A nested prefab authored in another unit space is converted into its host's. The ratio's
      * direction is the whole difference between a sword in the hand and a speck in the hand, and
      * "the sword it sits in" is not "the outermost root" once anything nests twice.
@@ -161,20 +172,17 @@ public final class PrefabInstanceGameTest {
     @PrefixGameTestTemplate(false)
     public static void aNestedPrefabIsRescaledIntoItsHostUnits(GameTestHelper helper) {
         Map<ResourceLocation, ESObject> library = installLibrary();
-        ESObject character = new ESObject("character");
-        character.setUnitHeight(100f);                       // Khronos-Fox units
+        ESObject character = imported("character", 100f);    // Khronos-Fox units
         // the sword hangs off the character in the character's own asset, which is how a nested
         // prefab is authored: an object carrying a prefab_instance component
         ESObject hand = new ESObject("hand.R");
         hand.addComponent(new PrefabInstanceComponent()).setPrefabId(id("sword"));
         character.addChild(hand);
-        ESObject sword = new ESObject("sword");
-        sword.setUnitHeight(1f);                             // Mixamo units
+        ESObject sword = imported("sword", 1f);              // Mixamo units
         ESObject socket = new ESObject("socket");
         socket.addComponent(new PrefabInstanceComponent()).setPrefabId(id("gem"));
         sword.addChild(socket);
-        ESObject gem = new ESObject("gem");
-        gem.setUnitHeight(2f);
+        ESObject gem = imported("gem", 2f);
         library.put(id("character"), character);
         library.put(id("sword"), sword);
         library.put(id("gem"), gem);

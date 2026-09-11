@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -71,6 +72,7 @@ public final class PrefabInstance {
     private final PrefabAssets.Resolver assets;
     private final BooleanSupplier playGate;
     private final BooleanSupplier controls;
+    private final BooleanSupplier fitsHost;
     private final boolean editor;
 
     /**
@@ -91,6 +93,7 @@ public final class PrefabInstance {
         this.assets = env.assets;
         this.playGate = env.playGate;
         this.controls = env.controls;
+        this.fitsHost = env.fitsHost;
         this.editor = env.editor;
         if (host != null && !host.level().isClientSide()) {
             demoteClientOnly(root);
@@ -179,6 +182,7 @@ public final class PrefabInstance {
         private Entity host;
         private BooleanSupplier playGate = () -> true;
         private BooleanSupplier controls = () -> false;
+        private BooleanSupplier fitsHost = () -> false;
         private boolean editor;
 
         private Builder(PrefabAssets.Resolver assets) {
@@ -192,6 +196,12 @@ public final class PrefabInstance {
 
         public Builder controlledBy(BooleanSupplier controls) {
             this.controls = controls;
+            return this;
+        }
+
+        /** Whether this mount asked to be scaled to its host — see {@link ESMountFlags#FIT_HOST}. */
+        public Builder fittedToHost(BooleanSupplier fitsHost) {
+            this.fitsHost = fitsHost;
             return this;
         }
 
@@ -235,26 +245,46 @@ public final class PrefabInstance {
     }
 
     /**
-     * <b>How much this prefab is scaled to fit its host</b>, or 1 when there is nothing to go on.
+     * <b>How much this prefab is scaled to fit its host</b> — 1 unless the mount asked for it.
      *
-     * <p>glTF carries no unit convention, so a prefab is normalised against the extent measured at
-     * import. ⚠️ The <b>standing</b> height, not {@code getBbHeight()}: that one is whatever the
-     * current pose is, so a mount shrank to 83% when its host crouched and 11% when it slept.
+     * <p>⚠️ This used to apply to <b>every</b> mount, always, and that was the wrong default twice
+     * over. It threw the authored size away: the factor is {@code hostHeight / unitHeight}, so a fox
+     * and a dragon on the same entity came out the same height and no number an author typed could
+     * change it. And it made a document a different size from the same prefab in the game, because a
+     * document has no host — the fox is 79 model units tall, so it was 79 blocks tall in the editor
+     * and 1.9 in the world. A prefab is now the size its root transform says it is, in both, and
+     * this is the opt-in for the case that rule was written for: see {@link ESMountFlags#FIT_HOST}.
      *
-     * <p>⚠️ Here rather than inside the renderer because there are two callers now —
-     * {@code ESMountRenderer} draws through it and {@link #toHostSpace} places things by it. Two
-     * transcriptions of one convention drift silently, and a camera sitting a metre out of place is
-     * not something a test about drawing would notice.
+     * <p>⚠️ The <b>standing</b> height, not {@code getBbHeight()}: that one is whatever the current
+     * pose is, so a mount shrank to 83% when its host crouched and 11% when it slept.
      */
     public float hostScale() {
         float unit = unitHeight();
-        if (unit <= 1e-3f || host == null) {
+        if (unit <= 1e-3f || host == null || !fitsHost.getAsBoolean()) {
             return 1f;
         }
         float hostHeight = host instanceof LivingEntity living
                 ? living.getDimensions(Pose.STANDING).height()
                 : host.getBbHeight();
         return hostHeight / unit;
+    }
+
+    /**
+     * <b>One model unit, in blocks</b> — the factor anything authored in the rig's own numbers has
+     * to pass through to become a distance in the world.
+     *
+     * <p>A clip's root-motion track, a bone length, a physics chain's reach: all of them are in
+     * whatever units the glTF was exported in, because that is what the importer baked into the
+     * skeleton. What turns them into blocks is the scale standing between the rig and the world —
+     * the prefab root's own scale (which is where an import now records "this model is 1.9 blocks
+     * tall") times whatever {@link #hostScale()} adds on top.
+     *
+     * <p>⚠️ It was {@code hostScale()} alone, which was the same number only because the runtime was
+     * doing the fitting. Now that the scale lives on the transform, reading the flag would give 1
+     * and every root-motion step would be thirty metres long.
+     */
+    public float modelToBlocks() {
+        return hostScale() * root.transform().localScale().x();
     }
 
     /**

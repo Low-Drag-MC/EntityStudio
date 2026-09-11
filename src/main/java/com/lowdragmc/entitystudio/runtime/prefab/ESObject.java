@@ -272,6 +272,24 @@ public class ESObject implements ESTarget {
         return this;
     }
 
+    /**
+     * <b>The height an import is brought to, in blocks</b> — the starting size of anything measured
+     * off a glTF, and the number the old draw-time fitting used to force everything to.
+     *
+     * <p>1.9 because that is {@code studio_entity}'s standing height, so a model imported and
+     * mounted straight onto one comes out the size it always did. It is a <i>starting point</i>: the
+     * scale it produces is on the prefab root's transform, where an author can see it and change it.
+     */
+    public static final float AUTHORED_HEIGHT = 1.9f;
+
+    /**
+     * <b>How tall this prefab is, in blocks</b>, or 0 when nothing measured it.
+     *
+     * <p>⚠️ It used to be "how tall in the model's own units", which is what the renderer divided by
+     * to fit a prefab to its host. The measurement is now spent at import ({@code PrefabBuilder}),
+     * on the root's scale, so this records the result rather than the raw number. Two things still
+     * read it: nesting a prefab inside another one's unit space, and {@code ESMountFlags.FIT_HOST}.
+     */
     public float unitHeight() {
         return unitHeight;
     }

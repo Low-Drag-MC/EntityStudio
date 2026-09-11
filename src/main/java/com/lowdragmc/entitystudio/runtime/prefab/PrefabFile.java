@@ -24,7 +24,9 @@ public record PrefabFile(File file) {
     private static final String VERSION_KEY = "version";
     private static final String ROOT_KEY = "root";
     /**
-     * 4 — asset references are paths, and components name the objects they drive: a skinned
+     * 5 — the model's scale is on the prefab root's transform rather than worked out by the renderer.
+     *
+     * <p>4: asset references are paths, and components name the objects they drive: a skinned
      * renderer carries its {@code bones[]} and an animation its rig, both baked at import.
      *
      * <p>An older tree still loads. Its name references still resolve while nothing collides, and
@@ -32,7 +34,7 @@ public record PrefabFile(File file) {
      * <i>import</i> generated is regenerated instead, since re-deriving it costs nothing and
      * leaving it would mean a character in its bind pose — or, worse, another model's geometry.
      */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
 
     /** Display name: the file name without the extension. */
     public String name() {
@@ -111,6 +113,32 @@ public record PrefabFile(File file) {
                     version, VERSION);
             return null;
         }
-        return ESObject.deserialize(tag.getCompound(ROOT_KEY));
+        ESObject root = ESObject.deserialize(tag.getCompound(ROOT_KEY));
+        if (root != null && version < 5) {
+            fitOnLoad(root);
+        }
+        return root;
+    }
+
+    /**
+     * <b>Version 4 → 5: moves the model's scale onto the root transform.</b>
+     *
+     * <p>Until 5, {@code unitHeight} was the model's height in its own units and the renderer
+     * divided by it at draw time to fit the prefab to whatever entity carried it. The scale is now
+     * part of the asset ({@code PrefabBuilder.fitToBlocks}), so a file written before that has a
+     * root with no scale on it and would come out at its raw model units — a fox 79 blocks tall.
+     *
+     * <p>The factor is the one the renderer used to apply, so a prefab opens and spawns at exactly
+     * the size it did before. ⚠️ Done on read rather than by a one-off rewrite of the library: the
+     * same file is read by a client that may never open the editor, and a migration that only ran in
+     * one of them would be a size that depends on who is looking.
+     */
+    private static void fitOnLoad(ESObject root) {
+        float unit = root.unitHeight();
+        if (unit <= 1e-4f || Math.abs(unit - ESObject.AUTHORED_HEIGHT) < 1e-4f) {
+            return;   // never measured, or already in blocks
+        }
+        root.transform().localScale().mul(ESObject.AUTHORED_HEIGHT / unit);
+        root.setUnitHeight(ESObject.AUTHORED_HEIGHT);
     }
 }

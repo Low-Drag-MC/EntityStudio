@@ -82,7 +82,7 @@ public final class PrefabBuilder {
         if (meshFiles == null || meshFiles.length == 0) {
             return null;
         }
-        modelRoot.setUnitHeight(height);
+        fitToBlocks(modelRoot, height);
 
         // sources with clips get an Animation component on the model root, ready to play — so
         // "import a model" already produces something that moves, before any graph is authored
@@ -140,7 +140,7 @@ public final class PrefabBuilder {
             renderer.setMeshName(meshRef);
             renderer.setMaterials(manifestMaterials(meshRef, mesh.name()));
             modelRoot.addChild(meshObject);
-            modelRoot.setUnitHeight(bindRenderer(renderer, meshRef, skeleton, bones));
+            fitToBlocks(modelRoot, bindRenderer(renderer, meshRef, skeleton, bones));
         }
 
         var animation = modelRoot.addComponent(new AnimationComponent());
@@ -149,6 +149,32 @@ public final class PrefabBuilder {
         animation.setBones(bones);
         parent.addChild(modelRoot);
         return modelRoot;
+    }
+
+    /**
+     * <b>Puts a measured model into blocks, on its own root transform.</b>
+     *
+     * <p>glTF has no unit convention and exporters do not agree: the Khronos fox is 79 units tall,
+     * a Mixamo rig about 1. The importer measures the bind pose and writes the scale that brings it
+     * to {@link ESObject#AUTHORED_HEIGHT} — the same normalisation the renderer used to do
+     * invisibly, at draw time, against whatever entity the prefab happened to be mounted on.
+     *
+     * <p>⚠️ On the transform, deliberately, and that is the whole point of doing it here. It is a
+     * number the author can see in the Inspector and change — a fox that should be 0.6 blocks is one
+     * field away — and it is the same number in the editor and in the game, because it is part of
+     * the asset rather than something the renderer works out. {@code unitHeight} is kept, now
+     * meaning "how tall this prefab is in blocks", for the two things that still need it: nesting
+     * one prefab inside another's unit space, and {@code ESMountFlags.FIT_HOST}.
+     *
+     * <p>A model the importer could not measure (no mesh — an animation-only import) is left alone:
+     * a scale derived from a height of zero is an infinity, and "I do not know" is the honest answer.
+     */
+    private static void fitToBlocks(ESObject modelRoot, float measuredHeight) {
+        if (measuredHeight <= 1e-4f) {
+            return;
+        }
+        modelRoot.transform().localScale().mul(ESObject.AUTHORED_HEIGHT / measuredHeight);
+        modelRoot.setUnitHeight(ESObject.AUTHORED_HEIGHT);
     }
 
     /** One object per joint in the skeleton's own hierarchy, holding the bind pose. */

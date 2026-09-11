@@ -180,42 +180,31 @@ public class PrefabInstanceComponent extends ESComponent {
     }
 
     /**
-     * The unit height of the prefab this component lives in — the nearest ancestor that declares
-     * one, not the outermost root: nest twice and the outermost root is a different asset in a
-     * different unit space. See {@link #matchUnitScale} for what it is for.
-     */
-    private float enclosingUnitHeight() {
-        for (ESObject object = owner; object != null; object = object.parent()) {
-            if (object.unitHeight() > 0f) {
-                return object.unitHeight();
-            }
-        }
-        return 0f;
-    }
-
-    /**
-     * Rescales the nested prefab into the host's units.
+     * Takes the space it is being dropped into back out of the nested prefab's own scale.
      *
      * <p>glTF has no unit convention, so two prefabs from two sources are routinely authored at
-     * wildly different scales — the Khronos Fox is ~100 model units tall, a Mixamo rig ~1. An
-     * entity normalises its own root against the height recorded at import
-     * ({@link ESObject#unitHeight()}), but a nested prefab sits <i>inside</i> that already-scaled
-     * space, so without this a correctly mounted sword is a sub-pixel speck at the character's
-     * hand — positioned perfectly, and invisible.
+     * wildly different scales — the Khronos fox is 79 model units tall, a Mixamo rig about 1 — and
+     * each carries, on its own root, the scale that puts <i>it</i> into blocks. A nested prefab sits
+     * inside a space that has already been scaled by its host's, so leaving its own scale on top
+     * would square the conversion: a correctly mounted sword is a sub-pixel speck at the
+     * character's hand — positioned perfectly, and invisible.
      *
-     * <p>Both heights are "how many model units one character-height is", so their ratio is the
-     * conversion. Unknown on either side (0) means the asset never recorded one, and guessing would
-     * be worse than leaving it alone.
+     * <p>What is divided out is the scale <b>accumulated down to this object</b>, straight off
+     * {@code localToWorld}, so the content's root ends up at exactly the world scale its asset asks
+     * for. ⚠️ Not "the scale of the nearest ancestor that records a height", which is the obvious
+     * reading and is wrong the moment anything nests twice: <i>this</i> method has already rewritten
+     * that ancestor's scale, so a gem in a sword in a character divided by the sword's <i>adjusted</i>
+     * number and came out a hundred times too small. The accumulated matrix has no such memory, and
+     * it also picks up a scale on an intermediate bone, which the old ratio silently ignored.
      */
     private void matchUnitScale(ESObject content) {
         if (owner == null) {
             return;
         }
-        float hostUnit = enclosingUnitHeight();
-        float nestedUnit = content.unitHeight();
-        if (hostUnit > 1e-4f && nestedUnit > 1e-4f) {
-            float ratio = hostUnit / nestedUnit;
-            content.transform().localScale().mul(ratio);
+        // allocated rather than pooled: this runs once, when a nested prefab is expanded
+        float enclosing = owner.transform().localToWorld().getScale(new org.joml.Vector3f()).x();
+        if (enclosing > 1e-6f) {
+            content.transform().localScale().div(enclosing);
         }
     }
 

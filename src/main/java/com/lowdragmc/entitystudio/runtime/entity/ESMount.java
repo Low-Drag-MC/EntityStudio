@@ -63,6 +63,11 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
         return ESMountFlags.has(flags, ESMountFlags.HIDE_SELF_RENDER);
     }
 
+    /** Whether this prefab asks to be scaled to the host's height — see {@link ESMountFlags#FIT_HOST}. */
+    public boolean fitsHost() {
+        return ESMountFlags.has(flags, ESMountFlags.FIT_HOST);
+    }
+
     /**
      * <b>Persisted by name, one bit per entry.</b>
      *
