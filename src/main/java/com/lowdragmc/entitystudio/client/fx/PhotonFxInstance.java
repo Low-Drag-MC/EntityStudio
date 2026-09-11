@@ -1,11 +1,15 @@
 package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.photon.client.fx.FXRuntime;
 import com.lowdragmc.photon.client.fx.timeline.AnimatedPropertyType;
 import com.lowdragmc.photon.client.gameobject.FXObject;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.RuntimeBinding;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRConstantColor;
+import com.lowdragmc.photon.client.fx.timeline.property.ColorPropertyType;
 import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
 import org.jetbrains.annotations.Nullable;
 
@@ -206,12 +210,16 @@ public final class PhotonFxInstance implements FxHandle {
      * three channels for a vector) and writes it into the {@code RuntimeValue} override layer, never
      * into the authored config.
      *
+     * <p><b>Colour is the one Photon does not keyframe in channels</b> — a {@code COLOR} slot is a
+     * gradient of ARGB stops on its timeline — so a drive animates one per component and writes it
+     * as a static colour through {@code ColorPropertyType}'s own door, the same
+     * {@code RuntimeValue<NumberFunction>} slot its gradient writes. Photon does exactly this for a
+     * moment of its own gradient ({@code ColorAnimatedProperty.sampleFunction}).
+     *
      * <p>⚠️ <b>Photon's list, not a lookup of our own.</b> Resolving {@code config.} paths by
      * building a {@code ConfigPropertyType} from the binding — which reads like the obvious
-     * shortcut — is wrong for a {@code COLOR} slot: colour is a gradient rather than channels and is
-     * Photon's separate {@code ColorPropertyType}, and {@code ConfigPropertyType} handed a colour
-     * slot <i>throws</i> from its first apply. Zero-channel properties are refused here too, so the
-     * one Photon cannot drive from channel values can never be reached at all.
+     * shortcut — is wrong for exactly that colour slot: {@code ConfigPropertyType} handed one
+     * <i>throws</i> from its first apply.
      *
      * <p>⚠️ This is also why {@link #set} is not the door a drive uses: {@code set} takes an
      * already-typed value and only knows how to coerce numbers, so a function slot handed a float
@@ -227,11 +235,37 @@ public final class PhotonFxInstance implements FxHandle {
         // exactly, not at least: the cells past a drive's own channels belong to another drive of the
         // same window, so a two-channel drive let through to a three-channel property would follow
         // its curves on x and y and something unrelated on z
-        if (type == null || type.channelCount() != channels) {
+        if (type == null || FxPropertyTypes.widthOf(type, target) != channels) {
             return false;
+        }
+        if (type instanceof ColorPropertyType color) {
+            color.applyFunction(target, colorOf(values, channels));
+            return true;
         }
         type.apply(target, values);
         return true;
+    }
+
+    /**
+     * The four or five channels of a colour drive as the function Photon writes into a colour slot.
+     *
+     * <p>Five is HDR: Photon keeps such a colour as a base plus a multiplier, and an
+     * {@link HDRConstantColor} is what its own gradient writes for one moment. Four is plain ARGB.
+     */
+    private static NumberFunction colorOf(float[] values, int channels) {
+        HDRColor color = new HDRColor(clamp01(values[0]), clamp01(values[1]), clamp01(values[2]),
+                clamp01(values[3]), channels > FxPropertyTypes.COLOR_CHANNELS
+                        ? Math.max(0f, values[FxPropertyTypes.COLOR_CHANNELS]) : 1f);
+        return channels > FxPropertyTypes.COLOR_CHANNELS
+                ? new HDRConstantColor(color) : NumberFunction.color(color.toARGB());
+    }
+
+    /**
+     * ⚠️ Clamped. A curve is dragged by hand and an author will take a channel past its ends without
+     * meaning anything by it; an ARGB byte wraps, so 1.2 alpha would come out as <i>transparent</i>.
+     */
+    private static float clamp01(float value) {
+        return Math.max(0f, Math.min(1f, value));
     }
 
     /**

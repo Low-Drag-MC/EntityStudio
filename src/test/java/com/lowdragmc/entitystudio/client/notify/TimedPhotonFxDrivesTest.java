@@ -80,6 +80,24 @@ class TimedPhotonFxDrivesTest {
         assertArrayEquals(new float[]{7f, 8f, 9f}, fx.values("trail", FxProperties.SCALE), 1e-5f);
     }
 
+    /**
+     * A colour is five channels wide at most (r/g/b/a and an HDR slot's intensity) — wider than the
+     * three the scratch starts at, so the push has to grow it rather than truncate the drive.
+     */
+    @Test
+    void aColourIsPushedWholeEvenThoughItIsWiderThanAVector() {
+        TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
+        notify.setDrives(List.of(new FxPropertyDrive("trail", "config.startColor", new ClipCurve[]{
+                ramp(0f, 1f), ramp(0.25f, 0.25f), ramp(0.5f, 0.5f), ramp(1f, 1f), ramp(1f, 3f)})));
+        RecordingFx fx = new RecordingFx();
+
+        notify.pushDrives(fx, 0.5f);
+
+        assertEquals(5, fx.channels("trail", "config.startColor"));
+        assertArrayEquals(new float[]{0.5f, 0.25f, 0.5f, 1f, 2f},
+                fx.values("trail", "config.startColor"), 1e-5f);
+    }
+
     @Test
     void aWindowThatAnimatesNothingTouchesNothing() {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
