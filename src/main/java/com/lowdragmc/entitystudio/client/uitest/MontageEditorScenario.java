@@ -9,8 +9,10 @@ import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.photon.client.fx.timeline.property.ColorPropertyType;
 import com.lowdragmc.photon.client.fx.timeline.property.ConfigPropertyType;
 import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
+import com.lowdragmc.photon.client.gameobject.FXObject;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
@@ -71,6 +73,7 @@ public class MontageEditorScenario implements UIScenario {
     private static final String FX_WINDOW_ID = "fx_window_id";
     private static final String DRIVE_OBJECT = "drive_object";
     private static final String DRIVE_SLOT = "drive_slot";
+    private static final String DRIVE_COLOR = "drive_color";
     private static final String FX_AT_EARLY = "fx_at_early";
     private static final String FX_AT_LATE = "fx_at_late";
     private static final String SLOTS_BEFORE = "slots_before";
@@ -1660,13 +1663,97 @@ public class MontageEditorScenario implements UIScenario {
                         return headers.isEmpty() && value instanceof Number number
                                 && Math.abs(number.floatValue() - 0.25f) > 0.02f;
                     });
+            // ---- and a COLOUR, which Photon does not keyframe in channels at all (doc 27 §10.2):
+            // a COLOR slot is a gradient of ARGB stops on its own timeline, so a drive animates one
+            // per component and writes it as a static colour through ColorPropertyType's own door.
+            // startColor / colorOverLifetime are the obvious things to animate over a swing, and
+            // they were the author's first question about this feature.
+            g.step("animate a colour property of the same object, red rising across the window", ctx -> {
+                var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                ctx.require("the window is still there", window != null);
+                String object = ctx.get(DRIVE_OBJECT);
+                var target = FxPropertyTypes.authored(TEST_FX, object);
+                ctx.require("the object is in the fx", target != null);
+                String property = "";
+                for (var type : FxPropertyTypes.drivable(target.getFXObjectType())) {
+                    if (type instanceof ColorPropertyType) {
+                        property = type.path();
+                        break;
+                    }
+                }
+                ctx.require("the object has a colour property", !property.isEmpty());
+                // as wide as the slot is — five channels when it is HDR, four when it is not
+                float[] authored = FxPropertyTypes.capture(TEST_FX, object, property);
+                ctx.require("its authored colour reads back", authored != null && authored.length >= 4);
+                ClipCurve[] channels = new ClipCurve[authored.length];
+                for (int i = 0; i < channels.length; i++) {
+                    channels[i] = i == 0
+                            ? new ClipCurve("", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{0f, 1f})
+                            : FxPropertyDrive.constant(authored[i], Interpolation.LINEAR);
+                }
+                ctx.log("animating " + object + " / " + property + " over " + channels.length
+                        + " channels, authored " + java.util.Arrays.toString(authored));
+                ctx.put(DRIVE_COLOR, property);
+                ((TimedPhotonFxNotify) window.instance()).setDrives(
+                        List.of(new FxPropertyDrive(object, property, channels)));
+                doc(ctx).notifyEdited();
+            }).settleMs(600)
+                    .check("the fx's colour slot reads the curve at the playhead's progress", ctx -> {
+                        float red = scrubbedRed(ctx);
+                        ctx.log("playhead " + state(ctx).playhead() + ", red in the slot = " + red);
+                        // the window is [0.2, 1.0) and the playhead stands at 0.8 — three quarters in
+                        return Math.abs(red - 0.75f) < 0.02f;
+                    });
             // ⚠️ Put back where this group's other steps expect to find it, in a step of its own:
             // setting it in the same step as an edit that rebuilds the preview did not stick.
             g.step("stand a quarter into the window again", ctx ->
-                            view(ctx).timeline().setPlayhead(0.4f)).settleMs(400)
+                            view(ctx).timeline().setPlayhead(0.4f)).settleMs(600)
                     .check("the playhead is back where the rest of the group expects it", ctx -> {
                         ctx.log("playhead " + state(ctx).playhead());
                         return Math.abs(state(ctx).playhead() - 0.4f) < 1e-3f;
+                    })
+                    .check("and the colour followed the playhead rather than the clock", ctx -> {
+                        float red = scrubbedRed(ctx);
+                        ctx.log("playhead " + state(ctx).playhead() + ", red in the slot = " + red);
+                        return Math.abs(red - 0.25f) < 0.02f;
+                    });
+            // ---- the pickers a drive is bound with: opening one offers the whole list.
+            //
+            // ⚠️⚠️ Reported by the author: "after I clear the text no candidates appear until I type
+            // any character". LDLib2's search box runs its search from the text field's value
+            // listener and from nowhere else, so a box that is opened — or cleared back to the text
+            // it already held — searches for nothing and shows whatever the last query left. Every
+            // FX picker goes through FxPickers.addSearch, so the FX row itself is the one to drive.
+            EsUiTest.clickPoint(g, "click the window so its Details come up",
+                    ctx -> notifyLanePoint(ctx, 0.3f));
+            g.settleMs(400)
+                    .check("the Details pane is showing this window", ctx -> {
+                        var selected = com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
+                                .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "notify:0")));
+                        var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                        ctx.log("selected on the notify lane = " + selected.size()
+                                + ", the window is " + (selected.contains(window) ? "among them" : "not"));
+                        return selected.contains(window) && view(ctx).details().pushedConfigurable() != null;
+                    })
+                    .step("open its Photon FX picker and type nothing at all", ctx -> {
+                        var picker = fxPicker(ctx);
+                        ctx.require("the window's Details hold an fx picker", picker != null);
+                        picker.searchComponent.textField.focus();
+                        ctx.log("the picker reads '" + picker.searchComponent.textField.getValue()
+                                + "', open = " + picker.searchComponent.isOpen());
+                    }).settleMs(600)
+                    .check("the dropdown offers every fx file, not just the one already chosen", ctx -> {
+                        var component = fxPicker(ctx).searchComponent;
+                        int rows = candidateRows(component);
+                        ctx.log("open = " + component.isOpen() + ", field = '"
+                                + component.textField.getValue() + "', candidate rows = " + rows
+                                + " (list view holds " + component.listView.getChildren().size() + ")");
+                        // ⚠️ Both halves, and neither alone is enough. "Some candidates" is true
+                        // without the fix as well: closing the box writes the chosen value back into
+                        // the field, and that write searches — leaving the one entry that matches the
+                        // value. What says the box opened on the whole catalogue is an EMPTY field
+                        // and more than that one entry.
+                        return component.isOpen() && component.textField.getValue().isEmpty() && rows > 1;
                     });
             // the author's other example: a force-remove empties the scene where it stands
             g.step("delete the notify outright", ctx ->
@@ -1951,6 +2038,49 @@ public class MontageEditorScenario implements UIScenario {
         var replayed = scrubbedFx(ctx);
         ctx.require("the scrub replayed the window's FX", replayed != null);
         return replayed.appliedRate();
+    }
+
+    /** The Photon FX row in whatever the Details pane is showing — every FX picker is one of these. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private static com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator<String> fxPicker(
+            TestContext ctx) {
+        List<com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator> found =
+                new java.util.ArrayList<>();
+        collectRows(view(ctx).details(),
+                com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator.class, found);
+        return found.isEmpty() ? null
+                : (com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator<String>) found.get(0);
+    }
+
+    /**
+     * How many candidates an open dropdown is <b>showing</b> — its clickable rows, which is what the
+     * author can reach. A candidate is drawn as a row with a button over it
+     * ({@code SearchComponent.createItemUI}), whether the dialog is a plain list or a virtualised
+     * scroller.
+     */
+    private static int candidateRows(com.lowdragmc.lowdraglib2.gui.ui.elements.SearchComponent<?> component) {
+        List<com.lowdragmc.lowdraglib2.gui.ui.elements.Button> buttons = new java.util.ArrayList<>();
+        collectRows(component.dialog, com.lowdragmc.lowdraglib2.gui.ui.elements.Button.class, buttons);
+        return buttons.size();
+    }
+
+    /**
+     * The <b>red</b> the replayed FX's colour slot is holding, {@code 0..1}.
+     *
+     * <p>Read the way Photon reads such a slot ({@code ColorPropertyType.captureHDRColor}), so an
+     * HDR slot and a plain one answer the same way and neither the packing nor the function type is
+     * assumed here — what is asserted is the colour that arrived, not the shape it arrived in.
+     */
+    private static float scrubbedRed(TestContext ctx) {
+        var replayed = scrubbedFx(ctx);
+        ctx.require("the scrub replayed the window's FX", replayed != null);
+        var object = replayed.object(ctx.get(DRIVE_OBJECT));
+        ctx.require("the fx has the object the drive names", object instanceof FXObject);
+        FXObject target = (FXObject) object;
+        var type = FxPropertyTypes.find(target.getFXObjectType(), ctx.get(DRIVE_COLOR));
+        ctx.require("and that object still has the colour property", type instanceof ColorPropertyType);
+        return ((ColorPropertyType) type).captureHDRColor(target).getR();
     }
 
     /** The FX the scrub replay put in the scene, or null — its copies carry the scrub's own tag. */

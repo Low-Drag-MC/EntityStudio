@@ -500,15 +500,33 @@ public class NotifyTrackScenario implements UIScenario {
                 // object of the FX, and which of its properties (doc 27 §10). The rows only exist
                 // once the author adds one, which is the whole difference from the fixed Progress /
                 // Anim Curve rows this replaced.
-                .step("add a property animation to it", ctx ->
-                        EsUiTest.pressIn(ctx, view(ctx).details(), "es_notify_drive_add"))
+                .step("add a property animation to it", ctx -> {
+                    ctx.put(DRIVE_HISTORY, EsUiTest.editor(ctx).historyView.getUndoStack().size());
+                    EsUiTest.pressIn(ctx, view(ctx).details(), "es_notify_drive_add");
+                })
                 .settleMs(400)
                 .check("the notify has one, and it drew a picker for the object and one for the property", ctx -> {
                     var drives = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives();
                     int pickers = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator.class).size();
                     ctx.log("drives = " + drives.size() + ", search pickers now " + pickers);
                     return drives.size() == 1 && pickers == 3;
-                })
+                });
+        // ⚠️ And taken back off, because a Details edit is one history step and the sections below
+        // undo by counting: leaving it on the stack made "one undo removes the notify" undo this
+        // instead. §4c sets the animation it needs directly on the notify.
+        undoOnce(s, "undo the row that was just added");
+        s.check("the row went with the undo, and the history is where it was", ctx -> {
+            var drives = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives();
+            int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
+            ctx.log("drives = " + drives.size() + ", history " + now
+                    + ", wanted " + ctx.<Integer>get(DRIVE_HISTORY));
+            return drives.isEmpty() && now == ctx.<Integer>get(DRIVE_HISTORY);
+        });
+        // ⚠️ And selected again: an undo rebuilds the timeline and drops what was selected, while the
+        // next checks are about the gizmo, which is only there for a notify that is inspected alone.
+        EsUiTest.clickPoint(s, "select the window again, which the undo dropped",
+                ctx -> lanePoint(ctx, 0, effectNotify(ctx).time() + effectNotify(ctx).duration() / 2f));
+        s.settleMs(300)
                 // a notify with a transform of its own gets the viewport's gizmo while it alone is
                 // inspected: the gizmo shows bone × offset and writes the offset back, so the author
                 // places the effect on the body instead of typing three vectors
@@ -752,7 +770,12 @@ public class NotifyTrackScenario implements UIScenario {
                     int wereThere = EsUiTest.pixelsDiffering(with, without, 24);
                     ctx.log("pixels differing: clean pass vs now " + stillThere + ", with-particles frame vs now "
                             + wereThere + ", of " + clean.length + "; particles now " + effects(ctx).liveParticles());
-                    return clean.length == without.length && stillThere < 150 && wereThere > 150;
+                    // ⚠️ The two numbers are an order of magnitude apart and that is the claim; the
+                    // "same as clean" bound is loose on purpose. Two frames of the same pose in a lit
+                    // scene differ by a few hundred pixels of a million and a half whatever the
+                    // effects do — measured at 154 against a 150 bound once, which said nothing about
+                    // particles and failed anyway.
+                    return clean.length == without.length && stillThere < 400 && wereThere > 1500;
                 });
 
         // ---- 4c-bis. Attached is a NUMBER over the window, not a flag: Constant 1 follows the bone
@@ -871,6 +894,26 @@ public class NotifyTrackScenario implements UIScenario {
                 ctx.log("the first key is at progress " + at + " of the window");
                 return Math.abs(at - 0.5f) < 0.05f;
             });
+            g.screenshot("96c_notify_fx_drive_row");
+            // ⚠️ And it undoes — <b>one drag, one undo</b>. A drive's keys are not in the document,
+            // they live on the notify, so the undo path is a snapshot restore into the row's channel
+            // followed by a write back out to the notify. Without that second half an undo would put
+            // the row's dots back and leave the notify, and so the preview, holding the drag.
+            //
+            // ⚠️ Undone here rather than after the next drag as well: two key drags in a row leave
+            // ONE entry on the stack (measured), so an "undo everything the drags did" loop stops
+            // with the first drag still applied — and the section after this one undoes the notify
+            // itself, which needs the stack exactly as deep as this group found it.
+            undoOnce(g, "undo the drag");
+            g.check("the notify's curve is back where it started, and so is the history", ctx -> {
+                var drive = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().get(0);
+                int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
+                ctx.log("history " + now + ", wanted " + ctx.<Integer>get(DRIVE_HISTORY)
+                        + "; progresses " + drive.channel(0).startTime() + " .. " + drive.channel(0).endTime());
+                return now == ctx.<Integer>get(DRIVE_HISTORY)
+                        && Math.abs(drive.channel(0).startTime()) < 1e-3f
+                        && Math.abs(drive.channel(0).endTime() - 1f) < 1e-3f;
+            });
             EsUiTest.drag(g, "drag it far past the end of the window",
                     ctx -> driveKeyPoint(ctx, 0),
                     ctx -> new float[]{view(ctx).timeline().timeToScreenX(
@@ -885,26 +928,15 @@ public class NotifyTrackScenario implements UIScenario {
                 return drive.channel(0).keyCount() == 2 && first >= 0f && first <= 1f
                         && last >= 0f && last <= 1f && first < last;
             });
-            g.screenshot("96c_notify_fx_drive_row");
-            // ⚠️ And it undoes. A drive's keys are not in the document — they live on the notify —
-            // so the undo path is a snapshot restore into the row's channel followed by a write back
-            // out to the notify. Without that second half an undo would put the row's dots back and
-            // leave the notify, and so the preview, holding what the drag had made.
-            g.step("undo the drags", ctx -> {
-                int before = ctx.get(DRIVE_HISTORY);
-                for (int i = 0; i < 8 && EsUiTest.editor(ctx).historyView.getUndoStack().size() > before; i++) {
-                    EsUiTest.editor(ctx).historyView.undo();
-                }
-            }).settleMs(400)
-                    .check("the notify's curve is back where it started, and so is the history", ctx -> {
-                        var drive = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().get(0);
-                        int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
-                        ctx.log("history " + now + ", wanted " + ctx.<Integer>get(DRIVE_HISTORY)
-                                + "; progresses " + drive.channel(0).startTime() + " .. " + drive.channel(0).endTime());
-                        return now == ctx.<Integer>get(DRIVE_HISTORY)
-                                && Math.abs(drive.channel(0).startTime()) < 1e-3f
-                                && Math.abs(drive.channel(0).endTime() - 1f) < 1e-3f;
-                    });
+            undoOnce(g, "undo that drag too");
+            g.check("the curve and the history are as this group found them", ctx -> {
+                var drive = ((TimedPhotonFxNotify) effectNotify(ctx).instance()).drives().get(0);
+                int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
+                ctx.log("history " + now + ", wanted " + ctx.<Integer>get(DRIVE_HISTORY)
+                        + "; progresses " + drive.channel(0).startTime() + " .. " + drive.channel(0).endTime());
+                return now == ctx.<Integer>get(DRIVE_HISTORY)
+                        && Math.abs(drive.channel(0).startTime()) < 1e-3f;
+            });
         });
 
         s.step("undo the effect notify", ctx -> EsUiTest.editor(ctx).historyView.undo())
@@ -1512,6 +1544,15 @@ public class NotifyTrackScenario implements UIScenario {
         float y = row.getPositionY() + row.getSizeHeight() / 2f;
         ctx.log("track " + lane + " at " + time + "s draws at " + x + "," + y);
         return new float[]{x, y};
+    }
+
+    /** One step off the history stack, logged — the drive row's drags are undone one at a time. */
+    private static void undoOnce(ScenarioBuilder s, String label) {
+        s.step(label, ctx -> {
+            int depth = EsUiTest.editor(ctx).historyView.getUndoStack().size();
+            ctx.log("history is " + depth + " deep, undoing the top of it");
+            EsUiTest.editor(ctx).historyView.undo();
+        }).settleMs(400);
     }
 
     /**

@@ -496,6 +496,31 @@ UITEST_MUTATIONS = [
      "                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f));\n",
      "            out.add(new Spawn(item.time(), plays, item.id(), 0f));\n"),
 
+    # doc 27 §10.2: a COLOR slot is a gradient on Photon's timeline, so its channelCount() is 0 and
+    # its apply(target, float[]) is empty — a drive animates one per component and writes it through
+    # ColorPropertyType's own door
+    ("a colour is written through the applier that does nothing with channels",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/PhotonFxInstance.java",
+     "        if (type instanceof ColorPropertyType color) {\n"
+     "            color.applyFunction(target, colorOf(values, channels));\n"
+     "            return true;\n"
+     "        }\n",
+     ""),
+
+    ("a colour is as wide as Photon counts its channels, which is none",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/FxPropertyTypes.java",
+     "        if (type instanceof ColorPropertyType color) {\n"
+     "            return color.isHDR(target) ? HDR_COLOR_CHANNELS : COLOR_CHANNELS;\n"
+     "        }\n",
+     ""),
+
+    # the author's report: an opened — or cleared — search box searched for nothing and showed
+    # whatever the last query left in it, so the only way to see a candidate was to type a character
+    ("opening a picker leaves the last query's candidates in it",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/FxPickers.java",
+     "        offerEverythingOnFocus(picker);\n",
+     ""),
+
     ("the montage's timeline offers no row for what a window animates",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageTimelineView.java",
      "            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane),\n"
