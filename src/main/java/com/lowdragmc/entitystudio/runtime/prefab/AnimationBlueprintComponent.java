@@ -59,7 +59,7 @@ import java.util.function.Supplier;
  * it, and the rig's bone objects read their world matrix out of it ({@code ESObject.bindToJoint}),
  * so anything parented under a bone follows it with no extra concept.
  */
-public class AnimationBlueprintComponent extends PoseSourceComponent implements ITransportTarget {
+public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     @Configurable(name = "es.abp.blueprint")
     @ESAssetRef(ESAssetKinds.BLUEPRINT_ID)
@@ -807,31 +807,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         return playing;
     }
 
-    // ---- ITransportTarget (graphs are not scrubbable — no random access into a state machine)
-
-    @Override
-    public boolean isScrubbable() {
-        return false;
-    }
-
-    @Override
-    public float duration() {
-        return 0;
-    }
-
-    @Override
-    public float time() {
-        return 0;
-    }
-
-    @Override
-    public void seek(float time) {
-    }
-
-    @Override
-    public String displayLabel() {
-        return assets().displayName(blueprint.ref());
-    }
+    // ⚠️ There were five methods here implementing a transport interface — scrubbable, duration,
+    // time, seek, label — for the prefab editor's Preview bar. That bar is gone: the editor does not
+    // run animation, because a pose source that runs there takes the bone objects over and makes
+    // every transform in the Hierarchy read-only. A preview viewport drives its own tree through
+    // this component's own play/pause/setTime.
 
     /** The live evaluation instance (parameter panel / transport); null until assets resolve. */
     @Nullable

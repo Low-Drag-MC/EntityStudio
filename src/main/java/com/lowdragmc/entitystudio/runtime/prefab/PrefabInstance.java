@@ -74,6 +74,7 @@ public final class PrefabInstance {
     private final BooleanSupplier controls;
     private final BooleanSupplier fitsHost;
     private final boolean editor;
+    private final boolean beingEdited;
 
     /**
      * The entity-level owner, when this tree is mounted on one. Set by {@link ESEntityRuntime} as it
@@ -95,6 +96,7 @@ public final class PrefabInstance {
         this.controls = env.controls;
         this.fitsHost = env.fitsHost;
         this.editor = env.editor;
+        this.beingEdited = env.beingEdited;
         if (host != null && !host.level().isClientSide()) {
             demoteClientOnly(root);
         }
@@ -184,6 +186,7 @@ public final class PrefabInstance {
         private BooleanSupplier controls = () -> false;
         private BooleanSupplier fitsHost = () -> false;
         private boolean editor;
+        private boolean beingEdited;
 
         private Builder(PrefabAssets.Resolver assets) {
             this.assets = assets;
@@ -208,6 +211,12 @@ public final class PrefabInstance {
         /** Marks this an editor tree — bone objects, inspector refreshes, the transport. */
         public Builder editor(boolean editor) {
             this.editor = editor;
+            return this;
+        }
+
+        /** Marks this the tree somebody is <b>editing</b> — see {@link PrefabInstance#beingEdited()}. */
+        public Builder beingEdited(boolean beingEdited) {
+            this.beingEdited = beingEdited;
             return this;
         }
 
@@ -428,6 +437,23 @@ public final class PrefabInstance {
      */
     public boolean isEditor() {
         return editor;
+    }
+
+    /**
+     * <b>Whether this tree is the one somebody is editing</b>, as opposed to one being played.
+     *
+     * <p>True for the prefab editor's open document and nothing else — a preview viewport builds its
+     * own tree and is false, and so is every tree in the world.
+     *
+     * <p>⚠️ What it buys is that <b>a pose source does not take the bone objects over</b>
+     * ({@code PoseSourceComponent.bindBones}). A bound joint reads its matrix out of the live pose
+     * and ignores its own TRS, so on a document with an animation blueprint on the rig every
+     * transform in the Hierarchy was read-only: the Inspector's fields did nothing, the gizmo dragged
+     * nothing, and the only way to move a bone was to switch the component off. An asset being
+     * edited shows its authored transforms and lets you change them; anything else is a preview.
+     */
+    public boolean beingEdited() {
+        return beingEdited;
     }
 
     /**

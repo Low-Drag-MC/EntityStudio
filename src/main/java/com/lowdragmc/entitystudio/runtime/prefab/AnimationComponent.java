@@ -25,7 +25,7 @@ import java.util.function.Supplier;
  * <p>Tracks bind to joints BY NAME (Unity generic late binding); a track naming a joint this
  * skeleton does not have is skipped rather than failing the clip.
  */
-public class AnimationComponent extends PoseSourceComponent implements ITransportTarget {
+public class AnimationComponent extends PoseSourceComponent {
 
     @Configurable(name = "entitystudio.animation.clip")
     @ESAssetRef(ESAssetKinds.CLIP_ID)
@@ -165,37 +165,9 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
         }
     }
 
-    public float clipDuration() {
-        return resolvedClip != null ? resolvedClip.duration() : 0;
-    }
-
-    // ---- ITransportTarget
-
-    @Override
-    public boolean isScrubbable() {
-        return true;
-    }
-
-    @Override
-    public float duration() {
-        return clipDuration();
-    }
-
-    @Override
-    public float time() {
-        return getTime();
-    }
-
-    @Override
-    public void seek(float time) {
-        setTime(time);
-    }
-
-    @Override
-    public String displayLabel() {
-        Clip resolved = clip();
-        return resolved != null ? resolved.name() : clipName();
-    }
+    // ⚠️ The transport interface these five methods implemented is gone with the prefab editor's
+    // Preview bar — see AnimationBlueprintComponent for why. play/pause/setTime/getTime below are
+    // the real API and are what a preview viewport drives.
 
     @Nullable
     public Clip clip() {

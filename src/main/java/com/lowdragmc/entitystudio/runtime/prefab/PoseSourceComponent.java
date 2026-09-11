@@ -143,6 +143,15 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         if (owner == null) {
             return;
         }
+        // ⚠️⚠️ Not on the tree somebody is EDITING. A bound joint reads its matrix out of the live
+        // pose and ignores its own TRS, so binding here makes every transform under the rig
+        // read-only: the Inspector's fields do nothing and the gizmo drags nothing, and the only way
+        // to move a bone is to switch the animation component off. An asset being edited shows the
+        // transforms it was authored with. See {@code PrefabInstance.beingEdited}.
+        var tree = owner.tree();
+        if (tree != null && tree.beingEdited()) {
+            return;
+        }
         ESObject root = owner.root();
         driven = new ESObject[bones.length];
         for (int i = 0; i < bones.length; i++) {

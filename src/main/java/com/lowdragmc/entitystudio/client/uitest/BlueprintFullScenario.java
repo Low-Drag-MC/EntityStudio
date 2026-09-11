@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.gui.editor.ESPlayback;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphDebug;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
@@ -121,20 +120,10 @@ public class BlueprintFullScenario implements UIScenario {
             g.screenshot("34_full_getter_dropped");
         });
 
-        s.group("the Scene's play gate", g -> g
-                .check("the scene starts stopped", ctx -> !ESPlayback.isPlaying())
-                // the transport shares a tab strip with Resources; bring it to the front as a user
-                // would, or its button is not hit-testable at all
-                .settleMs(400).step("bring the transport tab to the front and id its button", ctx -> {
-                    var transport = EsUiTest.editor(ctx).transportView;
-                    var container = transport.getViewContainer();
-                    if (container != null) {
-                        container.selectView(transport);
-                    }
-                    transport.simulateButton.setId("es_simulate");
-                })
-                .click("#es_simulate")
-                .check("Play Scene toggled the global gate", ctx -> ESPlayback.isPlaying()));
+        // ⚠️ There was a group here for the Scene's Play Scene gate, and the whole thing is gone: the
+        // prefab editor does not run animation, because a pose source that runs there takes the bone
+        // objects over and every transform in the Hierarchy becomes read-only. A viewport that plays
+        // animation is a preview and builds its own tree. See {@code PrefabInstance.beingEdited}.
 
         s.group("dropping a clip spawns a Sequence Player playing it", g -> {
             g.step("arm a clip drag source", ctx -> {
@@ -270,11 +259,7 @@ public class BlueprintFullScenario implements UIScenario {
                 })
                 .screenshot("38_full_root_motion"));
 
-        s.teardown("stop the scene", ctx -> {
-            if (ESPlayback.isPlaying()) {
-                ESPlayback.setPlaying(false);
-            }
-        }).teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
 
     // ---- lookups ----

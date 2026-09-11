@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
-import com.lowdragmc.entitystudio.gui.editor.view.AnimationTransportView;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
@@ -33,7 +32,6 @@ public class ESEditor extends Editor {
 
     public final PreviewSceneView sceneView = new PreviewSceneView();
     public final HierarchyView hierarchyView = new HierarchyView();
-    public final AnimationTransportView transportView = new AnimationTransportView();
 
     /** Last object shown in the inspector — what {@link InspectorRefresh} re-inspects. */
     @Nullable
@@ -79,7 +77,6 @@ public class ESEditor extends Editor {
         this.rootWindow.setViewFilter(view -> !DocumentPanes.isConfined(view));
         this.leftWindow.getLeftTop().addView(hierarchyView);
         this.centerWindow.getLeftTop().addView(sceneView);
-        this.bottomWindow.getLeftTop().addView(transportView);
         hierarchyView.setEditor(this);
         // configurators that change the inspector's SHAPE (mesh slots, component add/remove)
         // request a rebuild of the current selection instead of waiting for a re-select.
@@ -131,17 +128,6 @@ public class ESEditor extends Editor {
         // drags the data directly and there is nothing to copy back
         sceneView.sceneEditor.setTransformGizmoTarget(proxy == null ? null : proxy.data().transform());
         inspectorView.inspect(new ESObjectInspector(object, proxy, this));
-        transportView.setTarget(findTransportTarget(object));
-    }
-
-    /**
-     * The transport-drivable component (Animation or Animation Graph) for the given object:
-     * its own, or the nearest ancestor's (a selected bone drives the rig it belongs to);
-     * null when none is found.
-     */
-    @Nullable
-    private static com.lowdragmc.entitystudio.runtime.prefab.ITransportTarget findTransportTarget(ESObject object) {
-        return object.getComponentInParent(com.lowdragmc.entitystudio.runtime.prefab.ITransportTarget.class);
     }
 
     @Override
@@ -177,12 +163,19 @@ public class ESEditor extends Editor {
         // nowhere else: a tree has one owner, so a view that adopted the root it was handed would
         // take it from whichever view adopted it first, and the loser's components would go on
         // resolving against a library nothing else was using.
+        // ⚠️⚠️ The document is EDITED, not simulated, and that is what the flag says. An animation
+        // does not run here and — the part that matters — a pose source does not take the bone
+        // objects over: a bound joint reads its matrix out of the live pose and ignores its own TRS,
+        // so with a blueprint on the rig every transform in the Hierarchy was read-only and dragging
+        // the gizmo did nothing. There was a Play Scene button and a global gate to turn the running
+        // half off; they are gone, because "the editor shows the asset and lets you edit it" is not a
+        // mode. A viewport that plays animation is a preview, and a preview builds its own tree
+        // ({@code PreviewRig}) with its own transport.
         documentTree = root == null ? null
-                : PrefabInstance.forEditor(ESPlayback::isPlaying)
+                : PrefabInstance.forEditor(() -> false).beingEdited(true)
                         .adopt(ESPrefabProject.idOf(projectFile), root);
         sceneView.showPrefab(documentTree);
         hierarchyView.showPrefab(root);
-        transportView.setTarget(null);
     }
 
     /**
@@ -260,6 +253,5 @@ public class ESEditor extends Editor {
         ESObjectInspector.forgetFolds();
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
-        transportView.setTarget(null);
     }
 }

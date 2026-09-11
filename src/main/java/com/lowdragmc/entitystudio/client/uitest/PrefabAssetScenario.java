@@ -130,11 +130,32 @@ public class PrefabAssetScenario implements UIScenario {
 
         s.group("a bone is an ordinary object", g -> g
                 .check("every joint has an object in the tree", ctx -> midBone(ctx) != null)
-                .check("and the animation is driving it", ctx -> {
+                // ⚠️⚠️ NOTHING is driving it, and this check used to assert the opposite. A bound
+                // joint reads its matrix out of the live pose and ignores its own TRS — so with an
+                // animation on the rig every transform in the Hierarchy was read-only: the
+                // Inspector's fields did nothing and the gizmo dragged nothing, and the only way to
+                // move a bone was to switch the component off. A document is edited, not played.
+                .check("and nothing is driving it: a document is edited, not played", ctx -> {
                     ESObject bone = midBone(ctx);
                     ctx.log("a mid-rig bone = " + (bone == null ? null : bone.name())
-                            + ", driven = " + (bone != null && bone.transform().isDrivenByPose()));
-                    return bone != null && bone.transform().isDrivenByPose();
+                            + ", driven = " + (bone != null && bone.transform().isDrivenByPose())
+                            + ", bound = " + (bone != null && bone.transform().isBoundToJoint()));
+                    return bone != null && !bone.transform().isDrivenByPose()
+                            && !bone.transform().isBoundToJoint();
+                })
+                // …which is the consequence an author sees: the number they type is where it goes.
+                .check("so moving it moves it", ctx -> {
+                    ESObject bone = midBone(ctx);
+                    if (bone == null) {
+                        return false;
+                    }
+                    Vector3f before = new Vector3f(bone.transform().worldPosition());
+                    Vector3f was = new Vector3f(bone.transform().localPosition());
+                    bone.transform().localPosition(was.x, was.y + 0.25f, was.z);
+                    Vector3f after = new Vector3f(bone.transform().worldPosition());
+                    bone.transform().localPosition(was.x, was.y, was.z);
+                    ctx.log("moving the bone up a quarter block moved it " + before.distance(after));
+                    return Math.abs(before.distance(after) - 0.25f) < 1e-3f;
                 })
                 // the wrist-weapon case, which is the entire point of the revised D3
                 .check("an object parented under a bone rides it", ctx -> {
