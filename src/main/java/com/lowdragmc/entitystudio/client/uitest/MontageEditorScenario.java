@@ -74,6 +74,7 @@ public class MontageEditorScenario implements UIScenario {
     private static final String DRIVE_OBJECT = "drive_object";
     private static final String DRIVE_SLOT = "drive_slot";
     private static final String DRIVE_COLOR = "drive_color";
+    private static final String DRIVE_PROPERTY = "drive_property";
     private static final String FX_AT_EARLY = "fx_at_early";
     private static final String FX_AT_LATE = "fx_at_late";
     private static final String SLOTS_BEFORE = "slots_before";
@@ -1717,13 +1718,10 @@ public class MontageEditorScenario implements UIScenario {
                         ctx.log("playhead " + state(ctx).playhead() + ", red in the slot = " + red);
                         return Math.abs(red - 0.25f) < 0.02f;
                     });
-            // ---- the pickers a drive is bound with: opening one offers the whole list.
-            //
-            // ⚠️⚠️ Reported by the author: "after I clear the text no candidates appear until I type
-            // any character". LDLib2's search box runs its search from the text field's value
-            // listener and from nowhere else, so a box that is opened — or cleared back to the text
-            // it already held — searches for nothing and shows whatever the last query left. Every
-            // FX picker goes through FxPickers.addSearch, so the FX row itself is the one to drive.
+            // ---- the pickers a drive is bound with (the author's report: "after I clear the text no
+            // candidates appear until I type any character"). Driven here because the Details pane is
+            // the visible tab in this scenario: LDLib2 only ticks displayed elements, and it is a tick
+            // that moves an async search's results into the dropdown.
             EsUiTest.clickPoint(g, "click the window so its Details come up",
                     ctx -> notifyLanePoint(ctx, 0.3f));
             g.settleMs(400)
@@ -1735,26 +1733,62 @@ public class MontageEditorScenario implements UIScenario {
                                 + ", the window is " + (selected.contains(window) ? "among them" : "not"));
                         return selected.contains(window) && view(ctx).details().pushedConfigurable() != null;
                     })
-                    .step("open its Photon FX picker and type nothing at all", ctx -> {
-                        var picker = fxPicker(ctx);
-                        ctx.require("the window's Details hold an fx picker", picker != null);
-                        picker.searchComponent.textField.focus();
-                        ctx.log("the picker reads '" + picker.searchComponent.textField.getValue()
-                                + "', open = " + picker.searchComponent.isOpen());
+                    .step("add a property animation and point it at the fx's object", ctx -> {
+                        var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                        String object = FxPickers.objectNames(TEST_FX).get(0);
+                        ((TimedPhotonFxNotify) window.instance()).setDrives(List.of(
+                                new FxPropertyDrive(object, "", null)));
+                        ctx.put(DRIVE_OBJECT, object);
+                        doc(ctx).notifyEdited();
                     }).settleMs(600)
-                    .check("the dropdown offers every fx file, not just the one already chosen", ctx -> {
-                        var component = fxPicker(ctx).searchComponent;
-                        int rows = candidateRows(component);
+                    .step("open the property picker, which offers dozens, and type nothing", ctx -> {
+                        var picker = propertyPicker(ctx);
+                        ctx.require("the row has a property picker", picker != null);
+                        picker.searchComponent.textField.focus();
+                    }).settleMs(600)
+                    .check("the dropdown offers them rather than an empty box", ctx -> {
+                        var component = propertyPicker(ctx).searchComponent;
+                        int offered = FxPropertyTypes.paths(TEST_FX, ctx.get(DRIVE_OBJECT)).size();
                         ctx.log("open = " + component.isOpen() + ", field = '"
-                                + component.textField.getValue() + "', candidate rows = " + rows
-                                + " (list view holds " + component.listView.getChildren().size() + ")");
-                        // ⚠️ Both halves, and neither alone is enough. "Some candidates" is true
-                        // without the fix as well: closing the box writes the chosen value back into
-                        // the field, and that write searches — leaving the one entry that matches the
-                        // value. What says the box opened on the whole catalogue is an EMPTY field
-                        // and more than that one entry.
-                        return component.isOpen() && component.textField.getValue().isEmpty() && rows > 1;
-                    });
+                                + component.textField.getValue() + "', rows on screen = "
+                                + candidateRows(component) + " of " + offered + " properties; "
+                                + paths(component));
+                        return component.isOpen() && offered > 5 && candidateRows(component) > 1;
+                    })
+                    // ⚠️⚠️ And again on a row that ALREADY HAS a property, which is the case the
+                    // author reported. Closing a box writes the chosen value back into its text
+                    // field, and that write used to be what searched — so re-opening the box showed
+                    // the one entry matching what was already chosen, and clearing the text changed
+                    // nothing until a character was typed.
+                    .step("choose a property, then open the box again", ctx -> {
+                        var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                        String object = ctx.get(DRIVE_OBJECT);
+                        String property = FxPropertyTypes.paths(TEST_FX, object).get(0);
+                        ctx.put(DRIVE_PROPERTY, property);
+                        ((TimedPhotonFxNotify) window.instance()).setDrives(List.of(
+                                new FxPropertyDrive(object, property, null)));
+                        doc(ctx).notifyEdited();
+                    }).settleMs(600)
+                    .step("open it", ctx -> {
+                        var picker = propertyPicker(ctx);
+                        ctx.require("the row still has a property picker", picker != null);
+                        picker.searchComponent.textField.focus();
+                    }).settleMs(600)
+                    .check("it offers all of them, not just the one already chosen", ctx -> {
+                        var component = propertyPicker(ctx).searchComponent;
+                        int offered = FxPropertyTypes.paths(TEST_FX, ctx.get(DRIVE_OBJECT)).size();
+                        ctx.log("field = '" + component.textField.getValue() + "', rows on screen = "
+                                + candidateRows(component) + " of " + offered + "; " + paths(component));
+                        // ⚠️ And the chosen property is still in the field: opening a box to see what
+                        // there is must not replace what the author already filled in.
+                        return component.isOpen() && candidateRows(component) > 1
+                                && component.textField.getValue().equals(ctx.<String>get(DRIVE_PROPERTY));
+                    })
+                    .step("take the row back off", ctx -> {
+                        ((TimedPhotonFxNotify) doc(ctx).notifyById(ctx.get(FX_WINDOW_ID)).instance())
+                                .setDrives(List.of());
+                        doc(ctx).notifyEdited();
+                    }).settleMs(400);
             // the author's other example: a force-remove empties the scene where it stands
             g.step("delete the notify outright", ctx ->
                             doc(ctx).removeNotify(doc(ctx).notifyById(ctx.get(FX_WINDOW_ID))))
@@ -2040,29 +2074,40 @@ public class MontageEditorScenario implements UIScenario {
         return replayed.appliedRate();
     }
 
-    /** The Photon FX row in whatever the Details pane is showing — every FX picker is one of these. */
+    /**
+     * The <b>property</b> picker of the drive row in whatever the Details pane is showing — the
+     * third search row (the notify's own FX, the drive's object, then this).
+     */
     @Nullable
     @SuppressWarnings("unchecked")
-    private static com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator<String> fxPicker(
+    private static com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator<String> propertyPicker(
             TestContext ctx) {
         List<com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator> found =
                 new java.util.ArrayList<>();
         collectRows(view(ctx).details(),
                 com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator.class, found);
-        return found.isEmpty() ? null
-                : (com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator<String>) found.get(0);
+        return found.size() < 3 ? null
+                : (com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator<String>) found.get(2);
     }
 
     /**
-     * How many candidates an open dropdown is <b>showing</b> — its clickable rows, which is what the
-     * author can reach. A candidate is drawn as a row with a button over it
-     * ({@code SearchComponent.createItemUI}), whether the dialog is a plain list or a virtualised
-     * scroller.
+     * How many candidates an open dropdown is <b>showing</b>: its own rows, not every button in the
+     * dialog (the scroller's head and tail buttons are always there, so counting buttons can never
+     * read zero). A few candidates are a plain list; more than {@code SearchStyle.maxItemCount} — five
+     * by default — become a virtualised scroller that mounts only the rows on screen plus a spacer.
      */
     private static int candidateRows(com.lowdragmc.lowdraglib2.gui.ui.elements.SearchComponent<?> component) {
-        List<com.lowdragmc.lowdraglib2.gui.ui.elements.Button> buttons = new java.util.ArrayList<>();
-        collectRows(component.dialog, com.lowdragmc.lowdraglib2.gui.ui.elements.Button.class, buttons);
-        return buttons.size();
+        int listed = component.listView.getChildren().size();
+        int scrolled = component.scrollerView.viewContainer.getChildren().size();
+        return listed + Math.max(0, scrolled - 1);
+    }
+
+    /** Which of the dropdown's two paths is live, and what each holds — they read alike from outside. */
+    private static String paths(com.lowdragmc.lowdraglib2.gui.ui.elements.SearchComponent<?> component) {
+        return "list " + (component.listView.isDisplayed() ? "shown" : "hidden") + " with "
+                + component.listView.getChildren().size() + ", scroller "
+                + (component.scrollerView.isDisplayed() ? "shown" : "hidden") + " with "
+                + component.scrollerView.viewContainer.getChildren().size() + " (spacer included)";
     }
 
     /**
