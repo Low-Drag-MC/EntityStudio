@@ -257,6 +257,16 @@ if (project.hasProperty('ldTestJobs')) {
             description = "Seeds runs/uiTestShard${shard} with the dev client asset library."
             from mpAssetSource
             into project.file("runs/uiTestShard${shard}/ldlib2")
+            // ⚠️⚠️⚠️ This copies the editor's persisted UI state as well as the assets —
+            // entitystudio_editor.nbt, editor_layouts/ — and it HAS to: several scenarios open a
+            // project the editor remembers, and excluding them takes five more scenarios red than it
+            // fixes (measured, not guessed). The price is that a run depends on whichever scenario
+            // last ran in runs/client, because that is what writes those files. It has cost two long
+            // hunts in one day: once as "Preview is on top of Resources, so a double-click lands on
+            // the wrong panel" (three scenarios red), and once as viewport options left in a state
+            // es_clip_authoring's drag disagrees with (two red, while master was green on the same
+            // code). ⟹ Do not run scenarios in runs/client; when you must — seeding a fixture
+            // prefab — put those files back afterwards.
         }
     }
     tasks.matching { it.name == 'runParTest' }.configureEach {
