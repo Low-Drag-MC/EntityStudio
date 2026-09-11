@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.fx;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.photon.client.fx.FX;
@@ -77,8 +78,34 @@ public final class FxPickers {
                 value -> value,
                 UIElementProvider.text(value -> Component.literal(value == null || value.isEmpty() ? "---" : value)));
         picker.setTips(Component.translatable(nameKey + ".tips"));
+        offerEverythingOnFocus(picker);
         father.addConfigurator(picker);
         return picker;
+    }
+
+    /**
+     * <b>Opening the box offers the whole list</b>, rather than whatever the last query left in it.
+     *
+     * <p>LDLib2's search box runs its search from the text field's <i>value listener</i> and from
+     * nowhere else, so a box that is opened — or cleared back to the text it already held — searches
+     * for nothing and shows the previous result. What an author sees is an empty dropdown on an FX
+     * that has ten objects, and the only way out is to type a character; that was reported.
+     *
+     * <p>⚠️ <b>Two writes.</b> The first sets the text without notifying and the second changes it
+     * back to empty <i>with</i> a notify, because a field set to the value it already has notifies
+     * nobody — which is the whole bug. Both happen inside one event, so nothing is drawn in between.
+     *
+     * <p>Clearing the text on the way in is also the behaviour of every other search box an author
+     * meets (Unity's, an IDE's): the current value is in the row behind the box, and typing filters
+     * from the top rather than appending to a name that is already there. Cancelling puts the value
+     * back, which is LDLib2's own {@code hide()}.
+     */
+    private static void offerEverythingOnFocus(SearchComponentConfigurator<String> picker) {
+        TextField field = picker.searchComponent.textField;
+        field.addEventListener(UIEvents.FOCUS, e -> {
+            field.setText(" ", false);
+            field.setText("", true);
+        });
     }
 
     /**
