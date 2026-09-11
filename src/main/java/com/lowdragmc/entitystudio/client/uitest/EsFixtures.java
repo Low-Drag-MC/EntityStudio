@@ -1186,8 +1186,22 @@ public final class EsFixtures {
      */
     public static ResourceLocation createPhysicsBoneFoxPrefab() {
         ESObject root = importFox("TailSubject");
+        // ⚠️ Hurt volumes on real bones, with a ZERO offset, and both halves are deliberate. A
+        // collider's radius is in blocks but its offset is in the object's own space — which on an
+        // imported model is the model's own units, about a hundred to the fox's height. So an offset
+        // of "1" here would be two centimetres, which is how this fixture wasted an afternoon once
+        // before. Hung straight on the bone there is no offset to get wrong, and the radius means
+        // what it says.
+        java.util.Map<String, ESObject> byName = new java.util.HashMap<>();
+        ESObject.collectByName(root, byName);
+        hurtVolume(byName.get("b_Head_05"), 0.22f);
+        hurtVolume(byName.get("b_Spine01_02"), 0.30f);
+        hurtVolume(byName.get(TAIL_TIP), 0.16f);
+
         var bone = new com.lowdragmc.entitystudio.runtime.physicsbone.PhysicsBoneComponent();
         bone.setRootBone(TAIL_ROOT);
+        // and a ball on the hip so the tail cannot swing through the animal it belongs to
+        bone.addLimit(TAIL_BLOCKER, 0f, 0f, 0f, 0.22f);
         // ⚠️ Deliberately loose and heavy. The assertion is "the simulated tail is somewhere the
         // animation did not put it", and a stiff, well-damped chain that hugs the animation would be
         // the right look and a test that cannot fail either way.
@@ -1202,6 +1216,17 @@ public final class EsFixtures {
         bone.settings().thickness = 0.05f;
         root.addComponent(bone);
         return writePrefab("TailSubject", root);
+    }
+
+    /** A sphere hurt volume riding a named bone — nothing if the rig has no such bone. */
+    private static void hurtVolume(@org.jetbrains.annotations.Nullable ESObject bone, float radius) {
+        if (bone == null) {
+            return;
+        }
+        var collider = new com.lowdragmc.entitystudio.runtime.collision.ColliderComponent();
+        collider.shape().kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.SPHERE;
+        collider.shape().radius = radius;
+        bone.addComponent(collider);
     }
 
     private static ESObject volume(String name, float x, float y, float z,
