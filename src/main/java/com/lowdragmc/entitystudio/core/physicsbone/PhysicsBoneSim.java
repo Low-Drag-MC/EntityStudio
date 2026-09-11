@@ -198,7 +198,7 @@ public final class PhysicsBoneSim {
         collectLimits(skeleton, model, limits);
         substepsRun += chain.step(deltaSeconds, model, inModelUnits, gravity, externalAcceleration,
                 angularVelocity, angularAcceleration, colliders);
-        chain.writeInto(skeleton, model, local);
+        chain.writeLocal(skeleton, model, local);
         posesApplied++;
         return true;
     }

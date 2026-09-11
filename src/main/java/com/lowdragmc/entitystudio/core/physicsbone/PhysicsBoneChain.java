@@ -371,6 +371,61 @@ public final class PhysicsBoneChain {
      * nothing shows; hang a bell off the end of it and the bell stays where the animation had it,
      * which looks like the bell being broken rather than the pass being incomplete.
      */
+    /**
+     * <b>Writes the chain back as LOCAL transforms</b> — what a pose graph node outputs.
+     *
+     * <p>The solver works in model space, so each chained joint's answer is a model matrix; a node
+     * hands on a {@link LocalPose} and whoever consumes it composes the model pose again. So each
+     * joint is converted by its parent's <i>already written</i> model matrix, which is what Unreal's
+     * {@code LocalBlendCSBoneTransforms} does with the component-space transforms a skeletal control
+     * produces.
+     *
+     * <p>⚠️ This and {@link #writeInto} are not interchangeable. {@code writeInto} edits a model pose
+     * in place and leaves the local pose alone — which was right when a chain ran <i>after</i> a pose
+     * source had finished and was the last thing to touch its matrices. Called from a node, that
+     * writes into a scratch nobody reads: the tail then moves by whatever the animation was doing and
+     * every counter says the simulation is running.
+     *
+     * @param model scratch, already holding the incoming pose in model space; used for the parents
+     */
+    public void writeLocal(Skeleton skeleton, ModelPose model, LocalPose local) {
+        if (!built || bodyCount == 0) {
+            return;
+        }
+        for (int i = 0; i < bodyCount; i++) {
+            AnimPhysBody body = bodies[i];
+            body.orientation.transform(jointOffsets[i], scratchA);
+            scratchA.set(body.position.x - scratchA.x, body.position.y - scratchA.y,
+                    body.position.z - scratchA.z);
+            float scale = jointScales[i];
+            int joint = joints[i];
+            // the joint's own model matrix, as the solver has it
+            model.matrix(joint).translationRotateScale(
+                    scratchA.x, scratchA.y, scratchA.z,
+                    body.orientation.x, body.orientation.y, body.orientation.z, body.orientation.w,
+                    scale, scale, scale);
+            // …and back into its parent's frame. The parent is either outside the chain (untouched,
+            // so the incoming model pose is its answer) or the previous link, written a moment ago —
+            // which is why one forward pass in joint order is enough.
+            int parent = skeleton.joint(joint).parent();
+            if (parent < 0) {
+                scratchMatrix.set(model.matrix(joint));
+            } else {
+                scratchMatrix.set(model.matrix(parent)).invertAffine().mul(model.matrix(joint));
+            }
+            scratchMatrix.getTranslation(scratchA);
+            scratchMatrix.getUnnormalizedRotation(scratchQ);
+            float length = scratchQ.lengthSquared();
+            if (length > 1.0E-12f && Float.isFinite(length)) {
+                scratchQ.normalize();
+            } else {
+                scratchQ.identity();
+            }
+            local.setTranslation(joint, scratchA.x, scratchA.y, scratchA.z);
+            local.setRotation(joint, scratchQ.x, scratchQ.y, scratchQ.z, scratchQ.w);
+        }
+    }
+
     public void writeInto(Skeleton skeleton, ModelPose pose, LocalPose local) {
         if (!built || bodyCount == 0) {
             return;

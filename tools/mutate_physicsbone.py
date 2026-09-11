@@ -28,6 +28,7 @@ _mod = importlib.util.module_from_spec(_notify)
 _notify.loader.exec_module(_mod)
 
 CORE = "src/main/java/com/lowdragmc/entitystudio/core/physicsbone/"
+NODES = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/nodes/"
 RUNTIME = "src/main/java/com/lowdragmc/entitystudio/runtime/"
 
 # (suites, label, path, old, new)
@@ -142,38 +143,59 @@ MUTATIONS = [
 #
 #     python tools/mutate_physicsbone.py --uitest
 UITEST_MUTATIONS = [
-    ("the post-pass is never registered, so the solver never edits a pose",
-     RUNTIME + "physicsbone/PhysicsBoneComponent.java",
-     "            if (source != null) {\n                source.addPosePostPass(this);\n            }",
-     "            if (false) {\n                source.addPosePostPass(this);\n            }"),
+    ("the node never writes the solver's answer back into the pose",
+     CORE + "PhysicsBoneSim.java",
+     "        chain.writeLocal(skeleton, model, local);",
+     "        ;"),
 
-    ("the pose source never runs its modifiers",
-     RUNTIME + "prefab/AnimationComponent.java",
-     "            runPosePostPasses(frameStep, pose);",
-     "            ;"),
+    # ⚠️ The bug this is here for was real: writeInto edits a MODEL pose, which a node hands to
+    # nobody, so the chain simulated perfectly into a scratch and the tail did whatever the animation
+    # said. Every counter was green.
+    ("the chain is written into a model pose the node hands to nobody",
+     CORE + "PhysicsBoneSim.java",
+     "        chain.writeLocal(skeleton, model, local);",
+     "        chain.writeInto(skeleton, model, local);"),
+
+    ("the graph half never runs, so the pose is the animation's alone",
+     NODES + "PhysicsBoneNode.java",
+     "        boolean applied = s.sim.apply(s.deltaSeconds, skeleton, s.model, out,\n"
+     "                rootBone, tipBone, settings, limits);",
+     "        boolean applied = s.alpha > 0f;"),
+
+    ("Alpha is ignored, so the chain runs however far it is turned down",
+     NODES + "PhysicsBoneNode.java",
+     "        if (s.alpha <= RELEVANCY_EPS || !(s.deltaSeconds > 0f)) {",
+     "        if (false) {"),
 
     # ⚠️ Labels are printed to a console this machine decodes as cp1252, so they must stay ASCII.
     # A warning sign in this one crashed the sweep inside `print` — after the restore, luckily, so
     # nothing was left mutated, but the run was lost and the reason looked nothing like the cause.
-    ("the rig's scale is ignored, which is the bug that made the fox's tail hang still",
-     RUNTIME + "physicsbone/PhysicsBoneComponent.java",
-     "        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance tree = tree();\n"
-     "        if (tree != null && tree.host() != null) {",
-     "        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance tree = tree();\n"
-     "        if (false) {"),
-
-    ("the authored lengths are not converted into the rig's model units",
-     RUNTIME + "physicsbone/PhysicsBoneComponent.java",
-     "        settings.copyScaledInto(inModelUnits, modelUnitsPerBlock);",
-     "        settings.copyInto(inModelUnits);"),
-
-    ("a limit sphere is placed in authored blocks rather than model units",
-     RUNTIME + "physicsbone/PhysicsBoneComponent.java",
-     "            float radius = limit.radius * modelUnitsPerBlock;\n"
-     "            scratchLimit.set(limit.offset).mul(modelUnitsPerBlock);",
-     "            float radius = limit.radius;\n            scratchLimit.set(limit.offset);"),
+    ("the game-thread half never measures the rig, so the tail hangs still",
+     RUNTIME + "prefab/AnimationBlueprintComponent.java",
+     "        preUpdatePhysicsBones(running ? deltaSeconds : 0f);",
+     "        ;"),
 
 ]
+
+# ⚠️ Tried and REMOVED, because they are no longer distinguishable rather than because they are
+# covered: "the authored lengths are not converted into the rig's model units" (copyScaledInto ->
+# copyInto) and "a limit sphere is placed in authored blocks rather than model units". Both multiply
+# by `modelUnitsPerBlock`, and on any rig the importer fitted that factor is exactly **1** — the
+# model space IS blocks now (see ImportSettings.fitHeight). The conversions are still live code for a
+# rig an author has scaled by hand and for a mount with FIT_HOST, and nothing this suite can spawn
+# has either. Leaving them in the table would have printed two survivors for ever; leaving them in
+# and lowering the bar would have been worse.
+#
+# ⚠️⚠️ A KNOWN GAP, written down rather than papered over: dropping `tree.hostToWorld` from
+# `AnimationBlueprintComponent.preUpdatePhysicsBones` — so the chain never learns the body is moving
+# — survives everything here. It was tried. The walk cycle swings the fox's tail hard enough on its
+# own that "the tail is a long way from where the animation put it", and even "most of that is
+# sideways rather than sag", stay true with the travel injection gone. Telling the two apart needs a
+# rig whose animation does NOT move the chain while the body does, which is a fixture this library
+# does not have; a JUnit test cannot reach it either, because what is being dropped is the component
+# composing an entity's matrix. The behaviour it protects is real (doc 29) — it is the difference
+# between a tail that trails a running fox and one that hangs straight down — so this is a gap in
+# the tests and not a sign the code is unnecessary.
 
 # ⚠️ Tried and removed: "a disabled physics bone keeps bending bones", which deletes the
 # `if (!isActive()) return;` at the top of `applyToPose`. It survives, and it survives because it is

@@ -23,6 +23,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -65,6 +66,7 @@ public class PhysicsBoneScenario implements UIScenario {
     private static final String LINK_BEFORE = "es.physbone.link_before";
     private static final String SIMULATED = "es.physbone.simulated";
     private static final String ANIMATED = "es.physbone.animated";
+    private static final String FRAMES_BEFORE = "es.physbone.frames_before";
     private static final String FREE_DRIFT = "es.physbone.free_drift";
     private static final String AT_ALPHA_ZERO = "es.physbone.alpha_zero_passes";
 
@@ -177,27 +179,86 @@ public class PhysicsBoneScenario implements UIScenario {
         // in FAnimNode_SkeletalControlBase::EvaluateComponentSpace_AnyThread) and so does this, so at
         // 0 the counter stops dead — which is a far stronger statement than "the pose changed".
         s.group("Alpha switches the chain off and on", g -> {
+            // ⚠️⚠️ EXACT, and it is what a mutation sweep asked for. `writeInto` sets each chained
+            // joint's model matrix to its body's — position offset, rotation verbatim — so the bone
+            // the renderer skins from carries the body's orientation to the last bit. Delete the
+            // write and every other check here still passes: the solver runs, the counters advance,
+            // the tail moves (because the fox is walking), and nothing lands on the model. This is
+            // the one assertion that cannot be satisfied by a tail that merely moves.
+            g.check("each chained bone carries its body's orientation", ctx -> {
+                PhysicsBoneChain chain = chain(ctx);
+                ModelPose pose = pose(ctx);
+                if (chain == null || pose == null || !chain.isBuilt() || chain.bodyCount() == 0) {
+                    return false;
+                }
+                for (int i = 0; i < chain.bodyCount(); i++) {
+                    Quaternionf bone = rotationOf(pose.matrix(chain.jointOf(i)));
+                    Quaternionf body = chain.body(i).orientation;
+                    // |dot|, because q and −q are the same rotation
+                    float agreement = Math.abs(bone.x * body.x + bone.y * body.y
+                            + bone.z * body.z + bone.w * body.w);
+                    ctx.log("bone " + i + " agrees with its body to " + agreement);
+                    if (agreement < 0.999f) {
+                        return false;
+                    }
+                }
+                return true;
+            });
             g.step("note where the simulated tail is, then drive TailAlpha to 0", ctx -> {
                 ctx.put(SIMULATED, tipPosition(ctx));
                 setAlpha(ctx, 0f);
                 PhysicsBoneSim sim = sim(ctx);
                 ctx.put(PASSES_BEFORE, sim == null ? 0 : sim.posesApplied());
-            }).settleMs(800);
+                ctx.put(FRAMES_BEFORE, sim == null ? 0 : sim.framesMeasured());
+            });
+            // ⚠️⚠️ TWO FRAMES, counted, and the tightness is the whole point. The fox is animating,
+            // so waiting any longer means the animation has moved the tail on its own and "the tail
+            // is somewhere else now" stops being about the chain. Over two frames the animation moves
+            // it by a hundredth of a bone and the chain's contribution is a fifth of one — and the
+            // control below measures exactly that, over the same two frames, to prove it.
+            //
+            // ⚠️ `framesMeasured` and not `posesApplied`: the node is switched off, so the pass
+            // counter is frozen by design. The game-thread half still runs every frame, which is what
+            // makes it the clock here.
+            g.timeoutMs(20_000).waitUntil("two frames later", ctx -> {
+                PhysicsBoneSim sim = sim(ctx);
+                Integer before = ctx.get(FRAMES_BEFORE);
+                return sim != null && before != null && sim.framesMeasured() >= before + 2;
+            });
             g.check("the node stopped being evaluated", ctx -> {
                 PhysicsBoneSim sim = sim(ctx);
                 Integer before = ctx.get(PASSES_BEFORE);
                 int now = sim == null ? -1 : sim.posesApplied();
                 ctx.put(AT_ALPHA_ZERO, now);
-                ctx.log("passes " + before + " -> " + now + " over 800 ms at alpha 0");
+                ctx.log("passes " + before + " -> " + now + " over two frames at alpha 0");
                 return sim != null && before != null && now == before.intValue();
             });
-            // ⚠️⚠️ …and a CONTROL for the pose half, for the reason the ball group has one: the fox
-            // is animating, so "the tail is somewhere else now" is true whether or not the solver was
-            // doing anything. So the animation's own drift is measured over the same span and the
-            // difference the chain made has to beat it several times over.
-            g.step("note where the animated tail is", ctx -> ctx.put(ANIMATED, tipPosition(ctx)))
-                    .settleMs(800);
-            g.check("and the simulated tail was a long way from where the animation has it", ctx -> {
+            g.check("and the pose jumped back to the animation's", ctx -> {
+                Vector3f simulated = ctx.get(SIMULATED);
+                Vector3f animated = tipPosition(ctx);
+                float bone = ctx.get(BONE_LENGTH);
+                if (simulated == null || animated == null) {
+                    return false;
+                }
+                ctx.put(ANIMATED, animated);
+                float apart = simulated.distance(animated);
+                ctx.log("simulated " + simulated + " vs animated " + animated + " = " + apart
+                        + " over two frames, bone " + bone);
+                return apart > bone * 0.1f;
+            });
+            // ⚠️⚠️ …against the animation's OWN motion over the same two frames. Without this the
+            // check above passes on a build that never writes the solver's answer into the pose at
+            // all — a mutation sweep found exactly that, because the tail was moving anyway.
+            g.step("note the frame to measure the animation's own drift from", ctx -> {
+                PhysicsBoneSim sim = sim(ctx);
+                ctx.put(FRAMES_BEFORE, sim == null ? 0 : sim.framesMeasured());
+            });
+            g.timeoutMs(20_000).waitUntil("two more frames", ctx -> {
+                PhysicsBoneSim sim = sim(ctx);
+                Integer before = ctx.get(FRAMES_BEFORE);
+                return sim != null && before != null && sim.framesMeasured() >= before + 2;
+            });
+            g.check("which is far more than the animation moves it on its own", ctx -> {
                 Vector3f simulated = ctx.get(SIMULATED);
                 Vector3f animated = ctx.get(ANIMATED);
                 Vector3f later = tipPosition(ctx);
@@ -206,9 +267,32 @@ public class PhysicsBoneScenario implements UIScenario {
                 }
                 float drift = animated.distance(later);
                 float apart = simulated.distance(animated);
-                ctx.log("simulated " + simulated + " vs animated " + animated + " = " + apart
-                        + "; the animation alone drifts " + drift + " over the same span");
-                return apart > drift * 4f;
+                ctx.log("the chain was worth " + apart + "; the animation alone moves it "
+                        + drift + " over the same two frames, bone " + ctx.get(BONE_LENGTH));
+                // ⚠️⚠️ Against a fraction of a BONE, not a multiple of the drift. The two are
+                // measured over two frames each and the fox is walking, so the drift is wherever in
+                // the cycle those frames fell — between 0.01 and 0.07 against a signal of 0.17, which
+                // makes a ratio a coin toss rather than an assertion. A quarter of a bone is a flat
+                // number with three times the margin either side, and it is what fails when the rig's
+                // own travel is left out of the simulation: gravity alone sags the tail by 0.06.
+                return apart > ctx.<Float>get(BONE_LENGTH) * 0.25f && drift < apart;
+            });
+            // ⚠️⚠️ And SIDEWAYS, which is the part that can only come from the body's own travel.
+            // Gravity alone sags a tail straight down; what swings it out behind a walking fox is the
+            // rig's motion, injected as the pseudo-force of an accelerating frame. Without the check
+            // on the horizontal component, leaving the entity out of the rig's matrix entirely — so
+            // the chain never learns the fox is moving — still passed everything above on sag alone.
+            g.check("and the displacement is mostly sideways, not just sag", ctx -> {
+                Vector3f simulated = ctx.get(SIMULATED);
+                Vector3f animated = ctx.get(ANIMATED);
+                if (simulated == null || animated == null) {
+                    return false;
+                }
+                Vector3f delta = new Vector3f(simulated).sub(animated);
+                float sideways = (float) Math.sqrt(delta.x * delta.x + delta.z * delta.z);
+                ctx.log("the chain moved the tail " + sideways + " sideways and "
+                        + Math.abs(delta.y) + " down, bone " + ctx.get(BONE_LENGTH));
+                return sideways > ctx.<Float>get(BONE_LENGTH) * 0.25f;
             });
             g.screenshot("11_alpha_zero");
             g.step("and back to 1", ctx -> setAlpha(ctx, 1f));
@@ -430,6 +514,13 @@ public class PhysicsBoneScenario implements UIScenario {
     private static Skeleton skeleton(TestContext ctx) {
         AnimationBlueprintComponent graph = abp(ctx);
         return graph == null ? null : graph.poseSkeleton();
+    }
+
+    /** The rotation of a model matrix that may carry a scale, as a unit quaternion. */
+    private static Quaternionf rotationOf(Matrix4f matrix) {
+        Quaternionf dest = matrix.getUnnormalizedRotation(new Quaternionf());
+        float length = dest.lengthSquared();
+        return length > 1.0E-12f && Float.isFinite(length) ? dest.normalize() : dest.identity();
     }
 
     /** Where the last bone of the tail is, in the rig's own space. */
