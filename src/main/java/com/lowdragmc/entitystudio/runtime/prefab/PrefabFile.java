@@ -24,7 +24,9 @@ public record PrefabFile(File file) {
     private static final String VERSION_KEY = "version";
     private static final String ROOT_KEY = "root";
     /**
-     * 6 — every distance in a tree is in blocks, because the import scale is baked into the assets.
+     * 7 — every distance in a tree is in blocks, because the import scale is baked <b>through</b> the
+     * skeleton, the vertices and the clips rather than left on the rig's root joint. So a bone is a
+     * fifth of a block long, a collider radius of 0.3 is 0.3 blocks, and nothing needs a conversion.
      *
      * <p>4: asset references are paths, and components name the objects they drive: a skinned
      * renderer carries its {@code bones[]} and an animation its rig, both baked at import.
@@ -34,7 +36,7 @@ public record PrefabFile(File file) {
      * <i>import</i> generated is regenerated instead, since re-deriving it costs nothing and
      * leaving it would mean a character in its bind pose — or, worse, another model's geometry.
      */
-    public static final int VERSION = 6;
+    public static final int VERSION = 7;
 
     /** Display name: the file name without the extension. */
     public String name() {
@@ -114,30 +116,28 @@ public record PrefabFile(File file) {
             return null;
         }
         ESObject root = ESObject.deserialize(tag.getCompound(ROOT_KEY));
-        if (root != null && version < 6) {
+        if (root != null && version < 7) {
             intoBlocks(root);
         }
         return root;
     }
 
     /**
-     * <b>Versions before 6: a tree built before the import knew how big the model should be.</b>
+     * <b>Versions before 7: a tree whose distances are not in blocks.</b>
      *
-     * <p>Until 6 an import left the model at whatever scale it was exported in — the Khronos fox is
-     * 79 units tall — and the <i>renderer</i> divided by {@code unitHeight} at draw time to fit the
-     * prefab to whatever entity happened to carry it. The fit is asked for at import now
-     * ({@code ImportSettings.fitHeight}) and lands where Unreal's {@code ImportUniformScale} lands:
-     * on the asset, as the rig's root bind scale. So a tree written before that has a rig root of 1
-     * and would be drawn at its raw exported size — a fox 79 blocks tall.
+     * <p>There have been two wrong shapes and this converts either into the right one, which is
+     * simply: <b>every number in the tree is a distance in blocks and no transform carries a scale
+     * nobody asked for</b>. The import puts the model's own scale into the skeleton, the vertices and
+     * the clips as it writes them, which is where Unreal's {@code ImportUniformScale} goes and why a
+     * UE skeleton's bones are in centimetres rather than 100 on a scaled root.
      *
-     * <p>Two things are converted, and only two:
      * <ul>
-     *   <li><b>the rig root's scale</b>, which is where the import puts it now — found through the
-     *       pose source's own {@code rootBone}, so it is the object the importer would have written
-     *       to rather than a guess at which child is the skeleton;</li>
-     *   <li><b>a collider's offset</b>, which was in the bone's units while its radius was in blocks.
-     *       One component, two unit systems, and it is why a 0.3-block hurt volume was drawn seven
-     *       millimetres across. After this both are blocks.</li>
+     *   <li><b>The rig root carries a scale</b> (what the previous build wrote). Distribute it: every
+     *       position below the rig, and every distance a component authored down there, times that
+     *       scale — then the root goes back to 1.</li>
+     *   <li><b>Nothing is scaled anywhere and {@code unitHeight} is in the exporter's units</b> (the
+     *       build before that, where the renderer divided at draw time). Then the whole tree is in
+     *       those units and the factor is {@code AUTHORED_HEIGHT / unitHeight}.</li>
      * </ul>
      *
      * <p>⚠️ Done on read rather than by rewriting the library once: the same file is read by a client
@@ -145,23 +145,37 @@ public record PrefabFile(File file) {
      * that depends on who is looking. The result is the size the prefab has always appeared at.
      */
     private static void intoBlocks(ESObject root) {
-        float unit = root.unitHeight();
-        if (unit <= 1e-4f) {
-            return;   // never measured: nothing says what units it is in, so leave it alone
-        }
-        float k = ESObject.AUTHORED_HEIGHT / unit;
-        // ⚠️ …including undoing the one build that put the factor on the prefab root's transform.
+        // ⚠️ Always, whichever shape this is: one build put the factor on the PREFAB root's
+        // transform, and a scale left there would multiply whatever the branches below do.
         root.transform().localScale().set(1f, 1f, 1f);
         ESObject rig = rigRootOf(root);
-        if (rig != null) {
-            rig.transform().localScale().mul(k);
+        float onRig = rig == null ? 1f : rig.transform().localScale().x();
+        if (rig != null && Math.abs(onRig - 1f) > 1.0E-4f) {
+            rig.transform().localScale().set(1f, 1f, 1f);
+            // ⚠️ Below the rig only, and not the rig's own position: the root joint's translation was
+            // already scaled by the import (it is the one joint the old bake reached), and so is
+            // anything above it, which lives in the model root's space.
+            for (ESObject child : rig.childObjects()) {
+                scaleDistances(child, onRig);
+            }
+            return;
         }
-        root.forEachInSubtree(object -> {
+        float unit = root.unitHeight();
+        if (unit <= 1.0E-4f || Math.abs(unit - ESObject.AUTHORED_HEIGHT) < 1.0E-4f) {
+            return;   // never measured, or already in blocks
+        }
+        scaleDistances(root, ESObject.AUTHORED_HEIGHT / unit);
+        root.setUnitHeight(ESObject.AUTHORED_HEIGHT);
+    }
+
+    /** Multiplies every position and every authored distance in a subtree — not rotations, not scales. */
+    private static void scaleDistances(ESObject from, float factor) {
+        from.forEachInSubtree(object -> {
+            object.transform().localPosition().mul(factor);
             for (ESComponent component : object.components()) {
-                component.scaleAuthoredOffsets(k);
+                component.scaleAuthoredOffsets(factor);
             }
         });
-        root.setUnitHeight(ESObject.AUTHORED_HEIGHT);
     }
 
     /** The object the rig hangs from, as the prefab itself recorded it. */

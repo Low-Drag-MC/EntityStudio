@@ -233,8 +233,18 @@ class GltfImporterTest {
         assertEquals(Math.cos(Math.PI / 8), q.w, 1e-4);
     }
 
+    /**
+     * <b>The scale goes through the rig; the facing goes on the root.</b>
+     *
+     * <p>⚠️ This asserted the opposite about the scale — that the root joint carried it and non-root
+     * locals were untouched — and it was the shape of that bake that made every length downstream a
+     * conversion away from meaning anything: a bone was eighteen exporter units long while a collider
+     * radius beside it was in blocks. Unreal's {@code ImportUniformScale} goes into the geometry and
+     * the skeleton, which is why a UE skeleton's bones are in centimetres rather than a hundred on a
+     * scaled root. The facing stays where it was: a rotation is only meaningful once, at the top.
+     */
     @Test
-    void bakesScaleAndFacingIntoRootJoint() throws IOException {
+    void bakesScaleThroughTheRigAndFacingIntoTheRootJoint() throws IOException {
         ImportResult result = new GltfImporter().importModel(
                 writeTestGltf().toFile(), new ImportSettings(2f, true, false, true, false, 0f));
 
@@ -244,7 +254,7 @@ class GltfImporterTest {
 
         Vector3f scale = new Vector3f();
         bind.getScale(0, scale);
-        assertEquals(2f, scale.x, EPS);                  // root carries the scale bake
+        assertEquals(1f, scale.x, EPS, "no scale is left on the root joint");
 
         Quaternionf rotation = new Quaternionf();
         bind.getRotation(0, rotation);
@@ -253,7 +263,7 @@ class GltfImporterTest {
 
         Vector3f childT = new Vector3f();
         bind.getTranslation(1, childT);
-        assertEquals(1f, childT.y, EPS);                 // non-root locals untouched
+        assertEquals(2f, childT.y, EPS, "a non-root bone is a real distance, doubled");
     }
 
     /**
@@ -278,16 +288,25 @@ class GltfImporterTest {
                 new ImportSettings(1f, false, true, true, false, 4f));
         assertTrue(fitted.success(), "issues: " + fitted.issues());
 
-        // ⚠️ Read off the ROOT JOINT, not the vertices: a skinned mesh's geometry is never touched
-        // by the import scale — the factor goes onto the rig's root bind scale and the model is
-        // drawn through it, which is what bakesScaleAndFacingIntoRootJoint pins down. Measuring the
-        // mesh again would report the raw height and call a working fit a failure.
+        // the geometry itself, because the fit reaches it now
+        assertEquals(4f, height(fitted), 1e-3f, "the mesh is brought to the asked-for height");
+        // ⚠️ …and the rig with it, with nothing left on the root. A fit that moved the vertices and
+        // left the bind pose behind is a model at the right size whose skinning is eighty times out,
+        // which draws as a collapsed mess rather than as a wrong number.
         LocalPose bind = new LocalPose(fitted.skeleton().jointCount());
         fitted.skeleton().copyBindPoseTo(bind);
         Vector3f scale = new Vector3f();
         bind.getScale(0, scale);
-        assertEquals(4f / rawHeight, scale.y, 1e-4f, "the rig is scaled to the asked-for height");
-        assertEquals(4f, height(fitted) * scale.y, 1e-3f, "which is that height, as drawn");
+        assertEquals(1f, scale.y, 1e-4f, "and no scale is left on the root joint");
+
+        LocalPose raw2 = new LocalPose(raw.skeleton().jointCount());
+        raw.skeleton().copyBindPoseTo(raw2);
+        Vector3f before = new Vector3f();
+        Vector3f after = new Vector3f();
+        raw2.getTranslation(1, before);
+        bind.getTranslation(1, after);
+        assertEquals(before.y * (4f / rawHeight), after.y, 1e-3f,
+                "the bind pose is scaled by the same factor");
     }
 
     /** The tallest converted mesh, in whatever units it came out in. */

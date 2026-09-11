@@ -62,11 +62,15 @@ public final class GltfImporter implements ModelImporter {
      * above the root no longer hide it). 3: a mesh that is neither skinned nor under a joint is a
      * scene prop and is left out of a skeletal import. 4: material slots are numbered per mesh, not
      * across the file. 5: the import brings the model to a height in blocks
-     * ({@code ImportSettings.fitHeight}) instead of leaving it in the exporter's units — so every
-     * cache written before this one holds geometry, bind poses and clips at the wrong scale and has
-     * to be built again, which is exactly what bumping this does.
+     * ({@code ImportSettings.fitHeight}) instead of leaving it in the exporter's units. 6: that scale
+     * is <b>distributed</b> — into every joint's translation, the inverse binds and the vertices —
+     * rather than left on the root joint, so the rig's own numbers are in blocks and a length typed
+     * anywhere in the editor means what it says.
+     *
+     * <p>Every cache written before the current number holds geometry, bind poses and clips at the
+     * wrong scale and has to be built again, which is exactly what bumping this does.
      */
-    public static final int FORMAT_VERSION = 5;
+    public static final int FORMAT_VERSION = 6;
     public static final int MAX_JOINTS = 256;
     private static final int GL_TRIANGLES = 4;
 
@@ -277,11 +281,19 @@ public final class GltfImporter implements ModelImporter {
 
                 // bind local = the node's OWN local transform (no folding, see closure note)
                 decompose(localOf(node), t, r, s);
-                if (jointIsRoot[i] && hasBake) {
+                if (hasBake) {
+                    // ⚠️⚠️ EVERY joint's translation, and no scale on the root. The scale used to go
+                    // on the root joint alone, which draws the model at the right size and leaves the
+                    // rig's own numbers in the exporter's units — so a bone was 18 units long, a
+                    // collider radius typed as 0.3 came out seven millimetres, and every consumer
+                    // needed a conversion it could get wrong. Distributed, bone space IS block space:
+                    // Unreal's ImportUniformScale lands in the skeleton the same way, which is why a
+                    // UE skeleton's bones are in centimetres rather than 100 on a scaled root.
                     t.mul(bakeScale);
-                    bakeRotation.transform(t);
-                    new Quaternionf(bakeRotation).mul(r, r);
-                    s.mul(bakeScale);
+                    if (jointIsRoot[i]) {
+                        bakeRotation.transform(t);
+                        new Quaternionf(bakeRotation).mul(r, r);
+                    }
                 }
                 bind.setTranslation(i, t.x, t.y, t.z);
                 bind.setRotation(i, r.x, r.y, r.z, r.w);
@@ -391,8 +403,26 @@ public final class GltfImporter implements ModelImporter {
                     floats[c] = data.get(i, c);
                 }
                 result[i] = new Matrix4f().set(floats);   // glTF is column-major
+                scaleInverseBind(result[i]);
             }
             return result;
+        }
+
+        /**
+         * Puts an inverse bind matrix into the scaled rig's space.
+         *
+         * <p>The import scale is distributed through the joints, so every joint's global transform
+         * has its translation multiplied by {@code bakeScale} — {@code S·M·S⁻¹} for a uniform S. For
+         * {@code jointGlobal · inverseBind · v} to come out scaled rather than scrambled, the inverse
+         * bind has to be conjugated the same way and the vertices scaled; {@code S·[R|t]·S⁻¹} is
+         * {@code [R|k·t]}, which is this one line.
+         */
+        void scaleInverseBind(Matrix4f matrix) {
+            if (!hasBake || bakeScale == 1f) {
+                return;
+            }
+            matrix.setTranslation(matrix.m30() * bakeScale, matrix.m31() * bakeScale,
+                    matrix.m32() * bakeScale);
         }
 
         /** @param slot the primitive's material slot <b>within its mesh</b> — see {@link #convertMeshes} */
@@ -492,8 +522,24 @@ public final class GltfImporter implements ModelImporter {
                 Matrix4f bake = staticBakeMatrix(node);
                 bakeVertices(bake, positions, normals);
             }
+            if (skinned && hasBake && bakeScale != 1f) {
+                // ⚠️ A skinned mesh's vertices are in the skin's own space and the node transform
+                // does NOT apply to them — but the import scale does, now that it is distributed
+                // through the joints rather than sitting on the root. Skinning is
+                // `jointGlobal · inverseBind · v`: scaling the joints scales the first, so the other
+                // two have to follow or the model comes out the right size inside out. The inverse
+                // binds are scaled in readInverseBind, and this is the vertices.
+                for (int i = 0; i < positions.length; i++) {
+                    positions[i] *= bakeScale;
+                }
+            }
+            // ⚠️⚠️ …and so do its morph deltas, for the same reason: a delta is a displacement of
+            // those same vertices, so a shape authored on a rig the import scales would move the
+            // face by the unscaled amount. A skinned mesh takes the scale ALONE (its node transform
+            // is not its own), a static one takes the whole bake.
             MorphTarget[] morphTargets = readMorphTargets(primitive, vertexCount, names,
-                    skinned ? null : staticBakeMatrix(node));
+                    skinned ? (hasBake && bakeScale != 1f ? new Matrix4f().scale(bakeScale) : null)
+                            : staticBakeMatrix(node));
             return new SubMesh(slot, positions, normals, uv0, colors, joints, weights, indices, morphTargets);
         }
 
@@ -800,8 +846,18 @@ public final class GltfImporter implements ModelImporter {
                 if (path == TrackPath.ROTATION) {
                     hemisphereFix(values, interp);
                 }
-                if (jointIsRoot[topoIndex] && hasBake) {
-                    bakeRootTrack(path, interp, values);
+                if (hasBake) {
+                    if (jointIsRoot[topoIndex]) {
+                        bakeRootTrack(path, interp, values);
+                    } else if (path == TrackPath.TRANSLATION) {
+                        // ⚠️ …and every other joint's travel too, for the same reason the bind pose
+                        // gets it: a track overwrites the bind local, so a rig whose bind pose is in
+                        // blocks and whose animation is in the exporter's units explodes the moment
+                        // anything with translated joints plays.
+                        for (int i = 0; i < values.length; i++) {
+                            values[i] *= bakeScale;
+                        }
+                    }
                 }
                 animatedJoints.add(topoIndex);
                 if (path == TrackPath.TRANSLATION) {
