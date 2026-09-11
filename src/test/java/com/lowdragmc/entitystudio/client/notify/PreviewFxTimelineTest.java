@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.notify;
 
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
@@ -39,6 +40,12 @@ class PreviewFxTimelineTest {
         @Override
         public void spawn(PreviewFxTimeline.Spawn spawn) {
             calls.add("spawn " + spawn.effect().fx() + "@" + spawn.at());
+        }
+
+        /** As a whole percentage of the window, which is what makes the schedule readable. */
+        @Override
+        public void drive(PreviewFxTimeline.Spawn spawn, float progress) {
+            calls.add("drive " + spawn.effect().fx() + " " + Math.round(progress * 100f));
         }
     }
 
@@ -207,6 +214,50 @@ class PreviewFxTimelineTest {
         effectAt(document, "photon:a", 0.2f);
 
         assertEquals(0f, PreviewFxTimeline.spawnsAt(document.notifies(), 5f).get(0).progress(), 1e-5f);
+        assertEquals(0f, PreviewFxTimeline.spawnsAt(document.notifies(), 5f).get(0).progressAt(3f), 1e-5f,
+                "and no progress anywhere in the replay either");
+    }
+
+    /**
+     * <b>A window that animates something is driven as the replay goes, not once at the end.</b>
+     *
+     * <p>⚠️ What a particle is emitted with — its start colour, its speed, its size — is read at the
+     * tick it is emitted. A replay that pushed only the value the playhead stands for would emit the
+     * <i>whole</i> window with it: a black-to-red gradient would come out all red. So the ticks are
+     * walked one at a time while a driven window is open, and the schedule below is the feature.
+     *
+     * <p>The last push is the playhead's own progress rather than the last tick's: the drawn frame is
+     * what the check in {@code es_montage_editor} reads off the slot, and a playhead is not
+     * tick-aligned.
+     */
+    @Test
+    void aDrivenWindowIsPushedEveryTickOfTheReplay() {
+        MontageDocument document = document();
+        ClipDocument.NotifyItem window = windowAt(document, "photon:ramp", 1f, 1f);
+        ((TimedPhotonFxNotify) window.instance()).setDrives(List.of(FxPropertyDrive.seeded(
+                "sparks", "config.startSize", new float[]{1f}, Interpolation.LINEAR)));
+        Recorder sim = new Recorder();
+
+        PreviewFxTimeline.replay(PreviewFxTimeline.spawnsAt(document.notifies(), 1.15f), 1.15f, sim);
+
+        assertEquals(List.of("clear", "spawn photon:ramp@1.0",
+                        "drive photon:ramp 0", "tick 1",
+                        "drive photon:ramp 5", "tick 1",
+                        "drive photon:ramp 10", "tick 1",
+                        "drive photon:ramp 15"),
+                sim.calls);
+    }
+
+    /** And one that animates nothing has nothing to interleave, so its ticks stay in one call. */
+    @Test
+    void aWindowThatAnimatesNothingIsTickedInOneBatch() {
+        MontageDocument document = document();
+        windowAt(document, "photon:plain", 1f, 1f);
+        Recorder sim = new Recorder();
+
+        PreviewFxTimeline.replay(PreviewFxTimeline.spawnsAt(document.notifies(), 1.15f), 1.15f, sim);
+
+        assertEquals(List.of("clear", "spawn photon:plain@1.0", "tick 3"), sim.calls);
     }
 
     // ---- the seed ----

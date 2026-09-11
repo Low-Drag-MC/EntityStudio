@@ -5,7 +5,10 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * <b>Keyframes and named curves, for any document that has them</b> — the half of a
@@ -40,7 +43,7 @@ public abstract class KeyedDocument {
      * undo stack holds {@code Map<KeyChannel, snapshot>} — so a row that handed out a new channel
      * object each time would undo into an orphan.
      */
-    private final java.util.Map<String, ExternalChannel> external = new java.util.HashMap<>();
+    private final Map<String, ExternalChannel> external = new HashMap<>();
 
     /** Bumped by every mutation; a document's caches rebuild only when it moves. */
     private int version;
@@ -71,7 +74,7 @@ public abstract class KeyedDocument {
      * for — see {@link #external}.
      */
     @SuppressWarnings("unchecked")
-    public <T extends ExternalChannel> T externalChannel(String key, java.util.function.Supplier<T> factory) {
+    public <T extends ExternalChannel> T externalChannel(String key, Supplier<T> factory) {
         ExternalChannel existing = external.get(key);
         if (existing != null) {
             return (T) existing;
@@ -160,14 +163,14 @@ public abstract class KeyedDocument {
     /**
      * A channel whose keys are <b>kept somewhere else</b> and edited through here.
      *
-     * <p>The keys in this object are the editable copy; {@link #push} writes them back to wherever
-     * they live and {@link #pull} reads them in again. Both ends have to be covered: an author drags
-     * a key (push), and the thing behind it is replaced under the editor by an undo of the notify
-     * itself, or its window is moved so the same keys mean different instants (pull).
+     * <p>The keys in this object are the editable copy and {@link #push} writes them back to wherever
+     * they live; the document calls it on <b>every</b> mutation, which covers the author's side.
      *
-     * <p>The document calls {@link #push} on every mutation; when the far side changes is the
-     * subclass's business to notice — {@code FxDriveChannel} compares the curve object it last
-     * wrote, so an identity check is the whole of its invalidation.
+     * <p>⚠️ The other direction is the subclass's own business and the document takes no part in it:
+     * the far side can be replaced by an undo of the notify itself, or its window moved so the same
+     * keys mean different instants, and neither passes through here. {@code FxDriveChannel} re-reads
+     * in its {@code sync()}, which the row calls on every rebuild and which compares the curve object
+     * it last wrote — an identity check is the whole of its invalidation.
      */
     public abstract static class ExternalChannel extends KeyChannel {
 
@@ -177,9 +180,6 @@ public abstract class KeyedDocument {
 
         /** Writes the keys back. Called after every edit of this document. */
         protected abstract void push();
-
-        /** Reads the keys in from the far side, replacing what is here. */
-        protected abstract void pull();
     }
 
     /**
@@ -327,10 +327,22 @@ public abstract class KeyedDocument {
      * rather than joined by a second one — a {@code Track} needs strictly ascending times, and
      * "keyed twice at the same instant" has no meaning anyone would want.
      *
+     * <p>⚠️ <b>Refused, not clamped</b>, for a time the channel has no room for
+     * ({@link KeyChannel#lowestTime}). Clamping is right for a <i>drag</i> — a key that exists being
+     * pushed against the edge — and wrong for an insert: the edge is where the boundary key already
+     * sits, so a double-click in the graph left of a notify's window, or a paste with the playhead
+     * outside it, would <b>overwrite the value the author put there</b> rather than add anything.
+     * Both of those paths reach here, and both now do nothing.
+     *
      * @param value copied, not retained.
+     * @return null when the channel has no room for a key at that time.
      */
+    @Nullable
     public Key insertKey(KeyChannel channel, float time, float[] value) {
         float at = channel.clampTime(time);
+        if (Math.abs(at - time) > TIME_EPSILON) {
+            return null;
+        }
         int comp = channel.components();
         Key existing = keyAt(channel, at);
         if (existing != null) {

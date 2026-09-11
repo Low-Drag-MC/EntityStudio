@@ -914,29 +914,58 @@ public class NotifyTrackScenario implements UIScenario {
                         && Math.abs(drive.channel(0).startTime()) < 1e-3f
                         && Math.abs(drive.channel(0).endTime() - 1f) < 1e-3f;
             });
-            EsUiTest.drag(g, "drag it far past the end of the window",
+            // ⚠️⚠️ And the keys cannot be dragged OUT of the window, which needs a key that is not
+            // already sitting on the edge — hence the move to the middle first. Dragged LEFT, and
+            // deliberately: there is no key before it, so the window's own start is the only thing
+            // that can stop it. To the right the editor's own "no closer than MIN_KEY_GAP to the next
+            // key" clamp bites first, which would make the check pass with no window bound at all.
+            EsUiTest.drag(g, "put it half way through the window again",
                     ctx -> driveKeyPoint(ctx, 0),
                     ctx -> new float[]{view(ctx).timeline().timeToScreenX(
-                            effectNotify(ctx).endTime() + 2f), driveKeyPoint(ctx, 0)[1]});
-            g.settleMs(400).check("it stopped at the window's far end rather than leaving it", ctx -> {
+                            effectNotify(ctx).time() + effectNotify(ctx).duration() / 2f),
+                            driveKeyPoint(ctx, 0)[1]});
+            g.settleMs(400);
+            EsUiTest.drag(g, "and drag it on, far past the window's start",
+                    ctx -> driveKeyPoint(ctx, 0),
+                    ctx -> new float[]{view(ctx).timeline().timeToScreenX(
+                            Math.max(0f, effectNotify(ctx).time() - 1f)), driveKeyPoint(ctx, 0)[1]});
+            g.settleMs(400).check("it stopped at the window's near end rather than leaving it", ctx -> {
                 var drive = curveDrive(ctx);
-                float first = drive.channel(0).startTime();
-                float last = drive.channel(0).endTime();
-                ctx.log("progresses now " + first + " .. " + last + " over " + drive.channel(0).keyCount() + " keys");
-                // the key ahead of it holds the far end, so this one stops just short: what matters
-                // is that the curve is still inside 0..1 and still has both its keys
-                return drive.channel(0).keyCount() == 2 && first >= 0f && first <= 1f
-                        && last >= 0f && last <= 1f && first < last;
+                ClipDocument.NotifyItem item = effectNotify(ctx);
+                float[] dot = driveKeyPoint(ctx, 0);
+                float open = view(ctx).timeline().timeToScreenX(item.time());
+                float aimed = view(ctx).timeline().timeToScreenX(Math.max(0f, item.time() - 1f));
+                ctx.log("the key's dot is at x " + dot[0] + ", the window opens at " + open
+                        + ", the drag aimed at " + aimed + "; progresses "
+                        + drive.channel(0).startTime() + " .. " + drive.channel(0).endTime());
+                // ⚠️ <b>The dot, not only the stored progress.</b> The curve is clamped into 0..1
+                // when it is written back either way, so a key that was allowed out of the window
+                // stores the same 0 and shows up in one place only: on screen, a second to the left
+                // of the window it belongs to.
+                return drive.channel(0).keyCount() == 2 && open - aimed > 20f
+                        && Math.abs(dot[0] - open) < 3f
+                        && Math.abs(drive.channel(0).startTime()) < 1e-3f
+                        && Math.abs(drive.channel(0).endTime() - 1f) < 1e-3f;
             });
-            undoOnce(g, "undo that drag too");
-            g.check("the curve and the history are as this group found them", ctx -> {
-                var drive = curveDrive(ctx);
-                int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
-                ctx.log("history " + now + ", wanted " + ctx.<Integer>get(DRIVE_HISTORY)
-                        + "; progresses " + drive.channel(0).startTime() + " .. " + drive.channel(0).endTime());
-                return now == ctx.<Integer>get(DRIVE_HISTORY)
-                        && Math.abs(drive.channel(0).startTime()) < 1e-3f;
-            });
+            // ⚠️ Undone by depth, not by count: two key drags in a row leave ONE entry on the stack
+            // (measured), and the section after this group undoes the notify itself, which needs the
+            // stack exactly as deep as this group found it.
+            g.step("undo until the history is as deep as this group found it", ctx -> {
+                var history = EsUiTest.editor(ctx).historyView;
+                for (int i = 0; i < 8 && history.getUndoStack().size() > ctx.<Integer>get(DRIVE_HISTORY); i++) {
+                    history.undo();
+                }
+            }).settleMs(400)
+                    .check("the curve and the history are as this group found them", ctx -> {
+                        var drive = curveDrive(ctx);
+                        int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
+                        ctx.log("history " + now + ", wanted " + ctx.<Integer>get(DRIVE_HISTORY)
+                                + "; progresses " + drive.channel(0).startTime() + " .. "
+                                + drive.channel(0).endTime());
+                        return now == ctx.<Integer>get(DRIVE_HISTORY)
+                                && Math.abs(drive.channel(0).startTime()) < 1e-3f
+                                && Math.abs(drive.channel(0).endTime() - 1f) < 1e-3f;
+                    });
         });
 
         s.step("undo the effect notify", ctx -> EsUiTest.editor(ctx).historyView.undo())

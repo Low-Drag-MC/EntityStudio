@@ -298,6 +298,30 @@ MUTATIONS = [
      "        return !object.isEmpty() && !property.isEmpty() && channels.length > 0;\n",
      "        return channels.length > 0;\n"),
 
+    ("*TimedPhotonFxDrivesTest*",
+     "the sampling room never grows for a drive wider than a vector",
+     TIMED,
+     "                channelScratch = new float[drive.channelCount()];\n",
+     ""),
+
+    ("*PreviewFxTimelineTest*",
+     "a driven window is pushed once instead of walked tick by tick",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxTimeline.java",
+     "        if (driven.isEmpty()) {\n",
+     "        if (!driven.isEmpty()) {\n"),
+
+    ("*PreviewFxTimelineTest*",
+     "a window that animates something says it does not, so the replay batches its ticks",
+     TIMED,
+     "        return !drives.isEmpty();\n",
+     "        return false;\n"),
+
+    ("*FxPropertyDriveTest*",
+     "the channels are handed out by reference by the accessor",
+     DRIVE,
+     "        return channels.clone();\n",
+     "        return channels;\n"),
+
     ("*FxPropertyDriveTest*",
      "the channels a record was built from are held by reference",
      DRIVE,
@@ -349,6 +373,12 @@ MUTATIONS = [
      "        float at = Math.max(0f, newTime);\n"),
 
     ("*FxDriveChannelTest*",
+     "a key may be INSERTED outside the window, onto the boundary key it then overwrites",
+     KEYED,
+     "        if (Math.abs(at - time) > TIME_EPSILON) {\n            return null;\n        }\n",
+     ""),
+
+    ("*FxDriveChannelTest*",
      "a channel that must hold a value may be emptied",
      KEYED,
      "        if (channel.keys.size() <= channel.minKeys() || !channel.keys.remove(key)) return false;\n",
@@ -364,8 +394,10 @@ MUTATIONS = [
      "a scrubbed window is replayed as if it had just opened",
      "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxTimeline.java",
      "            out.add(new Spawn(item.time(), plays, item.id(), item.isState()\n"
-     "                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f));\n",
-     "            out.add(new Spawn(item.time(), plays, item.id(), 0f));\n"),
+     "                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f,\n"
+     "                    item.isState() ? item.duration() : 0f));\n",
+     "            out.add(new Spawn(item.time(), plays, item.id(), 0f,\n"
+     "                    item.isState() ? item.duration() : 0f));\n"),
 
     # ⚠️ The half a viewport cannot show on its own: an edit moves nothing on the timeline, so a
     # scrub that only watches the playhead goes on showing the old effect for a notify the author has
@@ -487,14 +519,16 @@ UITEST_MUTATIONS = [
     # once at the progress the playhead implies — there is no elapsed time to push it from
     ("the scrub replay leaves the animated properties at their authored values",
      "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxScrub.java",
-     "                    plays.pushDrives(replayed, spawn.progress());\n",
+     "                    spawn.effect().pushDrives(replayed, progress);\n",
      ""),
 
     ("a scrubbed window is replayed as if it had just opened",
      "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxTimeline.java",
      "            out.add(new Spawn(item.time(), plays, item.id(), item.isState()\n"
-     "                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f));\n",
-     "            out.add(new Spawn(item.time(), plays, item.id(), 0f));\n"),
+     "                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f,\n"
+     "                    item.isState() ? item.duration() : 0f));\n",
+     "            out.add(new Spawn(item.time(), plays, item.id(), 0f,\n"
+     "                    item.isState() ? item.duration() : 0f));\n"),
 
     # doc 27 §10.2.1: a COLOR slot is a gradient of stops on Photon's timeline — its channelCount()
     # is 0 and its apply(target, float[]) is an empty method — so a colour drive samples Photon's own
@@ -509,9 +543,42 @@ UITEST_MUTATIONS = [
      "        HDRColor sampled = sample(progress);\n",
      "        HDRColor sampled = sample(0f);\n"),
 
+    # doc 27 §10.3: LDLib2 binds a control to the instance it was built from, and a retarget hands
+    # back a new drive — a row that is not rebuilt keeps Photon's colour control on the discarded one
+    ("a retargeted colour row keeps the control bound to the drive it discarded",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
+     "        if (before != after) {\n",
+     "        if (before.getClass() != after.getClass()) {\n"),
+
+    # doc 27 §10.3: a freshly bound row holds the FX's OWN value, so adding one changes nothing
+    ("a freshly bound row seeds itself with zero rather than the FX's authored value",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedPhotonFxNotify.java",
+     "        return FxPropertyDrive.seeded(object, to, authored,\n",
+     "        return FxPropertyDrive.seeded(object, to, new float[authored.length],\n"),
+
+    # doc 27 §10.4: one scratch buffer serves every drive of a window, so a width that does not match
+    # the property must be refused whole rather than written in part
+    ("a drive of the wrong width is written in part instead of refused",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/PhotonFxInstance.java",
+     "        if (type.channelCount() != channels) {\n",
+     "        if (type.channelCount() > channels) {\n"),
+
+    # doc 27 §10.2.1: the tag says which kind of drive it is, and only a colour one may be read by
+    # FxColorDrive — a colour that lost its kind comes back as a numeric drive with no channels
+    ("a saved colour animation does not say it is one",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/FxColorDrive.java",
+     "        tag.putString(KIND, COLOR_KIND);\n",
+     ""),
+
+    ("a row that names nothing yet still gets a track of its own",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/timeline/FxDriveTrack.java",
+     "                if (drives.get(i) instanceof FxPropertyDrive curves && curves.channelCount() > 0) {\n",
+     "                if (drives.get(i) instanceof FxPropertyDrive curves) {\n"),
+
     ("an HDR colour loses the intensity Photon keeps beside it",
      "src/main/java/com/lowdragmc/entitystudio/client/notify/FxColorDrive.java",
-     "        if (channelCount() > CHANNELS) {\n            out[CHANNELS] = sampled.getIntensity();\n        }\n",
+     "        if (channelCount() > FxPropertyTypes.COLOR_CHANNELS) {\n"
+     "            out[FxPropertyTypes.COLOR_CHANNELS] = sampled.getIntensity();\n        }\n",
      ""),
 
     # ⚠️ No entry for "a picker opens on the last query's candidates": that fix is in LDLib2's own
@@ -522,8 +589,8 @@ UITEST_MUTATIONS = [
     ("the montage's timeline offers no row for what a window animates",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageTimelineView.java",
      "            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane),\n"
-     "                    com.lowdragmc.entitystudio.gui.editor.clip.timeline.FxDriveTrack.rowsOf(document, lane)));\n",
-     "            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane)));\n"),
+     "                    FxDriveTrack.rowsOf(document, lane)));\n",
+     "            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane), List.of()));\n"),
 ]
 
 
@@ -533,6 +600,11 @@ def run_uitest(_entry=None):
     ⚠️ Through runParTest and not a bare `runClient -PldTest=…`: the two runners disagree, and the
     one the suite is verified with is the one a sweep has to use (see tools/mutate_preview_stats.py,
     where a direct run's baseline failed on a step nine sections from anything it touched).
+
+    ⚠️⚠️ <b>Only `es_montage_editor` runs here</b>, so every entry in UITEST_MUTATIONS has to be
+    killable in that scenario. A claim asserted only in `es_notify_tracks` would be reported as
+    SURVIVED however well it is covered — or, worse, be read as "no test covers it". Add the
+    assertion to this scenario, or run that one by hand for the entry.
     """
     proc = subprocess.run(
         launcher() + ["runParTest", "verifyParTest", "-PldTest=es_montage_editor",

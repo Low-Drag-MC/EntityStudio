@@ -28,6 +28,7 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.CurveConfig;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -101,9 +102,8 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
      * this notify plays, and the curve widget is already written. {@code x} is the window's progress
      * {@code [0, 1]}; {@code y} is the follow weight, and between 0 and 1 the effect sits
      * proportionally between where it let go and where the bone has reached.
-     */
-    /**
-     * ⚠️ Null is "follow it, plainly" — the default, and deliberately not {@code constant(1)}.
+     *
+     * <p>⚠️ Null is "follow it, plainly" — the default, and deliberately not {@code constant(1)}.
      * Photon's {@code NumberFunction} interface holds a {@code Codec} built from a Minecraft registry
      * in its static initialiser, so touching the type at all outside a running game throws: writing
      * the default as a constant took every headless test that saves a Timed Photon FX down with it.
@@ -266,8 +266,7 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
             setAttached(tag.getBoolean("attached"));
         }
         if (tag.contains("drives")) {
-            drives = List.copyOf(FxDrive.loadAll(
-                    tag.getList("drives", net.minecraft.nbt.Tag.TAG_COMPOUND)));
+            drives = List.copyOf(FxDrive.loadAll(tag.getList("drives", Tag.TAG_COMPOUND)));
         }
     }
 
@@ -428,13 +427,23 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
         }
     }
 
-    /** Aims the row's drive somewhere else, and redraws the row when that changed what it holds. */
+    /**
+     * Aims the row's drive somewhere else, and redraws the row onto whatever it now holds.
+     *
+     * <p>⚠️ <b>Whenever the drive object changes, not only when its kind does.</b> LDLib2 binds a
+     * control to the <b>instance</b> it was built from ({@code ConfiguratorParser} closes over it),
+     * and every retarget of a colour row hands back a new {@code FxColorDrive} — so a row left
+     * standing keeps Photon's colour control wired to the drive that was just discarded. The
+     * author then picks {@code gradient} in that control, the notify keeps the old constant colour,
+     * and the Inspector and the FX disagree from then on. Identity, because {@link #rebound} returns
+     * the same object when nothing moved, which is the only case where nothing has to be rebuilt.
+     */
     private void retarget(ConfiguratorGroup row, Supplier<FxDrive> get, Consumer<FxDrive> set,
                           String object, String property) {
         FxDrive before = get.get();
         FxDrive after = rebound(before, object, property);
         set.accept(after);
-        if (before.getClass() != after.getClass()) {
+        if (before != after) {
             row.removeAllConfigurators();
             fillDriveRow(row, get, set);
         }
@@ -524,6 +533,11 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
      * test can watch what is written without a client, and the editor's scrub replay can push the
      * same values for a playhead that is standing still ({@code PreviewFxScrub}).
      */
+    @Override
+    public boolean animatesProperties() {
+        return !drives.isEmpty();
+    }
+
     @Override
     public void pushDrives(FxHandle fx, float progress) {
         for (FxDrive drive : drives) {

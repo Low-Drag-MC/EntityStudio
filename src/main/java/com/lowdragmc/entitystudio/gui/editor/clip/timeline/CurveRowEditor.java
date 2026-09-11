@@ -865,6 +865,13 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         }
         seed[curve.component()] = value;
         ClipDocument.Key created = document.insertKey(curve.channel(), ctx.snapKeyTime(time, e.isCtrlDown()), seed);
+        if (created == null) {
+            // nowhere to put one: this row's keys live inside a notify's window and the double-click
+            // was outside it. Nothing was added, so there is no selection to move and no history
+            // entry to push — see KeyedDocument#insertKey.
+            e.stopPropagation();
+            return;
+        }
         Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> after = snapshot(curves);
 
         st.selectedKeys.clear();
@@ -1264,8 +1271,11 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             float[] value = channel.components() == copied.value().length
                     ? copied.value().clone()
                     : java.util.Arrays.copyOf(copied.value(), channel.components());
-            document.insertKey(channel, at + copied.offset(), value);
-            any = true;
+            // ⚠️ Only what actually landed counts: a row whose keys live inside a notify's window
+            // refuses one pasted outside it, and "something was pasted" is what decides whether a
+            // history entry is pushed — one for a paste that added nothing would undo the edit
+            // before it instead.
+            any |= document.insertKey(channel, at + copied.offset(), value) != null;
         }
         if (!any) {
             return false;

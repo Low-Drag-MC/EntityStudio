@@ -20,8 +20,11 @@ final class RecordingFx implements FxHandle {
     final Map<String, float[]> written = new LinkedHashMap<>();
     final Map<String, Object> slots = new LinkedHashMap<>();
     float rate = 1f;
-    /** What {@link #drive} answers — a real FX says no to a property its objects have not got. */
-    boolean accepts = true;
+    /**
+     * An object this FX has not got, which {@link #drive} then says no to — one at a time, as a real
+     * one does: a drive is refused for <b>its own</b> object or property, and the others still land.
+     */
+    String refuses = "";
 
     @Override
     public boolean isAlive() {
@@ -49,7 +52,7 @@ final class RecordingFx implements FxHandle {
 
     @Override
     public boolean drive(String object, String property, float[] values, int channels) {
-        if (!accepts) {
+        if (object.equals(refuses)) {
             return false;
         }
         written.put(key(object, property), Arrays.copyOf(values, channels));

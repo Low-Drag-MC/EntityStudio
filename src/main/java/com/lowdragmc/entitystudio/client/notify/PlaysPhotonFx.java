@@ -48,10 +48,25 @@ public interface PlaysPhotonFx extends PlacedNotify {
      *
      * <p>⚠️ Exists for the <b>preview's replay</b>. While an animation plays, a window pushes its
      * property animations every tick out of its own elapsed time; a paused, scrubbed preview has no
-     * elapsed time — it reconstructs a moment — so the same values have to be pushed once, at the
-     * progress the playhead implies. Without it a scrubbed preview shows the FX at its authored
-     * value while the same frame in a world shows it driven.
+     * elapsed time — it reconstructs a moment — so the values have to be pushed from where the
+     * playhead sits instead. Without it a scrubbed preview shows the FX at its authored value while
+     * the same frame in a world shows it driven.
      */
     default void pushDrives(FxHandle fx, float progress) {
+    }
+
+    /**
+     * Whether this notify animates any of the FX's properties. False for one that does not, which is
+     * what lets a replay tick in whole batches.
+     *
+     * <p>⚠️ A replay has to push the values <b>as it goes</b> for a window that animates something: a
+     * particle takes its start colour, its speed and its size at the tick it is emitted, so a replay
+     * that pushed only the value the playhead stands for would emit the whole window with it — a
+     * black-to-red gradient would come out all red, and a rate ramp would emit its peak from the
+     * first tick. Nothing to push means nothing to interleave and the ticks can go in one call; see
+     * {@link PreviewFxTimeline#replay}.
+     */
+    default boolean animatesProperties() {
+        return false;
     }
 }

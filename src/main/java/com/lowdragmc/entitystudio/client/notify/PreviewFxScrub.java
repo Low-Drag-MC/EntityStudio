@@ -11,7 +11,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.photon.client.PhotonParticleManager;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * <b>Holds a preview's effects to its playhead</b> — the viewport half of {@link PreviewFxTimeline},
@@ -127,12 +129,16 @@ public final class PreviewFxScrub {
         }
     }
 
-    /** What the scene does for a replay: drop everything, tick, start one effect. */
+    /** What the scene does for a replay: drop everything, tick, start one effect, drive it. */
     private PreviewFxTimeline.Sim sim(PreviewPhotonFx fx) {
+        // What the replay has started, so that what a window animates can be pushed into it again as
+        // the ticks go by. Keyed by the notify, which a replay starts exactly once.
+        Map<Integer, PhotonFxInstance> started = new HashMap<>();
         return new PreviewFxTimeline.Sim() {
             @Override
             public void clear() {
                 fx.particles().clear();
+                started.clear();
             }
 
             @Override
@@ -170,9 +176,20 @@ public final class PreviewFxScrub {
                     // the montage's rate, and a scrub is a reconstruction of a moment with nothing
                     // advancing — there is no montage rate in effect to honour.
                     replayed.setPlayRate(plays.playRate());
-                    // and what the window animates, at the progress this moment stands for: a
-                    // playhead that is standing still has no elapsed time for the window to push from
-                    plays.pushDrives(replayed, spawn.progress());
+                    started.put(spawn.notifyId(), replayed);
+                }
+            }
+
+            /**
+             * And what the window animates, at the progress the replay has reached — a playhead that
+             * is standing still has no elapsed time for the window to push from, so the replay walks
+             * it ({@link PreviewFxTimeline#replay}).
+             */
+            @Override
+            public void drive(PreviewFxTimeline.Spawn spawn, float progress) {
+                PhotonFxInstance replayed = started.get(spawn.notifyId());
+                if (replayed != null) {
+                    spawn.effect().pushDrives(replayed, progress);
                 }
             }
         };

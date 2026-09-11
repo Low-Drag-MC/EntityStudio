@@ -113,17 +113,27 @@ class TimedPhotonFxDrivesTest {
         assertTrue(fx.written.isEmpty());
     }
 
-    /** An FX that has no such object or property says no, and the window carries on regardless. */
+    /**
+     * An FX that has no such object says no to <b>that</b> drive, and the window carries on with the
+     * rest of them.
+     *
+     * <p>⚠️ "Nothing was written" would be the test double's own doing — it refuses before it
+     * records. What is production behaviour, and what this asserts, is that the loop does not stop at
+     * the refusal: an author who renames one object in an FX keeps the other rows.
+     */
     @Test
-    void aDriveTheFxCannotAnswerForIsNotAFailure() {
+    void aDriveTheFxCannotAnswerForDoesNotStopTheRest() {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify("photon:test");
-        notify.setDrives(List.of(new FxPropertyDrive("gone", "config.size", new ClipCurve[]{ramp(1f, 2f)})));
+        notify.setDrives(List.of(
+                new FxPropertyDrive("gone", "config.size", new ClipCurve[]{ramp(1f, 2f)}),
+                new FxPropertyDrive("trail", "config.size", new ClipCurve[]{ramp(4f, 4f)})));
         RecordingFx fx = new RecordingFx();
-        fx.accepts = false;
+        fx.refuses = "gone";
 
         notify.pushDrives(fx, 1f);
 
-        assertTrue(fx.written.isEmpty());
+        assertFalse(fx.wrote("gone", "config.size"), "the FX has no such object");
+        assertEquals(4f, fx.value("trail", "config.size"), 1e-5f, "and the row after it still landed");
     }
 
     @Test

@@ -15,6 +15,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -178,20 +179,28 @@ class FxDriveChannelTest {
 
     /**
      * ⚠️ A key outside the window is not a key that fires late, it is a key with nowhere to go: the
-     * curve is sampled over the window's {@code 0..1} and nothing else. Clamped by the document, so
-     * every path that moves a key obeys it.
+     * curve is sampled over the window's {@code 0..1} and nothing else.
+     *
+     * <p>A <b>drag</b> is clamped — a key that exists, pushed against the edge — and an
+     * <b>insert</b> is refused. Clamping an insert would land it on the boundary key and overwrite
+     * the value the author put there, which is what a double-click in the graph left of the window,
+     * or a paste with the playhead outside it, would otherwise do.
      */
     @Test
-    void aKeyCannotBeDraggedOutOfTheWindow() {
+    void aKeyCannotBeDraggedOutOfTheWindowNorInsertedOutsideIt() {
         Fixture f = new Fixture(ramp(0f, 10f));
         FxDriveChannel channel = f.channel();
 
         f.document.moveKey(channel, channel.key(0), -5f);
         assertEquals(1f, channel.key(0).time(), EPS, "clamped to where the window opens");
 
-        f.document.insertKey(channel, 99f, new float[]{3f});
-        assertEquals(2, channel.keyCount(), "clamped onto the key already at the far end, which it overwrote");
-        assertEquals(3f, f.authoredAt(1f), EPS);
+        assertNull(f.document.insertKey(channel, 99f, new float[]{3f}), "nowhere to put it");
+        assertEquals(2, channel.keyCount());
+        assertEquals(10f, f.authoredAt(1f), EPS, "and the key at the far end still holds its own value");
+
+        assertNull(f.document.insertKey(channel, -3f, new float[]{3f}), "nor before the window opens");
+        assertEquals(2, channel.keyCount());
+        assertEquals(0f, f.authoredAt(0f), EPS);
     }
 
     /**

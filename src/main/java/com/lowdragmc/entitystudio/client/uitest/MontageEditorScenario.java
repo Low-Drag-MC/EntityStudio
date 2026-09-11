@@ -82,6 +82,7 @@ public class MontageEditorScenario implements UIScenario {
     private static final String DRIVE_COLOR = "drive_color";
     private static final String DRIVE_PROPERTY = "drive_property";
     private static final String DRIVE_FUNCTIONS = "drive_functions";
+    private static final String DRIVE_AUTHORED = "drive_authored";
     private static final String FX_AT_EARLY = "fx_at_early";
     private static final String FX_AT_LATE = "fx_at_late";
     private static final String SLOTS_BEFORE = "slots_before";
@@ -1671,6 +1672,36 @@ public class MontageEditorScenario implements UIScenario {
                         return headers.isEmpty() && value instanceof Number number
                                 && Math.abs(number.floatValue() - 0.25f) > 0.02f;
                     });
+            // ⚠️⚠️ A drive whose width does not match its property is refused <b>whole</b>, not
+            // written in part: one scratch buffer serves every drive of a window, so a three-channel
+            // drive let into a one-channel slot would write its x there — and a one-channel drive
+            // let into a vector would follow its curve on x and the drive before it on y and z
+            // (doc 27 §10.4). An FX re-authored under a notify that names it is how this arrives.
+            g.step("remember what the FX's author gave that slot, then aim a three-channel drive at it", ctx -> {
+                var fx = scrubbedFx(ctx);
+                ctx.require("the scrub replayed the window's FX", fx != null);
+                Object authored = fx.slotValue(ctx.get(DRIVE_OBJECT), ctx.get(DRIVE_SLOT));
+                ctx.require("the slot reads a number with nothing animating it", authored instanceof Number);
+                ctx.put(DRIVE_AUTHORED, ((Number) authored).floatValue());
+                ctx.log("the author's own value for " + ctx.<String>get(DRIVE_SLOT) + " is " + authored);
+                ClipCurve nine = new ClipCurve("", Interpolation.LINEAR,
+                        new float[]{0f, 1f}, new float[]{9f, 9f});
+                ((TimedPhotonFxNotify) doc(ctx).notifyById(ctx.get(FX_WINDOW_ID)).instance())
+                        .setDrives(List.of(new FxPropertyDrive(ctx.get(DRIVE_OBJECT),
+                                FxProperties.CONFIG_PREFIX + ctx.<String>get(DRIVE_SLOT),
+                                new ClipCurve[]{nine, nine, nine})));
+                doc(ctx).notifyEdited();
+            }).settleMs(600)
+                    .check("the slot is untouched, rather than taking the first of the three", ctx -> {
+                        var fx = scrubbedFx(ctx);
+                        ctx.require("the scrub replayed the window's FX", fx != null);
+                        Object value = fx.slotValue(ctx.get(DRIVE_OBJECT), ctx.get(DRIVE_SLOT));
+                        float authored = ctx.get(DRIVE_AUTHORED);
+                        ctx.log("slot reads " + value + ", the author's value is " + authored
+                                + " and the drive is pushing 9");
+                        return value instanceof Number number
+                                && Math.abs(number.floatValue() - authored) < 1e-3f;
+                    });
             // ---- and a COLOUR, which Photon does not keyframe in channels at all (doc 27 §10.2):
             // a COLOR slot is a gradient of ARGB stops on its own timeline, so a drive animates one
             // per component and writes it as a static colour through ColorPropertyType's own door.
@@ -1759,6 +1790,15 @@ public class MontageEditorScenario implements UIScenario {
                         ctx.put(DRIVE_OBJECT, object);
                         doc(ctx).notifyEdited();
                     }).settleMs(600)
+                    // ⚠️ And nothing on the timeline for it yet: a binding that names no property has
+                    // no curves, and a row for it would be a nameless track under the notify until
+                    // both pickers had been filled in.
+                    .check("a binding that names nothing yet has no track of its own", ctx -> {
+                        var headers = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(),
+                                "es_montage_drive_header_drive_");
+                        ctx.log("drive rows while the binding is unfinished = " + headers.size());
+                        return headers.isEmpty();
+                    })
                     .step("open the property picker, which offers dozens, and type nothing", ctx -> {
                         var picker = propertyPicker(ctx);
                         ctx.require("the row has a property picker", picker != null);
@@ -1802,6 +1842,45 @@ public class MontageEditorScenario implements UIScenario {
                         return component.isOpen() && candidateRows(component) > 1
                                 && component.textField.getValue().equals(ctx.<String>get(DRIVE_PROPERTY));
                     })
+                    // ⚠️⚠️ And what a row starts as once it names something: <b>the FX's own authored
+                    // value, held flat</b>, so adding a binding changes nothing on screen until the
+                    // author drags a key (doc 27 §10.3). Chosen through the picker, which is the only
+                    // path that runs `rebound` — nothing else seeds a drive.
+                    .step("choose a FLOAT property in that row, the way an author does", ctx -> {
+                        var target = FxPropertyTypes.authored(TEST_FX, ctx.get(DRIVE_OBJECT));
+                        ctx.require("the object is in the fx", target != null);
+                        String floatPath = "";
+                        for (var type : FxPropertyTypes.drivable(target.getFXObjectType())) {
+                            if (type instanceof ConfigPropertyType config
+                                    && config.valueType() == ConfigValueType.FLOAT) {
+                                floatPath = type.path();
+                                break;
+                            }
+                        }
+                        ctx.require("the object has a float property", !floatPath.isEmpty());
+                        var fx = scrubbedFx(ctx);
+                        ctx.require("the scrub replayed the window's FX", fx != null);
+                        Object authored = fx.slotValue(ctx.get(DRIVE_OBJECT), FxProperties.slotPath(floatPath));
+                        ctx.require("the slot reads a number before anything animates it",
+                                authored instanceof Number);
+                        ctx.put(DRIVE_AUTHORED, ((Number) authored).floatValue());
+                        ctx.put(DRIVE_PROPERTY, floatPath);
+                        ctx.log("picking " + floatPath + ", whose authored value is " + authored);
+                        propertyPicker(ctx).searchComponent.setSelected(floatPath);
+                    }).settleMs(700)
+                    .check("the row holds one curve, flat on the value the FX's author gave the slot", ctx -> {
+                        var drives = ((TimedPhotonFxNotify) doc(ctx).notifyById(ctx.get(FX_WINDOW_ID))
+                                .instance()).drives();
+                        float authored = ctx.get(DRIVE_AUTHORED);
+                        ctx.log("drives = " + drives + ", the author's value is " + authored);
+                        // ⚠️ Not "a curve": a row seeded with 0, or with the type's default, would
+                        // move the emitter the moment it was added
+                        return drives.size() == 1 && drives.get(0) instanceof FxPropertyDrive curves
+                                && curves.property().equals(ctx.<String>get(DRIVE_PROPERTY))
+                                && curves.channelCount() == 1
+                                && Math.abs(curves.sample(0f, new float[1])[0] - authored) < 1e-3f
+                                && Math.abs(curves.sample(1f, new float[1])[0] - authored) < 1e-3f;
+                    })
                     // ⚠️⚠️ And a COLOUR row draws PHOTON'S OWN control, which is the whole of the
                     // author's second complaint about this feature: "curve 设置颜色太反直觉了吧。你不
                     // 能都直接复用 photon 的组件吗？". Chosen through the picker, so what is asserted is
@@ -1835,6 +1914,57 @@ public class MontageEditorScenario implements UIScenario {
                         return drives.size() == 1 && drives.get(0) instanceof FxColorDrive colour
                                 && colour.property().equals(ctx.<String>get(DRIVE_COLOR))
                                 && colour.color() != null && functions == before + 1;
+                    })
+                    // ⚠️⚠️⚠️ And it is still the row's OWN drive that the control writes into after the
+                    // row has been aimed somewhere else. LDLib2 binds a control to the instance it was
+                    // built from, and every retarget hands back a new drive — so a row that was not
+                    // rebuilt keeps Photon's colour control wired to the drive it just discarded, and
+                    // the author's next choice in that control goes nowhere anyone can see.
+                    .step("aim the row at a second colour property", ctx -> {
+                        var target = FxPropertyTypes.authored(TEST_FX, ctx.get(DRIVE_OBJECT));
+                        ctx.require("the object is in the fx", target != null);
+                        List<String> colours = new java.util.ArrayList<>();
+                        for (var type : FxPropertyTypes.drivable(target.getFXObjectType())) {
+                            if (type instanceof ColorPropertyType) {
+                                colours.add(type.path());
+                            }
+                        }
+                        ctx.log("the object's colour properties are " + colours);
+                        ctx.require("the object has a second colour property", colours.size() > 1);
+                        String second = colours.get(1);
+                        ctx.put(DRIVE_COLOR, second);
+                        propertyPicker(ctx).searchComponent.setSelected(second);
+                    }).settleMs(700)
+                    .step("set a gradient in the colour control the row is drawing", ctx -> {
+                        var functions = photonFunctions(ctx);
+                        ctx.require("the row is drawing Photon's colour control", !functions.isEmpty());
+                        // the last one is the row's: the notify's own Attached field is drawn before it
+                        functions.get(functions.size() - 1)
+                                .updateValue(new Gradient(new GradientColor(0xFF000000, 0xFF00FF00)));
+                    }).settleMs(500)
+                    .check("what was set in it landed on the drive the row now holds", ctx -> {
+                        var drives = ((TimedPhotonFxNotify) doc(ctx).notifyById(ctx.get(FX_WINDOW_ID))
+                                .instance()).drives();
+                        ctx.log("drives = " + drives + ", aimed at " + ctx.<String>get(DRIVE_COLOR));
+                        return drives.size() == 1 && drives.get(0) instanceof FxColorDrive colour
+                                && colour.property().equals(ctx.<String>get(DRIVE_COLOR))
+                                && colour.color() instanceof Gradient;
+                    })
+                    // ⚠️⚠️ And a colour survives the FILE as the kind of drive it is: the tag says
+                    // `color` and nothing else reads it (doc 27 §10.2.1). Round-tripped here rather
+                    // than in JUnit because a Photon function cannot be built headless at all.
+                    .check("and it survives the file as a colour, function and all", ctx -> {
+                        var drive = ((TimedPhotonFxNotify) doc(ctx).notifyById(ctx.get(FX_WINDOW_ID))
+                                .instance()).drives().get(0);
+                        var tag = drive.save();
+                        var back = FxDrive.load(tag);
+                        ctx.log("saved as " + tag + ", loaded back as " + back);
+                        return back instanceof FxColorDrive colour
+                                && colour.object().equals(drive.object())
+                                && colour.property().equals(drive.property())
+                                && colour.color() instanceof Gradient
+                                && Math.abs(colour.sample(1f).getG() - 1f) < 0.01f
+                                && Math.abs(colour.sample(0f).getG()) < 0.01f;
                     })
                     .step("take the row back off", ctx -> {
                         ((TimedPhotonFxNotify) doc(ctx).notifyById(ctx.get(FX_WINDOW_ID)).instance())
@@ -2159,11 +2289,17 @@ public class MontageEditorScenario implements UIScenario {
      * colour, a gradient and the notify's Attached curve are all one of these.
      */
     private static int photonFunctionRows(TestContext ctx) {
+        return photonFunctions(ctx).size();
+    }
+
+    /** Those controls themselves, in the order the pane draws them — the notify's own first. */
+    private static List<com.lowdragmc.photon.client.gameobject.emitter.data.number.configurator
+            .NumberFunctionConfigurator> photonFunctions(TestContext ctx) {
         List<com.lowdragmc.photon.client.gameobject.emitter.data.number.configurator
                 .NumberFunctionConfigurator> found = new java.util.ArrayList<>();
         collectRows(view(ctx).details(), com.lowdragmc.photon.client.gameobject.emitter.data.number
                 .configurator.NumberFunctionConfigurator.class, found);
-        return found.size();
+        return found;
     }
 
     /** Which of the dropdown's two paths is live, and what each holds — they read alike from outside. */

@@ -53,8 +53,16 @@ public final class PreviewFxTimeline {
      * <p>The progress is computed here, where the target time is known, rather than in the scene:
      * what an effect's property animations should read at this moment is part of "what stands for
      * this time", and it is assertable without a particle engine.
+     *
+     * @param duration how long the window is, or {@code 0} for an instant notify — what turns a tick
+     *                 of the replay into the progress the window had reached by then
      */
-    public record Spawn(float at, PlaysPhotonFx effect, int notifyId, float progress) {
+    public record Spawn(float at, PlaysPhotonFx effect, int notifyId, float progress, float duration) {
+
+        /** How far through this window {@code seconds} is, the same way the window itself measures it. */
+        public float progressAt(float seconds) {
+            return duration <= 0f ? 0f : TimedPhotonFxNotify.progressAt(seconds - at, duration);
+        }
     }
 
     /** Where a replay lands: a preview's particle scene, or a recorder in a test. */
@@ -66,6 +74,13 @@ public final class PreviewFxTimeline {
         void tick(int ticks);
 
         void spawn(Spawn spawn);
+
+        /**
+         * Pushes what a started effect's window animates, at the progress the replay has reached —
+         * {@link PlaysPhotonFx#pushDrives} on whatever {@link #spawn} made of it.
+         */
+        default void drive(Spawn spawn, float progress) {
+        }
     }
 
     /**
@@ -88,7 +103,8 @@ public final class PreviewFxTimeline {
                 continue;
             }
             out.add(new Spawn(item.time(), plays, item.id(), item.isState()
-                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f));
+                    ? TimedPhotonFxNotify.progressAt(target - item.time(), item.duration()) : 0f,
+                    item.isState() ? item.duration() : 0f));
         }
         out.sort(Comparator.comparingDouble(Spawn::at));
         return out;
@@ -97,6 +113,12 @@ public final class PreviewFxTimeline {
     /**
      * Clears the scene and runs {@code spawns} so that it stands for {@code target}: each is started
      * at its own time and the scene is ticked between them, then on to the target.
+     *
+     * <p>⚠️ A window that <b>animates properties</b> is driven as the replay goes rather than once at
+     * the end ({@link PlaysPhotonFx#animatesProperties}): what a particle is emitted with is read at
+     * the tick it is emitted, so the values have to walk the window the way they did when it played.
+     * Everything the replay leaves on screen is then driven once more with the progress the playhead
+     * itself stands for, which is what the drawn frame is measured against and is not tick-aligned.
      */
     public static void replay(List<Spawn> spawns, float target, Sim sim) {
         sim.clear();
@@ -106,17 +128,42 @@ public final class PreviewFxTimeline {
         int targetTick = ticksOf(target);
         int earliest = Math.max(ticksOf(spawns.get(0).at()), targetTick - MAX_REPLAY_TICKS);
         int cursor = earliest;
+        List<Spawn> driven = new ArrayList<>();
         for (Spawn spawn : spawns) {
             int at = Math.max(ticksOf(spawn.at()), earliest);
-            if (at > cursor) {
-                sim.tick(at - cursor);
-                cursor = at;
-            }
+            cursor = advance(sim, driven, cursor, at);
             sim.spawn(spawn);
+            if (spawn.effect().animatesProperties()) {
+                driven.add(spawn);
+            }
         }
-        if (targetTick > cursor) {
-            sim.tick(targetTick - cursor);
+        advance(sim, driven, cursor, targetTick);
+        for (Spawn spawn : driven) {
+            sim.drive(spawn, spawn.progress());
         }
+    }
+
+    /**
+     * Ticks the scene from {@code from} to {@code to}, pushing what the windows started so far
+     * animate as it goes — in one call when there is nothing to push, which is every replay that has
+     * no property animations in it.
+     */
+    private static int advance(Sim sim, List<Spawn> driven, int from, int to) {
+        if (to <= from) {
+            return from;
+        }
+        if (driven.isEmpty()) {
+            sim.tick(to - from);
+            return to;
+        }
+        for (int tick = from; tick < to; tick++) {
+            float seconds = tick / TICKS_PER_SECOND;
+            for (Spawn spawn : driven) {
+                sim.drive(spawn, spawn.progressAt(seconds));
+            }
+            sim.tick(1);
+        }
+        return to;
     }
 
     /**

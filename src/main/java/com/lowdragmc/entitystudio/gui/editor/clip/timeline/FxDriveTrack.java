@@ -60,6 +60,11 @@ public record FxDriveTrack(int notifyId, int driveIndex, String label) implement
      * <p>⚠️ <b>Keyframed animations only.</b> A colour animation has no curves to draw — it is
      * Photon's own colour or gradient, authored in the Inspector with Photon's own control, and a
      * gradient is already a function of the window's {@code 0..1} (doc 27 §10.2.1).
+     *
+     * <p>⚠️ And nothing for a row that <b>names nothing yet</b>: pressing the Inspector's + puts an
+     * empty binding in the list, and a row for it would be a nameless track with no curves under the
+     * notify until both pickers had been filled in. It has no channels, which is the same thing
+     * {@code FxDriveTrackEditor} already treats as "no curves to draw".
      */
     public static List<ClipTrack> rowsOf(NotifyDocument document, int lane) {
         List<ClipTrack> rows = new ArrayList<>();
@@ -69,7 +74,7 @@ public record FxDriveTrack(int notifyId, int driveIndex, String label) implement
             }
             List<FxDrive> drives = notify.drives();
             for (int i = 0; i < drives.size(); i++) {
-                if (drives.get(i) instanceof FxPropertyDrive curves) {
+                if (drives.get(i) instanceof FxPropertyDrive curves && curves.channelCount() > 0) {
                     rows.add(new FxDriveTrack(item.id(), i, labelOf(notify, curves)));
                 }
             }
