@@ -324,6 +324,13 @@ MUTATIONS = [
      "            float in = cubic ? values[k * 3] : 0f;\n"),
 
     ("*FxDriveChannelTest*",
+     "a channel writes over a curve it never read",
+     CHANNEL,
+     "        if (drive == null || channelIndex >= drive.channelCount() || keys.isEmpty()\n"
+     "                || drive.channel(channelIndex) != pulled) {\n",
+     "        if (drive == null || channelIndex >= drive.channelCount() || keys.isEmpty()) {\n"),
+
+    ("*FxDriveChannelTest*",
      "a window that has moved is never read again",
      CHANNEL,
      "        if (source == pulled && start == builtStart && length == builtLength) {\n",

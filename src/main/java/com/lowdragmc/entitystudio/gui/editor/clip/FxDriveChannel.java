@@ -117,12 +117,23 @@ public final class FxDriveChannel extends KeyedDocument.ExternalChannel {
         sync();
     }
 
+    /**
+     * ⚠️ Writes back only over <b>the curve it last read or wrote</b>. Anything else there is
+     * someone else's — and {@link #sync} will take it on the next draw.
+     *
+     * <p>Without that check a channel outlives what it was made for and then writes into whatever
+     * lands on its index: remove the first of two property animations, add another, and the next
+     * edit anywhere in the document would put the removed one's keys into the new one. The channels
+     * are kept across rebuilds on purpose ({@link KeyedDocument#externalChannel}), so outliving the
+     * thing they point at is the normal case, not a corner.
+     */
     @Override
     protected void push() {
         ClipDocument.NotifyItem item = item();
         FxPropertyDrive drive = driveOf(item);
-        if (drive == null || channelIndex >= drive.channelCount() || keys.isEmpty()) {
-            return;   // the notify was deleted, or the drive re-bound to a property of another width
+        if (drive == null || channelIndex >= drive.channelCount() || keys.isEmpty()
+                || drive.channel(channelIndex) != pulled) {
+            return;   // the notify was deleted, the drive re-bound, or this is not our curve
         }
         ClipCurve built = write(builtStart, builtLength);
         pulled = built;

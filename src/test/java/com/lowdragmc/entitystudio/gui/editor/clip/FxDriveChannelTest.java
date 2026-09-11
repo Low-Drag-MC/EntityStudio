@@ -241,6 +241,32 @@ class FxDriveChannelTest {
         assertSame(f.channel(), f.channel());
     }
 
+    /**
+     * ⚠️ A channel that outlives the animation it was made for must not write into whatever lands
+     * on its index. Channels are kept across rebuilds, so this is the normal case: remove one of two
+     * property animations, add another, and the next edit anywhere would otherwise put the removed
+     * one's keys into the new one.
+     */
+    @Test
+    void aChannelDoesNotWriteOverACurveThatIsNotTheOneItRead() {
+        Fixture f = new Fixture(ramp(0f, 10f));
+        FxDriveChannel channel = f.channel();
+        f.document.setKeyValue(channel, channel.key(1), 0, 7f);
+        assertEquals(7f, f.authoredAt(1f), EPS);
+
+        // something else replaces the curve under it — an undo, or a row that was re-bound
+        f.notify.setDrives(List.of(new FxPropertyDrive("trail", "config.size",
+                new ClipCurve[]{ramp(100f, 200f)})));
+        f.document.setKeyValue(channel, channel.key(0), 0, -1f);
+
+        assertEquals(100f, f.authoredAt(0f), EPS, "the newcomer is left alone");
+        assertEquals(200f, f.authoredAt(1f), EPS);
+
+        channel.sync();
+        f.document.setKeyValue(channel, channel.key(0), 0, -1f);
+        assertEquals(-1f, f.authoredAt(0f), EPS, "and once it has read it, it writes to it again");
+    }
+
     /** A channel whose notify has gone writes nowhere, and picks it up again if it comes back. */
     @Test
     void aChannelWhoseNotifyWasDeletedWritesNowhere() {
