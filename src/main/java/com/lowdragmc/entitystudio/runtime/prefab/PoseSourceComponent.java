@@ -38,66 +38,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     private ESObject[] driven = new ESObject[0];
 
-    /**
-     * The pose modifiers this source runs after every evaluation, in {@link IPosePostPass} order.
-     *
-     * <p>⚠️ <b>Registered, not searched for.</b> Walking the tree every frame looking for modifiers
-     * would be a tree walk per character per frame to find, almost always, nothing. A modifier adds
-     * itself when it is enabled and takes itself away when it is not, so the steady state costs one
-     * null check.
-     *
-     * <p>Null until something registers — most rigs have no modifiers at all and should not pay for a
-     * list.
-     */
-    @Nullable
-    private java.util.List<IPosePostPass> posePostPasses;
-
-    /** Adds a modifier, keeping the list in {@link IPosePostPass#posePassOrder()} order. */
-    public void addPosePostPass(IPosePostPass pass) {
-        if (posePostPasses == null) {
-            posePostPasses = new java.util.ArrayList<>(2);
-        }
-        if (!posePostPasses.contains(pass)) {
-            posePostPasses.add(pass);
-            posePostPasses.sort(java.util.Comparator.comparingInt(IPosePostPass::posePassOrder));
-        }
-    }
-
-    public void removePosePostPass(IPosePostPass pass) {
-        if (posePostPasses != null) {
-            posePostPasses.remove(pass);
-        }
-    }
-
-    /** Whether anything is modifying this source's pose — one null check on the common path. */
-    public final boolean hasPosePostPasses() {
-        return posePostPasses != null && !posePostPasses.isEmpty();
-    }
-
-    /**
-     * Runs the modifiers over the pose this source just produced.
-     *
-     * <p>Called by each subclass at the end of its own evaluation, on whatever thread that ran on.
-     *
-     * <p>⚠️ <b>Only on a frame that actually re-posed.</b> When the update rate skips an evaluation
-     * the model pose is left holding the <i>previous</i> frame's output — which for a chain includes
-     * its own simulated result — so running again would feed the simulation back into itself and the
-     * chain would wander off over a few seconds. The caller knows whether it re-posed; this does not.
-     */
-    protected final void runPosePostPasses(float deltaSeconds, @Nullable LocalPose local) {
-        java.util.List<IPosePostPass> passes = posePostPasses;
-        if (passes == null || passes.isEmpty() || local == null) {
-            return;
-        }
-        Skeleton skeleton = poseSkeleton();
-        com.lowdragmc.entitystudio.core.skeleton.ModelPose model = modelPose();
-        if (skeleton == null || model == null || model.size() != skeleton.jointCount()) {
-            return;
-        }
-        for (int i = 0; i < passes.size(); i++) {
-            passes.get(i).applyToPose(deltaSeconds, skeleton, model, local);
-        }
-    }
+    // ⚠️ There was a registry of "pose post passes" here — a list a component could add itself to in
+    // order to edit this source's pose after it was composed, which is how the physics chain used to
+    // reach it. It is gone, and so is the component: a chain that swings is a NODE in an animation
+    // blueprint (`PhysicsBoneNode`), the way Unreal's AnimDynamics is, so the graph orders it, blends
+    // it and can switch it off per state. Nothing outside a graph edits a pose any more, and the same
+    // will be true of IK and foot placement — in Unreal those are graph nodes too.
 
     public ESObjectRef rootBone() {
         return rootBone;

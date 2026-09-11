@@ -302,11 +302,7 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
         if (tree == null || !tree.isPlaying()) {
             return;
         }
-        // ⚠️ A stopped clip still gets a frame when something is modifying its pose. A physics bone
-        // has to keep settling while the character stands there on a finished, non-looping idle —
-        // and without this the whole simulation freezes the moment the playhead reaches the end,
-        // leaving the tail wherever it happened to be. Costs one boolean on a clip nobody modifies.
-        if (!isPlaying() && !hasPosePostPasses()) {
+        if (!isPlaying()) {
             return;
         }
         frameStep = deltaSeconds;
@@ -341,18 +337,11 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
         if (frameStep <= 0f) {
             return;
         }
-        boolean posed = step(frameStep);
-        if (hasPosePostPasses()) {
-            // ⚠️⚠️ The pose is put back first when the playhead did not move. Otherwise the modifiers
-            // read the model pose they themselves wrote last frame and feed their own output back
-            // in — a tail that drifts a little further from the body every frame, for ever, and
-            // never looks like anything but a bad simulation.
-            if (!posed) {
-                applyPose();
-            }
-            // the pose modifiers, in order — see IPosePostPass for why they are the source's job
-            runPosePostPasses(frameStep, pose);
-        }
+        // ⚠️ A plain clip player has no bone controllers, and that is Unreal's arrangement too: a
+        // skeletal mesh playing one animation with no Animation Blueprint has no AnimDynamics, no IK
+        // and no foot placement. A rig that needs a tail that swings needs a blueprint, where the
+        // chain is a node with an Alpha like everything else — see PhysicsBoneNode.
+        step(frameStep);
     }
 
     /**

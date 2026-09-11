@@ -1,0 +1,304 @@
+package com.lowdragmc.entitystudio.core.physicsbone;
+
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.util.List;
+
+/**
+ * <b>One swinging chain, running.</b> The state and the two halves of a frame, with nothing in it
+ * that knows about entities, components or graphs.
+ *
+ * <p>{@link PhysicsBoneChain} is the solver over a run of bones; this is everything around it that
+ * has to be remembered between frames — the chain, the limit balls, the rig's motion turned into the
+ * simulation's own space, and the rig's scale.
+ *
+ * <h2>The two halves, and why they are separate calls</h2>
+ *
+ * <ul>
+ *   <li>{@link #measure} takes the rig's <b>world</b> matrix and the world's gravity. Everything it
+ *       reads comes from outside the rig, so it belongs on whichever thread owns those — the render
+ *       thread, here as in Unreal, whose {@code FAnimNode_AnimDynamics::PreUpdate} does the same
+ *       and for the same reason.</li>
+ *   <li>{@link #apply} takes a pose and edits it. It reads nothing but that pose and what
+ *       {@code measure} left behind, which is what makes it safe on a worker.</li>
+ * </ul>
+ *
+ * <p>⚠️ Not thread-safe and not meant to be: one of these belongs to one chain on one rig, and the
+ * two calls are ordered by the frame rather than by a lock.
+ */
+public final class PhysicsBoneSim {
+
+    /** ⚠️ A ceiling on the injected turn, so a teleport-sized rotation does not fling the chain. */
+    private static final float MAX_ANGULAR_VELOCITY = 40f;
+    /**
+     * And on its derivative.
+     *
+     * <p>⚠️ A constant rather than {@code maxAcceleration}, which is a <b>linear</b> clamp in blocks
+     * per second squared. Radians and blocks are not the same units, and reusing one clamp for both
+     * would silently make the turn response depend on the size of the model.
+     */
+    private static final float MAX_ANGULAR_ACCELERATION = 400f;
+
+    private final PhysicsBoneChain chain = new PhysicsBoneChain();
+    private final PhysicsBoneColliders colliders = new PhysicsBoneColliders();
+    /** The settings with their lengths turned into the rig's own units — see {@code copyScaledInto}. */
+    private final PhysicsBoneSettings inModelUnits = new PhysicsBoneSettings();
+    private float modelUnitsPerBlock = 1f;
+    private boolean needsRebuild = true;
+    private float builtThickness = Float.NaN;
+
+    /** What {@link #measure} leaves for {@link #apply}. */
+    private final Vector3f gravity = new Vector3f();
+    private final Vector3f externalAcceleration = new Vector3f();
+    private final Vector3f angularVelocity = new Vector3f();
+    private final Vector3f angularAcceleration = new Vector3f();
+
+    // previous-frame state, all on whichever thread calls measure
+    private final Vector3f previousPosition = new Vector3f();
+    private final Quaternionf previousRotation = new Quaternionf();
+    private final Vector3f previousVelocity = new Vector3f();
+    private final Vector3f previousAngularVelocity = new Vector3f();
+    private boolean hasPrevious;
+
+    private final Vector3f scratchA = new Vector3f();
+    private final Vector3f scratchB = new Vector3f();
+    private final Quaternionf scratchQ = new Quaternionf();
+    private final Quaternionf scratchQB = new Quaternionf();
+    private final Vector3f scratchLimit = new Vector3f();
+
+    private int posesApplied;
+    private int substepsRun;
+    private int framesMeasured;
+
+    /** Asks for the bodies to be rebuilt — the chain changed, or the rig did. */
+    public void rebuild() {
+        needsRebuild = true;
+    }
+
+    /** Forgets where the rig was, so the next frame measures no travel. For a reattach. */
+    public void reset() {
+        hasPrevious = false;
+        needsRebuild = true;
+    }
+
+    /**
+     * <b>The render-thread half</b>: turn the world's gravity and the rig's own travel into the
+     * simulation's space.
+     *
+     * <h2>⚠️ Why the rig's motion has to be injected at all</h2>
+     *
+     * <p>The simulation runs in the rig's own frame, so a character walking or turning has not moved
+     * as far as the solver can see — a chain would hang perfectly still while its owner sprinted
+     * past. Unreal solves it the same way and calls the knobs {@code ComponentLinearAccScale} and
+     * {@code SimSpaceAngularAlpha}: measure the rig's motion in the world, turn it round, and apply
+     * it as the pseudo-force of an accelerating frame.
+     *
+     * <p>The alternative — simulating in world space — is worse in exactly one important way: a
+     * teleport becomes a chain stretched across the map.
+     *
+     * @param rigToWorld the rig root's <b>full</b> matrix into the level, entity and all
+     * @param worldGravity blocks per second squared, positive
+     */
+    public void measure(Matrix4f rigToWorld, float worldGravity, float deltaSeconds,
+                        PhysicsBoneSettings settings) {
+        framesMeasured++;
+        if (!(deltaSeconds > 0f)) {
+            return;
+        }
+        rigToWorld.getTranslation(scratchA);
+        rigToWorld.getUnnormalizedRotation(scratchQ);
+        float lengthSquared = scratchQ.lengthSquared();
+        if (lengthSquared > 1.0E-12f && Float.isFinite(lengthSquared)) {
+            scratchQ.normalize();
+        } else {
+            scratchQ.identity();
+        }
+        // ⚠️⚠️ The rig's scale is not a detail. glTF carries no unit convention, so a model's own
+        // space can be anything — the Khronos fox is about eighty units tall where a Mixamo rig is
+        // about one — and the import bakes "how many blocks is one of those" onto the rig's root
+        // joint. Every length and every acceleration crossing between the world and the simulation
+        // has to go through it, or a fox's tail gets a gravity eighty times too small and a reset
+        // distance eighty times too short, and the chain decides it has been teleported every frame.
+        float scale = uniformScale(rigToWorld);
+        modelUnitsPerBlock = scale > 1.0E-4f ? 1f / scale : 1f;
+        // ⚠️ Compared against the SCALED thickness, so that a rig whose scale changed — a model
+        // swapped, an entity resized — rebuilds the boxes too. Comparing the authored number would
+        // leave a fox wearing a humanoid's link sizes.
+        if (settings.thickness * modelUnitsPerBlock != builtThickness) {
+            needsRebuild = true;
+        }
+
+        // gravity, turned out of the world and into the rig
+        scratchB.set(0f, -worldGravity / scale, 0f);
+        scratchQ.transformInverse(scratchB, gravity);
+
+        externalAcceleration.zero();
+        angularVelocity.zero();
+        angularAcceleration.zero();
+        if (!hasPrevious) {
+            hasPrevious = true;
+            previousPosition.set(scratchA);
+            previousRotation.set(scratchQ);
+            previousVelocity.zero();
+            previousAngularVelocity.zero();
+            return;
+        }
+
+        float inverseDt = 1f / deltaSeconds;
+        // ---- travel: the pseudo-force of an accelerating frame is minus its acceleration ----
+        scratchA.sub(previousPosition, scratchB).mul(inverseDt);       // world velocity
+        previousPosition.set(scratchA);
+        scratchB.sub(previousVelocity, scratchA).mul(inverseDt);       // world acceleration
+        previousVelocity.set(scratchB);
+        if (settings.travelResponse > 0f) {
+            scratchA.mul(-settings.travelResponse / scale);
+            scratchQ.transformInverse(scratchA, externalAcceleration);
+            clamp(externalAcceleration, settings.maxAcceleration);
+        }
+
+        // ---- turn: the angular velocity of the rig, and its derivative ----
+        if (settings.turnResponse > 0f) {
+            angularVelocityBetween(previousRotation, scratchQ, inverseDt, scratchA);
+            clamp(scratchA, MAX_ANGULAR_VELOCITY);
+            scratchA.sub(previousAngularVelocity, scratchB).mul(inverseDt);
+            previousAngularVelocity.set(scratchA);
+            scratchA.mul(settings.turnResponse);
+            scratchB.mul(settings.turnResponse);
+            // into the rig's own axes, which is where the solver's positions are
+            scratchQ.transformInverse(scratchA, angularVelocity);
+            scratchQ.transformInverse(scratchB, angularAcceleration);
+            clamp(angularAcceleration, MAX_ANGULAR_ACCELERATION);
+        } else {
+            previousAngularVelocity.zero();
+        }
+        previousRotation.set(scratchQ);
+    }
+
+    /**
+     * <b>The worker half</b>: step the solver and write the chain's bones into {@code local}.
+     *
+     * @return false when the rig has no such bone, so a caller can leave the pose alone
+     */
+    public boolean apply(float deltaSeconds, Skeleton skeleton, ModelPose model, LocalPose local,
+                         String rootBone, String tipBone, PhysicsBoneSettings settings,
+                         List<PhysicsBoneLimit> limits) {
+        settings.copyScaledInto(inModelUnits, modelUnitsPerBlock);
+        if (needsRebuild || !chain.isBuilt()) {
+            needsRebuild = false;
+            builtThickness = inModelUnits.thickness;
+            if (!chain.build(skeleton, model, rootBone, tipBone, inModelUnits)) {
+                return false;   // said by the editor, not by a log every frame
+            }
+        }
+        collectLimits(skeleton, model, limits);
+        substepsRun += chain.step(deltaSeconds, model, inModelUnits, gravity, externalAcceleration,
+                angularVelocity, angularAcceleration, colliders);
+        chain.writeInto(skeleton, model, local);
+        posesApplied++;
+        return true;
+    }
+
+    /**
+     * Puts this frame's limit balls where their bones are.
+     *
+     * <p>⚠️ Done <b>here</b> rather than beside the measurement, which is the one place this deviates
+     * from Unreal. Unreal's cloth colliders are gathered in {@code PreUpdate} and are therefore a
+     * frame behind; ours are read out of the very pose the chain is about to be checked against, so
+     * a sphere on the head is exactly where the head is this frame. It costs nothing extra and it is
+     * safe: the pose belongs to this rig, and reading it is what this call is already doing.
+     */
+    private void collectLimits(Skeleton skeleton, ModelPose model, List<PhysicsBoneLimit> limits) {
+        colliders.clear();
+        for (int i = 0; i < limits.size(); i++) {
+            PhysicsBoneLimit limit = limits.get(i);
+            if (!(limit.radius > 0f)) {
+                continue;
+            }
+            // ⚠️ Authored in blocks, like everything else an author types, and used in model space —
+            // so both the radius and the offset go through the rig's scale. A quarter-block ball on a
+            // fox's head is otherwise about the size of one of its whiskers.
+            float radius = limit.radius * modelUnitsPerBlock;
+            scratchLimit.set(limit.offset).mul(modelUnitsPerBlock);
+            String bone = limit.bone.name();
+            if (bone.isEmpty()) {
+                colliders.addSphere(scratchLimit, radius, limit.inner);
+                continue;
+            }
+            int joint = skeleton.indexOf(bone);
+            if (joint < 0) {
+                continue;
+            }
+            model.matrix(joint).transformPosition(scratchLimit);
+            colliders.addSphere(scratchLimit, radius, limit.inner);
+        }
+    }
+
+    /**
+     * The angular velocity that takes {@code from} to {@code to} in one step.
+     *
+     * <p>{@code 2·(Δq).xyz / dt} for the shorter arc, which is the small-angle form Chaos uses
+     * ({@code FRotation3::CalculateAngularVelocity}) and is exact enough for one frame of a turn.
+     */
+    private Vector3f angularVelocityBetween(Quaternionf from, Quaternionf to, float inverseDt,
+                                            Vector3f dest) {
+        scratchQB.set(from).conjugate().premul(to);
+        if (scratchQB.w < 0f) {
+            scratchQB.set(-scratchQB.x, -scratchQB.y, -scratchQB.z, -scratchQB.w);
+        }
+        return dest.set(scratchQB.x, scratchQB.y, scratchQB.z).mul(2f * inverseDt);
+    }
+
+    private static void clamp(Vector3f vector, float max) {
+        float length = vector.length();
+        if (length > max && length > 1.0E-6f) {
+            vector.mul(max / length);
+        }
+    }
+
+    private static float uniformScale(Matrix4f matrix) {
+        float scale = (float) Math.sqrt(matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01()
+                + matrix.m02() * matrix.m02());
+        return Float.isFinite(scale) && scale > 1.0E-4f ? scale : 1f;
+    }
+
+    /** The chain, for the editor's gizmo and for tests. It may not be built yet. */
+    public PhysicsBoneChain chain() {
+        return chain;
+    }
+
+    /**
+     * How many model units one block is on this rig — see {@code PhysicsBoneSettings.copyScaledInto}.
+     *
+     * <p>One until the first frame has measured the rig, which is what the editor's gizmo falls back
+     * to before anything has been drawn.
+     */
+    public float modelUnitsPerBlock() {
+        return modelUnitsPerBlock;
+    }
+
+    /**
+     * How many times this has edited a pose, and how many solver substeps that took.
+     *
+     * <p>⚠️ Not diagnostics for their own sake. "Wired up but never called" is the failure this
+     * feature is most exposed to — it depends on the node being reached by the graph, on that graph
+     * evaluating, and on the frame not having been skipped — and every one of those failing looks
+     * exactly like a tail that is not moving much. A counter tells the two apart in one reading.
+     */
+    public int posesApplied() {
+        return posesApplied;
+    }
+
+    public int substepsRun() {
+        return substepsRun;
+    }
+
+    /** How many render-thread halves have run — the other half of "is this wired up". */
+    public int framesMeasured() {
+        return framesMeasured;
+    }
+}

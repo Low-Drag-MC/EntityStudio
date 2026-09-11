@@ -1,0 +1,171 @@
+package com.lowdragmc.entitystudio.core.animgraph.nodes;
+
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit;
+import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSettings;
+import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSim;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.joml.Matrix4f;
+
+import java.util.List;
+import java.util.function.Consumer;
+
+/**
+ * <b>A run of bones that swings</b> — a braid, a tail, a cape, a skirt.
+ *
+ * <p>Unreal's {@code FAnimNode_AnimDynamics}, and like it this is a <b>node in the graph</b>:
+ * {@code FAnimNode_AnimDynamics : FAnimNode_SkeletalControlBase}, which takes an input pose
+ * ({@code FComponentSpacePoseLink ComponentPose}) and carries an {@code Alpha} pin, and whose
+ * {@code EvaluateComponentSpace_AnyThread} blends what the solver produced back over what came in
+ * ({@code Output.Pose.LocalBlendCSBoneTransforms(BoneTransforms, BlendWeight)}).
+ *
+ * <p>⚠️ It was a component here first, which is the wrong shape and was mine rather than Unreal's: a
+ * component runs unconditionally, cannot be blended out, and cannot be driven by a variable — so a
+ * cape that should go rigid while a character is frozen, or fade in as it is drawn, had nowhere to
+ * say so. As a node it is ordered by the graph, takes its alpha from a pin like everything else, and
+ * can sit under a state machine that only reaches it in some states.
+ *
+ * <h2>⚠️ The half that cannot run here</h2>
+ *
+ * <p>The solver needs the rig's <b>world</b> matrix and the world's gravity, and this method runs on
+ * a worker while the game thread is free to be writing both. So the reading is done for it, once per
+ * frame, by whoever owns the graph — {@link #preUpdate} — exactly as Unreal splits
+ * {@code PreUpdate} (game thread) from {@code EvaluateSkeletalControl_AnyThread}.
+ */
+public final class PhysicsBoneNode extends AnimNode {
+
+    private final AnimNode source;
+    private final ValuePin alpha;
+    private final String rootBone;
+    private final String tipBone;
+    private final PhysicsBoneSettings settings;
+    private volatile List<PhysicsBoneLimit> limits;
+
+    public PhysicsBoneNode(AnimNode source, ValuePin alpha, String rootBone, String tipBone,
+                           PhysicsBoneSettings settings, List<PhysicsBoneLimit> limits,
+                           int stateSlot) {
+        super(stateSlot);
+        this.source = source;
+        this.alpha = alpha;
+        this.rootBone = rootBone;
+        this.tipBone = tipBone;
+        this.settings = settings;
+        this.limits = List.copyOf(limits);
+    }
+
+    /** Everything one chain has to remember, per graph instance. */
+    public static final class State {
+        public final PhysicsBoneSim sim = new PhysicsBoneSim();
+        final ModelPose model;
+        /** What the last {@link #updateNode} read off the pin, and how long that frame was. */
+        float alpha = 1f;
+        float deltaSeconds;
+
+        State(int jointCount) {
+            model = new ModelPose(jointCount);
+        }
+    }
+
+    @Override
+    protected Object createState(AnimGraphBinding binding) {
+        return new State(binding.skeleton().jointCount());
+    }
+
+    @Override
+    protected void reset(AnimGraphInstance instance) {
+        state(instance).sim.reset();
+    }
+
+    @Override
+    protected void visitChildren(Consumer<AnimNode> visitor) {
+        visitor.accept(source);
+    }
+
+    @Override
+    protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
+        State s = state(instance);
+        float value = alpha.eval(instance);
+        s.alpha = value <= 0f ? 0f : Math.min(value, 1f);
+        s.deltaSeconds = dt;
+        source.update(instance, weight, dt);
+    }
+
+    @Override
+    public void evaluate(AnimGraphInstance instance, LocalPose out) {
+        source.evaluate(instance, out);
+        State s = state(instance);
+        if (s.alpha <= RELEVANCY_EPS || !(s.deltaSeconds > 0f)) {
+            return;   // switched off: the animation's own pose stands, untouched
+        }
+        Skeleton skeleton = instance.binding().skeleton();
+        s.model.computeFrom(skeleton, out);
+        // ⚠️ Kept only when there is something to blend BACK to. At alpha 1 — the ordinary case — a
+        // full pose copy and a full lerp per frame would be the whole cost of the feature twice over.
+        LocalPose animated = s.alpha < 1f - RELEVANCY_EPS ? instance.pool().borrow() : null;
+        if (animated != null) {
+            animated.copyFrom(out);
+        }
+        boolean applied = s.sim.apply(s.deltaSeconds, skeleton, s.model, out,
+                rootBone, tipBone, settings, limits);
+        if (animated != null) {
+            if (applied) {
+                // this pose is the simulated one; walk it back toward the animation by 1 − alpha,
+                // which is the same lerp Unreal's LocalBlendCSBoneTransforms does per bone
+                out.blendWith(animated, 1f - s.alpha);
+            }
+            instance.pool().release(animated);
+        }
+    }
+
+    /**
+     * <b>The game-thread half</b>: hand the simulation the rig's place in the world.
+     *
+     * <p>Called by whoever owns the graph, once per frame, before it is evaluated. A frame that never
+     * gets this still evaluates — the chain simply measures no travel and no turn, which is what a
+     * rig standing still looks like, rather than a chain flung across the map by a stale matrix.
+     *
+     * @param rigToWorld the rig root's full matrix into the level, entity and all
+     * @param gravity    blocks per second squared, positive
+     */
+    public void preUpdate(AnimGraphInstance instance, Matrix4f rigToWorld, float gravity, float dt) {
+        state(instance).sim.measure(rigToWorld, gravity, dt, settings);
+    }
+
+    /** The simulation for one instance of this graph — for the editor's gizmo and for tests. */
+    public PhysicsBoneSim sim(AnimGraphInstance instance) {
+        return state(instance).sim;
+    }
+
+    public String rootBone() {
+        return rootBone;
+    }
+
+    public PhysicsBoneSettings settings() {
+        return settings;
+    }
+
+    public List<PhysicsBoneLimit> limits() {
+        return limits;
+    }
+
+    /**
+     * Replaces the balls this chain has to miss, on a graph that is already running.
+     *
+     * <p>⚠️ The one mutable thing on a compiled node, and it is here for the same reason Unreal's
+     * details panel edits a live {@code FAnimNode_AnimDynamics} rather than rebuilding the blueprint:
+     * a limit is tuned by watching the chain, and recompiling the whole graph on every keystroke
+     * would throw the simulation's state away on each one — which is exactly the thing being looked
+     * at. Every instance of this graph shares the list, which is what "a property of the node"
+     * means.
+     */
+    public void setLimits(List<PhysicsBoneLimit> next) {
+        limits = List.copyOf(next);
+    }
+
+    private State state(AnimGraphInstance instance) {
+        return (State) instance.nodeState(stateSlot);
+    }
+}

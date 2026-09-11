@@ -95,19 +95,10 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::new)
                 .category(ESComponentType.COLLISION)
                 .tickOrder(ESComponentType.TickOrder.COLLISION));
-        // A bone chain that swings — a braid, a tail, a cape (doc 29). Purely visual: it is not
-        // replicated, decides no hit, and never enters the movement simulation, which is Unreal's
-        // arrangement for AnimDynamics and the reason it can afford to run every frame.
-        //
-        // ⚠️ clientOnly, and that is not an optimisation. A dedicated server has no frames at all,
-        // so the component would never run there; worse, an integrated server shares this registry,
-        // so without the flag the server side of a single-player world would build one and hold a
-        // solver nothing ever steps.
-        shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.physicsbone.PhysicsBoneComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.physicsbone.PhysicsBoneComponent::new)
-                .category(ESComponentType.ANIMATION)
-                .clientOnly());
+        // ⚠️ There is no "physics bone" component, and there was: a chain that swings is a NODE in an
+        // animation blueprint (`PhysicsBoneNode`), which is where Unreal puts AnimDynamics and is the
+        // only place it can take an Alpha, be ordered against the rest of the pose, and be reached by
+        // some states of a machine and not others.
         // Input producers. Both sides, including the keyboard one: it holds numbers and produces a
         // request, and the object that reads a KeyMapping is somewhere else entirely. Registering
         // it on the client alone would mean a dedicated server silently dropped the component — and

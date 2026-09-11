@@ -1,15 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode;
 import com.lowdragmc.entitystudio.core.physicsbone.AnimPhysBody;
 import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneChain;
 import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit;
+import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSim;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.runtime.physicsbone.PhysicsBoneComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
@@ -32,7 +33,7 @@ import java.util.List;
  * point: the two differ by exactly the amount this feature adds, so a chain drawn from the animated
  * pose would be a picture of the feature being switched off.
  */
-public class PhysicsBoneGizmo implements IComponentGizmo<PhysicsBoneComponent> {
+public class PhysicsBoneGizmo implements IComponentGizmo<AnimationBlueprintComponent> {
 
     /** The kind's name in the viewport's gizmo menu. */
     public static final String KIND = "es.gizmo.physics_bones";
@@ -41,48 +42,67 @@ public class PhysicsBoneGizmo implements IComponentGizmo<PhysicsBoneComponent> {
     private static final int IDLE = 0xFF7FB8FF;
     /** The limit spheres, in a colour that reads as "not part of the chain". */
     private static final int LIMIT = 0x80FF7A7A;
-    private static final int SEGMENTS = 12;
+    /** As {@code ColliderGizmo}: round enough that its edge is where an author aims. */
+    private static final int SEGMENTS = 24;
 
+    /**
+     * ⚠️ Registered against the <b>blueprint</b> and not against anything called "physics bone",
+     * because a physics bone is a node in a graph rather than a component on an object — see
+     * {@code PhysicsBoneNode}. Unreal draws it the same way round: the picture belongs to
+     * {@code UAnimGraphNode_AnimDynamics}, in Persona's viewport, over whatever rig the blueprint is
+     * previewing. One blueprint may hold several chains and all of them are drawn.
+     */
     @Override
-    public void draw(PhysicsBoneComponent component, ESObject owner, GizmoContext context) {
-        PhysicsBoneChain chain = component.chain();
+    public void draw(AnimationBlueprintComponent component, ESObject owner, GizmoContext context) {
+        AnimGraphInstance instance = component.instance();
+        if (instance == null || instance.physicsBones().isEmpty()) {
+            return;
+        }
         var buffer = context.lines();
         context.poseStack().pushPose();
-        // ⚠️ Into the RIG's space, not the owner's. The solver works in model space — the frame the
-        // pose source's matrices are in — and the component is usually but not necessarily on the rig
-        // object itself. Composing the two transforms costs one matrix and makes the gizmo correct
-        // wherever the component was dropped.
+        // ⚠️ Into the RIG's space. The solver works in model space — the frame the pose source's
+        // matrices are in — which is the rig root's, and the blueprint sits above it.
         Matrix4f toRig = rigSpace(component, owner);
         if (toRig != null) {
             context.poseStack().last().pose().mul(toRig);
         }
-        if (chain.isBuilt() && chain.bodyCount() > 0) {
-            RenderBufferUtils.drawEdges(context.poseStack(), buffer, chainEdges(chain),
-                    context.selected() ? SELECTED : IDLE);
-        }
-        List<Pair<Vector3f, Vector3f>> limits = limitEdges(component);
-        if (!limits.isEmpty()) {
-            RenderBufferUtils.drawEdges(context.poseStack(), buffer, limits, LIMIT);
+        for (PhysicsBoneNode node : instance.physicsBones()) {
+            PhysicsBoneSim sim = node.sim(instance);
+            PhysicsBoneChain chain = sim.chain();
+            if (chain.isBuilt() && chain.bodyCount() > 0) {
+                RenderBufferUtils.drawEdges(context.poseStack(), buffer, chainEdges(chain),
+                        context.selected() ? SELECTED : IDLE);
+            }
+            List<Pair<Vector3f, Vector3f>> limits =
+                    limitEdges(component, node.limits(), sim.modelUnitsPerBlock());
+            if (!limits.isEmpty()) {
+                RenderBufferUtils.drawEdges(context.poseStack(), buffer, limits, LIMIT);
+            }
         }
         context.poseStack().popPose();
     }
 
     /**
-     * A box around the first limit sphere, or a small one at the origin.
+     * Nothing to click.
      *
-     * <p>⚠️ Not around the chain. The chain is where the <i>simulation</i> put it, which moves every
-     * frame — a pick shape that followed it would be a target that runs away from the cursor. What an
-     * author clicks to select a physics bone is the component's own place on the rig.
+     * <p>⚠️ Not a box on the rig root, which is what this used to be. The chain is where the
+     * <i>simulation</i> put it and moves every frame, so a pick shape that followed it would run away
+     * from the cursor; and a box at the rig's origin is an invisible click target sitting inside the
+     * model, which is the one thing {@link ComponentGizmos} says a gizmo must not be. A blueprint is
+     * selected from the Hierarchy, where it is a row with a name.
      */
     @Override
-    public VoxelShape pickShape(PhysicsBoneComponent component) {
-        return Shapes.box(-0.15, -0.15, -0.15, 0.15, 0.15, 0.15);
+    public VoxelShape pickShape(AnimationBlueprintComponent component) {
+        return Shapes.empty();
     }
 
     /** {@code ownerToWorld⁻¹ · rigToWorld}, or null when there is no rig to draw in. */
-    private static Matrix4f rigSpace(PhysicsBoneComponent component, ESObject owner) {
-        IPoseSource source = owner.findPoseSource();
-        ESObject rig = source == null ? null : source.poseRoot();
+    private static Matrix4f rigSpace(AnimationBlueprintComponent component, ESObject owner) {
+        ESObject poseRoot = component.poseRoot();
+        ESObject rig = poseRoot == null ? null : component.rootBone().resolve(poseRoot.root());
+        if (rig == null) {
+            rig = poseRoot;
+        }
         if (rig == null || rig == owner) {
             return null;
         }
@@ -126,18 +146,17 @@ public class PhysicsBoneGizmo implements IComponentGizmo<PhysicsBoneComponent> {
      * <p>Read out of the pose the same way the solver reads them, so a sphere drawn here is the sphere
      * the chain is being kept out of rather than a second description of it.
      */
-    private static List<Pair<Vector3f, Vector3f>> limitEdges(PhysicsBoneComponent component) {
+    private static List<Pair<Vector3f, Vector3f>> limitEdges(AnimationBlueprintComponent component,
+                                                             List<PhysicsBoneLimit> limits,
+                                                             float scale) {
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
-        ESObject owner = component.owner();
-        IPoseSource source = owner == null ? null : owner.findPoseSource();
-        Skeleton skeleton = source == null ? null : source.poseSkeleton();
-        ModelPose pose = source == null ? null : source.modelPose();
+        Skeleton skeleton = component.poseSkeleton();
+        ModelPose pose = component.modelPose();
         Vector3f at = new Vector3f();
-        // ⚠️ The same scale the runtime applies. A gizmo drawn in authored blocks while the solver
-        // works in scaled model units would be a picture of a sphere that is not the one doing the
-        // work — the worst kind of gizmo, because it looks like the setting is wrong.
-        float scale = component.modelUnitsPerBlock();
-        for (PhysicsBoneLimit limit : component.limits()) {
+        // ⚠️ `scale` is the same one the runtime applies. A gizmo drawn in authored blocks while the
+        // solver works in scaled model units would be a picture of a sphere that is not the one doing
+        // the work — the worst kind of gizmo, because it looks like the setting is wrong.
+        for (PhysicsBoneLimit limit : limits) {
             if (!(limit.radius > 0f)) {
                 continue;
             }

@@ -253,6 +253,34 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
+     * <b>Every physics-bone node in this graph</b>, collected once.
+     *
+     * <p>Two callers and both need the list rather than a visit: the frame's game-thread half, which
+     * hands each of them the rig's world matrix before the graph is evaluated
+     * ({@code PhysicsBoneNode.preUpdate}), and the editor's gizmo, which draws where the solver
+     * actually put the bones. ⚠️ Cached because the first runs every frame and a subtree walk per
+     * frame per chain is exactly the kind of cost that never shows up in a profile as itself.
+     */
+    public java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode> physicsBones() {
+        if (physicsBones == null) {
+            var found = new java.util.ArrayList<
+                    com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode>();
+            for (AnimNode graphRoot : binding.graph().allRoots()) {
+                graphRoot.visitSubtree(node -> {
+                    if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode chain) {
+                        found.add(chain);
+                    }
+                });
+            }
+            physicsBones = java.util.List.copyOf(found);
+        }
+        return physicsBones;
+    }
+
+    @Nullable
+    private java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode> physicsBones;
+
+    /**
      * The first Blend Space node in the graph, for tooling that wants to look inside one — the
      * blend space editor's preview, whose synthesized blueprint holds exactly one.
      */

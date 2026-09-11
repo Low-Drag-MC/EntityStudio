@@ -45,7 +45,8 @@ public final class ColliderOutlines {
 
     private static final int IN_WORLD = 0xFF56C271;
     private static final int OUT_OF_WORLD = 0x60C25656;
-    private static final int SEGMENTS = 12;
+    /** As {@code ColliderGizmo}: the two pictures of one volume have to be the same picture. */
+    private static final int SEGMENTS = 24;
 
     /** Draws every collider in the level, in level space, with the camera already offset out. */
     public static void render(PoseStack poseStack, MultiBufferSource bufferSource, Vec3 camera) {

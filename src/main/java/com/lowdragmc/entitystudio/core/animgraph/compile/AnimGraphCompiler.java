@@ -431,6 +431,36 @@ public final class AnimGraphCompiler {
                         slotName.isEmpty() ? MontageSlotTrack.DEFAULT_SLOT : slotName,
                         source, nextStateSlot());
             }
+            case NodeTypeIds.PHYSICS_BONE -> {
+                AnimNode source = poseInput(index, node, "source", visited, building, true);
+                ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
+                var settings = new com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSettings();
+                settings.coneAngle = node.floatOption("coneAngle", settings.coneAngle);
+                settings.linearDamping = node.floatOption("linearDamping", settings.linearDamping);
+                settings.angularDamping = node.floatOption("angularDamping", settings.angularDamping);
+                settings.gravityScale = node.floatOption("gravityScale", settings.gravityScale);
+                settings.thickness = node.floatOption("thickness", settings.thickness);
+                settings.turnResponse = node.floatOption("turnResponse", settings.turnResponse);
+                settings.travelResponse = node.floatOption("travelResponse", settings.travelResponse);
+                settings.maxAcceleration = node.floatOption("maxAcceleration", settings.maxAcceleration);
+                settings.resetDistance = node.floatOption("resetDistance", settings.resetDistance);
+                settings.preIterations = node.intOption("preIterations", settings.preIterations);
+                settings.postIterations = node.intOption("postIterations", settings.postIterations);
+                settings.substepHz = node.intOption("substepHz", settings.substepHz);
+                var limits = new java.util.ArrayList<
+                        com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit>();
+                // one string of rows separated by ';' — see PhysicsBoneEditorNode.LIMIT_SEPARATOR
+                for (String row : node.stringOption("limits", "").split(";")) {
+                    if (!row.isBlank()) {
+                        limits.add(com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit
+                                .parse(row.trim()));
+                    }
+                }
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode(
+                        source, alphaPin,
+                        node.stringOption("rootBone", ""), node.stringOption("tipBone", ""),
+                        settings, limits, nextStateSlot());
+            }
             case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
             case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
             case NodeTypeIds.BLEND_BOOL -> {

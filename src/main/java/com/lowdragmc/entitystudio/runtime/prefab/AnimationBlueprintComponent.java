@@ -727,9 +727,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     @Nullable
     private String lastEmptyLayerRef;
 
+    public static final String TYPE = "animation_blueprint";
+
     @Override
     public String type() {
-        return "animation_blueprint";
+        return TYPE;
     }
 
     // ---- IPoseSource ----
@@ -1122,12 +1124,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         StudioProfiler.countAnimator(frameRate == null || frameRate.shouldEvaluate());
         if (posed) {
             poseVersion++;
-            // ⚠️ Inside `posed`, and that is load-bearing. On a frame the update rate skipped,
-            // `advanceFrame` leaves the model pose holding the PREVIOUS frame's output — which for a
-            // physics-bone chain is its own simulated result. Running the modifiers there would feed
-            // the simulation back into itself, and the chain would wander further from the body every
-            // skipped frame until the reset distance caught it.
-            runPosePostPasses(frameStep, current.localPose());
         }
         if (frameUpdate) {
             applyRootMotion();
@@ -2033,7 +2029,67 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         setParallelFrameEnabled(parallelPoseGraph);
         prepareFrame(running ? deltaSeconds : 0f,
                 tree == null || !updateRateOptimization ? null : tree.updateRate());
+        preUpdatePhysicsBones(running ? deltaSeconds : 0f);
         StudioProfiler.endPrepare(started);
+    }
+
+    /**
+     * <b>Unreal's {@code PreUpdate}</b>: the one thing a bone controller cannot read for itself.
+     *
+     * <p>A physics chain simulates in the rig's own frame, so it has to be told what that frame is
+     * doing in the world — and the rig's world matrix and the entity's gravity are game-thread
+     * values that the graph's evaluation, which runs on a worker, may not touch. This is the whole
+     * of the split, and it is why {@code PhysicsBoneNode} has two entry points rather than one.
+     *
+     * <p>⚠️⚠️ Measured from <b>this component's own object</b>, which is the space the model pose is
+     * in — and not from the rig's root bone, which is one level down and is where the import's scale
+     * lives. Both are defensible read as English and only one is right: the solver works in the model
+     * pose's space, and {@code ModelPose.computeFrom} already composes the root joint's bind scale
+     * into it. Measure from the bone and that factor is counted twice — the chain is handed a pose in
+     * blocks and told a block is forty units, so the links are simulated forty times too fat and land
+     * nowhere near the bones they are written back to.
+     */
+    private void preUpdatePhysicsBones(float deltaSeconds) {
+        var instance = instance();
+        if (instance == null || instance.physicsBones().isEmpty()) {
+            return;
+        }
+        ESObject rig = poseRoot();
+        if (rig == null) {
+            return;
+        }
+        PrefabInstance tree = tree();
+        if (tree != null && tree.host() != null) {
+            tree.hostToWorld(physicsBoneMatrix, FrameTime.partialTicks());
+            physicsBoneMatrix.mul(rig.transform().localToWorld());
+        } else {
+            // a document: no entity, so the rig's own space is the only frame there is
+            physicsBoneMatrix.set(rig.transform().localToWorld());
+        }
+        float gravity = gravityOf(tree);
+        for (var chain : instance.physicsBones()) {
+            chain.preUpdate(instance, physicsBoneMatrix, gravity, deltaSeconds);
+        }
+    }
+
+    private final transient org.joml.Matrix4f physicsBoneMatrix = new org.joml.Matrix4f();
+
+    /**
+     * The gravity of the world this rig is in, per second squared.
+     *
+     * <p>⚠️ {@code getGravity()} is per tick per tick, hence the two twenties — the same conversion
+     * {@code MoveEnvSampler} does. Unreal's default is 980 cm/s² and does not transfer; 32 is
+     * Minecraft's own, and is what a document with no entity gets.
+     */
+    private static float gravityOf(@Nullable PrefabInstance tree) {
+        net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
+        if (host instanceof net.minecraft.world.entity.LivingEntity living) {
+            float g = (float) (living.getGravity() * 20.0 * 20.0);
+            if (Float.isFinite(g) && g > 0f) {
+                return g;
+            }
+        }
+        return 32f;
     }
 
 }

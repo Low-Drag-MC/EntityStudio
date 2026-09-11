@@ -1164,68 +1164,31 @@ public final class EsFixtures {
         return writePrefab("ColliderSubject", root);
     }
 
-    /** The fox's tail, bottom to top — a real three-bone chain in a real imported rig. */
-    public static final String TAIL_ROOT = "b_Tail01_012";
-    public static final String TAIL_TIP = "b_Tail03_014";
-    /** A bone the tail should not swing through — the fox's own hip, right in front of it. */
-    public static final String TAIL_BLOCKER = "b_Hip_01";
-
     /**
-     * <b>The fox, with a physics bone on its tail.</b>
+     * <b>The fox demo: locomotion, a tail that swings, and three hurt volumes.</b>
      *
-     * <p>⚠️ A real imported rig rather than a hand-built chain, and the fox rather than anything else,
-     * because the fox is the one asset in this library with a genuine chain in it:
+     * <p>Built by {@link com.lowdragmc.entitystudio.gui.editor.example.FoxExample}, which is the
+     * example an author can open rather than a fixture shape nothing else has: a blend space over
+     * speed, a blueprint whose graph is {@code Blend Space → Physics Bone → Output Pose}, and the
+     * prefab that uses them.
+     *
+     * <p>⚠️ A real imported rig rather than a hand-built chain, and the fox rather than anything
+     * else, because the fox is the one asset in this library with a genuine chain in it:
      * {@code b_Tail01_012 → b_Tail02_013 → b_Tail03_014}. Everything a hand-built test cannot reach
-     * lives in that difference — bone names with an exporter's numbering on them, a rig whose model
-     * space is about a hundred units tall, bones whose local axes are not the ones anybody would have
-     * chosen, and a scale on the rig object that every length has to pass through.
-     *
-     * <p>The clip the import wired up stays: a tail that only moves because the whole fox is being
-     * dragged around would not exercise the thing that matters, which is a chain lagging behind a pose
-     * that is itself moving.
+     * lives in that difference — bone names with an exporter's numbering on them, a rig exported at
+     * 79 units to its own height, and bones whose local axes are not the ones anybody would have
+     * chosen.
      */
     public static ResourceLocation createPhysicsBoneFoxPrefab() {
-        ESObject root = importFox("TailSubject");
-        // Hurt volumes on real bones. Both the radius and the offset are in blocks — a collider is
-        // placed at its object's position and heading with the rig's scale left out, so neither
-        // field goes through the model's own units. ⚠️ That was not always true: the offset used to
-        // be measured through the scaled rig, so on this fox "move it up 1" was two centimetres
-        // while "radius 1" was a whole block, and this fixture wasted an afternoon on it.
-        java.util.Map<String, ESObject> byName = new java.util.HashMap<>();
-        ESObject.collectByName(root, byName);
-        hurtVolume(byName.get("b_Head_05"), 0.22f);
-        hurtVolume(byName.get("b_Spine01_02"), 0.30f);
-        hurtVolume(byName.get(TAIL_TIP), 0.16f);
-
-        var bone = new com.lowdragmc.entitystudio.runtime.physicsbone.PhysicsBoneComponent();
-        bone.setRootBone(TAIL_ROOT);
-        // and a ball on the hip so the tail cannot swing through the animal it belongs to
-        bone.addLimit(TAIL_BLOCKER, 0f, 0f, 0f, 0.22f);
-        // ⚠️ Deliberately loose and heavy. The assertion is "the simulated tail is somewhere the
-        // animation did not put it", and a stiff, well-damped chain that hugs the animation would be
-        // the right look and a test that cannot fail either way.
-        bone.settings().coneAngle = 75f;
-        bone.settings().gravityScale = 2f;
-        // ⚠️ Unreal's own default damping, not something looser. A loosely damped chain looks more
-        // dramatic and never comes to rest inside a test's patience — the scenario's limit-sphere
-        // group has to be able to say "the tail had stopped, then the ball moved it", and at 0.4 it
-        // was still swinging visibly ten seconds after the animation was paused.
-        bone.settings().linearDamping = 0.7f;
-        bone.settings().angularDamping = 0.7f;
-        bone.settings().thickness = 0.05f;
-        root.addComponent(bone);
-        return writePrefab("TailSubject", root);
-    }
-
-    /** A sphere hurt volume riding a named bone — nothing if the rig has no such bone. */
-    private static void hurtVolume(@org.jetbrains.annotations.Nullable ESObject bone, float radius) {
-        if (bone == null) {
-            return;
+        String sourceRef = EsUiTest.firstRef(SourceModelResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.example.FoxExample.SOURCE);
+        var source = sourceRef == null ? null
+                : AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
+        if (source == null) {
+            throw new IllegalStateException("the fox source is not in the library");
         }
-        var collider = new com.lowdragmc.entitystudio.runtime.collision.ColliderComponent();
-        collider.shape().kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.SPHERE;
-        collider.shape().radius = radius;
-        bone.addComponent(collider);
+        return com.lowdragmc.entitystudio.gui.editor.example.FoxExample
+                .install("TailSubject", source, sourceRef);
     }
 
     private static ESObject volume(String name, float x, float y, float z,

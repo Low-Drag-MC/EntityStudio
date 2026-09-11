@@ -42,4 +42,9 @@ public record IRNode(UUID id, String typeId, Map<String, Object> options) {
         if (v instanceof Number n) return n.floatValue() != 0f;
         return fallback;
     }
+
+    /** A list option, empty when absent — a physics bone's limit rows are the first user. */
+    public String[] stringArrayOption(String key) {
+        return options.get(key) instanceof String[] a ? a : new String[0];
+    }
 }

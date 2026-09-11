@@ -41,6 +41,12 @@ public final class NodeTypeIds {
      */
     public static final String AIM_OFFSET = "anim.aim_offset";
     /**
+     * A run of bones that swings (Unreal's Anim Dynamics). Pose input {@code source}, value input
+     * {@code alpha}; options {@code rootBone}, {@code tipBone}, the solver's own numbers, and
+     * {@code limits} as one {@code String[]} of {@code PhysicsBoneLimit} rows.
+     */
+    public static final String PHYSICS_BONE = "anim.physics_bone";
+    /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
      * structural change.

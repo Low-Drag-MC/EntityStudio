@@ -47,8 +47,14 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
 
     private static final int SELECTED = 0xFFFFC83C;
     private static final int IDLE = 0xFF56C271;
-    /** How many segments a drawn circle has. Twelve reads as round and costs twelve lines. */
-    private static final int SEGMENTS = 12;
+    /**
+     * How many segments a drawn circle has.
+     *
+     * <p>⚠️ Twenty-four rather than the twelve this started at: a twelve-sided ring reads as a
+     * polygon against a smooth model, and an author placing a sphere is judging where its <i>edge</i>
+     * is. The cost is lines, and a viewport draws a handful of volumes rather than a thousand.
+     */
+    private static final int SEGMENTS = 24;
 
     @Override
     public void draw(ColliderComponent collider, ESObject owner, GizmoContext context) {
