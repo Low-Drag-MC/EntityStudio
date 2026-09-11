@@ -514,12 +514,10 @@ UITEST_MUTATIONS = [
      "        }\n",
      ""),
 
-    # the author's report: an opened — or cleared — search box searched for nothing and showed
-    # whatever the last query left in it, so the only way to see a candidate was to type a character
-    ("opening a picker leaves the last query's candidates in it",
-     "src/main/java/com/lowdragmc/entitystudio/client/fx/FxPickers.java",
-     "        offerEverythingOnFocus(picker);\n",
-     ""),
+    # ⚠️ No entry for "a picker opens on the last query's candidates": that fix is in LDLib2's own
+    # SearchComponent.show() (2.2.39.7) and this tool only mutates files under src/. The claim is
+    # asserted in es_montage_editor §10, and it was measured against the unfixed widget — one
+    # candidate, the entry matching the value already chosen.
 
     ("the montage's timeline offers no row for what a window animates",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageTimelineView.java",
