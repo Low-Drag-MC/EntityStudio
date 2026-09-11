@@ -45,12 +45,34 @@ public final class GizmoOptions {
         if (kinds.isEmpty()) {
             return null;
         }
-        List<PreviewOptionsMenu.Option> options = new ArrayList<>(kinds.size());
+        List<PreviewOptionsMenu.Group> groups = new ArrayList<>(kinds.size());
         for (String kind : kinds) {
-            options.add(new PreviewOptionsMenu.Option(kind,
-                    () -> ComponentGizmos.shown(kind),
-                    on -> ComponentGizmos.setShown(kind, on)));
+            groups.add(new PreviewOptionsMenu.Group(kind, List.of(
+                    new PreviewOptionsMenu.Option(SHOW,
+                            () -> ComponentGizmos.shown(kind),
+                            on -> ComponentGizmos.setShown(kind, on)),
+                    new PreviewOptionsMenu.Option(SHOW_ALL,
+                            () -> ComponentGizmos.showAll(kind),
+                            on -> ComponentGizmos.setShowAll(kind, on)))));
         }
-        return PreviewOptionsMenu.button(BUTTON_ID, "es.view.gizmos", options);
+        return PreviewOptionsMenu.groupedButton(BUTTON_ID, "es.view.gizmos", groups);
     }
+
+    /**
+     * Whether this kind is drawn at all.
+     *
+     * <p>⚠️ "Visible" rather than "Show", and the reason is not taste: the row beside it is "Show
+     * All", and every helper that finds a menu row — {@code EsUiTest.clickMenuLeaf}, and a human
+     * scanning for one — matches on containment, so "Show" would name both of them.
+     */
+    public static final String SHOW = "es.view.gizmo.visible";
+    /**
+     * Whether it is drawn for every object rather than only the selected one.
+     *
+     * <p>Two rows rather than one three-state switch because they are two questions: "I never want
+     * to see collision volumes" and "I am placing several of them and need them all on screen at
+     * once". Unity splits them the same way — the Gizmos dropdown's per-script tick, and the scene
+     * view drawing a collider for the selection.
+     */
+    public static final String SHOW_ALL = "es.view.gizmo.show_all";
 }

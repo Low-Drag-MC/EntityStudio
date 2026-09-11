@@ -265,6 +265,56 @@ public class PrefabSceneAdapter {
         }
     }
 
+    /**
+     * <b>Every gizmo in the tree, after the meshes, with the depth test off.</b>
+     *
+     * <p>⚠️ One pass rather than one per proxy, and it is the depth test that forces it. A collider
+     * outline is there to say where a volume is <i>inside</i> the body it wraps, so it has to be
+     * drawn over the mesh — and "over" is a property of when the batch is flushed, not of the render
+     * type. Left to each proxy, a gizmo went into the same line batch as everything else and came out
+     * depth-tested against a mesh that had already been drawn, so every outline that mattered was
+     * exactly the one that vanished. Same rule and same reason as {@link #drawOverlay}.
+     *
+     * <p>The transform is pushed and popped <b>around each object</b>, not nested down the walk:
+     * {@code ESTransform.localToWorld()} is already root-relative, so composing a parent's with a
+     * child's would apply the ancestors twice.
+     */
+    void drawGizmos(PoseStack poseStack, MultiBufferSource buffers, float partialTicks) {
+        ESObject root = root();
+        if (root == null) {
+            return;
+        }
+        if (!(buffers instanceof MultiBufferSource.BufferSource source)) {
+            gizmos(root, poseStack, buffers, partialTicks);
+            return;
+        }
+        source.endBatch();
+        RenderSystem.disableDepthTest();
+        try {
+            gizmos(root, poseStack, buffers, partialTicks);
+            source.endBatch();
+        } finally {
+            RenderSystem.enableDepthTest();
+        }
+    }
+
+    /** ⚠️ Prunes on the eye, subtree and all — the same point {@code PrefabRenderWalk} prunes at. */
+    private void gizmos(ESObject object, PoseStack poseStack, MultiBufferSource buffers,
+                        float partialTicks) {
+        if (EditorVisibility.isHidden(object)) {
+            return;
+        }
+        poseStack.pushPose();
+        poseStack.mulPose(object.transform().localToWorld());
+        ComponentGizmos.draw(object,
+                new GizmoContext(poseStack, buffers, partialTicks, isSelected(object)));
+        poseStack.popPose();
+        List<ESObject> children = object.childObjects();
+        for (int i = 0; i < children.size(); i++) {
+            gizmos(children.get(i), poseStack, buffers, partialTicks);
+        }
+    }
+
     /** The transport's playback rate: every second the viewport sees becomes this many for the tree. */
     private float timeScale = 1f;
 

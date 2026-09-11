@@ -46,7 +46,7 @@ public class PhysicsBoneGizmo implements IComponentGizmo<PhysicsBoneComponent> {
     @Override
     public void draw(PhysicsBoneComponent component, ESObject owner, GizmoContext context) {
         PhysicsBoneChain chain = component.chain();
-        var buffer = context.bufferSource().getBuffer(RenderType.lines());
+        var buffer = context.lines();
         context.poseStack().pushPose();
         // ⚠️ Into the RIG's space, not the owner's. The solver works in model space — the frame the
         // pose source's matrices are in — and the component is usually but not necessarily on the rig

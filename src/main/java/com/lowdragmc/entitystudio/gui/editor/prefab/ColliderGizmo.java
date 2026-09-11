@@ -21,19 +21,24 @@ import java.util.List;
  * <p>The one component whose whole content is a shape and which draws nothing by itself. Without
  * this an author types numbers into a radius field and finds out whether they were right by leaving
  * the editor and swinging a sword. Unity and Unreal both draw collision primitives as wireframes in
- * the viewport for exactly this reason, and both draw <b>all</b> of them rather than only the
- * selected one.
+ * the viewport for exactly this reason.
  *
- * <h2>Always drawn, brighter when selected</h2>
+ * <h2>The selected one, or all of them on request</h2>
  *
- * <p>⚠️ Not "only when selected", which was the obvious reading of the request and is the wrong
- * shape: the thing an author is doing is placing several volumes <i>relative to each other</i> — a
- * head, a torso, a tail — and that is impossible while only one is on screen. The menu is what turns
- * them off ({@code ComponentGizmos}); selection changes the colour, not the presence.
+ * <p>Selection is what puts a volume on screen, and the Gizmos menu's <i>Show All</i> is how an
+ * author asks for the rest — see {@link ComponentGizmos}, which owns both switches. ⚠️ This used to
+ * draw every volume unconditionally, on the reasoning that placing a head, a torso and a tail
+ * relative to each other needs them all at once. That is true while you are doing it and wrong the
+ * rest of the time: a rig with a volume per bone became a ball of lines with the model somewhere
+ * inside it. Both readings are now a switch, and the one that is true "the rest of the time" is the
+ * default. The colour still says which one is selected.
  *
  * <p>Drawn in the owner object's space, with the collider's own offset and rotation composed in —
  * the same two fields the runtime composes, so what is drawn is what is queried rather than an
- * approximation of it.
+ * approximation of it. It is drawn <b>through</b> the model rather than behind it, which is the
+ * depth-test-free pass {@code PrefabSceneAdapter.drawGizmos} exists for: a volume is inside a body
+ * by definition, so an outline that lost to the mesh's depth buffer was invisible exactly when it
+ * mattered.
  */
 public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
 
@@ -47,7 +52,7 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
 
     @Override
     public void draw(ColliderComponent collider, ESObject owner, GizmoContext context) {
-        var buffer = context.bufferSource().getBuffer(RenderType.lines());
+        var buffer = context.lines();
         RenderBufferUtils.drawEdges(context.poseStack(), buffer, edges(collider),
                 context.selected() ? SELECTED : IDLE);
     }

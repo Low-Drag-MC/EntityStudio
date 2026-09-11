@@ -18,4 +18,22 @@ import net.minecraft.client.renderer.MultiBufferSource;
  */
 public record GizmoContext(PoseStack poseStack, MultiBufferSource bufferSource,
                            float partialTicks, boolean selected) {
+
+    /**
+     * <b>The line buffer a gizmo draws into.</b> Here rather than left to each gizmo, because the
+     * render type is what makes the x-ray work and it has to be the same one for all of them.
+     *
+     * <p>⚠️ {@code noDepthLines}, not {@code RenderType.lines()}. A gizmo describes something
+     * <i>inside</i> a body — a volume, a simulated bone, a camera pivot — so it has to be drawn over
+     * the mesh, and turning the depth test off around the flush is not enough on its own:
+     * {@code RenderType.lines()} carries vanilla's {@code LEQUAL_DEPTH_TEST}, whose
+     * {@code setupRenderState} switches the test back <b>on</b> as the batch goes out. The one that
+     * leaves the current state alone is the one with the {@code NO_DEPTH_TEST} shard, and it only
+     * does the right thing in a pass that has already disabled it —
+     * {@code PrefabSceneAdapter.drawGizmos}.
+     */
+    public com.mojang.blaze3d.vertex.VertexConsumer lines() {
+        return bufferSource.getBuffer(
+                com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes.noDepthLines());
+    }
 }

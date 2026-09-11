@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
+import com.lowdragmc.entitystudio.gui.editor.prefab.FollowCameraGizmo;
 import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -55,6 +56,10 @@ public class ComponentGizmoScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
 
         s.settleMs(600).step("two objects, one of them carrying a camera", ctx -> {
+            // ⚠️ Both switches on entry: they are editor preferences, so a run would otherwise start
+            // on whatever the last one left behind and the defaults below would be testing a leftover
+            ComponentGizmos.setShown(FollowCameraGizmo.KIND, true);
+            ComponentGizmos.setShowAll(FollowCameraGizmo.KIND, false);
             ESObject root = EsUiTest.editor(ctx).prefabRoot();
             ctx.require("the project has a root", root != null);
 
@@ -79,14 +84,19 @@ public class ComponentGizmoScenario implements UIScenario {
         // no error anywhere — the same silent shape an unregistered drawer has.
         s.group("a camera gives its object something to click on", g -> {
             g.check("the camera's object has a pick shape", ctx -> {
-                var shape = ComponentGizmos.pickShape(ctx.get(WITH_CAMERA));
+                var shape = ComponentGizmos.pickShape(ctx.get(WITH_CAMERA), true);
                 ctx.log("pick shape bounds = " + (shape.isEmpty() ? "empty" : shape.bounds()));
                 return !shape.isEmpty();
             });
             // ⚠️ And the control. Without it "everything has a pick shape" would pass just as well,
             // which is what a registry that answered for every type would do.
             g.check("and an object with no such component has none", ctx ->
-                    ComponentGizmos.pickShape(ctx.get(WITHOUT)).isEmpty());
+                    ComponentGizmos.pickShape(ctx.get(WITHOUT), true).isEmpty());
+            // ⚠️ The other control, and the new rule: the SAME object, not selected, has nothing to
+            // click. Without this the check above passes under "draw everything always", which is
+            // what this used to do.
+            g.check("and it has none while it is not the selected object", ctx ->
+                    ComponentGizmos.pickShape(ctx.get(WITH_CAMERA), false).isEmpty());
             g.screenshot("90_camera_gizmo");
         });
 
@@ -101,7 +111,7 @@ public class ComponentGizmoScenario implements UIScenario {
                 var moved = ctx.<ESObject>get(WITH_CAMERA).transform().localPosition();
                 ctx.log("object now at " + moved);
                 return Math.abs(moved.x + ASIDE) < 1e-4f
-                        && !ComponentGizmos.pickShape(ctx.get(WITH_CAMERA)).isEmpty();
+                        && !ComponentGizmos.pickShape(ctx.get(WITH_CAMERA), true).isEmpty();
             });
             g.screenshot("91_camera_gizmo_moved");
         });
@@ -116,6 +126,20 @@ public class ComponentGizmoScenario implements UIScenario {
         s.group("clicking the frustum selects its object", g -> {
             g.step("select something else first, so the check cannot pass by accident", ctx ->
                     EsUiTest.editor(ctx).onObjectSelected(ctx.get(WITHOUT)));
+            // ⚠️ …which, by the default rule, also takes the frustum off screen — so the click below
+            // would hit nothing. That is the point of the switch and it is asserted first, through
+            // the very same path: the proxy, not the registry.
+            g.settleMs(300).check("while Show All is off, a ray at it consumes nothing", ctx -> {
+                ESObject target = ctx.get(WITH_CAMERA);
+                var at = target.transform().localPosition();
+                Ray ray = new Ray(new Vector3f(at.x, at.y + 8f, at.z),
+                        new Vector3f(at.x, at.y - 8f, at.z));
+                var proxy = EsUiTest.editor(ctx).sceneView.adapter.proxyFor(target);
+                ctx.require("the object has a proxy in the scene", proxy != null);
+                return !proxy.onMouseClick(ray);
+            });
+            g.step("ask for every camera, the way the Gizmos menu does", ctx ->
+                    ComponentGizmos.setShowAll(FollowCameraGizmo.KIND, true));
             g.settleMs(300).check("a ray at the camera's pivot selects the camera's object", ctx -> {
                 ESObject target = ctx.get(WITH_CAMERA);
                 var at = target.transform().localPosition();
@@ -138,6 +162,11 @@ public class ComponentGizmoScenario implements UIScenario {
             });
         });
 
-        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.teardown("close the editor", ctx -> {
+            // the preference is the editor's, not this run's — leaving it on would change what the
+            // next scenario's default means
+            ComponentGizmos.setShowAll(FollowCameraGizmo.KIND, false);
+            ctx.mc().setScreen(null);
+        });
     }
 }

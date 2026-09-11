@@ -47,30 +47,56 @@ public final class PreviewOptionsMenu {
     public record Option(String nameKey, BooleanSupplier on, Consumer<Boolean> set) {
     }
 
+    /**
+     * Several options behind one row, as a submenu.
+     *
+     * <p>⚠️ The group's row is where the <b>tooltip</b> goes, and that is not a layout preference.
+     * The toolkit builds a submenu lazily, as its own {@code Menu}, when the row is hovered — so the
+     * rows inside one are not in {@link Menu#getNodeUIs()} of the menu this opens and there is
+     * nothing to hang a tooltip on. The sentence that explains a kind belongs to the kind anyway.
+     */
+    public record Group(String nameKey, List<Option> options) {
+    }
+
     /** The button that opens them. Give it an id so a UI test can press the real thing. */
     public static UIElement button(String id, String nameKey, List<Option> options) {
+        return button(id, nameKey, List.of(new Group(nameKey, options)), true);
+    }
+
+    /** As above, but each row opens a submenu of its own options. */
+    public static UIElement groupedButton(String id, String nameKey, List<Group> groups) {
+        return button(id, nameKey, groups, false);
+    }
+
+    private static UIElement button(String id, String nameKey, List<Group> groups, boolean flat) {
         Button button = new Button();
         button.setText(nameKey, true).setId(id).layout(l -> l.height(14));
         button.style(style -> style.tooltips(Component.translatable(nameKey + ".tips")));
-        button.setOnClick(event -> open(button, options));
+        button.setOnClick(event -> open(button, groups, flat));
         return button;
     }
 
-    private static void open(UIElement button, List<Option> options) {
+    private static void open(UIElement button, List<Group> groups, boolean flat) {
         var ui = button.getModularUI();
         if (ui == null) {
             return;
         }
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        for (Option option : options) {
-            // ⚠️ The tick is the entry's icon and the icon is DYNAMIC — the toolkit's menu has no
-            // checkbox of its own, and an icon in that slot is where Unreal draws one. Dynamic
-            // because the menu no longer closes when an entry is picked: a texture chosen while
-            // building would keep showing the state the menu opened with.
-            menu.leaf(DynamicTexture.of(() -> option.on().getAsBoolean()
-                            ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK),
-                    Component.translatable(option.nameKey()),
-                    () -> option.set().accept(!option.on().getAsBoolean()));
+        List<String> rowKeys = new java.util.ArrayList<>();
+        for (Group group : groups) {
+            if (flat) {
+                for (Option option : group.options()) {
+                    tick(menu, option);
+                    rowKeys.add(option.nameKey());
+                }
+            } else {
+                menu.branch(Component.translatable(group.nameKey()), sub -> {
+                    for (Option option : group.options()) {
+                        tick(sub, option);
+                    }
+                });
+                rowKeys.add(group.nameKey());
+            }
         }
         var root = ui.ui.rootElement;
         // under the button rather than at the cursor: it belongs to the button, and a menu that
@@ -90,11 +116,24 @@ public final class PreviewOptionsMenu {
                     layout.top(at.y);
                 });
         root.addChild(opened);
-        explain(opened, options);
+        explain(opened, rowKeys);
     }
 
     /**
-     * Hangs each option's {@code .tips} on its row.
+     * ⚠️ The tick is the entry's icon and the icon is DYNAMIC — the toolkit's menu has no checkbox
+     * of its own, and an icon in that slot is where Unreal draws one. Dynamic because the menu no
+     * longer closes when an entry is picked: a texture chosen while building would keep showing the
+     * state the menu opened with.
+     */
+    private static void tick(TreeBuilder.Menu menu, Option option) {
+        menu.leaf(DynamicTexture.of(() -> option.on().getAsBoolean()
+                        ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK),
+                Component.translatable(option.nameKey()),
+                () -> option.set().accept(!option.on().getAsBoolean()));
+    }
+
+    /**
+     * Hangs each row's {@code .tips} on it.
      *
      * <p>⚠️ Afterwards, off the built rows, because the toolkit's menu takes a name and an icon per
      * entry and has nowhere to put a tooltip. Without this the three sentences an author needs — most
@@ -102,13 +141,13 @@ public final class PreviewOptionsMenu {
      * Editor Seed is what makes two frames comparable — are in the language file with nothing showing
      * them: the switches that used to carry them are gone.
      */
-    private static void explain(Menu<Tuple<IGuiTexture, Component>, Runnable> menu, List<Option> options) {
+    private static void explain(Menu<Tuple<IGuiTexture, Component>, Runnable> menu, List<String> rowKeys) {
         int index = 0;
         for (UIElement row : menu.getNodeUIs().values()) {
-            if (index >= options.size()) {
+            if (index >= rowKeys.size()) {
                 break;
             }
-            String tips = options.get(index++).nameKey() + ".tips";
+            String tips = rowKeys.get(index++) + ".tips";
             row.style(style -> style.tooltips(Component.translatable(tips)));
         }
     }

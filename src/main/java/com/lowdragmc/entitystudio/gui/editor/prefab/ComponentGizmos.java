@@ -29,11 +29,29 @@ import java.util.Set;
  * lang key and it is what appears in the menu, so two component types that draw the same idea can
  * share one switch by sharing one key.
  *
+ * <h2>Drawn for the selected object, or for all of them</h2>
+ *
+ * <p>Each kind has <b>two</b> switches. The first is whether it is drawn at all; the second,
+ * {@link #showAll}, is whether it is drawn for every object or only for the one that is selected,
+ * and it is <b>off</b> to begin with. That is Unity's behaviour — a collider's wireframe appears
+ * when you select the object that carries it, and the Gizmos dropdown is where you ask for all of
+ * them at once — and it is what keeps a rig with a volume on every bone from being a ball of lines.
+ *
  * <h2>⚠️ A hidden gizmo is not clickable either</h2>
  *
- * <p>{@link #pickShape} honours the same switches {@link #draw} does. The alternative — drawing
- * nothing but still selecting — is a viewport that answers a click with something the author cannot
- * see, which is worse than either. Unity does the same: gizmo picking follows gizmo visibility.
+ * <p>{@link #pickShape} honours the same switches {@link #draw} does, {@link #showAll} included. The
+ * alternative — drawing nothing but still selecting — is a viewport that answers a click with
+ * something the author cannot see, which is worse than either. Unity does the same: gizmo picking
+ * follows gizmo visibility. ⚠️ The consequence is real and deliberate: with {@code showAll} off, a
+ * click in the viewport selects nothing, and the Hierarchy is how an object is reached. Turning the
+ * kind's <i>Show All</i> on is what puts click-to-select back.
+ *
+ * <h2>⚠️ A disabled component draws nothing</h2>
+ *
+ * <p>{@link ESComponent#isActive()}, which is the component's own switch <i>and</i> its object's
+ * place in the tree. A gizmo is a picture of what a component is doing, so one that is not running
+ * has no picture to show — and an outline left behind by a collider that was switched off is a lie
+ * about where the volume is, not a leftover.
  *
  * <p>This only exists when there is an editor. See {@link IComponentGizmo} for why the in-game
  * drawer and this are separate interfaces at all.
@@ -90,8 +108,8 @@ public final class ComponentGizmos {
     }
 
     /**
-     * Whether this kind is being drawn. On unless somebody said otherwise — an author who adds a
-     * component should see what it does without going looking for a switch first.
+     * Whether this kind is being drawn at all. On unless somebody said otherwise — an author who
+     * adds a component should see what it does without going looking for a switch first.
      */
     public static boolean shown(String kindKey) {
         return EditorPrefs.flag(prefKey(kindKey), true);
@@ -101,8 +119,32 @@ public final class ComponentGizmos {
         EditorPrefs.setFlag(prefKey(kindKey), shown);
     }
 
+    /**
+     * Whether this kind is drawn for <b>every</b> object rather than only the selected one.
+     *
+     * <p>Off by default. A character rig carries a volume on a dozen bones and a physics bone on
+     * several chains, and all of them at once is a ball of lines that hides the model they are
+     * supposed to be placed against.
+     */
+    public static boolean showAll(String kindKey) {
+        return EditorPrefs.flag(allKey(kindKey), false);
+    }
+
+    public static void setShowAll(String kindKey, boolean all) {
+        EditorPrefs.setFlag(allKey(kindKey), all);
+    }
+
+    /** Whether a kind is drawn for an object, given whether that object is the selected one. */
+    public static boolean draws(String kindKey, boolean selected) {
+        return shown(kindKey) && (selected || showAll(kindKey));
+    }
+
     private static String prefKey(String kindKey) {
         return "gizmo." + kindKey;
+    }
+
+    private static String allKey(String kindKey) {
+        return "gizmo." + kindKey + ".all";
     }
 
     /**
@@ -115,8 +157,11 @@ public final class ComponentGizmos {
     @SuppressWarnings("unchecked")
     public static void draw(ESObject object, GizmoContext context) {
         for (ESComponent component : object.components()) {
+            if (!component.isActive()) {
+                continue;   // see the class javadoc: a component that is not running has no picture
+            }
             for (Entry entry : entriesFor(component)) {
-                if (shown(entry.kindKey())) {
+                if (draws(entry.kindKey(), context.selected())) {
                     ((IComponentGizmo<ESComponent>) entry.gizmo()).draw(component, object, context);
                 }
             }
@@ -129,13 +174,18 @@ public final class ComponentGizmos {
      * <p>{@link Shapes#empty()} when none of them has anything to point at — an object with only a
      * mover on it is still selectable from the Hierarchy, and it would be worse for the viewport to
      * claim a hit where nothing is drawn.
+     *
+     * @param selected whether this is the selected object, for the same rule {@link #draw} follows
      */
     @SuppressWarnings("unchecked")
-    public static VoxelShape pickShape(ESObject object) {
+    public static VoxelShape pickShape(ESObject object, boolean selected) {
         VoxelShape shape = Shapes.empty();
         for (ESComponent component : object.components()) {
+            if (!component.isActive()) {
+                continue;
+            }
             for (Entry entry : entriesFor(component)) {
-                if (shown(entry.kindKey())) {
+                if (draws(entry.kindKey(), selected)) {
                     shape = Shapes.or(shape,
                             ((IComponentGizmo<ESComponent>) entry.gizmo()).pickShape(component));
                 }

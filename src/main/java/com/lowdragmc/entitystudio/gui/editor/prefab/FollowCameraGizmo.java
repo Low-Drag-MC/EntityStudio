@@ -55,12 +55,12 @@ public class FollowCameraGizmo implements IComponentGizmo<FollowCameraComponent>
 
     @Override
     public void draw(FollowCameraComponent camera, ESObject owner, GizmoContext context) {
-        var buffer = context.bufferSource().getBuffer(RenderType.lines());
+        var buffer = context.lines();
         int colour = context.selected() ? SELECTED : IDLE;
-        // ⚠️ The marker is always drawn and the frustum only when selected — the split Unreal makes
-        // too, with a camera mesh that is always there and a frustum behind a flag
-        // ({@code CameraComponent.cpp:166-186}). A viewport with four cameras in it would otherwise
-        // be four overlapping cones, and the marker is also what a click has to find.
+        // ⚠️ The marker is drawn whenever this is drawn at all and the frustum only when selected —
+        // the split Unreal makes too, with a camera mesh that is always there and a frustum behind a
+        // flag ({@code CameraComponent.cpp:166-186}). Under Show All a viewport with four cameras in
+        // it would otherwise be four overlapping cones, and the marker is what a click has to find.
         RenderBufferUtils.drawEdges(context.poseStack(), buffer, marker(), colour);
         if (context.selected()) {
             RenderBufferUtils.drawEdges(context.poseStack(), buffer, frustum(camera), colour);

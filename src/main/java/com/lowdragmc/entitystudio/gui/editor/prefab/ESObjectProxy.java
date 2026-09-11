@@ -102,18 +102,10 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
                     LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden));
             // and whatever the viewport wants over them — see PrefabSceneAdapter.setOverlay
             adapter.drawOverlay(poseStack, bufferSource);
-        }
-        // ⚠️ Gizmos are the other way round: every proxy draws its OWN object's, because a gizmo is
-        // about the object it is on rather than about where a renderer wants to be. Hidden objects
-        // draw none, so the eye toggle hides the helper along with the thing it helps with.
-        if (!EditorVisibility.isHidden(data)) {
-            poseStack.pushPose();
-            // root-relative, like every other matrix here: the incoming stack is at the scene root
-            // because a proxy's own transform is identity (the data's is the one that means anything)
-            poseStack.mulPose(data.transform().localToWorld());
-            ComponentGizmos.draw(data, new GizmoContext(poseStack, bufferSource, partialTicks,
-                    adapter.isSelected(data)));
-            poseStack.popPose();
+            // ⚠️ …and every gizmo in the tree, last and with the depth test off. It used to be each
+            // proxy drawing its own object's, which reads better and cannot work: the outlines went
+            // into the pass's ordinary line batch and were hidden by the very mesh they describe.
+            adapter.drawGizmos(poseStack, bufferSource, partialTicks);
         }
     }
 
@@ -139,7 +131,7 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
         if (EditorVisibility.isHidden(data)) {
             return Shapes.empty();   // hidden means not there, for a click as much as for the eye
         }
-        VoxelShape local = ComponentGizmos.pickShape(data);
+        VoxelShape local = ComponentGizmos.pickShape(data, adapter != null && adapter.isSelected(data));
         if (local.isEmpty()) {
             return local;
         }
