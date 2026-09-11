@@ -180,32 +180,21 @@ public class PrefabInstanceComponent extends ESComponent {
     }
 
     /**
-     * Takes the space it is being dropped into back out of the nested prefab's own scale.
+     * <b>Nothing, deliberately</b> — a nested prefab keeps the size it was authored at and inherits
+     * whatever its parent's transform does to it, which is what nesting means in Unity and Unreal.
      *
-     * <p>glTF has no unit convention, so two prefabs from two sources are routinely authored at
-     * wildly different scales — the Khronos fox is 79 model units tall, a Mixamo rig about 1 — and
-     * each carries, on its own root, the scale that puts <i>it</i> into blocks. A nested prefab sits
-     * inside a space that has already been scaled by its host's, so leaving its own scale on top
-     * would square the conversion: a correctly mounted sword is a sub-pixel speck at the
-     * character's hand — positioned perfectly, and invisible.
+     * <p>⚠️ There was a conversion here, and its disappearance is the point. glTF has no unit
+     * convention, so two prefabs from two sources arrived at wildly different scales — the Khronos
+     * fox 79 units tall, a Mixamo rig about 1 — and a sword mounted in a fox's hand was a sub-pixel
+     * speck: positioned perfectly, and invisible. This divided the two recorded heights to fix it.
+     * The import now converts both assets into blocks as it writes them, so there is nothing left to
+     * convert here; and a conversion that stayed would be actively wrong, because it would also undo
+     * a scale an author put on the parent on purpose.
      *
-     * <p>What is divided out is the scale <b>accumulated down to this object</b>, straight off
-     * {@code localToWorld}, so the content's root ends up at exactly the world scale its asset asks
-     * for. ⚠️ Not "the scale of the nearest ancestor that records a height", which is the obvious
-     * reading and is wrong the moment anything nests twice: <i>this</i> method has already rewritten
-     * that ancestor's scale, so a gem in a sword in a character divided by the sword's <i>adjusted</i>
-     * number and came out a hundred times too small. The accumulated matrix has no such memory, and
-     * it also picks up a scale on an intermediate bone, which the old ratio silently ignored.
+     * <p>Kept as a call rather than deleted at the call site so that the reason survives: this is
+     * the place anybody will come looking when a nested prefab is the wrong size.
      */
     private void matchUnitScale(ESObject content) {
-        if (owner == null) {
-            return;
-        }
-        // allocated rather than pooled: this runs once, when a nested prefab is expanded
-        float enclosing = owner.transform().localToWorld().getScale(new org.joml.Vector3f()).x();
-        if (enclosing > 1e-6f) {
-            content.transform().localScale().div(enclosing);
-        }
     }
 
     private void detachExpanded() {

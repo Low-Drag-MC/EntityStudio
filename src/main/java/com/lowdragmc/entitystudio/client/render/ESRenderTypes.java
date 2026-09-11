@@ -46,4 +46,29 @@ public final class ESRenderTypes extends RenderType {
     public static RenderType thickNoDepthLines() {
         return THICK_NO_DEPTH_LINES;
     }
+
+    /**
+     * What the viewport's gizmos are drawn with: x-ray lines, heavier than a hairline.
+     *
+     * <p>⚠️ A third width rather than reusing either of the others. LDLib2's {@code noDepthLines} is
+     * a one-pixel hairline meant for a rig's bones, where a hundred of them at any more would be a
+     * solid mass; a collider outline is two or three circles and has to be legible against a
+     * textured model at a distance. The selected bone's 6 is too heavy for a shape made of arcs.
+     */
+    private static final RenderType GIZMO_LINES = create("es_gizmo_lines",
+            DefaultVertexFormat.POSITION_COLOR_NORMAL, VertexFormat.Mode.LINES, 256, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RENDERTYPE_LINES_SHADER)
+                    .setLineState(new RenderStateShard.LineStateShard(OptionalDouble.of(3.5f)))
+                    .setLayeringState(VIEW_OFFSET_Z_LAYERING)
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setOutputState(ITEM_ENTITY_TARGET)
+                    .setDepthTestState(NO_DEPTH_TEST)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .setCullState(NO_CULL)
+                    .createCompositeState(false));
+
+    public static RenderType gizmoLines() {
+        return GIZMO_LINES;
+    }
 }

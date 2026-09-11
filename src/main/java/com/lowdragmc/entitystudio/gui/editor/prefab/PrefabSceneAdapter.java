@@ -304,11 +304,10 @@ public class PrefabSceneAdapter {
         if (EditorVisibility.isHidden(object)) {
             return;
         }
-        poseStack.pushPose();
-        poseStack.mulPose(object.transform().localToWorld());
+        // ⚠️ The object's transform is pushed inside ComponentGizmos, per gizmo: a collider wants the
+        // object's place without its scale and a physics chain wants it with — see drawsUnscaled.
         ComponentGizmos.draw(object,
                 new GizmoContext(poseStack, buffers, partialTicks, isSelected(object)));
-        poseStack.popPose();
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {
             gizmos(children.get(i), poseStack, buffers, partialTicks);

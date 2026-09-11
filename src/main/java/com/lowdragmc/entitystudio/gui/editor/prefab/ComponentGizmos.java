@@ -7,6 +7,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -161,11 +164,44 @@ public final class ComponentGizmos {
                 continue;   // see the class javadoc: a component that is not running has no picture
             }
             for (Entry entry : entriesFor(component)) {
-                if (draws(entry.kindKey(), context.selected())) {
-                    ((IComponentGizmo<ESComponent>) entry.gizmo()).draw(component, object, context);
+                if (!draws(entry.kindKey(), context.selected())) {
+                    continue;
                 }
+                IComponentGizmo<ESComponent> gizmo = (IComponentGizmo<ESComponent>) entry.gizmo();
+                // ⚠️ The transform is pushed HERE, per gizmo, because which matrix is the right one
+                // is the gizmo's own answer — see IComponentGizmo.drawsUnscaled.
+                context.poseStack().pushPose();
+                context.poseStack().mulPose(gizmo.drawsUnscaled()
+                        ? unscaled(object) : object.transform().localToWorld());
+                gizmo.draw(component, object, context);
+                context.poseStack().popPose();
             }
         }
+    }
+
+    /** ⚠️ Render thread only, like everything here; one scratch rather than a matrix per gizmo. */
+    private static final Matrix4f UNSCALED = new Matrix4f();
+    private static final Vector3f AT = new Vector3f();
+    private static final Quaternionf TURN = new Quaternionf();
+
+    /**
+     * An object's place and heading with its scale taken out — the matrix
+     * {@code ColliderComponent.writeTransform} effectively works in.
+     *
+     * <p>{@code getUnnormalizedRotation} then {@code normalize}, and not {@code getNormalizedRotation},
+     * for the reason the collider itself documents: the latter is only correct for a matrix whose
+     * upper 3×3 is already orthonormal, and one with a scale in it is not.
+     */
+    private static Matrix4f unscaled(ESObject object) {
+        Matrix4f world = object.transform().localToWorld();
+        world.getTranslation(AT);
+        world.getUnnormalizedRotation(TURN);
+        if (TURN.lengthSquared() > 1e-12f) {
+            TURN.normalize();
+        } else {
+            TURN.identity();
+        }
+        return UNSCALED.translationRotate(AT.x, AT.y, AT.z, TURN);
     }
 
     /**

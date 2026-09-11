@@ -239,7 +239,7 @@ public final class PrefabInstance {
         return root;
     }
 
-    /** The model-space height the prefab was authored at, or 0 when the asset did not record one. */
+    /** How tall this prefab is in blocks, or 0 when the asset did not record a height. */
     public float unitHeight() {
         return root.unitHeight();
     }
@@ -251,9 +251,10 @@ public final class PrefabInstance {
      * over. It threw the authored size away: the factor is {@code hostHeight / unitHeight}, so a fox
      * and a dragon on the same entity came out the same height and no number an author typed could
      * change it. And it made a document a different size from the same prefab in the game, because a
-     * document has no host — the fox is 79 model units tall, so it was 79 blocks tall in the editor
-     * and 1.9 in the world. A prefab is now the size its root transform says it is, in both, and
-     * this is the opt-in for the case that rule was written for: see {@link ESMountFlags#FIT_HOST}.
+     * document has no host — the fox was 79 model units tall, so it was 79 blocks tall in the editor
+     * and 1.9 in the world. The import bakes the size into the asset now, so a prefab is simply the
+     * size it is, in both; this is the opt-in for the case that rule was written for, one rig
+     * standing in for whatever body it is put on — see {@link ESMountFlags#FIT_HOST}.
      *
      * <p>⚠️ The <b>standing</b> height, not {@code getBbHeight()}: that one is whatever the current
      * pose is, so a mount shrank to 83% when its host crouched and 11% when it slept.
@@ -270,18 +271,14 @@ public final class PrefabInstance {
     }
 
     /**
-     * <b>One model unit, in blocks</b> — the factor anything authored in the rig's own numbers has
-     * to pass through to become a distance in the world.
+     * <b>One unit of this tree, in blocks</b> — what anything read out of the rig has to pass
+     * through to become a distance in the world.
      *
-     * <p>A clip's root-motion track, a bone length, a physics chain's reach: all of them are in
-     * whatever units the glTF was exported in, because that is what the importer baked into the
-     * skeleton. What turns them into blocks is the scale standing between the rig and the world —
-     * the prefab root's own scale (which is where an import now records "this model is 1.9 blocks
-     * tall") times whatever {@link #hostScale()} adds on top.
-     *
-     * <p>⚠️ It was {@code hostScale()} alone, which was the same number only because the runtime was
-     * doing the fitting. Now that the scale lives on the transform, reading the flag would give 1
-     * and every root-motion step would be thirty metres long.
+     * <p>Normally <b>1</b>, and that is the whole point of baking the import scale into the assets:
+     * a clip's root-motion track, a bone length and a physics chain's reach are already in blocks,
+     * because the mesh, the bind pose and the clips were converted into blocks at import
+     * ({@code ImportSettings.fitHeight}). The only thing that can still stand between them and the
+     * world is a mount that asked to be resized to its host.
      */
     public float modelToBlocks() {
         return hostScale() * root.transform().localScale().x();

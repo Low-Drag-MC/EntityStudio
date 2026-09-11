@@ -238,7 +238,7 @@ public class PhysicsBoneComponent extends ESComponent implements IPosePostPass {
      * teleport becomes a chain stretched across the map.
      */
     private void measureRigMotion(PoseSourceComponent source, float deltaSeconds) {
-        ESObject rig = source.poseRoot();
+        ESObject rig = rigOf(source);
         if (rig == null) {
             return;
         }
@@ -261,6 +261,30 @@ public class PhysicsBoneComponent extends ESComponent implements IPosePostPass {
             // the editor preview: no entity, so the rig's own space is the only frame there is
             scratchMatrix.set(rig.transform().localToWorld());
         }
+        measured(scratchMatrix, deltaSeconds);
+    }
+
+    /**
+     * <b>The object whose matrix says how big the rig is</b> — its root bone, not the object the
+     * pose source sits on.
+     *
+     * <p>⚠️ They are not the same object and the difference is the entire model scale. An import
+     * bakes "how many blocks is one exported unit" onto the rig's <b>root joint</b>, the way
+     * Unreal's {@code ImportUniformScale} does, and that joint is a child of the object carrying the
+     * animation. Measured one level too high the answer is 1, every length in the settings is read
+     * as a model unit, and a fox's tail gets a gravity eighty times too small.
+     */
+    @Nullable
+    private ESObject rigOf(PoseSourceComponent source) {
+        ESObject poseRoot = source.poseRoot();
+        if (poseRoot == null) {
+            return null;
+        }
+        ESObject bone = source.rootBone().resolve(poseRoot.root());
+        return bone != null ? bone : poseRoot;
+    }
+
+    private void measured(Matrix4f scratchMatrix, float deltaSeconds) {
         scratchMatrix.getTranslation(scratchA);
         scratchMatrix.getUnnormalizedRotation(scratchQ);
         float lengthSquared = scratchQ.lengthSquared();

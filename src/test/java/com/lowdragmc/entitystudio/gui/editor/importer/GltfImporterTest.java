@@ -151,7 +151,7 @@ class GltfImporterTest {
                 "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3, \"material\": 0}]}],\n"
                         + "  \"materials\": [{\"name\": \"Paint\"}],\n  \"animations\""));
         ImportResult result = new GltfImporter().importModel(file.toFile(),
-                new ImportSettings(1f, false, true, true, false));
+                new ImportSettings(1f, false, true, true, false, 0f));
 
         assertTrue(result.success(), "issues: " + result.issues());
         var names = result.meshes().stream().map(Mesh::name).toList();
@@ -180,7 +180,7 @@ class GltfImporterTest {
     @Test
     void importsSkeletonMeshAndAnimation() throws IOException {
         ImportResult result = new GltfImporter().importModel(
-                writeTestGltf().toFile(), new ImportSettings(1f, false, true, true, false));
+                writeTestGltf().toFile(), new ImportSettings(1f, false, true, true, false, 0f));
 
         assertTrue(result.success(), "issues: " + result.issues());
 
@@ -236,7 +236,7 @@ class GltfImporterTest {
     @Test
     void bakesScaleAndFacingIntoRootJoint() throws IOException {
         ImportResult result = new GltfImporter().importModel(
-                writeTestGltf().toFile(), new ImportSettings(2f, true, false, true, false));
+                writeTestGltf().toFile(), new ImportSettings(2f, true, false, true, false, 0f));
 
         assertTrue(result.success(), "issues: " + result.issues());
         LocalPose bind = new LocalPose(2);
@@ -254,6 +254,56 @@ class GltfImporterTest {
         Vector3f childT = new Vector3f();
         bind.getTranslation(1, childT);
         assertEquals(1f, childT.y, EPS);                 // non-root locals untouched
+    }
+
+    /**
+     * <b>The fit is the scale, worked out from the model instead of typed.</b>
+     *
+     * <p>Unity's Scale Factor and Unreal's {@code ImportUniformScale} are a number the author has to
+     * know; glTF carries no unit convention, so for most files they do not. Asked for a height
+     * instead, the importer measures what it converted and converts it again at the factor that
+     * lands on it — and it has to reach the geometry, not just the skeleton, which is what the
+     * second assertion is for.
+     */
+    @Test
+    void fitsTheModelToAHeightInBlocks() throws IOException {
+        var file = writeTestGltf().toFile();
+        ImportResult raw = new GltfImporter().importModel(file,
+                new ImportSettings(1f, false, true, true, false, 0f));
+        assertTrue(raw.success(), "issues: " + raw.issues());
+        float rawHeight = height(raw);
+        assertTrue(rawHeight > EPS, "the fixture has to have some height to fit: " + rawHeight);
+
+        ImportResult fitted = new GltfImporter().importModel(file,
+                new ImportSettings(1f, false, true, true, false, 4f));
+        assertTrue(fitted.success(), "issues: " + fitted.issues());
+
+        // ⚠️ Read off the ROOT JOINT, not the vertices: a skinned mesh's geometry is never touched
+        // by the import scale — the factor goes onto the rig's root bind scale and the model is
+        // drawn through it, which is what bakesScaleAndFacingIntoRootJoint pins down. Measuring the
+        // mesh again would report the raw height and call a working fit a failure.
+        LocalPose bind = new LocalPose(fitted.skeleton().jointCount());
+        fitted.skeleton().copyBindPoseTo(bind);
+        Vector3f scale = new Vector3f();
+        bind.getScale(0, scale);
+        assertEquals(4f / rawHeight, scale.y, 1e-4f, "the rig is scaled to the asked-for height");
+        assertEquals(4f, height(fitted) * scale.y, 1e-3f, "which is that height, as drawn");
+    }
+
+    /** The tallest converted mesh, in whatever units it came out in. */
+    private static float height(ImportResult result) {
+        float min = Float.MAX_VALUE;
+        float max = -Float.MAX_VALUE;
+        for (var mesh : result.meshes()) {
+            for (int s = 0; s < mesh.submeshCount(); s++) {
+                float[] positions = mesh.submesh(s).positions();
+                for (int i = 1; i < positions.length; i += 3) {
+                    min = Math.min(min, positions[i]);
+                    max = Math.max(max, positions[i]);
+                }
+            }
+        }
+        return max > min ? max - min : 0f;
     }
 
     /**
@@ -354,7 +404,7 @@ class GltfImporterTest {
     @Test
     void anIkTargetBesideTheRootDoesNotStopTheRootsTravelBeingExtracted() throws IOException {
         ImportResult result = new GltfImporter().importModel(
-                writeIkRigGltf().toFile(), new ImportSettings(1f, false, true, false, true));
+                writeIkRigGltf().toFile(), new ImportSettings(1f, false, true, false, true, 0f));
         assertTrue(result.success(), "issues: " + result.issues());
         assertEquals(1, result.clips().size());
         var clip = result.clips().get(0);
@@ -466,7 +516,7 @@ class GltfImporterTest {
     @Test
     void anArmatureJointAboveTheRootWithOnlyARotationDoesNotTakeTheRootsPlace() throws IOException {
         ImportResult result = new GltfImporter().importModel(
-                writeArmatureRigGltf().toFile(), new ImportSettings(1f, false, true, false, true));
+                writeArmatureRigGltf().toFile(), new ImportSettings(1f, false, true, false, true, 0f));
         assertTrue(result.success(), "issues: " + result.issues());
         var clip = result.clips().get(0);
         assertNotNull(clip.rootMotion(), "the lunge has root motion");

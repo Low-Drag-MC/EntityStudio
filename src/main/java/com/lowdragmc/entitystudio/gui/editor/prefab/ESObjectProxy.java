@@ -125,13 +125,20 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
      *
      * <p>⚠️ Translation only, deliberately: a pick box that sheared with a scaled or rotated object
      * would stop agreeing with the handle drawn at its centre.
+     *
+     * <p>⚠️⚠️ <b>Nothing at all for the object that is already selected.</b> Clicking the gizmo of
+     * the thing you have selected cannot change the selection, so all such a pick box can do is
+     * swallow the click — and a swallowed click in this scene editor is a left-drag that does not
+     * reach the camera. With the selected object's gizmo being the one that <i>is</i> drawn, that
+     * dead zone sat exactly where the author is looking.
      */
     @Override
     public VoxelShape getCollisionShape() {
-        if (EditorVisibility.isHidden(data)) {
+        if (EditorVisibility.isHidden(data)
+                || (adapter != null && adapter.isSelected(data))) {
             return Shapes.empty();   // hidden means not there, for a click as much as for the eye
         }
-        VoxelShape local = ComponentGizmos.pickShape(data, adapter != null && adapter.isSelected(data));
+        VoxelShape local = ComponentGizmos.pickShape(data, false);
         if (local.isEmpty()) {
             return local;
         }

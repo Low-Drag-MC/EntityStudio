@@ -39,33 +39,41 @@ public final class ImportSettingsEditor {
     public static IConfigurable of(Supplier<ImportSettings> settings,
                                    Consumer<ImportSettings> onChange) {
         return IConfigurable.create(group -> {
-            group.addConfigurator(number("es.import.scale", 0.01f, 100f,
+            // ⚠️ Above the Scale Factor, because it is the one that is normally used: glTF carries
+            // no unit convention, so "how tall should this be" is a question an author can answer
+            // and "multiply every vertex by 0.024" is not. Zero hands control back to Scale Factor.
+            group.addConfigurator(number("es.import.fit_height", 0f, 64f,
+                    () -> settings.get().fitHeight(),
+                    value -> onChange.accept(with(settings.get(), null, null, null, null, null, value))));
+            group.addConfigurator(number("es.import.scale", 0.0001f, 100f,
                     () -> settings.get().scale(),
-                    value -> onChange.accept(with(settings.get(), value, null, null, null, null))));
+                    value -> onChange.accept(with(settings.get(), value, null, null, null, null, null))));
             group.addConfigurator(bool("es.import.rotate_y180",
                     () -> settings.get().rotateY180(),
-                    value -> onChange.accept(with(settings.get(), null, value, null, null, null))));
+                    value -> onChange.accept(with(settings.get(), null, value, null, null, null, null))));
             group.addConfigurator(bool("es.import.import_animations",
                     () -> settings.get().importAnimations(),
-                    value -> onChange.accept(with(settings.get(), null, null, value, null, null))));
+                    value -> onChange.accept(with(settings.get(), null, null, value, null, null, null))));
             group.addConfigurator(bool("es.import.default_loop",
                     () -> settings.get().defaultLoop(),
-                    value -> onChange.accept(with(settings.get(), null, null, null, value, null))));
+                    value -> onChange.accept(with(settings.get(), null, null, null, value, null, null))));
             group.addConfigurator(bool("es.import.extract_root_motion",
                     () -> settings.get().extractRootMotion(),
-                    value -> onChange.accept(with(settings.get(), null, null, null, null, value))));
+                    value -> onChange.accept(with(settings.get(), null, null, null, null, value, null))));
         });
     }
 
     /** {@code settings} with the one non-null field replaced. */
     private static ImportSettings with(ImportSettings settings, Float scale, Boolean rotate,
-                                       Boolean animations, Boolean loop, Boolean rootMotion) {
+                                       Boolean animations, Boolean loop, Boolean rootMotion,
+                                       Float fitHeight) {
         return new ImportSettings(
                 scale == null ? settings.scale() : scale,
                 rotate == null ? settings.rotateY180() : rotate,
                 animations == null ? settings.importAnimations() : animations,
                 loop == null ? settings.defaultLoop() : loop,
-                rootMotion == null ? settings.extractRootMotion() : rootMotion);
+                rootMotion == null ? settings.extractRootMotion() : rootMotion,
+                fitHeight == null ? settings.fitHeight() : fitHeight);
     }
 
     private static BooleanConfigurator bool(String key, Supplier<Boolean> get,

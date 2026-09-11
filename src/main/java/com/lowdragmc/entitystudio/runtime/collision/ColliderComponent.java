@@ -242,7 +242,14 @@ public class ColliderComponent extends ESComponent {
         return shape;
     }
 
-    /** Where the shape sits relative to its object, to be edited in place. */
+    /**
+     * <b>Where the shape sits relative to its object, in blocks</b>, to be edited in place.
+     *
+     * <p>⚠️ The same units as {@link #shape()}'s radius and half-extents, and saying so is the point:
+     * before the import scale was baked into the assets, this was in the model's own units while the
+     * shape was in blocks, so on an imported rig the two fields of one component meant numbers 79
+     * apart. {@code PrefabFile}'s migration is what put them back together.
+     */
     public Vector3f offset() {
         return offset;
     }
@@ -250,6 +257,12 @@ public class ColliderComponent extends ESComponent {
     /** The shape's turn relative to its object in degrees, to be edited in place. */
     public Vector3f rotationDegrees() {
         return rotation;
+    }
+
+    /** The offset only: the shape's own numbers were already in blocks. See {@link #offset()}. */
+    @Override
+    public void scaleAuthoredOffsets(float factor) {
+        offset.mul(factor);
     }
 
     public String channel() {
@@ -515,6 +528,20 @@ public class ColliderComponent extends ESComponent {
         // ⚠️ 1 from the tick path, and only the frame path passes anything else — see updateFrame.
         // Both sides have to agree on where this volume was, and a server has no partial ticks.
         tree.hostToWorld(dest, partialTicks, ox, oy, oz).mul(owner.transform().localToWorld());
+        // ⚠️⚠️ The object's place and heading, WITHOUT whatever scale the chain carries — and then
+        // the offset applied to that. The shape's own numbers were always in blocks (nothing scales
+        // a radius on its way to the physics world), so an offset measured through a scaled rig was
+        // the one field of this component that meant something else: on a model imported at 0.024,
+        // "move it up 1" was two centimetres while "radius 1" was a block. Stripping the scale here
+        // is what makes the two agree, and makes the drawn outline the volume that is queried.
+        dest.getTranslation(scratchAt);
+        dest.getUnnormalizedRotation(scratchTurn);
+        if (scratchTurn.lengthSquared() > 1.0E-12f) {
+            scratchTurn.normalize();
+        } else {
+            scratchTurn.identity();
+        }
+        dest.translationRotate(scratchAt.x, scratchAt.y, scratchAt.z, scratchTurn);
         // YXZ, the order the rest of this project turns things in
         localTurn.identity()
                 .rotateY((float) Math.toRadians(rotation.y))
@@ -527,6 +554,9 @@ public class ColliderComponent extends ESComponent {
     }
 
     private final transient Quaternionf localTurn = new Quaternionf();
+    /** Where the object is and which way it faces, pulled out so the scale can be left behind. */
+    private final transient Vector3f scratchAt = new Vector3f();
+    private final transient Quaternionf scratchTurn = new Quaternionf();
 
     /**
      * Whether the last placement put this volume in the world — see the class note on unposed

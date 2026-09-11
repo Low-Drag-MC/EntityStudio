@@ -28,7 +28,8 @@ class AmyDiagnosticTest {
         assumeTrue(file.isFile(), "amy.glb not present — diagnostic skipped");
 
         ImportResult result = new GltfImporter().importModel(file,
-                new ImportSettings(1f, false, true, true, false));   // NO bake: palette must be identity
+                // NO bake: palette must be identity, and no fit either — these assert real numbers
+                new ImportSettings(1f, false, true, true, false, 0f));
         assumeTrue(result.success(), "import failed: " + result.issues());
 
         Skeleton skeleton = result.skeleton();

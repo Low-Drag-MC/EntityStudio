@@ -152,37 +152,41 @@ public final class PrefabInstanceGameTest {
         return library;
     }
 
-    /**
-     * A root as the importer leaves it: measured at {@code measuredHeight} of its own units, with
-     * the scale that puts it into blocks written onto its transform — {@code PrefabBuilder.fitToBlocks}.
-     */
-    private static ESObject imported(String name, float measuredHeight) {
+    /** A root as the importer leaves it: already in blocks, with a transform scale of 1. */
+    private static ESObject imported(String name) {
         ESObject root = new ESObject(name);
-        root.transform().localScale().mul(ESObject.AUTHORED_HEIGHT / measuredHeight);
         root.setUnitHeight(ESObject.AUTHORED_HEIGHT);
         return root;
     }
 
     /**
-     * A nested prefab authored in another unit space is converted into its host's. The ratio's
-     * direction is the whole difference between a sword in the hand and a speck in the hand, and
-     * "the sword it sits in" is not "the outermost root" once anything nests twice.
+     * <b>A nested prefab is left at the size it was authored, and inherits its parent's transform.</b>
+     *
+     * <p>⚠️ This is the opposite of what it used to assert, and the reversal is the point. Two
+     * prefabs from two sources used to arrive in two different unit spaces — the Khronos fox 79
+     * units tall, a Mixamo rig about 1 — so a sword mounted in a fox's hand was a sub-pixel speck
+     * unless the ratio of their recorded heights was applied on the way in. The import converts both
+     * into blocks now, so there is nothing to convert; and the scale an author puts on the parent
+     * has to reach the child, which is what nesting means in Unity and in Unreal.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aNestedPrefabIsRescaledIntoItsHostUnits(GameTestHelper helper) {
         Map<ResourceLocation, ESObject> library = installLibrary();
-        ESObject character = imported("character", 100f);    // Khronos-Fox units
+        ESObject character = imported("character");
         // the sword hangs off the character in the character's own asset, which is how a nested
         // prefab is authored: an object carrying a prefab_instance component
         ESObject hand = new ESObject("hand.R");
+        // ⚠️ …and the hand is scaled by half, which is the assertion with teeth: whatever a nested
+        // prefab does with its own size, an author's scale above it has to keep applying
+        hand.transform().localScale(0.5f, 0.5f, 0.5f);
         hand.addComponent(new PrefabInstanceComponent()).setPrefabId(id("sword"));
         character.addChild(hand);
-        ESObject sword = imported("sword", 1f);              // Mixamo units
+        ESObject sword = imported("sword");
         ESObject socket = new ESObject("socket");
         socket.addComponent(new PrefabInstanceComponent()).setPrefabId(id("gem"));
         sword.addChild(socket);
-        ESObject gem = imported("gem", 2f);
+        ESObject gem = imported("gem");
         library.put(id("character"), character);
         library.put(id("sword"), sword);
         library.put(id("gem"), gem);
@@ -195,8 +199,13 @@ public final class PrefabInstanceGameTest {
 
         ESObject expandedSword = mount.getComponent(PrefabInstanceComponent.class).expanded();
         assertTrue(helper, "the sword expanded", expandedSword != null);
-        assertEq(helper, "host units per nested unit — inverted, the mount is a sub-pixel speck",
-                100f, expandedSword.transform().localScale().x, 1e-4f);
+        assertEq(helper, "the sword keeps its own scale, untouched by nesting",
+                1f, expandedSword.transform().localScale().x, 1e-4f);
+        // …and the half on the hand still reaches it, which is what makes the line above a statement
+        // about units rather than about the parent being ignored
+        assertEq(helper, "and the hand's own scale still applies to it",
+                0.5f, expandedSword.transform().localToWorld().getScale(new org.joml.Vector3f()).x,
+                1e-4f);
 
         // ⚠️ A SECOND tick, and it has to be: the socket's component arrived in the tree during the
         // first one, and the flat ticking list is built at the top of a tick. Nesting one deep now
@@ -206,8 +215,8 @@ public final class PrefabInstanceGameTest {
         instance.updateTick();
         ESObject expandedGem = nestedSocket.getComponent(PrefabInstanceComponent.class).expanded();
         assertTrue(helper, "the gem expanded", expandedGem != null);
-        assertEq(helper, "the gem converts against the sword it nests in, not the outermost root",
-                0.5f, expandedGem.transform().localScale().x, 1e-4f);
+        assertEq(helper, "and so does the one nested inside that",
+                1f, expandedGem.transform().localScale().x, 1e-4f);
         helper.succeed();
     }
 

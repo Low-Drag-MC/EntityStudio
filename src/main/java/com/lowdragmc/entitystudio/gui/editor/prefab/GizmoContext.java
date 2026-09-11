@@ -34,6 +34,6 @@ public record GizmoContext(PoseStack poseStack, MultiBufferSource bufferSource,
      */
     public com.mojang.blaze3d.vertex.VertexConsumer lines() {
         return bufferSource.getBuffer(
-                com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes.noDepthLines());
+                com.lowdragmc.entitystudio.client.render.ESRenderTypes.gizmoLines());
     }
 }

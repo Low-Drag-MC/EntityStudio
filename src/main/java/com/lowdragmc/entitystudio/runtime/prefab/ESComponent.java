@@ -372,6 +372,18 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     public void onDestroy() {
     }
 
+    /**
+     * Multiplies every <b>distance this component authored</b> by {@code factor} — an offset, a
+     * radius, a reach. Nothing else: an angle, a damping and a weight are not lengths.
+     *
+     * <p>Only {@code PrefabFile}'s "this tree is in the model's old units" migration calls it, and
+     * that is the whole reason it exists rather than being folded into deserialization: it is a
+     * statement about a <i>file</i>, not about a component. A component with no distances on it —
+     * most of them — needs no override.
+     */
+    public void scaleAuthoredOffsets(float factor) {
+    }
+
     /** Set by {@link #destroy()}; see there for why once really has to mean once. */
     private boolean destroyed;
 

@@ -62,4 +62,22 @@ public interface IComponentGizmo<T extends ESComponent> {
     default VoxelShape pickShape(T component) {
         return Shapes.empty();
     }
+
+    /**
+     * Whether this drawing wants its object's <b>position and rotation but not its scale</b>.
+     *
+     * <p>False by default, which is what a gizmo describing something in the object's own space
+     * wants — a physics chain's bodies are in the rig's units, so they have to be drawn through
+     * whatever scales the rig.
+     *
+     * <p>⚠️ True for anything whose numbers are already in <b>blocks</b> and whose runtime ignores
+     * the object's scale. A collider is the case: {@code ColliderComponent.writeTransform} takes the
+     * composed matrix's translation and its <i>normalised</i> rotation and hands the shape's radius
+     * to the physics world unchanged, so a volume on a scaled object is queried at its written size.
+     * A gizmo that scaled it would be drawing a shape nothing tests against — which is exactly what
+     * a 0.3-block hurt volume did when it appeared seven millimetres across.
+     */
+    default boolean drawsUnscaled() {
+        return false;
+    }
 }

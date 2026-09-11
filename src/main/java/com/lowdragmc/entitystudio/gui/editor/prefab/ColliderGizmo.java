@@ -64,6 +64,15 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
      * unclickable, and what an author aims at is the volume it encloses — the same choice
      * {@link FollowCameraGizmo} makes about a frustum.
      */
+    /**
+     * ⚠️ Yes — a collider's numbers are in blocks and its runtime ignores the object's scale, so the
+     * outline has to as well or the picture is of a volume nothing queries. See the interface.
+     */
+    @Override
+    public boolean drawsUnscaled() {
+        return true;
+    }
+
     @Override
     public VoxelShape pickShape(ColliderComponent collider) {
         float r = collider.shape().boundingRadius();

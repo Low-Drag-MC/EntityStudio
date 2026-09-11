@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+
 /**
  * Import options, persisted alongside the source file for reimport (design doc 02 §4).
  * Phase 1 M2 subset; keyframe reduction arrives later.
@@ -8,7 +10,25 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
  * them, and cost nothing when it does not. A switch here would only offer to throw away data the
  * author deliberately exported, and stripping shapes is a tool's job rather than an import flag's.
  *
- * @param scale       1 glTF meter -> {@code scale} blocks, baked into root joints and static vertices
+ * <h2>⚠️ The scale is baked here and nowhere else</h2>
+ *
+ * <p>Unity's <i>Scale Factor</i> and Unreal's {@code ImportUniformScale} are both applied to the
+ * <b>asset</b> as it is converted — the vertices, the bind pose, the animation translations — and
+ * the object you then drop into a scene has a transform scale of 1
+ * ({@code FFbxImporter::BuildFbxMatrixForImportTransform}, {@code FbxAssetImportData.h:36}). This
+ * follows that, and the reason is not conformity: a rig whose numbers are already in world units is
+ * the only arrangement in which a collider radius, a bone length, a physics chain's reach and a
+ * root-motion step all mean the same thing everywhere. Put the factor on a transform instead and
+ * every one of those has to remember whether it is above or below it, which is how a 0.3-block hurt
+ * volume ends up drawn seven millimetres across.
+ *
+ * @param scale       1 glTF unit -> {@code scale} blocks, baked into joints, vertices and clips
+ * @param fitHeight   when above zero, {@link #scale} is <b>computed</b> instead: the model is
+ *                    measured once and brought to this many blocks tall. glTF has no unit
+ *                    convention — the Khronos fox is 79 units tall where a Mixamo rig is about 1 —
+ *                    so a fixed default of 1 is wrong for most files and wrong by two orders of
+ *                    magnitude for some. This is the number an author actually knows. Zero turns it
+ *                    off and uses {@code scale} verbatim, which is Unity's and Unreal's behaviour.
  * @param rotateY180  bake a 180° yaw at the roots so "model front" matches MC entity facing.
  *                    <b>On by default because most exports need it, and off for the ones that do
  *                    not — it is a fact about the file, not about the pipeline.</b> Minecraft's own
@@ -32,12 +52,27 @@ public record ImportSettings(
         boolean rotateY180,
         boolean importAnimations,
         boolean defaultLoop,
-        boolean extractRootMotion
+        boolean extractRootMotion,
+        float fitHeight
 ) {
-    public static final ImportSettings DEFAULT = new ImportSettings(1f, true, true, true, true);
+    public static final ImportSettings DEFAULT =
+            new ImportSettings(1f, true, true, true, true, ESObject.AUTHORED_HEIGHT);
 
     /** The same, for a model authored the other way round — see {@link #rotateY180}. */
     public ImportSettings facingAuthoredForward() {
-        return new ImportSettings(scale, false, importAnimations, defaultLoop, extractRootMotion);
+        return new ImportSettings(scale, false, importAnimations, defaultLoop, extractRootMotion,
+                fitHeight);
+    }
+
+    /** The same with a different {@link #scale} — what {@link #fitHeight} resolves to. */
+    public ImportSettings withScale(float scale) {
+        return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
+                fitHeight);
+    }
+
+    /** No fitting: {@link #scale} is used exactly as given, which is Unity's and Unreal's default. */
+    public ImportSettings withoutFit() {
+        return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
+                0f);
     }
 }

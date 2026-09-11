@@ -89,6 +89,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         settings.putBoolean("importAnimations", source.settings().importAnimations());
         settings.putBoolean("defaultLoop", source.settings().defaultLoop());
         settings.putBoolean("extractRootMotion", source.settings().extractRootMotion());
+        settings.putFloat("fitHeight", source.settings().fitHeight());
         tag.put("settings", settings);
         return tag;
     }
@@ -108,7 +109,13 @@ public class SourceModelResource extends Resource<SourceModel> {
                             // a missing flag means "not written yet", and the default for this one
                             // is on — reading it as false would quietly disable extraction
                             !settings.contains("extractRootMotion")
-                                    || settings.getBoolean("extractRootMotion")));
+                                    || settings.getBoolean("extractRootMotion"),
+                            // ⚠️ Same shape, and it matters more here: every source saved before the
+                            // import learned to fit has no key, and reading that as 0 would leave
+                            // the whole library at its raw glTF units the next time it re-imports
+                            settings.contains("fitHeight")
+                                    ? settings.getFloat("fitHeight")
+                                    : ImportSettings.DEFAULT.fitHeight()));
         }
         return SourceModel.create("missing.glb");
     }

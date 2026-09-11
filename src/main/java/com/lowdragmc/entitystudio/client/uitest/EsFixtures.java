@@ -1186,12 +1186,11 @@ public final class EsFixtures {
      */
     public static ResourceLocation createPhysicsBoneFoxPrefab() {
         ESObject root = importFox("TailSubject");
-        // ⚠️ Hurt volumes on real bones, with a ZERO offset, and both halves are deliberate. A
-        // collider's radius is in blocks but its offset is in the object's own space — which on an
-        // imported model is the model's own units, about a hundred to the fox's height. So an offset
-        // of "1" here would be two centimetres, which is how this fixture wasted an afternoon once
-        // before. Hung straight on the bone there is no offset to get wrong, and the radius means
-        // what it says.
+        // Hurt volumes on real bones. Both the radius and the offset are in blocks — a collider is
+        // placed at its object's position and heading with the rig's scale left out, so neither
+        // field goes through the model's own units. ⚠️ That was not always true: the offset used to
+        // be measured through the scaled rig, so on this fox "move it up 1" was two centimetres
+        // while "radius 1" was a whole block, and this fixture wasted an afternoon on it.
         java.util.Map<String, ESObject> byName = new java.util.HashMap<>();
         ESObject.collectByName(root, byName);
         hurtVolume(byName.get("b_Head_05"), 0.22f);

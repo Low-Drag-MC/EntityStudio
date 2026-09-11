@@ -61,9 +61,12 @@ public final class GltfImporter implements ModelImporter {
      * translated joint heading the weighted hierarchy (IK targets and a Blender armature beside or
      * above the root no longer hide it). 3: a mesh that is neither skinned nor under a joint is a
      * scene prop and is left out of a skeletal import. 4: material slots are numbered per mesh, not
-     * across the file.
+     * across the file. 5: the import brings the model to a height in blocks
+     * ({@code ImportSettings.fitHeight}) instead of leaving it in the exporter's units — so every
+     * cache written before this one holds geometry, bind poses and clips at the wrong scale and has
+     * to be built again, which is exactly what bumping this does.
      */
-    public static final int FORMAT_VERSION = 4;
+    public static final int FORMAT_VERSION = 5;
     public static final int MAX_JOINTS = 256;
     private static final int GL_TRIANGLES = 4;
 
@@ -84,11 +87,47 @@ public final class GltfImporter implements ModelImporter {
             return ImportResult.failure(issues);
         }
         try {
-            return new Conversion(model, settings, issues).run();
+            if (settings.fitHeight() <= 0f) {
+                return new Conversion(model, settings, issues).run();
+            }
+            return new Conversion(model, settings.withScale(fittedScale(model, settings)), issues)
+                    .run();
         } catch (Exception e) {
             issues.add(ImportIssue.error("conversion_failed", "Import failed: " + e));
             return ImportResult.failure(issues);
         }
+    }
+
+    /**
+     * The scale that brings this model to {@link ImportSettings#fitHeight} blocks.
+     *
+     * <p>⚠️ Measured by converting it <b>at a scale of one</b> and reading the geometry, which is the
+     * only measurement that means the same thing for a skinned model and a static one: the import
+     * bakes the scale into the vertices of a static mesh but onto the <i>root joint</i> of a skinned
+     * one, so "how tall did that come out" answers two different questions at any other scale.
+     *
+     * <p>A whole extra conversion to ask one number, and it is worth it: the alternative is scaling
+     * the finished result, and the scale reaches vertices, bind locals, translation tracks and root
+     * motion — a rescale that forgets one of them makes a model the right size that animates at the
+     * wrong one. Converting again cannot forget; it is the same code with a different number. Import
+     * is a one-time authoring action and the file is parsed once either way.
+     *
+     * <p>A source with no geometry — an animation-only import — is left exactly as asked: its clips
+     * are in the rig's units and there is nothing to say what those are.
+     */
+    private static float fittedScale(GltfModel model, ImportSettings settings) {
+        ImportResult probe = new Conversion(model, settings.withScale(1f), new ArrayList<>()).run();
+        if (!probe.success()) {
+            return settings.scale();
+        }
+        float tallest = 0f;
+        for (var mesh : probe.meshes()) {
+            tallest = Math.max(tallest, PrefabBuilder.measureHeight(mesh));
+        }
+        if (tallest <= 1e-4f) {
+            return settings.scale();
+        }
+        return settings.fitHeight() / tallest;
     }
 
     // ------------------------------------------------------------------------------------

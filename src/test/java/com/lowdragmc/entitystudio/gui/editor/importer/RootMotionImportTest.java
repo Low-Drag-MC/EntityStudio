@@ -124,7 +124,7 @@ class RootMotionImportTest {
         ImportResult result = new GltfImporter().importModel(writeWalkingGltf().toFile(),
                 // no bake (keeps the math readable) and no loop: a looping clip sampled at exactly
                 // its duration wraps back to key 0, which would silently read as "no travel"
-                new ImportSettings(1f, false, true, false, extract));
+                new ImportSettings(1f, false, true, false, extract, 0f));
         assertTrue(result.success(), "issues: " + result.issues());
         return result;
     }
