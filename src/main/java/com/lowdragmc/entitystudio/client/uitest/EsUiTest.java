@@ -197,6 +197,14 @@ public final class EsUiTest {
      * <p>Needed for anything whose assets are import products: clips live in the read-only
      * {@code cache} provider, and the writable one this otherwise picks is empty for them — a panel
      * that looks broken rather than merely unfocused, and a scenario that would pass on it.
+     *
+     * <p>⚠️ The Resources view shares its dock with Preview, and the editor <b>remembers which of
+     * them was last on top</b> — a layout that rides along into every parallel shard, because the
+     * asset seed copies the whole of {@code runs/client/ldlib2} and the layouts live in it. Leave
+     * the view behind Preview and the grid is still in the element tree, so {@code hasCell} and
+     * every other query answers as usual, but the double-click lands on whatever is drawn over it.
+     * That reads as "opening the asset does nothing" in three scenarios at once. So bring the view
+     * itself to the front, not just the type tab inside it.
      */
     @SuppressWarnings("unchecked")
     public static <T> boolean openResourceType(TestContext ctx, Resource<T> resource,
@@ -208,6 +216,7 @@ public final class EsUiTest {
             for (var entry : resourceView.tabView.getTabContents().entrySet()) {
                 if (entry.getValue() instanceof ResourceContainer<?> container
                         && container.resourceInstance.resource == resource) {
+                    bringToFront(resourceView);
                     resourceView.tabView.selectTab(entry.getKey());
                     if (provider != null) {
                         ((ResourceContainer<T>) container)
@@ -218,6 +227,20 @@ public final class EsUiTest {
             }
         }
         return false;
+    }
+
+    /** Makes a docked view the visible one in its dock, expanding the dock if it was collapsed. */
+    public static void bringToFront(View view) {
+        var container = view.getViewContainer();
+        if (container == null) {
+            return;
+        }
+        if (container.isCollapse()) {
+            container.expand();
+        }
+        if (!container.isViewSelected(view)) {
+            container.selectView(view);
+        }
     }
 
     /**
