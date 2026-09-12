@@ -1,10 +1,20 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineCanvas;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
+import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -83,6 +93,88 @@ public class StateMachineScenario implements UIScenario {
                     .screenshot("22_sm_transition_selected");
         });
 
+        // ⚠️ The authoring half of the transition settings: a row that edits nothing but its own
+        // widget looks identical in a screenshot to one that works. Every assertion below reads the
+        // translated IR — the same form the compiler is handed — rather than the widget back.
+        s.group("the transition settings write themselves into the IR", g -> {
+            g.check("every wire starts on the default blend mode and the straight line", ctx -> {
+                List<IRWire> wires = transitionWires(ctx);
+                ctx.require("the fixture's three transitions are in the IR", wires.size() == 3);
+                for (IRWire wire : wires) {
+                    ctx.log("blendMode = " + wire.stringAttr("blendMode", "") + ", curve = "
+                            + curveOf(wire));
+                    if (!AlphaBlendOption.DEFAULT.name().equals(wire.stringAttr("blendMode", ""))
+                            || !curveOf(wire).isLinear()) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+
+            g.settleMs(400).step("pick the Custom blend mode", ctx -> {
+                @SuppressWarnings("unchecked")
+                Selector<AlphaBlendOption> selector = ctx.el("#es_transition_blend_mode")
+                        .as(Selector.class);
+                // ⚠️ setSelected, not setValue: setValue moves the widget and never runs the
+                // row's writer, which is how a "green" row can write nothing at all
+                selector.setSelected(AlphaBlendOption.CUSTOM);
+            }).check("the IR says Custom", ctx -> transitionWire(ctx, AlphaBlendOption.CUSTOM) != null)
+                    .screenshot("26_sm_transition_custom_curve");
+
+            // and now the point of the whole feature: pulling the shape by hand
+            EsUiTest.drag(g, "drag the first curve handle",
+                    ctx -> point(ctx, plot(ctx).handleScreen(0)),
+                    ctx -> point(ctx, plot(ctx).screenFor(DRAGGED_X, DRAGGED_Y)));
+            g.check("the dragged handle landed in the IR", ctx -> {
+                IRWire wire = transitionWire(ctx, AlphaBlendOption.CUSTOM);
+                ctx.require("the wire is still the Custom one", wire != null);
+                BlendCurve curve = curveOf(wire);
+                ctx.log("curve = " + curve);
+                // the gesture ends a pixel off its target on purpose (see EsUiTest.drag), so this
+                // is "the handle went where it was pulled", not an exact coordinate
+                return Math.abs(curve.x1() - DRAGGED_X) < 0.1f
+                        && Math.abs(curve.y1() - DRAGGED_Y) < 0.1f
+                        && !curve.isLinear();
+            }).check("and the other handle stayed where it was", ctx -> {
+                BlendCurve curve = curveOf(transitionWire(ctx, AlphaBlendOption.CUSTOM));
+                return Math.abs(curve.x2() - BlendCurve.LINEAR.x2()) < 1e-3f
+                        && Math.abs(curve.y2() - BlendCurve.LINEAR.y2()) < 1e-3f;
+            }).screenshot("27_sm_transition_curve_dragged");
+
+            g.settleMs(300).step("type a re-entry delay", ctx -> ctx
+                            .el("#es_transition_min_time_before_reentry").as(TextField.class)
+                            .setText("0.75", true))
+                    .check("the delay reached the IR", ctx -> {
+                        IRWire wire = transitionWire(ctx, AlphaBlendOption.CUSTOM);
+                        ctx.require("the Custom wire is still there", wire != null);
+                        return Math.abs(wire.floatAttr("minTimeBeforeReentry", -1f) - 0.75f) < 1e-3f;
+                    });
+
+            // ⚠️ Flipped through the widget rather than clicked: this pane is ~9 rows tall in ~8
+            // rows of space, so Disabled sits below the fold and a click aimed at its bounds lands
+            // on the canvas behind — which clears the selection and empties the pane. Same reason
+            // the row above is typed into rather than clicked.
+            g.settleMs(300).step("flip the Disabled toggle", ctx -> ctx
+                            .el("#es_transition_disabled").as(Toggle.class).setOn(true, true))
+                    .check("the IR marks the wire disabled", ctx -> {
+                        IRWire wire = transitionWire(ctx, AlphaBlendOption.CUSTOM);
+                        ctx.require("the Custom wire is still there", wire != null);
+                        return wire.boolAttr("disabled", false);
+                    })
+                    .check("and the graph still compiles with one way out switched off", ctx -> {
+                        // that the disabled wire is then not baked, and never fires, is asserted on
+                        // the posed skeleton in TransitionSettingsTest — here the question is only
+                        // whether the toggle reached the compiler's input at all
+                        ABPEditorView view = EsUiTest.blueprintView(ctx);
+                        ctx.require("a blueprint is open", view != null);
+                        var compiled = AnimGraphCompiler.compile(
+                                AnimGraphFrontend.translate(view.blueprint()));
+                        ctx.log("report = " + compiled.report().messages());
+                        return compiled.success();
+                    })
+                    .screenshot("28_sm_transition_disabled");
+        });
+
         s.group("selecting a state reaches the same pane", g -> g
                 .settleMs(600).step("select a state", ctx -> {
                     ABPEditorView view = EsUiTest.blueprintView(ctx);
@@ -136,6 +228,64 @@ public class StateMachineScenario implements UIScenario {
     private static float[] point(TestContext ctx, @Nullable Vector2f at) {
         ctx.require("the state box has that zone on screen", at != null);
         return new float[]{at.x, at.y};
+    }
+
+    /** Where the first curve handle is dragged to: a long slow start, in curve units. */
+    private static final float DRAGGED_X = 0.85f;
+    private static final float DRAGGED_Y = 0.08f;
+
+    private static BlendCurveConfigurator.Plot plot(TestContext ctx) {
+        return ctx.el("#es_transition_blend_curve").as(BlendCurveConfigurator.Plot.class);
+    }
+
+    /** Every transition of the translated blueprint — the entry wire, which has no rule, aside. */
+    private static List<IRWire> transitionWires(TestContext ctx) {
+        ABPEditorView view = EsUiTest.blueprintView(ctx);
+        if (view == null) {
+            return List.of();
+        }
+        List<IRWire> wires = new java.util.ArrayList<>();
+        for (IRGraph nested : AnimGraphFrontend.translate(view.blueprint()).nested().values()) {
+            if (!IRGraph.STATE_MACHINE.equals(nested.graphType())) {
+                continue;
+            }
+            for (IRWire wire : nested.wires()) {
+                if (wire.nestedKey() != null) {
+                    wires.add(wire);
+                }
+            }
+        }
+        return wires;
+    }
+
+    /**
+     * The one transition whose blend mode is {@code mode}, or null when no wire — or more than one
+     * — has it. That uniqueness is what identifies the transition being edited: the fixture has
+     * three, and the other two still carry the default.
+     */
+    @Nullable
+    private static IRWire transitionWire(TestContext ctx, AlphaBlendOption mode) {
+        IRWire found = null;
+        for (IRWire wire : transitionWires(ctx)) {
+            if (mode.name().equals(wire.stringAttr("blendMode", ""))) {
+                if (found != null) {
+                    return null;
+                }
+                found = wire;
+            }
+        }
+        return found;
+    }
+
+    private static BlendCurve curveOf(@Nullable IRWire wire) {
+        if (wire == null) {
+            return BlendCurve.LINEAR;
+        }
+        return new BlendCurve(
+                wire.floatAttr("curveX1", BlendCurve.LINEAR.x1()),
+                wire.floatAttr("curveY1", BlendCurve.LINEAR.y1()),
+                wire.floatAttr("curveX2", BlendCurve.LINEAR.x2()),
+                wire.floatAttr("curveY2", BlendCurve.LINEAR.y2()));
     }
 
     @Nullable

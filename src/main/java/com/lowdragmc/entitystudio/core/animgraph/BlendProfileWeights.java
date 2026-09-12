@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Turns a transition's single alpha into one alpha per bone — Unreal's
@@ -12,15 +14,16 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
  *
  * <p>Unreal's version is written against an {@code FAlphaBlend}, so it samples a blend <i>option</i>
  * curve twice and carries a {@code BlendStartAlpha} for a transition interrupted part-way through.
- * Neither exists here: {@code StateMachineNode} crossfades linearly ({@code elapsed / duration}) and
- * refuses a new transition while one is in flight (v1a), so {@code BlendStartAlpha} is always 0 and
- * {@code AlphaToBlendOption} is the identity. Substituting both collapses Unreal's Time Factor
- * branch to {@code clamp(alpha / factor, 0, 1)} — which is also exactly what its own comment says
- * it computes: <i>"we basically scale the current blend's alpha by the bone's factor"</i>.
+ * The curve is here — {@code easing} plus its optional drawn {@link BlendCurve}, applied per mode
+ * exactly where Unreal applies it (see {@link #boneAlpha}). {@code BlendStartAlpha} is not:
+ * {@code StateMachineNode} refuses a new transition while one is in flight (v1a), so it is always 0,
+ * which drops Unreal's Time Factor branch to {@code alpha / factor} — also exactly what its own
+ * comment says it computes: <i>"we basically scale the current blend's alpha by the bone's
+ * factor"</i>.
  *
- * <p>⚠️ If a non-linear transition curve or interruptible transitions ever land, this is the file
- * that has to grow back the two terms — not the caller. The specialisation is stated here so that
- * it is one place to check rather than a silent assumption in a state machine.
+ * <p>⚠️ If interruptible transitions ever land, this is the file that has to grow that term back —
+ * not the caller. The specialisation is stated here so that it is one place to check rather than a
+ * silent assumption in a state machine.
  */
 public final class BlendProfileWeights {
 
@@ -57,15 +60,24 @@ public final class BlendProfileWeights {
      */
     public static float boneAlpha(BlendProfileMode mode, float factor, float alpha,
                                   AlphaBlendOption easing) {
+        return boneAlpha(mode, factor, alpha, easing, null);
+    }
+
+    /**
+     * The same, for an easing that can be {@link AlphaBlendOption#CUSTOM} — {@code curve} is the
+     * shape it reads, and a null one is linear (Unreal's behaviour for an empty curve slot).
+     */
+    public static float boneAlpha(BlendProfileMode mode, float factor, float alpha,
+                                  AlphaBlendOption easing, @Nullable BlendCurve curve) {
         AlphaBlendOption option = easing == null ? AlphaBlendOption.LINEAR : easing;
         return switch (mode) {
-            case TIME_FACTOR -> option.apply(timeFactor(factor, alpha));
-            case WEIGHT_FACTOR -> weightFactor(factor, option.apply(alpha));
+            case TIME_FACTOR -> option.apply(timeFactor(factor, alpha), curve);
+            case WEIGHT_FACTOR -> weightFactor(factor, option.apply(alpha, curve));
             // A mask is not a transition modifier — its number IS the weight, and it is read
             // directly by the layered blend. Answering with the transition's alpha is the
             // no-opinion answer, so a profile pointed at the wrong slot degrades to "no profile"
             // rather than to a mask being reinterpreted as a timing table.
-            case BLEND_MASK -> option.apply(alpha);
+            case BLEND_MASK -> option.apply(alpha, curve);
         };
     }
 

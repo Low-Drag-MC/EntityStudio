@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import org.junit.jupiter.api.Test;
 
@@ -17,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The transition settings a state machine's wire carries beyond duration and priority — the blend
- * mode, {@code Disabled}, and {@code Min Time Before Re-entry}. Unreal's
+ * mode and its drawn curve, {@code Disabled}, and {@code Min Time Before Re-entry}. Unreal's
  * {@code AnimStateTransitionNode.h:45-104}; the plan and the field-by-field comparison are in
  * memory under {@code entitystudio-transition-settings}.
  *
@@ -126,6 +127,94 @@ class TransitionSettingsTest {
             instance.update(1.1f);
             assertEquals(10f, spineX(instance), EPS, option.name());
         }
+    }
+
+    // ============================================================ the custom curve
+
+    /** The four handle floats a Custom transition carries — Unreal's {@code CustomBlendCurve}. */
+    private static Map<String, Object> custom(BlendCurve curve) {
+        Map<String, Object> attrs = new LinkedHashMap<>();
+        attrs.put("blendMode", AlphaBlendOption.CUSTOM.name());
+        attrs.put("curveX1", curve.x1());
+        attrs.put("curveY1", curve.y1());
+        attrs.put("curveX2", curve.x2());
+        attrs.put("curveY2", curve.y2());
+        return attrs;
+    }
+
+    /** A long slow start, then a rush — a shape no built-in option produces. */
+    private static final BlendCurve DRAWN = new BlendCurve(0.85f, 0.05f, 0.95f, 0.4f);
+
+    @Test
+    void aCustomBlendModeTakesItsShapeFromTheDrawnHandles() {
+        AnimGraphInstance instance = machine(custom(DRAWN));
+        fire(instance);
+        instance.update(0.3f);
+        assertEquals(10f * DRAWN.apply(0.3f), spineX(instance), EPS);
+        assertTrue(spineX(instance) < 1.5f,
+                () -> "the drawn curve has to be visibly behind the linear 3.0, was " + spineX(instance));
+    }
+
+    /**
+     * ⚠️ Custom with handles nobody moved is <b>exactly linear</b>, which is Unreal's behaviour for
+     * a Custom blend with an empty curve slot — switching the mode alone cannot change a blend.
+     */
+    @Test
+    void customWithUntouchedHandlesIsExactlyLinear() {
+        AnimGraphInstance instance = machine(Map.of("blendMode", AlphaBlendOption.CUSTOM.name()));
+        fire(instance);
+        instance.update(0.4f);
+        assertEquals(4f, spineX(instance), EPS);
+    }
+
+    /** The handles stay on the wire but are unread — the mode is what decides they matter. */
+    @Test
+    void theHandlesDoNothingUnderAnyOtherBlendMode() {
+        Map<String, Object> attrs = new LinkedHashMap<>(custom(DRAWN));
+        attrs.put("blendMode", AlphaBlendOption.LINEAR.name());
+        AnimGraphInstance instance = machine(attrs);
+        fire(instance);
+        instance.update(0.3f);
+        assertEquals(3f, spineX(instance), EPS);
+    }
+
+    /** A drawn curve still ends on the target: the ends of the bezier are pinned, not authored. */
+    @Test
+    void aDrawnCurveStillFinishesOnTheTarget() {
+        AnimGraphInstance instance = machine(custom(DRAWN));
+        fire(instance);
+        instance.update(1.1f);
+        assertEquals(10f, spineX(instance), EPS);
+    }
+
+    /**
+     * Custom with the straight line is legal and plays linearly, but it is almost certainly an
+     * author who picked the mode and never dragged anything, so the compile says so.
+     */
+    @Test
+    void customWithAnUndrawnCurveIsWarnedAbout() {
+        GB sm = new GB(IRGraph.STATE_MACHINE);
+        IRNode entry = sm.add(NodeTypeIds.ENTRY);
+        IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
+        IRNode b = sm.add(NodeTypeIds.STATE, opts("name", "B"));
+        sm.wire(entry, "out", a, "in");
+        sm.nest(a.id().toString(), clipBody("a"));
+        sm.nest(b.id().toString(), clipBody("b"));
+        sm.wire(a, "out", b, "in",
+                Map.of("duration", 1f, "hasExitTime", true,
+                        "blendMode", AlphaBlendOption.CUSTOM.name()), null);
+
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode node = g.add(NodeTypeIds.STATE_MACHINE);
+        g.wire(node, "pose", out, "result");
+        g.nest(node.id().toString(), sm.build());
+
+        var result = AnimGraphCompiler.compile(g.build());
+        assertTrue(result.success(), () -> "report: " + result.report().messages());
+        assertTrue(result.report().messages().stream()
+                        .anyMatch(m -> m.text().contains("never drawn")),
+                () -> "messages = " + result.report().messages());
     }
 
     // ============================================================ disabled

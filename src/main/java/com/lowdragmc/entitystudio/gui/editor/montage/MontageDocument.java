@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.montage;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
@@ -829,11 +830,19 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
                 slots.size(), segments, sections.size(), duration());
     }
 
-    /** The curve names an author picks from — {@link AlphaBlendOption}'s, as strings. */
+    /**
+     * The curve names an author picks from — {@link AlphaBlendOption}'s, as strings.
+     *
+     * <p>{@link AlphaBlendOption#CUSTOM} is left out: its shape lives in a {@link BlendCurve} the
+     * author drags, and a montage's blend carries none, so offering it here would be a menu entry
+     * that silently means linear. A state machine transition, which does carry one, lists it.
+     */
     public static List<String> blendOptionNames() {
         List<String> names = new ArrayList<>();
         for (AlphaBlendOption option : AlphaBlendOption.values()) {
-            names.add(option.name());
+            if (option != AlphaBlendOption.CUSTOM) {
+                names.add(option.name());
+            }
         }
         return names;
     }

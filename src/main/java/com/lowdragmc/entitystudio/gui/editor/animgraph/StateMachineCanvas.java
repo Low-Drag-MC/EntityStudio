@@ -1,13 +1,19 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendProfileOptions;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -306,44 +312,67 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
             // Unreal's BlendMode (AnimStateTransitionNode.h:45-46) — the shape of the crossfade.
             // ⚠️ Before this row existed every transition was linear, including the ones authored
             // expecting Unreal's default, which is HermiteCubic.
-            var blendMode = new com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator<
-                    com.lowdragmc.entitystudio.core.montage.AlphaBlendOption>("es.transition.blend_mode",
-                    () -> com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.parse(
-                            result.readStringOption("blendMode",
-                                    com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.DEFAULT.name()),
-                            com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.DEFAULT),
+            var blendMode = new SelectorConfigurator<AlphaBlendOption>("es.transition.blend_mode",
+                    () -> AlphaBlendOption.parse(
+                            result.readStringOption("blendMode", AlphaBlendOption.DEFAULT.name()),
+                            AlphaBlendOption.DEFAULT),
                     value -> AnimEditorNode.writeOption(resultModel, "blendMode", value.name()),
-                    com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.DEFAULT, false,
-                    java.util.List.of(com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.values()),
-                    option -> option.name());
+                    AlphaBlendOption.DEFAULT, false, List.of(AlphaBlendOption.values()), Enum::name);
             blendMode.selector.setId("es_transition_blend_mode");
             group.addConfigurator(blendMode);
+            // Unreal's CustomBlendCurve (AnimStateTransitionNode.h:48-49), as two draggable handles.
+            // ⚠️ Shown whatever the mode says, rather than only under Custom: this pane is rebuilt
+            // only when the SELECTION changes, so a row that appears with a mode would appear one
+            // click late — and hiding the handles would also hide that they are still remembered.
+            var blendCurve = new BlendCurveConfigurator("es.transition.blend_curve",
+                    () -> readCurve(result),
+                    curve -> {
+                        AnimEditorNode.writeOption(resultModel, "curveX1", curve.x1());
+                        AnimEditorNode.writeOption(resultModel, "curveY1", curve.y1());
+                        AnimEditorNode.writeOption(resultModel, "curveX2", curve.x2());
+                        AnimEditorNode.writeOption(resultModel, "curveY2", curve.y2());
+                    });
+            blendCurve.plot.setId("es_transition_blend_curve");
+            blendCurve.setTips("es.transition.blend_curve.tips");
+            group.addConfigurator(blendCurve);
             // Unreal's bDisabled (AnimStateTransitionNode.h:103-104): not compiled at all
-            group.addConfigurator(new BooleanConfigurator("es.transition.disabled",
+            var disabled = new BooleanConfigurator("es.transition.disabled",
                     () -> result.readBoolOption("disabled", false),
                     value -> AnimEditorNode.writeOption(resultModel, "disabled", value),
-                    false, false));
+                    false, false);
+            disabled.toggle.setId("es_transition_disabled");
+            group.addConfigurator(disabled);
             // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74): negative = off
-            group.addConfigurator(new NumberConfigurator("es.transition.min_time_before_reentry",
+            var reentry = new NumberConfigurator("es.transition.min_time_before_reentry",
                     () -> result.readFloatOption("minTimeBeforeReentry", -1f),
                     value -> AnimEditorNode.writeOption(resultModel, "minTimeBeforeReentry",
                             value.floatValue()),
-                    -1f, false).setWheel(0.05f));
+                    -1f, false).setWheel(0.05f);
+            reentry.textField.setId("es_transition_min_time_before_reentry");
+            group.addConfigurator(reentry);
             group.addConfigurator(new NumberConfigurator("es.transition.priority",
                     () -> result.readIntOption("priority", 0),
                     value -> AnimEditorNode.writeOption(resultModel, "priority", value.intValue()),
                     0, false).setWheel(1));
             // Unreal's per-bone transition (AnimNode_StateMachine.h:68). Blank = the ordinary
             // whole-skeleton crossfade, which is what every transition did before this existed.
-            var blendProfile = com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
-                    .BlendProfileOptions.selector("es.transition.blend_profile", result,
+            var blendProfile = BlendProfileOptions.selector("es.transition.blend_profile", result,
                             () -> result.readStringOption("blendProfile", ""),
                             name -> AnimEditorNode.writeOption(resultModel, "blendProfile", name),
-                            com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode.TIME_FACTOR);
+                            BlendProfileMode.TIME_FACTOR);
             blendProfile.selector.setId("es_transition_blend_profile");
             group.addConfigurator(blendProfile);
             father.addConfigurator(group);
         });
+    }
+
+    /** The Custom curve's handles as they are stored: four floats on the Result node. */
+    private static BlendCurve readCurve(RuleResultEditorNode result) {
+        return new BlendCurve(
+                result.readFloatOption("curveX1", BlendCurve.LINEAR.x1()),
+                result.readFloatOption("curveY1", BlendCurve.LINEAR.y1()),
+                result.readFloatOption("curveX2", BlendCurve.LINEAR.x2()),
+                result.readFloatOption("curveY2", BlendCurve.LINEAR.y2()));
     }
 
     @Nullable

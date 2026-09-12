@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
@@ -199,6 +201,11 @@ class BlendProfileGraphTest {
 
     /** A ─(rule: go)→ B, crossfading over {@code duration}, optionally with a blend profile. */
     private static IRGraph machine(float duration, String profileRef) {
+        return machine(duration, profileRef, Map.of());
+    }
+
+    /** @param extraAttrs transition attributes merged over the defaults (a blend mode, a curve) */
+    private static IRGraph machine(float duration, String profileRef, Map<String, Object> extraAttrs) {
         GB sm = new GB(IRGraph.STATE_MACHINE);
         IRNode entry = sm.add(NodeTypeIds.ENTRY);
         IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
@@ -215,10 +222,11 @@ class BlendProfileGraphTest {
         // ⚠️ LINEAR on purpose: every number below is the per-bone FACTOR arithmetic, and the
         // default blend mode (Unreal's HermiteCubic) would fold a curve reading into each of them.
         // Which alpha each mode eases is asserted in BlendProfileWeightsTest instead.
-        sm.wire(a, "out", b, "in",
+        Map<String, Object> attrs = new LinkedHashMap<>(
                 opts("duration", duration, "hasExitTime", false, "exitTime", 1f,
-                        "priority", 0, "blendProfile", profileRef, "blendMode", "LINEAR"),
-                "rule-ab");
+                        "priority", 0, "blendProfile", profileRef, "blendMode", "LINEAR"));
+        attrs.putAll(extraAttrs);
+        sm.wire(a, "out", b, "in", attrs, "rule-ab");
 
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
@@ -247,7 +255,12 @@ class BlendProfileGraphTest {
     }
 
     private static AnimGraphInstance transitioning(String profileRef, BlendProfile... all) {
-        AnimGraphInstance instance = bind(machine(1f, profileRef), riggedWith(all),
+        return transitioning(profileRef, Map.of(), all);
+    }
+
+    private static AnimGraphInstance transitioning(String profileRef, Map<String, Object> extraAttrs,
+                                                   BlendProfile... all) {
+        AnimGraphInstance instance = bind(machine(1f, profileRef, extraAttrs), riggedWith(all),
                 twoJoints("a", 0f, 0f), twoJoints("b", 10f, 10f)).newInstance();
         instance.update(0f);
         instance.setBool(instance.paramIndex("go"), true);
@@ -312,6 +325,37 @@ class BlendProfileGraphTest {
         LocalPose pose = evaluate(instance);
         assertEquals(10f, pose.tx(SPINE), EPS);
         assertEquals(10f, pose.tx(ARM), EPS);
+    }
+
+    /**
+     * ⚠️ The per-bone path has to read the transition's drawn curve too. It is the one place the
+     * curve can go missing without anything looking broken: every bone would still arrive, in the
+     * right order, on the wrong shape — and a per-bone transition is exactly where nobody is
+     * checking the shape.
+     *
+     * <p>The Time Factor also pins <b>which</b> alpha the curve eases: the arm's factor of 0.5
+     * divides the <i>linear</i> alpha first, so at a quarter of the way through it reads the curve
+     * at 0.5 while the spine reads it at 0.25 (see {@code BlendProfileWeights.boneAlpha}).
+     */
+    @Test
+    void aProfiledTransitionReadsTheDrawnCurveTooAndPerBoneTimeIsWhatItReadsItAt() {
+        BlendCurve drawn = new BlendCurve(0.85f, 0.05f, 0.95f, 0.4f);
+        BlendProfile fast = new BlendProfile("fastArm", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 0.5f, true)));
+        Map<String, Object> attrs = new LinkedHashMap<>();
+        attrs.put("blendMode", AlphaBlendOption.CUSTOM.name());
+        attrs.put("curveX1", drawn.x1());
+        attrs.put("curveY1", drawn.y1());
+        attrs.put("curveX2", drawn.x2());
+        attrs.put("curveY2", drawn.y2());
+        AnimGraphInstance instance = transitioning("fastArm", attrs, fast);
+        instance.update(0.25f);
+        LocalPose pose = evaluate(instance);
+        assertEquals(10f * drawn.apply(0.25f), pose.tx(SPINE), EPS);
+        assertEquals(10f * drawn.apply(0.5f), pose.tx(ARM), EPS);
+        // and the drawn shape is nowhere near the linear 2.5 / 5.0 those two would otherwise read
+        assertTrue(pose.tx(SPINE) < 1f && pose.tx(ARM) < 2.5f,
+                () -> "spine=" + pose.tx(SPINE) + " arm=" + pose.tx(ARM));
     }
 
     @Test

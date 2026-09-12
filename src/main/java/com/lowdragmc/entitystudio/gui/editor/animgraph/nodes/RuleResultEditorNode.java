@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -35,6 +36,14 @@ public class RuleResultEditorNode extends AnimEditorNode {
         // String like every other persisted one here — an enum ordinal would move if the list grew.
         context.addOption("blendMode", TypeHandles.STRING)
                 .withDefaultValue(AlphaBlendOption.DEFAULT.name()).build();
+        // The two handles of the Custom curve — Unreal's CustomBlendCurve slot
+        // (AnimStateTransitionNode.h:48-49), as four floats rather than a curve asset (see
+        // BlendCurve). Four plain FLOAT options and not one custom type: a persisted option whose
+        // type moves loses every value silently, and a float cannot move.
+        context.addOption("curveX1", TypeHandles.FLOAT).withDefaultValue(BlendCurve.LINEAR.x1()).build();
+        context.addOption("curveY1", TypeHandles.FLOAT).withDefaultValue(BlendCurve.LINEAR.y1()).build();
+        context.addOption("curveX2", TypeHandles.FLOAT).withDefaultValue(BlendCurve.LINEAR.x2()).build();
+        context.addOption("curveY2", TypeHandles.FLOAT).withDefaultValue(BlendCurve.LINEAR.y2()).build();
         // Unreal's bDisabled (AnimStateTransitionNode.h:103-104): the transition is not compiled
         context.addOption("disabled", TypeHandles.BOOL).withDefaultValue(false).build();
         // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74); negative = no such rule

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
 
 /**
  * One compiled transition. {@code rule} is the compiled transition-rule graph (nullable:
@@ -35,6 +36,15 @@ public final class CompiledTransition {
      */
     final AlphaBlendOption blendMode;
     /**
+     * The shape {@link AlphaBlendOption#CUSTOM} reads — Unreal's {@code CustomBlendCurve}
+     * ({@code AnimStateTransitionNode.h:48-49}), which it likewise passes beside the mode.
+     *
+     * <p>Never null, and carried whatever the mode is: the handles an author dragged are part of
+     * the transition, so switching the mode away from Custom and back has to find them where they
+     * were left rather than reset them.
+     */
+    final BlendCurve blendCurve;
+    /**
      * Seconds that must have passed since the <b>target</b> state was last entered before this
      * transition may be taken again, or a negative number for "no such rule" — Unreal's
      * {@code MinTimeBeforeReentry} ({@code AnimNode_StateMachine.cpp:798}, which compares
@@ -59,6 +69,13 @@ public final class CompiledTransition {
     public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
                               float exitTime, int profileIndex, AlphaBlendOption blendMode,
                               float minTimeBeforeReentry) {
+        this(target, rule, duration, hasExitTime, exitTime, profileIndex, blendMode,
+                minTimeBeforeReentry, BlendCurve.LINEAR);
+    }
+
+    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
+                              float exitTime, int profileIndex, AlphaBlendOption blendMode,
+                              float minTimeBeforeReentry, BlendCurve blendCurve) {
         this.target = target;
         this.rule = rule;
         this.duration = Math.max(0f, duration);
@@ -67,11 +84,17 @@ public final class CompiledTransition {
         this.profileIndex = profileIndex;
         this.blendMode = blendMode == null ? AlphaBlendOption.DEFAULT : blendMode;
         this.minTimeBeforeReentry = minTimeBeforeReentry;
+        this.blendCurve = blendCurve == null ? BlendCurve.LINEAR : blendCurve;
     }
 
     /** Never null — see {@link #blendMode}. */
     public AlphaBlendOption blendMode() {
         return blendMode;
+    }
+
+    /** Never null — see {@link #blendCurve}. */
+    public BlendCurve blendCurve() {
+        return blendCurve;
     }
 
     public float minTimeBeforeReentry() {

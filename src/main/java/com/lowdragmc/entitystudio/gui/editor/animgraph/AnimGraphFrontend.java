@@ -173,6 +173,11 @@ public final class AnimGraphFrontend {
                 attrs.put("blendProfile", result.readStringOption("blendProfile", ""));
                 attrs.put("blendMode", result.readStringOption("blendMode",
                         com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.DEFAULT.name()));
+                var linear = com.lowdragmc.entitystudio.core.montage.BlendCurve.LINEAR;
+                attrs.put("curveX1", result.readFloatOption("curveX1", linear.x1()));
+                attrs.put("curveY1", result.readFloatOption("curveY1", linear.y1()));
+                attrs.put("curveX2", result.readFloatOption("curveX2", linear.x2()));
+                attrs.put("curveY2", result.readFloatOption("curveY2", linear.y2()));
                 attrs.put("disabled", result.readBoolOption("disabled", false));
                 attrs.put("minTimeBeforeReentry", result.readFloatOption("minTimeBeforeReentry", -1f));
                 return attrs;

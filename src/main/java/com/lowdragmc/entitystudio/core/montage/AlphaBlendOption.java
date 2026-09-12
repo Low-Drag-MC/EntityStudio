@@ -1,12 +1,17 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
  * The shape of a blend's alpha over time — Unreal's {@code EAlphaBlendOption}, every formula
  * copied from {@code AlphaBlend.cpp:239} ({@code AlphaToBlendOption}) and
  * {@code UnrealMathUtility.h} ({@code InterpEaseInOut}, {@code InterpCircular*}, {@code InterpExpo*}).
  *
- * <p>{@code Custom} (a float curve asset) is deliberately not here: there is no curve asset for it
- * to point at, and a montage author picks from this list (doc 24 §4.9.1).
+ * <p>{@link #CUSTOM} is the one that needs something alongside it: the shape is a
+ * {@link BlendCurve} the author drew, so it is read through {@link #apply(float, BlendCurve)}.
+ * Unreal passes its curve the same way — as a second argument beside the option
+ * ({@code AlphaToBlendOption(Alpha, BlendOption, CustomCurve)}) — and falls through to linear when
+ * there is none, which is exactly what the single-argument {@link #apply(float)} does here.
  */
 public enum AlphaBlendOption {
     LINEAR,
@@ -23,14 +28,36 @@ public enum AlphaBlendOption {
     CIRCULAR_IN_OUT,
     EXP_IN,
     EXP_OUT,
-    EXP_IN_OUT;
+    EXP_IN_OUT,
+    /**
+     * The shape is whatever the author drew — see {@link #apply(float, BlendCurve)}. Listed last
+     * so the built-in shapes keep the order Unreal lists them in.
+     */
+    CUSTOM;
 
     /** Unreal's {@code UE::Anim::DefaultBlendOption}. */
     public static final AlphaBlendOption DEFAULT = HERMITE_CUBIC;
 
     /**
+     * The blended alpha, honouring {@link #CUSTOM}'s drawn shape.
+     *
+     * <p>A null curve under {@code CUSTOM} is linear, not an error: that is Unreal's own behaviour
+     * for a {@code Custom} blend whose curve slot is empty ({@code AlphaBlend.cpp:256-269}), and it
+     * is what keeps a blend that has a mode but no curve — a montage, an older transition — playing.
+     */
+    public float apply(float alpha, @Nullable BlendCurve curve) {
+        if (this == CUSTOM && curve != null) {
+            return curve.apply(alpha);
+        }
+        return apply(alpha);
+    }
+
+    /**
      * The blended alpha for a linear alpha in [0, 1]. The result is clamped to [0, 1] the way
      * {@code AlphaToBlendOption} clamps every branch.
+     *
+     * <p>{@link #CUSTOM} is linear here — it has no curve to read. Anything that can carry one
+     * calls {@link #apply(float, BlendCurve)} instead.
      */
     public float apply(float alpha) {
         float a = alpha;
@@ -50,6 +77,7 @@ public enum AlphaBlendOption {
             case EXP_IN -> expIn(a);
             case EXP_OUT -> expOut(a);
             case EXP_IN_OUT -> a < 0.5f ? expIn(a * 2f) * 0.5f : expOut(a * 2f - 1f) * 0.5f + 0.5f;
+            case CUSTOM -> a;
         };
         return clamp01(result);
     }

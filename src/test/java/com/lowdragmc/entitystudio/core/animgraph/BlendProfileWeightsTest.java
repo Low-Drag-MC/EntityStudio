@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.junit.jupiter.api.Test;
 
@@ -166,5 +167,27 @@ class BlendProfileWeightsTest {
     void aNullEasingIsTakenAsLinearRatherThanThrowing() {
         assertEquals(0.4f,
                 BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.4f, null), EPS);
+    }
+
+    /** A drawn curve eases each mode in the same place a built-in option does. */
+    @Test
+    void aCustomEasingReadsItsCurveInTheSameTwoPlaces() {
+        BlendCurve drawn = new BlendCurve(0.85f, 0.05f, 0.95f, 0.4f);
+        AlphaBlendOption custom = AlphaBlendOption.CUSTOM;
+        float linear = 0.25f;
+
+        assertEquals(drawn.apply(0.5f), BlendProfileWeights.boneAlpha(
+                BlendProfileMode.TIME_FACTOR, 0.5f, linear, custom, drawn), EPS);
+        assertEquals(drawn.apply(linear) * 2f, BlendProfileWeights.boneAlpha(
+                BlendProfileMode.WEIGHT_FACTOR, 2f, linear, custom, drawn), EPS);
+        assertEquals(drawn.apply(linear), BlendProfileWeights.boneAlpha(
+                BlendProfileMode.BLEND_MASK, 1f, linear, custom, drawn), EPS);
+    }
+
+    /** Custom without a curve is linear, so an unprofiled bone reads the alpha unchanged. */
+    @Test
+    void aCustomEasingWithNoCurveIsLinear() {
+        assertEquals(0.3f, BlendProfileWeights.boneAlpha(
+                BlendProfileMode.TIME_FACTOR, 1f, 0.3f, AlphaBlendOption.CUSTOM, null), EPS);
     }
 }

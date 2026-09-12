@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.BlendProfileWeights;
 import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 
 import java.util.function.Consumer;
@@ -62,6 +63,8 @@ public final class StateMachineNode extends AnimNode {
         int profileIndex = -1;
         /** The blend mode of the transition in flight — {@link CompiledTransition#blendMode}. */
         AlphaBlendOption blendMode = AlphaBlendOption.DEFAULT;
+        /** Its drawn curve, read only when {@link #blendMode} is Custom. */
+        BlendCurve blendCurve = BlendCurve.LINEAR;
         /**
          * Per-joint alpha scratch for a profiled transition. Allocated with the state rather than
          * per frame, and only for machines that can actually have one: a state machine whose
@@ -114,6 +117,7 @@ public final class StateMachineNode extends AnimNode {
         s.duration = 0f;
         s.profileIndex = -1;
         s.blendMode = AlphaBlendOption.DEFAULT;
+        s.blendCurve = BlendCurve.LINEAR;
         java.util.Arrays.fill(s.stateTime, 0f);
         if (s.lastEntry != null) {
             // ⚠️ Far enough in the past that a de-bounce cannot block the FIRST entry into a state:
@@ -243,7 +247,8 @@ public final class StateMachineNode extends AnimNode {
         var mode = binding.profileMode(s.profileIndex);
         float[] alphas = s.boneAlphas;
         for (int joint = 0; joint < alphas.length; joint++) {
-            alphas[joint] = BlendProfileWeights.boneAlpha(mode, factors[joint], alpha, s.blendMode);
+            alphas[joint] = BlendProfileWeights.boneAlpha(mode, factors[joint], alpha, s.blendMode,
+                    s.blendCurve);
         }
         sm.states[s.from].poseRoot.evaluate(instance, out);
         LocalPose tmp = instance.pool().borrow();
@@ -271,7 +276,7 @@ public final class StateMachineNode extends AnimNode {
      * Unreal's default — which is {@code HermiteCubic}, not linear.
      */
     private static float transitionAlpha(State s) {
-        return s.blendMode.apply(linearAlpha(s));
+        return s.blendMode.apply(linearAlpha(s), s.blendCurve);
     }
 
     private CompiledTransition findFirstSatisfied(AnimGraphInstance instance, State s, int cur) {
@@ -340,6 +345,7 @@ public final class StateMachineNode extends AnimNode {
             s.elapsed = 0f;
             s.duration = tr.duration;
             s.blendMode = tr.blendMode;
+            s.blendCurve = tr.blendCurve;
             // ⚠️ Only honoured when the state was created with the scratch array. A machine whose
             // transitions gained a profile after its instances existed would otherwise index a null.
             s.profileIndex = s.boneAlphas == null ? -1 : tr.profileIndex;

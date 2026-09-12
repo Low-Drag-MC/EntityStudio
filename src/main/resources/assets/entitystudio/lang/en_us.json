@@ -80,6 +80,8 @@
   "es.transition.exit_time": "Exit Time",
   "es.transition.priority": "Priority",
   "es.transition.blend_mode": "Blend Mode",
+  "es.transition.blend_curve": "Blend Curve",
+  "es.transition.blend_curve.tips": "The shape the Custom blend mode reads: drag either handle to pull the crossfade. Left to right is the blend's progress, bottom to top is how much of the target state is showing, and the grey diagonal is what linear looks like. Handles left where they started are exactly linear, so Custom changes nothing until one is moved. Every other blend mode ignores this.",
   "es.transition.disabled": "Disabled",
   "es.transition.min_time_before_reentry": "Min Time Before Re-entry",
   "es.node.port.transition_in": "In",

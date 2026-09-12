@@ -28,6 +28,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.BlendCurve;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 
 import java.util.ArrayList;
@@ -788,10 +789,23 @@ public final class AnimGraphCompiler {
         AlphaBlendOption blendMode = AlphaBlendOption.parse(
                 wire.stringAttr("blendMode", AlphaBlendOption.DEFAULT.name()), AlphaBlendOption.DEFAULT);
         float minTimeBeforeReentry = wire.floatAttr("minTimeBeforeReentry", -1f);
+        // the two handles of the Custom curve (Unreal's CustomBlendCurve slot). Defaults that make
+        // the straight line, so a graph written before the feature existed reads as linear even if
+        // its mode somehow says Custom.
+        BlendCurve blendCurve = new BlendCurve(
+                wire.floatAttr("curveX1", BlendCurve.LINEAR.x1()),
+                wire.floatAttr("curveY1", BlendCurve.LINEAR.y1()),
+                wire.floatAttr("curveX2", BlendCurve.LINEAR.x2()),
+                wire.floatAttr("curveY2", BlendCurve.LINEAR.y2()));
+        if (blendMode == AlphaBlendOption.CUSTOM && blendCurve.isLinear()) {
+            report.warning(wire.fromNode(), "transition blend mode is Custom but its curve was"
+                    + " never drawn, so the blend is linear");
+        }
         CompiledTransition transition = new CompiledTransition(
                 target,
                 rule == null ? null : rule.program(),
-                duration, hasExitTime, exitTime, profileIndex, blendMode, minTimeBeforeReentry);
+                duration, hasExitTime, exitTime, profileIndex, blendMode, minTimeBeforeReentry,
+                blendCurve);
         if (rule != null) {
             maxExprRegs = Math.max(maxExprRegs, rule.program().regCount());
         }
