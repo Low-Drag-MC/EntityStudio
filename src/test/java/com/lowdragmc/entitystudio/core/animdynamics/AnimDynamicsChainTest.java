@@ -1,18 +1,26 @@
 package com.lowdragmc.entitystudio.core.animdynamics;
 
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>The physics-bone solver, on its own</b>.
+ * <b>The Anim Dynamics solver, on its own</b>.
  *
  * <p>⚠️ A unit test, which is the whole point of not using a physics engine. The solver is arithmetic
  * over arrays: no level, no native library, no thread, no registry. Every behaviour a player would
@@ -26,6 +34,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * X rather than along the gravity axis on purpose — a chain hanging straight down a vertical gravity
  * is at an equilibrium, and whether it topples is then decided by floating-point noise rather than by
  * the solver.
+ *
+ * <p>The per-body setup is one prototype row with no bone on it — the cone opened right up and a
+ * thin link — which every bone of the chain borrows, exactly as a node authored with one row runs.
+ * Tests about the per-body table build their own rows.
  */
 class AnimDynamicsChainTest {
 
@@ -36,6 +48,9 @@ class AnimDynamicsChainTest {
     private final Skeleton skeleton = buildSkeleton();
     private final LocalPose local = new LocalPose(4);
     private final ModelPose pose = new ModelPose(4);
+    /** The prototype row: no angular limit at all, and a thin link. */
+    private final AnimPhysBodyDefinition body = freeBody();
+    private final List<AnimPhysBodyDefinition> bodies = List.of(body);
 
     AnimDynamicsChainTest() {
         skeleton.copyBindPoseTo(local);
@@ -61,34 +76,51 @@ class AnimDynamicsChainTest {
     }
 
     private AnimDynamicsChain chain(AnimDynamicsSettings settings) {
+        return chain(settings, bodies);
+    }
+
+    private AnimDynamicsChain chain(AnimDynamicsSettings settings, List<AnimPhysBodyDefinition> rows) {
         AnimDynamicsChain chain = new AnimDynamicsChain();
-        assertTrue(chain.build(skeleton, pose, "tail1", "tail3", settings), "the chain builds");
+        assertTrue(chain.build(skeleton, pose, "tail1", "tail3", true, settings, rows), "the chain builds");
         assertEquals(3, chain.bodyCount(), "three bones are simulated");
         return chain;
     }
 
     private static AnimDynamicsSettings free() {
-        AnimDynamicsSettings settings = new AnimDynamicsSettings();
-        settings.coneAngle = 180f;   // no angular limit at all
-        settings.sphereCollisionRadius = 0.02f;
-        return settings;
+        return new AnimDynamicsSettings();
     }
 
-    /** Runs {@code seconds} of simulation at 60 fps and leaves the result in {@link #pose}. */
+    private static AnimPhysBodyDefinition freeBody() {
+        AnimPhysBodyDefinition body = new AnimPhysBodyDefinition();
+        body.coneAngle = 180f;   // no angular limit at all
+        body.sphereCollisionRadius = 0.02f;
+        return body;
+    }
+
+    /** Runs {@code seconds} of simulation at 60 fps under gravity and leaves the result in {@link #pose}. */
     private void run(AnimDynamicsChain chain, AnimDynamicsSettings settings, float seconds,
                      AnimDynamicsColliders colliders) {
+        run(chain, settings, seconds, colliders, DOWN);
+    }
+
+    private void run(AnimDynamicsChain chain, AnimDynamicsSettings settings, float seconds,
+                     AnimDynamicsColliders colliders, Vector3f gravity) {
         int frames = Math.round(seconds * 60f);
         for (int i = 0; i < frames; i++) {
             // ⚠️ The animated pose is recomputed each frame, exactly as the real frame does: the
             // chain must be stepped against the animation, never against its own previous output.
             pose.computeFrom(skeleton, local);
-            chain.step(1f / 60f, pose, settings, DOWN, NONE, NONE, NONE, colliders);
+            chain.step(1f / 60f, pose, settings, gravity, NONE, NONE, NONE, colliders);
             chain.writeInto(skeleton, pose, local);
         }
     }
 
     private Vector3f tip(ModelPose modelPose) {
         return modelPose.matrix(3).getTranslation(new Vector3f());
+    }
+
+    private Vector3f joint(int index) {
+        return pose.matrix(index).getTranslation(new Vector3f());
     }
 
     /**
@@ -195,7 +227,7 @@ class AnimDynamicsChainTest {
     @Test
     void aConeIsMeasuredFromTheAnimationNotFromTheLinkAbove() {
         AnimDynamicsSettings settings = free();
-        settings.coneAngle = 30f;
+        body.coneAngle = 30f;
         settings.angularSpringConstant = 0f;
 
         run(chain(settings), settings, 2f, null);
@@ -223,13 +255,13 @@ class AnimDynamicsChainTest {
     void aPlanarLimitIsAFloor() {
         AnimDynamicsSettings settings = free();
         AnimDynamicsSim sim = new AnimDynamicsSim();
-        sim.measure(new org.joml.Matrix4f(), 9.8f, settings);
+        sim.measure(new org.joml.Matrix4f(), new org.joml.Matrix4f(), 9.8f, settings);
         // ⚠️ Below the first link's reach and above the second's. A plane constrains body CENTRES
         // (Unreal's ConstrainPlanar does the same), so a floor closer than the first link would
         // hold the centres up while the joints between them hung below it — a jammed chain, not a
         // resting one. Free, the tip joint hangs at −1.0; on this floor the last link lies along
         // it and the joint above it ends up around −0.82.
-        java.util.List<AnimPhysPlanarLimit> floor = java.util.List.of(
+        List<AnimPhysPlanarLimit> floor = List.of(
                 new AnimPhysPlanarLimit("root", 0f, -0.8f, 0f, 0f, 1f, 0f));
         for (int i = 0; i < 120; i++) {
             // ⚠️ against the ANIMATION each frame — the bind pose here — never against the chain's
@@ -237,7 +269,7 @@ class AnimDynamicsChainTest {
             skeleton.copyBindPoseTo(local);
             pose.computeFrom(skeleton, local);
             assertTrue(sim.apply(1f / 60f, skeleton, pose, local, "tail1", "tail3", settings,
-                    java.util.List.of(), floor), "the chain built and stepped");
+                    bodies, List.of(), floor), "the chain built and stepped");
         }
         // ⚠️ Read off the BODIES, which is what the plane constrains — a joint between two links
         // can sit below a floor the links' centres are resting on. Free, the last body's centre
@@ -247,7 +279,7 @@ class AnimDynamicsChainTest {
         for (int i = 0; i < chain.bodyCount(); i++) {
             lowest = Math.min(lowest, chain.body(i).position.y);
         }
-        float floorY = -0.8f - settings.sphereCollisionRadius;
+        float floorY = -0.8f - body.sphereCollisionRadius;
         assertTrue(lowest > floorY - 0.05f, "no link is below the floor at " + floorY + "; the lowest is at " + lowest);
         assertTrue(lowest < floorY + 0.1f, "and the chain came down onto it rather than being held up; the lowest is at " + lowest);
     }
@@ -256,8 +288,9 @@ class AnimDynamicsChainTest {
      * ⭐⭐⭐ <b>The same authored numbers look the same on a rig of a different size.</b>
      *
      * <p>glTF carries no unit convention, so one rig's model space is a hundred times another's, and
-     * {@code copyScaledInto} is what stops an author having to know which. A length is easy to see
-     * being converted; {@link AnimDynamicsSettings#angularSpringConstant} is an angular momentum and carries the
+     * {@code copyScaledInto} — with {@code AnimPhysBodyDefinition.scaled} for the per-body lengths —
+     * is what stops an author having to know which. A length is easy to see being converted;
+     * {@link AnimDynamicsSettings#angularSpringConstant} is an angular momentum and carries the
      * length <i>squared</i>, and it went unconverted at first — on a rig in its own units the tail
      * would have hung a different amount from the identical settings, which reads as the setting
      * not working rather than as a unit slipping.
@@ -296,7 +329,8 @@ class AnimDynamicsChainTest {
         Vector3f gravity = new Vector3f(0f, -9.8f * units, 0f);
 
         AnimDynamicsChain chain = new AnimDynamicsChain();
-        assertTrue(chain.build(skeleton, pose, "tail1", "tail3", settings), "the chain builds");
+        assertTrue(chain.build(skeleton, pose, "tail1", "tail3", true, settings,
+                List.of(freeBody().scaled(units))), "the chain builds");
         for (int i = 0; i < 120; i++) {
             pose.computeFrom(skeleton, local);
             chain.step(1f / 60f, pose, settings, gravity, NONE, NONE, NONE, null);
@@ -318,13 +352,13 @@ class AnimDynamicsChainTest {
 
         run(chain, settings, 2f, null);
 
-        Vector3f root = pose.matrix(1).getTranslation(new Vector3f());
+        Vector3f root = joint(1);
         assertTrue(root.length() < 0.05f,
                 "the first bone of the chain is still at its animated place, at " + root);
         // and the links have not stretched: each bone is still its own length apart
-        Vector3f a = pose.matrix(1).getTranslation(new Vector3f());
-        Vector3f b = pose.matrix(2).getTranslation(new Vector3f());
-        Vector3f c = pose.matrix(3).getTranslation(new Vector3f());
+        Vector3f a = joint(1);
+        Vector3f b = joint(2);
+        Vector3f c = joint(3);
         assertEquals(BONE, a.distance(b), 0.05f, "first link kept its length");
         assertEquals(BONE, b.distance(c), 0.05f, "second link kept its length");
     }
@@ -333,13 +367,13 @@ class AnimDynamicsChainTest {
      * ⭐⭐⭐ <b>The cone limit holds.</b>
      *
      * <p>The parameter an author reaches for first, and the one that is meaningless if it is not
-     * enforced: a tight cone must produce a stiff chain that barely droops, where {@link #free()}
+     * enforced: a tight cone must produce a stiff chain that barely droops, where {@link #freeBody()}
      * lets the same chain fall all the way over.
      */
     @Test
     void aTightConeKeepsTheChainStraight() {
         AnimDynamicsSettings settings = free();
-        settings.coneAngle = 5f;
+        body.coneAngle = 5f;
         AnimDynamicsChain chain = chain(settings);
 
         run(chain, settings, 2f, null);
@@ -400,7 +434,7 @@ class AnimDynamicsChainTest {
         for (int i = 0; i < chain.bodyCount(); i++) {
             momentum += chain.body(i).linearMomentum.length();
         }
-        System.out.printf("[physics bone] settled: moved %.7f in a quarter second, momentum %.7f%n",
+        System.out.printf("[anim dynamics] settled: moved %.7f in a quarter second, momentum %.7f%n",
                 late, momentum);
         assertTrue(momentum < 1.0E-4f, "the bodies carry no momentum left: " + momentum);
     }
@@ -447,7 +481,7 @@ class AnimDynamicsChainTest {
         ModelPose sparePose = new ModelPose(4);
         sparePose.computeFrom(skeleton, spareLocal);
         AnimDynamicsChain chain = new AnimDynamicsChain();
-        chain.build(skeleton, sparePose, "tail1", "tail3", settings);
+        chain.build(skeleton, sparePose, "tail1", "tail3", true, settings, bodies);
         for (int i = 0; i < 360; i++) {
             sparePose.computeFrom(skeleton, spareLocal);
             chain.step(1f / 60f, sparePose, settings, DOWN, NONE, NONE, NONE, null);
@@ -474,7 +508,7 @@ class AnimDynamicsChainTest {
         pose.computeFrom(skeleton, local);
         chain.step(1f / 60f, pose, settings, DOWN, NONE, NONE, NONE, null);
 
-        Vector3f rootBone = pose.matrix(1).getTranslation(new Vector3f());
+        Vector3f rootBone = joint(1);
         assertTrue(chain.body(0).position.distance(rootBone) < 0.5f,
                 "one frame later the chain is at the new place, not on the way to it");
     }
@@ -508,7 +542,7 @@ class AnimDynamicsChainTest {
 
         AnimDynamicsSettings settings = free();
         AnimDynamicsChain chain = new AnimDynamicsChain();
-        assertTrue(chain.build(withBell, modelPose, "tail1", "tail3", settings));
+        assertTrue(chain.build(withBell, modelPose, "tail1", "tail3", true, settings, bodies));
         for (int i = 0; i < 120; i++) {
             modelPose.computeFrom(withBell, localPose);
             chain.step(1f / 60f, modelPose, settings, DOWN, NONE, NONE, NONE, null);
@@ -528,7 +562,7 @@ class AnimDynamicsChainTest {
      *
      * <p>The simulation runs in the rig's own space, so a character that spins where it stands has
      * not moved as far as the solver can see, and a chain would sit perfectly still. Without this
-     * term {@code turnResponse} would be a setting that does nothing.
+     * term {@code simSpaceAngularAlpha} would be a setting that does nothing.
      *
      * <p>⚠️ The force that matters is <b>Euler</b>, {@code -α × r}, which needs an angular
      * <i>acceleration</i> — a character beginning or ending a turn. A constant spin gives only
@@ -602,8 +636,8 @@ class AnimDynamicsChainTest {
     @Test
     void anUnknownBoneBuildsNoChain() {
         AnimDynamicsChain chain = new AnimDynamicsChain();
-        assertFalse(chain.build(skeleton, pose, "nope", "", free()), "no such root");
-        assertFalse(chain.build(skeleton, pose, "tail1", "root", free()),
+        assertFalse(chain.build(skeleton, pose, "nope", "", true, free(), bodies), "no such root");
+        assertFalse(chain.build(skeleton, pose, "tail1", "root", true, free(), bodies),
                 "a tip that is not under the root");
         assertFalse(chain.isBuilt());
         // and stepping an unbuilt chain is a no-op rather than a crash
@@ -619,9 +653,301 @@ class AnimDynamicsChainTest {
     @Test
     void anEmptyTipFollowsTheChainToItsLeaf() {
         AnimDynamicsChain chain = new AnimDynamicsChain();
-        assertTrue(chain.build(skeleton, pose, "tail1", "", free()));
+        assertTrue(chain.build(skeleton, pose, "tail1", "", true, free(), bodies));
         assertEquals(3, chain.bodyCount(), "root to leaf is three bones");
         assertEquals(3, chain.jointOf(2), "and the last of them is the leaf");
+    }
+
+    /**
+     * <b>The editor and the solver agree about which bones the chain is</b> — the editor keeps one
+     * body row per bone through the same call, so a disagreement would be a row for a bone the
+     * solver never simulates.
+     */
+    @Test
+    void chainJointsIsTheOneAnswerToWhichBonesTheChainIs() {
+        assertArrayEquals(new int[]{1, 2, 3}, AnimDynamicsChain.chainJoints(skeleton, "tail1", "tail3", true));
+        assertArrayEquals(new int[]{1, 2, 3}, AnimDynamicsChain.chainJoints(skeleton, "tail1", "", true),
+                "no chain end: down to the leaf");
+        assertArrayEquals(new int[]{2}, AnimDynamicsChain.chainJoints(skeleton, "tail2", "tail3", false),
+                "chain off: the bound bone alone, whatever the chain end says");
+        assertNull(AnimDynamicsChain.chainJoints(skeleton, "tail2", "tail1", true), "a chain end above the bound bone");
+        assertNull(AnimDynamicsChain.chainJoints(skeleton, "nope", "", true), "no such bound bone");
+        assertNull(AnimDynamicsChain.chainJoints(skeleton, "nope", "", false), "…chain or not");
+    }
+
+    /**
+     * ⭐⭐ <b>With the chain off, the bound bone is the whole simulation</b> — Unreal's
+     * {@code bChain} false: one body, on one bone, and everything under it follows that bone the
+     * way it would follow any animated bone. A pouch, a bell, an earring.
+     */
+    @Test
+    void chainOffSimulatesTheBoundBoneAlone() {
+        AnimDynamicsSettings settings = free();
+        AnimDynamicsChain chain = new AnimDynamicsChain();
+        assertTrue(chain.build(skeleton, pose, "tail1", "tail3", false, settings, bodies));
+        assertEquals(1, chain.bodyCount(), "one body");
+        assertEquals(1, chain.jointOf(0), "on the bound bone");
+
+        run(chain, settings, 2f, null);
+
+        // the one simulated bone swung down, and the two bones under it — not simulated at all —
+        // came with it, still their own length apart
+        Vector3f tail2 = joint(2);
+        Vector3f tail3 = joint(3);
+        assertTrue(tail2.y < -0.3f, "the bone under the simulated one hangs with it, at " + tail2);
+        assertEquals(BONE, tail2.distance(tail3), 0.02f, "and the rest of the rig follows rigidly, tip at " + tail3);
+    }
+
+    /**
+     * ⭐⭐ <b>Each bone finds its own row; a bone without one borrows the first</b> — the prototype
+     * rule of Unreal's {@code UpdateChainPhysicsBodyDefinitions}, applied at build time so that a
+     * node authored with one row runs the whole chain on it, and a node with rows for some bones
+     * runs the others on the first.
+     */
+    @Test
+    void aBodyFindsItsOwnRowAndTheRestBorrowTheFirst() {
+        AnimPhysBodyDefinition first = freeBody();
+        first.boundBone = BoneName.of("tail1");
+        AnimPhysBodyDefinition last = freeBody();
+        last.boundBone = BoneName.of("tail3");
+        last.coneAngle = 5f;
+        AnimDynamicsChain chain = chain(free(), List.of(first, last));
+        assertSame(first, chain.definition(0), "tail1 has its own row");
+        assertSame(first, chain.definition(1), "tail2 has none and borrows the first");
+        assertSame(last, chain.definition(2), "tail3 has its own row");
+
+        // and with no rows at all, every body runs on the class's own defaults
+        AnimDynamicsChain bare = chain(free(), List.of());
+        for (int i = 0; i < bare.bodyCount(); i++) {
+            assertNotNull(bare.definition(i));
+            assertEquals(new AnimPhysBodyDefinition().coneAngle, bare.definition(i).coneAngle, 1.0E-6f);
+        }
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A cone is that body's own</b> — the whole point of a table with a row per bone. The
+     * first link is free to hang and the two below it are held within five degrees of the
+     * animation, so the chain hangs one link down and then runs on horizontally: a shape no single
+     * cone can make, and one a lookup that handed every bone the same row would never produce.
+     */
+    @Test
+    void aPerBodyConeIsThatBodysOwn() {
+        AnimPhysBodyDefinition hinge = freeBody();
+        hinge.boundBone = BoneName.of("tail1");
+        AnimPhysBodyDefinition stiff = freeBody();
+        stiff.boundBone = BoneName.of("tail2");
+        stiff.coneAngle = 5f;
+        AnimPhysBodyDefinition stiffToo = stiff.copy();
+        stiffToo.boundBone = BoneName.of("tail3");
+        AnimDynamicsSettings settings = free();
+
+        run(chain(settings, List.of(hinge, stiff, stiffToo)), settings, 2f, null);
+
+        Vector3f tail2 = joint(2);
+        Vector3f tail3 = joint(3);
+        assertTrue(tail2.y < -0.3f, "the free first link hangs, its end at " + tail2);
+        Vector3f along = new Vector3f(tail3).sub(tail2).normalize();
+        assertTrue(along.x > 0.95f,
+                "and the stiff links below it still run along the animation's +X: " + along);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>An angular range bounds the swing per axis</b> — Unreal's {@code Angular} constraint
+     * type ({@code ConstrainAngularRange}): the bone runs along X, gravity swings it about Z, and the
+     * Z range is what it comes to rest against — thirty degrees holds like a thirty-degree cone,
+     * eighty lets it hang.
+     */
+    @Test
+    void anAngularRangeBoundsTheSwingPerAxis() {
+        float held = droopWithZRange(30f);
+        float loose = droopWithZRange(80f);
+        assertTrue(held > 20f && held < 38f, "held at the thirty-degree range: " + held + " degrees");
+        assertTrue(loose > 55f, "and free to hang past an eighty-degree one: " + loose + " degrees");
+    }
+
+    private float droopWithZRange(float degrees) {
+        skeleton.copyBindPoseTo(local);
+        pose.computeFrom(skeleton, local);
+        AnimPhysBodyDefinition ranged = freeBody();
+        ranged.angularConstraintType = AnimPhysAngularConstraintType.Angular;
+        ranged.twistAxis = AnimPhysTwistAxis.AxisX;
+        ranged.angularLimitsMin.set(0f, 0f, -degrees);
+        ranged.angularLimitsMax.set(0f, 0f, degrees);
+        AnimDynamicsSettings settings = free();
+        run(chain(settings, List.of(ranged)), settings, 2f, null);
+        Vector3f tip = tip(pose);
+        return (float) Math.toDegrees(Math.atan2(-tip.y, tip.x));
+    }
+
+    /**
+     * ⭐⭐ <b>…and drives twist back to nothing</b>, which a cone cannot: a cone only says how far the
+     * bone's axis may lean, and a link spun about its own length is inside every cone. Unreal's
+     * range always locks the twist ({@code TargetTwist = JointBias · 2 · −Twist / dt}, whatever the
+     * limits say about the twist axis), and so does this.
+     */
+    @Test
+    void anAngularRangeDrivesTwistBackToZero() {
+        AnimPhysBodyDefinition ranged = freeBody();
+        ranged.angularConstraintType = AnimPhysAngularConstraintType.Angular;
+        ranged.twistAxis = AnimPhysTwistAxis.AxisX;
+        ranged.angularLimitsMin.set(-180f, -180f, -180f);   // every swing free, so only the twist acts
+        ranged.angularLimitsMax.set(180f, 180f, 180f);
+        assertTrue(twistAfterASpinOf60Degrees(ranged) < 5f, "the twist is driven back");
+
+        // ⚠️ the control: a cone, however wide, has nothing to say about twist and leaves it
+        assertTrue(twistAfterASpinOf60Degrees(freeBody()) > 50f, "a cone leaves the twist where it was");
+    }
+
+    /** Twists every link sixty degrees about its own length, runs two weightless seconds, and reads the first link's twist back. */
+    private float twistAfterASpinOf60Degrees(AnimPhysBodyDefinition row) {
+        skeleton.copyBindPoseTo(local);
+        pose.computeFrom(skeleton, local);
+        AnimDynamicsSettings settings = free();
+        settings.gravityScale = 0f;
+        AnimDynamicsChain chain = chain(settings, List.of(row));
+        for (int i = 0; i < chain.bodyCount(); i++) {
+            chain.body(i).orientation.rotateX((float) Math.toRadians(60));
+        }
+        run(chain, settings, 2f, null, NONE);
+        return twistAboutX(chain.body(0).orientation);
+    }
+
+    /** The turn about X in a swing-twist split of {@code q}, in degrees. */
+    private static float twistAboutX(Quaternionf q) {
+        return (float) Math.toDegrees(2.0 * Math.atan2(Math.abs(q.x), Math.abs(q.w)));
+    }
+
+    /**
+     * ⭐⭐ <b>A free axis slides, and the linear spring is what brings it back</b> — Unreal's
+     * {@code Linear … Limit Type = Free} with {@code bLinearSpring}. With the joint's Y axis freed
+     * the whole chain simply falls away from its bone; with the spring on it hangs a little below and
+     * stays there.
+     */
+    @Test
+    void aFreeAxisSlidesAndTheLinearSpringBringsItBack() {
+        AnimPhysBodyDefinition sliding = freeBody();
+        sliding.linearYLimitType = AnimPhysLinearConstraintType.Free;
+        AnimDynamicsSettings settings = free();
+        run(chain(settings, List.of(sliding)), settings, 1f, null);
+        Vector3f fallen = joint(1);
+        assertTrue(fallen.y < -1f, "with Y free and nothing to hold it, the root joint falls away, to " + fallen);
+
+        skeleton.copyBindPoseTo(local);
+        pose.computeFrom(skeleton, local);
+        settings.linearSpringConstant = 60f;
+        run(chain(settings, List.of(sliding)), settings, 1f, null);
+        Vector3f held = joint(1);
+        // gravity against the spring: g / K of sag, about a sixth of a block
+        assertTrue(held.y < -0.02f && held.y > -0.5f,
+                "with the spring it hangs a little below its bone and no further, at " + held);
+    }
+
+    /**
+     * ⭐⭐ <b>A limited axis slides within its range and no further</b> — Unreal's
+     * {@code ConstrainAlongDirection} with a range: the joint may drop a fifth of a block along its
+     * Y and is caught there.
+     */
+    @Test
+    void aLimitedAxisSlidesOnlyWithinItsRange() {
+        AnimPhysBodyDefinition sliding = freeBody();
+        sliding.linearAxesMin.set(0f, -0.2f, 0f);
+        sliding.linearAxesMax.set(0f, 0f, 0f);
+        assertFalse(sliding.linearFullyLocked(), "a range is not a ball joint");
+        AnimDynamicsSettings settings = free();
+
+        run(chain(settings, List.of(sliding)), settings, 1f, null);
+
+        Vector3f root = joint(1);
+        assertEquals(-0.2f, root.y, 0.06f, "the root joint dropped to the end of its range, at " + root);
+        assertEquals(0f, root.x, 0.03f, "and slid along nothing else, at " + root);
+
+        // ⚠️ and INSIDE the range nothing holds it: weightless, a joint allowed a fifth of a block
+        // either way stays where the animation put it, where a lock driven to either end would not
+        skeleton.copyBindPoseTo(local);
+        pose.computeFrom(skeleton, local);
+        sliding.linearAxesMin.set(0f, -0.2f, 0f);
+        sliding.linearAxesMax.set(0f, 0.2f, 0f);
+        settings.gravityScale = 0f;
+        run(chain(settings, List.of(sliding)), settings, 1f, null, NONE);
+        assertEquals(0f, joint(1).y, 0.01f, "a range is free inside itself, root joint at " + joint(1));
+    }
+
+    /**
+     * <b>An authored box, offset and collision type are used exactly as typed</b> — Unreal's
+     * {@code BoxExtents}, {@code LocalJointOffset} and {@code CollisionType}, where a zero box and a
+     * zero offset mean "fit the body to the bone".
+     */
+    @Test
+    void authoredBoxOffsetAndCollisionTypeAreUsedAsTyped() {
+        AnimPhysBodyDefinition typed = freeBody();
+        typed.boxExtents.set(0.1f, 0.2f, 0.4f);
+        typed.localJointOffset.set(0f, -0.15f, 0f);
+        typed.collisionType = AnimPhysCollisionType.OuterSphere;
+        AnimDynamicsChain chain = chain(free(), List.of(typed));
+        AnimPhysBody first = chain.body(0);
+        assertEquals(0.2f, first.collisionRadius, 1.0E-6f, "the outer sphere is half the box's longest side");
+        assertEquals(new Vector3f(0f, -0.15f, 0f), first.position, "the body sits at its authored offset from the joint");
+
+        typed.collisionType = AnimPhysCollisionType.InnerSphere;
+        assertEquals(0.05f, chain(free(), List.of(typed)).body(0).collisionRadius, 1.0E-6f, "the inner sphere is half the shortest");
+        typed.collisionType = AnimPhysCollisionType.CoM;
+        assertEquals(0f, chain(free(), List.of(typed)).body(0).collisionRadius, 1.0E-6f, "a centre of mass has no size");
+        typed.collisionType = AnimPhysCollisionType.CustomSphere;
+        assertEquals(0.02f, chain(free(), List.of(typed)).body(0).collisionRadius, 1.0E-6f, "a custom sphere is the radius as typed");
+
+        // and the fitted default: half a bone down its own +X, as thick as the radius
+        AnimPhysBody fitted = chain(free()).body(0);
+        assertEquals(new Vector3f(BONE * 0.5f, 0f, 0f), fitted.position, "a fitted body hangs half a bone down");
+        assertEquals(0.02f, fitted.collisionRadius, 1.0E-6f);
+    }
+
+    /** A body row survives the trip through the text the option carries, and a damaged row degrades a field rather than the graph. */
+    @Test
+    void aBodyDefinitionSurvivesItsRowAsText() {
+        AnimPhysBodyDefinition row = new AnimPhysBodyDefinition();
+        row.boundBone = BoneName.of("tail2");
+        row.boxExtents.set(0.1f, 0.2f, 0.3f);
+        row.localJointOffset.set(0.01f, -0.02f, 0.03f);
+        row.angularConstraintType = AnimPhysAngularConstraintType.Angular;
+        row.twistAxis = AnimPhysTwistAxis.AxisZ;
+        row.coneAngle = 12.5f;
+        row.angularLimitsMin.set(-1f, -2f, -3f);
+        row.angularLimitsMax.set(4f, 5f, 6f);
+        row.linearXLimitType = AnimPhysLinearConstraintType.Free;
+        row.linearZLimitType = AnimPhysLinearConstraintType.Free;
+        row.linearAxesMin.set(-0.1f, -0.2f, -0.3f);
+        row.linearAxesMax.set(0.4f, 0.5f, 0.6f);
+        row.collisionType = AnimPhysCollisionType.InnerSphere;
+        row.sphereCollisionRadius = 0.07f;
+
+        AnimPhysBodyDefinition back = AnimPhysBodyDefinition.parse(AnimPhysBodyDefinition.write(row));
+        assertEquals("tail2", back.boundBone.name());
+        assertEquals(row.boxExtents, back.boxExtents);
+        assertEquals(row.localJointOffset, back.localJointOffset);
+        assertEquals(AnimPhysAngularConstraintType.Angular, back.angularConstraintType);
+        assertEquals(AnimPhysTwistAxis.AxisZ, back.twistAxis);
+        assertEquals(12.5f, back.coneAngle, 1.0E-6f);
+        assertEquals(row.angularLimitsMin, back.angularLimitsMin);
+        assertEquals(row.angularLimitsMax, back.angularLimitsMax);
+        assertEquals(AnimPhysLinearConstraintType.Free, back.linearXLimitType);
+        assertEquals(AnimPhysLinearConstraintType.Limited, back.linearYLimitType);
+        assertEquals(AnimPhysLinearConstraintType.Free, back.linearZLimitType);
+        assertEquals(row.linearAxesMin, back.linearAxesMin);
+        assertEquals(row.linearAxesMax, back.linearAxesMax);
+        assertEquals(AnimPhysCollisionType.InnerSphere, back.collisionType);
+        assertEquals(0.07f, back.sphereCollisionRadius, 1.0E-6f);
+
+        // a hand-edited row with one unreadable number keeps the default for that field only
+        AnimPhysBodyDefinition damaged = AnimPhysBodyDefinition.parse("tail1|x,y,z|0,0,0|Nope|AxisY|abc");
+        assertEquals("tail1", damaged.boundBone.name());
+        assertEquals(new Vector3f(), damaged.boxExtents, "an unreadable vector stays at its default");
+        assertEquals(AnimPhysAngularConstraintType.Cone, damaged.angularConstraintType, "an unknown type stays at its default");
+        assertEquals(AnimPhysTwistAxis.AxisY, damaged.twistAxis, "while the readable fields around it arrive");
+        assertEquals(30f, damaged.coneAngle, 1.0E-6f, "an unreadable number stays at its default");
+        // and a row cut short is the defaults from there on
+        AnimPhysBodyDefinition shortRow = AnimPhysBodyDefinition.parse("tail3");
+        assertEquals("tail3", shortRow.boundBone.name());
+        assertEquals(0.06f, shortRow.sphereCollisionRadius, 1.0E-6f);
     }
 
     /**
@@ -656,7 +982,7 @@ class AnimDynamicsChainTest {
         ModelPose modelPose = new ModelPose(4);
         modelPose.computeFrom(skeleton, localPose);
         AnimDynamicsChain chain = new AnimDynamicsChain();
-        chain.build(skeleton, modelPose, "tail1", "tail3", settings);
+        chain.build(skeleton, modelPose, "tail1", "tail3", true, settings, bodies);
         for (int i = 0; i < frames; i++) {
             modelPose.computeFrom(skeleton, localPose);
             chain.step(step, modelPose, settings, DOWN, NONE, NONE, NONE, null);

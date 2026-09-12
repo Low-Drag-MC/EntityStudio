@@ -1,13 +1,17 @@
-"""Mutation check for physics bones (doc 29: the AnimDynamics port and the component around it).
+"""Mutation check for Anim Dynamics (doc 29: the FAnimNode_AnimDynamics port, node and editor).
 
-    python tools/mutate_animdynamics.py             # the JUnit table — the solver, seconds each
+    python tools/mutate_animdynamics.py             # the JUnit table — the solver and the sim, seconds each
     python tools/mutate_animdynamics.py --gametest  # authoring -> IR -> solver (~25 s per entry)
     python tools/mutate_animdynamics.py --uitest    # the scenario table (~2 min per entry)
-    python tools/mutate_animdynamics.py --ride      # worn by the player, walked and turned (~90 s per entry)
+    python tools/mutate_animdynamics.py --ride      # worn by the player, walked and turned; the editor's lists (~90 s per entry)
 
 The solver is arithmetic over arrays, which is the whole reason it is not a physics engine: almost
 every claim about it is a JUnit assertion and a mutation of a few lines. The table below is
 correspondingly large where the collision one had to lean on GameTests.
+
+Re-anchored 2026-09-12 for the property-parity round: the cone and the radius moved onto the
+per-body rows (PhysicsBodyDefinitions), the joint grew sliding axes and an Angular range, the sim
+grew its spaces, and every switch Unreal's node has is an option.
 
 ⚠️ What no table here can reach, said plainly rather than left to look like coverage:
 
@@ -31,7 +35,9 @@ _notify.loader.exec_module(_mod)
 
 CORE = "src/main/java/com/lowdragmc/entitystudio/core/animdynamics/"
 NODES = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/nodes/"
+COMPILER = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java"
 RUNTIME = "src/main/java/com/lowdragmc/entitystudio/runtime/"
+EDITOR = "src/main/java/com/lowdragmc/entitystudio/gui/editor/"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
@@ -72,9 +78,9 @@ MUTATIONS = [
     ("*AnimDynamicsChainTest*",
      "the cone limit is not applied, so a tight chain flops",
      CORE + "AnimDynamicsChain.java",
-     "            limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],\n"
-     "                    settings.coneAngle, AnimPhys.JOINT_BIAS);",
-     "            ;"),
+     "                limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],\n"
+     "                        definition.coneAngle, bias);",
+     "                ;"),
 
     # The knot. Each link's cone measured against the link ABOVE IT rather than against the
     # animation, which is what Unreal passes for its second and later bodies and what this did at
@@ -83,11 +89,11 @@ MUTATIONS = [
     ("*AnimDynamicsChainTest*",
      "each cone is measured from the link above, so the fold composes down the chain",
      CORE + "AnimDynamicsChain.java",
-     "            limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],\n"
-     "                    settings.coneAngle, AnimPhys.JOINT_BIAS);",
-     "            limits.coneAngle(deltaTime, i == 0 ? null : bodies[i - 1],\n"
-     "                    i == 0 ? animatedForwards[0] : forwards[i - 1], body, forwards[i],\n"
-     "                    settings.coneAngle, AnimPhys.JOINT_BIAS);"),
+     "                limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],\n"
+     "                        definition.coneAngle, bias);",
+     "                limits.coneAngle(deltaTime, i == 0 ? null : bodies[i - 1],\n"
+     "                        i == 0 ? animatedForwards[0] : forwards[i - 1], body, forwards[i],\n"
+     "                        definition.coneAngle, bias);"),
 
     ("*AnimDynamicsChainTest*",
      "nothing springs the chain back to the pose, so gravity always wins",
@@ -104,22 +110,24 @@ MUTATIONS = [
      "        into.angularSpringConstant = angularSpringConstant * modelUnitsPerBlock * modelUnitsPerBlock;",
      "        into.angularSpringConstant = angularSpringConstant;"),
 
+    # ⚠️ One line nails both the root (to the animation) and every link (to the body above): the
+    # two are told apart by which half of it is kept.
     ("*AnimDynamicsChainTest*",
      "the chain is not linked, so every body falls on its own",
      CORE + "AnimDynamicsChain.java",
-     "                limits.positionNailed(deltaTime, bodies[i - 1], parentAnchors[i], body, scratchB);",
-     "                ;"),
+     "                limits.positionNailed(deltaTime, parent, anchor, body, scratchB);",
+     "                if (parent == null) limits.positionNailed(deltaTime, parent, anchor, body, scratchB);"),
 
     ("*AnimDynamicsChainTest*",
      "the root is not nailed to its animated bone, so the chain comes off",
      CORE + "AnimDynamicsChain.java",
-     "                limits.positionNailed(deltaTime, null, anchorPosition, body, scratchB);",
-     "                ;"),
+     "                limits.positionNailed(deltaTime, parent, anchor, body, scratchB);",
+     "                if (parent != null) limits.positionNailed(deltaTime, parent, anchor, body, scratchB);"),
 
     ("*AnimDynamicsChainTest*",
      "a teleport is not detected, so the chain is dragged across the map",
      CORE + "AnimDynamicsChain.java",
-     "        if (scratchA.distanceSquared(bodies[0].position)\n"
+     "        if (animatedCentres[0].distanceSquared(bodies[0].position)\n"
      "                > settings.resetDistance * settings.resetDistance || !bodies[0].isFinite()) {",
      "        if (false) {"),
 
@@ -160,12 +168,183 @@ MUTATIONS = [
     ("*AnimDynamicsChainTest*",
      "the body's box is a cube whatever the bone, so a long link twists like a short one",
      CORE + "AnimDynamicsChain.java",
-     "            body.setBox(\n"
-     "                    t + Math.abs(forwards[i].x) * Math.max(0f, half - t),\n"
-     "                    t + Math.abs(forwards[i].y) * Math.max(0f, half - t),\n"
-     "                    t + Math.abs(forwards[i].z) * Math.max(0f, half - t),\n"
-     "                    1f);",
-     "            body.setBox(t, t, t, 1f);"),
+     "                scratchExtents.set(\n"
+     "                        t + Math.abs(forwards[i].x) * Math.max(0f, half - t),\n"
+     "                        t + Math.abs(forwards[i].y) * Math.max(0f, half - t),\n"
+     "                        t + Math.abs(forwards[i].z) * Math.max(0f, half - t));",
+     "                scratchExtents.set(t, t, t);"),
+
+    # ---- the per-body table (PhysicsBodyDefinitions) ----
+    ("*AnimDynamicsChainTest*",
+     "every body runs on the first row, so a per-body cone is not that body's",
+     CORE + "AnimDynamicsChain.java",
+     "            if (bone.equals(definitions.get(i).boundBone.name())) {",
+     "            if (false) {"),
+
+    ("*AnimDynamicsChainTest*",
+     "bChain is ignored, so a single body is a whole chain",
+     CORE + "AnimDynamicsChain.java",
+     "        return chain ? resolveChain(skeleton, root, tipBone) : new int[]{root};",
+     "        return resolveChain(skeleton, root, tipBone);"),
+
+    ("*AnimDynamicsChainTest*",
+     "an authored box is ignored and the body is always fitted to its bone",
+     CORE + "AnimDynamicsChain.java",
+     "            if (definition.fitsBox()) {",
+     "            if (true) {"),
+
+    ("*AnimDynamicsChainTest*",
+     "an authored joint offset is ignored and the body always hangs half a bone down",
+     CORE + "AnimDynamicsChain.java",
+     "            if (definition.fitsOffset()) {",
+     "            if (true) {"),
+
+    ("*AnimDynamicsChainTest*",
+     "the collision type is ignored and every body is its custom sphere",
+     CORE + "AnimDynamicsChain.java",
+     "            body.collisionRadius = definition.collisionType.radius(scratchExtents, definition.sphereCollisionRadius);",
+     "            body.collisionRadius = definition.sphereCollisionRadius;"),
+
+    ("*AnimDynamicsSimTest*",
+     "a row's radius is not scaled into the rig's units",
+     CORE + "AnimPhysBodyDefinition.java",
+     "        scaled.sphereCollisionRadius *= modelUnitsPerBlock;",
+     "        ;"),
+
+    # ---- the joint: an Angular range and sliding axes ----
+    ("*AnimDynamicsChainTest*",
+     "an Angular range is not applied at all",
+     CORE + "AnimDynamicsChain.java",
+     "                limits.angularRange(deltaTime, animatedRotations[i], body, definition.twistAxis,\n"
+     "                        definition.angularLimitsMin, definition.angularLimitsMax, bias);",
+     "                ;"),
+
+    ("*AnimDynamicsChainTest*",
+     "a ranged swing axis is left free (only a locked one is held)",
+     CORE + "AnimPhysLimits.java",
+     "        } else if (rad1Max - rad1Min < full) {",
+     "        } else if (false) {"),
+
+    ("*AnimDynamicsChainTest*",
+     "twist is never driven back, so a link spun about its own length stays spun",
+     CORE + "AnimPhysLimits.java",
+     "        float targetTwist = jointBias * 2f * -twist / deltaTime;\n"
+     "        nextAngular().set(null, bodyB, scratchC, targetTwist, -Float.MAX_VALUE, Float.MAX_VALUE);",
+     "        ;"),
+
+    ("*AnimDynamicsChainTest*",
+     "a Free axis is treated as Limited, so nothing ever slides",
+     CORE + "AnimDynamicsChain.java",
+     "        if (type == AnimPhysLinearConstraintType.Free) {\n            return;\n        }",
+     "        if (false) {\n            return;\n        }"),
+
+    ("*AnimDynamicsChainTest*",
+     "every joint is a ball joint, so a sliding axis is never built",
+     CORE + "AnimPhysBodyDefinition.java",
+     "        return locked(linearXLimitType, linearAxesMin.x, linearAxesMax.x)\n"
+     "                && locked(linearYLimitType, linearAxesMin.y, linearAxesMax.y)\n"
+     "                && locked(linearZLimitType, linearAxesMin.z, linearAxesMax.z);",
+     "        return true;"),
+
+    # A range whose lower bound can PULL as well as push is a lock at that bound: the joint is held
+    # at the bottom of its range whether or not anything pushed it there.
+    ("*AnimDynamicsChainTest*",
+     "a linear range's lower bound is two-sided, so the joint is pinned to it",
+     CORE + "AnimPhysLimits.java",
+     "        nextLinear().set(bodyA, bodyB, pointA, pointB, axis, belowMin, belowMin, 0f, Float.MAX_VALUE);",
+     "        nextLinear().set(bodyA, bodyB, pointA, pointB, axis, belowMin, belowMin, -Float.MAX_VALUE, Float.MAX_VALUE);"),
+
+    ("*AnimDynamicsChainTest*",
+     "the linear spring is dropped, so a freed axis never comes back",
+     CORE + "AnimDynamicsChain.java",
+     "            springTowardsAnimatedCentre(deltaTime, settings.linearSpringConstant, body, i);",
+     "            ;"),
+
+    # ---- the sim: spaces, gravity, the rig's motion, the switches ----
+    ("*AnimDynamicsSimTest*",
+     "the gravity override is ignored",
+     CORE + "AnimDynamicsSim.java",
+     "        if (settings.useGravityOverride) {",
+     "        if (false) {"),
+
+    ("*AnimDynamicsSimTest*",
+     "an override given in the space's axes is read as the world's",
+     CORE + "AnimDynamicsSim.java",
+     "            if (settings.gravityOverrideInSimSpace) {",
+     "            if (false) {"),
+
+    # ⚠️ Found by reading, not by a test: the branch scaled by the RIG's units, which are the
+    # space's everywhere except World space, whose coordinates are the level's blocks.
+    ("*AnimDynamicsSimTest*",
+     "an override in the space's axes is scaled by the rig's units even in World space",
+     CORE + "AnimDynamicsSim.java",
+     "                gravity.set(scratchB).div(spaceScale);",
+     "                gravity.set(scratchB).mul(modelUnitsPerBlock);"),
+
+    ("*AnimDynamicsSimTest*",
+     "the world's gravity is not turned into the space, so an inverted rig falls up",
+     CORE + "AnimDynamicsSim.java",
+     "            scratchB.set(0f, -worldGravity / spaceScale, 0f);\n"
+     "            scratchQ.transformInverse(scratchB, gravity);",
+     "            scratchB.set(0f, -worldGravity / spaceScale, 0f);\n"
+     "            gravity.set(scratchB);"),
+
+    ("*AnimDynamicsSimTest*",
+     "the velocity scale injects nothing, so a cape never streams",
+     CORE + "AnimDynamicsSim.java",
+     "            scratchB.mul(-settings.componentLinearVelScale / scale);\n"
+     "            scratchQ.transformInverse(scratchB, scratchA);\n"
+     "            externalAcceleration.add(scratchA);",
+     "            scratchB.mul(-settings.componentLinearVelScale / scale);\n"
+     "            scratchQ.transformInverse(scratchB, scratchA);"),
+
+    # ⚠️ Survived the first sweep: with the space stationary the general path measures nothing
+    # either, so the branch's only observable is the AUTHORED spin — which Unreal hands over
+    # unscaled in World space and through the alpha elsewhere (AnimNode_AnimDynamics.cpp 372-376,
+    # 389-397). The test that kills it pins exactly that.
+    ("*AnimDynamicsSimTest*",
+     "World space injects the rig's motion like any other",
+     CORE + "AnimDynamicsSim.java",
+     "        if (settings.simulationSpace == AnimPhysSimSpaceType.World) {\n"
+     "            // the space is the level and does not move; an authored spin is all there is",
+     "        if (false) {\n"
+     "            // the space is the level and does not move; an authored spin is all there is"),
+
+    ("*AnimDynamicsSimTest*",
+     "the pose is never put into the chosen space, so every space is the rig's own",
+     CORE + "AnimDynamicsSim.java",
+     "        identitySpace = settings.simulationSpace == AnimPhysSimSpaceType.Component;",
+     "        identitySpace = true;"),
+
+    ("*AnimDynamicsSimTest*",
+     "BoneRelative is the root's space whatever bone is named",
+     CORE + "AnimDynamicsSim.java",
+     "                int bone = skeleton.indexOf(settings.relativeSpaceBone.name());",
+     "                int bone = -1;"),
+
+    ("*AnimDynamicsSimTest*",
+     "Actor space is measured on the rig instead of the prefab",
+     CORE + "AnimDynamicsSim.java",
+     "                dest.set(rigToWorld).mul(scratchMatrixB.set(modelToActor).invertAffine());",
+     "                dest.set(rigToWorld);"),
+
+    ("*AnimDynamicsSimTest*",
+     "World space scales lengths like the rig's own",
+     CORE + "AnimDynamicsSim.java",
+     "        float unitsPerBlock = settings.simulationSpace == AnimPhysSimSpaceType.World ? 1f : modelUnitsPerBlock;",
+     "        float unitsPerBlock = modelUnitsPerBlock;"),
+
+    ("*AnimDynamicsSimTest*",
+     "bDoUpdate is ignored, so a frozen chain keeps falling",
+     CORE + "AnimDynamicsSim.java",
+     "        if (settings.doUpdate) {",
+     "        if (true) {"),
+
+    ("*AnimDynamicsSimTest*",
+     "the chain is never rebuilt when its rows change",
+     CORE + "AnimDynamicsSim.java",
+     "        if (definitions != builtFrom || settings.chain != builtChain || unitsPerBlock != builtScale) {",
+     "        if (false) {"),
 ]
 
 # The trip from an author's typed number to the solver, which no JUnit can make because it starts
@@ -175,23 +354,23 @@ MUTATIONS = [
 GAMETEST_MUTATIONS = [
     # ⚠️ THE bug this table exists for. Every option a node declares in exportedOptions() went
     # through readStringOption, which returns its fallback for anything that is not a String — so
-    # a physics bone's cone angle, stiffness, damping and gravity all reached the IR as "" and the
+    # a chain's cone angle, stiffness, damping and gravity all reached the IR as "" and the
     # compiler filled in its own defaults. The tail still swung, so every assertion about motion
     # stayed green while nothing an author typed did anything at all.
     ("a node's options are copied into the IR as text, so every number arrives blank",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AnimGraphFrontend.java",
+     EDITOR + "animgraph/AnimGraphFrontend.java",
      "            options.putIfAbsent(optionId, exported(node.rawOption(optionId)));",
      "            options.putIfAbsent(optionId, node.readStringOption(optionId, \"\"));"),
 
     ("the packed limit rows are dropped, so a chain has nothing to miss",
-     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java",
-     "                for (String row : node.stringOption(\"sphericalLimits\", \"\").split(\";\")) {",
-     "                for (String row : \"\".split(\";\")) {"),
+     COMPILER,
+     "                var spheres = rowsOption(node, \"sphericalLimits\",",
+     "                var spheres = rowsOption(node, \"sphericalLimits_dropped\","),
 
     # A vector option — the external force — is the first non-scalar the export carries. Dropped
     # to toString() it arrives as text and the compiler reads nothing: the force is silently zero.
     ("a vector option is exported as text, so the external force never reaches the solver",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AnimGraphFrontend.java",
+     EDITOR + "animgraph/AnimGraphFrontend.java",
      "        if (raw instanceof org.joml.Vector3f vector) {\n"
      "            return new float[]{vector.x, vector.y, vector.z};   // the IR carries a vector as its components\n"
      "        }",
@@ -200,13 +379,51 @@ GAMETEST_MUTATIONS = [
      "        }"),
 
     ("the planar limit rows are dropped, so a chain has no floor",
-     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java",
-     "                for (String row : node.stringOption(\"planarLimits\", \"\").split(\";\")) {",
-     "                for (String row : \"\".split(\";\")) {"),
+     COMPILER,
+     "                var planes = rowsOption(node, \"planarLimits\",",
+     "                var planes = rowsOption(node, \"planarLimits_dropped\","),
+
+    # ---- the property-parity round: every kind of option the node now carries ----
+    ("the body rows are dropped, so every chain runs on the defaults",
+     COMPILER,
+     "                var bodies = rowsOption(node, \"bodies\",",
+     "                var bodies = rowsOption(node, \"bodies_dropped\","),
+
+    ("an enum option never reaches the settings (the simulation space is always the rig's)",
+     COMPILER,
+     "                settings.simulationSpace = enumOption(node, \"simulationSpace\",",
+     "                settings.simulationSpace = enumOption(node, \"simulationSpace_dropped\","),
+
+    ("a boolean option never reaches the settings (bChain is always on)",
+     COMPILER,
+     "                settings.chain = node.boolOption(\"chain\", settings.chain);",
+     "                settings.chain = node.boolOption(\"chain_dropped\", settings.chain);"),
+
+    ("a bone option never reaches the settings (the relative space bone is always empty)",
+     COMPILER,
+     "                        node.stringOption(\"relativeSpaceBone\", \"\"));",
+     "                        node.stringOption(\"relativeSpaceBone_dropped\", \"\"));"),
+
+    ("an int option never reaches the settings (the substep rate is always the default)",
+     COMPILER,
+     "                settings.substepHz = node.intOption(\"substepHz\", settings.substepHz);",
+     "                settings.substepHz = node.intOption(\"substepHz_dropped\", settings.substepHz);"),
+
+    # ⚠️ The node's own declaration of what it exports: one id left out of the list is one property
+    # an author can type that the compiler never sees, with no error anywhere.
+    ("an option the node forgets to export never leaves the editor",
+     EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
+     "            \"componentLinearAccScale\", \"componentLinearVelScale\", \"componentAppliedLinearAccClamp\",",
+     "            \"componentLinearAccScale\", \"componentAppliedLinearAccClamp\","),
+
+    ("bDoEval is ignored, so the chain runs with the node switched off",
+     NODES + "AnimDynamicsNode.java",
+     "        if (!settings.doEval || s.alpha <= RELEVANCY_EPS || !(s.deltaSeconds > 0f)) {",
+     "        if (s.alpha <= RELEVANCY_EPS || !(s.deltaSeconds > 0f)) {"),
 ]
 
 # The fox WORN BY THE PLAYER, walked and turned with the real keys — the one report this feature
-# had. One run of es_anim_dynamics_ride each (~90 s).
+# had — and the editor's lists over the same asset. One run of es_anim_dynamics_ride each (~90 s).
 #
 #     python tools/mutate_animdynamics.py --ride
 RIDE_MUTATIONS = [
@@ -225,18 +442,18 @@ RIDE_MUTATIONS = [
      "            return;   // the first sight of this host, or a host that went backwards: nothing to differentiate\n"
      "        }\n"
      "        tree.hostToWorld(animDynamicsTickMatrix, 1f);\n"
-     "        animDynamicsTickMatrix.mul(rig.transform().localToWorld());\n"
+     "        animDynamicsTickMatrix.mul(animDynamicsModelToActor);\n"
      "        for (var chain : instance.animDynamicsNodes()) {\n"
-     "            chain.sampleMotion(instance, animDynamicsTickMatrix, elapsed * TICK_SECONDS);\n"
+     "            chain.sampleMotion(instance, animDynamicsTickMatrix, animDynamicsModelToActor, elapsed * TICK_SECONDS);\n"
      "        }",
      "        for (var chain : instance.animDynamicsNodes()) {\n"
-     "            chain.sampleMotion(instance, animDynamicsMatrix, deltaSeconds);\n"
+     "            chain.sampleMotion(instance, animDynamicsMatrix, animDynamicsModelToActor, deltaSeconds);\n"
      "        }"),
 
     # The chest. The gizmo stepping down into the rig's root bone, whose matrix carries the
     # import's facing flip — so the chain was drawn turned round on the far side of the animal.
     ("the gizmo draws the chain in the root bone's frame instead of the pose's",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/prefab/AnimDynamicsGizmo.java",
+     EDITOR + "prefab/AnimDynamicsGizmo.java",
      "    public static Matrix4f chainFrame(AnimationBlueprintComponent component, ESObject owner) {\n"
      "        return new Matrix4f();\n"
      "    }",
@@ -245,6 +462,17 @@ RIDE_MUTATIONS = [
      "        return rig == null ? new Matrix4f() : new Matrix4f(owner.transform().localToWorld())\n"
      "                .invert().mul(rig.transform().localToWorld());\n"
      "    }"),
+
+    # Unreal's UpdateChainPhysicsBodyDefinitions: the bodies list kept to one row per bone of the
+    # chain. Without it the list shows whatever the asset happened to carry — the fox's, one row.
+    ("the bodies list is never kept to the chain's bones",
+     EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
+     "        if (joints == null) {\n"
+     "            return rows;   // no such chain on this rig: nothing to key the rows by, so nothing is touched\n"
+     "        }",
+     "        if (true) {\n"
+     "            return rows;\n"
+     "        }"),
 ]
 
 # Mutations only the running client can judge: the wiring between a component, a pose source, a
@@ -254,7 +482,7 @@ RIDE_MUTATIONS = [
 UITEST_MUTATIONS = [
     ("the node never writes the solver's answer back into the pose",
      CORE + "AnimDynamicsSim.java",
-     "        chain.writeLocal(skeleton, model, local);",
+     "        chain.writeLocal(skeleton, pose, local);",
      "        ;"),
 
     # ⚠️ The bug this is here for was real: writeInto edits a MODEL pose, which a node hands to
@@ -262,18 +490,18 @@ UITEST_MUTATIONS = [
     # said. Every counter was green.
     ("the chain is written into a model pose the node hands to nobody",
      CORE + "AnimDynamicsSim.java",
-     "        chain.writeLocal(skeleton, model, local);",
-     "        chain.writeInto(skeleton, model, local);"),
+     "        chain.writeLocal(skeleton, pose, local);",
+     "        chain.writeInto(skeleton, pose, local);"),
 
     ("the graph half never runs, so the pose is the animation's alone",
      NODES + "AnimDynamicsNode.java",
      "        boolean applied = s.sim.apply(s.deltaSeconds, skeleton, s.model, out,\n"
-     "                rootBone, tipBone, settings, sphericalLimits, planarLimits);",
+     "                rootBone, tipBone, settings, bodies, sphericalLimits, planarLimits);",
      "        boolean applied = s.alpha > 0f;"),
 
     ("Alpha is ignored, so the chain runs however far it is turned down",
      NODES + "AnimDynamicsNode.java",
-     "        if (s.alpha <= RELEVANCY_EPS || !(s.deltaSeconds > 0f)) {",
+     "        if (!settings.doEval || s.alpha <= RELEVANCY_EPS || !(s.deltaSeconds > 0f)) {",
      "        if (false) {"),
 
     # ⚠️ Labels are printed to a console this machine decodes as cp1252, so they must stay ASCII.
@@ -281,7 +509,7 @@ UITEST_MUTATIONS = [
     # nothing was left mutated, but the run was lost and the reason looked nothing like the cause.
     ("the game-thread half never measures the rig, so the tail hangs still",
      RUNTIME + "prefab/AnimationBlueprintComponent.java",
-     "        preUpdateAnimDynamicss(running ? deltaSeconds : 0f);",
+     "        preUpdateAnimDynamics(running ? deltaSeconds : 0f);",
      "        ;"),
 
 ]
@@ -293,10 +521,12 @@ UITEST_MUTATIONS = [
 # model space IS blocks now (see ImportSettings.fitHeight). The conversions are still live code for a
 # rig an author has scaled by hand and for a mount with FIT_HOST, and nothing this suite can spawn
 # has either. Leaving them in the table would have printed two survivors for ever; leaving them in
-# and lowering the bar would have been worse.
+# and lowering the bar would have been worse. (The JUnit table covers the same conversions on a rig
+# it scales itself: AnimDynamicsChainTest.theSettingsMeanTheSameThingOnARigOfAnotherSize and
+# AnimDynamicsSimTest.lengthsAreInTheSpacesUnits.)
 #
 # ⚠️⚠️ A KNOWN GAP, written down rather than papered over: dropping `tree.hostToWorld` from
-# `AnimationBlueprintComponent.preUpdateAnimDynamicss` — so the chain never learns the body is moving
+# `AnimationBlueprintComponent.preUpdateAnimDynamics` — so the chain never learns the body is moving
 # — survives everything here. It was tried. The walk cycle swings the fox's tail hard enough on its
 # own that "the tail is a long way from where the animation put it", and even "most of that is
 # sideways rather than sag", stay true with the travel injection gone. Telling the two apart needs a
@@ -304,19 +534,12 @@ UITEST_MUTATIONS = [
 # does not have; a JUnit test cannot reach it either, because what is being dropped is the component
 # composing an entity's matrix. The behaviour it protects is real (doc 29) — it is the difference
 # between a tail that trails a running fox and one that hangs straight down — so this is a gap in
-# the tests and not a sign the code is unnecessary.
-
-# ⚠️ Tried and removed: "a disabled physics bone keeps bending bones", which deletes the
-# `if (!isActive()) return;` at the top of `applyToPose`. It survives, and it survives because it is
-# **unreachable**: switching a component off fires `onDisable`, which takes it off the pose source's
-# modifier list, so `applyToPose` is never called on a disabled component in the first place. The
-# guard is a second lock on a door that is already bolted, and no test can tell it is there. Kept in
-# the source because the registration is the kind of thing a later change breaks quietly; recorded
-# here so the next sweep does not spend a run rediscovering that it cannot be killed.
+# the tests and not a sign the code is unnecessary. (AnimDynamicsSimTest.worldSpaceInjectsNoMotion…
+# and …VelocityScale cover the sim's half of it, on a matrix the test moves by hand.)
 
 
 def run_uitest(scenario="es_anim_dynamics"):
-    """One run of a physics-bone scenario.
+    """One run of an Anim Dynamics scenario.
 
     ⚠️ ``LDLIB2_TEST_EARLY_WINDOW=false`` in the environment — the client sub-builds do not inherit
     Gradle properties, and without it a machine with a display opens a real window and the run stalls

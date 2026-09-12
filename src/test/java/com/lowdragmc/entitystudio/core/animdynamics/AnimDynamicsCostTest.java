@@ -1,14 +1,17 @@
 package com.lowdragmc.entitystudio.core.animdynamics;
 
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.lang.management.ManagementFactory;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,7 +49,7 @@ class AnimDynamicsCostTest {
         Rig rig = new Rig();
         AnimDynamicsSettings settings = new AnimDynamicsSettings();
         AnimDynamicsChain chain = new AnimDynamicsChain();
-        assertTrue(chain.build(rig.skeleton, rig.pose, "b0", "", settings));
+        assertTrue(chain.build(rig.skeleton, rig.pose, "b0", "", true, settings, bodies()));
         AnimDynamicsColliders colliders = new AnimDynamicsColliders();
         Vector3f gravity = new Vector3f(0f, -9.8f, 0f);
         Vector3f spin = new Vector3f(0.4f, 1.2f, 0.1f);
@@ -68,7 +71,7 @@ class AnimDynamicsCostTest {
             step(rig, chain, settings, colliders, gravity, spin);
         }
         long each = (System.nanoTime() - start) / 1000;
-        System.out.printf("[physics bone] %d bones, 3 sphere limits: %d ns/frame, %d bytes/1000 frames%n",
+        System.out.printf("[anim dynamics] %d bones, 3 sphere limits: %d ns/frame, %d bytes/1000 frames%n",
                 BONES, each, allocated);
 
         // ⚠️ Not zero: the pose rebuild in `step` below is the harness's, not the chain's, and
@@ -88,50 +91,73 @@ class AnimDynamicsCostTest {
      */
     @Test
     void aWholeNodeFrameAllocatesNothing() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        wholeFrame(settings, "in the rig's own space");
+    }
+
+    /**
+     * ⭐⭐ <b>…and in another simulation space, which transforms the whole pose every frame.</b>
+     *
+     * <p>The copy of the pose into the space is a scratch that is allocated once and kept; a version
+     * that built it per frame would cost a pose's worth of matrices every frame on every chain that
+     * rides a bone. The per-body {@code Angular} setup is switched on here too, since its
+     * swing-twist split is the most arithmetic any single constraint does.
+     */
+    @Test
+    void aWholeNodeFrameInABonesSpaceAllocatesNothing() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.simulationSpace = AnimPhysSimSpaceType.BoneRelative;
+        settings.relativeSpaceBone = BoneName.of("root");
+        settings.linearSpringConstant = 20f;
+        wholeFrame(settings, "in a bone's space");
+    }
+
+    private void wholeFrame(AnimDynamicsSettings settings, String where) {
         com.sun.management.ThreadMXBean threads = threadBean();
         Assumptions.assumeTrue(threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
 
         Rig rig = new Rig();
-        AnimDynamicsSettings settings = new AnimDynamicsSettings();
         AnimDynamicsSim sim = new AnimDynamicsSim();
-        java.util.List<AnimPhysSphericalLimit> spheres = java.util.List.of(
+        List<AnimPhysBodyDefinition> bodies = bodies();
+        List<AnimPhysSphericalLimit> spheres = List.of(
                 new AnimPhysSphericalLimit("root", 0.1f, -0.2f, 0f, 0.3f, false),
                 new AnimPhysSphericalLimit("root", 0.3f, -0.4f, 0.05f, 0.2f, false),
                 new AnimPhysSphericalLimit("root", -0.1f, -0.6f, 0f, 0.25f, false));
-        java.util.List<AnimPhysPlanarLimit> planes = java.util.List.of(
+        List<AnimPhysPlanarLimit> planes = List.of(
                 new AnimPhysPlanarLimit("root", 0f, -0.8f, 0f, 0f, 1f, 0f));
-        org.joml.Matrix4f rigToWorld = new org.joml.Matrix4f();
+        Matrix4f rigToWorld = new Matrix4f();
+        Matrix4f modelToActor = new Matrix4f();
 
         for (int i = 0; i < 500; i++) {
-            frame(rig, sim, settings, spheres, planes, rigToWorld);
+            frame(rig, sim, settings, bodies, spheres, planes, rigToWorld, modelToActor);
         }
         long id = Thread.currentThread().threadId();
         long before = threads.getThreadAllocatedBytes(id);
         for (int i = 0; i < 1000; i++) {
-            frame(rig, sim, settings, spheres, planes, rigToWorld);
+            frame(rig, sim, settings, bodies, spheres, planes, rigToWorld, modelToActor);
         }
         long allocated = threads.getThreadAllocatedBytes(id) - before;
         long start = System.nanoTime();
         for (int i = 0; i < 1000; i++) {
-            frame(rig, sim, settings, spheres, planes, rigToWorld);
+            frame(rig, sim, settings, bodies, spheres, planes, rigToWorld, modelToActor);
         }
         long each = (System.nanoTime() - start) / 1000;
-        System.out.printf("[anim dynamics] whole node frame, %d bones, 3 spheres, 1 plane: %d ns/frame, %d bytes/1000 frames%n",
-                BONES, each, allocated);
+        System.out.printf("[anim dynamics] whole node frame %s, %d bones, 3 spheres, 1 plane: %d ns/frame, %d bytes/1000 frames%n",
+                where, BONES, each, allocated);
         assertTrue(allocated < 64_000,
                 "a thousand frames allocated " + allocated + " bytes, which is a vector in the loop");
     }
 
     private void frame(Rig rig, AnimDynamicsSim sim, AnimDynamicsSettings settings,
-                       java.util.List<AnimPhysSphericalLimit> spheres,
-                       java.util.List<AnimPhysPlanarLimit> planes, org.joml.Matrix4f rigToWorld) {
+                       List<AnimPhysBodyDefinition> bodies, List<AnimPhysSphericalLimit> spheres,
+                       List<AnimPhysPlanarLimit> planes, Matrix4f rigToWorld, Matrix4f modelToActor) {
         // the animation, composed fresh every frame exactly as the node receives it
         rig.skeleton.copyBindPoseTo(rig.local);
         rig.pose.computeFrom(rig.skeleton, rig.local);
-        sim.measure(rigToWorld, 9.8f, settings);
-        sim.sampleMotion(rigToWorld, 1f / 20f, settings);   // every frame here, which is the worst case
-        sim.apply(1f / 60f, rig.skeleton, rig.pose, rig.local, "b0", "", settings, spheres, planes);
+        sim.measure(rigToWorld, modelToActor, 9.8f, settings);
+        sim.sampleMotion(rigToWorld, modelToActor, 1f / 20f, settings);   // every frame here, which is the worst case
+        sim.apply(1f / 60f, rig.skeleton, rig.pose, rig.local, "b0", "", settings, bodies, spheres, planes);
     }
 
     private void step(Rig rig, AnimDynamicsChain chain, AnimDynamicsSettings settings,
@@ -142,6 +168,22 @@ class AnimDynamicsCostTest {
         colliders.addSphere(rig.sphereC, 0.25f, false);
         chain.step(1f / 60f, rig.pose, settings, gravity, rig.none, spin, rig.none, colliders);
         chain.writeInto(rig.skeleton, rig.pose, rig.local);
+    }
+
+    /**
+     * Two rows: a prototype for the chain, and one body on an {@code Angular} range with a sliding
+     * axis — the two constraint paths that cost the most, both on the bill.
+     */
+    private static List<AnimPhysBodyDefinition> bodies() {
+        AnimPhysBodyDefinition prototype = new AnimPhysBodyDefinition();
+        prototype.boundBone = BoneName.of("b0");
+        AnimPhysBodyDefinition ranged = new AnimPhysBodyDefinition();
+        ranged.boundBone = BoneName.of("b2");
+        ranged.angularConstraintType = AnimPhysAngularConstraintType.Angular;
+        ranged.angularLimitsMin.set(0f, -20f, -20f);
+        ranged.angularLimitsMax.set(0f, 20f, 20f);
+        ranged.linearYLimitType = AnimPhysLinearConstraintType.Free;
+        return List.of(prototype, ranged);
     }
 
     /** A six-bone chain hanging off a root, which is a braid or a tail at the size people author. */
