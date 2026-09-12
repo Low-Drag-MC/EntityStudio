@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -284,13 +285,16 @@ public final class GltfImporter implements ModelImporter {
                     // weapon of hf_man a phantom first slot that nothing filled.
                     Map<Integer, Integer> localSlotOf = new java.util.LinkedHashMap<>();
                     List<String> slotMaterials = new ArrayList<>();
+                    // the shapes' names are the MESH's, not the primitive's — glTF has nowhere else
+                    // to put them, so every primitive of this mesh shares the list (doc 31 §2.2)
+                    List<String> morphNames = morphTargetNames(meshModel);
                     for (MeshPrimitiveModel primitive : meshModel.getMeshPrimitiveModels()) {
                         int global = materialSlotOf(primitive.getMaterialModel());
                         int local = localSlotOf.computeIfAbsent(global, g -> {
                             slotMaterials.add(materials.get(g).name());
                             return slotMaterials.size() - 1;
                         });
-                        SubMesh submesh = convertPrimitive(node, primitive, skinned, local);
+                        SubMesh submesh = convertPrimitive(node, primitive, skinned, local, morphNames);
                         if (submesh != null) {
                             submeshes.add(submesh);
                         }
@@ -353,7 +357,8 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /** @param slot the primitive's material slot <b>within its mesh</b> — see {@link #convertMeshes} */
-        SubMesh convertPrimitive(NodeModel node, MeshPrimitiveModel primitive, boolean skinned, int slot) {
+        SubMesh convertPrimitive(NodeModel node, MeshPrimitiveModel primitive, boolean skinned, int slot,
+                                 List<String> names) {
             if (primitive.getMode() != GL_TRIANGLES) {
                 issues.add(ImportIssue.error("non_triangles",
                         "Primitive mode " + primitive.getMode() + " unsupported — export triangulated meshes."));
@@ -448,7 +453,131 @@ public final class GltfImporter implements ModelImporter {
                 Matrix4f bake = staticBakeMatrix(node);
                 bakeVertices(bake, positions, normals);
             }
-            return new SubMesh(slot, positions, normals, uv0, colors, joints, weights, indices);
+            MorphTarget[] morphTargets = readMorphTargets(primitive, vertexCount, names,
+                    skinned ? null : staticBakeMatrix(node));
+            return new SubMesh(slot, positions, normals, uv0, colors, joints, weights, indices, morphTargets);
+        }
+
+        /**
+         * The primitive's morph targets — glTF's {@code targets}, Unreal's morph targets, Blender's
+         * shape keys (doc 31 §3.1). Empty when the file has none, which costs the import nothing.
+         *
+         * <p>⚠️⚠️ <b>Deltas are transformed as vectors, not points.</b> glTF stores displacements, so
+         * a static mesh's bake must go through {@code transformDirection} — rotation and scale, never
+         * the translation. Adding the translation would move every shape by the whole node offset,
+         * which looks like the mesh exploding the moment a weight goes above zero. A skinned mesh's
+         * vertices are not baked at all (the bake lives on the rig's root joint), so its deltas are
+         * not either — {@code bake} is null for them.
+         *
+         * <p>⚠️ Stored <b>sparsely</b>: only the vertices a target actually moves. A shape that moves
+         * nothing at all is reported and dropped — it is usually an export that lost the shape.
+         */
+        MorphTarget[] readMorphTargets(MeshPrimitiveModel primitive, int vertexCount, List<String> names,
+                                       @Nullable Matrix4f bake) {
+            List<Map<String, AccessorModel>> targets = primitive.getTargets();
+            if (targets == null || targets.isEmpty()) {
+                return new MorphTarget[0];
+            }
+            List<MorphTarget> out = new ArrayList<>();
+            Vector3f v = new Vector3f();
+            for (int t = 0; t < targets.size(); t++) {
+                Map<String, AccessorModel> target = targets.get(t);
+                AccessorModel positionAccessor = target.get("POSITION");
+                if (positionAccessor == null) {
+                    issues.add(ImportIssue.warning("morph_no_position",
+                            "Morph target " + t + " has no POSITION deltas; skipped."));
+                    continue;
+                }
+                float[] deltas = readFloats(positionAccessor, 3);
+                if (deltas.length != vertexCount * 3) {
+                    issues.add(ImportIssue.warning("morph_vertex_count",
+                            "Morph target " + t + " covers " + deltas.length / 3 + " vertices, not "
+                                    + vertexCount + "; skipped."));
+                    continue;
+                }
+                float[] normalDeltas = target.containsKey("NORMAL")
+                        ? readFloats(target.get("NORMAL"), 3) : null;
+                if (normalDeltas != null && normalDeltas.length != deltas.length) {
+                    normalDeltas = null;
+                }
+                if (bake != null) {
+                    bakeDeltas(bake, deltas, v);
+                    if (normalDeltas != null) {
+                        bakeDeltas(bake, normalDeltas, v);
+                    }
+                }
+                String name = t < names.size() && !names.get(t).isEmpty() ? names.get(t) : "morph_" + t;
+                MorphTarget built = sparse(name, deltas, normalDeltas);
+                if (built == null) {
+                    issues.add(ImportIssue.info("morph_empty",
+                            "Morph target '" + name + "' moves nothing; dropped."));
+                    continue;
+                }
+                out.add(built);
+            }
+            return out.toArray(new MorphTarget[0]);
+        }
+
+        /** Keeps only the vertices whose delta is worth storing; null when that is none of them. */
+        @Nullable
+        static MorphTarget sparse(String name, float[] deltas, @Nullable float[] normalDeltas) {
+            int[] moved = new int[deltas.length / 3];
+            int count = 0;
+            for (int i = 0; i < moved.length; i++) {
+                if (Math.abs(deltas[i * 3]) > MORPH_EPS || Math.abs(deltas[i * 3 + 1]) > MORPH_EPS
+                        || Math.abs(deltas[i * 3 + 2]) > MORPH_EPS) {
+                    moved[count++] = i;
+                }
+            }
+            if (count == 0) {
+                return null;
+            }
+            int[] vertices = java.util.Arrays.copyOf(moved, count);
+            float[] positions = new float[count * 3];
+            float[] normals = normalDeltas == null ? null : new float[count * 3];
+            for (int i = 0; i < count; i++) {
+                int v = vertices[i];
+                System.arraycopy(deltas, v * 3, positions, i * 3, 3);
+                if (normals != null) {
+                    System.arraycopy(normalDeltas, v * 3, normals, i * 3, 3);
+                }
+            }
+            return new MorphTarget(name, vertices, positions, normals);
+        }
+
+        static void bakeDeltas(Matrix4f matrix, float[] deltas, Vector3f scratch) {
+            for (int i = 0; i < deltas.length; i += 3) {
+                matrix.transformDirection(scratch.set(deltas[i], deltas[i + 1], deltas[i + 2]));
+                deltas[i] = scratch.x; deltas[i + 1] = scratch.y; deltas[i + 2] = scratch.z;
+            }
+        }
+
+        /**
+         * A morph delta below this in every component is not stored. One ten-thousandth of a glTF
+         * unit is a tenth of a millimetre at human scale — below what any shape means and above what
+         * an exporter's float noise produces.
+         */
+        static final float MORPH_EPS = 1e-4f;
+
+        /**
+         * The names glTF puts in {@code mesh.extras.targetNames} — the convention every exporter
+         * that names its shapes follows, because the spec has nowhere else to put them. Absent for
+         * a file whose shapes were never named, and then the targets are {@code morph_0..n}.
+         */
+        static List<String> morphTargetNames(MeshModel mesh) {
+            Object extras = mesh.getExtras();
+            if (!(extras instanceof Map<?, ?> map)) {
+                return List.of();
+            }
+            Object names = map.get("targetNames");
+            if (!(names instanceof List<?> list)) {
+                return List.of();
+            }
+            List<String> out = new ArrayList<>();
+            for (Object name : list) {
+                out.add(name == null ? "" : String.valueOf(name));
+            }
+            return out;
         }
 
         Matrix4f staticBakeMatrix(NodeModel node) {

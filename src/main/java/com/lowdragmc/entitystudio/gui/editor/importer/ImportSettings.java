@@ -2,7 +2,11 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 
 /**
  * Import options, persisted alongside the source file for reimport (design doc 02 §4).
- * Phase 1 M2 subset; keyframe reduction / morph retention arrive later.
+ * Phase 1 M2 subset; keyframe reduction arrives later.
+ *
+ * <p>⚠️ <b>Morph targets are not a setting</b> (doc 31 §5): they are imported whenever the file has
+ * them, and cost nothing when it does not. A switch here would only offer to throw away data the
+ * author deliberately exported, and stripping shapes is a tool's job rather than an import flag's.
  *
  * @param scale       1 glTF meter -> {@code scale} blocks, baked into root joints and static vertices
  * @param rotateY180  bake a 180° yaw at the roots so "model front" matches MC entity facing.

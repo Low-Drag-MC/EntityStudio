@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -43,6 +44,24 @@ public final class MeshCodec {
                 subTag.putIntArray("weights", FloatPacking.pack(submesh.weights()));
             }
             subTag.putIntArray("indices", submesh.indices());
+            // Written only when there are any, so a mesh without morph targets is byte for byte the
+            // file it was before they existed and needs no converter — the same shape the optional
+            // colour and skin channels above use.
+            if (submesh.morphTargetCount() > 0) {
+                ListTag targets = new ListTag();
+                for (int m = 0; m < submesh.morphTargetCount(); m++) {
+                    MorphTarget target = submesh.morphTarget(m);
+                    CompoundTag targetTag = new CompoundTag();
+                    targetTag.putString("name", target.name());
+                    targetTag.putIntArray("vertices", target.vertices());
+                    targetTag.putIntArray("pos", FloatPacking.pack(target.positionDeltas()));
+                    if (target.hasNormals()) {
+                        targetTag.putIntArray("normal", FloatPacking.pack(target.normalDeltas()));
+                    }
+                    targets.add(targetTag);
+                }
+                subTag.put("morphTargets", targets);
+            }
             submeshes.add(subTag);
         }
         tag.put("submeshes", submeshes);
@@ -68,13 +87,24 @@ public final class MeshCodec {
             byte[] colors = subTag.contains("color") ? subTag.getByteArray("color") : null;
             byte[] joints = subTag.contains("joints") ? subTag.getByteArray("joints") : null;
             float[] weights = subTag.contains("weights") ? FloatPacking.unpack(subTag.getIntArray("weights")) : null;
+            ListTag targetsTag = subTag.getList("morphTargets", Tag.TAG_COMPOUND);
+            MorphTarget[] targets = new MorphTarget[targetsTag.size()];
+            for (int m = 0; m < targets.length; m++) {
+                CompoundTag targetTag = targetsTag.getCompound(m);
+                targets[m] = new MorphTarget(targetTag.getString("name"),
+                        targetTag.getIntArray("vertices"),
+                        FloatPacking.unpack(targetTag.getIntArray("pos")),
+                        targetTag.contains("normal")
+                                ? FloatPacking.unpack(targetTag.getIntArray("normal")) : null);
+            }
             submeshes[i] = new SubMesh(
                     subTag.getInt("material"),
                     FloatPacking.unpack(subTag.getIntArray("pos")),
                     FloatPacking.unpack(subTag.getIntArray("normal")),
                     FloatPacking.unpack(subTag.getIntArray("uv0")),
                     colors, joints, weights,
-                    subTag.getIntArray("indices"));
+                    subTag.getIntArray("indices"),
+                    targets);
         }
         return new Mesh(tag.getString("name"), skinJoints, invBind, submeshes);
     }
