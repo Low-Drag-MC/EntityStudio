@@ -594,6 +594,59 @@ public final class ESGameTestHelpers {
         return clipLibrary(clips, scripts, ref -> null);
     }
 
+    /**
+     * {@link #clipLibrary()} that also answers <b>mesh</b> references — what a renderer with morph
+     * targets resolves through (doc 31). Named rather than another {@code clipLibrary} overload:
+     * two {@code Function<String, ?>} parameters erase to the same signature.
+     */
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver meshLibrary(
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.mesh.Mesh> meshes) {
+        var inner = clipLibrary(clips);
+        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
+            @Override
+            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+                return meshes.apply(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+                return inner.material(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
+                return inner.clip(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+                return inner.skeleton(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+                return inner.blendSpace(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintIr(String ref) {
+                return inner.blueprintIr(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintEventGraph(String ref) {
+                return inner.blueprintEventGraph(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
+                    net.minecraft.resources.ResourceLocation ref) {
+                return inner.prefabTemplate(ref);
+            }
+        };
+    }
+
     /** The same, also answering montage references — what a {@code Play Montage} node resolves through. */
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,

@@ -54,6 +54,20 @@ public abstract class MeshRendererBase extends ESComponent {
      * must not silently move an expression onto a different face.
      */
     private final java.util.Map<String, Float> morphWeights = new java.util.LinkedHashMap<>();
+    /**
+     * The weights an <b>animation curve</b> is driving — doc 31 §3.4, Unreal's
+     * {@code ApplyAnimationCurvesToComponent} ({@code AnimInstance.cpp:1755}).
+     *
+     * <p>⚠️⚠️ <b>Separate, and deliberately not replicated.</b> Every copy of the character runs the
+     * same animation, so every copy derives the same numbers — sending them would be per-tick
+     * traffic for something the receiver already knows, and two sources of truth for one face. What
+     * replicates is {@link #morphWeights}, the ones gameplay <i>decided</i>.
+     *
+     * <p>While a curve of a name exists it <b>wins</b> over a scripted weight of the same name: the
+     * animation is the authority on what it animates, and the alternative — a script's value
+     * fighting a curve every tick — has no stable answer.
+     */
+    private final transient java.util.Map<String, Float> curveMorphWeights = new java.util.LinkedHashMap<>();
     /** Bumped on every weight change — what a renderer compares to know its buffer is stale. */
     private transient int morphVersion;
 
@@ -109,15 +123,66 @@ public abstract class MeshRendererBase extends ESComponent {
         }
     }
 
-    /** What {@link #setMorphWeight} left, or 0 for a name nothing set. */
+    /**
+     * Sets a weight an animation curve is driving — not replicated, not saved, and it wins over a
+     * scripted weight of the same name while it lasts (see {@link #curveMorphWeights}).
+     */
+    public void setCurveMorphWeight(String name, float weight) {
+        if (name == null || name.isEmpty()) {
+            return;
+        }
+        Float previous = Math.abs(weight) <= MorphDeformer.WEIGHT_EPS
+                ? curveMorphWeights.remove(name)
+                : curveMorphWeights.put(name, weight);
+        boolean changed = Math.abs(weight) <= MorphDeformer.WEIGHT_EPS
+                ? previous != null
+                : previous == null || previous != weight;
+        if (changed) {
+            morphVersion++;
+        }
+    }
+
+    /** Forgets every curve-driven weight — what "nothing is animating this face any more" means. */
+    public void clearCurveMorphWeights() {
+        if (curveMorphWeights.isEmpty()) {
+            return;
+        }
+        curveMorphWeights.clear();
+        morphVersion++;
+    }
+
+    /** Whether an animation curve is driving this name right now. */
+    public boolean isCurveDriven(String name) {
+        return curveMorphWeights.containsKey(name);
+    }
+
+    /**
+     * The weight in force for that name: the curve's while one is driving it, else what
+     * {@link #setMorphWeight} left, else 0.
+     */
     public float morphWeight(String name) {
+        Float curve = curveMorphWeights.get(name);
+        if (curve != null) {
+            return curve;
+        }
         Float weight = morphWeights.get(name);
         return weight == null ? 0f : weight;
     }
 
-    /** The names with a weight, in the order they were first set. Never null, usually empty. */
+    /** What a script set, ignoring any curve on top of it — what the inspector's row edits. */
+    public float scriptedMorphWeight(String name) {
+        Float weight = morphWeights.get(name);
+        return weight == null ? 0f : weight;
+    }
+
+    /** Every name with a weight in force, scripted or curve-driven. Never null, usually empty. */
     public java.util.Set<String> morphTargetsInUse() {
-        return java.util.Collections.unmodifiableSet(morphWeights.keySet());
+        if (curveMorphWeights.isEmpty()) {
+            return java.util.Collections.unmodifiableSet(morphWeights.keySet());
+        }
+        java.util.Set<String> all = new java.util.LinkedHashSet<>(morphWeights.keySet());
+        all.addAll(curveMorphWeights.keySet());
+        return java.util.Collections.unmodifiableSet(all);
     }
 
     /** Forgets every weight — what "back to the neutral face" means. */
@@ -146,13 +211,13 @@ public abstract class MeshRendererBase extends ESComponent {
      */
     @Nullable
     public float[] morphWeightsFor(SubMesh submesh) {
-        if (morphWeights.isEmpty() || submesh.morphTargetCount() == 0) {
+        if ((morphWeights.isEmpty() && curveMorphWeights.isEmpty()) || submesh.morphTargetCount() == 0) {
             return null;
         }
         float[] weights = null;
         for (int i = 0; i < submesh.morphTargetCount(); i++) {
-            Float weight = morphWeights.get(submesh.morphTarget(i).name());
-            if (weight == null || Math.abs(weight) <= MorphDeformer.WEIGHT_EPS) {
+            float weight = morphWeight(submesh.morphTarget(i).name());
+            if (Math.abs(weight) <= MorphDeformer.WEIGHT_EPS) {
                 continue;
             }
             if (weights == null) {

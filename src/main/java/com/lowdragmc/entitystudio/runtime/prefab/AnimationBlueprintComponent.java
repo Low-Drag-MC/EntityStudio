@@ -1126,6 +1126,50 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (frameUpdate) {
             applyRootMotion();
         }
+        pushMorphCurves();
+    }
+
+    /**
+     * Hands the curves this graph is producing to the renderers whose meshes have morph targets of
+     * the same names — Unreal's {@code ApplyAnimationCurvesToComponent}
+     * ({@code AnimInstance.cpp:1755}, doc 31 §3.4).
+     *
+     * <p>⚠️ <b>By name, and that is not the same thing as a curve writing a variable.</b> A curve
+     * driving a morph target is a channel Unreal has too and we copied on purpose: the mesh declares
+     * the shapes, so the match is against something the asset says exists, and the inspector marks
+     * the rows a curve is driving. What {@code ClipCurve} refuses is a curve silently overwriting an
+     * <i>author's variable</i>, where nothing declares the name and nothing shows the collision.
+     *
+     * <p>⚠️ Only renderers whose mesh actually has targets are touched, and the whole method returns
+     * on the first frame if none do — a rig with no shapes must not pay a map lookup per bone name.
+     */
+    private void pushMorphCurves() {
+        ESObject root = owner();
+        AnimGraphInstance graph = instance();
+        if (root == null || graph == null) {
+            return;
+        }
+        java.util.List<MeshRendererBase> renderers = root.getComponentsInChildren(MeshRendererBase.class,
+                new java.util.ArrayList<>());
+        for (MeshRendererBase renderer : renderers) {
+            var mesh = renderer.mesh();
+            if (mesh == null) {
+                continue;
+            }
+            for (int s = 0; s < mesh.submeshCount(); s++) {
+                var submesh = mesh.submesh(s);
+                for (int t = 0; t < submesh.morphTargetCount(); t++) {
+                    String name = submesh.morphTarget(t).name();
+                    int curve = graph.curveIndex(name);
+                    if (curve >= 0) {
+                        renderer.setCurveMorphWeight(name, graph.curveValue(curve));
+                    } else if (renderer.isCurveDriven(name)) {
+                        // the curve went away with the animation that carried it
+                        renderer.setCurveMorphWeight(name, 0f);
+                    }
+                }
+            }
+        }
     }
 
     /**
