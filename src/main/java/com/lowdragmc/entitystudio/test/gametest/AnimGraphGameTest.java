@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PhysicsBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleContextEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
@@ -457,6 +458,50 @@ public final class AnimGraphGameTest {
                 smModel.ruleGraphFor(transition.getUid()) == null);
         assertTrue(helper, "rule subgraph released from localSubGraphs",
                 smModel.findLocalSubgraphByUid(ruleUid) == null);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ Every number an author types on a node has to survive the trip editor → IR → solver, and
+     * that trip broke silently once: {@code exportedOptions()} copied options through
+     * {@code readStringOption}, which returns its fallback for anything that is not a String, so a
+     * physics bone's whole settings block reached the IR as {@code ""} and the compiler filled in
+     * its own defaults. The tail still swung — just never the way it was authored to — and no
+     * assertion anywhere was looking at a value, only at motion.
+     *
+     * <p>So this asserts the values, on the node the compiler actually built, for each of the three
+     * option types the route carries: a float, a string and the packed limit list.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNodesOwnOptionsReachTheCompiledNode(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
+        setOption(seq, "clip", "a");
+        NodeModel bone = addNode(model, PhysicsBoneEditorNode.class);
+        setOption(bone, "rootBone", "spine");
+        setOption(bone, "coneAngle", 37f);
+        setOption(bone, "stiffness", 41f);
+        setOption(bone, "gravityScale", 0.25f);
+        setOption(bone, "limits", "spine|0,0.5,0|0.75|false");
+        wire(model, seq, "pose", bone, "source");
+        wire(model, bone, "pose", output, "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint(graph), "physics bone options");
+        var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
+        assertTrue(helper, "the compiled graph has the physics bone", !instance.physicsBones().isEmpty());
+        var node = instance.physicsBones().get(0);
+        assertEq(helper, "cone angle arrived", 37f, node.settings().coneAngle, EPS);
+        assertEq(helper, "stiffness arrived", 41f, node.settings().stiffness, EPS);
+        assertEq(helper, "gravity scale arrived", 0.25f, node.settings().gravityScale, EPS);
+        assertEq(helper, "and a number nobody touched keeps the solver's default",
+                new com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSettings().angularDamping,
+                node.settings().angularDamping, EPS);
+        assertEq(helper, "the root bone arrived", "spine", node.rootBone());
+        assertEq(helper, "and the limit row was parsed", 1, node.limits().size());
+        assertEq(helper, "with its radius", 0.75f, node.limits().get(0).radius, EPS);
         helper.succeed();
     }
 

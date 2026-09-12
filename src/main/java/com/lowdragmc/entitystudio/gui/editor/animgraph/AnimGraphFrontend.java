@@ -261,9 +261,8 @@ public final class AnimGraphFrontend {
             }
             case "anim.save_cached_pose", "anim.use_cached_pose" ->
                     options.put("name", node.readStringOption("name", ""));
-            // in this switch and not in exportedOptions(): that escape hatch is String-only, and
-            // an int written through it lands in the IR as "" — the compiler then reads its own
-            // fallback and the layer silently takes the wrong input
+            // in this switch and not in exportedOptions(): the name comes from the node, not from
+            // the option, because a layer can be selected by index and resolved to its name
             case "anim.linked_anim_layer" -> options.put("layer",
                     node instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode linked
                             ? linked.layerName() : node.readStringOption("layer", ""));
@@ -279,8 +278,39 @@ public final class AnimGraphFrontend {
         }
         // whatever the node itself says it needs — the path that cannot be forgotten
         for (String optionId : node.exportedOptions()) {
-            options.putIfAbsent(optionId, node.readStringOption(optionId, ""));
+            options.putIfAbsent(optionId, exported(node.rawOption(optionId)));
         }
+    }
+
+    /**
+     * Copies a node option's stored value into the IR, narrowed to what {@link IRNode} can carry.
+     *
+     * <p>⚠️ This route used to run through {@code readStringOption}, which returns its fallback for
+     * anything that is not a String — so a node that declared a NUMBER in {@code exportedOptions()}
+     * had it arrive as {@code ""} and the compiler quietly used its own default. The physics bone
+     * node's cone angle, stiffness, damping and gravity all went that way: every value an author
+     * typed was discarded, the solver ran on defaults, and nothing about that is visible from
+     * outside — the tail still moves, just not the way it was authored to.
+     *
+     * <p>An unrecognised type becomes its {@code toString()} rather than nothing, because a value
+     * the IR has no slot for is still better read as text than silently replaced by a default.
+     */
+    private static Object exported(@Nullable Object raw) {
+        if (raw == null) {
+            return "";
+        }
+        if (raw instanceof String || raw instanceof Integer || raw instanceof Float
+                || raw instanceof Boolean || raw instanceof int[] || raw instanceof float[]
+                || raw instanceof String[]) {
+            return raw;
+        }
+        if (raw instanceof Number number) {
+            return number.floatValue();
+        }
+        if (raw instanceof Enum<?> constant) {
+            return constant.name();
+        }
+        return raw.toString();
     }
 
     /**

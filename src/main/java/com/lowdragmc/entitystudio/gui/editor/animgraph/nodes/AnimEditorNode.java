@@ -17,7 +17,7 @@ public abstract class AnimEditorNode extends Node {
     public abstract String irTypeId();
 
     /**
-     * String option ids this node needs carried into the IR.
+     * Option ids this node needs carried into the IR, whatever their type.
      *
      * <p>Declared here rather than in the front-end's switch because that switch has now silently
      * dropped three different nodes' options, and each time the resulting error accused the author
@@ -101,7 +101,16 @@ public abstract class AnimEditorNode extends Node {
         return fallback;
     }
 
-    private Object rawOption(String optionId) {
+    /**
+     * A node option's stored value, or {@code null} when the node has no such option.
+     *
+     * <p>Public because the IR export copies options through: the readers above each coerce to ONE
+     * type and fall back otherwise, which is right for a caller that knows what it wants and wrong
+     * for a caller carrying a value it does not interpret. Going through
+     * {@link #readStringOption} is what made {@link #exportedOptions()} String-only, and a number
+     * declared there arrived in the IR as {@code ""}.
+     */
+    public Object rawOption(String optionId) {
         var option = getNodeOptionById(optionId);
         if (option == null) {
             return null;
