@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -30,6 +31,14 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("hasExitTime", TypeHandles.BOOL).withDefaultValue(false).build();
         context.addOption("exitTime", TypeHandles.FLOAT).withDefaultValue(0.9f).build();
         context.addOption("priority", TypeHandles.INT).withDefaultValue(0).build();
+        // Unreal's BlendMode (AnimStateTransitionNode.h:45-46). Stored by NAME so the option is a
+        // String like every other persisted one here — an enum ordinal would move if the list grew.
+        context.addOption("blendMode", TypeHandles.STRING)
+                .withDefaultValue(AlphaBlendOption.DEFAULT.name()).build();
+        // Unreal's bDisabled (AnimStateTransitionNode.h:103-104): the transition is not compiled
+        context.addOption("disabled", TypeHandles.BOOL).withDefaultValue(false).build();
+        // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74); negative = no such rule
+        context.addOption("minTimeBeforeReentry", TypeHandles.FLOAT).withDefaultValue(-1f).build();
         // Unreal's per-bone transition (FAnimationActiveTransitionEntry::BlendProfile,
         // AnimNode_StateMachine.h:68): "Specifying this will make the transition evaluate per-bone".
         // Blank is the ordinary whole-skeleton crossfade, and stays the default.

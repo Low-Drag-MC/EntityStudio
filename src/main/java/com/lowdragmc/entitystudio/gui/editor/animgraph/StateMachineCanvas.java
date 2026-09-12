@@ -303,6 +303,32 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
                     () -> result.readFloatOption("exitTime", 0.9f),
                     value -> AnimEditorNode.writeOption(resultModel, "exitTime", value.floatValue()),
                     0.9f, false).setWheel(0.05f));
+            // Unreal's BlendMode (AnimStateTransitionNode.h:45-46) — the shape of the crossfade.
+            // ⚠️ Before this row existed every transition was linear, including the ones authored
+            // expecting Unreal's default, which is HermiteCubic.
+            var blendMode = new com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator<
+                    com.lowdragmc.entitystudio.core.montage.AlphaBlendOption>("es.transition.blend_mode",
+                    () -> com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.parse(
+                            result.readStringOption("blendMode",
+                                    com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.DEFAULT.name()),
+                            com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.DEFAULT),
+                    value -> AnimEditorNode.writeOption(resultModel, "blendMode", value.name()),
+                    com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.DEFAULT, false,
+                    java.util.List.of(com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.values()),
+                    option -> option.name());
+            blendMode.selector.setId("es_transition_blend_mode");
+            group.addConfigurator(blendMode);
+            // Unreal's bDisabled (AnimStateTransitionNode.h:103-104): not compiled at all
+            group.addConfigurator(new BooleanConfigurator("es.transition.disabled",
+                    () -> result.readBoolOption("disabled", false),
+                    value -> AnimEditorNode.writeOption(resultModel, "disabled", value),
+                    false, false));
+            // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74): negative = off
+            group.addConfigurator(new NumberConfigurator("es.transition.min_time_before_reentry",
+                    () -> result.readFloatOption("minTimeBeforeReentry", -1f),
+                    value -> AnimEditorNode.writeOption(resultModel, "minTimeBeforeReentry",
+                            value.floatValue()),
+                    -1f, false).setWheel(0.05f));
             group.addConfigurator(new NumberConfigurator("es.transition.priority",
                     () -> result.readIntOption("priority", 0),
                     value -> AnimEditorNode.writeOption(resultModel, "priority", value.intValue()),

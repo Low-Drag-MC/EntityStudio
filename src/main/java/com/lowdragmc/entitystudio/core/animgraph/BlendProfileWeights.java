@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 
 /**
@@ -41,18 +42,30 @@ public final class BlendProfileWeights {
     /**
      * @param mode   how to read {@code factor}
      * @param factor this bone's number out of the profile
-     * @param alpha  the transition's own 0..1 progress, which is what every unprofiled bone uses
+     * @param alpha  the transition's <b>linear</b> 0..1 progress
+     * @param easing the transition's blend mode, applied where Unreal applies it — see below
      * @return this bone's blend alpha, always in {@code [0, 1]}
+     *
+     * <p>⚠️⚠️ <b>Which alpha each mode eases is not the same, and it is Unreal's arrangement rather
+     * than a choice.</b> A transition hands {@code UBlendProfile::UpdateBoneWeights} both its eased
+     * alpha (as {@code MainWeight}) and its {@code FAlphaBlend} (which still knows the linear one),
+     * and {@code CalculateBoneWeight} ({@code BlendProfile.cpp:415-476}) reads a different one per
+     * mode: a <b>Time Factor</b> divides the <i>linear</i> alpha by the factor and eases the result
+     * — that is what "this bone takes half the time" means, a shorter blend with the same shape —
+     * while a <b>Weight Factor</b> scales the <i>eased</i> weight. Easing first and then dividing
+     * would give a bone that arrives early on a curve nobody authored.
      */
-    public static float boneAlpha(BlendProfileMode mode, float factor, float alpha) {
+    public static float boneAlpha(BlendProfileMode mode, float factor, float alpha,
+                                  AlphaBlendOption easing) {
+        AlphaBlendOption option = easing == null ? AlphaBlendOption.LINEAR : easing;
         return switch (mode) {
-            case TIME_FACTOR -> timeFactor(factor, alpha);
-            case WEIGHT_FACTOR -> weightFactor(factor, alpha);
+            case TIME_FACTOR -> option.apply(timeFactor(factor, alpha));
+            case WEIGHT_FACTOR -> weightFactor(factor, option.apply(alpha));
             // A mask is not a transition modifier — its number IS the weight, and it is read
             // directly by the layered blend. Answering with the transition's alpha is the
             // no-opinion answer, so a profile pointed at the wrong slot degrades to "no profile"
             // rather than to a mask being reinterpreted as a timing table.
-            case BLEND_MASK -> alpha;
+            case BLEND_MASK -> option.apply(alpha);
         };
     }
 
@@ -65,6 +78,7 @@ public final class BlendProfileWeights {
      * because <i>"most bones will have a bone factor of 1"</i> — which for a sparse profile means
      * every bone the author never mentioned.
      */
+    /** The <b>un-eased</b> time-factor alpha; the caller eases the result (see {@link #boneAlpha}). */
     private static float timeFactor(float factor, float alpha) {
         if (factor >= 1f - ZERO_ANIMWEIGHT_THRESH) {
             return clamp01(alpha);

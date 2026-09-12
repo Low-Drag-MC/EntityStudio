@@ -171,6 +171,10 @@ public final class AnimGraphFrontend {
                 attrs.put("exitTime", result.readFloatOption("exitTime", 0.9f));
                 attrs.put("priority", result.readIntOption("priority", 0));
                 attrs.put("blendProfile", result.readStringOption("blendProfile", ""));
+                attrs.put("blendMode", result.readStringOption("blendMode",
+                        com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.DEFAULT.name()));
+                attrs.put("disabled", result.readBoolOption("disabled", false));
+                attrs.put("minTimeBeforeReentry", result.readFloatOption("minTimeBeforeReentry", -1f));
                 return attrs;
             }
         }

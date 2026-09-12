@@ -194,9 +194,10 @@ class BlendProfileSubtreeGraphTest {
         IRNode get = rule.add(NodeTypeIds.VAR_GET, opts("var", "go"));
         rule.wire(get, "out", result, "in");
         sm.nest("rule-ab", rule.build());
+        // LINEAR on purpose, as in BlendProfileGraphTest: these are factor numbers, not curve readings
         sm.wire(a, "out", b, "in",
                 opts("duration", 1f, "hasExitTime", false, "exitTime", 1f,
-                        "priority", 0, "blendProfile", profileRef),
+                        "priority", 0, "blendProfile", profileRef, "blendMode", "LINEAR"),
                 "rule-ab");
 
         GB g = new GB(IRGraph.ANIMGRAPH);

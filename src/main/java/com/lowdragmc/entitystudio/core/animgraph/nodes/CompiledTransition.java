@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 
 /**
  * One compiled transition. {@code rule} is the compiled transition-rule graph (nullable:
@@ -23,6 +24,27 @@ public final class CompiledTransition {
      * {@code AnimGraphBinding} expands every slot the graph declared.
      */
     final int profileIndex;
+    /**
+     * The shape of this crossfade's alpha over time — Unreal's {@code BlendMode}
+     * ({@code AnimStateTransitionNode.h:45-46}), applied to the linear progress by
+     * {@code FAlphaBlend::AlphaToBlendOption} ({@code AnimNode_StateMachine.cpp:137}).
+     *
+     * <p>Never null; {@link AlphaBlendOption#DEFAULT} is Unreal's own default, which is why a
+     * transition authored before this existed now eases the way Unreal's always did rather than
+     * staying linear.
+     */
+    final AlphaBlendOption blendMode;
+    /**
+     * Seconds that must have passed since the <b>target</b> state was last entered before this
+     * transition may be taken again, or a negative number for "no such rule" — Unreal's
+     * {@code MinTimeBeforeReentry} ({@code AnimNode_StateMachine.cpp:798}, which compares
+     * {@code WorldTime - LastStateEntryTime[NextState]}).
+     *
+     * <p>⚠️ It is about the <b>target</b>, not about this transition: what it stops is two states
+     * whose rules are both true trading places every frame, and that is a fact about how recently
+     * you were <i>there</i>.
+     */
+    final float minTimeBeforeReentry;
 
     public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
                               float exitTime) {
@@ -31,12 +53,29 @@ public final class CompiledTransition {
 
     public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
                               float exitTime, int profileIndex) {
+        this(target, rule, duration, hasExitTime, exitTime, profileIndex, AlphaBlendOption.DEFAULT, -1f);
+    }
+
+    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
+                              float exitTime, int profileIndex, AlphaBlendOption blendMode,
+                              float minTimeBeforeReentry) {
         this.target = target;
         this.rule = rule;
         this.duration = Math.max(0f, duration);
         this.hasExitTime = hasExitTime;
         this.exitTime = exitTime;
         this.profileIndex = profileIndex;
+        this.blendMode = blendMode == null ? AlphaBlendOption.DEFAULT : blendMode;
+        this.minTimeBeforeReentry = minTimeBeforeReentry;
+    }
+
+    /** Never null — see {@link #blendMode}. */
+    public AlphaBlendOption blendMode() {
+        return blendMode;
+    }
+
+    public float minTimeBeforeReentry() {
+        return minTimeBeforeReentry;
     }
 
     public int target() {

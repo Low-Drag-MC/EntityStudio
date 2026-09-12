@@ -212,9 +212,12 @@ class BlendProfileGraphTest {
         IRNode get = rule.add(NodeTypeIds.VAR_GET, opts("var", "go"));
         rule.wire(get, "out", result, "in");
         sm.nest("rule-ab", rule.build());
+        // ⚠️ LINEAR on purpose: every number below is the per-bone FACTOR arithmetic, and the
+        // default blend mode (Unreal's HermiteCubic) would fold a curve reading into each of them.
+        // Which alpha each mode eases is asserted in BlendProfileWeightsTest instead.
         sm.wire(a, "out", b, "in",
                 opts("duration", duration, "hasExitTime", false, "exitTime", 1f,
-                        "priority", 0, "blendProfile", profileRef),
+                        "priority", 0, "blendProfile", profileRef, "blendMode", "LINEAR"),
                 "rule-ab");
 
         GB g = new GB(IRGraph.ANIMGRAPH);

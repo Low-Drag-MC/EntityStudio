@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.junit.jupiter.api.Test;
 
@@ -15,12 +16,18 @@ class BlendProfileWeightsTest {
 
     private static final float EPS = 1e-4f;
 
+    /**
+     * The factor arithmetic on its own — {@code LINEAR} so these read as the numbers Epic's own
+     * example gives. Which alpha each mode eases is asserted separately, below.
+     */
     private static float time(float factor, float alpha) {
-        return BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, factor, alpha);
+        return BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, factor, alpha,
+                AlphaBlendOption.LINEAR);
     }
 
     private static float weight(float factor, float alpha) {
-        return BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, factor, alpha);
+        return BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, factor, alpha,
+                AlphaBlendOption.LINEAR);
     }
 
     // ------------------------------------------------------------------ time factor
@@ -115,7 +122,49 @@ class BlendProfileWeightsTest {
         // A mask's number is an alpha, not a timing — asked as a transition modifier it answers with
         // the transition's own alpha, which is "no profile" rather than a reinterpretation.
         for (float factor : new float[]{0f, 0.5f, 1f}) {
-            assertEquals(0.37f, BlendProfileWeights.boneAlpha(BlendProfileMode.BLEND_MASK, factor, 0.37f), EPS);
+            assertEquals(0.37f, BlendProfileWeights.boneAlpha(BlendProfileMode.BLEND_MASK, factor, 0.37f,
+                    AlphaBlendOption.LINEAR), EPS);
         }
+    }
+
+    // ------------------------------------------------------------------ which alpha gets eased
+
+    /**
+     * ⚠️⚠️ The two modes ease <b>different</b> alphas, and it is Unreal's arrangement rather than a
+     * choice (see {@link BlendProfileWeights#boneAlpha}): a Time Factor divides the <b>linear</b>
+     * alpha and eases the result — a shorter blend of the same shape — while a Weight Factor scales
+     * the <b>eased</b> weight. The two disagree for every factor that is not 1, which is what makes
+     * this assertable at all.
+     */
+    @Test
+    void aTimeFactorEasesAfterDividingWhileAWeightFactorScalesTheEasedAlpha() {
+        AlphaBlendOption cubic = AlphaBlendOption.HERMITE_CUBIC;
+        float linear = 0.25f;
+
+        // time: ease(0.25 / 0.5) = ease(0.5) = 0.5 for HermiteCubic (its midpoint is the midpoint)
+        assertEquals(cubic.apply(0.5f),
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 0.5f, linear, cubic), EPS);
+        // weight: ease(0.25) * 2, which is NOT ease(0.25 * 2)
+        assertEquals(cubic.apply(linear) * 2f,
+                BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, 2f, linear, cubic), EPS);
+        assertTrue(Math.abs(cubic.apply(linear) * 2f - cubic.apply(linear * 2f)) > 1e-3f,
+                "the fixture must be able to tell the two orders apart, or it proves nothing");
+    }
+
+    @Test
+    void anUnprofiledBoneGetsTheEasedAlphaWhicheverModeTheTableIsIn() {
+        AlphaBlendOption cubic = AlphaBlendOption.HERMITE_CUBIC;
+        // factor 1 is "this bone is not in the table", and then both modes collapse to the
+        // transition's own eased alpha — the same number every bone of a plain crossfade gets
+        assertEquals(cubic.apply(0.3f),
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.3f, cubic), EPS);
+        assertEquals(cubic.apply(0.3f),
+                BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, 1f, 0.3f, cubic), EPS);
+    }
+
+    @Test
+    void aNullEasingIsTakenAsLinearRatherThanThrowing() {
+        assertEquals(0.4f,
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.4f, null), EPS);
     }
 }

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.BlendProfileWeights;
 import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 
 import java.util.function.Consumer;
@@ -45,8 +46,22 @@ public final class StateMachineNode extends AnimNode {
         float elapsed;
         float duration;
         float[] stateTime;
+        /**
+         * When each state was last entered, in this machine's own running seconds — Unreal's
+         * {@code LastStateEntryTime}, which is what {@code MinTimeBeforeReentry} is measured against
+         * ({@code AnimNode_StateMachine.cpp:798}).
+         *
+         * <p>⚠️ <b>Not {@link #stateTime}</b>: that one is reset on entry and only advances while
+         * the state is active, so it says "how long have I been here", while a de-bounce needs "how
+         * long since I was last here" — a state left two seconds ago has a frozen {@code stateTime}.
+         */
+        float[] lastEntry;
+        /** This machine's running clock, for {@link #lastEntry}. Never reset while it lives. */
+        float clock;
         /** Blend profile slot of the transition in flight, or -1 — see {@link CompiledTransition}. */
         int profileIndex = -1;
+        /** The blend mode of the transition in flight — {@link CompiledTransition#blendMode}. */
+        AlphaBlendOption blendMode = AlphaBlendOption.DEFAULT;
         /**
          * Per-joint alpha scratch for a profiled transition. Allocated with the state rather than
          * per frame, and only for machines that can actually have one: a state machine whose
@@ -70,6 +85,7 @@ public final class StateMachineNode extends AnimNode {
     protected Object createState(AnimGraphBinding binding) {
         State s = new State();
         s.stateTime = new float[sm.states.length];
+        s.lastEntry = new float[sm.states.length];
         if (usesBlendProfile()) {
             s.boneAlphas = new float[binding.skeleton().jointCount()];
         }
@@ -97,7 +113,14 @@ public final class StateMachineNode extends AnimNode {
         s.elapsed = 0f;
         s.duration = 0f;
         s.profileIndex = -1;
+        s.blendMode = AlphaBlendOption.DEFAULT;
         java.util.Arrays.fill(s.stateTime, 0f);
+        if (s.lastEntry != null) {
+            // ⚠️ Far enough in the past that a de-bounce cannot block the FIRST entry into a state:
+            // a fresh machine has never been anywhere, and "never" must not read as "just now".
+            java.util.Arrays.fill(s.lastEntry, Float.NEGATIVE_INFINITY);
+        }
+        s.clock = 0f;
     }
 
     @Override
@@ -139,6 +162,7 @@ public final class StateMachineNode extends AnimNode {
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         State s = state(instance);
         s.updatedFrame = instance.frame();
+        s.clock += dt;
         if (s.inTransition) {
             s.elapsed += dt;
             float alpha = transitionAlpha(s);
@@ -184,11 +208,12 @@ public final class StateMachineNode extends AnimNode {
             sm.states[s.current].poseRoot.evaluate(instance, out);
             return;
         }
-        float alpha = transitionAlpha(s);
         if (s.profileIndex >= 0 && s.boneAlphas != null) {
-            evaluateProfiled(instance, out, s, alpha);
+            // the LINEAR alpha: a Time Factor divides it and eases afterwards (see boneAlpha)
+            evaluateProfiled(instance, out, s, linearAlpha(s));
             return;
         }
+        float alpha = transitionAlpha(s);
         if (alpha <= RELEVANCY_EPS) {
             sm.states[s.from].poseRoot.evaluate(instance, out);
         } else if (alpha >= 1f - RELEVANCY_EPS) {
@@ -218,7 +243,7 @@ public final class StateMachineNode extends AnimNode {
         var mode = binding.profileMode(s.profileIndex);
         float[] alphas = s.boneAlphas;
         for (int joint = 0; joint < alphas.length; joint++) {
-            alphas[joint] = BlendProfileWeights.boneAlpha(mode, factors[joint], alpha);
+            alphas[joint] = BlendProfileWeights.boneAlpha(mode, factors[joint], alpha, s.blendMode);
         }
         sm.states[s.from].poseRoot.evaluate(instance, out);
         LocalPose tmp = instance.pool().borrow();
@@ -227,8 +252,26 @@ public final class StateMachineNode extends AnimNode {
         instance.pool().release(tmp);
     }
 
-    private static float transitionAlpha(State s) {
+    /**
+     * The <b>linear</b> progress of the crossfade. Kept separate from {@link #transitionAlpha}
+     * because a blend profile's Time Factor divides <i>this</i> and eases afterwards, while the
+     * plain crossfade eases this — Unreal's split, written out in
+     * {@link com.lowdragmc.entitystudio.core.animgraph.BlendProfileWeights#boneAlpha}.
+     */
+    private static float linearAlpha(State s) {
         return s.duration <= 0f ? 1f : Math.min(1f, s.elapsed / s.duration);
+    }
+
+    /**
+     * The crossfade's alpha with its blend mode applied — Unreal's
+     * {@code Alpha = AlphaToBlendOption(ElapsedTime / CrossfadeDuration, BlendOption, CustomCurve)}
+     * ({@code AnimNode_StateMachine.cpp:131-137}).
+     *
+     * <p>⚠️ Before this existed every transition was linear, including the ones authored expecting
+     * Unreal's default — which is {@code HermiteCubic}, not linear.
+     */
+    private static float transitionAlpha(State s) {
+        return s.blendMode.apply(linearAlpha(s));
     }
 
     private CompiledTransition findFirstSatisfied(AnimGraphInstance instance, State s, int cur) {
@@ -238,6 +281,13 @@ public final class StateMachineNode extends AnimNode {
         }
         PhasedPlayer relevantPlayer = mostRelevantPlayer(instance, state);
         for (CompiledTransition tr : state.transitions) {
+            // ⚠️ Checked before the rule, as Unreal checks it (AnimNode_StateMachine.cpp:798): a
+            // de-bounce is about where the machine has recently BEEN, not about what the rule says,
+            // and evaluating the rule first would let a Set Var side effect fire while blocked.
+            if (tr.minTimeBeforeReentry >= 0f
+                    && s.clock - s.lastEntry[tr.target] < tr.minTimeBeforeReentry) {
+                continue;
+            }
             if (tr.hasExitTime) {
                 if (relevantPlayer == null || !relevantPlayer.crossedExitTime(instance, tr.exitTime)) {
                     continue;
@@ -276,6 +326,7 @@ public final class StateMachineNode extends AnimNode {
         int target = tr.target;
         sm.states[target].poseRoot.initializeSubtree(instance);
         s.stateTime[target] = 0f;
+        s.lastEntry[target] = s.clock;
         instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_ENTER, sm.states[target].name));
         if (tr.duration <= 0f) {
             s.current = target;
@@ -288,6 +339,7 @@ public final class StateMachineNode extends AnimNode {
             s.to = target;
             s.elapsed = 0f;
             s.duration = tr.duration;
+            s.blendMode = tr.blendMode;
             // ⚠️ Only honoured when the state was created with the scratch array. A machine whose
             // transitions gained a profile after its instances existed would otherwise index a null.
             s.profileIndex = s.boneAlphas == null ? -1 : tr.profileIndex;

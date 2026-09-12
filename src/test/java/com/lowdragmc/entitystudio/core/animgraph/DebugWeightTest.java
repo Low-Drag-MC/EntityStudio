@@ -98,7 +98,10 @@ public class DebugWeightTest {
         IRNode idle = sm.add(NodeTypeIds.STATE, opts("name", "Idle"));
         IRNode walk = sm.add(NodeTypeIds.STATE, opts("name", "Walk"));
         sm.wire(entry, "out", idle, "in");
-        sm.wire(idle, "out", walk, "in", Map.of("duration", 1f), "rule");
+        // ⚠️ LINEAR on purpose: this test is about the weight FOLLOWING the crossfade, and the
+        // default blend mode is HermiteCubic (Unreal's), which would make the number a curve
+        // reading rather than a statement about the slot
+        sm.wire(idle, "out", walk, "in", Map.of("duration", 1f, "blendMode", "LINEAR"), "rule");
         sm.nest(idle.id().toString(), clipBody("a"));
         sm.nest(walk.id().toString(), clipBody("b"));
         GB rule = new GB(IRGraph.TRANSITION_RULE);

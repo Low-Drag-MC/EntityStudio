@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 
 import java.util.ArrayList;
@@ -701,6 +702,13 @@ public final class AnimGraphCompiler {
                 report.warning(wire.fromNode(), "ignoring wire that does not connect two states");
                 continue;
             }
+            // Unreal's bDisabled: the transition is simply not baked
+            // ({@code AnimGraphNode_StateMachineBase.cpp:658} does the same `continue`). Skipped
+            // HERE rather than flagged on the compiled transition, so a disabled one costs nothing
+            // at runtime and cannot be half-considered by a future rule.
+            if (wire.boolAttr("disabled", false)) {
+                continue;
+            }
             perState.get(from).add(compileTransition(graph, wire, to));
         }
         // states
@@ -775,10 +783,15 @@ public final class AnimGraphCompiler {
             profileIndex = profileSlots.size();
             profileSlots.add(BlendProfileSlot.named(profileRef, BlendProfileSlot.Usage.TRANSITION));
         }
+        // by name, and an unknown one falls back to Unreal's default rather than failing the
+        // compile: a blend mode is a look, and a graph written by a newer build must still play
+        AlphaBlendOption blendMode = AlphaBlendOption.parse(
+                wire.stringAttr("blendMode", AlphaBlendOption.DEFAULT.name()), AlphaBlendOption.DEFAULT);
+        float minTimeBeforeReentry = wire.floatAttr("minTimeBeforeReentry", -1f);
         CompiledTransition transition = new CompiledTransition(
                 target,
                 rule == null ? null : rule.program(),
-                duration, hasExitTime, exitTime, profileIndex);
+                duration, hasExitTime, exitTime, profileIndex, blendMode, minTimeBeforeReentry);
         if (rule != null) {
             maxExprRegs = Math.max(maxExprRegs, rule.program().regCount());
         }
