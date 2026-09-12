@@ -98,6 +98,11 @@ public final class ESClientRuntime {
     public static void onRenderLevelStage(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
         if (event.getStage() == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             com.lowdragmc.entitystudio.client.render.InstanceBatcher.flush();
+            // and the deformed copies nobody drew this frame go back (doc 31 §3.3). Here rather
+            // than on the component's own teardown, because those buffers are client-side and the
+            // renderer component is not — "whose side is this" is decided by the tree, not by a
+            // class reaching across it.
+            com.lowdragmc.entitystudio.client.render.MorphedMeshBuffers.endFrame();
         }
     }
 

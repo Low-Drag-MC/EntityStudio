@@ -30,17 +30,29 @@ public final class GpuSkinnedMesh implements AutoCloseable {
     private final int vbo;
     private final int ebo;
     private final int indexCount;
+    /** Whether this buffer is rewritten after upload — a morphed copy is, a shared one never is. */
+    private final boolean dynamic;
     private boolean closed;
 
     public GpuSkinnedMesh(SubMesh submesh) {
+        this(submesh, null, null);
+    }
+
+    /**
+     * The same, with {@code positions}/{@code normals} standing in for the submesh's own — a morph
+     * target's deformed copy (doc 31 §3.3). Uploaded {@code GL_DYNAMIC_DRAW}, because this one is
+     * rewritten whenever the weights change; {@link #updateVertices} is that rewrite.
+     */
+    public GpuSkinnedMesh(SubMesh submesh, float[] positions, float[] normals) {
         int stride = ESVertexFormats.SKINNED.getVertexSize();
         int vertices = submesh.vertexCount();
         indexCount = submesh.indices().length;
 
+        this.dynamic = positions != null;
         ByteBuffer vertexData = MemoryUtil.memAlloc(vertices * stride);
         ByteBuffer indexData = MemoryUtil.memAlloc(indexCount * Integer.BYTES);
         try {
-            writeVertices(submesh, vertexData, stride);
+            writeVertices(submesh, positions, normals, vertexData, stride);
             for (int index : submesh.indices()) {
                 indexData.putInt(index);
             }
@@ -53,7 +65,8 @@ public final class GpuSkinnedMesh implements AutoCloseable {
 
             GlStateManager._glBindVertexArray(vao);
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, vertexData, GL15.GL_STATIC_DRAW);
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, vertexData,
+                    dynamic ? GL15.GL_DYNAMIC_DRAW : GL15.GL_STATIC_DRAW);
             // the format knows its own offsets, so the attribute wiring stays in one place
             ESVertexFormats.SKINNED.setupBufferState();
             GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, ebo);
@@ -65,9 +78,10 @@ public final class GpuSkinnedMesh implements AutoCloseable {
         }
     }
 
-    private static void writeVertices(SubMesh submesh, ByteBuffer out, int stride) {
-        float[] positions = submesh.positions();
-        float[] normals = submesh.normals();
+    private static void writeVertices(SubMesh submesh, float[] deformedPositions, float[] deformedNormals,
+                                      ByteBuffer out, int stride) {
+        float[] positions = deformedPositions != null ? deformedPositions : submesh.positions();
+        float[] normals = deformedNormals != null ? deformedNormals : submesh.normals();
         float[] uv0 = submesh.uv0();
         byte[] joints = submesh.joints();
         float[] weights = submesh.weights();
@@ -96,6 +110,29 @@ public final class GpuSkinnedMesh implements AutoCloseable {
     /** Vanilla's NORMAL element is a signed byte normalised to [-1, 1]. */
     private static byte normalByte(float value) {
         return (byte) Math.round(Math.max(-1f, Math.min(1f, value)) * 127f);
+    }
+
+    /**
+     * Rewrites the vertex buffer from a deformed copy of the same submesh — doc 31 §3.3.
+     *
+     * <p>The same buffer and the same vertex array, so nothing downstream has to be told: only the
+     * bytes change. Indices cannot: a morph target moves vertices, it never adds or removes them.
+     */
+    public void updateVertices(SubMesh submesh, float[] positions, float[] normals) {
+        if (closed) {
+            return;
+        }
+        int stride = ESVertexFormats.SKINNED.getVertexSize();
+        ByteBuffer vertexData = MemoryUtil.memAlloc(submesh.vertexCount() * stride);
+        try {
+            writeVertices(submesh, positions, normals, vertexData, stride);
+            vertexData.flip();
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vbo);
+            GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, 0L, vertexData);
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        } finally {
+            MemoryUtil.memFree(vertexData);
+        }
     }
 
     /** Issues the draw. The caller has already bound the shader and set the palette. */

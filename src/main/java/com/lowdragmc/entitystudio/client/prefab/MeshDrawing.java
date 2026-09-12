@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawHelper;
+import com.lowdragmc.entitystudio.client.render.MorphedMeshBuffers;
 import com.lowdragmc.entitystudio.client.render.SkinnedDrawCall;
 import com.lowdragmc.entitystudio.client.render.SkinnedMeshBuffers;
 import com.lowdragmc.entitystudio.client.render.TextureSources;
@@ -138,8 +139,17 @@ public final class MeshDrawing {
             }
 
             boolean skinned = palette != null && submesh.isSkinned();
-            var gpuMesh = SkinnedMeshBuffers.get(submesh);
-            if (skinned && gpuMesh != null && context.allowInstancing() && InstanceBatcher.isAvailable()) {
+            // ⚠️ A renderer with morph weights draws its OWN deformed copy, and therefore cannot
+            // join the instanced batch — geometry shared by a crowd is exactly what it is not
+            // (doc 31 §3.3). Everything whose weights are all zero takes the shared buffer below
+            // and is unaffected, which is why this asks the renderer rather than the mesh.
+            float[] morphWeights = renderer.morphWeightsFor(submesh);
+            var gpuMesh = morphWeights != null
+                    ? MorphedMeshBuffers.get(System.identityHashCode(renderer), submesh, morphWeights,
+                            renderer.morphVersion())
+                    : SkinnedMeshBuffers.get(submesh);
+            if (skinned && gpuMesh != null && morphWeights == null
+                    && context.allowInstancing() && InstanceBatcher.isAvailable()) {
                 // instanced path: queue it, and the whole crowd goes out in one call per mesh at
                 // the end of the entity pass
                 StudioProfiler.beginSubmit();

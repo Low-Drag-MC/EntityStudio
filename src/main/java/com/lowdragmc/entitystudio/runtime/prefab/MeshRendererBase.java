@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.MorphDeformer;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -43,6 +45,18 @@ public abstract class MeshRendererBase extends ESComponent {
     @Persisted
     private String[] materials = new String[0];
 
+    /**
+     * Morph target weights by name — doc 31 §3.3. Empty for every renderer that has no shapes or
+     * drives none of them, which is what keeps the whole feature free for them.
+     *
+     * <p>By <b>name</b> rather than by the mesh's index order: the weights are set by scripts and by
+     * curves, both of which know a name, and a mesh re-exported with its shapes in another order
+     * must not silently move an expression onto a different face.
+     */
+    private final java.util.Map<String, Float> morphWeights = new java.util.LinkedHashMap<>();
+    /** Bumped on every weight change — what a renderer compares to know its buffer is stale. */
+    private transient int morphVersion;
+
     @Nullable
     private Mesh resolvedMesh;
     private MaterialData[] resolvedMaterials = new MaterialData[0];
@@ -63,6 +77,126 @@ public abstract class MeshRendererBase extends ESComponent {
     /** One reference per material slot, in slot order. Unassigned slots are empty strings. */
     public String[] materials() {
         return materials.clone();
+    }
+
+    // ------------------------------------------------------------------ morph targets (doc 31)
+
+    /**
+     * Sets how far this renderer is deformed towards a named morph target — Unreal's
+     * {@code SetMorphTarget} ({@code AnimInstance.cpp:4506-4511}).
+     *
+     * <p>A weight of zero is <b>removed</b> rather than stored: the map is what the renderer walks
+     * to decide whether to take the morph path at all, and a table of zeroes would keep an entity on
+     * the per-entity buffer path for ever after one expression had faded out.
+     *
+     * <p>⚠️ The name is not checked against the mesh. The mesh may not have resolved yet (the
+     * component is written before its asset arrives), and a name that belongs to a mesh this
+     * renderer is about to be pointed at is an ordinary thing for a script to set.
+     */
+    public void setMorphWeight(String name, float weight) {
+        if (name == null || name.isEmpty()) {
+            return;
+        }
+        Float previous = Math.abs(weight) <= MorphDeformer.WEIGHT_EPS
+                ? morphWeights.remove(name)
+                : morphWeights.put(name, weight);
+        boolean changed = Math.abs(weight) <= MorphDeformer.WEIGHT_EPS
+                ? previous != null
+                : previous == null || previous != weight;
+        if (changed) {
+            morphVersion++;
+            markStateDirty();
+        }
+    }
+
+    /** What {@link #setMorphWeight} left, or 0 for a name nothing set. */
+    public float morphWeight(String name) {
+        Float weight = morphWeights.get(name);
+        return weight == null ? 0f : weight;
+    }
+
+    /** The names with a weight, in the order they were first set. Never null, usually empty. */
+    public java.util.Set<String> morphTargetsInUse() {
+        return java.util.Collections.unmodifiableSet(morphWeights.keySet());
+    }
+
+    /** Forgets every weight — what "back to the neutral face" means. */
+    public void clearMorphWeights() {
+        if (morphWeights.isEmpty()) {
+            return;
+        }
+        morphWeights.clear();
+        morphVersion++;
+        markStateDirty();
+    }
+
+    /**
+     * A number that changes whenever the weights do — a renderer keeps the one its vertex buffer was
+     * built from and re-deforms when they differ (doc 31 §3.3). Not the weights themselves, because
+     * "have these changed" is asked every frame per submesh and comparing a map would be the cost
+     * the buffer exists to avoid.
+     */
+    public int morphVersion() {
+        return morphVersion;
+    }
+
+    /**
+     * This submesh's weights in <b>its own target order</b>, or null when none of them are set —
+     * the form {@link MorphDeformer} takes, and the null is the signal to draw the shared mesh.
+     */
+    @Nullable
+    public float[] morphWeightsFor(SubMesh submesh) {
+        if (morphWeights.isEmpty() || submesh.morphTargetCount() == 0) {
+            return null;
+        }
+        float[] weights = null;
+        for (int i = 0; i < submesh.morphTargetCount(); i++) {
+            Float weight = morphWeights.get(submesh.morphTarget(i).name());
+            if (weight == null || Math.abs(weight) <= MorphDeformer.WEIGHT_EPS) {
+                continue;
+            }
+            if (weights == null) {
+                weights = new float[submesh.morphTargetCount()];
+            }
+            weights[i] = weight;
+        }
+        return weights;
+    }
+
+    /** A count and then name/weight pairs — the whole table, because it is a handful of floats. */
+    private void writeMorphs(com.lowdragmc.entitystudio.core.state.ESStateOut out) {
+        out.varInt(morphWeights.size());
+        for (var entry : morphWeights.entrySet()) {
+            out.utf(entry.getKey());
+            out.f32(entry.getValue());
+        }
+    }
+
+    private void readMorphs(com.lowdragmc.entitystudio.core.state.ESStateIn in) {
+        morphWeights.clear();
+        int count = in.varInt();
+        for (int i = 0; i < count; i++) {
+            String name = in.utf();
+            float weight = in.f32();
+            if (Math.abs(weight) > MorphDeformer.WEIGHT_EPS) {
+                morphWeights.put(name, weight);
+            }
+        }
+        morphVersion++;
+    }
+
+    /**
+     * The weights replicate and persist — doc 31 §3.3. A script setting an expression on the server
+     * has to show on every client, and a world that forgets it reloads a character mid-blink.
+     */
+    @Override
+    protected void defineState(com.lowdragmc.entitystudio.core.state.ESStateSchema
+                                       .Builder<ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(MeshRendererBase.class)
+                .custom("morphs", com.lowdragmc.entitystudio.core.state.ESStateField.NET
+                                | com.lowdragmc.entitystudio.core.state.ESStateField.SAVE,
+                        MeshRendererBase::writeMorphs, MeshRendererBase::readMorphs);
     }
 
     public void setMeshName(String meshName) {

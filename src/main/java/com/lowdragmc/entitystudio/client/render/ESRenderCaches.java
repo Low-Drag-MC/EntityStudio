@@ -48,6 +48,8 @@ public final class ESRenderCaches {
             return;
         }
         SkinnedMeshBuffers.releaseAll();
+        // the per-renderer deformed copies too — they are the ones nothing else owns (doc 31 §3.3)
+        MorphedMeshBuffers.releaseAll();
         SkinPalettePool.clear();
         ESTextureCache.clear();
     }
