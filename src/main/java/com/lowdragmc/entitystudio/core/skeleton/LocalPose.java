@@ -38,6 +38,24 @@ public final class LocalPose {
         }
     }
 
+    /**
+     * Resets every joint to the <b>additive</b> identity — Unreal's
+     * {@code FCompactPose::ResetToAdditiveIdentity}, whose {@code AdditiveIdentity} is
+     * {@code (Quat::Identity, ZeroVector, ZeroVector)} ({@code TransformNonVectorized.h:1084}).
+     *
+     * <p>⚠️⚠️ <b>The neutral scale of an additive pose is 0, not 1</b>: an additive pose stores
+     * "how much bigger", and {@link #accumulateAdditive} applies it as {@code scale *= (1 + delta)}.
+     * A pose reset with {@link #identity} and then accumulated would multiply every joint's scale by
+     * two — which is what makes this a separate method rather than a flag.
+     */
+    public void additiveIdentity() {
+        for (int i = 0; i < size; i++) {
+            tx[i] = 0; ty[i] = 0; tz[i] = 0;
+            rx[i] = 0; ry[i] = 0; rz[i] = 0; rw[i] = 1;
+            sx[i] = 0; sy[i] = 0; sz[i] = 0;
+        }
+    }
+
     public void copyFrom(LocalPose other) {
         if (other.size != size) throw new IllegalArgumentException("pose size mismatch: " + other.size + " != " + size);
         System.arraycopy(other.tx, 0, tx, 0, size); System.arraycopy(other.ty, 0, ty, 0, size);
@@ -96,6 +114,203 @@ public final class LocalPose {
         }
         rx[i] = qx; ry[i] = qy; rz[i] = qz; rw[i] = qw;
         sx[i] += (o.sx[i] - sx[i]) * t; sy[i] += (o.sy[i] - sy[i]) * t; sz[i] += (o.sz[i] - sz[i]) * t;
+    }
+
+    /**
+     * Weight below which an additive pose is left out entirely. The same number
+     * {@code AnimNode.RELEVANCY_EPS} and {@link com.lowdragmc.entitystudio.core.notify.NotifyEvent#DEFAULT_WEIGHT_THRESHOLD}
+     * use, for the same reason; Unreal's is {@code ZERO_ANIMWEIGHT_THRESH}
+     * ({@code FAnimWeight::IsRelevant}, {@code AnimTypes.h:666-668}).
+     */
+    private static final float ADDITIVE_EPS = 1e-4f;
+
+    /**
+     * Accumulates an additive pose onto this one at {@code weight} — Unreal's
+     * {@code FAnimationRuntime::AccumulateLocalSpaceAdditivePoseInternal}
+     * ({@code AnimationRuntime.cpp:1283-1326}), which is
+     * {@code FTransform::BlendFromIdentityAndAccumulate} per joint
+     * ({@code TransformNonVectorized.h:1082-1099}):
+     *
+     * <pre>
+     * rotation    = delta.rotation * this.rotation   (delta on the left: base first, then delta)
+     * translation = this.translation + delta.translation
+     * scale       = this.scale * (1 + delta.scale)
+     * </pre>
+     *
+     * <p>⚠️ A partial weight <b>blends the delta down from the additive identity first</b>
+     * ({@code DeltaAtom.Blend(AdditiveIdentity, DeltaAtom, weight)}) rather than scaling the
+     * quaternion's components: for rotations those are not the same curve, and the difference is
+     * exactly what a half-weight additive looks like on screen.
+     *
+     * <p>Weights at or below {@link #ADDITIVE_EPS} are skipped. That is not an approximation:
+     * Unreal's own path blends the delta all the way back to the additive identity at weight 0,
+     * which composes to a no-op ({@code TransformNonVectorized.h:379-383}).
+     */
+    public void accumulateAdditive(LocalPose delta, float weight) {
+        if (delta.size != size) throw new IllegalArgumentException("pose size mismatch: " + delta.size + " != " + size);
+        if (weight <= ADDITIVE_EPS) {
+            return;
+        }
+        for (int i = 0; i < size; i++) {
+            accumulateJoint(delta, i, weight);
+        }
+    }
+
+    /**
+     * Per-joint-weight variant of {@link #accumulateAdditive}: joint {@code i} is accumulated at
+     * {@code weights[i]}. This is the form a montage's blend profile needs — Unreal accumulates
+     * additive slot poses with the per-bone weight too, while their curves keep the scalar weight
+     * ({@code AnimInstanceProxy.cpp:1836-1852} and {@code :1872-1880}).
+     */
+    public void accumulateAdditivePerJoint(LocalPose delta, float[] weights) {
+        if (delta.size != size) throw new IllegalArgumentException("pose size mismatch: " + delta.size + " != " + size);
+        if (weights.length != size) throw new IllegalArgumentException("weights length " + weights.length + " != pose size " + size);
+        for (int i = 0; i < size; i++) {
+            if (weights[i] > ADDITIVE_EPS) {
+                accumulateJoint(delta, i, weights[i]);
+            }
+        }
+    }
+
+    private void accumulateJoint(LocalPose d, int i, float w) {
+        float dqx = d.rx[i], dqy = d.ry[i], dqz = d.rz[i], dqw = d.rw[i];
+        float dtx = d.tx[i], dty = d.ty[i], dtz = d.tz[i];
+        float dsx = d.sx[i], dsy = d.sy[i], dsz = d.sz[i];
+        if (w < 1f - ADDITIVE_EPS) {
+            // blend the delta down from the additive identity: nlerp on the shorter arc for the
+            // rotation (the identity's dot with the delta is just its w), lerp from zero for the rest
+            if (dqw < 0f) {
+                dqx = -dqx; dqy = -dqy; dqz = -dqz; dqw = -dqw;
+            }
+            dqx *= w; dqy *= w; dqz *= w; dqw = 1f + (dqw - 1f) * w;
+            float len2 = dqx * dqx + dqy * dqy + dqz * dqz + dqw * dqw;
+            if (len2 < 1e-12f) {
+                dqx = 0; dqy = 0; dqz = 0; dqw = 1;
+            } else {
+                float inv = 1f / (float) Math.sqrt(len2);
+                dqx *= inv; dqy *= inv; dqz *= inv; dqw *= inv;
+            }
+            dtx *= w; dty *= w; dtz *= w;
+            dsx *= w; dsy *= w; dsz *= w;
+        }
+        float bx = rx[i], by = ry[i], bz = rz[i], bw = rw[i];
+        float qw = dqw * bw - dqx * bx - dqy * by - dqz * bz;
+        float qx = dqw * bx + dqx * bw + dqy * bz - dqz * by;
+        float qy = dqw * by - dqx * bz + dqy * bw + dqz * bx;
+        float qz = dqw * bz + dqx * by - dqy * bx + dqz * bw;
+        // Unreal normalizes the whole pose after each additive pose (AnimationRuntime.cpp:1280);
+        // doing it here is the same result without a second pass over the arrays
+        float len2 = qx * qx + qy * qy + qz * qz + qw * qw;
+        if (len2 < 1e-12f) {
+            rx[i] = 0; ry[i] = 0; rz[i] = 0; rw[i] = 1;
+        } else {
+            float inv = 1f / (float) Math.sqrt(len2);
+            rx[i] = qx * inv; ry[i] = qy * inv; rz[i] = qz * inv; rw[i] = qw * inv;
+        }
+        tx[i] += dtx; ty[i] += dty; tz[i] += dtz;
+        sx[i] *= 1f + dsx; sy[i] *= 1f + dsy; sz[i] *= 1f + dsz;
+    }
+
+    /**
+     * Turns this pose into the additive delta from {@code base} — Unreal's
+     * {@code FAnimationRuntime::ConvertPoseToAdditive} / {@code ConvertTransformToAdditive}
+     * ({@code AnimationRuntime.cpp:1109-1119}), the exact inverse of {@link #accumulateAdditive}
+     * at full weight:
+     *
+     * <pre>
+     * rotation    = this.rotation * base.rotation⁻¹
+     * translation = this.translation - base.translation
+     * scale       = this.scale / base.scale - 1
+     * </pre>
+     *
+     * <p>A base scale component of zero leaves that component's delta at zero rather than
+     * producing an infinity (Unreal's {@code GetSafeScaleReciprocal}).
+     */
+    public void convertToAdditive(LocalPose base) {
+        if (base.size != size) throw new IllegalArgumentException("pose size mismatch: " + base.size + " != " + size);
+        for (int i = 0; i < size; i++) {
+            // base⁻¹ is its conjugate: the pose's rotations are unit quaternions
+            float ix = -base.rx[i], iy = -base.ry[i], iz = -base.rz[i], iw = base.rw[i];
+            float ax = rx[i], ay = ry[i], az = rz[i], aw = rw[i];
+            float qw = aw * iw - ax * ix - ay * iy - az * iz;
+            float qx = aw * ix + ax * iw + ay * iz - az * iy;
+            float qy = aw * iy - ax * iz + ay * iw + az * ix;
+            float qz = aw * iz + ax * iy - ay * ix + az * iw;
+            float len2 = qx * qx + qy * qy + qz * qz + qw * qw;
+            if (len2 < 1e-12f) {
+                rx[i] = 0; ry[i] = 0; rz[i] = 0; rw[i] = 1;
+            } else {
+                float inv = 1f / (float) Math.sqrt(len2);
+                rx[i] = qx * inv; ry[i] = qy * inv; rz[i] = qz * inv; rw[i] = qw * inv;
+            }
+            tx[i] -= base.tx[i]; ty[i] -= base.ty[i]; tz[i] -= base.tz[i];
+            sx[i] = safeRatio(sx[i], base.sx[i]); sy[i] = safeRatio(sy[i], base.sy[i]);
+            sz[i] = safeRatio(sz[i], base.sz[i]);
+        }
+    }
+
+    private static float safeRatio(float target, float base) {
+        return base == 0f ? 0f : target / base - 1f;
+    }
+
+    /**
+     * Rewrites every joint's rotation from joint-local into <b>mesh space</b>, leaving translation
+     * and scale alone — Unreal's {@code FAnimationRuntime::ConvertPoseToMeshRotation}
+     * ({@code AnimationRuntime.cpp:1171-1177}). This is the space a rotation-offset additive (an
+     * Aim Offset) is authored in: "turn the spine 30° to the right <i>in the character's frame</i>",
+     * which is not the same as 30° around the spine's own parent.
+     *
+     * <p>Done in place and in index order, which is why it needs the rig rather than a parent
+     * array: {@link Skeleton} guarantees {@code joints[i].parent() < i}, so a joint's parent is
+     * already in mesh space when the joint is reached. Root joints keep their rotation — their
+     * local rotation already <i>is</i> their mesh rotation.
+     */
+    public void toMeshRotation(Skeleton skeleton) {
+        requireRig(skeleton);
+        for (int i = 0; i < size; i++) {
+            int parent = skeleton.joint(i).parent();
+            if (parent >= 0) {
+                composeInto(i, parent, i);
+            }
+        }
+    }
+
+    /**
+     * The inverse of {@link #toMeshRotation} — Unreal's
+     * {@code FAnimationRuntime::ConvertMeshRotationPoseToLocalSpace}
+     * ({@code AnimationRuntime.cpp:1201-1208}). Walks joints in reverse so that a joint's parent is
+     * still in mesh space when the joint is converted.
+     */
+    public void meshRotationToLocal(Skeleton skeleton) {
+        requireRig(skeleton);
+        for (int i = size - 1; i >= 0; i--) {
+            int parent = skeleton.joint(i).parent();
+            if (parent >= 0) {
+                float px = -rx[parent], py = -ry[parent], pz = -rz[parent], pw = rw[parent];
+                float cx = rx[i], cy = ry[i], cz = rz[i], cw = rw[i];
+                rw[i] = pw * cw - px * cx - py * cy - pz * cz;
+                rx[i] = pw * cx + px * cw + py * cz - pz * cy;
+                ry[i] = pw * cy - px * cz + py * cw + pz * cx;
+                rz[i] = pw * cz + px * cy - py * cx + pz * cw;
+            }
+        }
+    }
+
+    /** {@code dest.rotation = a.rotation * b.rotation}, all three by joint index on this pose. */
+    private void composeInto(int dest, int a, int b) {
+        float ax = rx[a], ay = ry[a], az = rz[a], aw = rw[a];
+        float bx = rx[b], by = ry[b], bz = rz[b], bw = rw[b];
+        rw[dest] = aw * bw - ax * bx - ay * by - az * bz;
+        rx[dest] = aw * bx + ax * bw + ay * bz - az * by;
+        ry[dest] = aw * by - ax * bz + ay * bw + az * bx;
+        rz[dest] = aw * bz + ax * by - ay * bx + az * bw;
+    }
+
+    private void requireRig(Skeleton skeleton) {
+        if (skeleton.jointCount() != size) {
+            throw new IllegalArgumentException("rig has " + skeleton.jointCount()
+                    + " joints, pose has " + size);
+        }
     }
 
     public void setTranslation(int joint, float x, float y, float z) {
