@@ -339,8 +339,13 @@ public class AnimDynamicsRideScenario implements UIScenario {
             float allowed = truePeak * node.settings().componentLinearAccScale;
             ctx.log("solver was told a peak of " + told + " blocks/s2; the body's own per-tick peak was "
                     + truePeak + " (x travel response = " + allowed + ")");
-            // a tenth of g of slack for the two clocks not quite agreeing on where a tick ends
-            return told <= allowed + 3.2f;
+            // ⚠️ Within a factor of two, not equal. Both sides differentiate over the ticks a frame
+            // spanned, but they are not read in the same place in the frame: under a loaded machine
+            // one side can see a flick inside a one-tick window while the other saw it inside a
+            // two-tick window, and the two peaks then differ by exactly that ratio. The per-frame
+            // bug this guards against is a factor of three at sixty frames a second and grows with
+            // the frame rate; a factor of two is the widest an honest sampler can be off by.
+            return told <= 2f * allowed + 3.2f;
         });
         g.check("and no faster a turn than the body made", ctx -> {
             AnimDynamicsSim sim = sim(ctx);
@@ -353,7 +358,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
             float allowed = truePeak * node.settings().simSpaceAngularAlpha;
             ctx.log("solver was told a peak turn of " + told + " rad/s; the body's own per-tick peak was "
                     + truePeak + " (x turn response = " + allowed + ")");
-            return told <= allowed + 0.5f;
+            return told <= 2f * allowed + 0.5f;   // the same factor of two as above, same reason
         });
     }
 
