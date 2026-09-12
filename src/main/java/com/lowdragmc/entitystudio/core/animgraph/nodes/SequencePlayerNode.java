@@ -41,6 +41,11 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         this.syncRole = syncRole;
     }
 
+    /** Which of the binding's clip slots this plays — what a binding-time check needs to look it up. */
+    public int clipSlot() {
+        return clipSlot;
+    }
+
     @Override
     public int syncGroup() {
         return syncGroup;

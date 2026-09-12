@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyAdditiveNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.MakeDynamicAdditiveNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.BlendSpaceBinding;
 import com.lowdragmc.entitystudio.core.clip.Clip;
@@ -151,8 +155,72 @@ public final class AnimGraphBinding {
                 indexCurves(space.clip(i), curveNames, curveSlots);
             }
         }
+        checkAdditiveSources(graph, clips, samplers, blendSpaces, diagnostics);
         return new AnimGraphBinding(graph, skeleton, clips, bindings, samplers, profileWeights, profileModes,
                 blendSpaces, diagnostics, curveNames.toArray(new String[0]), curveSlots);
+    }
+
+    /**
+     * Says so when what feeds an Apply Additive is not an additive of that kind — doc 30 §3.3.
+     *
+     * <p>Here rather than in the compiler because it is only knowable here: whether a clip is
+     * additive is a fact about the <b>asset</b>, and assets resolve at bind time. Unreal answers the
+     * same question with a debug-only check on the pose context
+     * ({@code FScopedExpectsAdditiveOverride}); a diagnostic beside the others is worth more,
+     * because the symptom — a character folded in half, or an aim offset that does nothing — says
+     * nothing at all about which clip was mismarked.
+     */
+    private static void checkAdditiveSources(CompiledAnimGraph graph, Clip[] clips, AdditiveSampler[] samplers,
+                                             Map<String, BlendSpaceBinding> blendSpaces,
+                                             List<String> diagnostics) {
+        for (AnimNode root : graph.allRoots()) {
+            root.visitSubtree(node -> {
+                if (!(node instanceof ApplyAdditiveNode apply)) {
+                    return;
+                }
+                boolean wantsMeshSpace = apply.meshSpaceRotation();
+                apply.visitAdditiveSources(source -> {
+                    if (source instanceof SequencePlayerNode player) {
+                        checkAdditiveClip(clips[player.clipSlot()], wantsMeshSpace, diagnostics);
+                    } else if (source instanceof BlendSpaceNode space) {
+                        BlendSpaceBinding bound = blendSpaces.get(space.blendSpaceName());
+                        if (bound == null) {
+                            return;
+                        }
+                        for (int i = 0; i < bound.sampleCount(); i++) {
+                            checkAdditiveClip(bound.clip(i), wantsMeshSpace, diagnostics);
+                        }
+                    } else if (source instanceof MakeDynamicAdditiveNode made
+                            && made.meshSpaceRotation() != wantsMeshSpace) {
+                        diagnostics.add("Make Dynamic Additive produces "
+                                + kindOf(made.meshSpaceRotation()) + " deltas but feeds an "
+                                + (wantsMeshSpace ? "Apply Mesh Space Additive" : "Apply Additive"));
+                    }
+                });
+            });
+        }
+    }
+
+    private static void checkAdditiveClip(@org.jetbrains.annotations.Nullable Clip clip,
+                                          boolean wantsMeshSpace, List<String> diagnostics) {
+        if (clip == null) {
+            return;
+        }
+        AdditiveType type = clip.additive().type();
+        if (!type.isAdditive()) {
+            diagnostics.add("clip " + clip.name() + " feeds an additive input but is not marked additive"
+                    + " — it will be added to the base pose as if it were a delta");
+            return;
+        }
+        if (type.isMeshSpaceRotation() != wantsMeshSpace) {
+            diagnostics.add("clip " + clip.name() + " is a " + kindOf(type.isMeshSpaceRotation())
+                    + " additive but feeds an "
+                    + (wantsMeshSpace ? "Apply Mesh Space Additive" : "Apply Additive"));
+        }
+    }
+
+    private static String kindOf(boolean meshSpace) {
+        return meshSpace ? "mesh-space rotation" : "local-space";
     }
 
     /**

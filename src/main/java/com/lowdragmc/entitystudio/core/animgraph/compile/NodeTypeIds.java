@@ -29,6 +29,18 @@ public final class NodeTypeIds {
     /** The mesh-space rotation kind of the above (Unreal's Apply Mesh Space Additive). */
     public static final String APPLY_MESH_SPACE_ADDITIVE = "anim.apply_mesh_space_additive";
     /**
+     * Makes a delta out of two ordinary poses (Unreal's Make Dynamic Additive). Pose inputs
+     * {@code base} and {@code source}; option {@code meshSpace}. Doc 30 §3.3.
+     */
+    public static final String MAKE_DYNAMIC_ADDITIVE = "anim.make_dynamic_additive";
+    /**
+     * Aim Offset (Unreal's {@code Rotation Offset Blend Space}): a blend space of mesh-space
+     * rotation additives applied to a base pose. Option {@code blendSpace}; pose input {@code base};
+     * value pins {@code x}, {@code y}, {@code alpha}. Compiles to the same two runtime nodes an
+     * author could wire by hand — doc 30 §3.3.
+     */
+    public static final String AIM_OFFSET = "anim.aim_offset";
+    /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
      * structural change.

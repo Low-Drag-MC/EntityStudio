@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BindPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyAdditiveNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.MakeDynamicAdditiveNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledState;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledStateMachine;
@@ -378,6 +379,29 @@ public final class AnimGraphCompiler {
                 ValuePin alpha = valuePin(index, node, "alpha", 1f, visited);
                 yield new ApplyAdditiveNode(base, additive, alpha,
                         NodeTypeIds.APPLY_MESH_SPACE_ADDITIVE.equals(node.typeId()), nextStateSlot());
+            }
+            case NodeTypeIds.MAKE_DYNAMIC_ADDITIVE -> {
+                AnimNode base = poseInput(index, node, "base", visited, building, true);
+                AnimNode source = poseInput(index, node, "source", visited, building, true);
+                yield new MakeDynamicAdditiveNode(base, source, node.boolOption("meshSpace", false));
+            }
+            case NodeTypeIds.AIM_OFFSET -> {
+                String asset = node.stringOption("blendSpace", "");
+                if (asset.isEmpty()) {
+                    report.error(node.id(), "Aim Offset has no blend space assigned");
+                    yield new BindPoseNode();
+                }
+                AnimNode base = poseInput(index, node, "base", visited, building, true);
+                ValuePin xPin = valuePin(index, node, "x", 0f, visited);
+                ValuePin yPin = valuePin(index, node, "y", 0f, visited);
+                ValuePin alpha = valuePin(index, node, "alpha", 1f, visited);
+                // One authored node, the two runtime nodes it means. Unreal fuses them into
+                // FAnimNode_RotationOffsetBlendSpace, which IS a blend space player with a base
+                // pose pin (AnimNode_RotationOffsetBlendSpace.cpp:40-68); building it out of the
+                // pieces we already have keeps one implementation of each half.
+                AnimNode samples = new BlendSpaceNode(asset, xPin, yPin, syncGroupOf(node),
+                        syncRoleOf(node), nextStateSlot());
+                yield new ApplyAdditiveNode(base, samples, alpha, true, nextStateSlot());
             }
             case NodeTypeIds.BLEND_SPACE -> {
                 String asset = node.stringOption("blendSpace", "");

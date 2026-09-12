@@ -40,6 +40,26 @@ public final class ApplyAdditiveNode extends AnimNode {
         return meshSpaceRotation;
     }
 
+    /**
+     * Reports what is actually feeding the additive input, so a binding can say whether those
+     * sources are additive at all and of the right kind (doc 30 §3.3).
+     *
+     * <p>Stops at a {@link MakeDynamicAdditiveNode}: that node's children are ordinary poses on
+     * purpose — it is the thing that makes a delta out of them — so it is itself a source and
+     * walking past it would report the very poses it subtracted as mistakes.
+     */
+    public void visitAdditiveSources(Consumer<AnimNode> visitor) {
+        walkSources(additive, visitor);
+    }
+
+    private static void walkSources(AnimNode node, Consumer<AnimNode> visitor) {
+        visitor.accept(node);
+        if (node instanceof MakeDynamicAdditiveNode) {
+            return;
+        }
+        node.visitChildren(child -> walkSources(child, visitor));
+    }
+
     static final class State {
         float alpha;
     }

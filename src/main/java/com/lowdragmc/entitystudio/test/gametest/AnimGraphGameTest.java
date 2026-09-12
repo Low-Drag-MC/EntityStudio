@@ -82,6 +82,14 @@ public final class AnimGraphGameTest {
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
                                 .ApplyAdditiveEditorNodes.MeshSpace.class));
+        assertTrue(helper, "animgraph registry has Make Dynamic Additive",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                                .MakeDynamicAdditiveEditorNode.class));
+        assertTrue(helper, "animgraph registry has Aim Offset",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                                .AimOffsetEditorNode.class));
         assertTrue(helper, "rule registry has Result",
                 TransitionRuleGraph.NODE_REGISTRY.getNodeClasses().contains(RuleResultEditorNode.class));
         assertTrue(helper, "rule registry has State Time",
