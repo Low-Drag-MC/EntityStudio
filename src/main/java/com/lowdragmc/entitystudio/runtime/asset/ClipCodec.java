@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -73,6 +76,21 @@ public final class ClipCodec {
             tag.put("syncMarkers", markers);
         }
 
+        // Same shape and the same reason as the two above: an ordinary clip writes nothing, so every
+        // file saved before additive existed reads back as AdditiveSettings.NONE with no converter.
+        if (clip.additive().isAdditive()) {
+            CompoundTag additive = new CompoundTag();
+            additive.putString("type", clip.additive().type().name());
+            additive.putString("basePose", clip.additive().basePose().name());
+            if (!clip.additive().baseClipRef().isEmpty()) {
+                additive.putString("baseClip", clip.additive().baseClipRef());
+            }
+            if (clip.additive().baseFrame() != 0) {
+                additive.putInt("baseFrame", clip.additive().baseFrame());
+            }
+            tag.put("additive", additive);
+        }
+
         if (clip.rootMotion() != null) {
             CompoundTag rootTag = new CompoundTag();
             rootTag.put("position", writeTrack(clip.rootMotion().position()));
@@ -121,7 +139,37 @@ public final class ClipCodec {
             syncMarkers[i] = new SyncMarker(markerTag.getFloat("time"), markerTag.getString("name"));
         }
         return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion)
-                .withRootMotionEnabled(tag.getBoolean("enableRootMotion"));
+                .withRootMotionEnabled(tag.getBoolean("enableRootMotion"))
+                .withAdditive(readAdditive(tag));
+    }
+
+    /**
+     * An unknown enum name reads back as an ordinary clip rather than throwing: a file written by a
+     * newer build (or hand-edited) should load as "not additive", which is the same rule the notify
+     * codec applies to a type it does not know.
+     */
+    private static AdditiveSettings readAdditive(CompoundTag tag) {
+        if (!tag.contains("additive", Tag.TAG_COMPOUND)) {
+            return AdditiveSettings.NONE;
+        }
+        CompoundTag additive = tag.getCompound("additive");
+        AdditiveType type = enumOf(AdditiveType.class, additive.getString("type"), AdditiveType.NONE);
+        if (!type.isAdditive()) {
+            return AdditiveSettings.NONE;
+        }
+        AdditiveBasePose basePose = enumOf(AdditiveBasePose.class, additive.getString("basePose"),
+                AdditiveBasePose.REF_POSE);
+        return new AdditiveSettings(type, basePose, additive.getString("baseClip"),
+                Math.max(0, additive.getInt("baseFrame")));
+    }
+
+    private static <E extends Enum<E>> E enumOf(Class<E> type, String name, E fallback) {
+        for (E candidate : type.getEnumConstants()) {
+            if (candidate.name().equals(name)) {
+                return candidate;
+            }
+        }
+        return fallback;
     }
 
     /**

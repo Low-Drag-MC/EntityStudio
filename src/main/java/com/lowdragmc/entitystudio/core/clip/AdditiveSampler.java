@@ -1,0 +1,153 @@
+package com.lowdragmc.entitystudio.core.clip;
+
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Produces an additive clip's <b>delta</b> pose — Unreal's {@code UAnimSequence::GetBonePose_Additive}
+ * / {@code GetBonePose_AdditiveMeshRotationOnly} ({@code AnimSequence.cpp:1899-1925} and
+ * {@code :1974+}): sample the clip, sample its base pose, subtract. Design doc 30 §3.2.
+ *
+ * <p>Built once per {@link ClipBinding} and <b>immutable</b>, so one instance is shared by every
+ * entity playing the clip; the mutable scratch a sample needs comes from the caller's
+ * {@link SampleCursors}, which is per playing instance. That is what keeps this usable from the
+ * parallel evaluator.
+ *
+ * <p>⚠️ {@link #sample} <b>owns</b> {@code dest} — it fills every joint, unlike
+ * {@link Clip#sample(float, ClipBinding, LocalPose, SampleCursors)} whose untracked channels keep
+ * whatever the caller pre-filled. That is deliberate and it is also Unreal's shape (an additive
+ * branch evaluates into its own pose context, {@code AnimNode_ApplyAdditive.cpp:78-80}): a delta
+ * measured against whatever the previous layer happened to leave behind would not be a delta at all.
+ * Untracked joints come out at the additive identity for free — there the sampled pose and the base
+ * pose are the same bind pose.
+ */
+public final class AdditiveSampler {
+
+    private final Clip clip;
+    private final ClipBinding binding;
+    private final Skeleton rig;
+    private final AdditiveSettings settings;
+    /** The base pose, already in the space the subtraction happens in; null only for ANIM_SCALED. */
+    private final @Nullable LocalPose constantBase;
+    private final @Nullable Clip baseClip;
+    private final @Nullable ClipBinding baseBinding;
+    private final String issue;
+
+    private AdditiveSampler(Clip clip, ClipBinding binding, Skeleton rig, AdditiveSettings settings,
+                            @Nullable LocalPose constantBase, @Nullable Clip baseClip,
+                            @Nullable ClipBinding baseBinding, String issue) {
+        this.clip = clip;
+        this.binding = binding;
+        this.rig = rig;
+        this.settings = settings;
+        this.constantBase = constantBase;
+        this.baseClip = baseClip;
+        this.baseBinding = baseBinding;
+        this.issue = issue;
+    }
+
+    /**
+     * The sampler for {@code clip} on {@code rig}, or {@code null} when the clip is not additive —
+     * a null return is the ordinary case and the signal to take the ordinary sampling path.
+     *
+     * <p>{@code baseClip} is only read by the two modes that name one
+     * ({@link AdditiveBasePose#needsBaseClip()}). A mode that needs one and did not get it
+     * <b>falls back to the bind pose</b> and says so in {@link #issue()}: an author who mistyped a
+     * reference gets a clip that plays as a plain offset from the rest pose plus a diagnostic, not a
+     * character that vanishes.
+     */
+    @Nullable
+    public static AdditiveSampler of(Clip clip, ClipBinding binding, Skeleton rig, @Nullable Clip baseClip) {
+        AdditiveSettings settings = clip.additive();
+        if (!settings.isAdditive()) {
+            return null;
+        }
+        String issue = "";
+        AdditiveBasePose mode = settings.basePose();
+        if (mode.needsBaseClip() && baseClip == null) {
+            issue = "additive clip '" + clip.name() + "' wanted base pose " + mode + " from '"
+                    + settings.baseClipRef() + "', which is not here — measuring from the bind pose instead";
+            mode = AdditiveBasePose.REF_POSE;
+        }
+        ClipBinding baseBinding = mode.needsBaseClip() ? ClipBinding.bind(baseClip, rig) : null;
+        LocalPose constant = null;
+        if (!mode.variesOverTime()) {
+            constant = new LocalPose(rig.jointCount());
+            rig.copyBindPoseTo(constant);
+            if (mode.needsFrame()) {
+                Clip from = mode.needsBaseClip() ? baseClip : clip;
+                ClipBinding with = mode.needsBaseClip() ? baseBinding : binding;
+                from.sample(frameTime(from, settings.baseFrame()), with, constant, new SampleCursors(from));
+            }
+            if (settings.type().isMeshSpaceRotation()) {
+                constant.toMeshRotation(rig);
+            }
+        }
+        return new AdditiveSampler(clip, binding, rig, settings, constant,
+                mode.needsBaseClip() ? baseClip : null, baseBinding, issue);
+    }
+
+    /**
+     * Where a frame index lands in seconds. Unreal's {@code GetSequencePose}
+     * ({@code AnimSequence.cpp:1927-1935}) is {@code playLength × clamp(frame / numSampledKeys)};
+     * our clips have no single key count, so the densest track's stands in for it — an imported clip
+     * is sampled uniformly, which is the assumption Unreal's own number rests on too.
+     *
+     * <p>⚠️ Dividing by the key count rather than by {@code count - 1} is Unreal's definition, kept
+     * on purpose: frame {@code n} of {@code n} keys lands a little short of the end, and changing
+     * that would move every existing author's base frame.
+     */
+    static float frameTime(Clip clip, int frame) {
+        int keys = 0;
+        for (int i = 0; i < clip.trackCount(); i++) {
+            keys = Math.max(keys, clip.track(i).keyCount());
+        }
+        if (keys <= 0) {
+            return 0f;
+        }
+        float fraction = Math.min(1f, Math.max(0f, (float) frame / keys));
+        return clip.duration() * fraction;
+    }
+
+    /** Whether the deltas this produces are mesh-space rotations, i.e. how they must be applied. */
+    public boolean meshSpaceRotation() {
+        return settings.type().isMeshSpaceRotation();
+    }
+
+    /** What went wrong at bind time, or {@code ""} — reported once by the binding's owner. */
+    public String issue() {
+        return issue;
+    }
+
+    /**
+     * Fills {@code dest} with the clip's delta at {@code time}. For a mesh-space rotation additive
+     * the rotations come out <b>in mesh space</b>, which is the space
+     * {@code LocalPose.toMeshRotation} puts a base pose in before accumulating.
+     */
+    public void sample(float time, LocalPose dest, SampleCursors cursors) {
+        rig.copyBindPoseTo(dest);
+        clip.sample(time, binding, dest, cursors);
+        if (settings.type().isMeshSpaceRotation()) {
+            dest.toMeshRotation(rig);
+        }
+        dest.convertToAdditive(baseAt(time, cursors));
+    }
+
+    private LocalPose baseAt(float time, SampleCursors cursors) {
+        if (constantBase != null) {
+            return constantBase;
+        }
+        // ANIM_SCALED: the base clip at the same normalized time (AnimSequence.cpp:1943-1954)
+        LocalPose base = cursors.additiveBase(rig.jointCount());
+        rig.copyBindPoseTo(base);
+        float fraction = clip.duration() > 0f
+                ? Math.min(1f, Math.max(0f, clip.normalizeTime(time) / clip.duration())) : 0f;
+        baseClip.sample(baseClip.duration() * fraction, baseBinding, base,
+                cursors.additiveBaseCursors(baseClip));
+        if (settings.type().isMeshSpaceRotation()) {
+            base.toMeshRotation(rig);
+        }
+        return base;
+    }
+}

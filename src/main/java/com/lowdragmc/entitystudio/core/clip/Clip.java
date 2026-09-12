@@ -32,6 +32,12 @@ public final class Clip {
      * {@code RootMotionMode} instead and ignore this.
      */
     private final boolean enableRootMotion;
+    /**
+     * Whether this clip's poses are deltas, and from what — Unreal's four {@code AdditiveSettings}
+     * fields (doc 30 §3.2). {@link AdditiveSettings#NONE} for every clip an importer produces and
+     * every one written before additive existed.
+     */
+    private final AdditiveSettings additive;
 
     /**
      * A clip with no named curves — every clip an importer produces, and every one written before
@@ -53,18 +59,21 @@ public final class Clip {
 
     public Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                 ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion) {
-        this(name, duration, loop, tracks, notifies, NO_NOTIFY_TRACKS, curves, syncMarkers, rootMotion, false);
+        this(name, duration, loop, tracks, notifies, NO_NOTIFY_TRACKS, curves, syncMarkers, rootMotion, false,
+                AdditiveSettings.NONE);
     }
 
     /** The full shape: named notify tracks as well. Missing track names are filled in by {@link NotifyTrack#covering}. */
     public Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                 NotifyTrack[] notifyTracks, ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion) {
-        this(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion, false);
+        this(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion, false,
+                AdditiveSettings.NONE);
     }
 
     private Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                  NotifyTrack[] notifyTracks,
-                 ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion, boolean enableRootMotion) {
+                 ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion, boolean enableRootMotion,
+                 AdditiveSettings additive) {
         if (duration <= 0) throw new IllegalArgumentException("clip duration must be positive: " + duration);
         for (Track track : tracks) {
             if (track.endTime() > duration + 1e-4f) {
@@ -118,6 +127,7 @@ public final class Clip {
         Arrays.sort(this.syncMarkers);
         this.rootMotion = rootMotion;
         this.enableRootMotion = enableRootMotion;
+        this.additive = additive == null ? AdditiveSettings.NONE : additive;
     }
 
     /** The same clip with {@link #enableRootMotion()} set; this instance when nothing changes. */
@@ -125,7 +135,18 @@ public final class Clip {
         if (on == enableRootMotion) {
             return this;
         }
-        return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion, on);
+        return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion, on,
+                additive);
+    }
+
+    /** The same clip with {@link #additive()} set; this instance when nothing changes. */
+    public Clip withAdditive(AdditiveSettings settings) {
+        AdditiveSettings wanted = settings == null ? AdditiveSettings.NONE : settings;
+        if (wanted.equals(additive)) {
+            return this;
+        }
+        return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion,
+                enableRootMotion, wanted);
     }
 
     private static final ClipCurve[] NO_CURVES = new ClipCurve[0];
@@ -155,6 +176,8 @@ public final class Clip {
     public RootMotionTrack rootMotion() { return rootMotion; }
     /** See the field: whether a montage may move the owner by this clip's root track. */
     public boolean enableRootMotion() { return enableRootMotion; }
+    /** Never null; {@link AdditiveSettings#NONE} for an ordinary clip. */
+    public AdditiveSettings additive() { return additive; }
 
     /** Index of the curve with that name, or {@code -1}. Cold path: a clip carries a handful. */
     public int curveIndexOf(String curveName) {

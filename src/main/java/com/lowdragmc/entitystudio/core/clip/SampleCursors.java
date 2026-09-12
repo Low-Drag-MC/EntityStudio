@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.clip;
 
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+
 /**
  * Per-track sampling state owned by the caller (one instance per playing clip instance).
  * A {@link Clip} itself is immutable and shared; cursors make sequential playback O(1)
@@ -29,6 +31,34 @@ public final class SampleCursors {
     public void reset() {
         java.util.Arrays.fill(cursor, -1);
         java.util.Arrays.fill(curveCursor, -1);
+        if (baseCursors != null) {
+            baseCursors.reset();
+        }
+    }
+
+    /**
+     * Scratch for an additive clip whose base pose moves with it ({@link AdditiveBasePose#ANIM_SCALED}).
+     *
+     * <p>Here rather than on {@link AdditiveSampler} because a sampler is shared by every entity
+     * playing the clip while this object belongs to one playing instance — the evaluator runs in
+     * parallel, and a scratch pose on the shared object would be two threads writing one array.
+     * Allocated on first use, so a clip that is not additive never pays for it.
+     */
+    private LocalPose additiveBase;
+    private SampleCursors baseCursors;
+
+    LocalPose additiveBase(int joints) {
+        if (additiveBase == null || additiveBase.size() != joints) {
+            additiveBase = new LocalPose(joints);
+        }
+        return additiveBase;
+    }
+
+    SampleCursors additiveBaseCursors(Clip baseClip) {
+        if (baseCursors == null || baseCursors.cursor.length != baseClip.trackCount()) {
+            baseCursors = new SampleCursors(baseClip);
+        }
+        return baseCursors;
     }
 
     /**

@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
@@ -22,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * NBT round-trip tests. Uses net.minecraft NBT classes directly — they are self-contained
@@ -114,5 +118,37 @@ class CodecRoundTripTest {
         assertFalse(ClipCodec.read(ClipCodec.write(off)).enableRootMotion());
         Clip on = off.withRootMotionEnabled(true);
         assertTrue(ClipCodec.read(ClipCodec.write(on)).enableRootMotion());
+    }
+
+    /** doc 30 §3.2 — and an ordinary clip must not grow a single byte for it. */
+    @Test
+    void theAdditiveSettingsSurviveTheFileAndAreAbsentForAnOrdinaryClip() {
+        Clip plain = new Clip("c", 1f, false, new Track[0], Clip.NO_NOTIFIES, null);
+        assertFalse(ClipCodec.write(plain).contains("additive"),
+                "an ordinary clip writes no additive block, so files written before it existed read back unchanged");
+        assertSame(AdditiveSettings.NONE, ClipCodec.read(ClipCodec.write(plain)).additive());
+
+        Clip additive = plain.withAdditive(new AdditiveSettings(
+                AdditiveType.ROTATION_OFFSET_MESH_SPACE, AdditiveBasePose.ANIM_FRAME, "entitystudio:idle", 7));
+        AdditiveSettings back = ClipCodec.read(ClipCodec.write(additive)).additive();
+        assertEquals(AdditiveType.ROTATION_OFFSET_MESH_SPACE, back.type());
+        assertEquals(AdditiveBasePose.ANIM_FRAME, back.basePose());
+        assertEquals("entitystudio:idle", back.baseClipRef());
+        assertEquals(7, back.baseFrame());
+    }
+
+    /** A name this build does not know reads back as an ordinary clip, not as an exception. */
+    @Test
+    void anUnknownAdditiveNameReadsBackAsAnOrdinaryClip() {
+        Clip plain = new Clip("c", 1f, false, new Track[0], Clip.NO_NOTIFIES, null);
+        CompoundTag tag = ClipCodec.write(plain.withAdditive(AdditiveSettings.againstRefPose()));
+        tag.getCompound("additive").putString("type", "SOMETHING_FROM_THE_FUTURE");
+        assertFalse(ClipCodec.read(tag).additive().isAdditive());
+
+        CompoundTag baseFromTheFuture = ClipCodec.write(plain.withAdditive(AdditiveSettings.againstRefPose()));
+        baseFromTheFuture.getCompound("additive").putString("basePose", "SOMETHING_ELSE");
+        AdditiveSettings back = ClipCodec.read(baseFromTheFuture).additive();
+        assertEquals(AdditiveType.LOCAL_SPACE, back.type(), "the type it did understand is kept");
+        assertEquals(AdditiveBasePose.REF_POSE, back.basePose(), "and the base pose falls back to the rig's");
     }
 }
