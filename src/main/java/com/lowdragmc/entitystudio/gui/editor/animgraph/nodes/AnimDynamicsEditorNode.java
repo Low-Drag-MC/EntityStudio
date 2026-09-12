@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSettings;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
@@ -14,7 +14,7 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 /**
- * <b>Physics Bone</b> — Unreal's {@code Anim Dynamics}: a run of bones that swings behind the pose
+ * <b>Anim Dynamics</b> — Unreal's node of the same name: a run of bones that swings behind the pose
  * the graph produced. A braid, a tail, a cape, a skirt.
  *
  * <p>It is a node rather than something switched on somewhere, and that is Unreal's shape as well as
@@ -29,15 +29,15 @@ import java.util.List;
  * top of a braid is enough. The rest are the solver's, and every length among them is in
  * <b>blocks</b>, whatever units the model was exported in.
  */
-@NodeAttribute(name = "es.node.physics_bone", group = "pose", graphTypes = AnimGraph.class)
-public class PhysicsBoneEditorNode extends AnimEditorNode {
+@NodeAttribute(name = "es.node.anim_dynamics", group = "pose", graphTypes = AnimGraph.class)
+public class AnimDynamicsEditorNode extends AnimEditorNode {
 
     /** The defaults an author starts from — the solver's own, so the two cannot drift. */
-    private static final PhysicsBoneSettings DEFAULTS = new PhysicsBoneSettings();
+    private static final AnimDynamicsSettings DEFAULTS = new AnimDynamicsSettings();
 
     @Override
     public String irTypeId() {
-        return NodeTypeIds.PHYSICS_BONE;
+        return NodeTypeIds.ANIM_DYNAMICS;
     }
 
     @Override
@@ -62,10 +62,10 @@ public class PhysicsBoneEditorNode extends AnimEditorNode {
         number(context, "travelResponse", DEFAULTS.travelResponse);
         number(context, "maxAcceleration", DEFAULTS.maxAcceleration);
         number(context, "resetDistance", DEFAULTS.resetDistance);
-        // ⚠️ The balls the chain must miss, as ONE string of {@code PhysicsBoneLimit} rows separated
+        // ⚠️ The balls the chain must miss, as ONE string of {@code AnimPhysSphericalLimit} rows separated
         // by {@code ;}. A list option would read better and the toolkit has no type handle for one:
         // its options are the scalars a pin can carry. The row format is already a codec
-        // ({@code PhysicsBoneLimit.parse}), so this is the same text an author would type.
+        // ({@code AnimPhysSphericalLimit.parse}), so this is the same text an author would type.
         context.addOption("limits", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.limits"))
                 .withDefaultValue("").build();

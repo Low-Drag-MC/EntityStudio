@@ -312,7 +312,7 @@ public class AnimationComponent extends PoseSourceComponent {
         // ⚠️ A plain clip player has no bone controllers, and that is Unreal's arrangement too: a
         // skeletal mesh playing one animation with no Animation Blueprint has no AnimDynamics, no IK
         // and no foot placement. A rig that needs a tail that swings needs a blueprint, where the
-        // chain is a node with an Alpha like everything else — see PhysicsBoneNode.
+        // chain is a node with an Alpha like everything else — see AnimDynamicsNode.
         step(frameStep);
     }
 

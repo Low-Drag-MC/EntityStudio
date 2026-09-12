@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneChain;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSim;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.example.FoxExample;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
-import com.lowdragmc.entitystudio.gui.editor.prefab.PhysicsBoneGizmo;
+import com.lowdragmc.entitystudio.gui.editor.prefab.AnimDynamicsGizmo;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -30,7 +30,7 @@ import org.joml.Vector3f;
  * keys, which is how the feature was reported broken: "standing still it hangs fine, the moment I
  * move it flies about".
  *
- * <p>{@code es_physics_bone} proves the node is wired up on a test entity that walks in a straight
+ * <p>{@code es_anim_dynamics} proves the node is wired up on a test entity that walks in a straight
  * line. What it cannot see is what the game-thread half tells the solver about a body that is
  * <i>driven by the game</i> — a player, moved per tick and drawn between ticks by interpolation —
  * and that is exactly where the flying came from: the rig's motion was differentiated per frame off
@@ -43,9 +43,9 @@ import org.joml.Vector3f;
  * root bone carries the import's facing flip, which is the very matrix that was being applied
  * twice.
  */
-@LDLRegisterClient(name = "es_physics_bone_ride", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_anim_dynamics_ride", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
-public class PhysicsBoneRideScenario implements UIScenario {
+public class AnimDynamicsRideScenario implements UIScenario {
 
     private static final String PREFAB = "es.physride.prefab";
     /** The tick a measured stretch started on — reset per flick, so each waits its own ten ticks. */
@@ -78,7 +78,7 @@ public class PhysicsBoneRideScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(1200).step("author the fox", ctx ->
-                ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createPhysicsBoneFoxPrefab())));
+                ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createAnimDynamicsFoxPrefab())));
 
         // ---- the editor half: the gizmo, drawn where the tail is ----
         s.group("the chain's gizmo is drawn on the tail", g -> {
@@ -86,13 +86,13 @@ public class PhysicsBoneRideScenario implements UIScenario {
                     AnimationBlueprintResource.INSTANCE, "TailSubjectLocomotion"));
             g.timeoutMs(30_000).waitUntil("its preview built the chain", ctx -> {
                 AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
-                PhysicsBoneChain chain = chain(driver);
+                AnimDynamicsChain chain = chain(driver);
                 // logged on change only — a wait polls every frame
                 String state = "view=" + (EsUiTest.blueprintView(ctx) != null)
                         + " driver=" + (driver != null)
                         + " instance=" + (driver != null && driver.instance() != null)
                         + " nodes=" + (driver == null || driver.instance() == null ? -1
-                                : driver.instance().physicsBones().size())
+                                : driver.instance().animDynamicsNodes().size())
                         + " skeleton=" + (driver == null || driver.poseSkeleton() == null ? null
                                 : driver.poseSkeleton().jointCount())
                         + " chain=" + (chain == null ? null : chain.isBuilt() + "/" + chain.bodyCount())
@@ -106,9 +106,9 @@ public class PhysicsBoneRideScenario implements UIScenario {
                 }
                 return chain != null && chain.isBuilt() && chain.bodyCount() == 3;
             });
-            g.step("switch the Physics Bones gizmo on", ctx -> {
-                ctx.put(GIZMO_WAS_ON, ComponentGizmos.shown(PhysicsBoneGizmo.KIND));
-                ComponentGizmos.setShown(PhysicsBoneGizmo.KIND, true);
+            g.step("switch the Anim Dynamics gizmo on", ctx -> {
+                ctx.put(GIZMO_WAS_ON, ComponentGizmos.shown(AnimDynamicsGizmo.KIND));
+                ComponentGizmos.setShown(AnimDynamicsGizmo.KIND, true);
             });
             g.settleMs(600).screenshot("10_gizmo_in_preview");
             // ⚠️ The picture is held to the pose through the very transform the gizmo draws under,
@@ -117,7 +117,7 @@ public class PhysicsBoneRideScenario implements UIScenario {
             // turned round on the far side of the animal.
             g.check("and it puts the chain's last body where the pose has the tip bone", ctx -> {
                 AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
-                PhysicsBoneChain chain = chain(driver);
+                AnimDynamicsChain chain = chain(driver);
                 ModelPose pose = driver == null ? null : driver.modelPose();
                 Skeleton skeleton = driver == null ? null : driver.poseSkeleton();
                 if (driver == null || chain == null || pose == null || skeleton == null
@@ -129,7 +129,7 @@ public class PhysicsBoneRideScenario implements UIScenario {
                     return false;
                 }
                 var owner = driver.owner();
-                Vector3f drawn = PhysicsBoneGizmo.chainFrame(driver, owner)
+                Vector3f drawn = AnimDynamicsGizmo.chainFrame(driver, owner)
                         .transformPosition(new Vector3f(chain.body(chain.bodyCount() - 1).position));
                 owner.transform().localToWorld().transformPosition(drawn);
                 Vector3f bone = owner.transform().localToWorld().transformPosition(
@@ -141,7 +141,7 @@ public class PhysicsBoneRideScenario implements UIScenario {
                 return apart < 0.4f;
             });
             g.step("put the gizmo back", ctx ->
-                    ComponentGizmos.setShown(PhysicsBoneGizmo.KIND, ctx.<Boolean>get(GIZMO_WAS_ON)));
+                    ComponentGizmos.setShown(AnimDynamicsGizmo.KIND, ctx.<Boolean>get(GIZMO_WAS_ON)));
         });
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
@@ -156,7 +156,7 @@ public class PhysicsBoneRideScenario implements UIScenario {
         // model, and a body nothing draws has a tree whose frame pass never runs
         s.step("look at it", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.timeoutMs(20_000).waitUntil("the client wears it and the chain is built", ctx -> {
-            PhysicsBoneChain chain = chain(worn(ctx));
+            AnimDynamicsChain chain = chain(worn(ctx));
             return chain != null && chain.isBuilt() && chain.bodyCount() == 3;
         }).settleMs(1000);
 
@@ -173,7 +173,7 @@ public class PhysicsBoneRideScenario implements UIScenario {
                 LocalPlayer player = ctx.mc().player;
                 return player != null && player.getDeltaMovement().horizontalDistance() > 0.06;
             });
-            g.settleMs(600).step("start measuring", PhysicsBoneRideScenario::startMeasuring);
+            g.settleMs(600).step("start measuring", AnimDynamicsRideScenario::startMeasuring);
             g.timeoutMs(30_000).waitUntil("forty ticks of steady walking", ctx -> measured(ctx, TICKS));
             g.screenshot("20_ride_walking");
             checkWhatTheSolverWasTold(g);
@@ -183,7 +183,7 @@ public class PhysicsBoneRideScenario implements UIScenario {
             // ⚠️ Turn response is OFF by default, as in Unreal — so switched on here, on the live
             // node, or the turn half of the sampling would be measured against nothing
             g.step("switch the turn response on and start measuring", ctx -> {
-                PhysicsBoneNode node = node(worn(ctx));
+                AnimDynamicsNode node = node(worn(ctx));
                 if (node != null) {
                     ctx.put(TURN_RESPONSE_WAS, node.settings().turnResponse);
                     node.settings().turnResponse = 1f;
@@ -210,7 +210,7 @@ public class PhysicsBoneRideScenario implements UIScenario {
             });
             checkWhatTheSolverWasTold(g);
             g.step("put the turn response back", ctx -> {
-                PhysicsBoneNode node = node(worn(ctx));
+                AnimDynamicsNode node = node(worn(ctx));
                 Float was = ctx.get(TURN_RESPONSE_WAS);
                 if (node != null && was != null) {
                     node.settings().turnResponse = was;
@@ -231,7 +231,7 @@ public class PhysicsBoneRideScenario implements UIScenario {
         // covers whatever the frame took — and that a frame never samples more often than the
         // ticks it spans.
         g.check("the rig's motion was sampled on the tick clock, not the frame clock", ctx -> {
-            PhysicsBoneSim sim = sim(ctx);
+            AnimDynamicsSim sim = sim(ctx);
             Integer samplesAt = ctx.get(SAMPLES_AT);
             Integer measureAt = ctx.get(MEASURE_AT);
             if (sim == null || samplesAt == null || measureAt == null) {
@@ -247,10 +247,10 @@ public class PhysicsBoneRideScenario implements UIScenario {
                     && Math.abs(ticksCovered - Math.round(ticksCovered)) < 1.0E-3f;
         });
         g.check("and the solver was told no more acceleration than the body had", ctx -> {
-            PhysicsBoneSim sim = sim(ctx);
+            AnimDynamicsSim sim = sim(ctx);
             Float truePeak = ctx.get(TRUE_PEAK_ACCELERATION);
             AnimationBlueprintComponent worn = worn(ctx);
-            PhysicsBoneNode node = node(worn);
+            AnimDynamicsNode node = node(worn);
             if (sim == null || truePeak == null || node == null) {
                 return false;
             }
@@ -262,9 +262,9 @@ public class PhysicsBoneRideScenario implements UIScenario {
             return told <= allowed + 3.2f;
         });
         g.check("and no faster a turn than the body made", ctx -> {
-            PhysicsBoneSim sim = sim(ctx);
+            AnimDynamicsSim sim = sim(ctx);
             Float truePeak = ctx.get(TRUE_PEAK_TURN);
-            PhysicsBoneNode node = node(worn(ctx));
+            AnimDynamicsNode node = node(worn(ctx));
             if (sim == null || truePeak == null || node == null) {
                 return false;
             }
@@ -277,7 +277,7 @@ public class PhysicsBoneRideScenario implements UIScenario {
     }
 
     private static void startMeasuring(TestContext ctx) {
-        PhysicsBoneSim sim = sim(ctx);
+        AnimDynamicsSim sim = sim(ctx);
         LocalPlayer player = ctx.mc().player;
         if (sim == null || player == null) {
             return;
@@ -364,26 +364,26 @@ public class PhysicsBoneRideScenario implements UIScenario {
     }
 
     @Nullable
-    private static PhysicsBoneNode node(@Nullable AnimationBlueprintComponent graph) {
+    private static AnimDynamicsNode node(@Nullable AnimationBlueprintComponent graph) {
         AnimGraphInstance instance = graph == null ? null : graph.instance();
-        return instance == null || instance.physicsBones().isEmpty()
-                ? null : instance.physicsBones().get(0);
+        return instance == null || instance.animDynamicsNodes().isEmpty()
+                ? null : instance.animDynamicsNodes().get(0);
     }
 
     @Nullable
-    private static PhysicsBoneSim sim(TestContext ctx) {
+    private static AnimDynamicsSim sim(TestContext ctx) {
         return sim(worn(ctx));
     }
 
     @Nullable
-    private static PhysicsBoneSim sim(@Nullable AnimationBlueprintComponent graph) {
-        PhysicsBoneNode node = node(graph);
+    private static AnimDynamicsSim sim(@Nullable AnimationBlueprintComponent graph) {
+        AnimDynamicsNode node = node(graph);
         return node == null ? null : node.sim(graph.instance());
     }
 
     @Nullable
-    private static PhysicsBoneChain chain(@Nullable AnimationBlueprintComponent graph) {
-        PhysicsBoneNode node = node(graph);
+    private static AnimDynamicsChain chain(@Nullable AnimationBlueprintComponent graph) {
+        AnimDynamicsNode node = node(graph);
         return node == null ? null : node.sim(graph.instance()).chain();
     }
 }

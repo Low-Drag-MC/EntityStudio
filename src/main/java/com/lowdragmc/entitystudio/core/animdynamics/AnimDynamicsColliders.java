@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.physicsbone;
+package com.lowdragmc.entitystudio.core.animdynamics;
 
 import org.joml.Vector3f;
 
@@ -15,7 +15,7 @@ import org.joml.Vector3f;
  * <p>⚠️ <b>Rebuilt, not kept.</b> Every shape here is bound to a bone that moves, so its position is
  * only true for one frame. Filling this is the game-thread half's job; the solver only reads it.
  */
-public final class PhysicsBoneColliders {
+public final class AnimDynamicsColliders {
 
     /** Grown, never shrunk — the count of shapes a rig carries does not change from frame to frame. */
     private Vector3f[] centres = new Vector3f[8];

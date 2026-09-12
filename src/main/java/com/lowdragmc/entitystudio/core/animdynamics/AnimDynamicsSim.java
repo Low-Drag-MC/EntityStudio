@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.physicsbone;
+package com.lowdragmc.entitystudio.core.animdynamics;
 
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -13,7 +13,7 @@ import java.util.List;
  * <b>One swinging chain, running.</b> The state and the two halves of a frame, with nothing in it
  * that knows about entities, components or graphs.
  *
- * <p>{@link PhysicsBoneChain} is the solver over a run of bones; this is everything around it that
+ * <p>{@link AnimDynamicsChain} is the solver over a run of bones; this is everything around it that
  * has to be remembered between frames — the chain, the limit balls, the rig's motion turned into the
  * simulation's own space, and the rig's scale.
  *
@@ -33,7 +33,7 @@ import java.util.List;
  * <p>⚠️ Not thread-safe and not meant to be: one of these belongs to one chain on one rig, and the
  * two calls are ordered by the frame rather than by a lock.
  */
-public final class PhysicsBoneSim {
+public final class AnimDynamicsSim {
 
     /** ⚠️ A ceiling on the injected turn, so a teleport-sized rotation does not fling the chain. */
     private static final float MAX_ANGULAR_VELOCITY = 40f;
@@ -46,10 +46,10 @@ public final class PhysicsBoneSim {
      */
     private static final float MAX_ANGULAR_ACCELERATION = 400f;
 
-    private final PhysicsBoneChain chain = new PhysicsBoneChain();
-    private final PhysicsBoneColliders colliders = new PhysicsBoneColliders();
+    private final AnimDynamicsChain chain = new AnimDynamicsChain();
+    private final AnimDynamicsColliders colliders = new AnimDynamicsColliders();
     /** The settings with their lengths turned into the rig's own units — see {@code copyScaledInto}. */
-    private final PhysicsBoneSettings inModelUnits = new PhysicsBoneSettings();
+    private final AnimDynamicsSettings inModelUnits = new AnimDynamicsSettings();
     private float modelUnitsPerBlock = 1f;
     private boolean needsRebuild = true;
     private float builtThickness = Float.NaN;
@@ -96,7 +96,7 @@ public final class PhysicsBoneSim {
      * @param rigToWorld the rig root's <b>full</b> matrix into the level, entity and all
      * @param worldGravity blocks per second squared, positive
      */
-    public void measure(Matrix4f rigToWorld, float worldGravity, PhysicsBoneSettings settings) {
+    public void measure(Matrix4f rigToWorld, float worldGravity, AnimDynamicsSettings settings) {
         framesMeasured++;
         rigToWorld.getUnnormalizedRotation(scratchQ);
         normalise(scratchQ);
@@ -132,7 +132,7 @@ public final class PhysicsBoneSim {
      * {@code SimSpaceAngularAlpha}: measure the rig's motion in the world, turn it round, and apply
      * it as the pseudo-force of an accelerating frame. (⚠️ Unreal ships all three at <b>zero</b> —
      * the tail there follows the animation and nothing else until an author opts in. Ours default
-     * on, see {@link PhysicsBoneSettings#turnResponse}.)
+     * on, see {@link AnimDynamicsSettings#turnResponse}.)
      *
      * <p>The alternative — simulating in world space — is worse in exactly one important way: a
      * teleport becomes a chain stretched across the map.
@@ -153,7 +153,7 @@ public final class PhysicsBoneSim {
      * @param rigToWorld   the rig root's full matrix into the level at the moment of the sample
      * @param deltaSeconds the time since the previous sample
      */
-    public void sampleMotion(Matrix4f rigToWorld, float deltaSeconds, PhysicsBoneSettings settings) {
+    public void sampleMotion(Matrix4f rigToWorld, float deltaSeconds, AnimDynamicsSettings settings) {
         if (!(deltaSeconds > 0f)) {
             return;
         }
@@ -258,8 +258,8 @@ public final class PhysicsBoneSim {
      * @return false when the rig has no such bone, so a caller can leave the pose alone
      */
     public boolean apply(float deltaSeconds, Skeleton skeleton, ModelPose model, LocalPose local,
-                         String rootBone, String tipBone, PhysicsBoneSettings settings,
-                         List<PhysicsBoneLimit> limits) {
+                         String rootBone, String tipBone, AnimDynamicsSettings settings,
+                         List<AnimPhysSphericalLimit> limits) {
         settings.copyScaledInto(inModelUnits, modelUnitsPerBlock);
         if (needsRebuild || !chain.isBuilt()) {
             needsRebuild = false;
@@ -285,10 +285,10 @@ public final class PhysicsBoneSim {
      * a sphere on the head is exactly where the head is this frame. It costs nothing extra and it is
      * safe: the pose belongs to this rig, and reading it is what this call is already doing.
      */
-    private void collectLimits(Skeleton skeleton, ModelPose model, List<PhysicsBoneLimit> limits) {
+    private void collectLimits(Skeleton skeleton, ModelPose model, List<AnimPhysSphericalLimit> limits) {
         colliders.clear();
         for (int i = 0; i < limits.size(); i++) {
-            PhysicsBoneLimit limit = limits.get(i);
+            AnimPhysSphericalLimit limit = limits.get(i);
             if (!(limit.radius > 0f)) {
                 continue;
             }
@@ -340,12 +340,12 @@ public final class PhysicsBoneSim {
     }
 
     /** The chain, for the editor's gizmo and for tests. It may not be built yet. */
-    public PhysicsBoneChain chain() {
+    public AnimDynamicsChain chain() {
         return chain;
     }
 
     /**
-     * How many model units one block is on this rig — see {@code PhysicsBoneSettings.copyScaledInto}.
+     * How many model units one block is on this rig — see {@code AnimDynamicsSettings.copyScaledInto}.
      *
      * <p>One until the first frame has measured the rig, which is what the editor's gizmo falls back
      * to before anything has been drawn.

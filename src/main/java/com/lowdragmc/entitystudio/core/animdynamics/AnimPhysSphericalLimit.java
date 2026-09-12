@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.physicsbone;
+package com.lowdragmc.entitystudio.core.animdynamics;
 
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -26,11 +26,11 @@ import org.joml.Vector3f;
  * <p>Persisted as one string, the same trick {@code ChannelRule} uses, so a list of them needs one
  * accessor rather than a schema.
  */
-public final class PhysicsBoneLimit {
+public final class AnimPhysSphericalLimit {
 
     /** {@code "bone|x,y,z|radius|inner"}. Split on {@code |}, which no bone name contains. */
-    public static final Codec<PhysicsBoneLimit> CODEC =
-            Codec.STRING.xmap(PhysicsBoneLimit::parse, PhysicsBoneLimit::write);
+    public static final Codec<AnimPhysSphericalLimit> CODEC =
+            Codec.STRING.xmap(AnimPhysSphericalLimit::parse, AnimPhysSphericalLimit::write);
 
     /**
      * The bone the ball rides on; empty for the rig's own origin.
@@ -39,14 +39,14 @@ public final class PhysicsBoneLimit {
      * one a bone can be dragged onto from the skeleton tree, and one that says so when the previewed
      * rig has no such bone.
      */
-    @Configurable(name = "es.physics_bone.limit_bone", tips = "es.physics_bone.limit_bone.tips")
+    @Configurable(name = "es.anim_dynamics.limit_bone", tips = "es.anim_dynamics.limit_bone.tips")
     public BoneName bone = BoneName.EMPTY;
 
     /** Where the ball sits in that bone's own space, in blocks. */
-    @Configurable(name = "es.physics_bone.limit_offset", tips = "es.physics_bone.limit_offset.tips")
+    @Configurable(name = "es.anim_dynamics.limit_offset", tips = "es.anim_dynamics.limit_offset.tips")
     public Vector3f offset = new Vector3f();
 
-    @Configurable(name = "es.physics_bone.limit_radius", tips = "es.physics_bone.limit_radius.tips")
+    @Configurable(name = "es.anim_dynamics.limit_radius", tips = "es.anim_dynamics.limit_radius.tips")
     @ConfigNumber(range = {0.01, 8}, wheel = 0.02)
     public float radius = 0.25f;
 
@@ -56,21 +56,21 @@ public final class PhysicsBoneLimit {
      *
      * <p>The leash: a cape that may billow, but not further than this from the shoulders.
      */
-    @Configurable(name = "es.physics_bone.limit_inner", tips = "es.physics_bone.limit_inner.tips")
+    @Configurable(name = "es.anim_dynamics.limit_inner", tips = "es.anim_dynamics.limit_inner.tips")
     public boolean inner = false;
 
-    public PhysicsBoneLimit() {
+    public AnimPhysSphericalLimit() {
     }
 
-    public PhysicsBoneLimit(String boneName, float x, float y, float z, float radius, boolean inner) {
+    public AnimPhysSphericalLimit(String boneName, float x, float y, float z, float radius, boolean inner) {
         this.bone = BoneName.of(boneName);
         this.offset.set(x, y, z);
         this.radius = radius;
         this.inner = inner;
     }
 
-    public static PhysicsBoneLimit parse(String text) {
-        PhysicsBoneLimit limit = new PhysicsBoneLimit();
+    public static AnimPhysSphericalLimit parse(String text) {
+        AnimPhysSphericalLimit limit = new AnimPhysSphericalLimit();
         String[] parts = text.split("\\|", -1);
         if (parts.length > 0) {
             limit.bone = BoneName.of(parts[0]);
@@ -88,7 +88,7 @@ public final class PhysicsBoneLimit {
         return limit;
     }
 
-    public static String write(PhysicsBoneLimit limit) {
+    public static String write(AnimPhysSphericalLimit limit) {
         return limit.bone.name() + "|" + limit.offset.x + "," + limit.offset.y + ","
                 + limit.offset.z + "|" + limit.radius + "|" + limit.inner;
     }
@@ -105,8 +105,8 @@ public final class PhysicsBoneLimit {
         }
     }
 
-    public PhysicsBoneLimit copy() {
-        PhysicsBoneLimit copy = new PhysicsBoneLimit();
+    public AnimPhysSphericalLimit copy() {
+        AnimPhysSphericalLimit copy = new AnimPhysSphericalLimit();
         copy.bone = bone;
         copy.offset.set(offset);
         copy.radius = radius;

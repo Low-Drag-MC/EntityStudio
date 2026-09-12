@@ -41,6 +41,6 @@ public final class ESEditorGizmos {
         ComponentGizmos.register(
                 ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                PhysicsBoneGizmo.KIND, new PhysicsBoneGizmo());
+                AnimDynamicsGizmo.KIND, new AnimDynamicsGizmo());
     }
 }

@@ -431,10 +431,10 @@ public final class AnimGraphCompiler {
                         slotName.isEmpty() ? MontageSlotTrack.DEFAULT_SLOT : slotName,
                         source, nextStateSlot());
             }
-            case NodeTypeIds.PHYSICS_BONE -> {
+            case NodeTypeIds.ANIM_DYNAMICS -> {
                 AnimNode source = poseInput(index, node, "source", visited, building, true);
                 ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
-                var settings = new com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSettings();
+                var settings = new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings();
                 settings.coneAngle = node.floatOption("coneAngle", settings.coneAngle);
                 settings.stiffness = node.floatOption("stiffness", settings.stiffness);
                 settings.linearDamping = node.floatOption("linearDamping", settings.linearDamping);
@@ -449,15 +449,15 @@ public final class AnimGraphCompiler {
                 settings.postIterations = node.intOption("postIterations", settings.postIterations);
                 settings.substepHz = node.intOption("substepHz", settings.substepHz);
                 var limits = new java.util.ArrayList<
-                        com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit>();
-                // one string of rows separated by ';' — see PhysicsBoneEditorNode.LIMIT_SEPARATOR
+                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit>();
+                // one string of rows separated by ';' — see AnimDynamicsEditorNode.LIMIT_SEPARATOR
                 for (String row : node.stringOption("limits", "").split(";")) {
                     if (!row.isBlank()) {
-                        limits.add(com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit
+                        limits.add(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit
                                 .parse(row.trim()));
                     }
                 }
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode(
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode(
                         source, alphaPin,
                         node.stringOption("rootBone", ""), node.stringOption("tipBone", ""),
                         settings, limits, nextStateSlot());

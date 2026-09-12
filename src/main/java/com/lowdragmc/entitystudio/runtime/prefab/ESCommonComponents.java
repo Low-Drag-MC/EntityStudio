@@ -96,7 +96,7 @@ public final class ESCommonComponents {
                 .category(ESComponentType.COLLISION)
                 .tickOrder(ESComponentType.TickOrder.COLLISION));
         // ⚠️ There is no "physics bone" component, and there was: a chain that swings is a NODE in an
-        // animation blueprint (`PhysicsBoneNode`), which is where Unreal puts AnimDynamics and is the
+        // animation blueprint (`AnimDynamicsNode`), which is where Unreal puts AnimDynamics and is the
         // only place it can take an Alpha, be ordered against the rest of the pose, and be reached by
         // some states of a machine and not others.
         // Input producers. Both sides, including the keyboard one: it holds numbers and produces a

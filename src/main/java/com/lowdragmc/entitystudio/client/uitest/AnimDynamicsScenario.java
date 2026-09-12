@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneChain;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSim;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.example.FoxExample;
@@ -36,7 +36,7 @@ import java.util.List;
  *
  * <p>A physics chain runs on the <b>frame</b>, inside an animation blueprint's own evaluation, on a
  * worker thread, and is client-only. A GameTest is a dedicated server: it has no frames at all. A
- * JUnit test has the solver and nothing around it — {@code PhysicsBoneChainTest} covers that, and
+ * JUnit test has the solver and nothing around it — {@code AnimDynamicsChainTest} covers that, and
  * covers it far better than anything here could. What is left, and what only a running client can
  * answer, is whether the node is <i>wired up</i>: reached by the graph, fed a rig matrix by the
  * game-thread half, fed a gravity that has been through the rig's scale, gated by its Alpha pin, and
@@ -55,9 +55,9 @@ import java.util.List;
  *       the same number of frames with no ball in the way.</li>
  * </ol>
  */
-@LDLRegisterClient(name = "es_physics_bone", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_anim_dynamics", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
-public class PhysicsBoneScenario implements UIScenario {
+public class AnimDynamicsScenario implements UIScenario {
 
     private static final String PREFAB = "es.physbone.prefab";
     private static final String BONE_LENGTH = "es.physbone.bone_length";
@@ -84,7 +84,7 @@ public class PhysicsBoneScenario implements UIScenario {
         EsUiTest.reimportSources(s);
         s.settleMs(1200).step("author the fox: a blend space, a blueprint with a physics bone in it,"
                         + " and the prefab that uses them", ctx ->
-                        ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createPhysicsBoneFoxPrefab())))
+                        ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createAnimDynamicsFoxPrefab())))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         EsUiTest.clearSubjects(s);
@@ -124,7 +124,7 @@ public class PhysicsBoneScenario implements UIScenario {
 
         s.group("the chain found the fox's own tail", g -> {
             g.check("three bones, named as the exporter named them", ctx -> {
-                PhysicsBoneChain chain = chain(ctx);
+                AnimDynamicsChain chain = chain(ctx);
                 Skeleton skeleton = skeleton(ctx);
                 if (chain == null || skeleton == null || !chain.isBuilt()) {
                     ctx.log("no chain: sim=" + sim(ctx) + " built="
@@ -151,7 +151,7 @@ public class PhysicsBoneScenario implements UIScenario {
             // handed to the game-thread half: the chain was then simulated forty times too fat and
             // written back nowhere near its bones, and every other check here still went green.
             g.check("and the rig is in blocks, not in the exporter's units", ctx -> {
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 float scale = sim == null ? 0f : sim.modelUnitsPerBlock();
                 float bone = boneLength(ctx);
                 ctx.log("model units per block = " + scale + ", a tail bone is " + bone);
@@ -164,7 +164,7 @@ public class PhysicsBoneScenario implements UIScenario {
             // could see it: motion is motion whatever the numbers are. Asserted in the scenario and
             // not only in the GameTest because this one comes off DISK, through the real asset.
             g.check("and the tail's authored numbers reached the solver", ctx -> {
-                PhysicsBoneNode node = node(ctx);
+                AnimDynamicsNode node = node(ctx);
                 if (node == null) return false;
                 ctx.log("cone " + node.settings().coneAngle + ", stiffness " + node.settings().stiffness
                         + ", limits " + node.limits().size());
@@ -177,7 +177,7 @@ public class PhysicsBoneScenario implements UIScenario {
             // exactly like a tail that is not moving much: the node has to be reached by the graph,
             // the graph has to evaluate, and the frame must not have been skipped.
             g.check("the node is actually being evaluated", ctx -> {
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 ctx.log("passes = " + (sim == null ? -1 : sim.posesApplied())
                         + ", substeps = " + (sim == null ? -1 : sim.substepsRun())
                         + ", frames measured = " + (sim == null ? -1 : sim.framesMeasured()));
@@ -202,7 +202,7 @@ public class PhysicsBoneScenario implements UIScenario {
             // the tail moves (because the fox is walking), and nothing lands on the model. This is
             // the one assertion that cannot be satisfied by a tail that merely moves.
             g.check("each chained bone carries its body's orientation", ctx -> {
-                PhysicsBoneChain chain = chain(ctx);
+                AnimDynamicsChain chain = chain(ctx);
                 ModelPose pose = pose(ctx);
                 if (chain == null || pose == null || !chain.isBuilt() || chain.bodyCount() == 0) {
                     return false;
@@ -223,7 +223,7 @@ public class PhysicsBoneScenario implements UIScenario {
             g.step("note where the simulated tail is, then drive TailAlpha to 0", ctx -> {
                 ctx.put(SIMULATED, tipPosition(ctx));
                 setAlpha(ctx, 0f);
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 ctx.put(PASSES_BEFORE, sim == null ? 0 : sim.posesApplied());
                 ctx.put(FRAMES_BEFORE, sim == null ? 0 : sim.framesMeasured());
             });
@@ -237,12 +237,12 @@ public class PhysicsBoneScenario implements UIScenario {
             // counter is frozen by design. The game-thread half still runs every frame, which is what
             // makes it the clock here.
             g.timeoutMs(20_000).waitUntil("two frames later", ctx -> {
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 Integer before = ctx.get(FRAMES_BEFORE);
                 return sim != null && before != null && sim.framesMeasured() >= before + 2;
             });
             g.check("the node stopped being evaluated", ctx -> {
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 Integer before = ctx.get(PASSES_BEFORE);
                 int now = sim == null ? -1 : sim.posesApplied();
                 ctx.put(AT_ALPHA_ZERO, now);
@@ -266,11 +266,11 @@ public class PhysicsBoneScenario implements UIScenario {
             // check above passes on a build that never writes the solver's answer into the pose at
             // all — a mutation sweep found exactly that, because the tail was moving anyway.
             g.step("note the frame to measure the animation's own drift from", ctx -> {
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 ctx.put(FRAMES_BEFORE, sim == null ? 0 : sim.framesMeasured());
             });
             g.timeoutMs(20_000).waitUntil("two more frames", ctx -> {
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 Integer before = ctx.get(FRAMES_BEFORE);
                 return sim != null && before != null && sim.framesMeasured() >= before + 2;
             });
@@ -326,12 +326,12 @@ public class PhysicsBoneScenario implements UIScenario {
             // frame rate it manages — this was three frames in 800 ms once — so "wait a moment and
             // expect five" is a threshold about the machine rather than about the feature.
             g.timeoutMs(20_000).waitUntil("it resumed", ctx -> {
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 Integer atZero = ctx.get(AT_ALPHA_ZERO);
                 return sim != null && atZero != null && sim.posesApplied() > atZero + 5;
             });
             g.check("…which is more than it did while it was off", ctx -> {
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 Integer atZero = ctx.get(AT_ALPHA_ZERO);
                 ctx.log("passes " + atZero + " -> " + (sim == null ? -1 : sim.posesApplied()));
                 return sim != null && atZero != null && sim.posesApplied() > atZero;
@@ -342,7 +342,7 @@ public class PhysicsBoneScenario implements UIScenario {
                 // the top of the chain is nailed to its own bone, so a chain that had come off would
                 // pass every check above and this one is what says it has not
                 g.check("the first link is at the bone the animation has it at", ctx -> {
-                    PhysicsBoneChain chain = chain(ctx);
+                    AnimDynamicsChain chain = chain(ctx);
                     ModelPose pose = pose(ctx);
                     if (chain == null || pose == null || !chain.isBuilt()) {
                         return false;
@@ -365,8 +365,8 @@ public class PhysicsBoneScenario implements UIScenario {
             // over the same number of frames with nothing in its way, and the ball has to beat that
             // by a wide margin rather than merely beat zero.
             g.step("watch the middle link move on its own for a while", ctx -> {
-                PhysicsBoneChain chain = chain(ctx);
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsChain chain = chain(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 if (chain == null || sim == null || !chain.isBuilt() || chain.bodyCount() < 2) {
                     return;
                 }
@@ -374,12 +374,12 @@ public class PhysicsBoneScenario implements UIScenario {
                 ctx.put(PASSES_BEFORE, sim.posesApplied());
             });
             g.timeoutMs(30_000).waitUntil("…for exactly as long as the ball will get", ctx -> {
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 Integer before = ctx.get(PASSES_BEFORE);
                 return sim != null && before != null && sim.posesApplied() >= before + FRAMES;
             });
             g.check("note how far that was", ctx -> {
-                PhysicsBoneChain chain = chain(ctx);
+                AnimDynamicsChain chain = chain(ctx);
                 Vector3f before = ctx.get(LINK_BEFORE);
                 if (chain == null || before == null || !chain.isBuilt() || chain.bodyCount() < 2) {
                     return false;
@@ -393,11 +393,11 @@ public class PhysicsBoneScenario implements UIScenario {
             // the middle link is already most of a radius away and stays outside whatever the ball
             // does; on the link it starts at distance zero, so it is either pushed out or it is not.
             g.step("put a ball exactly on the middle link", ctx -> {
-                PhysicsBoneNode node = node(ctx);
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsNode node = node(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 ModelPose pose = pose(ctx);
                 Skeleton skeleton = skeleton(ctx);
-                PhysicsBoneChain chain = chain(ctx);
+                AnimDynamicsChain chain = chain(ctx);
                 if (node == null || sim == null || pose == null || skeleton == null || chain == null
                         || !chain.isBuilt() || chain.bodyCount() < 2) {
                     return;
@@ -413,7 +413,7 @@ public class PhysicsBoneScenario implements UIScenario {
                 Vector3f offset = new Matrix4f(pose.matrix(hip)).invert()
                         .transformPosition(new Vector3f(resting)).mul(1f / perBlock);
                 float radius = ctx.<Float>get(BONE_LENGTH) * 0.6f / perBlock;
-                node.setLimits(List.of(new PhysicsBoneLimit(FoxExample.TAIL_BLOCKER,
+                node.setLimits(List.of(new AnimPhysSphericalLimit(FoxExample.TAIL_BLOCKER,
                         offset.x, offset.y, offset.z, radius, false)));
                 ctx.put(BALL_RADIUS, radius);
                 ctx.put(PASSES_BEFORE, sim.posesApplied());
@@ -426,17 +426,17 @@ public class PhysicsBoneScenario implements UIScenario {
             // difference is invisible until an assertion downstream reads a chain that has not moved.
             g.timeoutMs(30_000).waitUntil("the chain has had the same time to react to the ball",
                     ctx -> {
-                        PhysicsBoneSim sim = sim(ctx);
+                        AnimDynamicsSim sim = sim(ctx);
                         Integer before = ctx.get(PASSES_BEFORE);
                         return sim != null && before != null && sim.posesApplied() >= before + FRAMES;
                     });
             g.screenshot("12_tail_pushed_out");
             g.check("every link is outside the ball", ctx -> {
-                PhysicsBoneChain chain = chain(ctx);
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsChain chain = chain(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 ModelPose pose = pose(ctx);
                 Skeleton skeleton = skeleton(ctx);
-                PhysicsBoneNode node = node(ctx);
+                AnimDynamicsNode node = node(ctx);
                 if (chain == null || sim == null || pose == null || skeleton == null || node == null
                         || !chain.isBuilt() || node.limits().isEmpty()) {
                     return false;
@@ -461,8 +461,8 @@ public class PhysicsBoneScenario implements UIScenario {
                 return true;
             });
             g.check("and the link it was dropped on was thrown clear, far beyond its own drift", ctx -> {
-                PhysicsBoneChain chain = chain(ctx);
-                PhysicsBoneSim sim = sim(ctx);
+                AnimDynamicsChain chain = chain(ctx);
+                AnimDynamicsSim sim = sim(ctx);
                 Vector3f before = ctx.get(LINK_BEFORE);
                 Float radius = ctx.get(BALL_RADIUS);
                 Float free = ctx.get(FREE_DRIFT);
@@ -502,24 +502,24 @@ public class PhysicsBoneScenario implements UIScenario {
     }
 
     @Nullable
-    private static PhysicsBoneNode node(TestContext ctx) {
+    private static AnimDynamicsNode node(TestContext ctx) {
         AnimationBlueprintComponent graph = abp(ctx);
         AnimGraphInstance instance = graph == null ? null : graph.instance();
-        return instance == null || instance.physicsBones().isEmpty()
-                ? null : instance.physicsBones().get(0);
+        return instance == null || instance.animDynamicsNodes().isEmpty()
+                ? null : instance.animDynamicsNodes().get(0);
     }
 
     @Nullable
-    private static PhysicsBoneSim sim(TestContext ctx) {
+    private static AnimDynamicsSim sim(TestContext ctx) {
         AnimationBlueprintComponent graph = abp(ctx);
         AnimGraphInstance instance = graph == null ? null : graph.instance();
-        PhysicsBoneNode node = node(ctx);
+        AnimDynamicsNode node = node(ctx);
         return node == null || instance == null ? null : node.sim(instance);
     }
 
     @Nullable
-    private static PhysicsBoneChain chain(TestContext ctx) {
-        PhysicsBoneSim sim = sim(ctx);
+    private static AnimDynamicsChain chain(TestContext ctx) {
+        AnimDynamicsSim sim = sim(ctx);
         return sim == null ? null : sim.chain();
     }
 

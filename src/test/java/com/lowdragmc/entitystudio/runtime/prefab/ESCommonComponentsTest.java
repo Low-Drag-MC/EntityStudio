@@ -160,7 +160,7 @@ class ESCommonComponentsTest {
      * </ul>
      *
      * <p>⚠️ <b>A physics chain is not on this list and has no component at all.</b> It is a node in
-     * an animation blueprint ({@code PhysicsBoneNode}), so both halves of its frame belong to
+     * an animation blueprint ({@code AnimDynamicsNode}), so both halves of its frame belong to
      * {@code animation_blueprint}: the graph's own evaluation steps the solver, and the blueprint's
      * {@code updateFrame} measures what the rig is doing in the world for it. That is Unreal's
      * split between {@code PreUpdate} and {@code EvaluateSkeletalControl_AnyThread}, and it is why

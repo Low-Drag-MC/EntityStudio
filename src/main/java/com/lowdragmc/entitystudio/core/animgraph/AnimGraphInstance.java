@@ -257,28 +257,28 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      *
      * <p>Two callers and both need the list rather than a visit: the frame's game-thread half, which
      * hands each of them the rig's world matrix before the graph is evaluated
-     * ({@code PhysicsBoneNode.preUpdate}), and the editor's gizmo, which draws where the solver
+     * ({@code AnimDynamicsNode.preUpdate}), and the editor's gizmo, which draws where the solver
      * actually put the bones. ⚠️ Cached because the first runs every frame and a subtree walk per
      * frame per chain is exactly the kind of cost that never shows up in a profile as itself.
      */
-    public java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode> physicsBones() {
-        if (physicsBones == null) {
+    public java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode> animDynamicsNodes() {
+        if (animDynamicsNodes == null) {
             var found = new java.util.ArrayList<
-                    com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode>();
+                    com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode>();
             for (AnimNode graphRoot : binding.graph().allRoots()) {
                 graphRoot.visitSubtree(node -> {
-                    if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode chain) {
+                    if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode chain) {
                         found.add(chain);
                     }
                 });
             }
-            physicsBones = java.util.List.copyOf(found);
+            animDynamicsNodes = java.util.List.copyOf(found);
         }
-        return physicsBones;
+        return animDynamicsNodes;
     }
 
     @Nullable
-    private java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode> physicsBones;
+    private java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode> animDynamicsNodes;
 
     /**
      * The first Blend Space node in the graph, for tooling that wants to look inside one — the

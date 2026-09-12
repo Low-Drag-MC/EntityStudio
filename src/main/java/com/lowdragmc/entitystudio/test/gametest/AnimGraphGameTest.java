@@ -22,7 +22,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PhysicsBoneEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleContextEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
@@ -480,7 +480,7 @@ public final class AnimGraphGameTest {
         NodeModel output = findCustom(model, OutputPoseEditorNode.class);
         NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
         setOption(seq, "clip", "a");
-        NodeModel bone = addNode(model, PhysicsBoneEditorNode.class);
+        NodeModel bone = addNode(model, AnimDynamicsEditorNode.class);
         setOption(bone, "rootBone", "spine");
         setOption(bone, "coneAngle", 37f);
         setOption(bone, "stiffness", 41f);
@@ -494,13 +494,13 @@ public final class AnimGraphGameTest {
         // unless its codec is wired in, and the in-memory graph would never show it
         CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "physics bone options");
         var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
-        assertTrue(helper, "the compiled graph has the physics bone", !instance.physicsBones().isEmpty());
-        var node = instance.physicsBones().get(0);
+        assertTrue(helper, "the compiled graph has the physics bone", !instance.animDynamicsNodes().isEmpty());
+        var node = instance.animDynamicsNodes().get(0);
         assertEq(helper, "cone angle arrived", 37f, node.settings().coneAngle, EPS);
         assertEq(helper, "stiffness arrived", 41f, node.settings().stiffness, EPS);
         assertEq(helper, "gravity scale arrived", 0.25f, node.settings().gravityScale, EPS);
         assertEq(helper, "and a number nobody touched keeps the solver's default",
-                new com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSettings().angularDamping,
+                new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings().angularDamping,
                 node.settings().angularDamping, EPS);
         assertEq(helper, "the root bone arrived", "spine", node.rootBone());
         assertEq(helper, "and the limit row was parsed", 1, node.limits().size());

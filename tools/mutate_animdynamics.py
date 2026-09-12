@@ -1,9 +1,9 @@
 """Mutation check for physics bones (doc 29: the AnimDynamics port and the component around it).
 
-    python tools/mutate_physicsbone.py             # the JUnit table — the solver, seconds each
-    python tools/mutate_physicsbone.py --gametest  # authoring -> IR -> solver (~25 s per entry)
-    python tools/mutate_physicsbone.py --uitest    # the scenario table (~2 min per entry)
-    python tools/mutate_physicsbone.py --ride      # worn by the player, walked and turned (~90 s per entry)
+    python tools/mutate_animdynamics.py             # the JUnit table — the solver, seconds each
+    python tools/mutate_animdynamics.py --gametest  # authoring -> IR -> solver (~25 s per entry)
+    python tools/mutate_animdynamics.py --uitest    # the scenario table (~2 min per entry)
+    python tools/mutate_animdynamics.py --ride      # worn by the player, walked and turned (~90 s per entry)
 
 The solver is arithmetic over arrays, which is the whole reason it is not a physics engine: almost
 every claim about it is a JUnit assertion and a mutation of a few lines. The table below is
@@ -11,7 +11,7 @@ correspondingly large where the collision one had to lean on GameTests.
 
 ⚠️ What no table here can reach, said plainly rather than left to look like coverage:
 
-  * **Allocation.** {@code PhysicsBoneCostTest} asserts a thousand frames allocate nothing, and there
+  * **Allocation.** {@code AnimDynamicsCostTest} asserts a thousand frames allocate nothing, and there
     is no mutation of "allocates more" that is not just writing worse code. Deleting the assertion is
     the risk, and `verify_no_mutations` is what watches for that.
   * **Whether it looks right.** A tail that swings but swings wrongly passes everything here. That is
@@ -29,19 +29,19 @@ _notify = importlib.util.spec_from_file_location(
 _mod = importlib.util.module_from_spec(_notify)
 _notify.loader.exec_module(_mod)
 
-CORE = "src/main/java/com/lowdragmc/entitystudio/core/physicsbone/"
+CORE = "src/main/java/com/lowdragmc/entitystudio/core/animdynamics/"
 NODES = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/nodes/"
 RUNTIME = "src/main/java/com/lowdragmc/entitystudio/runtime/"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "gravity is not applied, so nothing ever falls",
      CORE + "AnimPhys.java",
      "        float impulse = body.mass * body.gravityScale * deltaTime;",
      "        float impulse = 0f;"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the damping is linear in dt again, so the result depends on the frame rate",
      CORE + "AnimPhys.java",
      "        body.linearMomentum.mul(body.linearKept(deltaTime));\n"
@@ -49,7 +49,7 @@ MUTATIONS = [
      "        body.linearMomentum.mul(1f - body.linearDamping * deltaTime);\n"
      "        body.angularMomentum.mul(1f - body.angularDamping * deltaTime);"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the bias is never removed, so the chain shivers for ever",
      CORE + "AnimPhysLinearLimit.java",
      "        targetSpeed = targetSpeedWithoutBias;",
@@ -59,7 +59,7 @@ MUTATIONS = [
     # survived: a chain that has come to rest hangs straight down, so its X separation error — and
     # with it the bias on that axis — is already zero. A mutation has to be able to change the
     # answer, and one axis of a three-axis joint at rest cannot.
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the chain link asks for the same speed with and without bias — the settling bug",
      CORE + "AnimPhysLimits.java",
      "        nextLinear().set(bodyA, bodyB, pointA, pointB, axisX, sx, 0f, -Float.MAX_VALUE, Float.MAX_VALUE);\n"
@@ -69,9 +69,9 @@ MUTATIONS = [
      "        nextLinear().set(bodyA, bodyB, pointA, pointB, axisY, sy, sy, -Float.MAX_VALUE, Float.MAX_VALUE);\n"
      "        nextLinear().set(bodyA, bodyB, pointA, pointB, axisZ, sz, sz, -Float.MAX_VALUE, Float.MAX_VALUE);"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the cone limit is not applied, so a tight chain flops",
-     CORE + "PhysicsBoneChain.java",
+     CORE + "AnimDynamicsChain.java",
      "            limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],\n"
      "                    settings.coneAngle, AnimPhys.JOINT_BIAS);",
      "            ;"),
@@ -80,86 +80,86 @@ MUTATIONS = [
     # animation, which is what Unreal passes for its second and later bodies and what this did at
     # first: three 30-degree links then compose into 90 degrees of fold from anywhere, nothing pulls
     # the chain back towards the pose, and a tail curls up and wanders.
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "each cone is measured from the link above, so the fold composes down the chain",
-     CORE + "PhysicsBoneChain.java",
+     CORE + "AnimDynamicsChain.java",
      "            limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],\n"
      "                    settings.coneAngle, AnimPhys.JOINT_BIAS);",
      "            limits.coneAngle(deltaTime, i == 0 ? null : bodies[i - 1],\n"
      "                    i == 0 ? animatedForwards[0] : forwards[i - 1], body, forwards[i],\n"
      "                    settings.coneAngle, AnimPhys.JOINT_BIAS);"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "nothing springs the chain back to the pose, so gravity always wins",
-     CORE + "PhysicsBoneChain.java",
+     CORE + "AnimDynamicsChain.java",
      "            springTowardsAnimation(deltaTime, settings.stiffness, body, i);",
      "            ;"),
 
     # ⚠️ A length SQUARED, because a stiffness is an angular momentum. Written as a plain copy it is
     # invisible on every rig the importer fitted (the factor is 1 there) and wrong on any rig an
     # author scaled by hand — the same settings would hang a different amount.
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the stiffness is not converted into the rig's units, so it means something else per rig",
-     CORE + "PhysicsBoneSettings.java",
+     CORE + "AnimDynamicsSettings.java",
      "        into.stiffness = stiffness * modelUnitsPerBlock * modelUnitsPerBlock;",
      "        into.stiffness = stiffness;"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the chain is not linked, so every body falls on its own",
-     CORE + "PhysicsBoneChain.java",
+     CORE + "AnimDynamicsChain.java",
      "                limits.positionNailed(deltaTime, bodies[i - 1], parentAnchors[i], body, scratchB);",
      "                ;"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the root is not nailed to its animated bone, so the chain comes off",
-     CORE + "PhysicsBoneChain.java",
+     CORE + "AnimDynamicsChain.java",
      "                limits.positionNailed(deltaTime, null, anchorPosition, body, scratchB);",
      "                ;"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "a teleport is not detected, so the chain is dragged across the map",
-     CORE + "PhysicsBoneChain.java",
+     CORE + "AnimDynamicsChain.java",
      "        if (scratchA.distanceSquared(bodies[0].position)\n"
      "                > settings.resetDistance * settings.resetDistance || !bodies[0].isFinite()) {",
      "        if (false) {"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the fictitious forces are dropped, so turning on the spot moves nothing",
      CORE + "AnimPhys.java",
      "        if (angularVel.lengthSquared() > 1.0E-12f || angularAcc.lengthSquared() > 1.0E-12f) {",
      "        if (false) {"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the sphere limit never pushes anything out",
-     CORE + "PhysicsBoneColliders.java",
+     CORE + "AnimDynamicsColliders.java",
      "            } else if (gap - body.collisionRadius < 0f) {\n"
      "                limits.sphericalOuter(deltaTime, body, centres[i], radii[i]);",
      "            } else if (false) {\n"
      "                limits.sphericalOuter(deltaTime, body, centres[i], radii[i]);"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "nothing hanging off the chain is re-derived",
-     CORE + "PhysicsBoneChain.java",
+     CORE + "AnimDynamicsChain.java",
      "        for (int i = lowest + 1; i < skeleton.jointCount(); i++) {\n            if (touched[i]) {",
      "        for (int i = skeleton.jointCount(); i < skeleton.jointCount(); i++) {\n            if (touched[i]) {"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the substep is variable, so a chain settles differently at 30 fps and 120",
-     CORE + "PhysicsBoneChain.java",
+     CORE + "AnimDynamicsChain.java",
      "        float fixed = 1f / Math.max(1, settings.substepHz);\n"
      "        int steps = (int) ((deltaTime + timeDebt) / fixed);",
      "        float fixed = deltaTime;\n        int steps = 1;\n"
      "        if (false) steps = (int) ((deltaTime + timeDebt) / fixed);"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "a tip name that is not under the root builds a chain anyway",
-     CORE + "PhysicsBoneChain.java",
+     CORE + "AnimDynamicsChain.java",
      "        if (at != root) {\n            return null;   // the tip is not under the root at all\n        }",
      "        if (false) {\n            return null;\n        }"),
 
-    ("*PhysicsBoneChainTest*",
+    ("*AnimDynamicsChainTest*",
      "the body's box is a cube whatever the bone, so a long link twists like a short one",
-     CORE + "PhysicsBoneChain.java",
+     CORE + "AnimDynamicsChain.java",
      "            body.setBox(\n"
      "                    t + Math.abs(forwards[i].x) * Math.max(0f, half - t),\n"
      "                    t + Math.abs(forwards[i].y) * Math.max(0f, half - t),\n"
@@ -171,7 +171,7 @@ MUTATIONS = [
 # The trip from an author's typed number to the solver, which no JUnit can make because it starts
 # in an editor node. One full GameTest run each (~25 s).
 #
-#     python tools/mutate_physicsbone.py --gametest
+#     python tools/mutate_animdynamics.py --gametest
 GAMETEST_MUTATIONS = [
     # ⚠️ THE bug this table exists for. Every option a node declares in exportedOptions() went
     # through readStringOption, which returns its fallback for anything that is not a String — so
@@ -202,9 +202,9 @@ GAMETEST_MUTATIONS = [
 ]
 
 # The fox WORN BY THE PLAYER, walked and turned with the real keys — the one report this feature
-# had. One run of es_physics_bone_ride each (~90 s).
+# had. One run of es_anim_dynamics_ride each (~90 s).
 #
-#     python tools/mutate_physicsbone.py --ride
+#     python tools/mutate_animdynamics.py --ride
 RIDE_MUTATIONS = [
     # ⚠️ THE flying tail. A ticked entity's motion differentiated per frame off its interpolated
     # position: zero inside a tick, the whole tick's change of speed in the one frame at its end.
@@ -212,27 +212,27 @@ RIDE_MUTATIONS = [
     ("the rig's motion is sampled per frame off the interpolated transform",
      RUNTIME + "prefab/AnimationBlueprintComponent.java",
      "        int tick = host.tickCount;\n"
-     "        if (tick == physicsBoneSampledTick) {\n"
+     "        if (tick == animDynamicsSampledTick) {\n"
      "            return;\n"
      "        }\n"
-     "        int elapsed = physicsBoneSampledTick < 0 ? 0 : tick - physicsBoneSampledTick;\n"
-     "        physicsBoneSampledTick = tick;\n"
+     "        int elapsed = animDynamicsSampledTick < 0 ? 0 : tick - animDynamicsSampledTick;\n"
+     "        animDynamicsSampledTick = tick;\n"
      "        if (elapsed <= 0) {\n"
      "            return;   // the first sight of this host, or a host that went backwards: nothing to differentiate\n"
      "        }\n"
-     "        tree.hostToWorld(physicsBoneTickMatrix, 1f);\n"
-     "        physicsBoneTickMatrix.mul(rig.transform().localToWorld());\n"
-     "        for (var chain : instance.physicsBones()) {\n"
-     "            chain.sampleMotion(instance, physicsBoneTickMatrix, elapsed * TICK_SECONDS);\n"
+     "        tree.hostToWorld(animDynamicsTickMatrix, 1f);\n"
+     "        animDynamicsTickMatrix.mul(rig.transform().localToWorld());\n"
+     "        for (var chain : instance.animDynamicsNodes()) {\n"
+     "            chain.sampleMotion(instance, animDynamicsTickMatrix, elapsed * TICK_SECONDS);\n"
      "        }",
-     "        for (var chain : instance.physicsBones()) {\n"
-     "            chain.sampleMotion(instance, physicsBoneMatrix, deltaSeconds);\n"
+     "        for (var chain : instance.animDynamicsNodes()) {\n"
+     "            chain.sampleMotion(instance, animDynamicsMatrix, deltaSeconds);\n"
      "        }"),
 
     # The chest. The gizmo stepping down into the rig's root bone, whose matrix carries the
     # import's facing flip — so the chain was drawn turned round on the far side of the animal.
     ("the gizmo draws the chain in the root bone's frame instead of the pose's",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/prefab/PhysicsBoneGizmo.java",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/prefab/AnimDynamicsGizmo.java",
      "    public static Matrix4f chainFrame(AnimationBlueprintComponent component, ESObject owner) {\n"
      "        return new Matrix4f();\n"
      "    }",
@@ -246,10 +246,10 @@ RIDE_MUTATIONS = [
 # Mutations only the running client can judge: the wiring between a component, a pose source, a
 # frame and a rig's scale. One scenario run each (~2 min).
 #
-#     python tools/mutate_physicsbone.py --uitest
+#     python tools/mutate_animdynamics.py --uitest
 UITEST_MUTATIONS = [
     ("the node never writes the solver's answer back into the pose",
-     CORE + "PhysicsBoneSim.java",
+     CORE + "AnimDynamicsSim.java",
      "        chain.writeLocal(skeleton, model, local);",
      "        ;"),
 
@@ -257,18 +257,18 @@ UITEST_MUTATIONS = [
     # nobody, so the chain simulated perfectly into a scratch and the tail did whatever the animation
     # said. Every counter was green.
     ("the chain is written into a model pose the node hands to nobody",
-     CORE + "PhysicsBoneSim.java",
+     CORE + "AnimDynamicsSim.java",
      "        chain.writeLocal(skeleton, model, local);",
      "        chain.writeInto(skeleton, model, local);"),
 
     ("the graph half never runs, so the pose is the animation's alone",
-     NODES + "PhysicsBoneNode.java",
+     NODES + "AnimDynamicsNode.java",
      "        boolean applied = s.sim.apply(s.deltaSeconds, skeleton, s.model, out,\n"
      "                rootBone, tipBone, settings, limits);",
      "        boolean applied = s.alpha > 0f;"),
 
     ("Alpha is ignored, so the chain runs however far it is turned down",
-     NODES + "PhysicsBoneNode.java",
+     NODES + "AnimDynamicsNode.java",
      "        if (s.alpha <= RELEVANCY_EPS || !(s.deltaSeconds > 0f)) {",
      "        if (false) {"),
 
@@ -277,7 +277,7 @@ UITEST_MUTATIONS = [
     # nothing was left mutated, but the run was lost and the reason looked nothing like the cause.
     ("the game-thread half never measures the rig, so the tail hangs still",
      RUNTIME + "prefab/AnimationBlueprintComponent.java",
-     "        preUpdatePhysicsBones(running ? deltaSeconds : 0f);",
+     "        preUpdateAnimDynamicss(running ? deltaSeconds : 0f);",
      "        ;"),
 
 ]
@@ -292,7 +292,7 @@ UITEST_MUTATIONS = [
 # and lowering the bar would have been worse.
 #
 # ⚠️⚠️ A KNOWN GAP, written down rather than papered over: dropping `tree.hostToWorld` from
-# `AnimationBlueprintComponent.preUpdatePhysicsBones` — so the chain never learns the body is moving
+# `AnimationBlueprintComponent.preUpdateAnimDynamicss` — so the chain never learns the body is moving
 # — survives everything here. It was tried. The walk cycle swings the fox's tail hard enough on its
 # own that "the tail is a long way from where the animation put it", and even "most of that is
 # sideways rather than sag", stay true with the travel injection gone. Telling the two apart needs a
@@ -311,7 +311,7 @@ UITEST_MUTATIONS = [
 # here so the next sweep does not spend a run rediscovering that it cannot be killed.
 
 
-def run_uitest(scenario="es_physics_bone"):
+def run_uitest(scenario="es_anim_dynamics"):
     """One run of a physics-bone scenario.
 
     ⚠️ ``LDLIB2_TEST_EARLY_WINDOW=false`` in the environment — the client sub-builds do not inherit
@@ -386,12 +386,12 @@ def main_ride(only=None):
     if not table:
         print("no ride mutation label contains", repr(only))
         return
-    fails = run_uitest("es_physics_bone_ride")
+    fails = run_uitest("es_anim_dynamics_ride")
     if fails:
         print("ABORTED: the ride scenario does not pass unmutated:", *fails[:5], sep="\n  ")
         return
     print("baseline   green")
-    _mod.sweep(table, lambda entry: run_uitest("es_physics_bone_ride"), lambda entry: entry)
+    _mod.sweep(table, lambda entry: run_uitest("es_anim_dynamics_ride"), lambda entry: entry)
 
 
 if __name__ == "__main__":

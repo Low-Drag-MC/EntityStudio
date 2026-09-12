@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.physicsbone;
+package com.lowdragmc.entitystudio.core.animdynamics;
 
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -32,9 +32,9 @@ import org.joml.Vector3f;
  * <p>Everything here is in <b>model space</b>: the rig's own frame, which is what {@link ModelPose}
  * holds. That is Unreal's {@code ComponentSpace}, and it is the choice that makes a teleport free —
  * the chain never notices — at the cost of having to inject the rig's own motion by hand
- * ({@link PhysicsBoneSettings#turnResponse}).
+ * ({@link AnimDynamicsSettings#turnResponse}).
  */
-public final class PhysicsBoneChain {
+public final class AnimDynamicsChain {
 
     /**
      * ⚠️ A ceiling on catching up, in substeps.
@@ -111,7 +111,7 @@ public final class PhysicsBoneChain {
      * @return whether a chain of at least one bone was found
      */
     public boolean build(Skeleton skeleton, ModelPose animated, String rootBone, String tipBone,
-                         PhysicsBoneSettings settings) {
+                         AnimDynamicsSettings settings) {
         built = false;
         bodyCount = 0;
         int root = skeleton.indexOf(rootBone);
@@ -271,7 +271,7 @@ public final class PhysicsBoneChain {
      *
      * <p>What a teleport, a mount and the first frame all need. Also what {@link #step} falls back to
      * when the chain has ended up further from the animation than
-     * {@link PhysicsBoneSettings#resetDistance} — see the note there.
+     * {@link AnimDynamicsSettings#resetDistance} — see the note there.
      */
     public void reset(ModelPose animated) {
         for (int i = 0; i < bodyCount; i++) {
@@ -295,9 +295,9 @@ public final class PhysicsBoneChain {
      * @param colliders  this frame's shapes, or null for none
      * @return the number of substeps run, which is zero for a frame that was too short to need one
      */
-    public int step(float deltaTime, ModelPose animated, PhysicsBoneSettings settings,
+    public int step(float deltaTime, ModelPose animated, AnimDynamicsSettings settings,
                     Vector3f gravity, Vector3f externalAcc, Vector3f angularVel, Vector3f angularAcc,
-                    PhysicsBoneColliders colliders) {
+                    AnimDynamicsColliders colliders) {
         if (!built || bodyCount == 0 || !(deltaTime > 0f)) {
             return 0;
         }
@@ -353,8 +353,8 @@ public final class PhysicsBoneChain {
      * <p>Rebuilt rather than kept because every constraint is a <i>target speed</i>, which is only
      * true for the positions the bodies are in right now — see {@link AnimPhysLimits}.
      */
-    private void buildLimits(float deltaTime, PhysicsBoneSettings settings,
-                             PhysicsBoneColliders colliders) {
+    private void buildLimits(float deltaTime, AnimDynamicsSettings settings,
+                             AnimDynamicsColliders colliders) {
         limits.clear();
         for (int i = 0; i < bodyCount; i++) {
             AnimPhysBody body = bodies[i];

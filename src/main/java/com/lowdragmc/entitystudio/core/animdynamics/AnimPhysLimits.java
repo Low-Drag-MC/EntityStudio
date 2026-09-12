@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.physicsbone;
+package com.lowdragmc.entitystudio.core.animdynamics;
 
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;

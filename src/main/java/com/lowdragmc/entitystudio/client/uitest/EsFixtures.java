@@ -1169,7 +1169,7 @@ public final class EsFixtures {
      *
      * <p>Built by {@link com.lowdragmc.entitystudio.gui.editor.example.FoxExample}, which is the
      * example an author can open rather than a fixture shape nothing else has: a blend space over
-     * speed, a blueprint whose graph is {@code Blend Space → Physics Bone → Output Pose}, and the
+     * speed, a blueprint whose graph is {@code Blend Space → Anim Dynamics → Output Pose}, and the
      * prefab that uses them.
      *
      * <p>⚠️ A real imported rig rather than a hand-built chain, and the fox rather than anything
@@ -1179,7 +1179,7 @@ public final class EsFixtures {
      * 79 units to its own height, and bones whose local axes are not the ones anybody would have
      * chosen.
      */
-    public static ResourceLocation createPhysicsBoneFoxPrefab() {
+    public static ResourceLocation createAnimDynamicsFoxPrefab() {
         String sourceRef = EsUiTest.firstRef(SourceModelResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.example.FoxExample.SOURCE);
         var source = sourceRef == null ? null

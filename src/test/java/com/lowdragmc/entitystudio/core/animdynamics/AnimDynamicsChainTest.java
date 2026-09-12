@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.physicsbone;
+package com.lowdragmc.entitystudio.core.animdynamics;
 
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * is at an equilibrium, and whether it topples is then decided by floating-point noise rather than by
  * the solver.
  */
-class PhysicsBoneChainTest {
+class AnimDynamicsChainTest {
 
     private static final float BONE = 0.5f;
     private static final Vector3f DOWN = new Vector3f(0f, -9.8f, 0f);
@@ -37,7 +37,7 @@ class PhysicsBoneChainTest {
     private final LocalPose local = new LocalPose(4);
     private final ModelPose pose = new ModelPose(4);
 
-    PhysicsBoneChainTest() {
+    AnimDynamicsChainTest() {
         skeleton.copyBindPoseTo(local);
         pose.computeFrom(skeleton, local);
     }
@@ -60,23 +60,23 @@ class PhysicsBoneChainTest {
         return new Skeleton(joints, bind);
     }
 
-    private PhysicsBoneChain chain(PhysicsBoneSettings settings) {
-        PhysicsBoneChain chain = new PhysicsBoneChain();
+    private AnimDynamicsChain chain(AnimDynamicsSettings settings) {
+        AnimDynamicsChain chain = new AnimDynamicsChain();
         assertTrue(chain.build(skeleton, pose, "tail1", "tail3", settings), "the chain builds");
         assertEquals(3, chain.bodyCount(), "three bones are simulated");
         return chain;
     }
 
-    private static PhysicsBoneSettings free() {
-        PhysicsBoneSettings settings = new PhysicsBoneSettings();
+    private static AnimDynamicsSettings free() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
         settings.coneAngle = 180f;   // no angular limit at all
         settings.thickness = 0.02f;
         return settings;
     }
 
     /** Runs {@code seconds} of simulation at 60 fps and leaves the result in {@link #pose}. */
-    private void run(PhysicsBoneChain chain, PhysicsBoneSettings settings, float seconds,
-                     PhysicsBoneColliders colliders) {
+    private void run(AnimDynamicsChain chain, AnimDynamicsSettings settings, float seconds,
+                     AnimDynamicsColliders colliders) {
         int frames = Math.round(seconds * 60f);
         for (int i = 0; i < frames; i++) {
             // ⚠️ The animated pose is recomputed each frame, exactly as the real frame does: the
@@ -99,8 +99,8 @@ class PhysicsBoneChainTest {
      */
     @Test
     void aFreeChainFallsUnderGravity() {
-        PhysicsBoneSettings settings = free();
-        PhysicsBoneChain chain = chain(settings);
+        AnimDynamicsSettings settings = free();
+        AnimDynamicsChain chain = chain(settings);
         assertEquals(0f, tip(pose).y, 1.0E-4, "it starts level");
 
         run(chain, settings, 2f, null);
@@ -125,14 +125,14 @@ class PhysicsBoneChainTest {
      */
     @Test
     void stiffnessHoldsTheChainNearTheAnimation() {
-        PhysicsBoneSettings loose = free();
+        AnimDynamicsSettings loose = free();
         run(chain(loose), loose, 2f, null);
         float sagged = tip(pose).y;
 
         // the fixture is rebuilt from the bind pose for the second run, exactly as the first started
         skeleton.copyBindPoseTo(local);
         pose.computeFrom(skeleton, local);
-        PhysicsBoneSettings sprung = free();
+        AnimDynamicsSettings sprung = free();
         sprung.stiffness = 40f;
         run(chain(sprung), sprung, 2f, null);
         float held = tip(pose).y;
@@ -158,7 +158,7 @@ class PhysicsBoneChainTest {
         for (int i = 0; i < stiffness.length; i++) {
             skeleton.copyBindPoseTo(local);
             pose.computeFrom(skeleton, local);
-            PhysicsBoneSettings settings = free();
+            AnimDynamicsSettings settings = free();
             settings.stiffness = stiffness[i];
             run(chain(settings), settings, 2f, null);
             sag[i] = -tip(pose).y;
@@ -194,7 +194,7 @@ class PhysicsBoneChainTest {
      */
     @Test
     void aConeIsMeasuredFromTheAnimationNotFromTheLinkAbove() {
-        PhysicsBoneSettings settings = free();
+        AnimDynamicsSettings settings = free();
         settings.coneAngle = 30f;
         settings.stiffness = 0f;
 
@@ -217,7 +217,7 @@ class PhysicsBoneChainTest {
      *
      * <p>glTF carries no unit convention, so one rig's model space is a hundred times another's, and
      * {@code copyScaledInto} is what stops an author having to know which. A length is easy to see
-     * being converted; {@link PhysicsBoneSettings#stiffness} is an angular momentum and carries the
+     * being converted; {@link AnimDynamicsSettings#stiffness} is an angular momentum and carries the
      * length <i>squared</i>, and it went unconverted at first — on a rig in its own units the tail
      * would have hung a different amount from the identical settings, which reads as the setting
      * not working rather than as a unit slipping.
@@ -247,15 +247,15 @@ class PhysicsBoneChainTest {
         skeleton.copyBindPoseTo(local);
         pose.computeFrom(skeleton, local);
 
-        PhysicsBoneSettings authored = free();
+        AnimDynamicsSettings authored = free();
         authored.stiffness = 120f;
-        PhysicsBoneSettings settings = new PhysicsBoneSettings();
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
         authored.copyScaledInto(settings, units);
-        // an acceleration crosses the same way a length does — PhysicsBoneSim.measure divides the
+        // an acceleration crosses the same way a length does — AnimDynamicsSim.measure divides the
         // world's gravity by the rig's scale before handing it over
         Vector3f gravity = new Vector3f(0f, -9.8f * units, 0f);
 
-        PhysicsBoneChain chain = new PhysicsBoneChain();
+        AnimDynamicsChain chain = new AnimDynamicsChain();
         assertTrue(chain.build(skeleton, pose, "tail1", "tail3", settings), "the chain builds");
         for (int i = 0; i < 120; i++) {
             pose.computeFrom(skeleton, local);
@@ -273,8 +273,8 @@ class PhysicsBoneChainTest {
      */
     @Test
     void theChainStaysAttachedToItsRoot() {
-        PhysicsBoneSettings settings = free();
-        PhysicsBoneChain chain = chain(settings);
+        AnimDynamicsSettings settings = free();
+        AnimDynamicsChain chain = chain(settings);
 
         run(chain, settings, 2f, null);
 
@@ -298,9 +298,9 @@ class PhysicsBoneChainTest {
      */
     @Test
     void aTightConeKeepsTheChainStraight() {
-        PhysicsBoneSettings settings = free();
+        AnimDynamicsSettings settings = free();
         settings.coneAngle = 5f;
-        PhysicsBoneChain chain = chain(settings);
+        AnimDynamicsChain chain = chain(settings);
 
         run(chain, settings, 2f, null);
 
@@ -324,8 +324,8 @@ class PhysicsBoneChainTest {
      */
     @Test
     void itComesToRest() {
-        PhysicsBoneSettings settings = free();
-        PhysicsBoneChain chain = chain(settings);
+        AnimDynamicsSettings settings = free();
+        AnimDynamicsChain chain = chain(settings);
 
         run(chain, settings, 1f, null);
         Vector3f earlyFrom = tip(pose);
@@ -371,9 +371,9 @@ class PhysicsBoneChainTest {
      */
     @Test
     void aSphereLimitKeepsTheChainOutOfIt() {
-        PhysicsBoneSettings settings = free();
-        PhysicsBoneChain chain = chain(settings);
-        PhysicsBoneColliders colliders = new PhysicsBoneColliders();
+        AnimDynamicsSettings settings = free();
+        AnimDynamicsChain chain = chain(settings);
+        AnimDynamicsColliders colliders = new AnimDynamicsColliders();
         // ⚠️ Sitting in the hanging chain's way, but a little off its axis: a sphere centred exactly
         // on the rest line leaves the chain no reason to prefer one side, and which way it goes is
         // then decided by rounding rather than by the solver.
@@ -394,19 +394,19 @@ class PhysicsBoneChainTest {
                     "body " + i + " is outside the sphere: " + distance + " vs " + radius);
         }
         // ...and it really was in the way: without the sphere the same chain hangs straight through it
-        PhysicsBoneChain unblocked = freshChain(settings);
+        AnimDynamicsChain unblocked = freshChain(settings);
         assertTrue(unblocked.body(1).position.distance(centre) < radius,
                 "without the limit the middle link is inside the sphere ("
                         + unblocked.body(1).position + "), which is what makes this bite");
     }
 
     /** The same chain, run for the same time with nothing in its way. */
-    private PhysicsBoneChain freshChain(PhysicsBoneSettings settings) {
+    private AnimDynamicsChain freshChain(AnimDynamicsSettings settings) {
         LocalPose spareLocal = new LocalPose(4);
         skeleton.copyBindPoseTo(spareLocal);
         ModelPose sparePose = new ModelPose(4);
         sparePose.computeFrom(skeleton, spareLocal);
-        PhysicsBoneChain chain = new PhysicsBoneChain();
+        AnimDynamicsChain chain = new AnimDynamicsChain();
         chain.build(skeleton, sparePose, "tail1", "tail3", settings);
         for (int i = 0; i < 360; i++) {
             sparePose.computeFrom(skeleton, spareLocal);
@@ -425,8 +425,8 @@ class PhysicsBoneChainTest {
      */
     @Test
     void aTeleportSnapsTheChainBackToTheAnimation() {
-        PhysicsBoneSettings settings = free();
-        PhysicsBoneChain chain = chain(settings);
+        AnimDynamicsSettings settings = free();
+        AnimDynamicsChain chain = chain(settings);
         run(chain, settings, 1f, null);
 
         // the rig is now a hundred blocks away
@@ -466,8 +466,8 @@ class PhysicsBoneChainTest {
         ModelPose modelPose = new ModelPose(5);
         modelPose.computeFrom(withBell, localPose);
 
-        PhysicsBoneSettings settings = free();
-        PhysicsBoneChain chain = new PhysicsBoneChain();
+        AnimDynamicsSettings settings = free();
+        AnimDynamicsChain chain = new AnimDynamicsChain();
         assertTrue(chain.build(withBell, modelPose, "tail1", "tail3", settings));
         for (int i = 0; i < 120; i++) {
             modelPose.computeFrom(withBell, localPose);
@@ -498,9 +498,9 @@ class PhysicsBoneChainTest {
      */
     @Test
     void startingToTurnThrowsTheChainSideways() {
-        PhysicsBoneSettings settings = free();
+        AnimDynamicsSettings settings = free();
         settings.gravityScale = 0f;   // so that the only force in play is the turn
-        PhysicsBoneChain chain = chain(settings);
+        AnimDynamicsChain chain = chain(settings);
         Vector3f spin = new Vector3f();
         Vector3f spinUp = new Vector3f(0f, 12f, 0f);   // radians per second per second, about up
 
@@ -527,7 +527,7 @@ class PhysicsBoneChainTest {
         // first chain's answer, and looked for a moment like the injection being impossible to turn
         // off. The shared pose is the test harness, not the solver.
         pose.computeFrom(skeleton, local);
-        PhysicsBoneChain still = chain(settings);
+        AnimDynamicsChain still = chain(settings);
         for (int i = 0; i < 15; i++) {
             pose.computeFrom(skeleton, local);
             still.step(1f / 60f, pose, settings, NONE, NONE, NONE, NONE, null);
@@ -539,8 +539,8 @@ class PhysicsBoneChainTest {
     /** Nothing the solver does may produce a not-a-number, however violently it is driven. */
     @Test
     void aViolentFrameLeavesTheChainFinite() {
-        PhysicsBoneSettings settings = free();
-        PhysicsBoneChain chain = chain(settings);
+        AnimDynamicsSettings settings = free();
+        AnimDynamicsChain chain = chain(settings);
         Vector3f huge = new Vector3f(0f, -100000f, 0f);
         Vector3f spin = new Vector3f(500f, -500f, 500f);
 
@@ -561,7 +561,7 @@ class PhysicsBoneChainTest {
     /** A chain named after bones that are not there builds nothing rather than throwing. */
     @Test
     void anUnknownBoneBuildsNoChain() {
-        PhysicsBoneChain chain = new PhysicsBoneChain();
+        AnimDynamicsChain chain = new AnimDynamicsChain();
         assertFalse(chain.build(skeleton, pose, "nope", "", free()), "no such root");
         assertFalse(chain.build(skeleton, pose, "tail1", "root", free()),
                 "a tip that is not under the root");
@@ -578,7 +578,7 @@ class PhysicsBoneChainTest {
      */
     @Test
     void anEmptyTipFollowsTheChainToItsLeaf() {
-        PhysicsBoneChain chain = new PhysicsBoneChain();
+        AnimDynamicsChain chain = new AnimDynamicsChain();
         assertTrue(chain.build(skeleton, pose, "tail1", "", free()));
         assertEquals(3, chain.bodyCount(), "root to leaf is three bones");
         assertEquals(3, chain.jointOf(2), "and the last of them is the leaf");
@@ -593,7 +593,7 @@ class PhysicsBoneChainTest {
      */
     @Test
     void theFrameRateDoesNotChangeWhereItEndsUp() {
-        PhysicsBoneSettings settings = free();
+        AnimDynamicsSettings settings = free();
         // ⚠️⚠️ <b>Exactly the same total time on both sides</b>, and twelve times apart in rate, and
         // measured mid-swing.
         //
@@ -610,12 +610,12 @@ class PhysicsBoneChainTest {
         assertEquals(at240.z, at20.z, 0.03f, "z agrees: " + at240 + " vs " + at20);
     }
 
-    private Vector3f tipAfter(PhysicsBoneSettings settings, float step, int frames) {
+    private Vector3f tipAfter(AnimDynamicsSettings settings, float step, int frames) {
         LocalPose localPose = new LocalPose(4);
         skeleton.copyBindPoseTo(localPose);
         ModelPose modelPose = new ModelPose(4);
         modelPose.computeFrom(skeleton, localPose);
-        PhysicsBoneChain chain = new PhysicsBoneChain();
+        AnimDynamicsChain chain = new AnimDynamicsChain();
         chain.build(skeleton, modelPose, "tail1", "tail3", settings);
         for (int i = 0; i < frames; i++) {
             modelPose.computeFrom(skeleton, localPose);

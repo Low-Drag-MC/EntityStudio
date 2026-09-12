@@ -41,7 +41,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     // ⚠️ There was a registry of "pose post passes" here — a list a component could add itself to in
     // order to edit this source's pose after it was composed, which is how the physics chain used to
     // reach it. It is gone, and so is the component: a chain that swings is a NODE in an animation
-    // blueprint (`PhysicsBoneNode`), the way Unreal's AnimDynamics is, so the graph orders it, blends
+    // blueprint (`AnimDynamicsNode`), the way Unreal's AnimDynamics is, so the graph orders it, blends
     // it and can switch it off per state. Nothing outside a graph edits a pose any more, and the same
     // will be true of IK and foot placement — in Unreal those are graph nodes too.
 

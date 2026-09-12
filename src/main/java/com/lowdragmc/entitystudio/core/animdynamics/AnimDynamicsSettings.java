@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.physicsbone;
+package com.lowdragmc.entitystudio.core.animdynamics;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -13,7 +13,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * its {@code MaxLinearVelocity} is in the thousands. Every default here is in <b>blocks</b>, so a
  * value copied out of an Unreal tutorial will be a hundred times too big.
  */
-public final class PhysicsBoneSettings {
+public final class AnimDynamicsSettings {
 
     /**
      * How far each link may bend away from the one above it, in degrees.
@@ -22,7 +22,7 @@ public final class PhysicsBoneSettings {
      * a cone with 0 limitangle"</i> — at zero the chain is held rigidly in line with the animation
      * and only the bias lets it move at all.
      */
-    @Configurable(name = "es.physics_bone.cone_angle", tips = "es.physics_bone.cone_angle.tips")
+    @Configurable(name = "es.anim_dynamics.cone_angle", tips = "es.anim_dynamics.cone_angle.tips")
     @ConfigNumber(range = {0, 180}, wheel = 1)
     public float coneAngle = 30f;
 
@@ -32,7 +32,7 @@ public final class PhysicsBoneSettings {
      * <p>Higher settles sooner and swings less. At 1 the chain is critically damped and follows the
      * animation almost exactly, which is the setting to reach for when a braid looks "floaty".
      */
-    @Configurable(name = "es.physics_bone.linear_damping", tips = "es.physics_bone.linear_damping.tips")
+    @Configurable(name = "es.anim_dynamics.linear_damping", tips = "es.anim_dynamics.linear_damping.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float linearDamping = 0.7f;
 
@@ -51,17 +51,17 @@ public final class PhysicsBoneSettings {
      * back until it swings again. Everything on a fitted rig is in blocks, so the same number means
      * the same thing on any model.
      */
-    @Configurable(name = "es.physics_bone.stiffness", tips = "es.physics_bone.stiffness.tips")
+    @Configurable(name = "es.anim_dynamics.stiffness", tips = "es.anim_dynamics.stiffness.tips")
     @ConfigNumber(range = {0, 200}, wheel = 1)
     public float stiffness = 0f;
 
     /** The same for spin. Unreal's {@code AngularDamping}, also 0.7. */
-    @Configurable(name = "es.physics_bone.angular_damping", tips = "es.physics_bone.angular_damping.tips")
+    @Configurable(name = "es.anim_dynamics.angular_damping", tips = "es.anim_dynamics.angular_damping.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float angularDamping = 0.7f;
 
     /** How much of the world's gravity the chain feels. Zero for a cape in space. */
-    @Configurable(name = "es.physics_bone.gravity_scale", tips = "es.physics_bone.gravity_scale.tips")
+    @Configurable(name = "es.anim_dynamics.gravity_scale", tips = "es.anim_dynamics.gravity_scale.tips")
     @ConfigNumber(range = {-4, 4}, wheel = 0.1)
     public float gravityScale = 1f;
 
@@ -72,7 +72,7 @@ public final class PhysicsBoneSettings {
      * link resists twisting more, <b>and</b> it is the radius kept clear of a sphere limit, so a
      * thicker braid stands further off the head.
      */
-    @Configurable(name = "es.physics_bone.thickness", tips = "es.physics_bone.thickness.tips")
+    @Configurable(name = "es.anim_dynamics.thickness", tips = "es.anim_dynamics.thickness.tips")
     @ConfigNumber(range = {0.01, 2}, wheel = 0.01)
     public float thickness = 0.06f;
 
@@ -90,7 +90,7 @@ public final class PhysicsBoneSettings {
      * that — three g on a half-block tail, every time the player looks round. Turn it up on a rig
      * whose turning is gentle, or when the whip is the point.
      */
-    @Configurable(name = "es.physics_bone.turn_response", tips = "es.physics_bone.turn_response.tips")
+    @Configurable(name = "es.anim_dynamics.turn_response", tips = "es.anim_dynamics.turn_response.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float turnResponse = 0f;
 
@@ -101,7 +101,7 @@ public final class PhysicsBoneSettings {
      * <p>The pseudo-force of an accelerating frame: start running and the tail is left behind, stop
      * and it swings forward.
      */
-    @Configurable(name = "es.physics_bone.travel_response", tips = "es.physics_bone.travel_response.tips")
+    @Configurable(name = "es.anim_dynamics.travel_response", tips = "es.anim_dynamics.travel_response.tips")
     @ConfigNumber(range = {0, 4}, wheel = 0.1)
     public float travelResponse = 1f;
 
@@ -112,7 +112,7 @@ public final class PhysicsBoneSettings {
      * <p>⚠️ Not optional. A teleport is one frame with an enormous velocity in it, and without a
      * clamp the chain leaves the model entirely and takes several seconds to come back.
      */
-    @Configurable(name = "es.physics_bone.max_acceleration", tips = "es.physics_bone.max_acceleration.tips")
+    @Configurable(name = "es.anim_dynamics.max_acceleration", tips = "es.anim_dynamics.max_acceleration.tips")
     @ConfigNumber(range = {1, 2000}, wheel = 10)
     public float maxAcceleration = 200f;
 
@@ -124,7 +124,7 @@ public final class PhysicsBoneSettings {
      * change, a mount, the first frame after the model was swapped. Without it the recovery is
      * whatever the solver can manage, which is a chain stretched across the map for a second or two.
      */
-    @Configurable(name = "es.physics_bone.reset_distance", tips = "es.physics_bone.reset_distance.tips")
+    @Configurable(name = "es.anim_dynamics.reset_distance", tips = "es.anim_dynamics.reset_distance.tips")
     @ConfigNumber(range = {0.5, 64}, wheel = 0.5)
     public float resetDistance = 4f;
 
@@ -133,12 +133,12 @@ public final class PhysicsBoneSettings {
      *
      * <p>More is stiffer and more expensive; the chain link constraints are what needs them.
      */
-    @Configurable(name = "es.physics_bone.pre_iterations", tips = "es.physics_bone.pre_iterations.tips")
+    @Configurable(name = "es.anim_dynamics.pre_iterations", tips = "es.anim_dynamics.pre_iterations.tips")
     @ConfigNumber(range = {1, 16}, wheel = 1)
     public int preIterations = 4;
 
     /** And after. Unreal's node default is 1 — see {@code removeBias} for what this pass is for. */
-    @Configurable(name = "es.physics_bone.post_iterations", tips = "es.physics_bone.post_iterations.tips")
+    @Configurable(name = "es.anim_dynamics.post_iterations", tips = "es.anim_dynamics.post_iterations.tips")
     @ConfigNumber(range = {0, 8}, wheel = 1)
     public int postIterations = 1;
 
@@ -147,9 +147,9 @@ public final class PhysicsBoneSettings {
      *
      * <p>⚠️ A variable step makes a chain behave differently on a faster machine, which is the one
      * thing secondary motion must not do — it is judged entirely by eye. Unreal's default is the same
-     * 60, with the same debt accounting (see {@code PhysicsBoneChain}).
+     * 60, with the same debt accounting (see {@code AnimDynamicsChain}).
      */
-    @Configurable(name = "es.physics_bone.substep_hz", tips = "es.physics_bone.substep_hz.tips")
+    @Configurable(name = "es.anim_dynamics.substep_hz", tips = "es.anim_dynamics.substep_hz.tips")
     @ConfigNumber(range = {15, 240}, wheel = 5)
     public int substepHz = 60;
 
@@ -173,7 +173,7 @@ public final class PhysicsBoneSettings {
      * constants the same way ({@code AngularSpringConstant * Pose.Scale³}, cubed because its masses
      * scale with volume too).
      */
-    public void copyScaledInto(PhysicsBoneSettings into, float modelUnitsPerBlock) {
+    public void copyScaledInto(AnimDynamicsSettings into, float modelUnitsPerBlock) {
         copyInto(into);
         into.thickness = thickness * modelUnitsPerBlock;
         into.resetDistance = resetDistance * modelUnitsPerBlock;
@@ -181,7 +181,7 @@ public final class PhysicsBoneSettings {
         into.stiffness = stiffness * modelUnitsPerBlock * modelUnitsPerBlock;
     }
 
-    public void copyInto(PhysicsBoneSettings copy) {
+    public void copyInto(AnimDynamicsSettings copy) {
         copy.coneAngle = coneAngle;
         copy.stiffness = stiffness;
         copy.linearDamping = linearDamping;
@@ -197,8 +197,8 @@ public final class PhysicsBoneSettings {
         copy.substepHz = substepHz;
     }
 
-    public PhysicsBoneSettings copy() {
-        PhysicsBoneSettings copy = new PhysicsBoneSettings();
+    public AnimDynamicsSettings copy() {
+        AnimDynamicsSettings copy = new AnimDynamicsSettings();
         copyInto(copy);
         return copy;
     }

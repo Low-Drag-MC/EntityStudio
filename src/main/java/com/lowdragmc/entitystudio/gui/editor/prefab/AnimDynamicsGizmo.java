@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.PhysicsBoneNode;
-import com.lowdragmc.entitystudio.core.physicsbone.AnimPhysBody;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneChain;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSim;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBody;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -33,10 +33,10 @@ import java.util.List;
  * point: the two differ by exactly the amount this feature adds, so a chain drawn from the animated
  * pose would be a picture of the feature being switched off.
  */
-public class PhysicsBoneGizmo implements IComponentGizmo<AnimationBlueprintComponent> {
+public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComponent> {
 
     /** The kind's name in the viewport's gizmo menu. */
-    public static final String KIND = "es.gizmo.physics_bones";
+    public static final String KIND = "es.gizmo.anim_dynamics";
 
     private static final int SELECTED = 0xFFFFC83C;
     private static final int IDLE = 0xFF7FB8FF;
@@ -48,14 +48,14 @@ public class PhysicsBoneGizmo implements IComponentGizmo<AnimationBlueprintCompo
     /**
      * ⚠️ Registered against the <b>blueprint</b> and not against anything called "physics bone",
      * because a physics bone is a node in a graph rather than a component on an object — see
-     * {@code PhysicsBoneNode}. Unreal draws it the same way round: the picture belongs to
+     * {@code AnimDynamicsNode}. Unreal draws it the same way round: the picture belongs to
      * {@code UAnimGraphNode_AnimDynamics}, in Persona's viewport, over whatever rig the blueprint is
      * previewing. One blueprint may hold several chains and all of them are drawn.
      */
     @Override
     public void draw(AnimationBlueprintComponent component, ESObject owner, GizmoContext context) {
         AnimGraphInstance instance = component.instance();
-        if (instance == null || instance.physicsBones().isEmpty()) {
+        if (instance == null || instance.animDynamicsNodes().isEmpty()) {
             return;
         }
         var buffer = context.lines();
@@ -67,12 +67,12 @@ public class PhysicsBoneGizmo implements IComponentGizmo<AnimationBlueprintCompo
         // level below model space, not the same thing as it). This used to multiply the root bone's
         // matrix in on top, and the import bakes the facing flip and the fit into exactly that
         // joint — so the whole chain was drawn turned round by the root's 180° and sat on the fox's
-        // chest instead of its tail. Same frame as PhysicsBoneSim measures in; see
-        // AnimationBlueprintComponent.preUpdatePhysicsBones for the same mistake avoided there.
+        // chest instead of its tail. Same frame as AnimDynamicsSim measures in; see
+        // AnimationBlueprintComponent.preUpdateAnimDynamicss for the same mistake avoided there.
         context.poseStack().last().pose().mul(chainFrame(component, owner));
-        for (PhysicsBoneNode node : instance.physicsBones()) {
-            PhysicsBoneSim sim = node.sim(instance);
-            PhysicsBoneChain chain = sim.chain();
+        for (AnimDynamicsNode node : instance.animDynamicsNodes()) {
+            AnimDynamicsSim sim = node.sim(instance);
+            AnimDynamicsChain chain = sim.chain();
             if (chain.isBuilt() && chain.bodyCount() > 0) {
                 RenderBufferUtils.drawEdges(context.poseStack(), buffer, chainEdges(chain),
                         context.selected() ? SELECTED : IDLE);
@@ -116,7 +116,7 @@ public class PhysicsBoneGizmo implements IComponentGizmo<AnimationBlueprintCompo
     // ---- the outlines ----
 
     /** Each simulated body as a box, plus a line from one to the next so the chain reads as a chain. */
-    private static List<Pair<Vector3f, Vector3f>> chainEdges(PhysicsBoneChain chain) {
+    private static List<Pair<Vector3f, Vector3f>> chainEdges(AnimDynamicsChain chain) {
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
         Vector3f previous = null;
         for (int i = 0; i < chain.bodyCount(); i++) {
@@ -150,7 +150,7 @@ public class PhysicsBoneGizmo implements IComponentGizmo<AnimationBlueprintCompo
      * the chain is being kept out of rather than a second description of it.
      */
     private static List<Pair<Vector3f, Vector3f>> limitEdges(AnimationBlueprintComponent component,
-                                                             List<PhysicsBoneLimit> limits,
+                                                             List<AnimPhysSphericalLimit> limits,
                                                              float scale) {
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
         Skeleton skeleton = component.poseSkeleton();
@@ -159,7 +159,7 @@ public class PhysicsBoneGizmo implements IComponentGizmo<AnimationBlueprintCompo
         // ⚠️ `scale` is the same one the runtime applies. A gizmo drawn in authored blocks while the
         // solver works in scaled model units would be a picture of a sphere that is not the one doing
         // the work — the worst kind of gizmo, because it looks like the setting is wrong.
-        for (PhysicsBoneLimit limit : limits) {
+        for (AnimPhysSphericalLimit limit : limits) {
             if (!(limit.radius > 0f)) {
                 continue;
             }

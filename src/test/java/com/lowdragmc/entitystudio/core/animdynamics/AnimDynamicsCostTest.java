@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.physicsbone;
+package com.lowdragmc.entitystudio.core.animdynamics;
 
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>So the assertion is that a thousand simulated frames allocate essentially nothing, and the
  * timing is printed for information rather than checked.
  */
-class PhysicsBoneCostTest {
+class AnimDynamicsCostTest {
 
     private static final int BONES = 6;
     private static final float BONE = 0.2f;
@@ -44,10 +44,10 @@ class PhysicsBoneCostTest {
                 "this JVM cannot measure per-thread allocation");
 
         Rig rig = new Rig();
-        PhysicsBoneSettings settings = new PhysicsBoneSettings();
-        PhysicsBoneChain chain = new PhysicsBoneChain();
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        AnimDynamicsChain chain = new AnimDynamicsChain();
         assertTrue(chain.build(rig.skeleton, rig.pose, "b0", "", settings));
-        PhysicsBoneColliders colliders = new PhysicsBoneColliders();
+        AnimDynamicsColliders colliders = new AnimDynamicsColliders();
         Vector3f gravity = new Vector3f(0f, -9.8f, 0f);
         Vector3f spin = new Vector3f(0.4f, 1.2f, 0.1f);
 
@@ -78,8 +78,8 @@ class PhysicsBoneCostTest {
                 "a thousand frames allocated " + allocated + " bytes, which is a vector in the loop");
     }
 
-    private void step(Rig rig, PhysicsBoneChain chain, PhysicsBoneSettings settings,
-                      PhysicsBoneColliders colliders, Vector3f gravity, Vector3f spin) {
+    private void step(Rig rig, AnimDynamicsChain chain, AnimDynamicsSettings settings,
+                      AnimDynamicsColliders colliders, Vector3f gravity, Vector3f spin) {
         colliders.clear();
         colliders.addSphere(rig.sphereA, 0.3f, false);
         colliders.addSphere(rig.sphereB, 0.2f, false);

@@ -71,12 +71,12 @@ public final class ESAccessors {
 
         // A physics bone's sphere limit — same shape, same reason, same mutability.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
-                        com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit.class)
-                .codec(com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit.CODEC)
+                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit.class)
+                .codec(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit.CODEC)
                 .streamCodec(ByteBufCodecs.STRING_UTF8.map(
-                        com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit::parse,
-                        com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit::write))
-                .copyMark(com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit::copy)
+                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::parse,
+                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::write))
+                .copyMark(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::copy)
                 .build(), 100);
     }
 }

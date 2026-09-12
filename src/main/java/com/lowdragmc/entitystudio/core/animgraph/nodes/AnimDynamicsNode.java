@@ -2,9 +2,9 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSettings;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSim;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -35,17 +35,17 @@ import java.util.function.Consumer;
  * frame, by whoever owns the graph — {@link #preUpdate} — exactly as Unreal splits
  * {@code PreUpdate} (game thread) from {@code EvaluateSkeletalControl_AnyThread}.
  */
-public final class PhysicsBoneNode extends AnimNode {
+public final class AnimDynamicsNode extends AnimNode {
 
     private final AnimNode source;
     private final ValuePin alpha;
     private final String rootBone;
     private final String tipBone;
-    private final PhysicsBoneSettings settings;
-    private volatile List<PhysicsBoneLimit> limits;
+    private final AnimDynamicsSettings settings;
+    private volatile List<AnimPhysSphericalLimit> limits;
 
-    public PhysicsBoneNode(AnimNode source, ValuePin alpha, String rootBone, String tipBone,
-                           PhysicsBoneSettings settings, List<PhysicsBoneLimit> limits,
+    public AnimDynamicsNode(AnimNode source, ValuePin alpha, String rootBone, String tipBone,
+                           AnimDynamicsSettings settings, List<AnimPhysSphericalLimit> limits,
                            int stateSlot) {
         super(stateSlot);
         this.source = source;
@@ -58,7 +58,7 @@ public final class PhysicsBoneNode extends AnimNode {
 
     /** Everything one chain has to remember, per graph instance. */
     public static final class State {
-        public final PhysicsBoneSim sim = new PhysicsBoneSim();
+        public final AnimDynamicsSim sim = new AnimDynamicsSim();
         final ModelPose model;
         /** What the last {@link #updateNode} read off the pin, and how long that frame was. */
         float alpha = 1f;
@@ -138,14 +138,14 @@ public final class PhysicsBoneNode extends AnimNode {
      * The other game-thread reading: where the rig has moved to since the last time this was
      * called, over {@code seconds}. ⚠️ On a ticked host this is called <b>once a tick</b> with the
      * tick's own transform, not once a frame with the interpolated one — see
-     * {@link PhysicsBoneSim#sampleMotion} for what happens otherwise.
+     * {@link AnimDynamicsSim#sampleMotion} for what happens otherwise.
      */
     public void sampleMotion(AnimGraphInstance instance, Matrix4f rigToWorld, float seconds) {
         state(instance).sim.sampleMotion(rigToWorld, seconds, settings);
     }
 
     /** The simulation for one instance of this graph — for the editor's gizmo and for tests. */
-    public PhysicsBoneSim sim(AnimGraphInstance instance) {
+    public AnimDynamicsSim sim(AnimGraphInstance instance) {
         return state(instance).sim;
     }
 
@@ -153,11 +153,11 @@ public final class PhysicsBoneNode extends AnimNode {
         return rootBone;
     }
 
-    public PhysicsBoneSettings settings() {
+    public AnimDynamicsSettings settings() {
         return settings;
     }
 
-    public List<PhysicsBoneLimit> limits() {
+    public List<AnimPhysSphericalLimit> limits() {
         return limits;
     }
 
@@ -171,7 +171,7 @@ public final class PhysicsBoneNode extends AnimNode {
      * at. Every instance of this graph shares the list, which is what "a property of the node"
      * means.
      */
-    public void setLimits(List<PhysicsBoneLimit> next) {
+    public void setLimits(List<AnimPhysSphericalLimit> next) {
         limits = List.copyOf(next);
     }
 

@@ -4,13 +4,13 @@ import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
-import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneLimit;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PhysicsBoneEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
@@ -47,7 +47,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * <pre>
  * Blend space   FoxLocomotion   speed → Survey / Walk / Run
  * Event Graph   mover → Speed
- * Anim Graph    [Blend Space Player] → [Physics Bone: b_Tail01_012] → Output Pose
+ * Anim Graph    [Blend Space Player] → [Anim Dynamics: b_Tail01_012] → Output Pose
  * </pre>
  *
  * <p>⚠️ The chain is a <b>node in the graph</b>, which is Unreal's shape for AnimDynamics and the
@@ -81,7 +81,7 @@ public final class FoxExample {
      */
     public static final float TAIL_CONE_ANGLE = 30f;
     /**
-     * ⚠️ Measured, not picked: {@code PhysicsBoneChainTest.moreStiffnessSagsLess} sweeps a
+     * ⚠️ Measured, not picked: {@code AnimDynamicsChainTest.moreStiffnessSagsLess} sweeps a
      * three-bone chain and this is the step where the tip settles within a tenth of the chain's own
      * length of the pose. At 40 it was a seventh — the tail read as hanging off the animal rather
      * than following it, which is exactly the complaint.
@@ -209,7 +209,7 @@ public final class FoxExample {
         setOption(speedIn, "var", SPEED);
         wire(model, speedIn, "out", player, "x");
 
-        NodeModel tail = addNode(model, PhysicsBoneEditorNode.class, new Vector2f(-160, 0));
+        NodeModel tail = addNode(model, AnimDynamicsEditorNode.class, new Vector2f(-160, 0));
         setOption(tail, "rootBone", TAIL_ROOT);
         setOption(tail, "tipBone", TAIL_TIP);
         // ⚠️ Numbers that look right, not numbers that make a test's signal big. They were 75° and
@@ -225,7 +225,7 @@ public final class FoxExample {
         setOption(tail, "stiffness", TAIL_STIFFNESS);
         // a ball on the hip, so the tail cannot swing through the animal it belongs to
         setOption(tail, "limits",
-                PhysicsBoneLimit.write(new PhysicsBoneLimit(TAIL_BLOCKER, 0f, 0f, 0f, 0.22f, false)));
+                AnimPhysSphericalLimit.write(new AnimPhysSphericalLimit(TAIL_BLOCKER, 0f, 0f, 0f, 0.22f, false)));
         NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class,
                 new Vector2f(-420, 120));
         setOption(alpha, "var", TAIL_ALPHA);
