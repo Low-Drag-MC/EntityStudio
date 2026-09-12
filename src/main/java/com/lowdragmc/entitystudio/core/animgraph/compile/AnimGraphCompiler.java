@@ -436,6 +436,7 @@ public final class AnimGraphCompiler {
                 ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
                 var settings = new com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSettings();
                 settings.coneAngle = node.floatOption("coneAngle", settings.coneAngle);
+                settings.stiffness = node.floatOption("stiffness", settings.stiffness);
                 settings.linearDamping = node.floatOption("linearDamping", settings.linearDamping);
                 settings.angularDamping = node.floatOption("angularDamping", settings.angularDamping);
                 settings.gravityScale = node.floatOption("gravityScale", settings.gravityScale);

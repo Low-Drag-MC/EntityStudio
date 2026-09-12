@@ -43,6 +43,10 @@ class PhysicsBoneChainTest {
     }
 
     private static Skeleton buildSkeleton() {
+        return buildSkeleton(BONE);
+    }
+
+    private static Skeleton buildSkeleton(float bone) {
         Joint[] joints = {
                 new Joint("root", -1),
                 new Joint("tail1", 0),
@@ -51,8 +55,8 @@ class PhysicsBoneChainTest {
         };
         LocalPose bind = new LocalPose(4);
         bind.identity();
-        bind.setTranslation(2, BONE, 0f, 0f);
-        bind.setTranslation(3, BONE, 0f, 0f);
+        bind.setTranslation(2, bone, 0f, 0f);
+        bind.setTranslation(3, bone, 0f, 0f);
         return new Skeleton(joints, bind);
     }
 
@@ -104,6 +108,161 @@ class PhysicsBoneChainTest {
         Vector3f tip = tip(pose);
         assertTrue(tip.y < -0.9f, "after two seconds the tip hangs below the root, at " + tip);
         assertTrue(tip.x < 0.4f, "and it is no longer stuck out sideways, at " + tip);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Stiffness holds it up.</b>
+     *
+     * <p>The cone is a wall and gravity leans on it: with nothing else, a chain sags to the limit and
+     * stays there, which looks like a broken tail rather than a swinging one. Unreal's answer is an
+     * angular spring ({@code bAngularSpring} / {@code AngularSpringConstant}, off by default), a
+     * torque back towards the pose proportional to how far off it is — and it is the difference
+     * between a tail that follows a walk cycle and one that hangs off the animal.
+     *
+     * <p>⚠️ Measured against the SAME chain with the spring off, not against a number: how far a
+     * chain sags depends on the cone, the damping and the bone length, so "it ends up above −0.9"
+     * would be a statement about this fixture rather than about the spring.
+     */
+    @Test
+    void stiffnessHoldsTheChainNearTheAnimation() {
+        PhysicsBoneSettings loose = free();
+        run(chain(loose), loose, 2f, null);
+        float sagged = tip(pose).y;
+
+        // the fixture is rebuilt from the bind pose for the second run, exactly as the first started
+        skeleton.copyBindPoseTo(local);
+        pose.computeFrom(skeleton, local);
+        PhysicsBoneSettings sprung = free();
+        sprung.stiffness = 40f;
+        run(chain(sprung), sprung, 2f, null);
+        float held = tip(pose).y;
+
+        assertTrue(sagged < -0.9f, "without a spring it hangs, at y=" + sagged);
+        assertTrue(held > sagged * 0.5f,
+                "with one it is held near the pose: sagged to " + sagged + ", held at " + held);
+        assertTrue(Math.abs(held) < 0.35f, "and near the animated height of 0, at y=" + held);
+    }
+
+    /**
+     * ⭐⭐ <b>And turning it up holds it closer.</b>
+     *
+     * <p>The one property that makes the number tunable at all: an author turns it up until the
+     * chain follows the animation as closely as the look wants. A spring that helped but did not
+     * <i>keep</i> helping — because the cone took over, or because the solver saturated — would
+     * leave them turning a knob that has stopped doing anything, which is worse than no knob.
+     */
+    @Test
+    void moreStiffnessSagsLess() {
+        float[] stiffness = {0f, 40f, 120f, 240f};
+        float[] sag = new float[stiffness.length];
+        for (int i = 0; i < stiffness.length; i++) {
+            skeleton.copyBindPoseTo(local);
+            pose.computeFrom(skeleton, local);
+            PhysicsBoneSettings settings = free();
+            settings.stiffness = stiffness[i];
+            run(chain(settings), settings, 2f, null);
+            sag[i] = -tip(pose).y;
+        }
+        StringBuilder seen = new StringBuilder();
+        for (int i = 0; i < sag.length; i++) {
+            seen.append(stiffness[i]).append(" -> ").append(sag[i]).append("  ");
+        }
+        for (int i = 1; i < sag.length; i++) {
+            assertTrue(sag[i] < sag[i - 1] - 0.01f,
+                    "each step up holds the tip higher than the last: " + seen);
+        }
+        // ⚠️ And the range is USEFUL, not merely ordered: off, the tip hangs most of the chain's
+        // own length; at the value the fox demo is authored with it is within a tenth of it. A
+        // spring that only ever moved the tip by a hair would satisfy the loop above and would be
+        // a knob an author could not reach a look with. Chain length here is 3 × BONE.
+        assertTrue(sag[0] > 1.5f * 0.5f, "off, it hangs: " + seen);
+        assertTrue(sag[2] < 1.5f * 0.1f, "at 120 it holds within a tenth of its length: " + seen);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Every link's cone is measured from the ANIMATION, not from the link above it.</b>
+     *
+     * <p>The difference is what a tail looks like. Measured against the parent <i>body</i>, three
+     * 30° links compose into 90° of fold and nothing anywhere pulls the chain back towards the pose
+     * — the tail curls up on itself and then wanders, which is exactly the "it knots and drifts"
+     * this was reported as. Measured against the animated bone, 30° means what an author reads it
+     * as: this bone may be up to 30° from where the animation has it, and the chain as a whole
+     * cannot leave the pose by more than that however many links it has.
+     *
+     * <p>⚠️ No spring here on purpose. With one, the cone would not be the only thing holding the
+     * chain and a folded chain could still be dragged back, so this would pass either way.
+     */
+    @Test
+    void aConeIsMeasuredFromTheAnimationNotFromTheLinkAbove() {
+        PhysicsBoneSettings settings = free();
+        settings.coneAngle = 30f;
+        settings.stiffness = 0f;
+
+        run(chain(settings), settings, 2f, null);
+
+        // The animated chain runs along +X. Held against the animation the whole thing leans to the
+        // cone and no further — the tip comes to rest about 31° below the pose. Composed link by
+        // link it is 30° then 60°, which puts the tip at 45°.
+        Vector3f tip = tip(pose);
+        float droop = (float) Math.toDegrees(Math.atan2(-tip.y, tip.x));
+        assertTrue(droop < 38f,
+                "the whole chain leans to the cone rather than folding link by link, tip at " + tip
+                        + " = " + droop + " degrees below the pose");
+        // …and it got there by leaning, not by collapsing: two bones of reach, still reaching
+        assertEquals(2f * BONE, tip.length(), 0.05f, "the chain has not shortened, tip at " + tip);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The same authored numbers look the same on a rig of a different size.</b>
+     *
+     * <p>glTF carries no unit convention, so one rig's model space is a hundred times another's, and
+     * {@code copyScaledInto} is what stops an author having to know which. A length is easy to see
+     * being converted; {@link PhysicsBoneSettings#stiffness} is an angular momentum and carries the
+     * length <i>squared</i>, and it went unconverted at first — on a rig in its own units the tail
+     * would have hung a different amount from the identical settings, which reads as the setting
+     * not working rather than as a unit slipping.
+     *
+     * <p>Measured as a <b>fraction of the chain's own length</b>, because that is what "looks the
+     * same" means for something judged by eye.
+     */
+    @Test
+    void theSettingsMeanTheSameThingOnARigOfAnotherSize() {
+        float small = relativeSag(BONE, 1f);
+        float large = relativeSag(BONE * 4f, 4f);
+        assertEquals(small, large, 0.02f,
+                "the same settings hang the same fraction of the chain: " + small + " vs " + large);
+        // and the fixture is actually doing something — two chains that both hang nothing would pass
+        assertTrue(small > 0.02f, "and they do hang, at " + small);
+    }
+
+    /**
+     * Sags a chain of {@code bone}-long links for two seconds under settings authored in blocks and
+     * converted for a rig with {@code units} model units to the block, and returns how far the tip
+     * ends up below the pose as a fraction of the chain's own length.
+     */
+    private static float relativeSag(float bone, float units) {
+        Skeleton skeleton = buildSkeleton(bone);
+        LocalPose local = new LocalPose(4);
+        ModelPose pose = new ModelPose(4);
+        skeleton.copyBindPoseTo(local);
+        pose.computeFrom(skeleton, local);
+
+        PhysicsBoneSettings authored = free();
+        authored.stiffness = 120f;
+        PhysicsBoneSettings settings = new PhysicsBoneSettings();
+        authored.copyScaledInto(settings, units);
+        // an acceleration crosses the same way a length does — PhysicsBoneSim.measure divides the
+        // world's gravity by the rig's scale before handing it over
+        Vector3f gravity = new Vector3f(0f, -9.8f * units, 0f);
+
+        PhysicsBoneChain chain = new PhysicsBoneChain();
+        assertTrue(chain.build(skeleton, pose, "tail1", "tail3", settings), "the chain builds");
+        for (int i = 0; i < 120; i++) {
+            pose.computeFrom(skeleton, local);
+            chain.step(1f / 60f, pose, settings, gravity, NONE, NONE, NONE, null);
+            chain.writeInto(skeleton, pose, local);
+        }
+        return -pose.matrix(3).getTranslation(new Vector3f()).y / (3f * bone);
     }
 
     /**

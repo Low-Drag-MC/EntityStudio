@@ -48,6 +48,7 @@ public class PhysicsBoneEditorNode extends AnimEditorNode {
                 .withDisplayName(Component.translatable("es.node.option.tip_bone"))
                 .withDefaultValue("").build();
         number(context, "coneAngle", DEFAULTS.coneAngle);
+        number(context, "stiffness", DEFAULTS.stiffness);
         number(context, "linearDamping", DEFAULTS.linearDamping);
         number(context, "angularDamping", DEFAULTS.angularDamping);
         number(context, "gravityScale", DEFAULTS.gravityScale);
@@ -92,7 +93,7 @@ public class PhysicsBoneEditorNode extends AnimEditorNode {
 
     @Override
     public List<String> exportedOptions() {
-        return List.of("rootBone", "tipBone", "coneAngle", "linearDamping", "angularDamping",
+        return List.of("rootBone", "tipBone", "coneAngle", "stiffness", "linearDamping", "angularDamping",
                 "gravityScale", "thickness", "turnResponse", "travelResponse", "maxAcceleration",
                 "resetDistance", "limits");
     }

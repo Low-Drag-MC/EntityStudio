@@ -52,8 +52,15 @@ public final class PhysicsBoneChain {
     private int[] joints = new int[0];
     /** Body centre relative to its bone, in the bone's own axes. */
     private Vector3f[] jointOffsets = new Vector3f[0];
-    /** Down the bone, in the bone's own axes — what the cone limit is measured about. */
+    /** Down the bone, in the bone's own axes — the body's side of the cone limit. */
     private Vector3f[] forwards = new Vector3f[0];
+    /**
+     * Down the bone as the <b>animation</b> has it this frame, in model space — the cone's reference.
+     *
+     * <p>Rewritten every step from the incoming pose, which is what keeps a chain following a walk
+     * cycle instead of wandering away from it; see {@code buildLimits}.
+     */
+    private Vector3f[] animatedForwards = new Vector3f[0];
     /** The bone's origin in the <b>previous</b> body's axes, so the chain link has both ends. */
     private Vector3f[] parentAnchors = new Vector3f[0];
     /** The joint's own scale, kept out of the simulation and put back on the way out. */
@@ -236,16 +243,20 @@ public final class PhysicsBoneChain {
             System.arraycopy(forwards, 0, grownForwards, 0, forwards.length);
             Vector3f[] grownAnchors = new Vector3f[count];
             System.arraycopy(parentAnchors, 0, grownAnchors, 0, parentAnchors.length);
+            Vector3f[] grownAnimated = new Vector3f[count];
+            System.arraycopy(animatedForwards, 0, grownAnimated, 0, animatedForwards.length);
             for (int i = bodies.length; i < count; i++) {
                 grownBodies[i] = new AnimPhysBody();
                 grownOffsets[i] = new Vector3f();
                 grownForwards[i] = new Vector3f();
                 grownAnchors[i] = new Vector3f();
+                grownAnimated[i] = new Vector3f();
             }
             bodies = grownBodies;
             jointOffsets = grownOffsets;
             forwards = grownForwards;
             parentAnchors = grownAnchors;
+            animatedForwards = grownAnimated;
             joints = new int[count];
             jointScales = new float[count];
             lengths = new float[count];
@@ -294,6 +305,14 @@ public final class PhysicsBoneChain {
         rootModel.getTranslation(anchorPosition);
         rotationOf(rootModel, anchorRotation);
         anchorRotation.transform(forwards[0], anchorForward);
+        // ⚠️⚠️ Where the ANIMATION has each bone pointing, this frame, in model space. This is what
+        // every link's cone is measured against — see buildLimits — so it has to be re-read every
+        // step rather than captured when the chain was built, or the limit is a cone around where
+        // the tail was when the character spawned.
+        for (int i = 0; i < bodyCount; i++) {
+            rotationOf(animated.matrix(joints[i]), scratchQ);
+            scratchQ.transform(forwards[i], animatedForwards[i]).normalize();
+        }
 
         // ⚠️ Before anything else: a chain that is nowhere near the animation is not a simulation
         // that needs more iterations, it is one that was teleported. Snapping is the only recovery
@@ -343,23 +362,62 @@ public final class PhysicsBoneChain {
             scratchB.set(jointOffsets[i]).negate();
             if (i == 0) {
                 limits.positionNailed(deltaTime, null, anchorPosition, body, scratchB);
-                limits.coneAngle(deltaTime, null, anchorForward, body, forwards[0],
-                        settings.coneAngle, AnimPhys.JOINT_BIAS);
             } else {
-                AnimPhysBody parent = bodies[i - 1];
-                limits.positionNailed(deltaTime, parent, parentAnchors[i], body, scratchB);
-                // ⚠️ Measured against the PARENT BODY's own forward, not against the animated bone's.
-                // Unreal composes the two — it rotates the animated bone's axis by the parent body's
-                // orientation — which double-counts the parent's turn and makes the cone drift as the
-                // chain swings. What the setting says, and what an author expects, is "each link may
-                // bend this far from the one above it", and that is this.
-                limits.coneAngle(deltaTime, parent, forwards[i - 1], body, forwards[i],
-                        settings.coneAngle, AnimPhys.JOINT_BIAS);
+                limits.positionNailed(deltaTime, bodies[i - 1], parentAnchors[i], body, scratchB);
             }
+            // ⚠️⚠️ Every link's cone is measured against WHERE THE ANIMATION PUT THAT BONE, in model
+            // space — which is what Unreal's first link does
+            // ({@code ConstrainConeAngle(.., nullptr, BoundBoneTransform.GetAxisX(), ..)}: with no
+            // first body the reference axis is used as given). Unreal passes the parent body for the
+            // links below it, so their reference is the parent's SIMULATED orientation carrying that
+            // axis, and the animation stops anchoring them at all: three links of 30° compose to 90°
+            // from anywhere, nothing pulls the chain back, and a tail knots and then drifts off. The
+            // rule here is the one an author can hold in their head — "a bone may bend this far from
+            // where the animation has it" — and it is the difference between a tail that follows a
+            // walk cycle and one that wanders.
+            limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],
+                    settings.coneAngle, AnimPhys.JOINT_BIAS);
+            springTowardsAnimation(deltaTime, settings.stiffness, body, i);
             if (colliders != null) {
                 colliders.constrain(deltaTime, body, limits);
             }
         }
+    }
+
+    /**
+     * <b>A torque back towards where the animation has this bone</b>, proportional to how far off it
+     * is — Unreal's {@code FAnimPhysSpring::ApplyAngular}, which takes the rotation from the body's
+     * own forward to the target and adds {@code axis · (K · angle) · dt} to its angular momentum.
+     *
+     * <p>A force and not a constraint, so it goes on before the solver's iterations rather than into
+     * the limit list. ⚠️ Without it the cone is the only thing resisting gravity, so a chain sags to
+     * the limit and stops there: a tail that hangs off the animation instead of swinging about it.
+     *
+     * <p>One deliberate difference from Unreal: it puts the equal and opposite momentum on the
+     * <i>parent body</i>, because its spring joins two bodies. Ours pulls towards the animation,
+     * which is kinematic — there is no body on the other end to push, and handing the reaction to
+     * the link above would have each link shoving its parent off the pose it is also being pulled
+     * towards.
+     */
+    private void springTowardsAnimation(float deltaTime, float stiffness, AnimPhysBody body,
+                                        int index) {
+        if (!(stiffness > 0f)) {
+            return;
+        }
+        body.orientation.transform(forwards[index], scratchC).normalize();
+        Vector3f target = animatedForwards[index];
+        float dot = Math.max(-1f, Math.min(1f, scratchC.dot(target)));
+        float angle = (float) Math.acos(dot);
+        if (!(angle > 1.0E-5f)) {
+            return;
+        }
+        scratchC.cross(target, scratchA);
+        float length = scratchA.length();
+        if (!(length > 1.0E-6f)) {
+            return;   // exactly opposed: no axis to turn about, and the cone will break the tie
+        }
+        scratchA.mul(stiffness * angle * deltaTime / length);
+        body.angularMomentum.add(scratchA);
     }
 
     /**

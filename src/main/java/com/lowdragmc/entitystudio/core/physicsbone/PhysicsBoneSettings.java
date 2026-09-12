@@ -36,6 +36,25 @@ public final class PhysicsBoneSettings {
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float linearDamping = 0.7f;
 
+    /**
+     * <b>How hard each bone is pulled back to where the animation has it</b>, per radian of error.
+     *
+     * <p>Unreal's {@code AngularSpringConstant} with {@code bAngularSpring} on
+     * ({@code FAnimPhysSpring::ApplyAngular}: a torque along the axis from the body's own forward to
+     * the target, proportional to the angle between them). Zero is off, which is Unreal's default and
+     * means <b>gravity always wins</b>: the chain sags until the cone stops it and stays there, which
+     * reads as a broken tail rather than a swinging one. The cone is a wall; this is what holds a
+     * tail up between the walls and lets it swing about the pose instead of hanging off it.
+     *
+     * <p>⚠️ A momentum per radian per second, so it is not a fraction and has no natural maximum:
+     * turn it up until the chain follows the animation as closely as the look wants, then take it
+     * back until it swings again. Everything on a fitted rig is in blocks, so the same number means
+     * the same thing on any model.
+     */
+    @Configurable(name = "es.physics_bone.stiffness", tips = "es.physics_bone.stiffness.tips")
+    @ConfigNumber(range = {0, 200}, wheel = 1)
+    public float stiffness = 0f;
+
     /** The same for spin. Unreal's {@code AngularDamping}, also 0.7. */
     @Configurable(name = "es.physics_bone.angular_damping", tips = "es.physics_bone.angular_damping.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
@@ -143,16 +162,24 @@ public final class PhysicsBoneSettings {
      * chain decide it has been teleported on every single frame.
      *
      * <p>The angles, the damping and the iteration counts are dimensionless and copied as they are.
+     *
+     * <p>⚠️ {@link #stiffness} is neither. It is an angular momentum, so it carries a length
+     * <i>squared</i> — every body's mass is 1 and its inertia is derived from its box, so a rig at
+     * twice the size needs four times the constant for the same hang. Unreal scales its spring
+     * constants the same way ({@code AngularSpringConstant * Pose.Scale³}, cubed because its masses
+     * scale with volume too).
      */
     public void copyScaledInto(PhysicsBoneSettings into, float modelUnitsPerBlock) {
         copyInto(into);
         into.thickness = thickness * modelUnitsPerBlock;
         into.resetDistance = resetDistance * modelUnitsPerBlock;
         into.maxAcceleration = maxAcceleration * modelUnitsPerBlock;
+        into.stiffness = stiffness * modelUnitsPerBlock * modelUnitsPerBlock;
     }
 
     public void copyInto(PhysicsBoneSettings copy) {
         copy.coneAngle = coneAngle;
+        copy.stiffness = stiffness;
         copy.linearDamping = linearDamping;
         copy.angularDamping = angularDamping;
         copy.gravityScale = gravityScale;

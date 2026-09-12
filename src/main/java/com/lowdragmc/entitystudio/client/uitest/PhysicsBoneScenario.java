@@ -157,6 +157,22 @@ public class PhysicsBoneScenario implements UIScenario {
                 ctx.log("model units per block = " + scale + ", a tail bone is " + bone);
                 return sim != null && scale > 0.5f && scale < 2f && bone > 0.1f && bone < 1f;
             });
+            // ⚠️⚠️ The numbers the ASSET was authored with, read off the node the compiler built.
+            // Every one of them arrived as the solver's own default for a while — the editor → IR
+            // export copied options through a String reader, so a float landed as "" — and the only
+            // visible symptom was a tail that swung in a way nobody had asked for. Nothing else here
+            // could see it: motion is motion whatever the numbers are. Asserted in the scenario and
+            // not only in the GameTest because this one comes off DISK, through the real asset.
+            g.check("and the tail's authored numbers reached the solver", ctx -> {
+                PhysicsBoneNode node = node(ctx);
+                if (node == null) return false;
+                ctx.log("cone " + node.settings().coneAngle + ", stiffness " + node.settings().stiffness
+                        + ", limits " + node.limits().size());
+                return Math.abs(node.settings().coneAngle - FoxExample.TAIL_CONE_ANGLE) < 1e-3f
+                        && Math.abs(node.settings().stiffness - FoxExample.TAIL_STIFFNESS) < 1e-3f
+                        && node.limits().size() == 1
+                        && FoxExample.TAIL_BLOCKER.equals(node.limits().get(0).bone.name());
+            });
             // ⚠️ "Wired up but never called" is what this feature is most exposed to, and it looks
             // exactly like a tail that is not moving much: the node has to be reached by the graph,
             // the graph has to evaluate, and the frame must not have been skipped.
@@ -271,11 +287,17 @@ public class PhysicsBoneScenario implements UIScenario {
                         + drift + " over the same two frames, bone " + ctx.get(BONE_LENGTH));
                 // ⚠️⚠️ Against a fraction of a BONE, not a multiple of the drift. The two are
                 // measured over two frames each and the fox is walking, so the drift is wherever in
-                // the cycle those frames fell — between 0.01 and 0.07 against a signal of 0.17, which
-                // makes a ratio a coin toss rather than an assertion. A quarter of a bone is a flat
-                // number with three times the margin either side, and it is what fails when the rig's
-                // own travel is left out of the simulation: gravity alone sags the tail by 0.06.
-                return apart > ctx.<Float>get(BONE_LENGTH) * 0.25f && drift < apart;
+                // the cycle those frames fell — between 0.01 and 0.07 — which makes a ratio a coin
+                // toss rather than an assertion.
+                //
+                // ⚠️ A SIXTH of a bone and not a quarter, and the reason is worth keeping: how far
+                // the chain leaves the animation is a number the demo is TUNED to, not a fact about
+                // the feature. Raising the tail's stiffness — which is what stopped it looking like
+                // it was hanging off the animal — moved this from 0.19 to 0.13 and failed a test
+                // that was quietly asserting the old look. What this check is for is magnitude
+                // sanity; the defect it used to be the only guard against — the rig's travel left
+                // out of the simulation, leaving pure sag — is caught properly by the next one.
+                return apart > ctx.<Float>get(BONE_LENGTH) / 6f && drift < apart;
             });
             // ⚠️⚠️ And SIDEWAYS, which is the part that can only come from the body's own travel.
             // Gravity alone sags a tail straight down; what swings it out behind a walking fox is the
@@ -292,7 +314,11 @@ public class PhysicsBoneScenario implements UIScenario {
                 float sideways = (float) Math.sqrt(delta.x * delta.x + delta.z * delta.z);
                 ctx.log("the chain moved the tail " + sideways + " sideways and "
                         + Math.abs(delta.y) + " down, bone " + ctx.get(BONE_LENGTH));
-                return sideways > ctx.<Float>get(BONE_LENGTH) * 0.25f;
+                // ⚠️ As a FRACTION of the whole displacement rather than as a length, so it says the
+                // same thing however the chain is tuned. Pure sag drives this to zero, which is the
+                // defect it exists for; measured it sits at 0.78 whether the stiffness is 40 or 120,
+                // where a length threshold tracked the tuning and failed on an improvement.
+                return sideways > delta.length() * 0.6f;
             });
             g.screenshot("11_alpha_zero");
             g.step("and back to 1", ctx -> setAlpha(ctx, 1f));
@@ -448,7 +474,13 @@ public class PhysicsBoneScenario implements UIScenario {
                 float inUnits = radius * sim.modelUnitsPerBlock();
                 ctx.log("the middle link moved " + moved + " from the centre of a ball of " + inUnits
                         + "; on its own, over the same frames, it moved " + free);
-                return moved > inUnits * 0.5f && moved > free * 4f;
+                // ⚠️ Both sides against the BALL'S OWN RADIUS, not against each other. Written as a
+                // ratio ("four times its free drift") this said nothing about the ball: how far the
+                // chain drifts on its own is how far the ANIMATION carries it, which a stiffer
+                // spring makes larger, while what the ball can do is capped at one radius. Turning
+                // the stiffness up therefore broke the assertion without touching what it was
+                // supposed to be checking — the two quantities do not even scale together.
+                return moved > inUnits * 0.9f && free < inUnits * 0.9f;
             });
         });
     }

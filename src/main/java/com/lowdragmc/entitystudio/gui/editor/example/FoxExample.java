@@ -72,6 +72,22 @@ public final class FoxExample {
     /** How much of the chain's own answer is used — 0 is the animation untouched, 1 is all of it. */
     public static final String TAIL_ALPHA = "TailAlpha";
 
+    /**
+     * Two of the tail's authored numbers, named so the scenario can assert they arrived.
+     *
+     * <p>⚠️ Not decoration. Every option on this node reached the solver as {@code ""} for a while —
+     * the export copied them through a String reader — so the tail ran on the solver's defaults no
+     * matter what this file said. Motion-only assertions cannot see that: the tail still swings.
+     */
+    public static final float TAIL_CONE_ANGLE = 30f;
+    /**
+     * ⚠️ Measured, not picked: {@code PhysicsBoneChainTest.moreStiffnessSagsLess} sweeps a
+     * three-bone chain and this is the step where the tip settles within a tenth of the chain's own
+     * length of the pose. At 40 it was a seventh — the tail read as hanging off the animal rather
+     * than following it, which is exactly the complaint.
+     */
+    public static final float TAIL_STIFFNESS = 120f;
+
     /** Where the samples sit on the speed axis, in blocks per second. */
     private static final float WALK_SPEED = 2f;
     private static final float RUN_SPEED = 5.6f;
@@ -196,11 +212,17 @@ public final class FoxExample {
         NodeModel tail = addNode(model, PhysicsBoneEditorNode.class, new Vector2f(-160, 0));
         setOption(tail, "rootBone", TAIL_ROOT);
         setOption(tail, "tipBone", TAIL_TIP);
-        // ⚠️ Deliberately loose and heavy, so the feature is visible rather than tasteful: a stiff,
-        // well-damped chain hugs the animation and looks like nothing is happening.
-        setOption(tail, "coneAngle", 75f);
-        setOption(tail, "gravityScale", 2f);
+        // ⚠️ Numbers that look right, not numbers that make a test's signal big. They were 75° and
+        // double gravity for exactly that reason, and 75° per link over a three-link tail is 225° of
+        // fold: the tail knotted and then wandered. A cone is the whole of what keeps a chain looking
+        // like a tail, and 30 is the solver's own default.
+        setOption(tail, "coneAngle", TAIL_CONE_ANGLE);
+        setOption(tail, "gravityScale", 1f);
         setOption(tail, "thickness", 0.05f);
+        // ⚠️ …and a spring back to the pose, which is what makes it look like a tail rather than a
+        // rope. With stiffness at 0 — Unreal's default, and what this demo shipped with first —
+        // gravity always wins: the tail sags until the cone stops it and hangs there.
+        setOption(tail, "stiffness", TAIL_STIFFNESS);
         // a ball on the hip, so the tail cannot swing through the animal it belongs to
         setOption(tail, "limits",
                 PhysicsBoneLimit.write(new PhysicsBoneLimit(TAIL_BLOCKER, 0f, 0f, 0f, 0.22f, false)));
