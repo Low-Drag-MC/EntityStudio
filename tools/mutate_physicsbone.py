@@ -3,6 +3,7 @@
     python tools/mutate_physicsbone.py             # the JUnit table — the solver, seconds each
     python tools/mutate_physicsbone.py --gametest  # authoring -> IR -> solver (~25 s per entry)
     python tools/mutate_physicsbone.py --uitest    # the scenario table (~2 min per entry)
+    python tools/mutate_physicsbone.py --ride      # worn by the player, walked and turned (~90 s per entry)
 
 The solver is arithmetic over arrays, which is the whole reason it is not a physics engine: almost
 every claim about it is a JUnit assertion and a mutation of a few lines. The table below is
@@ -186,6 +187,60 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java",
      "                for (String row : node.stringOption(\"limits\", \"\").split(\";\")) {",
      "                for (String row : \"\".split(\";\")) {"),
+
+    # ⚠️ A bone option is a BoneName, and every authoring call names the bone by a String. Left as
+    # a String the constant is fine in memory and REFUSED by the codec on save — the bone comes
+    # back from disk as nothing, the chain never builds, and the only trace is one log line.
+    ("a bone written by name stays a String, and the codec drops it on save",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/animation/EsTypeHandles.java",
+     "        if (value instanceof String name && BONE.equals(type)) {\n"
+     "            return com.lowdragmc.entitystudio.core.skeleton.BoneName.of(name);\n"
+     "        }",
+     "        if (false) {\n"
+     "            return null;\n"
+     "        }"),
+]
+
+# The fox WORN BY THE PLAYER, walked and turned with the real keys — the one report this feature
+# had. One run of es_physics_bone_ride each (~90 s).
+#
+#     python tools/mutate_physicsbone.py --ride
+RIDE_MUTATIONS = [
+    # ⚠️ THE flying tail. A ticked entity's motion differentiated per frame off its interpolated
+    # position: zero inside a tick, the whole tick's change of speed in the one frame at its end.
+    # Killed by "sampled on the tick clock": a frame's length is not a whole number of ticks.
+    ("the rig's motion is sampled per frame off the interpolated transform",
+     RUNTIME + "prefab/AnimationBlueprintComponent.java",
+     "        int tick = host.tickCount;\n"
+     "        if (tick == physicsBoneSampledTick) {\n"
+     "            return;\n"
+     "        }\n"
+     "        int elapsed = physicsBoneSampledTick < 0 ? 0 : tick - physicsBoneSampledTick;\n"
+     "        physicsBoneSampledTick = tick;\n"
+     "        if (elapsed <= 0) {\n"
+     "            return;   // the first sight of this host, or a host that went backwards: nothing to differentiate\n"
+     "        }\n"
+     "        tree.hostToWorld(physicsBoneTickMatrix, 1f);\n"
+     "        physicsBoneTickMatrix.mul(rig.transform().localToWorld());\n"
+     "        for (var chain : instance.physicsBones()) {\n"
+     "            chain.sampleMotion(instance, physicsBoneTickMatrix, elapsed * TICK_SECONDS);\n"
+     "        }",
+     "        for (var chain : instance.physicsBones()) {\n"
+     "            chain.sampleMotion(instance, physicsBoneMatrix, deltaSeconds);\n"
+     "        }"),
+
+    # The chest. The gizmo stepping down into the rig's root bone, whose matrix carries the
+    # import's facing flip — so the chain was drawn turned round on the far side of the animal.
+    ("the gizmo draws the chain in the root bone's frame instead of the pose's",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/prefab/PhysicsBoneGizmo.java",
+     "    public static Matrix4f chainFrame(AnimationBlueprintComponent component, ESObject owner) {\n"
+     "        return new Matrix4f();\n"
+     "    }",
+     "    public static Matrix4f chainFrame(AnimationBlueprintComponent component, ESObject owner) {\n"
+     "        ESObject rig = component.rootBone().resolve(owner.root());\n"
+     "        return rig == null ? new Matrix4f() : new Matrix4f(owner.transform().localToWorld())\n"
+     "                .invert().mul(rig.transform().localToWorld());\n"
+     "    }"),
 ]
 
 # Mutations only the running client can judge: the wiring between a component, a pose source, a
@@ -256,8 +311,8 @@ UITEST_MUTATIONS = [
 # here so the next sweep does not spend a run rediscovering that it cannot be killed.
 
 
-def run_uitest():
-    """One run of the physics-bone scenario.
+def run_uitest(scenario="es_physics_bone"):
+    """One run of a physics-bone scenario.
 
     ⚠️ ``LDLIB2_TEST_EARLY_WINDOW=false`` in the environment — the client sub-builds do not inherit
     Gradle properties, and without it a machine with a display opens a real window and the run stalls
@@ -270,7 +325,7 @@ def run_uitest():
     environment = dict(os.environ)
     environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
     proc = subprocess.run(_mod.launcher()
-                          + ["runParTest", "verifyParTest", "-PldTest=es_physics_bone",
+                          + ["runParTest", "verifyParTest", "-PldTest=" + scenario,
                              "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
                              "--console=plain"],
                           capture_output=True, timeout=1800, env=environment, **_mod.DECODE)
@@ -326,10 +381,25 @@ def main_uitest(only=None):
     _mod.sweep(table, lambda entry: run_uitest(), lambda entry: entry)
 
 
+def main_ride(only=None):
+    table = _mod.select(RIDE_MUTATIONS, only, 0)
+    if not table:
+        print("no ride mutation label contains", repr(only))
+        return
+    fails = run_uitest("es_physics_bone_ride")
+    if fails:
+        print("ABORTED: the ride scenario does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: run_uitest("es_physics_bone_ride"), lambda entry: entry)
+
+
 if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--uitest" in sys.argv:
         main_uitest(only)
+    elif "--ride" in sys.argv:
+        main_ride(only)
     elif "--gametest" in sys.argv:
         main_gametest(only)
     else:

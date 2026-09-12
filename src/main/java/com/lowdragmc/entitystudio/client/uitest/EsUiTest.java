@@ -479,6 +479,37 @@ public final class EsUiTest {
         return path;
     }
 
+    /**
+     * Opens an asset that is already in the library, by its reference, through the same edit flow
+     * as {@link #addAndOpen} — for a scenario whose fixture wrote the asset some other way.
+     *
+     * @throws IllegalStateException when nothing in the library answers to the reference
+     */
+    public static <T> IResourcePath openByRef(TestContext ctx, Resource<T> resource, String ref) {
+        IResourcePath path = IResourcePath.parse(ref);
+        if (path == null || resource.getResourceInstance().getResource(path) == null) {
+            // a bare name, the way AssetLookup.findByRef also accepts one
+            path = null;
+            for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
+                if (ref.equals(entry.getResourceName())) {
+                    path = entry.path();
+                    break;
+                }
+            }
+        }
+        if (path == null) {
+            throw new IllegalStateException("no " + resource.getName() + " asset at '" + ref + "'");
+        }
+        IResourceProvider<T> provider = fileProvider(resource);
+        if (provider == null) {
+            throw new IllegalStateException("no writable provider for " + resource.getName());
+        }
+        var container = resource.createResourceProviderContainer(provider);
+        container.setEditor(editor(ctx));
+        container.editResource(path);
+        return path;
+    }
+
     // ---- live editor objects ----
 
     public static ESEditor editor(TestContext ctx) {
