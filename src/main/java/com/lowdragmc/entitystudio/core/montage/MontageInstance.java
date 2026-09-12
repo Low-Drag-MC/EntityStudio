@@ -74,7 +74,7 @@ public final class MontageInstance {
     private String activeBlendProfile = "";
     /**
      * The blend's linear alpha at the moment it was last aimed somewhere new — Unreal keeps this
-     * outside its {@code FAlphaBlend} ({@code AnimMontage.h:426}) and so do we, because only a Time
+     * outside its {@code FAlphaBlend} ({@code AnimMontage.h:427}) and so do we, because only a Time
      * Factor profile reads it: it is what stops a bone jumping when a blend reverses mid-flight.
      */
     private float blendStartAlpha;
@@ -320,6 +320,12 @@ public final class MontageInstance {
             player.queueBlendingOut(this, interrupted);
         } else if (blendOut.time() < blend.blendTime()) {
             blend.setBlendTime(blendOut.time());
+            // ⚠️ Re-sampled here as well (AnimMontage.cpp:1640): the profile is deliberately left
+            // alone on this path, but the alpha is not the same question. Shortening re-derives the
+            // blend's alpha from where the value now sits, so a start alpha left over from the first
+            // stop would send every bone a Time Factor scales back towards full weight for a frame —
+            // one visible tug, on a montage that is already on its way out.
+            blendStartAlpha = blend.alpha();
             blend.setDesiredValue(0f);
         }
         if (blend.blendTime() <= 0f) {
@@ -681,6 +687,12 @@ public final class MontageInstance {
      * {@code UpdateActiveStateBranchingPoints}: end what the playhead left (as reached), then
      * begin what it entered. A window is active on {@code (time, endTime]}.
      *
+     * <p>⚠️ Against the montage's <b>trigger</b> times ({@link Montage#triggerTimeOf}), which is what
+     * Unreal compares here as well ({@code AnimMontage.cpp:2905-2907}): the markers the sub-stepper
+     * stops on carry the same offset, and reading one through it and the other around it makes a
+     * window whose end sits on a section boundary close on its marker and then look open again on
+     * the boundary itself — a second BEGIN, and a second END after that.
+     *
      * @return false if a handler terminated this instance
      */
     private boolean updateActiveStateBranchingPoints(float currentTrackPos) {
@@ -691,9 +703,9 @@ public final class MontageInstance {
         BranchingPointSink sink = player.notifySink();
         // end what the playhead left, then begin what it entered — two passes, like Unreal's
         for (int i = stateIndices.length - 1; i >= 0; i--) {
-            NotifyEvent event = montage.notify(stateIndices[i]);
-            boolean active = currentTrackPos > event.time() && currentTrackPos <= event.endTime();
-            if (!active && sink.isActive(this, event)) {
+            int index = stateIndices[i];
+            NotifyEvent event = montage.notify(index);
+            if (!isWindowActive(index, currentTrackPos) && sink.isActive(this, event)) {
                 sink.end(this, event, true);
                 if (terminated) {
                     return false;
@@ -702,8 +714,7 @@ public final class MontageInstance {
         }
         for (int index : stateIndices) {
             NotifyEvent event = montage.notify(index);
-            boolean active = currentTrackPos > event.time() && currentTrackPos <= event.endTime();
-            if (active && !sink.isActive(this, event)) {
+            if (isWindowActive(index, currentTrackPos) && !sink.isActive(this, event)) {
                 sink.begin(this, event);
                 if (terminated) {
                     return false;
@@ -711,6 +722,12 @@ public final class MontageInstance {
             }
         }
         return true;
+    }
+
+    /** Whether {@code currentTrackPos} is inside that window, as the sub-stepper's markers see it. */
+    private boolean isWindowActive(int notifyIndex, float currentTrackPos) {
+        return currentTrackPos > montage.triggerTimeOf(notifyIndex)
+                && currentTrackPos <= montage.endTriggerTimeOf(notifyIndex);
     }
 
     /** {@code BranchingPointEventHandler}: the marker the sub-step stopped on, right now. */

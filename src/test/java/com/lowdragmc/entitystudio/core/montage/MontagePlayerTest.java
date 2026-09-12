@@ -404,6 +404,31 @@ class MontagePlayerTest {
     }
 
     /**
+     * <b>A branching point at the very start of a montage fires.</b>
+     *
+     * <p>⚠️ Unreal moves such a notify just <i>after</i> 0 ({@code AnimSequenceBase.cpp:813-824}),
+     * and that is the only direction that can work: a sub-stepper that begins at 0 and looks for
+     * markers in {@code (from, to]} can never report the instant 0 itself. An earlier round of this
+     * had the rule backwards and refused to follow Unreal at all, which left the first frame of a
+     * montage unable to carry a branching point — a combo window opening on frame one, say.
+     */
+    @Test
+    void aBranchingPointAtTheStartOfAMontageStillFires() {
+        Clip clip = clip("swing", 1f);
+        Montage montage = simple(clip, Montage.defaultSections(),
+                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0f, "Open")
+                        .withTickType(NotifyTickType.BRANCHING_POINT));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        player.play(montage);
+
+        player.advance(0.1f);
+
+        assertEquals(1, recorder.fires.size(), "fired once, on the first step");
+        assertEquals("Open", recorder.fires.get(0).name());
+    }
+
+    /**
      * <b>A window that closes exactly where its section ends still gets to decide what comes next</b>
      * — the combo window an author reaches for first (doc 24 §4.16).
      *
@@ -417,6 +442,11 @@ class MontagePlayerTest {
      * <p>Auto blend-out is off so that the only thing this can be measuring is the order of the two
      * events: with it on, the same montage would have begun blending out before the window even
      * opened, which is a different (and authored) deadline.
+     *
+     * <p>⚠️⚠️ And the window has to <b>open and close exactly once</b>. The offset belongs to the
+     * notify, not to its marker: a version that moved only the marker closed the window on it and
+     * then found it open again on the boundary itself, so a script's window handler ran twice — a
+     * combo that queued two stages from one press, a damage window that judged two hits.
      */
     @Test
     void aWindowClosingOnTheSectionBoundaryStillChoosesTheNextSection() {
@@ -447,6 +477,14 @@ class MontagePlayerTest {
         assertEquals(List.of("started:m", "blendedIn:m", "section:B:false"), recorder.events);
         assertEquals(0.6f, instance.position(), EPS, "straight on into B rather than stopping at A's end");
         assertTrue(instance.isPlaying());
+        List<String> windowPhases = new ArrayList<>();
+        for (NotifyFire fire : recorder.fires) {
+            if (fire.phase() != NotifyPhase.TICK) {
+                windowPhases.add(fire.name() + ":" + fire.phase());
+            }
+        }
+        assertEquals(List.of("ComboWindow:BEGIN", "ComboWindow:END"), windowPhases,
+                "opened once and closed once — not reopened on the boundary its marker sat before");
     }
 
     @Test

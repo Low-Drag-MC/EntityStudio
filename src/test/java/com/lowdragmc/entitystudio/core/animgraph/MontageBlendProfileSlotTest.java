@@ -89,6 +89,16 @@ class MontageBlendProfileSlotTest {
                 new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES);
     }
 
+    /** A montage that names the same table on the way in and on the way out — see the reversal test. */
+    private static Montage profiledBothWays(Clip clip, float blend, String profile) {
+        return new Montage(clip.name() + "_m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(SLOT,
+                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(), new MontageBlend(blend, AlphaBlendOption.LINEAR, profile),
+                new MontageBlend(blend, AlphaBlendOption.LINEAR, profile), -1f, false, "", 0,
+                Clip.NO_NOTIFIES);
+    }
+
     private static float x(AnimGraphInstance instance, int joint) {
         LocalPose pose = new LocalPose(3);
         instance.evaluate(pose);
@@ -112,6 +122,87 @@ class MontageBlendProfileSlotTest {
 
         assertEquals(0.5f, x(instance, 2), EPS, "the arm blends with the montage");
         assertEquals(1f, x(instance, 1), EPS, "the spine is twice as far along");
+    }
+
+    /**
+     * ⚠️ <b>The snapshot has to carry which easing the blend uses</b>, because the bone's own alpha
+     * is the blend's divided and then eased <i>again</i>.
+     *
+     * <p>Every other fixture here lands the profiled bone on a divided alpha of 0.5, where LINEAR and
+     * the {@code HERMITE_CUBIC} default agree exactly — which is how a snapshot that forgot to copy
+     * the option would pass all of them. A sixth of the way in puts the bone at 0.3, where they do
+     * not: LINEAR says 0.3 and the default says 0.216.
+     */
+    @Test
+    void theSnapshotCarriesWhichEasingTheBlendUses() {
+        Clip swing = spineAndArm("swing", 2f);
+        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
+        MontagePlayer player = attach(instance, swing);
+
+        player.play(profiled(swing, 1f, "UpperBody"));
+        frame(player, instance, 0.15f);
+
+        assertEquals(2f * 0.3f, x(instance, 1), EPS, "the bone's own alpha, eased the blend's way");
+        assertEquals(2f * 0.15f, x(instance, 2), EPS, "and the montage's own weight everywhere else");
+    }
+
+    /**
+     * ⚠️ <b>A blend that reverses mid-flight does not jump.</b> Stopping a montage restarts its
+     * blend's alpha at 0, so a Time Factor bone would read "nothing has happened yet" and snap back
+     * to the pose underneath — unless the alpha the blend turned around from came with it
+     * ({@code MontageInstance.blendStartAlpha}). Every other test here plays from a standstill,
+     * where that number is 0 and cannot be told from a missing one.
+     *
+     * <p>⚠️⚠️ The montage names the table on <b>both</b> of its blends, and that is not incidental:
+     * a blend out that names none turns the per-bone path off on the frame it starts, and every bone
+     * the table had run ahead drops to the montage's scalar weight in one frame. Unreal does exactly
+     * the same ({@code ActiveBlendProfile = InBlendOutSettings.BlendProfile}, null when the asset has
+     * no {@code BlendProfileOut}) — so "set both, or accept the pop" is an authoring rule, not a bug.
+     */
+    @Test
+    void aBoneDoesNotJumpWhenTheBlendReversesMidFlight() {
+        Clip swing = spineAndArm("swing", 2f);
+        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.4f, false))));
+        AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
+        MontagePlayer player = attach(instance, swing);
+        Montage montage = profiledBothWays(swing, 1f, "UpperBody");
+
+        player.play(montage);
+        frame(player, instance, 0.5f);
+        assertEquals(2f, x(instance, 1), EPS, "the spine is there already, half way through the blend");
+
+        // and now it is asked to leave, over its own second: the spine must stay where it was
+        player.stop(1f, montage);
+        frame(player, instance, 0f);
+
+        assertEquals(2f, x(instance, 1), 0.01f, "no snap back on the frame the blend turned around");
+    }
+
+    /**
+     * ⚠️ <b>Whose profile a blend-out runs under.</b> A montage pushed out by another of its own
+     * group blends out under the <b>new</b> montage's blend in — that is the blend the two share —
+     * and nothing else in this file plays two montages of one group.
+     */
+    @Test
+    void aMontagePushedOutOfItsGroupBlendsOutUnderTheNewMontagesProfile() {
+        Clip first = spineAndArm("first", 2f);
+        Clip second = spineAndArm("second", 5f);
+        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
+        MontagePlayer player = attach(instance, first, second);
+
+        int pushed = player.play(profiled(first, 0f, ""));
+        frame(player, instance, 0.1f);
+        assertEquals("", player.instance(pushed).activeBlendProfile(), "it named none of its own");
+
+        player.play(profiled(second, 0.5f, "UpperBody"));
+
+        assertEquals("UpperBody", player.instance(pushed).activeBlendProfile(),
+                "and blends out under the one that pushed it");
     }
 
     /** And once the blend is over every bone is at the montage, profile or no profile. */

@@ -71,6 +71,9 @@ public final class Montage {
     private final float length;
     private final BranchingPoint[] branchingPoints;
     private final int[] branchingStateNotifyIndices;
+    /** Per notify, its own instant moved off one nothing can be at — see {@link #triggerOffset}. */
+    private final float[] notifyTriggerTimes;
+    private final float[] notifyEndTriggerTimes;
 
     public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
                    MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
@@ -151,6 +154,22 @@ public final class Montage {
         this.notifies = clamped;
         this.notifyTracks = NotifyTrack.covering(notifyTracks.clone(), clamped);
 
+        // ⚠️ The trigger times first, and for EVERY notify: they are the notify's own instants as
+        // this montage reads them — the markers below are built from them and so is "is that window
+        // still open" (MontageInstance.updateActiveStateBranchingPoints). Unreal keeps the offset on
+        // the notify itself for exactly that reason (FAnimNotifyEvent::TriggerTimeOffset), and
+        // reading one through the offset and the other around it is how a window ends up firing
+        // twice at a section boundary.
+        this.notifyTriggerTimes = new float[clamped.length];
+        this.notifyEndTriggerTimes = new float[clamped.length];
+        for (int i = 0; i < clamped.length; i++) {
+            float offset = triggerOffset(clamped[i].time(), length, sorted);
+            notifyTriggerTimes[i] = clamped[i].time() + offset;
+            notifyEndTriggerTimes[i] = clamped[i].isState()
+                    ? clamped[i].endTime() + triggerOffset(clamped[i].endTime(), length, sorted)
+                    : notifyTriggerTimes[i];
+        }
+
         // RefreshBranchingPointMarkers (AnimMontage.cpp:663): a begin marker per branching point,
         // and for a state an end marker too; sorted by time so the sub-stepper finds the first
         List<BranchingPoint> markers = new ArrayList<>();
@@ -160,9 +179,9 @@ public final class Montage {
             if (!notify.isBranchingPoint()) {
                 continue;
             }
-            markers.add(new BranchingPoint(triggerTime(notify.time(), sorted), i, true));
+            markers.add(new BranchingPoint(notifyTriggerTimes[i], i, true));
             if (notify.isState()) {
-                markers.add(new BranchingPoint(triggerTime(notify.endTime(), sorted), i, false));
+                markers.add(new BranchingPoint(notifyEndTriggerTimes[i], i, false));
                 stateIndices.add(i);
             }
         }
@@ -172,39 +191,68 @@ public final class Montage {
     }
 
     /**
-     * ⚠️ <b>How far before a section boundary a marker sitting on it is triggered</b> —
+     * ⚠️ <b>How far a notify sitting on an instant nothing can be "at" is moved</b> —
      * {@code NOTIFY_TRIGGER_OFFSET} ({@code AnimTypes.cpp:13}, {@code UE_KINDA_SMALL_NUMBER}).
      */
     public static final float NOTIFY_TRIGGER_OFFSET = 1e-4f;
 
     /**
-     * When a branching point sits <b>exactly on a section boundary</b>, the instant the sub-stepper
-     * stops on is nudged just before it — Unreal's {@code CalculateOffsetFromSections}
-     * ({@code AnimMontage.cpp:887-898}) with {@code EAnimEventTriggerOffsets::OffsetBefore}.
+     * <b>Which way a notify is nudged off an instant the playhead cannot stop on</b> — Unreal's
+     * {@code UAnimMontage::CalculateOffsetForNotify} ({@code AnimMontage.cpp:920-928}), which asks
+     * two questions in this order:
      *
-     * <p>This is what makes the most natural way to author a combo window work: a window that closes
-     * exactly where the section ends. Without the nudge its end lands on the same instant the
+     * <ol>
+     *   <li>{@code UAnimSequenceBase::CalculateOffsetForNotify} ({@code AnimSequenceBase.cpp:813-824}):
+     *       a notify at <b>0</b> is moved <i>after</i> it (+) and one at the <b>end</b> <i>before</i>
+     *       it (−). Both ends are instants a sub-stepper looking in {@code (from, to]} never reports:
+     *       it starts at 0, and it stops just short of the last section's end.</li>
+     *   <li>only if neither: a notify on a <b>section boundary</b> is moved before it
+     *       ({@code CalculateOffsetFromSections}, {@code AnimMontage.cpp:887-898}).</li>
+     * </ol>
+     *
+     * <p>The section rule is what makes the most natural way to author a combo window work: a window
+     * that closes exactly where the section ends. Without it the end lands on the same instant the
      * sub-stepper consumes the boundary at, and the handler that would have queued the next section
      * runs <i>after</i> the montage has already decided there is none — so the window's last frame
-     * silently does nothing. With it, the window closes on the section's last sub-step and the
-     * boundary is consumed on the next one, which is the order everything else assumes.
+     * silently does nothing.
      *
-     * <p>⚠️ <b>Not below zero</b>, which is where we leave Unreal: a notify at the very start of a
-     * montage coincides with the first section's own start, and Unreal nudges that one to
-     * {@code -1e-4} — out of reach of a sub-stepper that starts at 0 and looks in
-     * {@code (from, to]}, so the notify never fires at all. There is nothing to be "just before" at
-     * the start of a montage.
+     * <p>⚠️ An earlier round of this had the first rule backwards — it claimed Unreal nudges a notify
+     * at 0 to {@code -1e-4} and refused to follow. Unreal nudges it to {@code +1e-4}, which is the
+     * only direction that can be reached at all, and the same applies at the other end: a window
+     * ending exactly at the montage's length gets its END marker at {@code length - 1e-4} rather
+     * than never.
      */
-    private static float triggerTime(float time, MontageSection[] sections) {
-        if (time <= NOTIFY_TRIGGER_OFFSET) {
-            return time;
+    private static float triggerOffset(float time, float length, MontageSection[] sections) {
+        if (time <= 0f) {
+            return NOTIFY_TRIGGER_OFFSET;
+        }
+        if (time >= length) {
+            return -NOTIFY_TRIGGER_OFFSET;
         }
         for (MontageSection section : sections) {
             if (Math.abs(section.time() - time) <= NOTIFY_TRIGGER_OFFSET) {
-                return time - NOTIFY_TRIGGER_OFFSET;
+                return -NOTIFY_TRIGGER_OFFSET;
             }
         }
-        return time;
+        return 0f;
+    }
+
+    /**
+     * When this montage's notify {@code index} fires — its own time, moved off an instant nothing
+     * can be at (see {@link #triggerOffset}).
+     *
+     * <p>⚠️ Everything that asks "has the playhead reached it" or "is that window still open" has to
+     * read <b>these</b> and not {@code NotifyEvent.time()}: the sub-stepper stops on one and the
+     * window test compares against the other, and 1e-4 between them is a window that opens or closes
+     * twice at a section boundary.
+     */
+    public float triggerTimeOf(int notifyIndex) {
+        return notifyTriggerTimes[notifyIndex];
+    }
+
+    /** The same for the end of a state notify's window; a point notify's own instant otherwise. */
+    public float endTriggerTimeOf(int notifyIndex) {
+        return notifyEndTriggerTimes[notifyIndex];
     }
 
     /** The sections a montage gets when it has none: one, called {@value #DEFAULT_SECTION}, at 0. */
