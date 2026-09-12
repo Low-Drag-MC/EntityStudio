@@ -80,15 +80,19 @@ public final class PhysicsBoneSettings {
      * <b>How much turning on the spot throws the chain out</b> — Unreal's
      * {@code SimSpaceSettings.SimSpaceAngularAlpha}.
      *
-     * <p>⚠️ <b>One here, where Unreal's default is zero</b>, and the difference is deliberate. The
-     * simulation runs in the rig's own space, so a character that spins where it stands has not moved
-     * at all as far as the solver can see, and its tail does not stir. Unreal leaves that switched off
-     * and expects the setup to opt in; for this project "turn round and the tail swings" is the
-     * feature, so it is on. Zero here gives Unreal's behaviour exactly.
+     * <p><b>Zero, which is Unreal's default too.</b> The simulation runs in the rig's own space, so a
+     * character that spins where it stands has not moved at all as far as the solver can see: the
+     * chain turns with the body as if it were part of it, and does not stir. That is what most
+     * games ship, and it is what this shipped with <i>on</i> for a while, "so that turning round
+     * swings the tail" — and what it did instead was fling it. A Minecraft body's yaw is not a
+     * smooth quantity: a mouse flick turns the body tens of degrees in one tick, which is a turn
+     * rate of ten to fifteen radians a second, and the centrifugal term goes with the SQUARE of
+     * that — three g on a half-block tail, every time the player looks round. Turn it up on a rig
+     * whose turning is gentle, or when the whip is the point.
      */
     @Configurable(name = "es.physics_bone.turn_response", tips = "es.physics_bone.turn_response.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
-    public float turnResponse = 1f;
+    public float turnResponse = 0f;
 
     /**
      * How much the body's own acceleration throws the chain — Unreal's

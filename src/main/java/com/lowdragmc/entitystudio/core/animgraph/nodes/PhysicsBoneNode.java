@@ -130,8 +130,18 @@ public final class PhysicsBoneNode extends AnimNode {
      * @param rigToWorld the rig root's full matrix into the level, entity and all
      * @param gravity    blocks per second squared, positive
      */
-    public void preUpdate(AnimGraphInstance instance, Matrix4f rigToWorld, float gravity, float dt) {
-        state(instance).sim.measure(rigToWorld, gravity, dt, settings);
+    public void preUpdate(AnimGraphInstance instance, Matrix4f rigToWorld, float gravity) {
+        state(instance).sim.measure(rigToWorld, gravity, settings);
+    }
+
+    /**
+     * The other game-thread reading: where the rig has moved to since the last time this was
+     * called, over {@code seconds}. ⚠️ On a ticked host this is called <b>once a tick</b> with the
+     * tick's own transform, not once a frame with the interpolated one — see
+     * {@link PhysicsBoneSim#sampleMotion} for what happens otherwise.
+     */
+    public void sampleMotion(AnimGraphInstance instance, Matrix4f rigToWorld, float seconds) {
+        state(instance).sim.sampleMotion(rigToWorld, seconds, settings);
     }
 
     /** The simulation for one instance of this graph — for the editor's gizmo and for tests. */

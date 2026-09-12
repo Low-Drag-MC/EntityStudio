@@ -20,12 +20,14 @@ import java.util.List;
  * <h2>The two halves, and why they are separate calls</h2>
  *
  * <ul>
- *   <li>{@link #measure} takes the rig's <b>world</b> matrix and the world's gravity. Everything it
- *       reads comes from outside the rig, so it belongs on whichever thread owns those — the render
- *       thread, here as in Unreal, whose {@code FAnimNode_AnimDynamics::PreUpdate} does the same
- *       and for the same reason.</li>
- *   <li>{@link #apply} takes a pose and edits it. It reads nothing but that pose and what
- *       {@code measure} left behind, which is what makes it safe on a worker.</li>
+ *   <li>{@link #measure} takes the rig's <b>world</b> matrix and the world's gravity, and
+ *       {@link #sampleMotion} how that matrix has moved. Everything they read comes from outside
+ *       the rig, so they belong on whichever thread owns those — the render thread, here as in
+ *       Unreal, whose {@code FAnimNode_AnimDynamics::PreUpdate} does the same and for the same
+ *       reason. ⚠️ They are two calls because they run on two clocks: gravity is a per-frame fact,
+ *       but a ticked entity's motion is only true once a tick — see {@code sampleMotion}.</li>
+ *   <li>{@link #apply} takes a pose and edits it. It reads nothing but that pose and what the two
+ *       above left behind, which is what makes it safe on a worker.</li>
  * </ul>
  *
  * <p>⚠️ Not thread-safe and not meant to be: one of these belongs to one chain on one rig, and the
@@ -87,37 +89,17 @@ public final class PhysicsBoneSim {
     }
 
     /**
-     * <b>The render-thread half</b>: turn the world's gravity and the rig's own travel into the
-     * simulation's space.
-     *
-     * <h2>⚠️ Why the rig's motion has to be injected at all</h2>
-     *
-     * <p>The simulation runs in the rig's own frame, so a character walking or turning has not moved
-     * as far as the solver can see — a chain would hang perfectly still while its owner sprinted
-     * past. Unreal solves it the same way and calls the knobs {@code ComponentLinearAccScale} and
-     * {@code SimSpaceAngularAlpha}: measure the rig's motion in the world, turn it round, and apply
-     * it as the pseudo-force of an accelerating frame.
-     *
-     * <p>The alternative — simulating in world space — is worse in exactly one important way: a
-     * teleport becomes a chain stretched across the map.
+     * <b>The render-thread half, per frame</b>: the world's gravity and the rig's scale, turned into
+     * the simulation's space — what the rig <i>is</i> this frame, as opposed to how it is moving,
+     * which is {@link #sampleMotion}'s and arrives on its own clock.
      *
      * @param rigToWorld the rig root's <b>full</b> matrix into the level, entity and all
      * @param worldGravity blocks per second squared, positive
      */
-    public void measure(Matrix4f rigToWorld, float worldGravity, float deltaSeconds,
-                        PhysicsBoneSettings settings) {
+    public void measure(Matrix4f rigToWorld, float worldGravity, PhysicsBoneSettings settings) {
         framesMeasured++;
-        if (!(deltaSeconds > 0f)) {
-            return;
-        }
-        rigToWorld.getTranslation(scratchA);
         rigToWorld.getUnnormalizedRotation(scratchQ);
-        float lengthSquared = scratchQ.lengthSquared();
-        if (lengthSquared > 1.0E-12f && Float.isFinite(lengthSquared)) {
-            scratchQ.normalize();
-        } else {
-            scratchQ.identity();
-        }
+        normalise(scratchQ);
         // ⚠️⚠️ The rig's scale is not a detail. glTF carries no unit convention, so a model's own
         // space can be anything — the Khronos fox is about eighty units tall where a Mixamo rig is
         // about one — and the import bakes "how many blocks is one of those" onto the rig's root
@@ -132,10 +114,56 @@ public final class PhysicsBoneSim {
         if (settings.thickness * modelUnitsPerBlock != builtThickness) {
             needsRebuild = true;
         }
-
         // gravity, turned out of the world and into the rig
         scratchB.set(0f, -worldGravity / scale, 0f);
         scratchQ.transformInverse(scratchB, gravity);
+    }
+
+    /**
+     * <b>How the rig moved</b> since the last sample: its velocity, acceleration, angular velocity
+     * and angular acceleration in the world, turned into the simulation's space and kept until the
+     * next sample. The frames in between run on these numbers.
+     *
+     * <h2>⚠️ Why the rig's motion has to be injected at all</h2>
+     *
+     * <p>The simulation runs in the rig's own frame, so a character walking or turning has not moved
+     * as far as the solver can see — a chain would hang perfectly still while its owner sprinted
+     * past. Unreal solves it the same way and calls the knobs {@code ComponentLinearAccScale} and
+     * {@code SimSpaceAngularAlpha}: measure the rig's motion in the world, turn it round, and apply
+     * it as the pseudo-force of an accelerating frame. (⚠️ Unreal ships all three at <b>zero</b> —
+     * the tail there follows the animation and nothing else until an author opts in. Ours default
+     * on, see {@link PhysicsBoneSettings#turnResponse}.)
+     *
+     * <p>The alternative — simulating in world space — is worse in exactly one important way: a
+     * teleport becomes a chain stretched across the map.
+     *
+     * <h2>⚠️⚠️ Sample it where the motion is MADE, not where it is drawn</h2>
+     *
+     * <p>Unreal measures per frame because its actors move per frame. A Minecraft entity moves
+     * <b>per tick</b> and is drawn between ticks by interpolation, so its rendered position is a
+     * line with a corner in it twenty times a second. Differentiate that per frame and the velocity
+     * is a staircase; differentiate twice and the acceleration is <i>zero everywhere except at the
+     * corners</i>, where it is the whole tick's change of speed divided by one frame's sixteen
+     * milliseconds — a hammer blow at 60 fps, three times harder at 180. A fox walking at a perfectly
+     * steady pace was being told it accelerated at several g every tick, and its tail flew about
+     * accordingly. A caller with a ticked host therefore hands this the host's <b>tick</b> transform
+     * once per tick, with a tick's worth of seconds; a caller whose rig moves smoothly (a preview
+     * playing root motion) samples per frame, which is then the truth.
+     *
+     * @param rigToWorld   the rig root's full matrix into the level at the moment of the sample
+     * @param deltaSeconds the time since the previous sample
+     */
+    public void sampleMotion(Matrix4f rigToWorld, float deltaSeconds, PhysicsBoneSettings settings) {
+        if (!(deltaSeconds > 0f)) {
+            return;
+        }
+        rigToWorld.getTranslation(scratchA);
+        rigToWorld.getUnnormalizedRotation(scratchQ);
+        normalise(scratchQ);
+        float scale = uniformScale(rigToWorld);
+        if (!(scale > 1.0E-4f)) {
+            scale = 1f;
+        }
 
         externalAcceleration.zero();
         angularVelocity.zero();
@@ -177,6 +205,51 @@ public final class PhysicsBoneSim {
             previousAngularVelocity.zero();
         }
         previousRotation.set(scratchQ);
+        motionSamples++;
+        lastSampleSeconds = deltaSeconds;
+        peakExternalAcceleration = Math.max(peakExternalAcceleration, externalAcceleration.length());
+        peakAngularVelocity = Math.max(peakAngularVelocity, angularVelocity.length());
+    }
+
+    private static void normalise(Quaternionf q) {
+        float lengthSquared = q.lengthSquared();
+        if (lengthSquared > 1.0E-12f && Float.isFinite(lengthSquared)) {
+            q.normalize();
+        } else {
+            q.identity();
+        }
+    }
+
+    // ---- what the last samples looked like, for a test that wants to know WHY a tail moved ----
+
+    private int motionSamples;
+    private float lastSampleSeconds;
+    private float peakExternalAcceleration;
+    private float peakAngularVelocity;
+
+    /** How many motion samples have been taken. */
+    public int motionSamples() {
+        return motionSamples;
+    }
+
+    /** The interval the last motion sample covered — whole ticks, on a ticked host. */
+    public float lastSampleSeconds() {
+        return lastSampleSeconds;
+    }
+
+    /** The largest travel acceleration handed to the solver since {@link #resetPeaks}, model units per s². */
+    public float peakExternalAcceleration() {
+        return peakExternalAcceleration;
+    }
+
+    /** The largest turn rate handed to the solver since {@link #resetPeaks}, radians per second. */
+    public float peakAngularVelocity() {
+        return peakAngularVelocity;
+    }
+
+    public void resetPeaks() {
+        peakExternalAcceleration = 0f;
+        peakAngularVelocity = 0f;
     }
 
     /**

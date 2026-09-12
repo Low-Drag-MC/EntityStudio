@@ -2039,20 +2039,57 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         PrefabInstance tree = tree();
-        if (tree != null && tree.host() != null) {
-            tree.hostToWorld(physicsBoneMatrix, FrameTime.partialTicks());
-            physicsBoneMatrix.mul(rig.transform().localToWorld());
-        } else {
-            // a document: no entity, so the rig's own space is the only frame there is
-            physicsBoneMatrix.set(rig.transform().localToWorld());
-        }
+        net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
         float gravity = gravityOf(tree);
+        if (host == null) {
+            // a document or a preview: no entity, so the rig's own space is the only frame there
+            // is — and whatever moves it (a root motion preview) moves it per frame, so the frame IS
+            // the motion sample
+            physicsBoneMatrix.set(rig.transform().localToWorld());
+            for (var chain : instance.physicsBones()) {
+                chain.preUpdate(instance, physicsBoneMatrix, gravity);
+                if (deltaSeconds > 0f) {
+                    chain.sampleMotion(instance, physicsBoneMatrix, deltaSeconds);
+                }
+            }
+            return;
+        }
+        tree.hostToWorld(physicsBoneMatrix, FrameTime.partialTicks());
+        physicsBoneMatrix.mul(rig.transform().localToWorld());
         for (var chain : instance.physicsBones()) {
-            chain.preUpdate(instance, physicsBoneMatrix, gravity, deltaSeconds);
+            chain.preUpdate(instance, physicsBoneMatrix, gravity);
+        }
+        // ⚠️⚠️ The MOTION is sampled once a tick, from the tick's own transform, and not from the
+        // interpolated one the frame above just used. An entity moves per tick; between ticks the
+        // renderer draws a straight line from where it was to where it is. Differentiating that line
+        // per frame finds no acceleration at all inside a tick and the whole tick's change of speed
+        // squeezed into one frame at its end — a blow that scales with the frame rate, which is the
+        // one thing secondary motion must not do. A fox walking at a perfectly steady pace was being
+        // told, every tick, that it had just accelerated at several g. See PhysicsBoneSim.sampleMotion.
+        if (!(deltaSeconds > 0f)) {
+            return;
+        }
+        int tick = host.tickCount;
+        if (tick == physicsBoneSampledTick) {
+            return;
+        }
+        int elapsed = physicsBoneSampledTick < 0 ? 0 : tick - physicsBoneSampledTick;
+        physicsBoneSampledTick = tick;
+        if (elapsed <= 0) {
+            return;   // the first sight of this host, or a host that went backwards: nothing to differentiate
+        }
+        tree.hostToWorld(physicsBoneTickMatrix, 1f);
+        physicsBoneTickMatrix.mul(rig.transform().localToWorld());
+        for (var chain : instance.physicsBones()) {
+            chain.sampleMotion(instance, physicsBoneTickMatrix, elapsed * TICK_SECONDS);
         }
     }
 
+    private static final float TICK_SECONDS = 1f / 20f;
     private final transient org.joml.Matrix4f physicsBoneMatrix = new org.joml.Matrix4f();
+    private final transient org.joml.Matrix4f physicsBoneTickMatrix = new org.joml.Matrix4f();
+    /** The host tick the chains last sampled their motion at; −1 until they have. */
+    private transient int physicsBoneSampledTick = -1;
 
     /**
      * The gravity of the world this rig is in, per second squared.

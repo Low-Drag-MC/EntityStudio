@@ -392,7 +392,7 @@
   "es.physics_bone.thickness": "Thickness",
   "es.physics_bone.thickness.tips": "Half the width of a link, in blocks. Two things at once: a thicker link resists twisting more, and it stands further off any limit sphere.",
   "es.physics_bone.turn_response": "Turn Response",
-  "es.physics_bone.turn_response.tips": "How much of the body TURNING throws the chain. This is what makes a braid swing when the character spins on the spot - without it the chain cannot tell, because it is simulated in the body's own space. 0 switches it off.",
+  "es.physics_bone.turn_response.tips": "How much of the body TURNING throws the chain. Off by default, as in Unreal: the chain is simulated in the body's own space, so it turns with the body as if part of it. Turn it up and a spin on the spot swings the chain out - but a mouse flick turns a Minecraft body tens of degrees in one tick, and the fling goes with the square of that, so keep it low on anything a player steers.",
   "es.physics_bone.travel_response": "Travel Response",
   "es.physics_bone.travel_response.tips": "How much of the body's own acceleration throws the chain: start running and the tail is left behind, stop and it swings forward.",
   "es.physics_bone.max_acceleration": "Max Acceleration",
