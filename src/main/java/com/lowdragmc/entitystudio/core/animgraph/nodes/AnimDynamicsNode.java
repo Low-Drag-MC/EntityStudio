@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
@@ -15,7 +16,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * <b>A run of bones that swings</b> — a braid, a tail, a cape, a skirt.
+ * <b>A run of bones that swings</b> — a braid, a tail, a cape, a skirt — or one body on one bone.
  *
  * <p>Unreal's {@code FAnimNode_AnimDynamics}, and like it this is a <b>node in the graph</b>:
  * {@code FAnimNode_AnimDynamics : FAnimNode_SkeletalControlBase}, which takes an input pose
@@ -43,11 +44,13 @@ public final class AnimDynamicsNode extends AnimNode {
     private final String rootBone;
     private final String tipBone;
     private final AnimDynamicsSettings settings;
+    private volatile List<AnimPhysBodyDefinition> bodies;
     private volatile List<AnimPhysSphericalLimit> sphericalLimits;
     private volatile List<AnimPhysPlanarLimit> planarLimits;
 
     public AnimDynamicsNode(AnimNode source, ValuePin alpha, String rootBone, String tipBone,
-                            AnimDynamicsSettings settings, List<AnimPhysSphericalLimit> sphericalLimits,
+                            AnimDynamicsSettings settings, List<AnimPhysBodyDefinition> bodies,
+                            List<AnimPhysSphericalLimit> sphericalLimits,
                             List<AnimPhysPlanarLimit> planarLimits, int stateSlot) {
         super(stateSlot);
         this.source = source;
@@ -55,6 +58,7 @@ public final class AnimDynamicsNode extends AnimNode {
         this.rootBone = rootBone;
         this.tipBone = tipBone;
         this.settings = settings;
+        this.bodies = List.copyOf(bodies);
         this.sphericalLimits = List.copyOf(sphericalLimits);
         this.planarLimits = List.copyOf(planarLimits);
     }
@@ -100,8 +104,9 @@ public final class AnimDynamicsNode extends AnimNode {
     public void evaluate(AnimGraphInstance instance, LocalPose out) {
         source.evaluate(instance, out);
         State s = state(instance);
-        if (s.alpha <= RELEVANCY_EPS || !(s.deltaSeconds > 0f)) {
-            return;   // switched off: the animation's own pose stands, untouched
+        // switched off, by the pin or by Unreal's bDoEval: the animation's own pose stands, untouched
+        if (!settings.doEval || s.alpha <= RELEVANCY_EPS || !(s.deltaSeconds > 0f)) {
+            return;
         }
         Skeleton skeleton = instance.binding().skeleton();
         s.model.computeFrom(skeleton, out);
@@ -112,7 +117,7 @@ public final class AnimDynamicsNode extends AnimNode {
             animated.copyFrom(out);
         }
         boolean applied = s.sim.apply(s.deltaSeconds, skeleton, s.model, out,
-                rootBone, tipBone, settings, sphericalLimits, planarLimits);
+                rootBone, tipBone, settings, bodies, sphericalLimits, planarLimits);
         if (animated != null) {
             if (applied) {
                 // this pose is the simulated one; walk it back toward the animation by 1 − alpha,
@@ -130,11 +135,12 @@ public final class AnimDynamicsNode extends AnimNode {
      * gets this still evaluates — the chain simply measures no travel and no turn, which is what a
      * rig standing still looks like, rather than a chain flung across the map by a stale matrix.
      *
-     * @param rigToWorld the rig root's full matrix into the level, entity and all
-     * @param gravity    blocks per second squared, positive
+     * @param rigToWorld   the rig root's full matrix into the level, entity and all
+     * @param modelToActor the rig root's matrix into its prefab — Unreal's Actor space
+     * @param gravity      blocks per second squared, positive
      */
-    public void preUpdate(AnimGraphInstance instance, Matrix4f rigToWorld, float gravity) {
-        state(instance).sim.measure(rigToWorld, gravity, settings);
+    public void preUpdate(AnimGraphInstance instance, Matrix4f rigToWorld, Matrix4f modelToActor, float gravity) {
+        state(instance).sim.measure(rigToWorld, modelToActor, gravity, settings);
     }
 
     /**
@@ -143,8 +149,8 @@ public final class AnimDynamicsNode extends AnimNode {
      * tick's own transform, not once a frame with the interpolated one — see
      * {@link AnimDynamicsSim#sampleMotion} for what happens otherwise.
      */
-    public void sampleMotion(AnimGraphInstance instance, Matrix4f rigToWorld, float seconds) {
-        state(instance).sim.sampleMotion(rigToWorld, seconds, settings);
+    public void sampleMotion(AnimGraphInstance instance, Matrix4f rigToWorld, Matrix4f modelToActor, float seconds) {
+        state(instance).sim.sampleMotion(rigToWorld, modelToActor, seconds, settings);
     }
 
     /** The simulation for one instance of this graph — for the editor's gizmo and for tests. */
@@ -164,6 +170,11 @@ public final class AnimDynamicsNode extends AnimNode {
         return settings;
     }
 
+    /** The per-body setup, root first — Unreal's {@code PhysicsBodyDefinitions}. */
+    public List<AnimPhysBodyDefinition> bodies() {
+        return bodies;
+    }
+
     /** The balls the chain is kept out of (or inside) — Unreal's {@code SphericalLimits}. */
     public List<AnimPhysSphericalLimit> sphericalLimits() {
         return sphericalLimits;
@@ -175,15 +186,19 @@ public final class AnimDynamicsNode extends AnimNode {
     }
 
     /**
-     * Replaces the balls this chain has to miss, on a graph that is already running.
+     * Replaces a list on a graph that is already running.
      *
-     * <p>⚠️ The one mutable thing on a compiled node, and it is here for the same reason Unreal's
+     * <p>⚠️ The mutable things on a compiled node, and they are here for the same reason Unreal's
      * details panel edits a live {@code FAnimNode_AnimDynamics} rather than rebuilding the blueprint:
      * a limit is tuned by watching the chain, and recompiling the whole graph on every keystroke
      * would throw the simulation's state away on each one — which is exactly the thing being looked
      * at. Every instance of this graph shares the list, which is what "a property of the node"
-     * means.
+     * means; a new list is a new identity, which is how the simulation knows to rebuild its bodies.
      */
+    public void setBodies(List<AnimPhysBodyDefinition> next) {
+        bodies = List.copyOf(next);
+    }
+
     public void setSphericalLimits(List<AnimPhysSphericalLimit> next) {
         sphericalLimits = List.copyOf(next);
     }

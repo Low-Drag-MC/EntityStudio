@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animdynamics;
 
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -195,6 +196,127 @@ public final class AnimPhysLimits {
         float speed = distance / deltaTime;
         nextLinear().set(null, body, point, origin, normal, speed, speed, 0f, Float.MAX_VALUE);
     }
+
+    /**
+     * <b>Holds a point on {@code bodyB} within a range of a point on {@code bodyA}, along one
+     * axis</b> — Unreal's {@code ConstrainAlongDirection}, the prismatic half of a joint. Three of
+     * these on the joint's three axes are a joint that may slide; a zero range on all three is the
+     * ball joint {@link #positionNailed} builds in one go.
+     *
+     * <p>Equal bounds lock the axis with one two-sided limit; otherwise two one-sided limits bracket
+     * the range, each able to push but never to pull. ⚠️ The locked limit's bias-free speed is zero,
+     * as {@link #positionNailed}'s is — Unreal's own locked branch passes the target twice, which is
+     * the settling bug that function's note is about.
+     *
+     * @param axis the direction, in simulation space
+     */
+    public void alongDirection(float deltaTime, @Nullable AnimPhysBody bodyA, Vector3f pointA,
+                               AnimPhysBody bodyB, Vector3f pointB, Vector3f axis, float min, float max) {
+        if (bodyA != null) {
+            bodyA.toSimSpace(pointA, scratch);
+        } else {
+            scratch.set(pointA);
+        }
+        bodyB.toSimSpace(pointB, scratchB);
+        float distance = scratchB.sub(scratch).dot(axis);
+        if (Math.abs(max - min) < 1.0E-6f) {
+            float speed = (distance - min) / deltaTime;
+            nextLinear().set(bodyA, bodyB, pointA, pointB, axis, speed, 0f, -Float.MAX_VALUE, Float.MAX_VALUE);
+            return;
+        }
+        float belowMin = (distance - min) / deltaTime;
+        float aboveMax = (distance - max) / deltaTime;
+        nextLinear().set(bodyA, bodyB, pointA, pointB, axis, belowMin, belowMin, 0f, Float.MAX_VALUE);
+        nextLinear().set(bodyA, bodyB, pointA, pointB, axis, aboveMax, aboveMax, -Float.MAX_VALUE, 0f);
+    }
+
+    /**
+     * <b>A range per axis</b> — Unreal's {@code ConstrainAngularRange}: swing on the two axes across
+     * the twist axis and twist about it, each held within its own pair of angles. This is what says
+     * "sideways yes, up and down a little, spin never", which a cone cannot.
+     *
+     * <p>Ported from {@code ConstrainAngularRangeInternal} with the first body kinematic: the joint
+     * frame is where the <b>animation</b> has the bone, for the same reason every link's cone is
+     * measured from the animation rather than from the link above (see the chain). ⚠️ Kept as
+     * Unreal has it, asymmetries included: a locked first swing axis is driven home in one step,
+     * a locked second one only by the bias, and the twist always by the bias. A port that tidied
+     * that up would be a different solver from the one the tutorials were written against.
+     *
+     * @param frame0     the joint's reference frame in simulation space — the animated bone
+     * @param minDegrees per-axis lower bounds, in the bone's own axes; equal to max locks an axis
+     */
+    public void angularRange(float deltaTime, Quaternionf frame0, AnimPhysBody bodyB,
+                             AnimPhysTwistAxis twistAxis, Vector3f minDegrees, Vector3f maxDegrees,
+                             float jointBias) {
+        // Rotation0to1 = frame0⁻¹ · frame1
+        scratchQA.set(frame0).conjugate().mul(bodyB.orientation);
+        twistAxis.unit(scratchC);
+        scratchQA.transform(scratchC, scratchB);              // the twist axis as body B has turned it
+        scratchQB.rotationTo(scratchC, scratchB);             // swing: the shortest turn that explains it
+        scratchQC.set(scratchQB).conjugate().mul(scratchQA);  // twist: what is left
+        if (scratchQB.w < 0f) {
+            scratchQB.set(-scratchQB.x, -scratchQB.y, -scratchQB.z, -scratchQB.w);
+        }
+        if (scratchQC.w < 0f) {
+            scratchQC.set(-scratchQC.x, -scratchQC.y, -scratchQC.z, -scratchQC.w);
+        }
+        float min0, max0, min1, max1, swing0, swing1, twist;
+        switch (twistAxis) {
+            case AxisX -> {
+                min0 = minDegrees.y; max0 = maxDegrees.y; min1 = minDegrees.z; max1 = maxDegrees.z;
+                swing0 = scratchQB.y; swing1 = scratchQB.z; twist = scratchQC.x;
+                axisOf(bodyB, 1, scratchAxis); axisOf(bodyB, 2, scratchD); axisOf(bodyB, 0, scratchC);
+            }
+            case AxisY -> {
+                min0 = minDegrees.x; max0 = maxDegrees.x; min1 = minDegrees.z; max1 = maxDegrees.z;
+                swing0 = scratchQB.x; swing1 = scratchQB.z; twist = scratchQC.y;
+                axisOf(bodyB, 0, scratchAxis); axisOf(bodyB, 2, scratchD); axisOf(bodyB, 1, scratchC);
+            }
+            default -> {
+                min0 = minDegrees.x; max0 = maxDegrees.x; min1 = minDegrees.y; max1 = maxDegrees.y;
+                swing0 = scratchQB.x; swing1 = scratchQB.y; twist = scratchQC.z;
+                axisOf(bodyB, 0, scratchAxis); axisOf(bodyB, 1, scratchD); axisOf(bodyB, 2, scratchC);
+            }
+        }
+        float rad0Min = (float) Math.toRadians(min0), rad0Max = (float) Math.toRadians(max0);
+        float rad1Min = (float) Math.toRadians(min1), rad1Max = (float) Math.toRadians(max1);
+        float full = (float) Math.toRadians(360.0);
+        // scratchAxis = swing axis 0, scratchD = swing axis 1, scratchC = the twist axis (body B's frame)
+        if (rad0Min == rad0Max) {
+            float target = 2f * (-swing0 + (float) Math.sin(rad0Min / 2f)) / deltaTime;
+            nextAngular().set(null, bodyB, scratchAxis, target, -Float.MAX_VALUE, Float.MAX_VALUE);
+        } else if (rad0Max - rad0Min < full) {
+            float towardsMin = 2f * (-swing0 + (float) Math.sin(rad0Min / 2f)) / deltaTime;
+            float towardsMax = 2f * (swing0 - (float) Math.sin(rad0Max / 2f)) / deltaTime;
+            nextAngular().set(null, bodyB, scratchAxis, towardsMin, 0f, Float.MAX_VALUE);
+            scratchAxis.negate();
+            nextAngular().set(null, bodyB, scratchAxis, towardsMax, 0f, Float.MAX_VALUE);
+        }
+        if (rad1Min == rad1Max) {
+            float target = jointBias * 2f * (-swing1 + rad1Min) / deltaTime;
+            nextAngular().set(null, bodyB, scratchD, target, -Float.MAX_VALUE, Float.MAX_VALUE);
+        } else if (rad1Max - rad1Min < full) {
+            float towardsMin = 2f * (-swing1 + (float) Math.sin(rad1Min / 2f)) / deltaTime;
+            float towardsMax = 2f * (swing1 - (float) Math.sin(rad1Max / 2f)) / deltaTime;
+            nextAngular().set(null, bodyB, scratchD, towardsMin, 0f, Float.MAX_VALUE);
+            scratchD.negate();
+            nextAngular().set(null, bodyB, scratchD, towardsMax, 0f, Float.MAX_VALUE);
+        }
+        float targetTwist = jointBias * 2f * -twist / deltaTime;
+        nextAngular().set(null, bodyB, scratchC, targetTwist, -Float.MAX_VALUE, Float.MAX_VALUE);
+    }
+
+    /** One of a body's own axes, in simulation space. */
+    private static void axisOf(AnimPhysBody body, int axis, Vector3f dest) {
+        dest.set(axis == 0 ? 1f : 0f, axis == 1 ? 1f : 0f, axis == 2 ? 1f : 0f);
+        body.orientation.transform(dest);
+    }
+
+    private final Vector3f scratchC = new Vector3f();
+    private final Vector3f scratchD = new Vector3f();
+    private final Quaternionf scratchQA = new Quaternionf();
+    private final Quaternionf scratchQB = new Quaternionf();
+    private final Quaternionf scratchQC = new Quaternionf();
 
     // ---- the solver's view ----
 

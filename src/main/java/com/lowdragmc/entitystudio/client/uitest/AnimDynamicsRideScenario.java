@@ -29,7 +29,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * <b>A physics bone on the player</b> — the fox worn as a skin, walked and turned with the real
+ * <b>An Anim Dynamics chain on the player</b> — the fox worn as a skin, walked and turned with the real
  * keys, which is how the feature was reported broken: "standing still it hangs fine, the moment I
  * move it flies about".
  *
@@ -166,6 +166,25 @@ public class AnimDynamicsRideScenario implements UIScenario {
             // right is the document's). Filled means the list editor is in it, buttons and all.
             g.settleMs(600).check("and the graph's inspector shows the limit list",
                     ctx -> ctx.query("#es_spherical_limit_add").count() > 0);
+            // ⚠️ Unreal's UpdateChainPhysicsBodyDefinitions: the bodies list is ONE ROW PER BONE of
+            // the chain, kept so from the preview rig. The asset was authored with a single row —
+            // the root's, which is the prototype — and the fox's tail is three bones, so the list
+            // has to have grown two rows, titled by their bones and copied from the first.
+            g.check("and the bodies list has one row per bone of the chain, filled in from the rig", ctx -> {
+                int drawn = ctx.query("*").withClass("es-anim-dynamics-body").count();
+                var bodies = editorNode(ctx).bodies();
+                java.util.List<String> bones = new java.util.ArrayList<>();
+                for (var body : bodies) {
+                    bones.add(body.boundBone.name());
+                }
+                ctx.log("body rows drawn " + drawn + ", rows in the option " + bones
+                        + ", option = '" + editorNode(ctx).readStringOption("bodies", "") + "'");
+                return drawn == 3 && bodies.size() == 3
+                        && FoxExample.TAIL_ROOT.equals(bones.get(0))
+                        && FoxExample.TAIL_TIP.equals(bones.get(2))
+                        && Math.abs(bodies.get(1).coneAngle - FoxExample.TAIL_CONE_ANGLE) < 1e-3f
+                        && Math.abs(bodies.get(2).sphereCollisionRadius - FoxExample.TAIL_SPHERE_RADIUS) < 1e-3f;
+            });
             g.screenshot("11_node_inspector");
             // ⚠️ The spherical limits are a LIST with a + button, not a line of text. The button is
             // what an author presses, so it is what is pressed here — and the row it adds has to

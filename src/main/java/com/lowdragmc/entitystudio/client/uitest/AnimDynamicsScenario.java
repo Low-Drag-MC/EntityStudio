@@ -30,7 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>The fox's tail swings</b> — a physics bone on a real imported rig, in the world.
+ * <b>The fox's tail swings</b> — an Anim Dynamics chain on a real imported rig, in the world.
  *
  * <h2>⚠️ Why this suite and not another</h2>
  *
@@ -165,10 +165,18 @@ public class AnimDynamicsScenario implements UIScenario {
             // not only in the GameTest because this one comes off DISK, through the real asset.
             g.check("and the tail's authored numbers reached the solver", ctx -> {
                 AnimDynamicsNode node = node(ctx);
-                if (node == null) return false;
-                ctx.log("cone " + node.settings().coneAngle + ", stiffness " + node.settings().angularSpringConstant
+                AnimDynamicsChain chain = chain(ctx);
+                if (node == null || chain == null || !chain.isBuilt() || node.bodies().isEmpty()) return false;
+                // the cone and the radius are per BODY now: one row authored for the root, and the
+                // chain hands it to every bone as the prototype, so the tip's cone is the root's
+                var authored = node.bodies().get(0);
+                var tip = chain.definition(chain.bodyCount() - 1);
+                ctx.log("cone " + authored.coneAngle + " on " + authored.boundBone.name() + " (the tip runs at "
+                        + tip.coneAngle + "), stiffness " + node.settings().angularSpringConstant
                         + ", limits " + node.sphericalLimits().size());
-                return Math.abs(node.settings().coneAngle - FoxExample.TAIL_CONE_ANGLE) < 1e-3f
+                return Math.abs(authored.coneAngle - FoxExample.TAIL_CONE_ANGLE) < 1e-3f
+                        && FoxExample.TAIL_ROOT.equals(authored.boundBone.name())
+                        && Math.abs(tip.coneAngle - FoxExample.TAIL_CONE_ANGLE) < 1e-3f
                         && Math.abs(node.settings().angularSpringConstant - FoxExample.TAIL_ANGULAR_SPRING) < 1e-3f
                         && node.sphericalLimits().size() == 1
                         && FoxExample.TAIL_BLOCKER.equals(node.sphericalLimits().get(0).bone.name());

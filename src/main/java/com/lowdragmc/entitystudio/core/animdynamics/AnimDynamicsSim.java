@@ -10,12 +10,12 @@ import org.joml.Vector3f;
 import java.util.List;
 
 /**
- * <b>One swinging chain, running.</b> The state and the two halves of a frame, with nothing in it
- * that knows about entities, components or graphs.
+ * <b>One Anim Dynamics node, running.</b> The state and the two halves of a frame, with nothing in
+ * it that knows about entities, components or graphs.
  *
  * <p>{@link AnimDynamicsChain} is the solver over a run of bones; this is everything around it that
- * has to be remembered between frames — the chain, the limit balls, the rig's motion turned into the
- * simulation's own space, and the rig's scale.
+ * has to be remembered between frames — the chain, the limit shapes, the rig's motion turned into the
+ * simulation's own space, the rig's scale, and <b>which space that is</b>.
  *
  * <h2>The two halves, and why they are separate calls</h2>
  *
@@ -30,33 +30,36 @@ import java.util.List;
  *       above left behind, which is what makes it safe on a worker.</li>
  * </ul>
  *
+ * <h2>The simulation space</h2>
+ *
+ * <p>The chain works in whatever space its pose is in. This class chooses it
+ * ({@link AnimPhysSimSpaceType}) by left-multiplying the whole incoming pose into that space before
+ * the step and reading the answer back from there — a local transform is the same in any common
+ * space of parent and child, so the write-back does not care. The rig's motion is then measured on
+ * <i>that space's</i> world transform, so a chain simulated relative to a head bone feels the head
+ * turning only by the amount {@code SimSpaceAngularAlpha} lets through, and a chain simulated in the
+ * world feels nothing at all except its nailed root being dragged along.
+ *
  * <p>⚠️ Not thread-safe and not meant to be: one of these belongs to one chain on one rig, and the
- * two calls are ordered by the frame rather than by a lock.
+ * calls are ordered by the frame rather than by a lock.
  */
 public final class AnimDynamicsSim {
-
-    /** ⚠️ A ceiling on the injected turn, so a teleport-sized rotation does not fling the chain. */
-    private static final float MAX_ANGULAR_VELOCITY = 40f;
-    /**
-     * And on its derivative.
-     *
-     * <p>⚠️ A constant rather than {@code maxAcceleration}, which is a <b>linear</b> clamp in blocks
-     * per second squared. Radians and blocks are not the same units, and reusing one clamp for both
-     * would silently make the turn response depend on the size of the model.
-     */
-    private static final float MAX_ANGULAR_ACCELERATION = 400f;
 
     private final AnimDynamicsChain chain = new AnimDynamicsChain();
     private final AnimDynamicsColliders colliders = new AnimDynamicsColliders();
     /** The settings with their lengths turned into the rig's own units — see {@code copyScaledInto}. */
     private final AnimDynamicsSettings inModelUnits = new AnimDynamicsSettings();
+    /** The body definitions the chain was built from, scaled — rebuilt when the node's list changes. */
+    private List<AnimPhysBodyDefinition> builtFrom;
+    private final java.util.ArrayList<AnimPhysBodyDefinition> scaledDefinitions = new java.util.ArrayList<>();
     private float modelUnitsPerBlock = 1f;
+    private float builtScale = Float.NaN;
+    private boolean builtChain = true;
     private boolean needsRebuild = true;
-    private float builtThickness = Float.NaN;
 
     /** What {@link #measure} leaves for {@link #apply}. */
     private final Vector3f gravity = new Vector3f();
-    /** The authored external force, turned into the rig's space — Unreal's {@code OrientedExternalForce}. */
+    /** The authored external force, turned into the simulation's space — Unreal's {@code OrientedExternalForce}. */
     private final Vector3f externalForce = new Vector3f();
     private final Vector3f externalAcceleration = new Vector3f();
     private final Vector3f angularVelocity = new Vector3f();
@@ -64,7 +67,18 @@ public final class AnimDynamicsSim {
     private final Vector3f scratchPush = new Vector3f();
     private final Vector3f scratchNormal = new Vector3f();
 
-    // previous-frame state, all on whichever thread calls measure
+    // ---- the space ----
+    /** Model space → simulation space for the pose being stepped; identity in Component space. */
+    private final Matrix4f modelToSim = new Matrix4f();
+    /** Its inverse, kept for the next frame's measurement, which runs before the pose exists. */
+    private final Matrix4f simToModel = new Matrix4f();
+    /** The simulation space's transform into the world this frame — what gravity and motion are measured against. */
+    private final Matrix4f simToWorld = new Matrix4f();
+    private final Matrix4f lastRigToWorld = new Matrix4f();
+    private ModelPose simPose;
+    private boolean identitySpace = true;
+
+    // previous-sample state, all on whichever thread calls sampleMotion
     private final Vector3f previousPosition = new Vector3f();
     private final Quaternionf previousRotation = new Quaternionf();
     private final Vector3f previousVelocity = new Vector3f();
@@ -86,7 +100,7 @@ public final class AnimDynamicsSim {
         needsRebuild = true;
     }
 
-    /** Forgets where the rig was, so the next frame measures no travel. For a reattach. */
+    /** Forgets where the rig was, so the next sample measures no travel. For a reattach. */
     public void reset() {
         hasPrevious = false;
         needsRebuild = true;
@@ -97,13 +111,14 @@ public final class AnimDynamicsSim {
      * the simulation's space — what the rig <i>is</i> this frame, as opposed to how it is moving,
      * which is {@link #sampleMotion}'s and arrives on its own clock.
      *
-     * @param rigToWorld the rig root's <b>full</b> matrix into the level, entity and all
+     * @param rigToWorld   the rig root's <b>full</b> matrix into the level, entity and all
+     * @param modelToActor the rig root's matrix into the prefab it sits in — the Actor space
      * @param worldGravity blocks per second squared, positive
      */
-    public void measure(Matrix4f rigToWorld, float worldGravity, AnimDynamicsSettings settings) {
+    public void measure(Matrix4f rigToWorld, Matrix4f modelToActor, float worldGravity,
+                        AnimDynamicsSettings settings) {
         framesMeasured++;
-        rigToWorld.getUnnormalizedRotation(scratchQ);
-        normalise(scratchQ);
+        lastRigToWorld.set(rigToWorld);
         // ⚠️⚠️ The rig's scale is not a detail. glTF carries no unit convention, so a model's own
         // space can be anything — the Khronos fox is about eighty units tall where a Mixamo rig is
         // about one — and the import bakes "how many blocks is one of those" onto the rig's root
@@ -112,37 +127,74 @@ public final class AnimDynamicsSim {
         // distance eighty times too short, and the chain decides it has been teleported every frame.
         float scale = uniformScale(rigToWorld);
         modelUnitsPerBlock = scale > 1.0E-4f ? 1f / scale : 1f;
-        // ⚠️ Compared against the SCALED radius, so that a rig whose scale changed — a model
-        // swapped, an entity resized — rebuilds the boxes too. Comparing the authored number would
-        // leave a fox wearing a humanoid's link sizes.
-        if (settings.sphereCollisionRadius * modelUnitsPerBlock != builtThickness) {
+        if (modelUnitsPerBlock != builtScale) {
             needsRebuild = true;
         }
-        // gravity, turned out of the world and into the rig
-        scratchB.set(0f, -worldGravity / scale, 0f);
-        scratchQ.transformInverse(scratchB, gravity);
+        // the space's own place in the world, from the pose the previous frame stepped in
+        spaceToWorld(rigToWorld, modelToActor, settings, simToWorld);
+        simToWorld.getUnnormalizedRotation(scratchQ);
+        normalise(scratchQ);
+        float spaceScale = uniformScale(simToWorld);
+        if (!(spaceScale > 1.0E-4f)) {
+            spaceScale = 1f;
+        }
+        // ---- gravity, turned out of the world and into the space ----
+        if (settings.useGravityOverride) {
+            scratchB.set(settings.gravityOverride);
+            if (settings.gravityOverrideInSimSpace) {
+                // already along the space's axes; only the units change — the SPACE's, which in
+                // World space are blocks whatever the rig is scaled by
+                gravity.set(scratchB).div(spaceScale);
+            } else {
+                scratchB.div(spaceScale);
+                scratchQ.transformInverse(scratchB, gravity);
+            }
+        } else {
+            scratchB.set(0f, -worldGravity / spaceScale, 0f);
+            scratchQ.transformInverse(scratchB, gravity);
+        }
         // and the authored push the same way — Unreal's TransformWorldVectorToSimSpace(ExternalForce)
-        scratchB.set(settings.externalForce).div(scale);
+        scratchB.set(settings.externalForce).div(spaceScale);
         scratchQ.transformInverse(scratchB, externalForce);
     }
 
     /**
-     * <b>How the rig moved</b> since the last sample: its velocity, acceleration, angular velocity
-     * and angular acceleration in the world, turned into the simulation's space and kept until the
-     * next sample. The frames in between run on these numbers.
+     * The simulation space's transform into the world: where the chain's coordinates sit in the level.
+     *
+     * <p>Uses the pose the previous frame stepped in for the bone-relative spaces — a frame late, as
+     * Unreal's {@code PreUpdate} is with its component transform, and for the same reason: this runs
+     * before this frame's pose exists.
+     */
+    private void spaceToWorld(Matrix4f rigToWorld, Matrix4f modelToActor, AnimDynamicsSettings settings,
+                              Matrix4f dest) {
+        switch (settings.simulationSpace) {
+            case World -> dest.identity();
+            case Actor -> {
+                actorSpace.set(modelToActor);
+                dest.set(rigToWorld).mul(scratchMatrixB.set(modelToActor).invertAffine());
+            }
+            case Component -> dest.set(rigToWorld);
+            default -> dest.set(rigToWorld).mul(simToModel);   // RootRelative / BoneRelative
+        }
+    }
+
+    private final Matrix4f scratchMatrix = new Matrix4f();
+    private final Matrix4f scratchMatrixB = new Matrix4f();
+
+    /**
+     * <b>How the rig moved</b> since the last sample: the simulation space's velocity, acceleration,
+     * angular velocity and angular acceleration in the world, turned into the space and kept until
+     * the next sample. The frames in between run on these numbers.
      *
      * <h2>⚠️ Why the rig's motion has to be injected at all</h2>
      *
-     * <p>The simulation runs in the rig's own frame, so a character walking or turning has not moved
-     * as far as the solver can see — a chain would hang perfectly still while its owner sprinted
-     * past. Unreal solves it the same way and calls the knobs {@code ComponentLinearAccScale} and
-     * {@code SimSpaceAngularAlpha}: measure the rig's motion in the world, turn it round, and apply
-     * it as the pseudo-force of an accelerating frame. (⚠️ Unreal ships all three at <b>zero</b> —
-     * the tail there follows the animation and nothing else until an author opts in. Ours default
-     * on, see {@link AnimDynamicsSettings#simSpaceAngularAlpha}.)
-     *
-     * <p>The alternative — simulating in world space — is worse in exactly one important way: a
-     * teleport becomes a chain stretched across the map.
+     * <p>The simulation runs in its own space, so a character walking or turning has not moved as
+     * far as the solver can see — a chain would hang perfectly still while its owner sprinted past.
+     * Unreal solves it the same way and calls the knobs {@code ComponentLinearAccScale},
+     * {@code ComponentLinearVelScale} and {@code SimSpaceAngularAlpha}: measure the space's motion
+     * in the world, turn it round, and apply it as the pseudo-force of an accelerating frame. (⚠️
+     * Unreal ships all three at <b>zero</b>.) In {@code World} space there is nothing to inject: the
+     * space is the level, and only the nailed root drags the chain along.
      *
      * <h2>⚠️⚠️ Sample it where the motion is MADE, not where it is drawn</h2>
      *
@@ -151,36 +203,46 @@ public final class AnimDynamicsSim {
      * line with a corner in it twenty times a second. Differentiate that per frame and the velocity
      * is a staircase; differentiate twice and the acceleration is <i>zero everywhere except at the
      * corners</i>, where it is the whole tick's change of speed divided by one frame's sixteen
-     * milliseconds — a hammer blow at 60 fps, three times harder at 180. A fox walking at a perfectly
-     * steady pace was being told it accelerated at several g every tick, and its tail flew about
-     * accordingly. A caller with a ticked host therefore hands this the host's <b>tick</b> transform
-     * once per tick, with a tick's worth of seconds; a caller whose rig moves smoothly (a preview
-     * playing root motion) samples per frame, which is then the truth.
+     * milliseconds — a hammer blow at 60 fps, three times harder at 180. A caller with a ticked host
+     * therefore hands this the host's <b>tick</b> transform once per tick, with a tick's worth of
+     * seconds; a caller whose rig moves smoothly (a preview playing root motion) samples per frame.
      *
      * @param rigToWorld   the rig root's full matrix into the level at the moment of the sample
+     * @param modelToActor the rig root's matrix into its prefab at the same moment
      * @param deltaSeconds the time since the previous sample
      */
-    public void sampleMotion(Matrix4f rigToWorld, float deltaSeconds, AnimDynamicsSettings settings) {
+    public void sampleMotion(Matrix4f rigToWorld, Matrix4f modelToActor, float deltaSeconds,
+                             AnimDynamicsSettings settings) {
         if (!(deltaSeconds > 0f)) {
             return;
         }
-        rigToWorld.getTranslation(scratchA);
-        rigToWorld.getUnnormalizedRotation(scratchQ);
-        normalise(scratchQ);
-        float scale = uniformScale(rigToWorld);
-        if (!(scale > 1.0E-4f)) {
-            scale = 1f;
-        }
-
         externalAcceleration.zero();
         angularVelocity.zero();
         angularAcceleration.zero();
+        spaceToWorld(rigToWorld, modelToActor, settings, scratchMatrix);
+        scratchMatrix.getTranslation(scratchA);
+        scratchMatrix.getUnnormalizedRotation(scratchQ);
+        normalise(scratchQ);
+        float scale = uniformScale(scratchMatrix);
+        if (!(scale > 1.0E-4f)) {
+            scale = 1f;
+        }
+        if (settings.simulationSpace == AnimPhysSimSpaceType.World) {
+            // the space is the level and does not move; an authored spin is all there is
+            if (settings.simSpaceAngularAlpha > 0f) {
+                angularVelocity.set(settings.externalAngularVelocity);
+            }
+            hasPrevious = false;
+            noteSample(deltaSeconds);
+            return;
+        }
         if (!hasPrevious) {
             hasPrevious = true;
             previousPosition.set(scratchA);
             previousRotation.set(scratchQ);
             previousVelocity.zero();
             previousAngularVelocity.zero();
+            noteSample(deltaSeconds);
             return;
         }
 
@@ -190,28 +252,37 @@ public final class AnimDynamicsSim {
         previousPosition.set(scratchA);
         scratchB.sub(previousVelocity, scratchA).mul(inverseDt);       // world acceleration
         previousVelocity.set(scratchB);
-        if (settings.componentLinearAccScale > 0f) {
+        if (settings.componentLinearAccScale > 0f || settings.componentLinearVelScale > 0f) {
+            // ComponentLinearAcc = simSpace(-acc) * accScale + simSpace(-vel) * velScale
             scratchA.mul(-settings.componentLinearAccScale / scale);
             scratchQ.transformInverse(scratchA, externalAcceleration);
+            scratchB.mul(-settings.componentLinearVelScale / scale);
+            scratchQ.transformInverse(scratchB, scratchA);
+            externalAcceleration.add(scratchA);
             clamp(externalAcceleration, settings.componentAppliedLinearAccClamp);
         }
 
-        // ---- turn: the angular velocity of the rig, and its derivative ----
+        // ---- turn: the angular velocity of the space, and its derivative ----
         if (settings.simSpaceAngularAlpha > 0f) {
             angularVelocityBetween(previousRotation, scratchQ, inverseDt, scratchA);
-            clamp(scratchA, MAX_ANGULAR_VELOCITY);
+            clamp(scratchA, settings.maxAngularVelocity);
             scratchA.sub(previousAngularVelocity, scratchB).mul(inverseDt);
             previousAngularVelocity.set(scratchA);
+            scratchA.add(settings.externalAngularVelocity);   // a spin the author adds, in world space
             scratchA.mul(settings.simSpaceAngularAlpha);
             scratchB.mul(settings.simSpaceAngularAlpha);
-            // into the rig's own axes, which is where the solver's positions are
+            // into the space's own axes, which is where the solver's positions are
             scratchQ.transformInverse(scratchA, angularVelocity);
             scratchQ.transformInverse(scratchB, angularAcceleration);
-            clamp(angularAcceleration, MAX_ANGULAR_ACCELERATION);
+            clamp(angularAcceleration, settings.maxAngularAcceleration);
         } else {
             previousAngularVelocity.zero();
         }
         previousRotation.set(scratchQ);
+        noteSample(deltaSeconds);
+    }
+
+    private void noteSample(float deltaSeconds) {
         motionSamples++;
         lastSampleSeconds = deltaSeconds;
         peakExternalAcceleration = Math.max(peakExternalAcceleration, externalAcceleration.length());
@@ -260,36 +331,91 @@ public final class AnimDynamicsSim {
     }
 
     /**
-     * <b>The worker half</b>: step the solver and write the chain's bones into {@code local}.
+     * <b>The worker half</b>: put the pose into the simulation's space, step the solver there, and
+     * write the chain's bones into {@code local}.
      *
+     * @param definitions the node's per-body setup, in blocks; the chain is rebuilt when the list changes
      * @return false when the rig has no such bone, so a caller can leave the pose alone
      */
     public boolean apply(float deltaSeconds, Skeleton skeleton, ModelPose model, LocalPose local,
                          String rootBone, String tipBone, AnimDynamicsSettings settings,
+                         List<AnimPhysBodyDefinition> definitions,
                          List<AnimPhysSphericalLimit> sphericalLimits,
                          List<AnimPhysPlanarLimit> planarLimits) {
-        settings.copyScaledInto(inModelUnits, modelUnitsPerBlock);
+        // ⚠️ Lengths go into the SPACE's units: the rig's model units everywhere except World space,
+        // whose coordinates are the level's blocks whatever the rig is scaled by
+        float unitsPerBlock = settings.simulationSpace == AnimPhysSimSpaceType.World ? 1f : modelUnitsPerBlock;
+        spaceUnitsPerBlock = unitsPerBlock;
+        settings.copyScaledInto(inModelUnits, unitsPerBlock);
+        ModelPose pose = intoSimulationSpace(skeleton, model, settings);
+        if (definitions != builtFrom || settings.chain != builtChain || unitsPerBlock != builtScale) {
+            needsRebuild = true;
+        }
         if (needsRebuild || !chain.isBuilt()) {
             needsRebuild = false;
-            builtThickness = inModelUnits.sphereCollisionRadius;
-            if (!chain.build(skeleton, model, rootBone, tipBone, inModelUnits)) {
+            builtScale = unitsPerBlock;
+            builtFrom = definitions;
+            builtChain = settings.chain;
+            scaledDefinitions.clear();
+            for (int i = 0; i < definitions.size(); i++) {
+                scaledDefinitions.add(definitions.get(i).scaled(unitsPerBlock));
+            }
+            if (!chain.build(skeleton, pose, rootBone, tipBone, settings.chain, inModelUnits, scaledDefinitions)) {
                 return false;   // said by the editor, not by a log every frame
             }
         }
-        collectLimits(skeleton, model, sphericalLimits, planarLimits);
-        // ⚠️ Unreal's ExternalForce is a momentum per second on every body, which is exactly what
-        // the travel injection already is — one push, applied the same way, so the two are summed
-        // rather than plumbed separately (FAnimPhys::PhysicsUpdate: LinearMomentum += Force * dt)
-        scratchPush.set(externalAcceleration).add(externalForce);
-        substepsRun += chain.step(deltaSeconds, model, inModelUnits, gravity, scratchPush,
-                angularVelocity, angularAcceleration, colliders);
-        chain.writeLocal(skeleton, model, local);
+        if (settings.doUpdate) {
+            collectLimits(skeleton, pose, sphericalLimits, planarLimits);
+            // ⚠️ Unreal's ExternalForce is a momentum per second on every body, which is exactly what
+            // the travel injection already is — one push, applied the same way, so the two are summed
+            // rather than plumbed separately (FAnimPhys::PhysicsUpdate: LinearMomentum += Force * dt)
+            scratchPush.set(externalAcceleration).add(externalForce);
+            substepsRun += chain.step(deltaSeconds, pose, inModelUnits, gravity, scratchPush,
+                    angularVelocity, angularAcceleration, colliders);
+        }
+        chain.writeLocal(skeleton, pose, local);
         posesApplied++;
         return true;
     }
 
     /**
-     * Puts this frame's limit balls where their bones are.
+     * The incoming pose, expressed in the simulation's space — the pose itself when that is the
+     * rig's own space, a transformed copy otherwise. Also records {@link #modelToSim} and its
+     * inverse for the next frame's measurement.
+     */
+    private ModelPose intoSimulationSpace(Skeleton skeleton, ModelPose model, AnimDynamicsSettings settings) {
+        switch (settings.simulationSpace) {
+            case World -> modelToSim.set(lastRigToWorld);
+            case Actor -> modelToSim.set(actorSpace);
+            case RootRelative -> modelToSim.set(model.matrix(0)).invertAffine();
+            case BoneRelative -> {
+                int bone = skeleton.indexOf(settings.relativeSpaceBone.name());
+                modelToSim.set(model.matrix(bone < 0 ? 0 : bone)).invertAffine();
+            }
+            default -> modelToSim.identity();
+        }
+        identitySpace = settings.simulationSpace == AnimPhysSimSpaceType.Component;
+        if (identitySpace) {
+            simToModel.identity();
+            return model;
+        }
+        simToModel.set(modelToSim).invertAffine();
+        if (simPose == null || simPose.size() != model.size()) {
+            simPose = new ModelPose(model.size());
+        }
+        for (int j = 0; j < model.size(); j++) {
+            modelToSim.mulAffine(model.matrix(j), simPose.matrix(j));
+        }
+        return simPose;
+    }
+
+    /** The rig root's matrix into its prefab, as {@link #measure} last saw it — the Actor space. */
+    private final Matrix4f actorSpace = new Matrix4f();
+    /** The units {@link #apply} last scaled into: the space's, not always the model's. */
+    private float spaceUnitsPerBlock = 1f;
+
+    /**
+     * Puts this frame's limit shapes where their bones are, in the simulation's space.
      *
      * <p>⚠️ Done <b>here</b> rather than beside the measurement, which is the one place this deviates
      * from Unreal. Unreal's cloth colliders are gathered in {@code PreUpdate} and are therefore a
@@ -317,6 +443,9 @@ public final class AnimDynamicsSim {
                 }
                 model.matrix(joint).transformPosition(scratchLimit);
                 model.matrix(joint).transformDirection(scratchNormal);
+            } else if (!identitySpace) {
+                modelToSim.transformPosition(scratchLimit);
+                modelToSim.transformDirection(scratchNormal);
             }
             float length = scratchNormal.length();
             if (!(length > 1.0E-6f)) {
@@ -333,28 +462,63 @@ public final class AnimDynamicsSim {
             // ⚠️ Authored in blocks, like everything else an author types, and used in model space —
             // so both the radius and the offset go through the rig's scale. A quarter-block ball on a
             // fox's head is otherwise about the size of one of its whiskers.
-            float radius = limit.radius * modelUnitsPerBlock;
+            // the radius is a length IN the space; the offset rides on a bone and goes through that bone's matrix
+            float radius = limit.radius * spaceUnitsPerBlock;
             scratchLimit.set(limit.offset).mul(modelUnitsPerBlock);
             String bone = limit.bone.name();
-            if (bone.isEmpty()) {
-                colliders.addSphere(scratchLimit, radius, limit.inner);
-                continue;
+            if (!bone.isEmpty()) {
+                int joint = skeleton.indexOf(bone);
+                if (joint < 0 || joint >= model.size()) {
+                    continue;   // a ball on a bone this rig has not got: not an error, just not there
+                }
+                model.matrix(joint).transformPosition(scratchLimit);
+            } else if (!identitySpace) {
+                modelToSim.transformPosition(scratchLimit);
             }
-            int joint = skeleton.indexOf(bone);
-            if (joint < 0) {
-                continue;
-            }
-            model.matrix(joint).transformPosition(scratchLimit);
             colliders.addSphere(scratchLimit, radius, limit.inner);
         }
     }
 
+    // ---- readbacks ----
+
+    public AnimDynamicsChain chain() {
+        return chain;
+    }
+
     /**
-     * The angular velocity that takes {@code from} to {@code to} in one step.
-     *
-     * <p>{@code 2·(Δq).xyz / dt} for the shorter arc, which is the small-angle form Chaos uses
-     * ({@code FRotation3::CalculateAngularVelocity}) and is exact enough for one frame of a turn.
+     * How many model units one block is on this rig — see {@code AnimDynamicsSettings.copyScaledInto}.
+     * 1 on any rig the importer fitted.
      */
+    public float modelUnitsPerBlock() {
+        return modelUnitsPerBlock;
+    }
+
+    /** The transform from the simulation's space back into the rig's — identity in Component space. For the gizmo. */
+    public Matrix4f simToModel() {
+        return simToModel;
+    }
+
+    public int posesApplied() {
+        return posesApplied;
+    }
+
+    public int substepsRun() {
+        return substepsRun;
+    }
+
+    public int framesMeasured() {
+        return framesMeasured;
+    }
+
+    // ---- arithmetic ----
+
+    private static float uniformScale(Matrix4f matrix) {
+        float x = matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01() + matrix.m02() * matrix.m02();
+        float scale = (float) Math.sqrt(x);
+        return Float.isFinite(scale) && scale > 1.0E-5f ? scale : 1f;
+    }
+
+    /** The angular velocity that takes {@code from} to {@code to} over the sample, in the axes both are in. */
     private Vector3f angularVelocityBetween(Quaternionf from, Quaternionf to, float inverseDt,
                                             Vector3f dest) {
         scratchQB.set(from).conjugate().premul(to);
@@ -369,47 +533,5 @@ public final class AnimDynamicsSim {
         if (length > max && length > 1.0E-6f) {
             vector.mul(max / length);
         }
-    }
-
-    private static float uniformScale(Matrix4f matrix) {
-        float scale = (float) Math.sqrt(matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01()
-                + matrix.m02() * matrix.m02());
-        return Float.isFinite(scale) && scale > 1.0E-4f ? scale : 1f;
-    }
-
-    /** The chain, for the editor's gizmo and for tests. It may not be built yet. */
-    public AnimDynamicsChain chain() {
-        return chain;
-    }
-
-    /**
-     * How many model units one block is on this rig — see {@code AnimDynamicsSettings.copyScaledInto}.
-     *
-     * <p>One until the first frame has measured the rig, which is what the editor's gizmo falls back
-     * to before anything has been drawn.
-     */
-    public float modelUnitsPerBlock() {
-        return modelUnitsPerBlock;
-    }
-
-    /**
-     * How many times this has edited a pose, and how many solver substeps that took.
-     *
-     * <p>⚠️ Not diagnostics for their own sake. "Wired up but never called" is the failure this
-     * feature is most exposed to — it depends on the node being reached by the graph, on that graph
-     * evaluating, and on the frame not having been skipped — and every one of those failing looks
-     * exactly like a tail that is not moving much. A counter tells the two apart in one reading.
-     */
-    public int posesApplied() {
-        return posesApplied;
-    }
-
-    public int substepsRun() {
-        return substepsRun;
-    }
-
-    /** How many render-thread halves have run — the other half of "is this wired up". */
-    public int framesMeasured() {
-        return framesMeasured;
     }
 }

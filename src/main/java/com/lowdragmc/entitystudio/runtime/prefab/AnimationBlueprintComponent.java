@@ -2009,7 +2009,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         setParallelFrameEnabled(parallelPoseGraph);
         prepareFrame(running ? deltaSeconds : 0f,
                 tree == null || !updateRateOptimization ? null : tree.updateRate());
-        preUpdateAnimDynamicss(running ? deltaSeconds : 0f);
+        preUpdateAnimDynamics(running ? deltaSeconds : 0f);
         StudioProfiler.endPrepare(started);
     }
 
@@ -2029,7 +2029,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * blocks and told a block is forty units, so the links are simulated forty times too fat and land
      * nowhere near the bones they are written back to.
      */
-    private void preUpdateAnimDynamicss(float deltaSeconds) {
+    private void preUpdateAnimDynamics(float deltaSeconds) {
         var instance = instance();
         if (instance == null || instance.animDynamicsNodes().isEmpty()) {
             return;
@@ -2041,23 +2041,26 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         PrefabInstance tree = tree();
         net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
         float gravity = gravityOf(tree);
+        // the rig's place in its prefab — Unreal's Actor space, which a chain simulating in
+        // "Actor" space keeps and which "World" space strips the entity's part off with
+        animDynamicsModelToActor.set(rig.transform().localToWorld());
         if (host == null) {
             // a document or a preview: no entity, so the rig's own space is the only frame there
             // is — and whatever moves it (a root motion preview) moves it per frame, so the frame IS
             // the motion sample
-            animDynamicsMatrix.set(rig.transform().localToWorld());
+            animDynamicsMatrix.set(animDynamicsModelToActor);
             for (var chain : instance.animDynamicsNodes()) {
-                chain.preUpdate(instance, animDynamicsMatrix, gravity);
+                chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity);
                 if (deltaSeconds > 0f) {
-                    chain.sampleMotion(instance, animDynamicsMatrix, deltaSeconds);
+                    chain.sampleMotion(instance, animDynamicsMatrix, animDynamicsModelToActor, deltaSeconds);
                 }
             }
             return;
         }
         tree.hostToWorld(animDynamicsMatrix, FrameTime.partialTicks());
-        animDynamicsMatrix.mul(rig.transform().localToWorld());
+        animDynamicsMatrix.mul(animDynamicsModelToActor);
         for (var chain : instance.animDynamicsNodes()) {
-            chain.preUpdate(instance, animDynamicsMatrix, gravity);
+            chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity);
         }
         // ⚠️⚠️ The MOTION is sampled once a tick, from the tick's own transform, and not from the
         // interpolated one the frame above just used. An entity moves per tick; between ticks the
@@ -2079,15 +2082,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;   // the first sight of this host, or a host that went backwards: nothing to differentiate
         }
         tree.hostToWorld(animDynamicsTickMatrix, 1f);
-        animDynamicsTickMatrix.mul(rig.transform().localToWorld());
+        animDynamicsTickMatrix.mul(animDynamicsModelToActor);
         for (var chain : instance.animDynamicsNodes()) {
-            chain.sampleMotion(instance, animDynamicsTickMatrix, elapsed * TICK_SECONDS);
+            chain.sampleMotion(instance, animDynamicsTickMatrix, animDynamicsModelToActor, elapsed * TICK_SECONDS);
         }
     }
 
     private static final float TICK_SECONDS = 1f / 20f;
     private final transient org.joml.Matrix4f animDynamicsMatrix = new org.joml.Matrix4f();
     private final transient org.joml.Matrix4f animDynamicsTickMatrix = new org.joml.Matrix4f();
+    private final transient org.joml.Matrix4f animDynamicsModelToActor = new org.joml.Matrix4f();
     /** The host tick the chains last sampled their motion at; −1 until they have. */
     private transient int animDynamicsSampledTick = -1;
 

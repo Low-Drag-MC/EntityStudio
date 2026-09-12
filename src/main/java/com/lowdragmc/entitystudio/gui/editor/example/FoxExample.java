@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -40,7 +41,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * <p>{@link CharacterExample} is the whole thing — crouch, swim, flight, montages, a state machine
  * with nine states. This is the other end of the range on purpose: three clips, one blend space, one
- * physics chain, and nothing else. What it is for is <i>looking at</i> a physics bone — mount it on
+ * physics chain, and nothing else. What it is for is <i>looking at</i> an Anim Dynamics chain — mount it on
  * yourself, walk, and the tail lags behind you — and being the smallest complete example of the
  * shape a blueprint has.
  *
@@ -87,6 +88,8 @@ public final class FoxExample {
      * than following it, which is exactly the complaint.
      */
     public static final float TAIL_ANGULAR_SPRING = 120f;
+    /** Half the thickness of a tail link, in blocks — a fox's tail is a fat brush, not a wire. */
+    public static final float TAIL_SPHERE_RADIUS = 0.05f;
 
     /** Where the samples sit on the speed axis, in blocks per second. */
     private static final float WALK_SPEED = 2f;
@@ -215,10 +218,15 @@ public final class FoxExample {
         // ⚠️ Numbers that look right, not numbers that make a test's signal big. They were 75° and
         // double gravity for exactly that reason, and 75° per link over a three-link tail is 225° of
         // fold: the tail knotted and then wandered. A cone is the whole of what keeps a chain looking
-        // like a tail, and 30 is the solver's own default.
-        setOption(tail, "coneAngle", TAIL_CONE_ANGLE);
+        // like a tail, and 30 is the solver's own default. The cone and the radius are per BODY —
+        // Unreal's PhysicsBodyDefinitions — and one row authored for the root is the prototype the
+        // rest of the chain is copied from, exactly as Unreal's UpdateChainPhysicsBodyDefinitions does.
+        var tailBody = new AnimPhysBodyDefinition();
+        tailBody.boundBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(TAIL_ROOT);
+        tailBody.coneAngle = TAIL_CONE_ANGLE;
+        tailBody.sphereCollisionRadius = TAIL_SPHERE_RADIUS;
+        setOption(tail, "bodies", AnimPhysBodyDefinition.write(tailBody));
         setOption(tail, "gravityScale", 1f);
-        setOption(tail, "sphereCollisionRadius", 0.05f);
         // ⚠️ …and a spring back to the pose, which is what makes it look like a tail rather than a
         // rope. With stiffness at 0 — Unreal's default, and what this demo shipped with first —
         // gravity always wins: the tail sags until the cone stops it and hangs there.

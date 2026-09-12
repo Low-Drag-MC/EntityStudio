@@ -469,8 +469,9 @@ public final class AnimGraphGameTest {
      * its own defaults. The tail still swung — just never the way it was authored to — and no
      * assertion anywhere was looking at a value, only at motion.
      *
-     * <p>So this asserts the values, on the node the compiler actually built, for each of the three
-     * option types the route carries: a float, a string and the packed limit list.
+     * <p>So this asserts the values, on the node the compiler actually built, for <b>every option
+     * the node declares</b> and every type the route carries: floats, ints, booleans, an enum by
+     * name, two bones, three vectors and the three packed lists — Unreal's whole property table.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -481,37 +482,144 @@ public final class AnimGraphGameTest {
         NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
         setOption(seq, "clip", "a");
         NodeModel bone = addNode(model, AnimDynamicsEditorNode.class);
+        // ---- Setup ----
         setOption(bone, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
-        setOption(bone, "coneAngle", 37f);
-        setOption(bone, "angularSpringConstant", 41f);
+        setOption(bone, "tipBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("head"));
+        setOption(bone, "chain", false);
+        setOption(bone, "simulationSpace", "BoneRelative");
+        setOption(bone, "relativeSpaceBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("root"));
+        // ---- Physics Parameters ----
+        setOption(bone, "doUpdate", false);
         setOption(bone, "gravityScale", 0.25f);
+        setOption(bone, "useGravityOverride", true);
+        setOption(bone, "gravityOverride", new org.joml.Vector3f(1f, -2f, 3f));
+        setOption(bone, "gravityOverrideInSimSpace", true);
+        setOption(bone, "linearSpringConstant", 7f);
+        setOption(bone, "angularSpringConstant", 41f);
+        setOption(bone, "angularBiasOverride", 0.45f);
+        setOption(bone, "externalForce", new org.joml.Vector3f(0f, 0f, 3f));
+        setOption(bone, "componentLinearVelScale", 0.5f);
+        setOption(bone, "externalAngularVelocity", new org.joml.Vector3f(0f, 4f, 0f));
+        setOption(bone, "maxAngularVelocity", 12f);
+        setOption(bone, "maxAngularAcceleration", 34f);
+        setOption(bone, "substepHz", 90);
+        // ---- the lists ----
+        var rootBody = new com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition();
+        rootBody.boundBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine");
+        rootBody.coneAngle = 37f;
+        rootBody.sphereCollisionRadius = 0.09f;
+        var tipBody = new com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition();
+        tipBody.boundBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("head");
+        tipBody.angularConstraintType = com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType.Angular;
+        tipBody.twistAxis = com.lowdragmc.entitystudio.core.animdynamics.AnimPhysTwistAxis.AxisZ;
+        tipBody.angularLimitsMin.set(-10f, -20f, -30f);
+        tipBody.angularLimitsMax.set(10f, 20f, 30f);
+        tipBody.linearYLimitType = com.lowdragmc.entitystudio.core.animdynamics.AnimPhysLinearConstraintType.Free;
+        tipBody.linearAxesMin.set(0f, 0f, -0.1f);
+        tipBody.linearAxesMax.set(0f, 0f, 0.2f);
+        tipBody.boxExtents.set(0.1f, 0.2f, 0.3f);
+        tipBody.localJointOffset.set(0f, -0.15f, 0f);
+        tipBody.collisionType = com.lowdragmc.entitystudio.core.animdynamics.AnimPhysCollisionType.InnerSphere;
+        setOption(bone, "bodies", com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition.write(rootBody)
+                + ";" + com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition.write(tipBody));
         setOption(bone, "sphericalLimits", "spine|0,0.5,0|0.75|false");
         setOption(bone, "planarLimits", "spine|0,-0.3,0|0,1,0");
-        setOption(bone, "externalForce", new org.joml.Vector3f(0f, 0f, 3f));
         wire(model, seq, "pose", bone, "source");
         wire(model, bone, "pose", output, "result");
 
         // ⚠️ Through NBT first, which is how every real graph arrives: an option typed as something
         // the toolkit has no built-in serializer for (the bone fields) comes back EMPTY from disk
         // unless its codec is wired in, and the in-memory graph would never show it
-        CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "physics bone options");
+        CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "anim dynamics options");
         var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
-        assertTrue(helper, "the compiled graph has the physics bone", !instance.animDynamicsNodes().isEmpty());
+        assertTrue(helper, "the compiled graph has the anim dynamics node", !instance.animDynamicsNodes().isEmpty());
         var node = instance.animDynamicsNodes().get(0);
-        assertEq(helper, "cone angle arrived", 37f, node.settings().coneAngle, EPS);
-        assertEq(helper, "stiffness arrived", 41f, node.settings().angularSpringConstant, EPS);
-        assertEq(helper, "gravity scale arrived", 0.25f, node.settings().gravityScale, EPS);
-        assertEq(helper, "and a number nobody touched keeps the solver's default",
-                new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings().angularDamping,
-                node.settings().angularDamping, EPS);
+        var settings = node.settings();
+        var defaults = new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings();
+        // ---- Setup ----
         assertEq(helper, "the root bone arrived", "spine", node.rootBone());
-        assertEq(helper, "and the limit row was parsed", 1, node.sphericalLimits().size());
+        assertEq(helper, "the tip bone arrived", "head", node.tipBone());
+        assertTrue(helper, "bChain arrived (a boolean)", !settings.chain);
+        assertTrue(helper, "the simulation space arrived (an enum, by name)",
+                settings.simulationSpace == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSimSpaceType.BoneRelative);
+        assertEq(helper, "the relative space bone arrived", "root", settings.relativeSpaceBone.name());
+        // ---- Physics Parameters ----
+        assertTrue(helper, "bDoUpdate arrived", !settings.doUpdate);
+        assertTrue(helper, "and bDoEval, untouched, keeps its default", settings.doEval == defaults.doEval);
+        assertEq(helper, "gravity scale arrived", 0.25f, settings.gravityScale, EPS);
+        assertTrue(helper, "bUseGravityOverride arrived", settings.useGravityOverride);
+        assertEq(helper, "the gravity override arrived as a vector", -2f, settings.gravityOverride.y, EPS);
+        assertTrue(helper, "bGravityOverrideInSimSpace arrived", settings.gravityOverrideInSimSpace);
+        assertEq(helper, "the linear spring arrived", 7f, settings.linearSpringConstant, EPS);
+        assertEq(helper, "stiffness arrived", 41f, settings.angularSpringConstant, EPS);
+        assertEq(helper, "the angular bias override arrived", 0.45f, settings.angularBiasOverride, EPS);
+        assertEq(helper, "and a number nobody touched keeps the solver's default",
+                defaults.angularDamping, settings.angularDamping, EPS);
+        assertEq(helper, "the external force arrived as a vector", 3f, settings.externalForce.z, EPS);
+        assertEq(helper, "the velocity scale arrived", 0.5f, settings.componentLinearVelScale, EPS);
+        assertEq(helper, "the external angular velocity arrived as a vector", 4f, settings.externalAngularVelocity.y, EPS);
+        assertEq(helper, "the max angular velocity arrived", 12f, settings.maxAngularVelocity, EPS);
+        assertEq(helper, "the max angular acceleration arrived", 34f, settings.maxAngularAcceleration, EPS);
+        assertEq(helper, "the substep rate arrived (an int)", 90, settings.substepHz);
+        // ---- the lists ----
+        assertEq(helper, "both body rows were parsed", 2, node.bodies().size());
+        var root = node.bodies().get(0);
+        var tip = node.bodies().get(1);
+        assertEq(helper, "the root row keeps its bone", "spine", root.boundBone.name());
+        assertEq(helper, "and its cone angle", 37f, root.coneAngle, EPS);
+        assertEq(helper, "and its radius", 0.09f, root.sphereCollisionRadius, EPS);
+        assertTrue(helper, "the tip row's angular type arrived",
+                tip.angularConstraintType == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType.Angular);
+        assertTrue(helper, "and its twist axis", tip.twistAxis == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysTwistAxis.AxisZ);
+        assertEq(helper, "and its angular limits", -20f, tip.angularLimitsMin.y, EPS);
+        assertEq(helper, "…both ends", 30f, tip.angularLimitsMax.z, EPS);
+        assertTrue(helper, "and its free Y axis", tip.linearYLimitType == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysLinearConstraintType.Free);
+        assertTrue(helper, "while X stays limited", tip.linearXLimitType == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysLinearConstraintType.Limited);
+        assertEq(helper, "and its linear range", 0.2f, tip.linearAxesMax.z, EPS);
+        assertEq(helper, "and its box", 0.3f, tip.boxExtents.z, EPS);
+        assertEq(helper, "and its joint offset", -0.15f, tip.localJointOffset.y, EPS);
+        assertTrue(helper, "and its collision type", tip.collisionType == com.lowdragmc.entitystudio.core.animdynamics.AnimPhysCollisionType.InnerSphere);
+        assertEq(helper, "the limit row was parsed", 1, node.sphericalLimits().size());
         assertEq(helper, "with its radius", 0.75f, node.sphericalLimits().get(0).radius, EPS);
         assertEq(helper, "the plane row was parsed", 1, node.planarLimits().size());
         assertEq(helper, "with its normal", 1f, node.planarLimits().get(0).normal.y, EPS);
-        // a vector option — the first non-scalar the export carries
-        assertEq(helper, "and the external force arrived as a vector", 3f, node.settings().externalForce.z, EPS);
         helper.succeed();
+    }
+
+    /**
+     * ⚠️ Unreal's {@code bDoEval}: off, the node is a pass-through — the graph reaches it and it
+     * hands the source pose on without ever running the simulation. The one switch that turns a
+     * chain off from the ASSET rather than from a pin, and the node's own gate rather than the
+     * solver's ({@code bDoUpdate} freezes a chain that is still written; this never writes).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void doEvalOffPassesThePoseThroughUnsimulated(GameTestHelper helper) {
+        int off = posesAppliedAfterThreeFrames(helper, false);
+        int on = posesAppliedAfterThreeFrames(helper, true);
+        assertEq(helper, "with Do Eval off the simulation never runs", 0, off);
+        assertTrue(helper, "and on, it runs every frame: " + on, on >= 3);
+        helper.succeed();
+    }
+
+    private static int posesAppliedAfterThreeFrames(GameTestHelper helper, boolean doEval) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
+        setOption(seq, "clip", "a");
+        NodeModel bone = addNode(model, AnimDynamicsEditorNode.class);
+        setOption(bone, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(bone, "doEval", doEval);
+        wire(model, seq, "pose", bone, "source");
+        wire(model, bone, "pose", output, "result");
+        CompiledAnimGraph compiled = compile(helper, blueprint(graph), "do eval " + doEval);
+        var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
+        var node = instance.animDynamicsNodes().get(0);
+        for (int i = 0; i < 3; i++) {
+            spineX(instance, 0.05f);
+        }
+        return node.sim(instance).posesApplied();
     }
 
     private static boolean canDelete(com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph, NodeModel node) {

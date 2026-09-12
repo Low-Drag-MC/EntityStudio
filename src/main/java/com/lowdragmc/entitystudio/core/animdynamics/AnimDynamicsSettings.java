@@ -1,41 +1,45 @@
 package com.lowdragmc.entitystudio.core.animdynamics;
 
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
 
 /**
- * <b>What an author tunes about an Anim Dynamics chain</b> — the subset of Unreal's
- * {@code FAnimNode_AnimDynamics} properties a braid, a tail or a cape actually needs, <b>under
- * Unreal's names</b>, so that a tutorial written for Unreal reads straight across.
+ * <b>What an author tunes about an Anim Dynamics node</b> — Unreal's {@code FAnimNode_AnimDynamics}
+ * properties, <b>under Unreal's names</b>, so that a tutorial written for Unreal reads straight
+ * across. What is per body — the box, the joint offset, the constraint setup, the collision radius —
+ * lives on {@link AnimPhysBodyDefinition}, one per bone of the chain, as it does there.
  *
- * <h2>What is here, what is not</h2>
+ * <h2>What maps to what</h2>
  *
  * <table>
  *   <tr><th>Unreal</th><th>Here</th></tr>
- *   <tr><td>{@code ConstraintSetup.ConeAngle}</td><td>{@link #coneAngle} — one for the whole
- *       chain, where Unreal's is per body ({@code PhysicsBodyDefinitions[i].ConstraintSetup})</td></tr>
- *   <tr><td>{@code bAngularSpring} + {@code AngularSpringConstant}</td><td>{@link #angularSpringConstant},
- *       zero meaning off</td></tr>
+ *   <tr><td>{@code bChain}</td><td>{@link #chain}</td></tr>
+ *   <tr><td>{@code SimulationSpace} / {@code RelativeSpaceBone}</td><td>the same</td></tr>
+ *   <tr><td>{@code bDoUpdate} / {@code bDoEval}</td><td>the same</td></tr>
+ *   <tr><td>{@code GravityScale}, {@code bUseGravityOverride} / {@code GravityOverride} /
+ *       {@code bGravityOverrideInSimSpace}</td><td>the same</td></tr>
+ *   <tr><td>{@code bAngularSpring} + {@code AngularSpringConstant}, {@code bLinearSpring} +
+ *       {@code LinearSpringConstant}</td><td>the constants, zero meaning off</td></tr>
  *   <tr><td>{@code LinearDampingOverride} / {@code AngularDampingOverride}</td><td>{@link #linearDamping}
  *       / {@link #angularDamping}, always applied</td></tr>
- *   <tr><td>{@code GravityScale}</td><td>{@link #gravityScale}</td></tr>
- *   <tr><td>{@code ExternalForce}</td><td>{@link #externalForce}</td></tr>
- *   <tr><td>{@code SphereCollisionRadius}</td><td>{@link #sphereCollisionRadius} — one for the chain,
- *       and it also sizes the box the inertia comes from</td></tr>
- *   <tr><td>{@code ComponentLinearAccScale}</td><td>{@link #componentLinearAccScale} — a scalar, not
- *       a vector per axis</td></tr>
- *   <tr><td>{@code ComponentAppliedLinearAccClamp}</td><td>{@link #componentAppliedLinearAccClamp}</td></tr>
- *   <tr><td>{@code SimSpaceSettings.SimSpaceAngularAlpha}</td><td>{@link #simSpaceAngularAlpha}</td></tr>
+ *   <tr><td>{@code ExternalForce}</td><td>the same</td></tr>
+ *   <tr><td>{@code ComponentLinearAccScale} / {@code ComponentLinearVelScale} /
+ *       {@code ComponentAppliedLinearAccClamp}</td><td>the same, scalars rather than per axis</td></tr>
+ *   <tr><td>{@code SimSpaceSettings}: {@code SimSpaceAngularAlpha}, {@code ExternalAngularVelocity},
+ *       {@code MaxAngularVelocity}, {@code MaxAngularAcceleration}</td><td>the same</td></tr>
+ *   <tr><td>{@code bOverrideAngularBias} + {@code AngularBiasOverride}</td><td>{@link #angularBiasOverride},
+ *       starting at the constant it would override</td></tr>
  *   <tr><td>{@code NumSolverIterationsPreUpdate} / {@code PostUpdate}</td><td>the same</td></tr>
  *   <tr><td>{@code MaxSubstepDeltaTime} (1/60)</td><td>{@link #substepHz}</td></tr>
- *   <tr><td>{@code SphericalLimits} / {@code PlanarLimits}</td><td>on the node, as lists — see
- *       {@link AnimPhysSphericalLimit} and {@link AnimPhysPlanarLimit}</td></tr>
+ *   <tr><td>{@code PhysicsBodyDefinitions}, {@code SphericalLimits}, {@code PlanarLimits}</td><td>lists
+ *       on the node — {@link AnimPhysBodyDefinition}, {@link AnimPhysSphericalLimit},
+ *       {@link AnimPhysPlanarLimit}</td></tr>
  *   <tr><td>—</td><td>{@link #resetDistance}: ours, a teleport catch-all Unreal does not need</td></tr>
- *   <tr><td>{@code PhysicsBodyDefinitions} (box extents, joint offsets, per-body constraints),
- *       {@code SimulationSpace}, {@code RelativeSpaceBone}, {@code GravityOverride}, wind,
- *       {@code ComponentLinearVelScale}, planar/angular linear-limit types</td><td>not implemented —
- *       the box is fitted to the bone, the space is always the component's</td></tr>
+ *   <tr><td>{@code bEnableWind} / {@code WindScale}</td><td>not implemented: Unreal reads the level's
+ *       wind sources, and there is no such thing here; a steady wind is {@link #externalForce}</td></tr>
+ *   <tr><td>{@code WorldSpaceMinimumScale}, {@code RetargetingSettings}</td><td>not applicable</td></tr>
  * </table>
  *
  * <h2>⚠️ Unreal's numbers do not transfer</h2>
@@ -46,16 +50,49 @@ import org.joml.Vector3f;
  */
 public final class AnimDynamicsSettings {
 
+    // ---- setup ----
+
     /**
-     * How far each link may bend away from where the animation has it, in degrees.
-     *
-     * <p>Unreal's {@code ConeAngle}, and the note on its constraint is worth keeping: <i>"a hinge is
-     * a cone with 0 limitangle"</i> — at zero the chain is held rigidly in line with the animation
-     * and only the bias lets it move at all.
+     * Whether the bones from Bound Bone down to Chain End are simulated as a chain, or only the
+     * Bound Bone as a single body — Unreal's {@code bChain}. A pouch, a bell, an earring is one body.
      */
-    @Configurable(name = "es.anim_dynamics.cone_angle", tips = "es.anim_dynamics.cone_angle.tips")
-    @ConfigNumber(range = {0, 180}, wheel = 1)
-    public float coneAngle = 30f;
+    @Configurable(name = "es.anim_dynamics.chain", tips = "es.anim_dynamics.chain.tips")
+    public boolean chain = true;
+
+    /** The space the chain is simulated in — see {@link AnimPhysSimSpaceType}. */
+    @Configurable(name = "es.anim_dynamics.simulation_space", tips = "es.anim_dynamics.simulation_space.tips")
+    public AnimPhysSimSpaceType simulationSpace = AnimPhysSimSpaceType.Component;
+
+    /** The bone whose space is simulated in, when the space is {@code BoneRelative}. */
+    @Configurable(name = "es.anim_dynamics.relative_space_bone", tips = "es.anim_dynamics.relative_space_bone.tips")
+    public BoneName relativeSpaceBone = BoneName.EMPTY;
+
+    /** Whether the simulation is stepped at all — Unreal's {@code bDoUpdate}. Off freezes the chain where it is. */
+    @Configurable(name = "es.anim_dynamics.do_update", tips = "es.anim_dynamics.do_update.tips")
+    public boolean doUpdate = true;
+
+    /** Whether the node writes anything — Unreal's {@code bDoEval}. Off passes the animation through untouched. */
+    @Configurable(name = "es.anim_dynamics.do_eval", tips = "es.anim_dynamics.do_eval.tips")
+    public boolean doEval = true;
+
+    // ---- physics parameters ----
+
+    /** How much of gravity the chain feels. Zero for a cape in space. */
+    @Configurable(name = "es.anim_dynamics.gravity_scale", tips = "es.anim_dynamics.gravity_scale.tips")
+    @ConfigNumber(range = {-4, 4}, wheel = 0.1)
+    public float gravityScale = 1f;
+
+    /** Use {@link #gravityOverride} in place of the world's gravity — Unreal's {@code bUseGravityOverride}. */
+    @Configurable(name = "es.anim_dynamics.use_gravity_override", tips = "es.anim_dynamics.use_gravity_override.tips")
+    public boolean useGravityOverride = false;
+
+    /** The gravity to use instead, blocks per second squared, still scaled by {@link #gravityScale}. */
+    @Configurable(name = "es.anim_dynamics.gravity_override", tips = "es.anim_dynamics.gravity_override.tips")
+    public Vector3f gravityOverride = new Vector3f();
+
+    /** Whether the override is given in the simulation's space rather than the world's — Unreal's {@code bGravityOverrideInSimSpace}. */
+    @Configurable(name = "es.anim_dynamics.gravity_override_in_sim_space", tips = "es.anim_dynamics.gravity_override_in_sim_space.tips")
+    public boolean gravityOverrideInSimSpace = false;
 
     /**
      * <b>How hard each bone is pulled back to where the animation has it</b>, per radian of error.
@@ -63,18 +100,25 @@ public final class AnimDynamicsSettings {
      * <p>Unreal's {@code AngularSpringConstant} with {@code bAngularSpring} on
      * ({@code FAnimPhysSpring::ApplyAngular}: a torque along the axis from the body's own forward to
      * the target, proportional to the angle between them). Zero is off, which is Unreal's default and
-     * means <b>gravity always wins</b>: the chain sags until the cone stops it and stays there, which
-     * reads as a broken tail rather than a swinging one. The cone is a wall; this is what holds a
-     * tail up between the walls and lets it swing about the pose instead of hanging off it.
+     * means <b>gravity always wins</b>: the chain sags until the limit stops it and stays there, which
+     * reads as a broken tail rather than a swinging one.
      *
      * <p>⚠️ A momentum per radian per second, so it is not a fraction and has no natural maximum:
      * turn it up until the chain follows the animation as closely as the look wants, then take it
-     * back until it swings again. Everything on a fitted rig is in blocks, so the same number means
-     * the same thing on any model.
+     * back until it swings again.
      */
     @Configurable(name = "es.anim_dynamics.angular_spring_constant", tips = "es.anim_dynamics.angular_spring_constant.tips")
     @ConfigNumber(range = {0, 500}, wheel = 1)
     public float angularSpringConstant = 0f;
+
+    /**
+     * How hard each body is pulled back to <b>where</b> the animation has it — Unreal's
+     * {@code LinearSpringConstant} with {@code bLinearSpring} on. Zero is off. What a joint that is
+     * allowed to slide ({@code Linear … Limit Type = Free}) needs to come back from sliding.
+     */
+    @Configurable(name = "es.anim_dynamics.linear_spring_constant", tips = "es.anim_dynamics.linear_spring_constant.tips")
+    @ConfigNumber(range = {0, 500}, wheel = 1)
+    public float linearSpringConstant = 0f;
 
     /**
      * Fraction of travel lost per second. Unreal's {@code AnimPhysicsConstants::LinearDamping}, 0.7.
@@ -91,66 +135,38 @@ public final class AnimDynamicsSettings {
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float angularDamping = 0.7f;
 
-    /** How much of the world's gravity the chain feels. Zero for a cape in space. */
-    @Configurable(name = "es.anim_dynamics.gravity_scale", tips = "es.anim_dynamics.gravity_scale.tips")
-    @ConfigNumber(range = {-4, 4}, wheel = 0.1)
-    public float gravityScale = 1f;
-
     /**
      * A constant push on every link, in <b>world</b> space, blocks per second squared — Unreal's
      * {@code ExternalForce}: turned into the simulation's space each frame and added to each body's
      * momentum ({@code LinearMomentum += ExternalForce * DeltaTime}, every body's mass being 1).
-     *
-     * <p>A steady wind, a current, a fan. Zero by default.
      */
     @Configurable(name = "es.anim_dynamics.external_force", tips = "es.anim_dynamics.external_force.tips")
     public Vector3f externalForce = new Vector3f();
 
     /**
-     * Half the width of a link, in blocks — the body's thickness across the bone.
-     *
-     * <p>Two things at once, as in Unreal: it is the box the inertia is derived from, so a thicker
-     * link resists twisting more, <b>and</b> it is the radius kept clear of a sphere limit, so a
-     * thicker braid stands further off the head. Unreal's {@code SphereCollisionRadius}, one per body
-     * there; one for the chain here.
-     */
-    @Configurable(name = "es.anim_dynamics.sphere_collision_radius", tips = "es.anim_dynamics.sphere_collision_radius.tips")
-    @ConfigNumber(range = {0.01, 2}, wheel = 0.01)
-    public float sphereCollisionRadius = 0.06f;
-
-    /**
-     * <b>How much turning on the spot throws the chain out</b> — Unreal's
-     * {@code SimSpaceSettings.SimSpaceAngularAlpha}.
-     *
-     * <p><b>Zero, which is Unreal's default too.</b> The simulation runs in the rig's own space, so a
-     * character that spins where it stands has not moved at all as far as the solver can see: the
-     * chain turns with the body as if it were part of it, and does not stir. That is what most
-     * games ship, and it is what this shipped with <i>on</i> for a while, "so that turning round
-     * swings the tail" — and what it did instead was fling it. A Minecraft body's yaw is not a
-     * smooth quantity: a mouse flick turns the body tens of degrees in one tick, which is a turn
-     * rate of ten to fifteen radians a second, and the centrifugal term goes with the SQUARE of
-     * that — three g on a half-block tail, every time the player looks round. Turn it up on a rig
-     * whose turning is gentle, or when the whip is the point.
-     */
-    @Configurable(name = "es.anim_dynamics.sim_space_angular_alpha", tips = "es.anim_dynamics.sim_space_angular_alpha.tips")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
-    public float simSpaceAngularAlpha = 0f;
-
-    /**
      * How much the body's own acceleration throws the chain — Unreal's
      * {@code ComponentLinearAccScale} (a scalar here, one number for all three axes).
      *
-     * <p>The pseudo-force of an accelerating frame: start running and the tail is left behind, stop
-     * and it swings forward. ⚠️ Unreal ships this at zero; it is on here because on a walk cycle
-     * that already animates the tail, this is most of what the simulation visibly adds.
+     * <p>Start running and the tail is left behind, stop and it swings forward. ⚠️ Unreal ships this
+     * at zero; it is on here because on a walk cycle that already animates the tail, this is most
+     * of what the simulation visibly adds.
      */
     @Configurable(name = "es.anim_dynamics.component_linear_acc_scale", tips = "es.anim_dynamics.component_linear_acc_scale.tips")
     @ConfigNumber(range = {0, 4}, wheel = 0.1)
     public float componentLinearAccScale = 1f;
 
     /**
-     * A ceiling on everything {@link #componentLinearAccScale} injects, in blocks per second
-     * squared — Unreal's {@code ComponentAppliedLinearAccClamp}.
+     * How much the body's own <b>speed</b> pushes the chain back — Unreal's
+     * {@code ComponentLinearVelScale}. At a steady run the acceleration is nothing, so this is the
+     * only thing that makes a cape stream out behind a runner. Zero, as in Unreal.
+     */
+    @Configurable(name = "es.anim_dynamics.component_linear_vel_scale", tips = "es.anim_dynamics.component_linear_vel_scale.tips")
+    @ConfigNumber(range = {0, 4}, wheel = 0.1)
+    public float componentLinearVelScale = 0f;
+
+    /**
+     * A ceiling on everything the two scales above inject, in blocks per second squared — Unreal's
+     * {@code ComponentAppliedLinearAccClamp}.
      *
      * <p>⚠️ Not optional. A teleport is one frame with an enormous velocity in it, and without a
      * clamp the chain leaves the model entirely and takes several seconds to come back.
@@ -160,23 +176,59 @@ public final class AnimDynamicsSettings {
     public float componentAppliedLinearAccClamp = 200f;
 
     /**
+     * <b>How much turning on the spot throws the chain out</b> — Unreal's
+     * {@code SimSpaceSettings.SimSpaceAngularAlpha}.
+     *
+     * <p><b>Zero, which is Unreal's default too.</b> The simulation runs in its own space, so a body
+     * that spins where it stands has not moved at all as far as the solver can see: the chain turns
+     * with the body as if it were part of it. It shipped here <i>on</i> for a while, "so that turning
+     * round swings the tail" — and what it did instead was fling it. A Minecraft body's yaw is not a
+     * smooth quantity: a mouse flick turns the body tens of degrees in one tick, a turn rate of ten
+     * to fifteen radians a second, and the centrifugal term goes with the SQUARE of that.
+     */
+    @Configurable(name = "es.anim_dynamics.sim_space_angular_alpha", tips = "es.anim_dynamics.sim_space_angular_alpha.tips")
+    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    public float simSpaceAngularAlpha = 0f;
+
+    /** A constant spin of the simulation's space, radians per second in world space — Unreal's {@code ExternalAngularVelocity}. */
+    @Configurable(name = "es.anim_dynamics.external_angular_velocity", tips = "es.anim_dynamics.external_angular_velocity.tips")
+    public Vector3f externalAngularVelocity = new Vector3f();
+
+    /**
+     * A ceiling on the injected turn rate, radians per second — Unreal's {@code MaxAngularVelocity}.
+     * ⚠️ Unreal's default is ten thousand, which is no ceiling; forty here, because a Minecraft
+     * mouse flick is a real thirty radians a second and the centrifugal term squares it.
+     */
+    @Configurable(name = "es.anim_dynamics.max_angular_velocity", tips = "es.anim_dynamics.max_angular_velocity.tips")
+    @ConfigNumber(range = {0, 10000}, wheel = 1)
+    public float maxAngularVelocity = 40f;
+
+    /** And on its derivative, radians per second squared — Unreal's {@code MaxAngularAcceleration}. */
+    @Configurable(name = "es.anim_dynamics.max_angular_acceleration", tips = "es.anim_dynamics.max_angular_acceleration.tips")
+    @ConfigNumber(range = {0, 10000}, wheel = 10)
+    public float maxAngularAcceleration = 400f;
+
+    /**
+     * How hard a limit pulls a body back once it is past it — Unreal's {@code AngularBiasOverride},
+     * starting at the constant it overrides ({@code AnimPhysicsConstants::JointBiasFactor}, 0.3).
+     */
+    @Configurable(name = "es.anim_dynamics.angular_bias_override", tips = "es.anim_dynamics.angular_bias_override.tips")
+    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    public float angularBiasOverride = AnimPhys.JOINT_BIAS;
+
+    /**
      * ⚠️ How far the chain may be from where the animation put it before it is simply snapped back,
      * in blocks. Ours — Unreal's {@code SpringBone.ErrorResetThresh} plays the same part on its
      * other node.
      *
      * <p>The catch-all for everything that is not a simulation problem: a teleport, a dimension
-     * change, a mount, the first frame after the model was swapped. Without it the recovery is
-     * whatever the solver can manage, which is a chain stretched across the map for a second or two.
+     * change, a mount, the first frame after the model was swapped.
      */
     @Configurable(name = "es.anim_dynamics.reset_distance", tips = "es.anim_dynamics.reset_distance.tips")
     @ConfigNumber(range = {0.5, 64}, wheel = 0.5)
     public float resetDistance = 4f;
 
-    /**
-     * Solver iterations before the integration step. Unreal's node default is 4.
-     *
-     * <p>More is stiffer and more expensive; the chain link constraints are what needs them.
-     */
+    /** Solver iterations before the integration step. Unreal's node default is 4. */
     @Configurable(name = "es.anim_dynamics.num_solver_iterations_pre_update", tips = "es.anim_dynamics.num_solver_iterations_pre_update.tips")
     @ConfigNumber(range = {1, 16}, wheel = 1)
     public int numSolverIterationsPreUpdate = 4;
@@ -201,42 +253,49 @@ public final class AnimDynamicsSettings {
      * Fills {@code into} with these settings, with every <b>length</b> multiplied by
      * {@code modelUnitsPerBlock}.
      *
-     * <h2>⚠️ Why lengths need converting at all</h2>
+     * <p>These are authored in blocks, because that is what an author can picture. The solver works
+     * in the rig's <b>model space</b>, and glTF carries no unit convention — the import fits a model
+     * to blocks, so the factor is 1 there, but a rig scaled by hand is not, and every length and
+     * acceleration crossing into the simulation goes through the factor. Angles, damping, fractions
+     * and iteration counts are dimensionless and copied as they are.
      *
-     * <p>These are authored in blocks, because that is what an author can picture. The solver works in
-     * the rig's <b>model space</b>, and glTF carries no unit convention — the Khronos fox is about a
-     * hundred units tall where a Mixamo rig is about one. So on the fox a radius of 0.06 "blocks"
-     * used raw is a hair, and a reset distance of 4 is a twentieth of the animal, which makes the
-     * chain decide it has been teleported on every single frame.
-     *
-     * <p>The angles, the damping and the iteration counts are dimensionless and copied as they are.
-     *
-     * <p>⚠️ {@link #angularSpringConstant} is neither. It is an angular momentum, so it carries a
-     * length <i>squared</i> — every body's mass is 1 and its inertia is derived from its box, so a
-     * rig at twice the size needs four times the constant for the same hang. Unreal scales its
-     * spring constants the same way ({@code AngularSpringConstant * Pose.Scale³}, cubed because its
-     * masses scale with volume too).
+     * <p>⚠️ {@link #angularSpringConstant} is an angular momentum and carries a length
+     * <i>squared</i> — every body's mass is 1 and its inertia is derived from its box, so a rig at
+     * twice the size needs four times the constant for the same hang. {@link #linearSpringConstant}
+     * is length-free: its impulse already scales with the distance it acts over.
      */
     public void copyScaledInto(AnimDynamicsSettings into, float modelUnitsPerBlock) {
         copyInto(into);
-        into.sphereCollisionRadius = sphereCollisionRadius * modelUnitsPerBlock;
         into.resetDistance = resetDistance * modelUnitsPerBlock;
         into.componentAppliedLinearAccClamp = componentAppliedLinearAccClamp * modelUnitsPerBlock;
         into.externalForce.mul(modelUnitsPerBlock);
+        into.gravityOverride.mul(modelUnitsPerBlock);
         into.angularSpringConstant = angularSpringConstant * modelUnitsPerBlock * modelUnitsPerBlock;
     }
 
     public void copyInto(AnimDynamicsSettings copy) {
-        copy.coneAngle = coneAngle;
+        copy.chain = chain;
+        copy.simulationSpace = simulationSpace;
+        copy.relativeSpaceBone = relativeSpaceBone;
+        copy.doUpdate = doUpdate;
+        copy.doEval = doEval;
+        copy.gravityScale = gravityScale;
+        copy.useGravityOverride = useGravityOverride;
+        copy.gravityOverride.set(gravityOverride);
+        copy.gravityOverrideInSimSpace = gravityOverrideInSimSpace;
         copy.angularSpringConstant = angularSpringConstant;
+        copy.linearSpringConstant = linearSpringConstant;
         copy.linearDamping = linearDamping;
         copy.angularDamping = angularDamping;
-        copy.gravityScale = gravityScale;
         copy.externalForce.set(externalForce);
-        copy.sphereCollisionRadius = sphereCollisionRadius;
-        copy.simSpaceAngularAlpha = simSpaceAngularAlpha;
         copy.componentLinearAccScale = componentLinearAccScale;
+        copy.componentLinearVelScale = componentLinearVelScale;
         copy.componentAppliedLinearAccClamp = componentAppliedLinearAccClamp;
+        copy.simSpaceAngularAlpha = simSpaceAngularAlpha;
+        copy.externalAngularVelocity.set(externalAngularVelocity);
+        copy.maxAngularVelocity = maxAngularVelocity;
+        copy.maxAngularAcceleration = maxAngularAcceleration;
+        copy.angularBiasOverride = angularBiasOverride;
         copy.resetDistance = resetDistance;
         copy.numSolverIterationsPreUpdate = numSolverIterationsPreUpdate;
         copy.numSolverIterationsPostUpdate = numSolverIterationsPostUpdate;

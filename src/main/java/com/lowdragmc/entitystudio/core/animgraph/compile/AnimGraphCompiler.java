@@ -436,44 +436,45 @@ public final class AnimGraphCompiler {
                 ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
                 // the option ids are Unreal's property names — see AnimDynamicsSettings for the table
                 var settings = new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings();
-                settings.coneAngle = node.floatOption("coneAngle", settings.coneAngle);
+                settings.chain = node.boolOption("chain", settings.chain);
+                settings.simulationSpace = enumOption(node, "simulationSpace",
+                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSimSpaceType.class, settings.simulationSpace);
+                settings.relativeSpaceBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(
+                        node.stringOption("relativeSpaceBone", ""));
+                settings.doUpdate = node.boolOption("doUpdate", settings.doUpdate);
+                settings.doEval = node.boolOption("doEval", settings.doEval);
+                settings.gravityScale = node.floatOption("gravityScale", settings.gravityScale);
+                settings.useGravityOverride = node.boolOption("useGravityOverride", settings.useGravityOverride);
+                vectorOption(node, "gravityOverride", settings.gravityOverride);
+                settings.gravityOverrideInSimSpace = node.boolOption("gravityOverrideInSimSpace", settings.gravityOverrideInSimSpace);
                 settings.angularSpringConstant = node.floatOption("angularSpringConstant", settings.angularSpringConstant);
+                settings.linearSpringConstant = node.floatOption("linearSpringConstant", settings.linearSpringConstant);
                 settings.linearDamping = node.floatOption("linearDamping", settings.linearDamping);
                 settings.angularDamping = node.floatOption("angularDamping", settings.angularDamping);
-                settings.gravityScale = node.floatOption("gravityScale", settings.gravityScale);
-                float[] force = node.floatArrayOption("externalForce");
-                if (force.length == 3) {
-                    settings.externalForce.set(force[0], force[1], force[2]);
-                }
-                settings.sphereCollisionRadius = node.floatOption("sphereCollisionRadius", settings.sphereCollisionRadius);
-                settings.simSpaceAngularAlpha = node.floatOption("simSpaceAngularAlpha", settings.simSpaceAngularAlpha);
+                vectorOption(node, "externalForce", settings.externalForce);
                 settings.componentLinearAccScale = node.floatOption("componentLinearAccScale", settings.componentLinearAccScale);
+                settings.componentLinearVelScale = node.floatOption("componentLinearVelScale", settings.componentLinearVelScale);
                 settings.componentAppliedLinearAccClamp = node.floatOption("componentAppliedLinearAccClamp", settings.componentAppliedLinearAccClamp);
+                settings.simSpaceAngularAlpha = node.floatOption("simSpaceAngularAlpha", settings.simSpaceAngularAlpha);
+                vectorOption(node, "externalAngularVelocity", settings.externalAngularVelocity);
+                settings.maxAngularVelocity = node.floatOption("maxAngularVelocity", settings.maxAngularVelocity);
+                settings.maxAngularAcceleration = node.floatOption("maxAngularAcceleration", settings.maxAngularAcceleration);
+                settings.angularBiasOverride = node.floatOption("angularBiasOverride", settings.angularBiasOverride);
                 settings.resetDistance = node.floatOption("resetDistance", settings.resetDistance);
                 settings.numSolverIterationsPreUpdate = node.intOption("numSolverIterationsPreUpdate", settings.numSolverIterationsPreUpdate);
                 settings.numSolverIterationsPostUpdate = node.intOption("numSolverIterationsPostUpdate", settings.numSolverIterationsPostUpdate);
                 settings.substepHz = node.intOption("substepHz", settings.substepHz);
                 // each list is one string of rows separated by ';' — see AnimDynamicsEditorNode.ROW_SEPARATOR
-                var spheres = new java.util.ArrayList<
-                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit>();
-                for (String row : node.stringOption("sphericalLimits", "").split(";")) {
-                    if (!row.isBlank()) {
-                        spheres.add(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit
-                                .parse(row.trim()));
-                    }
-                }
-                var planes = new java.util.ArrayList<
-                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit>();
-                for (String row : node.stringOption("planarLimits", "").split(";")) {
-                    if (!row.isBlank()) {
-                        planes.add(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit
-                                .parse(row.trim()));
-                    }
-                }
+                var bodies = rowsOption(node, "bodies",
+                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition::parse);
+                var spheres = rowsOption(node, "sphericalLimits",
+                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::parse);
+                var planes = rowsOption(node, "planarLimits",
+                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit::parse);
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode(
                         source, alphaPin,
                         node.stringOption("rootBone", ""), node.stringOption("tipBone", ""),
-                        settings, spheres, planes, nextStateSlot());
+                        settings, bodies, spheres, planes, nextStateSlot());
             }
             case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
             case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
@@ -916,6 +917,40 @@ public final class AnimGraphCompiler {
         ExprCompiler compiler = new ExprCompiler(index, params, report, true, new HashSet<>());
         // fromPort, or reading Break Vector's Y from a rule silently yields X
         return compiler.compile(source, wire.fromPort());
+    }
+
+    // ---- structured options (Anim Dynamics)
+
+    /** An enum option, exported by name; a value the enum no longer has falls back rather than failing the graph. */
+    private static <E extends Enum<E>> E enumOption(IRNode node, String key, Class<E> type, E fallback) {
+        String name = node.stringOption(key, "");
+        if (name.isEmpty()) {
+            return fallback;
+        }
+        try {
+            return Enum.valueOf(type, name);
+        } catch (IllegalArgumentException ignored) {
+            return fallback;
+        }
+    }
+
+    /** A vector option, exported as three floats; anything else leaves {@code into} as it was. */
+    private static void vectorOption(IRNode node, String key, org.joml.Vector3f into) {
+        float[] xyz = node.floatArrayOption(key);
+        if (xyz.length == 3) {
+            into.set(xyz[0], xyz[1], xyz[2]);
+        }
+    }
+
+    /** A list option: one string of rows separated by ';' — see AnimDynamicsEditorNode.ROW_SEPARATOR. */
+    private static <T> List<T> rowsOption(IRNode node, String key, java.util.function.Function<String, T> parse) {
+        List<T> rows = new ArrayList<>();
+        for (String row : node.stringOption(key, "").split(";")) {
+            if (!row.isBlank()) {
+                rows.add(parse.apply(row.trim()));
+            }
+        }
+        return rows;
     }
 
     // ---- value pins

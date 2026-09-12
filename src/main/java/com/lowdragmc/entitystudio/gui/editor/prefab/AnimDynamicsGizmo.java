@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>What a physics bone looks like in the viewport</b>: the simulated chain, and the balls it has to
+ * <b>What an Anim Dynamics chain looks like in the viewport</b>: the simulated chain, and the balls it has to
  * miss.
  *
  * <p>The gizmo is the whole of authoring this. A cone angle, a damping and a sphere radius are three
@@ -68,14 +68,19 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
         // matrix in on top, and the import bakes the facing flip and the fit into exactly that
         // joint — so the whole chain was drawn turned round by the root's 180° and sat on the fox's
         // chest instead of its tail. Same frame as AnimDynamicsSim measures in; see
-        // AnimationBlueprintComponent.preUpdateAnimDynamicss for the same mistake avoided there.
+        // AnimationBlueprintComponent.preUpdateAnimDynamics for the same mistake avoided there.
         context.poseStack().last().pose().mul(chainFrame(component, owner));
         for (AnimDynamicsNode node : instance.animDynamicsNodes()) {
             AnimDynamicsSim sim = node.sim(instance);
             AnimDynamicsChain chain = sim.chain();
             if (chain.isBuilt() && chain.bodyCount() > 0) {
+                context.poseStack().pushPose();
+                // the bodies sit in the SIMULATION's space — the rig's own unless the node chose
+                // another (AnimPhysSimSpaceType), in which case this is the way back to the model
+                context.poseStack().last().pose().mul(sim.simToModel());
                 RenderBufferUtils.drawEdges(context.poseStack(), buffer, chainEdges(chain),
                         context.selected() ? SELECTED : IDLE);
+                context.poseStack().popPose();
             }
             List<Pair<Vector3f, Vector3f>> limits =
                     limitEdges(component, node.sphericalLimits(), sim.modelUnitsPerBlock());
