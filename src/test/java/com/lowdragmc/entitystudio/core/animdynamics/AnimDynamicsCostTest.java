@@ -78,6 +78,62 @@ class AnimDynamicsCostTest {
                 "a thousand frames allocated " + allocated + " bytes, which is a vector in the loop");
     }
 
+    /**
+     * ⭐⭐ <b>The whole frame the node runs — not just the solver — allocates nothing.</b>
+     *
+     * <p>What the runtime actually pays per chain per frame: the animated pose composed fresh (as
+     * the graph hands it in), the game-thread reading, a motion sample, the limit shapes placed on
+     * their bones, the step, and the local write-back. The solver test above is the arithmetic;
+     * this is the bill.
+     */
+    @Test
+    void aWholeNodeFrameAllocatesNothing() {
+        com.sun.management.ThreadMXBean threads = threadBean();
+        Assumptions.assumeTrue(threads != null && threads.isThreadAllocatedMemoryEnabled(),
+                "this JVM cannot measure per-thread allocation");
+
+        Rig rig = new Rig();
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        AnimDynamicsSim sim = new AnimDynamicsSim();
+        java.util.List<AnimPhysSphericalLimit> spheres = java.util.List.of(
+                new AnimPhysSphericalLimit("root", 0.1f, -0.2f, 0f, 0.3f, false),
+                new AnimPhysSphericalLimit("root", 0.3f, -0.4f, 0.05f, 0.2f, false),
+                new AnimPhysSphericalLimit("root", -0.1f, -0.6f, 0f, 0.25f, false));
+        java.util.List<AnimPhysPlanarLimit> planes = java.util.List.of(
+                new AnimPhysPlanarLimit("root", 0f, -0.8f, 0f, 0f, 1f, 0f));
+        org.joml.Matrix4f rigToWorld = new org.joml.Matrix4f();
+
+        for (int i = 0; i < 500; i++) {
+            frame(rig, sim, settings, spheres, planes, rigToWorld);
+        }
+        long id = Thread.currentThread().threadId();
+        long before = threads.getThreadAllocatedBytes(id);
+        for (int i = 0; i < 1000; i++) {
+            frame(rig, sim, settings, spheres, planes, rigToWorld);
+        }
+        long allocated = threads.getThreadAllocatedBytes(id) - before;
+        long start = System.nanoTime();
+        for (int i = 0; i < 1000; i++) {
+            frame(rig, sim, settings, spheres, planes, rigToWorld);
+        }
+        long each = (System.nanoTime() - start) / 1000;
+        System.out.printf("[anim dynamics] whole node frame, %d bones, 3 spheres, 1 plane: %d ns/frame, %d bytes/1000 frames%n",
+                BONES, each, allocated);
+        assertTrue(allocated < 64_000,
+                "a thousand frames allocated " + allocated + " bytes, which is a vector in the loop");
+    }
+
+    private void frame(Rig rig, AnimDynamicsSim sim, AnimDynamicsSettings settings,
+                       java.util.List<AnimPhysSphericalLimit> spheres,
+                       java.util.List<AnimPhysPlanarLimit> planes, org.joml.Matrix4f rigToWorld) {
+        // the animation, composed fresh every frame exactly as the node receives it
+        rig.skeleton.copyBindPoseTo(rig.local);
+        rig.pose.computeFrom(rig.skeleton, rig.local);
+        sim.measure(rigToWorld, 9.8f, settings);
+        sim.sampleMotion(rigToWorld, 1f / 20f, settings);   // every frame here, which is the worst case
+        sim.apply(1f / 60f, rig.skeleton, rig.pose, rig.local, "b0", "", settings, spheres, planes);
+    }
+
     private void step(Rig rig, AnimDynamicsChain chain, AnimDynamicsSettings settings,
                       AnimDynamicsColliders colliders, Vector3f gravity, Vector3f spin) {
         colliders.clear();
