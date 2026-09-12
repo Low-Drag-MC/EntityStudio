@@ -42,14 +42,23 @@ class BlendCurveTest {
      * ⚠️ The test that catches a solve that never ran: {@code apply(x(u))} must be {@code y(u)}.
      * Feeding it the parameter instead of the solved one passes at the ends and at 0.5 by symmetry,
      * so the samples are deliberately off-centre.
+     *
+     * <p>⚠️⚠️ <b>Both curves, and the second one is the load-bearing one.</b> Newton answers the
+     * first outright; on the corner curve it steps off the end of the curve around {@code x = 0.45}
+     * (the x derivative there is almost zero) and the <b>bisection fallback</b> is what returns the
+     * answer. Without that row a bisection searching the wrong half of the interval passed every
+     * test in this file.
      */
     @Test
     void theSolveInvertsTheCurvesOwnX() {
-        BlendCurve curve = new BlendCurve(0.8f, 0.1f, 0.35f, 0.95f);
-        for (float u : new float[]{0.07f, 0.19f, 0.31f, 0.44f, 0.63f, 0.78f, 0.91f}) {
-            float x = bezier(u, curve.x1(), curve.x2());
-            float y = bezier(u, curve.y1(), curve.y2());
-            assertEquals(y, curve.apply(x), EPS, "at parameter " + u);
+        for (BlendCurve curve : new BlendCurve[]{
+                new BlendCurve(0.8f, 0.1f, 0.35f, 0.95f),
+                new BlendCurve(1f, 0f, 0f, 1f)}) {
+            for (float u : new float[]{0.07f, 0.19f, 0.31f, 0.43f, 0.47f, 0.53f, 0.63f, 0.78f, 0.91f}) {
+                float x = bezier(u, curve.x1(), curve.x2());
+                float y = bezier(u, curve.y1(), curve.y2());
+                assertEquals(y, curve.apply(x), EPS, curve + " at parameter " + u);
+            }
         }
     }
 

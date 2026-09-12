@@ -378,6 +378,8 @@ public final class StateMachineNode extends AnimNode {
         // Unreal's End notify is the crossfade completing, not the state changing
         // (AnimNode_StateMachine.cpp:555, on the update that retires the entry)
         queueNotify(instance, s.endNotify, s.to, weight);
+        // a guard rather than load-bearing: the only path back here assigns it again
+        // (startTransition's crossfading branch), so a leftover cannot fire as it stands
         s.endNotify = null;
         s.current = s.to;
         s.inTransition = false;

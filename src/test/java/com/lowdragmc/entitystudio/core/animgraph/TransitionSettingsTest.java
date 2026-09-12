@@ -366,6 +366,24 @@ class TransitionSettingsTest {
         assertEquals(0, ref.montageInstanceId(), "it comes from the graph, not from a montage play");
     }
 
+    /**
+     * ⚠️ A transition's End notify is held on the machine's state while the blend runs, so the one
+     * that fired has to be forgotten: the next transition may name none, and a leftover would fire
+     * the previous one's when <i>it</i> finishes.
+     */
+    @Test
+    void aFiredEndNotifyDoesNotFollowTheNextTransition() {
+        AnimGraphInstance instance = pingPong(
+                Map.of("duration", 0.5f, "endNotify", "Arrived"),
+                Map.of("duration", 0.5f));
+        instance.update(0.1f);   // A → B taken
+        instance.update(0.6f);   // and its crossfade completes
+        assertEquals(List.of("Arrived"), notified(instance));
+        instance.update(0.1f);   // B → A taken; this one names no notify
+        instance.update(0.6f);   // its crossfade completes
+        assertEquals(List.of(), notified(instance), "nothing is left over from the first");
+    }
+
     // ⚠️ Not asserted: that the notify is queued with the MACHINE's weight rather than 1, which it
     // is. It cannot be observed through a graph — the queue's threshold is the same number the pose
     // graph prunes a branch below (NotifyEvent.DEFAULT_WEIGHT_THRESHOLD), so a machine light enough
@@ -424,6 +442,12 @@ class TransitionSettingsTest {
      * re-entry rule on both.
      */
     private static AnimGraphInstance pingPong(float delay) {
+        Map<String, Object> attrs = Map.of("duration", 0f, "minTimeBeforeReentry", delay);
+        return pingPong(attrs, attrs);
+    }
+
+    /** The same pair, with the two directions carrying their own settings. */
+    private static AnimGraphInstance pingPong(Map<String, Object> aToB, Map<String, Object> bToA) {
         GB sm = new GB(IRGraph.STATE_MACHINE);
         IRNode entry = sm.add(NodeTypeIds.ENTRY);
         IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
@@ -440,9 +464,8 @@ class TransitionSettingsTest {
             rule.wire(get, "out", result, "in");
             sm.nest(key, rule.build());
         }
-        Map<String, Object> attrs = Map.of("duration", 0f, "minTimeBeforeReentry", delay);
-        sm.wire(a, "out", b, "in", attrs, "rule-ab");
-        sm.wire(b, "out", a, "in", attrs, "rule-ba");
+        sm.wire(a, "out", b, "in", aToB, "rule-ab");
+        sm.wire(b, "out", a, "in", bToA, "rule-ba");
 
         GB g = new GB(IRGraph.ANIMGRAPH);
         g.var("go", VarType.BOOL, 0f);
