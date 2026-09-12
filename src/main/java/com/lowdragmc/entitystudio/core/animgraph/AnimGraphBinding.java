@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.BlendSpaceBinding;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSampler;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BranchFilterWeights;
@@ -28,6 +29,11 @@ public final class AnimGraphBinding {
     private final Skeleton skeleton;
     private final Clip[] clips;
     private final ClipBinding[] clipBindings;
+    /**
+     * Per clip slot: how to turn that clip into a delta pose, or {@code null} for the ordinary
+     * absolute kind — doc 30 §3.2. Immutable and shared by every instance of this binding.
+     */
+    private final AdditiveSampler[] additiveSamplers;
     /** Every {@link BlendProfileSlot} of the graph, expanded against this skeleton. */
     private final float[][] profileWeights;
     /**
@@ -58,7 +64,8 @@ public final class AnimGraphBinding {
     private static final int[] NO_CURVE_SLOTS = new int[0];
 
     private AnimGraphBinding(CompiledAnimGraph graph, Skeleton skeleton, Clip[] clips,
-                             ClipBinding[] clipBindings, float[][] profileWeights,
+                             ClipBinding[] clipBindings, AdditiveSampler[] additiveSamplers,
+                             float[][] profileWeights,
                              BlendProfileMode[] profileModes,
                              Map<String, BlendSpaceBinding> blendSpaces, List<String> diagnostics,
                              String[] curveNames, java.util.IdentityHashMap<Clip, int[]> curveSlots) {
@@ -66,6 +73,7 @@ public final class AnimGraphBinding {
         this.skeleton = skeleton;
         this.clips = clips;
         this.clipBindings = clipBindings;
+        this.additiveSamplers = additiveSamplers;
         this.profileWeights = profileWeights;
         this.profileModes = profileModes;
         this.blendSpaces = Map.copyOf(blendSpaces);
@@ -85,6 +93,7 @@ public final class AnimGraphBinding {
         int clipCount = graph.clipCount();
         Clip[] clips = new Clip[clipCount];
         ClipBinding[] bindings = new ClipBinding[clipCount];
+        AdditiveSampler[] samplers = new AdditiveSampler[clipCount];
         for (int i = 0; i < clipCount; i++) {
             String name = graph.clipName(i);
             Clip clip = resolver.resolve(name);
@@ -96,6 +105,17 @@ public final class AnimGraphBinding {
             bindings[i] = ClipBinding.bind(clip, skeleton);
             for (String joint : bindings[i].unresolvedJoints()) {
                 diagnostics.add("clip " + name + ": joint not in skeleton: " + joint);
+            }
+            // An additive clip samples a delta, and that needs its base pose resolved here — the
+            // base clip comes through the same resolver, so a mistyped reference is reported with
+            // every other binding diagnostic rather than surfacing as a character folded in half.
+            if (clip.additive().isAdditive()) {
+                Clip base = clip.additive().baseClipRef().isEmpty() ? null
+                        : resolver.resolve(clip.additive().baseClipRef());
+                samplers[i] = AdditiveSampler.of(clip, bindings[i], skeleton, base);
+                if (samplers[i] != null && !samplers[i].issue().isEmpty()) {
+                    diagnostics.add(samplers[i].issue());
+                }
             }
         }
         int profileCount = graph.profileCount();
@@ -131,7 +151,7 @@ public final class AnimGraphBinding {
                 indexCurves(space.clip(i), curveNames, curveSlots);
             }
         }
-        return new AnimGraphBinding(graph, skeleton, clips, bindings, profileWeights, profileModes,
+        return new AnimGraphBinding(graph, skeleton, clips, bindings, samplers, profileWeights, profileModes,
                 blendSpaces, diagnostics, curveNames.toArray(new String[0]), curveSlots);
     }
 
@@ -255,6 +275,15 @@ public final class AnimGraphBinding {
 
     public ClipBinding clipBinding(int slot) {
         return clipBindings[slot];
+    }
+
+    /**
+     * How to sample the slot's clip as a delta, or {@code null} when it is an ordinary clip — a
+     * null is the signal to take the absolute path, which is every clip written before doc 30.
+     */
+    @org.jetbrains.annotations.Nullable
+    public AdditiveSampler additiveSampler(int slot) {
+        return additiveSamplers[slot];
     }
 
     /** One expanded per-bone table, indexed by the graph's slot order. Never null, never resized. */

@@ -73,6 +73,15 @@ public final class AnimGraphGameTest {
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(BlendEditorNode.class));
         assertTrue(helper, "animgraph registry has Blend Space Player",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(BlendSpacePlayerEditorNode.class));
+        // doc 30 §3.3: both kinds, because a clip is authored as one or the other
+        assertTrue(helper, "animgraph registry has Apply Additive",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                                .ApplyAdditiveEditorNodes.Local.class));
+        assertTrue(helper, "animgraph registry has Apply Mesh Space Additive",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                                .ApplyAdditiveEditorNodes.MeshSpace.class));
         assertTrue(helper, "rule registry has Result",
                 TransitionRuleGraph.NODE_REGISTRY.getNodeClasses().contains(RuleResultEditorNode.class));
         assertTrue(helper, "rule registry has State Time",

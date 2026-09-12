@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BindPoseNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyAdditiveNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledState;
@@ -368,6 +369,15 @@ public final class AnimGraphCompiler {
                 AnimNode b = poseInput(index, node, "b", visited, building, true);
                 ValuePin alpha = valuePin(index, node, "alpha", 0f, visited);
                 yield new BlendNode(a, b, alpha, nextStateSlot());
+            }
+            case NodeTypeIds.APPLY_ADDITIVE, NodeTypeIds.APPLY_MESH_SPACE_ADDITIVE -> {
+                AnimNode base = poseInput(index, node, "base", visited, building, true);
+                AnimNode additive = poseInput(index, node, "additive", visited, building, true);
+                // 1 by default, unlike a blend's 0: an additive with nothing wired to its alpha is
+                // meant to be on, and the base pose is what comes out when it is off either way
+                ValuePin alpha = valuePin(index, node, "alpha", 1f, visited);
+                yield new ApplyAdditiveNode(base, additive, alpha,
+                        NodeTypeIds.APPLY_MESH_SPACE_ADDITIVE.equals(node.typeId()), nextStateSlot());
             }
             case NodeTypeIds.BLEND_SPACE -> {
                 String asset = node.stringOption("blendSpace", "");

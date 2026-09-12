@@ -33,10 +33,20 @@ public final class AdditiveSampler {
     private final @Nullable Clip baseClip;
     private final @Nullable ClipBinding baseBinding;
     private final String issue;
+    /**
+     * Per curve of {@code clip}: the base value to subtract for a constant base pose, or the base
+     * clip's index of the same-named curve for {@link AdditiveBasePose#ANIM_SCALED}. Unreal
+     * subtracts curves alongside the pose ({@code OutCurve.ConvertToAdditive(BaseCurve)},
+     * {@code AnimSequence.cpp:1922}) — without it a {@code FootIK} curve on an additive clip would
+     * carry its base's value as well as its own.
+     */
+    private final float[] constantCurveBase;
+    private final int[] scaledCurveIndex;
 
     private AdditiveSampler(Clip clip, ClipBinding binding, Skeleton rig, AdditiveSettings settings,
                             @Nullable LocalPose constantBase, @Nullable Clip baseClip,
-                            @Nullable ClipBinding baseBinding, String issue) {
+                            @Nullable ClipBinding baseBinding, String issue,
+                            float[] constantCurveBase, int[] scaledCurveIndex) {
         this.clip = clip;
         this.binding = binding;
         this.rig = rig;
@@ -45,6 +55,8 @@ public final class AdditiveSampler {
         this.baseClip = baseClip;
         this.baseBinding = baseBinding;
         this.issue = issue;
+        this.constantCurveBase = constantCurveBase;
+        this.scaledCurveIndex = scaledCurveIndex;
     }
 
     /**
@@ -84,8 +96,28 @@ public final class AdditiveSampler {
                 constant.toMeshRotation(rig);
             }
         }
+        Clip curveSource = mode.needsBaseClip() ? baseClip : clip;
+        float[] constantCurveBase = new float[clip.curveCount()];
+        int[] scaledCurveIndex = new int[clip.curveCount()];
+        for (int i = 0; i < clip.curveCount(); i++) {
+            String name = clip.curve(i).name();
+            int inBase = mode == AdditiveBasePose.REF_POSE ? -1 : curveSource.curveIndexOf(name);
+            scaledCurveIndex[i] = inBase;
+            if (inBase >= 0 && !mode.variesOverTime()) {
+                // the base pose is one instant, so its curve value is one number
+                constantCurveBase[i] = sampleCurveOnce(curveSource, inBase,
+                        frameTime(curveSource, settings.baseFrame()));
+            }
+        }
         return new AdditiveSampler(clip, binding, rig, settings, constant,
-                mode.needsBaseClip() ? baseClip : null, baseBinding, issue);
+                mode.needsBaseClip() ? baseClip : null, baseBinding, issue,
+                constantCurveBase, scaledCurveIndex);
+    }
+
+    private static float sampleCurveOnce(Clip clip, int curveIndex, float time) {
+        float[] scratch = new float[4];
+        clip.curve(curveIndex).sample(time, -1, scratch);
+        return scratch[0];
     }
 
     /**
@@ -132,6 +164,26 @@ public final class AdditiveSampler {
             dest.toMeshRotation(rig);
         }
         dest.convertToAdditive(baseAt(time, cursors));
+    }
+
+    /**
+     * One of the clip's named curves as a <b>delta</b>: its value minus the base pose's value for
+     * the same name. A name the base does not carry subtracts nothing, which is also what a base of
+     * the rig's bind pose does — a rig has no curves.
+     */
+    public float curveDelta(int curveIndex, float time, SampleCursors cursors) {
+        float own = cursors.sampleCurve(clip, curveIndex, clip.normalizeTime(time));
+        int inBase = scaledCurveIndex[curveIndex];
+        if (inBase < 0) {
+            return own;
+        }
+        if (!settings.basePose().variesOverTime()) {
+            return own - constantCurveBase[curveIndex];
+        }
+        float fraction = clip.duration() > 0f
+                ? Math.min(1f, Math.max(0f, clip.normalizeTime(time) / clip.duration())) : 0f;
+        return own - cursors.additiveBaseCursors(baseClip)
+                .sampleCurve(baseClip, inBase, baseClip.duration() * fraction);
     }
 
     private LocalPose baseAt(float time, SampleCursors cursors) {

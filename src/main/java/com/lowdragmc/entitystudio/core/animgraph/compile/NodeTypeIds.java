@@ -22,6 +22,13 @@ public final class NodeTypeIds {
      */
     public static final String SLOT = "anim.slot";
     /**
+     * Adds a delta pose onto a base pose (Unreal's Apply Additive). Pose inputs {@code base} and
+     * {@code additive}; value pin {@code alpha}. Doc 30 §3.3.
+     */
+    public static final String APPLY_ADDITIVE = "anim.apply_additive";
+    /** The mesh-space rotation kind of the above (Unreal's Apply Mesh Space Additive). */
+    public static final String APPLY_MESH_SPACE_ADDITIVE = "anim.apply_mesh_space_additive";
+    /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
      * structural change.

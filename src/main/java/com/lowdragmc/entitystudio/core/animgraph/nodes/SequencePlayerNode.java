@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.MarkerSync;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSampler;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
@@ -140,8 +141,14 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             return;
         }
         float t = sampleTime(clip, s.raw);
+        AdditiveSampler additive = instance.binding().additiveSampler(clipSlot);
         for (int i = 0; i < n; i++) {
-            instance.accumulateCurve(s.curveSlots[i], s.cursors.sampleCurve(clip, i, t) * weight);
+            // an additive clip's curves are deltas too — Unreal subtracts them alongside the pose
+            // (AnimSequence.cpp:1922), or a curve on an additive clip would carry its base's value
+            float value = additive != null
+                    ? additive.curveDelta(i, t, s.cursors)
+                    : s.cursors.sampleCurve(clip, i, t);
+            instance.accumulateCurve(s.curveSlots[i], value * weight);
         }
     }
 
@@ -247,6 +254,14 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         }
         State s = state(instance);
         ClipBinding clipBinding = binding.clipBinding(clipSlot);
+        AdditiveSampler additive = binding.additiveSampler(clipSlot);
+        if (additive != null) {
+            // An additive clip's poses are deltas, so this player outputs a delta — which only
+            // means anything under an Apply Additive (doc 30 §3.3). Root motion is deliberately not
+            // put back: travel added to a delta would be applied on top of the base pose's own.
+            additive.sample(sampleTime(clip, s.raw), out, s.cursors);
+            return;
+        }
         clip.sample(sampleTime(clip, s.raw), clipBinding, out, s.cursors);
         restoreRootMotionToPose(instance, clip, clipBinding, out, s.raw);
     }
