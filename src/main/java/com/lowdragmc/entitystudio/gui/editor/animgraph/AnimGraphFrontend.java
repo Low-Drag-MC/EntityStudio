@@ -310,6 +310,9 @@ public final class AnimGraphFrontend {
         if (raw instanceof Enum<?> constant) {
             return constant.name();
         }
+        if (raw instanceof com.lowdragmc.entitystudio.core.skeleton.BoneName bone) {
+            return bone.name();   // the compiler reads a bone by its name, as it always has
+        }
         return raw.toString();
     }
 

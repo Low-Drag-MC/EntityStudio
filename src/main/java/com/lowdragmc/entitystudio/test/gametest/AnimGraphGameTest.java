@@ -489,7 +489,10 @@ public final class AnimGraphGameTest {
         wire(model, seq, "pose", bone, "source");
         wire(model, bone, "pose", output, "result");
 
-        CompiledAnimGraph compiled = compile(helper, blueprint(graph), "physics bone options");
+        // ⚠️ Through NBT first, which is how every real graph arrives: an option typed as something
+        // the toolkit has no built-in serializer for (the bone fields) comes back EMPTY from disk
+        // unless its codec is wired in, and the in-memory graph would never show it
+        CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "physics bone options");
         var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
         assertTrue(helper, "the compiled graph has the physics bone", !instance.physicsBones().isEmpty());
         var node = instance.physicsBones().get(0);

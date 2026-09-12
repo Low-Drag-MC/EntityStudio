@@ -41,6 +41,50 @@ public final class EsTypeHandles {
     public static final TypeHandle VECTOR = com.lowdragmc.kilagraph.graph.type.KGTypeHandles.VEC3;
 
     /**
+     * <b>A bone's name, as a node option.</b>
+     *
+     * <p>Typed as {@link com.lowdragmc.entitystudio.core.skeleton.BoneName} rather than as a String
+     * for the same reason a component field is: the toolkit picks an option's widget by its type
+     * ({@code ITypeConfigurable.DEFAULT} → {@code ConfiguratorAccessors.findByType}), so this one
+     * comes up as the bone field — a text box a bone can be dragged onto from any skeleton tree, and
+     * that turns red when the previewed rig has no such bone — where a String is a text box and
+     * nothing else. Unreal's {@code FBoneReference} is the same idea: a property type the details
+     * panel knows to draw as a bone picker.
+     *
+     * <p>Here beside {@link #VECTOR} rather than in the editor's {@code AnimTypeHandles}, because
+     * {@code GraphAuthoring} — which every example and every test writes options through — lives
+     * in {@code runtime} and has to recognise it; see {@link #coerceOptionValue}.
+     *
+     * <p>⚠️ Options of this type declare {@code .withCodec(BoneName.CODEC)}: the toolkit persists an
+     * option through its codec, and a value of a type it has no serializer for is <b>dropped on
+     * save</b> — silently, but for one log line — and comes back empty. The codec is the bare
+     * string, so an asset written when the option was a String reads unchanged.
+     */
+    public static final TypeHandle BONE;
+
+    static {
+        BONE = TypeHandleHelpers.customType(
+                com.lowdragmc.entitystudio.core.skeleton.BoneName.class, "ES_BONE", "Bone");
+        TypeHandleHelpers.setCustomDefaultValue(BONE,
+                () -> com.lowdragmc.entitystudio.core.skeleton.BoneName.EMPTY);
+    }
+
+    /**
+     * The value an option of {@code type} should hold for what a caller handed in.
+     *
+     * <p>⚠️ Every author-facing write names a bone by its String — {@code setOption(node,
+     * "rootBone", "b_Tail01")} — and a String left in a {@link #BONE} constant is not a type
+     * error anywhere until the asset is saved, when the codec refuses it and the bone comes back
+     * from disk as nothing. Two writers had to learn this; this is where they both look it up.
+     */
+    public static Object coerceOptionValue(@Nullable TypeHandle type, Object value) {
+        if (value instanceof String name && BONE.equals(type)) {
+            return com.lowdragmc.entitystudio.core.skeleton.BoneName.of(name);
+        }
+        return value;
+    }
+
+    /**
      * The Java binding of a width nothing else claims.
      *
      * <p>Bound to a class with no configurator accessor on purpose: LDLib2 falls back to an empty

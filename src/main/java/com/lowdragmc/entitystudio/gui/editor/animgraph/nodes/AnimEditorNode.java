@@ -161,7 +161,9 @@ public abstract class AnimEditorNode extends Node {
             if (constant == null) {
                 throw new IllegalStateException("No constant for option " + entry.getKey());
             }
-            constant.setValue(entry.getValue());
+            // a bone option holds a BoneName; callers name the bone — see EsTypeHandles.BONE
+            constant.setValue(com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles
+                    .coerceOptionValue(option.portModel.getDataTypeHandle(), entry.getValue()));
         }
     }
 }

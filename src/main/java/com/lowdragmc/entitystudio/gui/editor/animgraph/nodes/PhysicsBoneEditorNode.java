@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.physicsbone.PhysicsBoneSettings;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -41,12 +42,16 @@ public class PhysicsBoneEditorNode extends AnimEditorNode {
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        context.addOption("rootBone", TypeHandles.STRING)
+        // ⚠️ Bone fields, not Strings — so a bone can be dragged in off the skeleton tree and a name
+        // the previewed rig lacks shows red. See AnimTypeHandles.BONE for the codec.
+        context.addOption("rootBone", AnimTypeHandles.BONE)
                 .withDisplayName(Component.translatable("es.node.option.root_bone"))
-                .withDefaultValue("").build();
-        context.addOption("tipBone", TypeHandles.STRING)
+                .withCodec(BoneName.CODEC)
+                .withDefaultValue(BoneName.EMPTY).build();
+        context.addOption("tipBone", AnimTypeHandles.BONE)
                 .withDisplayName(Component.translatable("es.node.option.tip_bone"))
-                .withDefaultValue("").build();
+                .withCodec(BoneName.CODEC)
+                .withDefaultValue(BoneName.EMPTY).build();
         number(context, "coneAngle", DEFAULTS.coneAngle);
         number(context, "stiffness", DEFAULTS.stiffness);
         number(context, "linearDamping", DEFAULTS.linearDamping);
