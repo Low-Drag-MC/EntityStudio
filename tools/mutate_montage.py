@@ -45,7 +45,10 @@ SLOT = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/nodes/SlotNode.j
 DOCUMENT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageDocument.java"
 CLIP = "src/main/java/com/lowdragmc/entitystudio/core/clip/Clip.java"
 BONE_BLEND = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageBoneBlend.java"
+EVAL_STATE = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageEvalState.java"
 SWORD_INPUT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/SwordInputExample.java"
+SWORD_EXAMPLE = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/SwordCharacterExample.java"
+PANEL = "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageBasicSettingsPanel.java"
 MONTAGE_EDITOR = "es_montage_editor"
 SWORD = "es_sword"
 MONTAGE = "src/main/java/com/lowdragmc/entitystudio/core/montage/Montage.java"
@@ -176,8 +179,8 @@ MUTATIONS = [
     (["*MontageBoneBlendTest*", "*MontageBlendProfileSlotTest*"],
      "a weight factor does not scale the weight",
      BONE_BLEND,
-     "            return Math.max(weight * boneFactor, MIN_WEIGHT);\n",
-     "            return weight;\n"),
+     "            float scaled = weight * boneFactor;\n",
+     "            float scaled = weight;\n"),
 
     ("*MontageBoneBlendTest*",
      "a per-bone weight is allowed to reach zero",
@@ -185,11 +188,46 @@ MUTATIONS = [
      "        return Math.max(MIN_WEIGHT, Math.min(1f, result));\n",
      "        return Math.min(1f, result);\n"),
 
-    (["*MontageBoneBlendTest*", "*MontageBlendProfileSlotTest*"],
+    # ⚠️ *MontageBoneBlendTest* alone: every slot-level fixture is LINEAR over [0, 1], where the
+    # eased weight and the linear alpha are the same number, so that suite is blind to this one.
+    ("*MontageBoneBlendTest*",
      "a time factor divides the eased weight rather than the linear alpha",
      BONE_BLEND,
      "        float alpha = factor > MIN_WEIGHT ? clamp01(linearAlpha / factor) : 1f;\n",
      "        float alpha = factor > MIN_WEIGHT ? clamp01(weight / factor) : 1f;\n"),
+
+    # ---- what the worker sees of the blend: forget any of it and a per-bone blend goes quietly wrong
+    ("*MontageBlendProfileSlotTest*",
+     "the snapshot forgets which easing the blend uses",
+     EVAL_STATE,
+     "        this.blendOption = blend.option();\n",
+     ""),
+
+    ("*MontageBlendProfileSlotTest*",
+     "the snapshot forgets the alpha the blend turned around from",
+     EVAL_STATE,
+     "        this.blendStartAlpha = instance.blendStartAlpha();\n",
+     "        this.blendStartAlpha = 0f;\n"),
+
+    ("*MontageBlendProfileSlotTest*",
+     "a blend that reverses never notes where it turned around",
+     INSTANCE,
+     "            blendStartAlpha = blend.alpha();\n            blend.initializeBlend(blendOut);\n",
+     "            blend.initializeBlend(blendOut);\n"),
+
+    ("*MontageBlendProfileSlotTest*",
+     "a montage pushed out of its group blends out under no profile at all",
+     INSTANCE,
+     "            activeBlendProfile = blendOut.blendProfile();\n",
+     ""),
+
+    ("*MontagePlayerTest*",
+     "the offset is put on the marker alone, so a window on a boundary opens twice",
+     INSTANCE,
+     "        return currentTrackPos > montage.triggerTimeOf(notifyIndex)\n"
+     "                && currentTrackPos <= montage.endTriggerTimeOf(notifyIndex);\n",
+     "        NotifyEvent event = montage.notify(notifyIndex);\n"
+     "        return currentTrackPos > event.time() && currentTrackPos <= event.endTime();\n"),
 
     ("*MontageBoneBlendTest*",
      "a time factor forgets the alpha the blend turned around from",
@@ -203,7 +241,11 @@ MUTATIONS = [
      "        if (boneFactor >= 1f - MIN_WEIGHT) {\n            return weight;\n        }\n",
      ""),
 
-    (["*MontageBoneBlendTest*", "*MontagePoseTest*", "*MontageBlendProfileSlotTest*"],
+    # ⚠️ *MontageBoneBlendTest* alone, and that is the whole point: a mask's per-bone number is never
+    # read on this path (boneWeight answers with the montage's own weight for any mode that is not a
+    # factor), so applying one and refusing one produce the same pose. Only the resolution can tell.
+    # What the refusal is worth to an author is asserted in es_montage_editor's picker instead.
+    ("*MontageBoneBlendTest*",
      "a blend mask is applied to a montage's blend",
      BONE_BLEND,
      "            if (profile.mode().isMask()) {\n",
@@ -250,7 +292,17 @@ MUTATIONS = [
      "a window closing on a section boundary fires after the boundary was consumed",
      MONTAGE,
      "            if (Math.abs(section.time() - time) <= NOTIFY_TRIGGER_OFFSET) {\n"
-     "                return time - NOTIFY_TRIGGER_OFFSET;\n            }\n",
+     "                return -NOTIFY_TRIGGER_OFFSET;\n            }\n",
+     ""),
+
+    # ⚠️ Unreal's own first rule, which an earlier round of this had backwards: a notify at 0 is moved
+    # AFTER it (+1e-4), because a sub-stepper that starts at 0 and looks in (from, to] can never
+    # report the instant 0 itself — and one at the montage's end is moved before it, for the mirror
+    # reason (AnimSequenceBase.cpp:813-824).
+    ("*MontagePlayerTest*",
+     "a branching point at the very start of a montage can never be reached",
+     MONTAGE,
+     "        if (time <= 0f) {\n            return NOTIFY_TRIGGER_OFFSET;\n        }\n",
      ""),
 
     ("*MontagePoseTest*",
@@ -721,9 +773,41 @@ UITEST_MUTATIONS = [
      ""),
 
     (MONTAGE_EDITOR, "the Blend Profile row is not offered at all",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageBasicSettingsPanel.java",
+     PANEL,
      "        rows.addConfigurator(profile);\n",
      ""),
+
+    (MONTAGE_EDITOR, "the picker never lists what the rig carries",
+     PANEL,
+     "            for (var entry : rig.profiles().entrySet()) {\n",
+     "            for (var entry : java.util.Map.<String,\n"
+     "                    com.lowdragmc.entitystudio.core.skeleton.BlendProfile>of().entrySet()) {\n"),
+
+    (MONTAGE_EDITOR, "the picker offers blend masks, which a montage may not scale its blend by",
+     PANEL,
+     "                if (!entry.getValue().mode().isMask()) {\n",
+     "                if (true) {\n"),
+
+    (SWORD, "the heavy's blend names no per-bone table, so nothing in the example uses one",
+     SWORD_EXAMPLE,
+     "                new MontageBlend(HEAVY_BLEND_IN, AlphaBlendOption.LINEAR, UPPER_BODY_PROFILE),\n",
+     "                new MontageBlend(HEAVY_BLEND_IN, AlphaBlendOption.LINEAR, \"\"),\n"),
+
+    (SWORD, "the example's rig carries no table, because it is the import rather than a copy",
+     SWORD_EXAMPLE,
+     "            graph.setSkeletonRef(writeRig(name, imported.skeletonRef(), upperBodyRoot));\n",
+     "            graph.setSkeletonRef(imported.skeletonRef());\n"),
+
+    # ⚠️ Judged by READING the buffer on the frame the stage changes, not by waiting to see the chain
+    # run away: with this set's numbers it never would. A remainder is at most a buffer wide (0.2 s)
+    # and the next stage's window is its own cancel point away (0.433 s for stage 2), so the
+    # countdown always erases it first — this entry SURVIVED a green run for that reason. The set
+    # it would run away on is any whose cancel point falls inside the buffer, which is the fast
+    # weapon an author writes next; the test has to make the claim the spend itself makes.
+    (SWORD, "the window leaves the press standing instead of spending it",
+     SWORD_INPUT,
+     "        NodeModel spent = setBuffer(model, advance, \"trueExec\", 0f, 1520, y);\n",
+     "        NodeModel spent = setBuffer(model, advance, \"trueExec\", ATTACK_BUFFER_SECONDS, 1520, y);\n"),
 
     # doc 24 §4.17: a press the window has not opened for yet
     (SWORD, "a press that could not be used is dropped instead of remembered",

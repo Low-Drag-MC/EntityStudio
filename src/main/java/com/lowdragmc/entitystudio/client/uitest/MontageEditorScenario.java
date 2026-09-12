@@ -30,9 +30,15 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorView;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageFiles;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -83,6 +89,11 @@ public class MontageEditorScenario implements UIScenario {
     private static final String DRIVE_PROPERTY = "drive_property";
     private static final String DRIVE_FUNCTIONS = "drive_functions";
     private static final String DRIVE_AUTHORED = "drive_authored";
+    private static final String PROBE_RIG_BEFORE = "probe_rig_before";
+    /** A per-bone table name nothing in the library can ever carry — see the group that uses it. */
+    private static final String ABSENT_PROFILE = "NoSuchTableOnAnyRig";
+    private static final String PROBE_PROFILE = "ProbeUpperBody";
+    private static final String PROBE_MASK = "ProbeMask";
     private static final String FX_AT_EARLY = "fx_at_early";
     private static final String FX_AT_LATE = "fx_at_late";
     private static final String SLOTS_BEFORE = "slots_before";
@@ -2068,6 +2079,7 @@ public class MontageEditorScenario implements UIScenario {
             g.step("bring Basic Settings up", ctx -> {
                 var pane = (com.lowdragmc.lowdraglib2.editor.ui.View) view(ctx).basicSettings().getParent();
                 pane.getViewContainer().selectView(pane);
+                ctx.put(PROBE_RIG_BEFORE, state(ctx).previewSkeletonRef());
             }).settleMs(400)
                     .check("there are two profile rows — one per blend — and both offer None", ctx -> {
                         List<SelectorConfigurator<?>> rows = blendProfileRows(ctx);
@@ -2080,24 +2092,79 @@ public class MontageEditorScenario implements UIScenario {
                     // row has to keep saying what the asset says rather than dropping it to None.
                     // ⚠️ notifyChanged, as every edit outside these rows does: a pane built out of
                     // configurators shows what it was built with until something rebuilds it, and
-                    // that is the path the editor itself takes (MontageEditorView.onStateChanged)
+                    // that is the path the editor itself takes (MontageEditorView.onStateChanged).
+                    // ⚠️⚠️ And a name nothing can ever carry: the asset library is seeded across
+                    // scenarios and one of them writes a real table called UpperBody, which would
+                    // make "the row kept what the asset says" true for the wrong reason.
                     .step("give the blend in a table the rig does not have", ctx -> {
-                        doc(ctx).setBlendIn(doc(ctx).blendIn().withProfile("UpperBody"));
+                        doc(ctx).setBlendIn(doc(ctx).blendIn().withProfile(ABSENT_PROFILE));
                         state(ctx).notifyChanged();
                     }).settleMs(500)
+                    .step("let the pane rebuild", ctx -> {})
                     .check("the row still offers it, so opening the montage cannot lose it", ctx -> {
                         List<String> offered = candidatesOf(blendProfileRows(ctx).get(0));
                         ctx.log("blend in offers " + offered + ", asset says '"
                                 + doc(ctx).blendIn().blendProfile() + "'");
-                        return offered.contains("UpperBody") && "UpperBody".equals(doc(ctx).blendIn().blendProfile());
+                        return offered.contains(ABSENT_PROFILE)
+                                && ABSENT_PROFILE.equals(doc(ctx).blendIn().blendProfile());
                     })
-                    .step("pick None in that row", ctx -> selectNone(blendProfileRows(ctx).get(0))).settleMs(400)
-                    .check("and the montage's blend in names no table again", ctx -> {
-                        ctx.log("blend in profile '" + doc(ctx).blendIn().blendProfile() + "', blend out '"
+                    // ⚠️⚠️ And now a rig that really does carry tables — the row's own job, which
+                    // nothing above exercises: it lists the rig's, and it leaves out the BLEND MASK,
+                    // which is a layer's per-bone alpha and would drop every bone it does not
+                    // mention if a blend scaled itself by one (doc 24 §4.15).
+                    .step("point the montage at a rig carrying a table and a mask", ctx -> {
+                        Skeleton probe = new Skeleton(
+                                new Joint[]{new Joint("root", -1), new Joint("spine", 0)},
+                                new com.lowdragmc.entitystudio.core.skeleton.LocalPose(2),
+                                java.util.Map.of(
+                                        PROBE_PROFILE, new BlendProfile(PROBE_PROFILE,
+                                                BlendProfileMode.TIME_FACTOR,
+                                                List.of(new BlendProfile.Entry("spine", 0.5f, true))),
+                                        PROBE_MASK, new BlendProfile(PROBE_MASK,
+                                                BlendProfileMode.BLEND_MASK,
+                                                List.of(new BlendProfile.Entry("spine", 1f, true)))));
+                        String ref = CharacterExample.writeAsset(SkeletonResource.INSTANCE,
+                                "MontageProfileProbeRig", probe);
+                        ctx.log("probe rig written as " + ref);
+                        state(ctx).setPreviewSkeletonRef(ref);
+                        state(ctx).notifyChanged();
+                    }).settleMs(600)
+                    .step("let the pane rebuild", ctx -> {})
+                    .check("the picker offers the rig's table and not its mask", ctx -> {
+                        List<String> offered = candidatesOf(blendProfileRows(ctx).get(0));
+                        ctx.log("blend in offers " + offered);
+                        return offered.contains(PROBE_PROFILE) && !offered.contains(PROBE_MASK);
+                    })
+                    // ⚠️ Picked in the BLEND OUT row, which is the only thing that says the second
+                    // row writes the second blend: two rows built from the same getter and setter
+                    // would look exactly like this until something wrote through the second one.
+                    .step("pick that table in the blend out row", ctx ->
+                            select(blendProfileRows(ctx).get(1), PROBE_PROFILE)).settleMs(500)
+                    .step("let the pane rebuild", ctx -> {})
+                    .check("it landed on the blend out, and the blend in still says what it said", ctx -> {
+                        ctx.log("blend in '" + doc(ctx).blendIn().blendProfile() + "', blend out '"
                                 + doc(ctx).blendOut().blendProfile() + "'");
-                        return doc(ctx).blendIn().blendProfile().isEmpty()
-                                && doc(ctx).blendOut().blendProfile().isEmpty();
-                    });
+                        return PROBE_PROFILE.equals(doc(ctx).blendOut().blendProfile())
+                                && ABSENT_PROFILE.equals(doc(ctx).blendIn().blendProfile());
+                    })
+                    .step("pick None in the blend in row", ctx ->
+                            selectNone(blendProfileRows(ctx).get(0))).settleMs(500)
+                    .step("let the pane rebuild", ctx -> {})
+                    .check("and that blend names no table again", ctx -> {
+                        ctx.log("blend in profile '" + doc(ctx).blendIn().blendProfile() + "'");
+                        return doc(ctx).blendIn().blendProfile().isEmpty();
+                    })
+                    // ⚠️ Put the rig and both blends back: the groups after this one pose the
+                    // preview, and a montage left naming a table this document's own rig has not got
+                    // would make them read a blend nobody authored.
+                    .step("put the rig and the blends back", ctx -> {
+                        doc(ctx).setBlendOut(doc(ctx).blendOut().withProfile(""));
+                        state(ctx).setPreviewSkeletonRef(ctx.get(PROBE_RIG_BEFORE));
+                        state(ctx).notifyChanged();
+                    }).settleMs(400)
+                    .step("let the pane rebuild", ctx -> {})
+                    .check("neither blend names one now", ctx -> doc(ctx).blendIn().blendProfile().isEmpty()
+                            && doc(ctx).blendOut().blendProfile().isEmpty());
         });
 
         // ---- 11. the montage's OWN curves. A UAnimMontage inherits RawCurveData from
@@ -2627,9 +2694,13 @@ public class MontageEditorScenario implements UIScenario {
     }
 
     /** Picks the "None" entry of a profile row — its candidates are strings, as its writer's are. */
-    @SuppressWarnings("unchecked")
     private static void selectNone(SelectorConfigurator<?> row) {
-        ((SelectorConfigurator<String>) row).selector.setSelected("");
+        select(row, "");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void select(SelectorConfigurator<?> row, String value) {
+        ((SelectorConfigurator<String>) row).selector.setSelected(value);
     }
 
     /** What a combo offers, as the raw values — {@code ""} being the "None" entry. */

@@ -21,8 +21,11 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -87,6 +90,16 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String BUFFER_ID = "es.sword.buffer.id";
     private static final String BUFFER_AT = "es.sword.buffer.at";
     private static final String BUFFER_CLICKED = "es.sword.buffer.clicked";
+    private static final String BUFFER_AFTER = "es.sword.buffer.after";
+    private static final String BUFFER_LEFT = "es.sword.buffer.left";
+    /**
+     * How far ahead of the window the buffered press is aimed, as a share of the buffer — taken
+     * from the buffer itself so tuning one cannot silently invalidate the other. It is squeezed
+     * from both sides: early enough that a poll still fits between the press and the window (that
+     * poll is what judges "the press alone did nothing"), late enough that the remainder a build
+     * which forgot to spend the press would keep is still there to be read.
+     */
+    private static final float CLICK_LEAD = SwordInputExample.ATTACK_BUFFER_SECONDS * 0.6f;
     private static final String DODGE_TAPPED = "es.sword.dodge.tapped";
     private static final String DODGE_X = "es.sword.dodge.x";
     private static final String DODGE_Z = "es.sword.dodge.z";
@@ -111,6 +124,7 @@ public class SwordCharacterScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         List<String> serverWindows = new CopyOnWriteArrayList<>();
+        List<String> clientWindows = new CopyOnWriteArrayList<>();
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
 
@@ -134,7 +148,30 @@ public class SwordCharacterScenario implements UIScenario {
                         && built(ctx).heavyMontageRef() != null && !built(ctx).dodgeMontageRef().isEmpty())
                 .check("the armed jump states and the finisher, which this file has",
                         ctx -> built(ctx).jumpStates() && built(ctx).finisher())
-                .check("and nothing this set names is missing", ctx -> built(ctx).missingClips().isEmpty()));
+                .check("and nothing this set names is missing", ctx -> built(ctx).missingClips().isEmpty())
+                // ⚠️⚠️ The per-bone table this character runs on, and the blend that names it
+                // (doc 24 §4.15). Written onto a COPY of the imported rig, so this also says the
+                // copy is what the prefab points at — a re-export of the model rewrites the import
+                // and would take a table added there with it.
+                .check("its own rig carries the upper-body table, on the whole upper body", ctx -> {
+                    var rig = AssetLookup.findByRef(SkeletonResource.INSTANCE, namedSkeletonRef(NAME + "Rig"));
+                    var profile = rig == null ? null
+                            : rig.profile(SwordCharacterExample.UPPER_BODY_PROFILE);
+                    ctx.log(NAME + "Rig carries " + (rig == null ? "nothing" : rig.profiles().keySet()));
+                    return profile != null && profile.mode() == BlendProfileMode.TIME_FACTOR
+                            // the root of the upper body and its whole subtree, at the example's factor
+                            && Math.abs(profile.scaleOf(SwordSet.HF_MAN.upperBodyRoot())
+                                    - SwordCharacterExample.UPPER_BODY_BLEND_FACTOR) < 1e-4f
+                            && profile.entries().size() == 1 && profile.entries().get(0).includeChildren();
+                })
+                .check("and the heavy's blend in is the one that names it", ctx -> {
+                    var heavy = AssetLookup.findByRef(MontageResource.INSTANCE, built(ctx).heavyMontageRef());
+                    ctx.log("heavy blend in " + (heavy == null ? "-" : heavy.blendIn().time() + "s '"
+                            + heavy.blendIn().blendProfile() + "'"));
+                    return heavy != null
+                            && SwordCharacterExample.UPPER_BODY_PROFILE.equals(heavy.blendIn().blendProfile())
+                            && heavy.blendIn().time() > 0.2f;
+                }));
 
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
@@ -292,6 +329,16 @@ public class SwordCharacterScenario implements UIScenario {
                 return statesOf(blueprint).contains(SwordCharacterExample.SHEATHED_WALK)
                         && paramOf(blueprint, CharacterExample.SPEED) > 1.5f;
             });
+            // ⚠️ And the rig it is actually posed on is the example's own copy — the one carrying the
+            // per-bone table. The asset having the table says nothing if the prefab still points at
+            // the import, which is what the runtime would resolve a montage's profile name against.
+            g.check("and it is posed on the example's own rig, the one with the table", ctx -> {
+                var blueprint = playerBlueprint(ctx);
+                String ref = blueprint == null ? "" : blueprint.skeletonRef();
+                var rig = AssetLookup.findByRef(SkeletonResource.INSTANCE, ref);
+                ctx.log("posed on '" + ref + "', carrying " + (rig == null ? "nothing" : rig.profiles().keySet()));
+                return rig != null && rig.profile(SwordCharacterExample.UPPER_BODY_PROFILE) != null;
+            });
             g.check("and the skin material drew with THIS player's skin, the blade's with hf_murasama", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 Map<String, ResourceLocation> drawn = MeshDrawing.recordedTexturesByMaterial();
@@ -318,6 +365,23 @@ public class SwordCharacterScenario implements UIScenario {
                         @Override
                         public void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
                             serverWindows.add(notifyName + "@" + sectionOf(blueprint, instanceId));
+                        }
+                    });
+                }
+            });
+            // ⚠️ And on THIS copy as well, because it is the one that decides. The client predicts,
+            // so its own window opens a tick or two before the server has recorded it — a guard that
+            // watched only the server's list would let a click through that the client already
+            // considers inside the window, and the buffer group below would quietly be testing the
+            // ordinary path instead.
+            g.step("and listen here too", ctx -> {
+                clientWindows.clear();
+                var blueprint = playerBlueprint(ctx);
+                if (blueprint != null) {
+                    blueprint.montages().addListener(new MontageListener() {
+                        @Override
+                        public void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
+                            clientWindows.add(notifyName + "@" + sectionOf(blueprint, instanceId));
                         }
                     });
                 }
@@ -433,42 +497,102 @@ public class SwordCharacterScenario implements UIScenario {
         // required to land before the server has recorded the window opening, so a run where the
         // timing drifted late aborts instead of quietly re-testing the ordinary path above.
         s.group("a click slightly too early is remembered until the window opens", g -> {
-            g.step("start again from idle", ctx -> serverWindows.clear());
-            g.settleMs(200).step("click", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
-            g.settleMs(150).step("and let go", ctx -> release(ctx));
-            // ⚠️ Clicked from inside the poll, on the first frame the stage is there: a step of its
-            // own would have to wait for a settle first, and by then the window is open — which is
-            // what the first run of this group measured. Too EARLY is not an option either: a press
-            // while nothing is playing starts a fresh stage 1 rather than being remembered.
-            g.timeoutMs(10_000).waitUntil("click again as soon as the stage is up, long before its window", ctx -> {
-                if (Boolean.TRUE.equals(ctx.get(BUFFER_CLICKED))) {
-                    return true;
-                }
-                MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
-                if (light == null || !"1".equals(light.currentSection())) {
-                    return false;
-                }
-                ctx.require("the window has not opened yet",
-                        !serverWindows.contains(SwordCharacterExample.COMBO_WINDOW + "@1"));
-                ctx.put(BUFFER_ID, light.instanceId());
-                ctx.put(BUFFER_AT, light.position());
-                ctx.log("clicking at " + light.position() + " s, windows so far " + serverWindows);
-                HeldKeys.raw(SwordInputExample.ATTACK_KEY);
-                ctx.put(BUFFER_CLICKED, true);
-                return false;
+            g.step("start again from idle", ctx -> {
+                serverWindows.clear();
+                clientWindows.clear();
+            });
+            // ⚠️ Short settles on purpose: the click has to land inside a band only as wide as the
+            // buffer, and the poll below cannot reach back in time. Waiting 350 ms here is what the
+            // first run of this group did, and it left 45 ms between the click and the window.
+            g.settleMs(60).step("click", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
+            g.settleMs(60).step("and let go", ctx -> release(ctx));
+            // ⚠️⚠️ Clicked from inside the poll, and at a playhead the band says is right: the press
+            // has to be late enough that the buffer outlives the wait for the window, and early
+            // enough that the NEXT poll still lands before the window — that poll is what judges
+            // "the press alone did nothing", and a click 45 ms early leaves no such frame. Too early
+            // is not an option either: a press while nothing is playing starts a fresh stage 1.
+            g.settleMs(40).timeoutMs(10_000)
+                    .waitUntil("click a buffer's width before the window, then read the frame after it", ctx -> {
+                        MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                        if (light == null || !"1".equals(light.currentSection())
+                                && !Boolean.TRUE.equals(ctx.get(BUFFER_CLICKED))) {
+                            return false;
+                        }
+                        String window = SwordCharacterExample.COMBO_WINDOW + "@1";
+                        if (Boolean.TRUE.equals(ctx.get(BUFFER_CLICKED))) {
+                            // the frame after the click, still short of the window: whatever the
+                            // chain says here is the press's own doing, so it is worth recording
+                            ctx.require("the window has still not opened, so this frame can judge the press",
+                                    !clientWindows.contains(window));
+                            ctx.put(BUFFER_AFTER, light.currentSection());
+                            ctx.log("the frame after the click: " + light.currentSection()
+                                    + " at " + light.position() + " s");
+                            return true;
+                        }
+                        float opens = windowOpensAt(light, SwordCharacterExample.COMBO_WINDOW);
+                        ctx.require("the stage carries a combo window to be early for", opens > 0f);
+                        if (light.position() < opens - CLICK_LEAD) {
+                            return false;
+                        }
+                        // ⚠️ THIS copy's window, not the server's: this copy is the one whose script
+                        // decides, and its window opens a tick or two before the server records one.
+                        ctx.require("the window has not opened here yet",
+                                light.position() < opens && !clientWindows.contains(window));
+                        ctx.put(BUFFER_ID, light.instanceId());
+                        ctx.put(BUFFER_AT, light.position());
+                        ctx.log("clicking at " + light.position() + " s, " + (opens - light.position())
+                                + " s before the window, which opens at " + opens);
+                        HeldKeys.raw(SwordInputExample.ATTACK_KEY);
+                        ctx.put(BUFFER_CLICKED, true);
+                        return false;
+                    });
+            // ⚠️ And nothing happened on the frame of the click — the press was remembered, not used.
+            // Without this the group would pass just as well against a build whose press path never
+            // looked at the window and simply continued the chain then and there.
+            g.check("the click did not advance anything by itself", ctx -> {
+                ctx.log("the frame after the click read " + ctx.get(BUFFER_AFTER));
+                return "1".equals(ctx.get(BUFFER_AFTER));
             });
             g.settleMs(150).step("and let go", ctx -> release(ctx));
-            g.timeoutMs(10_000).waitUntil("the chain continues into stage 2 with no further click", ctx -> {
-                MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
-                ctx.log("light " + (light == null ? null : light.currentSection() + " id " + light.instanceId())
-                        + ", clicked at " + ctx.get(BUFFER_AT) + " s");
-                return light != null && "2".equals(light.currentSection())
-                        && light.instanceId() == ctx.<Integer>get(BUFFER_ID);
+            // ⚠️ Polled closely, and the buffer read on the same frame the stage changes: what is
+            // being caught here — a window that advances the chain without spending the press —
+            // leaves a remainder that the countdown erases within two ticks. A 60 ms poll would
+            // read it as zero and call a broken build green.
+            g.settleMs(20).timeoutMs(10_000)
+                    .waitUntil("the chain continues into stage 2 with no further click", ctx -> {
+                        MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                        ctx.log("light " + (light == null ? null : light.currentSection() + " id " + light.instanceId())
+                                + ", clicked at " + ctx.get(BUFFER_AT) + " s");
+                        if (light == null || !"2".equals(light.currentSection())
+                                || light.instanceId() != ctx.<Integer>get(BUFFER_ID)) {
+                            return false;
+                        }
+                        ctx.put(BUFFER_LEFT, bufferOf(ctx));
+                        return true;
+                    });
+            // ⚠️⚠️ Spent, not merely used: the window zeroes the press before it continues the chain,
+            // so one press buys one stage. Read rather than inferred, because with this set's numbers
+            // the remainder cannot be inferred — a leftover of a buffer's width expires long before
+            // stage 2's own window, so no amount of waiting would show it. The set the remainder
+            // WOULD reach is any set whose cancel point is inside the buffer, which is exactly the
+            // fast weapon an author writes next.
+            g.check("the window spent the press rather than leaving it standing", ctx -> {
+                Float left = ctx.get(BUFFER_LEFT);
+                ctx.log("the buffer as stage 2 came up: " + left);
+                return left != null && left == 0f;
             });
             g.timeoutMs(10_000).waitUntil("and the server was asked for it too", ctx -> {
                 MontageInstance light = active(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
                 return light != null && "2".equals(light.currentSection());
             });
+            // ⚠️ And one press buys one stage, seen from the other end: the chain does not walk on.
+            g.settleMs(700).step("let stage 2's own window come and go", ctx -> {})
+                    .check("and it stopped at stage 2 — one press, one stage", ctx -> {
+                        MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                        String section = light == null ? "(over)" : light.currentSection();
+                        ctx.log("a while later the chain is at " + section);
+                        return light == null || "2".equals(section);
+                    });
             g.timeoutMs(10_000).waitUntil("the chain is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
         });
 
@@ -914,6 +1038,16 @@ public class SwordCharacterScenario implements UIScenario {
         return EsUiTest.blueprintOf(ctx.mc().player);
     }
 
+    /** The reference of the skeleton asset shown under {@code name}, or {@code ""} for no such rig. */
+    private static String namedSkeletonRef(String name) {
+        for (var entry : AssetLookup.listRefs(SkeletonResource.INSTANCE)) {
+            if (name.equals(entry.getValue())) {
+                return entry.getKey();
+            }
+        }
+        return "";
+    }
+
     /**
      * What the server's copy says about the blade, as {@code 1} or {@code 0} — read from its variable
      * context, because a server evaluates no pose graph and so has no parameter to read; the context
@@ -933,6 +1067,47 @@ public class SwordCharacterScenario implements UIScenario {
         if (player != null) {
             HeldKeys.forward(player);
         }
+    }
+
+    /**
+     * What the input script's {@value SwordInputExample#ATTACK_BUFFER_VAR} holds on this copy right
+     * now, or {@code -1} when no script on the body keeps one. The buffer is a graph variable, and
+     * {@code EsScriptRunner.variable} exists for exactly this — a test's only way to see what a run
+     * left behind. Picked by which script has the variable rather than by name, so a tree that
+     * grows a second script does not silently read the wrong one.
+     */
+    private static float bufferOf(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        var instance = player == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
+                        player, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        if (instance == null) {
+            return -1f;
+        }
+        for (var script : instance.root().getComponentsInChildren(
+                com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class, new java.util.ArrayList<>())) {
+            var runner = script.runner();
+            if (runner != null && runner.hasVariable(SwordInputExample.ATTACK_BUFFER_VAR)
+                    && runner.variable(SwordInputExample.ATTACK_BUFFER_VAR) instanceof Number left) {
+                return left.floatValue();
+            }
+        }
+        return -1f;
+    }
+
+    /**
+     * When {@code label}'s first window opens, in the montage's own seconds — the instant the
+     * substepper reports it at, offset included. First, because a montage's notifies are sorted by
+     * time: for the light chain that is stage 1's, which is the stage this is asked about.
+     */
+    private static float windowOpensAt(MontageInstance instance, String label) {
+        Montage montage = instance.montage();
+        for (int i = 0; i < montage.notifyCount(); i++) {
+            if (label.equals(montage.notify(i).label())) {
+                return montage.triggerTimeOf(i);
+            }
+        }
+        return 0f;
     }
 
     private static void release(TestContext ctx) {
