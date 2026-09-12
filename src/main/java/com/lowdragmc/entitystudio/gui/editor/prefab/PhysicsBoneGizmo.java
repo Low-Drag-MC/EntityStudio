@@ -60,12 +60,16 @@ public class PhysicsBoneGizmo implements IComponentGizmo<AnimationBlueprintCompo
         }
         var buffer = context.lines();
         context.poseStack().pushPose();
-        // ⚠️ Into the RIG's space. The solver works in model space — the frame the pose source's
-        // matrices are in — which is the rig root's, and the blueprint sits above it.
-        Matrix4f toRig = rigSpace(component, owner);
-        if (toRig != null) {
-            context.poseStack().last().pose().mul(toRig);
-        }
+        // ⚠️⚠️ Drawn in the OWNER's space, which is already on the stack — and NOT stepped down into
+        // the rig's root bone. The solver works in model space: the frame the pose source's matrices
+        // are in, which is the space of the object carrying the component (ModelPose.computeFrom
+        // composes the root joint's own bind transform INTO the matrices, so the root joint is one
+        // level below model space, not the same thing as it). This used to multiply the root bone's
+        // matrix in on top, and the import bakes the facing flip and the fit into exactly that
+        // joint — so the whole chain was drawn turned round by the root's 180° and sat on the fox's
+        // chest instead of its tail. Same frame as PhysicsBoneSim measures in; see
+        // AnimationBlueprintComponent.preUpdatePhysicsBones for the same mistake avoided there.
+        context.poseStack().last().pose().mul(chainFrame(component, owner));
         for (PhysicsBoneNode node : instance.physicsBones()) {
             PhysicsBoneSim sim = node.sim(instance);
             PhysicsBoneChain chain = sim.chain();
@@ -96,18 +100,17 @@ public class PhysicsBoneGizmo implements IComponentGizmo<AnimationBlueprintCompo
         return Shapes.empty();
     }
 
-    /** {@code ownerToWorld⁻¹ · rigToWorld}, or null when there is no rig to draw in. */
-    private static Matrix4f rigSpace(AnimationBlueprintComponent component, ESObject owner) {
-        ESObject poseRoot = component.poseRoot();
-        ESObject rig = poseRoot == null ? null : component.rootBone().resolve(poseRoot.root());
-        if (rig == null) {
-            rig = poseRoot;
-        }
-        if (rig == null || rig == owner) {
-            return null;
-        }
-        return new Matrix4f(owner.transform().localToWorld()).invert()
-                .mul(rig.transform().localToWorld());
+    /**
+     * The transform the chain is drawn under, <b>on top of the owner's own</b> — the frame the
+     * solver's positions are in.
+     *
+     * <p>Identity, and a method so that a test can hold the picture to the pose: the chain's last
+     * body, put through this and the owner's matrix, must land where the pose has the tip bone. It
+     * did not once — this stepped down into the rig's root bone, whose matrix carries the import's
+     * facing flip, and the whole chain was drawn on the far side of the animal.
+     */
+    public static Matrix4f chainFrame(AnimationBlueprintComponent component, ESObject owner) {
+        return new Matrix4f();
     }
 
     // ---- the outlines ----
