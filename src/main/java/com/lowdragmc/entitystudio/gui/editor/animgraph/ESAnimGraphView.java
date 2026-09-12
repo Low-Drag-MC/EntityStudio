@@ -59,6 +59,18 @@ public class ESAnimGraphView extends GraphView {
         com.lowdragmc.lowdraglib2.gui.ui.Style.defaultPipeline(inspectorPanel.getLayout(),
                 l -> l.height(240));
         var previewPanel = new GraphPanel(this, preview);
+        // ⚠️ Taller and wider than the framework's 150×150. This panel is where EVERY node's
+        // properties are edited, and our richest node — Anim Dynamics — has eight categories in it;
+        // at the stock size five rows are visible and the thing reads as unconfigurable, which is
+        // how it was reported. DEFAULT origin, so dragging the panel's edge still wins and the size
+        // the author settles on is the one the dock remembers.
+        //
+        // ⚠️⚠️ And no taller: this is docked TOP_RIGHT and the minimap is docked BOTTOM_RIGHT, so a
+        // panel much past this reaches under the minimap's title bar — where the bottom of the list
+        // is still drawn but every click on it goes to the minimap instead. At 340 the scenario's
+        // press of the limit list's + button silently did nothing.
+        com.lowdragmc.lowdraglib2.gui.ui.Style.defaultPipeline(inspectorPanel.getLayout(),
+                l -> l.width(200).height(260));
         getPanelLayer().addChildren(inspectorPanel, previewPanel);
         dockManager.register(inspectorPanel, DockSlot.TOP_RIGHT);
         dockManager.register(previewPanel, DockSlot.BOTTOM_RIGHT);

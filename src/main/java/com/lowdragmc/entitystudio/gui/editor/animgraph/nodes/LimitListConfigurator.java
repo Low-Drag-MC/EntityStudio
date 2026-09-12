@@ -21,8 +21,8 @@ import java.util.function.Supplier;
  * {@code PlanarLimits} arrays: rows you add to, remove from and re-order, each a bone field, an
  * offset and the shape's own numbers.
  *
- * <p>Hosted by a String option on the node, the way {@link LayerListConfigurator} is hosted by the
- * layered blend's {@code filters}: the rows are packed into the option as text
+ * <p>Hosted by the matching category of {@link AnimDynamicsEditorNode}, which titles it — see that
+ * class for why a group's own title is not what shows. The rows are packed into a String option
  * ({@code AnimPhysSphericalLimit.write}) and the option is what the graph saves and the compiler
  * reads. The text was, for a while, the only way to author a limit at all — a line typed into a
  * box — which is what this replaces.
@@ -30,20 +30,21 @@ import java.util.function.Supplier;
  * <p>⚠️ Every field of a row <b>writes through</b>: editing the radius re-packs the option at once,
  * rather than leaving the change in an object the option knows nothing about. The row's fields are
  * built by hand for that reason — the reflective parser builds field editors that write the field
- * and stop there.
+ * and stop there — and every one of them carries its own tooltip, because a row of four unlabelled
+ * numbers is what an author has to guess at otherwise.
  */
 public final class LimitListConfigurator<T> extends ArrayConfiguratorGroup<T> {
 
     /** The balls — {@code SphericalLimits}. */
     public static LimitListConfigurator<AnimPhysSphericalLimit> spherical(AnimDynamicsEditorNode node) {
-        return new LimitListConfigurator<>("es.node.option.sphericalLimits", node::sphericalLimits,
+        return new LimitListConfigurator<>("es.anim_dynamics.category.spherical", node::sphericalLimits,
                 node::setSphericalLimits, AnimPhysSphericalLimit::new,
                 (get, set) -> sphericalRow(get, set, node::previewSkeleton), "es_spherical_limit");
     }
 
     /** The planes — {@code PlanarLimits}. */
     public static LimitListConfigurator<AnimPhysPlanarLimit> planar(AnimDynamicsEditorNode node) {
-        return new LimitListConfigurator<>("es.node.option.planarLimits", node::planarLimits,
+        return new LimitListConfigurator<>("es.anim_dynamics.category.planar", node::planarLimits,
                 node::setPlanarLimits, AnimPhysPlanarLimit::new,
                 (get, set) -> planarRow(get, set, node::previewSkeleton), "es_planar_limit");
     }
@@ -66,22 +67,25 @@ public final class LimitListConfigurator<T> extends ArrayConfiguratorGroup<T> {
                                              Consumer<AnimPhysSphericalLimit> set,
                                              Supplier<Skeleton> rig) {
         ConfiguratorGroup row = new ConfiguratorGroup("es.anim_dynamics.limit", false);
+        row.setTips("es.anim_dynamics.limit.tips");
         row.addConfigurator(bone(get.get(), b -> get.get().bone = b, get, set, rig));
         row.addConfigurator(new Vector3fAccessor().create("es.anim_dynamics.limit_offset",
-                () -> get.get().offset, v -> {
-                    get.get().offset.set(v);
-                    set.accept(get.get());
-                }, true, null, null));
+                        () -> get.get().offset, v -> {
+                            get.get().offset.set(v);
+                            set.accept(get.get());
+                        }, true, null, null)
+                .setTips("es.anim_dynamics.limit_offset.tips"));
         row.addConfigurator(new NumberConfigurator("es.anim_dynamics.limit_radius",
                 () -> get.get().radius, v -> {
                     get.get().radius = v.floatValue();
                     set.accept(get.get());
-                }, 0.25f, true).setRange(0.01f, 8f).setWheel(0.02f));
+                }, 0.25f, true).setRange(0.01f, 8f).setWheel(0.02f)
+                .setTips("es.anim_dynamics.limit_radius.tips"));
         row.addConfigurator(new BooleanConfigurator("es.anim_dynamics.limit_inner",
                 () -> get.get().inner, v -> {
                     get.get().inner = v;
                     set.accept(get.get());
-                }, false, true));
+                }, false, true).setTips("es.anim_dynamics.limit_inner.tips"));
         return row;
     }
 
@@ -89,17 +93,20 @@ public final class LimitListConfigurator<T> extends ArrayConfiguratorGroup<T> {
                                           Consumer<AnimPhysPlanarLimit> set,
                                           Supplier<Skeleton> rig) {
         ConfiguratorGroup row = new ConfiguratorGroup("es.anim_dynamics.plane", false);
+        row.setTips("es.anim_dynamics.plane.tips");
         row.addConfigurator(bone(get.get(), b -> get.get().bone = b, get, set, rig));
         row.addConfigurator(new Vector3fAccessor().create("es.anim_dynamics.limit_offset",
-                () -> get.get().offset, v -> {
-                    get.get().offset.set(v);
-                    set.accept(get.get());
-                }, true, null, null));
+                        () -> get.get().offset, v -> {
+                            get.get().offset.set(v);
+                            set.accept(get.get());
+                        }, true, null, null)
+                .setTips("es.anim_dynamics.plane_offset.tips"));
         row.addConfigurator(new Vector3fAccessor().create("es.anim_dynamics.plane_normal",
-                () -> get.get().normal, v -> {
-                    get.get().normal.set(v);
-                    set.accept(get.get());
-                }, true, null, null));
+                        () -> get.get().normal, v -> {
+                            get.get().normal.set(v);
+                            set.accept(get.get());
+                        }, true, null, null)
+                .setTips("es.anim_dynamics.plane_normal.tips"));
         return row;
     }
 
@@ -111,6 +118,6 @@ public final class LimitListConfigurator<T> extends ArrayConfiguratorGroup<T> {
         return new BoneNameConfigurator("es.anim_dynamics.limit_bone", current, name -> {
             write.accept(BoneName.of(name));
             set.accept(get.get());
-        }, true).checkAgainst(rig);
+        }, true).checkAgainst(rig).setTips("es.anim_dynamics.limit_bone.tips");
     }
 }

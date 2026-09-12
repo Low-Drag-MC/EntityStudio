@@ -14,6 +14,13 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.prefab.AnimDynamicsGizmo;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphInspector;
+import net.minecraft.network.chat.Component;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -27,6 +34,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>An Anim Dynamics chain on the player</b> — the fox worn as a skin, walked and turned with the real
@@ -166,6 +176,71 @@ public class AnimDynamicsRideScenario implements UIScenario {
             // right is the document's). Filled means the list editor is in it, buttons and all.
             g.settleMs(600).check("and the graph's inspector shows the limit list",
                     ctx -> ctx.query("#es_spherical_limit_add").count() > 0);
+            // ⚠️⚠️ THE report: "there are three array groups under options and I have no idea what
+            // they are for". The toolkit OVERWRITES each option row's label with the option's display
+            // name, and the three lists were declared with an empty one — so their group titles were
+            // erased and the panel was a wall of anonymous rows. Every category is checked by name,
+            // in Unreal's order, because a titled panel is the whole of being able to configure this.
+            g.check("every category in the inspector is titled, in Unreal's order", ctx -> {
+                List<String> expected = AnimDynamicsEditorNode.categoryLabels().stream()
+                        .map(key -> Component.translatable(key).getString()).toList();
+                List<String> found = new ArrayList<>();
+                StringBuilder panel = new StringBuilder();
+                for (ConfiguratorGroup group : inspectorGroups(ctx)) {
+                    String title = group.getLabel().getString();
+                    if (expected.contains(title)) {
+                        found.add(title);
+                        // the panel as text, which is what a failure here is actually about
+                        panel.append(title).append('(').append(group.getConfigurators().size()).append(") ");
+                    }
+                }
+                ctx.log("the inspector reads: " + panel + "| expected " + expected);
+                return found.equals(expected);
+            });
+            // ⚠️⚠️ …and the other half of it: "each setting has no tips either, so I do not know what
+            // any of them do". Every row under a category — the categories themselves, the groups
+            // inside them, and every field that edits a value — carries the help icon its
+            // @Configurable names. A property that ships without one fails here rather than in use.
+            g.check("and everything under them says what it does", ctx -> {
+                List<String> expected = AnimDynamicsEditorNode.categoryLabels().stream()
+                        .map(key -> Component.translatable(key).getString()).toList();
+                List<String> silent = new ArrayList<>();
+                int rows = 0;
+                for (ConfiguratorGroup group : inspectorGroups(ctx)) {
+                    if (!expected.contains(group.getLabel().getString())) {
+                        continue;
+                    }
+                    if (!group.tip.isDisplayed()) {
+                        silent.add(group.getLabel().getString());
+                    }
+                    rows += collectSilentRows(group, silent);
+                }
+                ctx.log(rows + " rows under the categories, " + silent.size() + " without a tooltip: " + silent);
+                return rows > 20 && silent.isEmpty();
+            });
+            // ⚠️ And the node itself: the body draws an option's name beside its editor, so a
+            // configurator that carries the same name again reads "Bound Bone Bound Bone" and
+            // squeezes the field it labels down to nothing. That is what shipped.
+            // a rig with a tail, two ears and a cape has four of these; four nodes with the same
+            // title have to be clicked one at a time to tell apart
+            g.check("and the node's title says which chain it is", ctx -> {
+                String title = editorNode(ctx).getDisplayName().getString();
+                ctx.log("the node is titled '" + title + "'");
+                return title.contains(FoxExample.TAIL_ROOT);
+            });
+            g.check("the node draws each bone option's name once, not twice", ctx -> {
+                List<String> labels = new ArrayList<>();
+                for (var container : ctx.query("*").withClass("__node-option-container__").list()) {
+                    List<String> texts = new ArrayList<>();
+                    collectLabels(container.element(), texts);
+                    if (texts.contains(FoxExample.TAIL_ROOT) || texts.stream().anyMatch(t -> t.equals("Bound Bone"))) {
+                        labels = texts;
+                    }
+                }
+                ctx.log("the Anim Dynamics node's body reads " + labels);
+                return labels.stream().filter("Bound Bone"::equals).count() == 1
+                        && labels.stream().filter("Chain End"::equals).count() == 1;
+            });
             // ⚠️ Unreal's UpdateChainPhysicsBodyDefinitions: the bodies list is ONE ROW PER BONE of
             // the chain, kept so from the preview rig. The asset was authored with a single row —
             // the root's, which is the prototype — and the fox's tail is three bones, so the list
@@ -523,6 +598,67 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 clip.getContentY() + clip.getContentHeight() / 2f,
                 bottom > viewBottom ? -1 : 1);
         return false;
+    }
+
+    // ---- reading the Inspector's panel ----
+
+    /** Every configurator group the graph's Inspector has on screen, at any depth. */
+    private static java.util.List<ConfiguratorGroup> inspectorGroups(TestContext ctx) {
+        java.util.List<ConfiguratorGroup> groups = new java.util.ArrayList<>();
+        for (var panel : ctx.query("*").type(GraphInspector.class).list()) {
+            collectGroups(panel.element(), groups);
+        }
+        return groups;
+    }
+
+    private static void collectGroups(UIElement element, java.util.List<ConfiguratorGroup> into) {
+        for (UIElement child : element.getChildren()) {
+            if (child instanceof ConfiguratorGroup group) {
+                into.add(group);
+            }
+            collectGroups(child, into);
+        }
+    }
+
+    /**
+     * Walks a category's rows, adding to {@code silent} the ones with no tooltip, and returns how
+     * many rows it looked at.
+     *
+     * <p>⚠️ A row's own inline widgets are not rows — the three boxes of a vector share the vector's
+     * tooltip — so this follows a group's configurators and an array item's inner configurator, and
+     * stops there.
+     */
+    private static int collectSilentRows(ConfiguratorGroup group, java.util.List<String> silent) {
+        int rows = 0;
+        for (Configurator configurator : group.getConfigurators()) {
+            rows++;
+            if (configurator instanceof ArrayConfiguratorGroup.ItemConfigurator) {
+                // the drag handle of an array row; what it wraps is the row
+                @SuppressWarnings("rawtypes")
+                ArrayConfiguratorGroup.ItemConfigurator item = (ArrayConfiguratorGroup.ItemConfigurator) configurator;
+                if (item.inner instanceof ConfiguratorGroup inner) {
+                    rows += collectSilentRows(inner, silent);
+                }
+                continue;
+            }
+            if (!configurator.tip.isDisplayed()) {
+                silent.add(configurator.getLabel().getString());
+            }
+            if (configurator instanceof ConfiguratorGroup nested) {
+                rows += collectSilentRows(nested, silent);
+            }
+        }
+        return rows;
+    }
+
+    /** Every label drawn inside an element, in tree order. */
+    private static void collectLabels(UIElement element, java.util.List<String> into) {
+        for (UIElement child : element.getChildren()) {
+            if (child instanceof Label label) {
+                into.add(label.getText().getString());
+            }
+            collectLabels(child, into);
+        }
     }
 
     /** The Anim Dynamics node as the EDITOR holds it — its options, not the compiled copy. */

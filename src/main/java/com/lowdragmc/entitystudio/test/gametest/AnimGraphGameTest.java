@@ -587,6 +587,84 @@ public final class AnimGraphGameTest {
     }
 
     /**
+     * ⚠️⚠️ <b>Every property an author can set is somewhere they can find it, and says what it
+     * does.</b>
+     *
+     * <p>The node was reported unusable — "three array groups and no idea what they are for, no tips
+     * on anything, no idea what any of it does" — and every part of that was true while every other
+     * test was green: a property reaches the solver (the test above proves it) without ever being
+     * reachable, or named, or explained.
+     *
+     * <p>So: every field of {@code AnimDynamicsSettings} is in exactly one of the Inspector's
+     * categories, every field of it and of {@code AnimPhysBodyDefinition} carries a {@code name} and
+     * a {@code tips} that the lang file resolves, and so does every category. Adding a property
+     * without a home or a sentence about it fails here.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyAnimDynamicsPropertyIsInACategoryWithTips(GameTestHelper helper) {
+        java.util.Set<String> named = langKeys(helper);
+        assertTrue(helper, "the lang file was readable", named.size() > 100);
+        java.util.List<String> inCategories = AnimDynamicsEditorNode.settingsFields();
+        for (var field : com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings.class.getFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            assertEq(helper, "AnimDynamicsSettings." + field.getName() + " is in exactly one category",
+                    1, (int) inCategories.stream().filter(field.getName()::equals).count());
+            assertNamedAndExplained(helper, named, "AnimDynamicsSettings." + field.getName(), field);
+        }
+        assertEq(helper, "and every category row is a property",
+                inCategories.size(), (int) inCategories.stream().distinct().count());
+        for (var field : com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition.class.getFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())
+                    // the row's title, kept in step with the chain rather than typed — see BodyListConfigurator
+                    || field.getName().equals("boundBone")) {
+                continue;
+            }
+            assertNamedAndExplained(helper, named, "AnimPhysBodyDefinition." + field.getName(), field);
+        }
+        for (String category : AnimDynamicsEditorNode.categoryLabels()) {
+            assertTrue(helper, "the category " + category + " has a name", named.contains(category));
+            assertTrue(helper, "the category " + category + " says what it is for",
+                    named.contains(category + ".tips"));
+        }
+        helper.succeed();
+    }
+
+    /** A property has a label and a tooltip, and the lang file has both of them. */
+    private static void assertNamedAndExplained(GameTestHelper helper, java.util.Set<String> named,
+                                                String what, java.lang.reflect.Field field) {
+        var configurable = field.getAnnotation(com.lowdragmc.lowdraglib2.configurator.annotation.Configurable.class);
+        assertTrue(helper, what + " has a @Configurable", configurable != null);
+        assertTrue(helper, what + " has a name the lang file knows: '" + configurable.name() + "'",
+                named.contains(configurable.name()));
+        assertTrue(helper, what + " says what it does", configurable.tips().length > 0);
+        for (String tip : configurable.tips()) {
+            assertTrue(helper, what + " has a tooltip the lang file knows: '" + tip + "'", named.contains(tip));
+        }
+    }
+
+    /**
+     * The keys our lang file defines, read off the classpath — the same way {@code LangCoverageTest}
+     * does, and the reason this can assert about text on a server that draws none.
+     */
+    private static java.util.Set<String> langKeys(GameTestHelper helper) {
+        try (var stream = AnimGraphGameTest.class.getResourceAsStream("/assets/entitystudio/lang/en_us.json")) {
+            if (stream == null) {
+                helper.fail("the lang file is not on the classpath");
+                return java.util.Set.of();
+            }
+            try (var reader = new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8)) {
+                return com.google.gson.JsonParser.parseReader(reader).getAsJsonObject().keySet();
+            }
+        } catch (java.io.IOException e) {
+            helper.fail("the lang file could not be read: " + e);
+            return java.util.Set.of();
+        }
+    }
+
+    /**
      * ⚠️ Unreal's {@code bDoEval}: off, the node is a pass-through — the graph reaches it and it
      * hands the source pose on without ever running the simulation. The one switch that turns a
      * chain off from the ASSET rather than from a pin, and the node's own gate rather than the

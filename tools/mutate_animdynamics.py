@@ -409,12 +409,28 @@ GAMETEST_MUTATIONS = [
      "                settings.substepHz = node.intOption(\"substepHz\", settings.substepHz);",
      "                settings.substepHz = node.intOption(\"substepHz_dropped\", settings.substepHz);"),
 
-    # ⚠️ The node's own declaration of what it exports: one id left out of the list is one property
-    # an author can type that the compiler never sees, with no error anywhere.
-    ("an option the node forgets to export never leaves the editor",
+    # ⚠️ The node's own declaration of what it exports: one id left out is one property an author can
+    # type that the compiler never sees, with no error anywhere.
+    #
+    # ⚠️⚠️ It used to be possible to leave a PROPERTY out, and that entry is gone because the defect
+    # is: the Inspector's categories are the export list (`EXPORTED` is built from them), and a
+    # property in no category fails the GameTest below. One table, two jobs. The lists are still
+    # named separately, so this is what is left of it.
+    ("a list the node forgets to export never leaves the editor",
      EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
-     "            \"componentLinearAccScale\", \"componentLinearVelScale\", \"componentAppliedLinearAccClamp\",",
-     "            \"componentLinearAccScale\", \"componentAppliedLinearAccClamp\","),
+     "        exported.addAll(LISTS);",
+     "        exported.addAll(LISTS.subList(1, LISTS.size()));"),
+
+    # ---- a property nobody can reach or read (the same round: the panel was the whole complaint) ----
+    ("a property ships with no tooltip, so an author cannot tell what it does",
+     CORE + "AnimDynamicsSettings.java",
+     "    @Configurable(name = \"es.anim_dynamics.chain\", tips = \"es.anim_dynamics.chain.tips\")",
+     "    @Configurable(name = \"es.anim_dynamics.chain\")"),
+
+    ("a property is in no category, so the editor has nowhere to set it",
+     EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
+     "            false, List.of(\"chain\", \"simulationSpace\", \"relativeSpaceBone\"));",
+     "            false, List.of(\"simulationSpace\", \"relativeSpaceBone\"));"),
 
     ("bDoEval is ignored, so the chain runs with the node switched off",
      NODES + "AnimDynamicsNode.java",
@@ -462,6 +478,24 @@ RIDE_MUTATIONS = [
      "        return rig == null ? new Matrix4f() : new Matrix4f(owner.transform().localToWorld())\n"
      "                .invert().mul(rig.transform().localToWorld());\n"
      "    }"),
+
+    # ---- the panel an author actually configures this with (2026-09-12: "I cannot work out how to
+    # configure this; there are three array groups and I do not know what they are for, and nothing
+    # has any tips"). Every one of these shipped, and every other test was green.
+    ("a category's title is erased, so the inspector is a wall of anonymous rows",
+     EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
+     "                .withDisplayName(Component.translatable(category.label()))",
+     "                .withDisplayName(Component.empty())"),
+
+    ("the rows carry no tooltip, so an author cannot tell what any of them do",
+     EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
+     "        return row.setTips(configurable.tips());",
+     "        return row;"),
+
+    ("a bone field labels itself, so the node draws every name twice",
+     EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
+     "                        group.addConfigurator(new BoneNameConfigurator(\"\",",
+     "                        group.addConfigurator(new BoneNameConfigurator(label,"),
 
     # Unreal's UpdateChainPhysicsBodyDefinitions: the bodies list kept to one row per bone of the
     # chain. Without it the list shows whatever the asset happened to carry — the fox's, one row.
