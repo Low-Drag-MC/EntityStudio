@@ -13,6 +13,9 @@ import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
@@ -34,6 +37,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
@@ -193,6 +197,24 @@ public final class SwordCharacterExample {
     static final float LIGHT_BLEND_OUT = 0.2f;
     /** The heavy's, which is the tail of the heavy during which the finisher can no longer be queued. */
     static final float HEAVY_BLEND_OUT = 0.2f;
+    /**
+     * <b>The per-bone table this example writes onto its own copy of the rig</b>, and names on the
+     * heavy's blend in (doc 24 §4.15).
+     *
+     * <p>Every bone under {@link SwordSet#upperBodyRoot()} runs the whole blend in
+     * {@value #UPPER_BODY_BLEND_FACTOR} of its time — a <b>Time Factor</b> table, so the bones it
+     * does not mention (the legs) take the blend as it is. That is what lets the heavy blend in over
+     * {@value #HEAVY_BLEND_IN} s without feeling slow: the blade is where it belongs in a tenth of a
+     * second while the legs settle over the whole of it.
+     *
+     * <p>⚠️ On a <b>copy</b> of the imported rig ({@code <name>Rig}), not on the import: a re-export
+     * rewrites what the importer produced, and a table added there would go with it. This is the same
+     * thing the Animation Blueprint's Target Skeleton field tells an author to do by hand.
+     */
+    public static final String UPPER_BODY_PROFILE = "UpperBody";
+    static final float UPPER_BODY_BLEND_FACTOR = 0.4f;
+    /** The heavy's blend in — long enough that {@value #UPPER_BODY_PROFILE} is visible on it. */
+    static final float HEAVY_BLEND_IN = 0.3f;
 
     /** What {@link #install} produced, and what it could not. */
     public record Installed(ResourceLocation prefabRef,
@@ -251,7 +273,8 @@ public final class SwordCharacterExample {
                 set.finisherWindow(), dodgeRef));
 
         ResourceLocation prefabRef = CharacterExample.writePrefab(name,
-                buildPrefab(name, source, blueprintRef, bodyLookLeash, input, set.bodyMesh(), skinRef));
+                buildPrefab(name, source, blueprintRef, bodyLookLeash, input, set.bodyMesh(), skinRef,
+                        set.upperBodyRoot()));
 
         if (!clips.missing.isEmpty()) {
             EntityStudio.LOGGER.warn("[es] the {} example was built without {} — what wanted them was left out",
@@ -472,8 +495,12 @@ public final class SwordCharacterExample {
         Montage montage = new Montage(name + HEAVY, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 sections,
-                new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
+                // ⚠️ The one blend in this example that names a per-bone table, and the one that is
+                // long enough to see it: the blade arrives in HEAVY_BLEND_IN × UPPER_BODY_BLEND_FACTOR
+                // while the legs take the whole of it. The light chain deliberately keeps its own
+                // 0.1 s, so the two sit side by side in one character.
+                new MontageBlend(HEAVY_BLEND_IN, AlphaBlendOption.LINEAR, UPPER_BODY_PROFILE),
+                new MontageBlend(HEAVY_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
                 -1f, true, "", 0, numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + HEAVY, montage);
     }
@@ -712,7 +739,7 @@ public final class SwordCharacterExample {
      */
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
                                         float bodyLookLeash, SwordInputExample.Built input,
-                                        String bodyMesh, String skinRef) {
+                                        String bodyMesh, String skinRef, String upperBodyRoot) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -740,7 +767,8 @@ public final class SwordCharacterExample {
         AnimationComponent imported = root.getComponent(AnimationComponent.class);
         AnimationBlueprintComponent graph = new AnimationBlueprintComponent();
         if (imported != null) {
-            graph.setSkeletonRef(imported.skeletonRef());
+            // the example's own copy of the rig, carrying the per-bone table its heavy names
+            graph.setSkeletonRef(writeRig(name, imported.skeletonRef(), upperBodyRoot));
             graph.copyRigFrom(imported);
             root.removeComponent(imported);
         }
@@ -758,5 +786,30 @@ public final class SwordCharacterExample {
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
         return root;
+    }
+
+    /**
+     * <b>The rig this character runs on</b>: the imported skeleton, plus
+     * {@value #UPPER_BODY_PROFILE} — written as {@code <name>Rig} so a re-export of the model cannot
+     * take the table with it (see {@link #UPPER_BODY_PROFILE}).
+     *
+     * <p>Identical joints and bind pose, so nothing about the skinning or the binding changes: a
+     * per-bone table is the only thing added, and a montage's blend is the only thing that reads it.
+     *
+     * @return the copy's reference, or the import's own when there is nothing to copy — a character
+     *         without the table still plays, it just blends every bone alike
+     */
+    private static String writeRig(String name, String importedRef, String upperBodyRoot) {
+        Skeleton imported = AssetLookup.findByRef(SkeletonResource.INSTANCE, importedRef);
+        if (imported == null) {
+            EntityStudio.LOGGER.warn("[es] {} could not read its imported rig ({}), so it carries no {} table",
+                    name, importedRef, UPPER_BODY_PROFILE);
+            return importedRef;
+        }
+        Map<String, BlendProfile> profiles = new LinkedHashMap<>(imported.profiles());
+        profiles.put(UPPER_BODY_PROFILE, new BlendProfile(UPPER_BODY_PROFILE, BlendProfileMode.TIME_FACTOR,
+                // the root and everything under it: the whole upper body and both weapon joints
+                List.of(new BlendProfile.Entry(upperBodyRoot, UPPER_BODY_BLEND_FACTOR, true))));
+        return writeAsset(SkeletonResource.INSTANCE, name + "Rig", imported.withProfiles(profiles));
     }
 }
