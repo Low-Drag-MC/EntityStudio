@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
@@ -19,6 +21,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import net.minecraft.resources.ResourceLocation;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import java.util.List;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -287,6 +292,54 @@ public class ClipEditorScenario implements UIScenario {
                 })
                 .screenshot("95_clip_editor_editable");
 
+        // ---- 6b. the additive rows (doc 30 §3.2): what the poses mean, and what they measure from
+        //
+        // ⚠️ Asserted by what the ROWS write, not by calling the document's setters: a row wired to
+        // nothing looks exactly like a working one from the document's side. The four rows are always
+        // shown (doc 30 §3.2 / the panel's own note on why they cannot appear and disappear here).
+        s.group("the additive rows write the clip's additive settings", g -> {
+            g.check("all four rows are there on an ordinary clip", ctx -> {
+                ctx.log("rows: " + additiveRowLabels(ctx));
+                return additiveRow(ctx, "es.clip.additive") != null
+                        && additiveRow(ctx, "es.clip.additive.base") != null
+                        && !copyDoc(ctx).additive().isAdditive();
+            });
+            g.settleMs(400).step("say its poses are local-space deltas", ctx ->
+                    selectAdditive(ctx, "es.clip.additive", AdditiveType.LOCAL_SPACE));
+            g.check("the document says so, and the row is what said it", ctx -> {
+                ctx.log("document now: " + copyDoc(ctx).additive());
+                return copyDoc(ctx).additive().type() == AdditiveType.LOCAL_SPACE
+                        && copyDoc(ctx).additive().basePose() == AdditiveBasePose.REF_POSE;
+            });
+            g.settleMs(400).step("measure it from a frame of itself instead", ctx ->
+                    selectAdditive(ctx, "es.clip.additive.base", AdditiveBasePose.LOCAL_ANIM_FRAME));
+            g.check("and that row wrote the base pose", ctx -> {
+                ctx.log("document now: " + copyDoc(ctx).additive());
+                return copyDoc(ctx).additive().basePose() == AdditiveBasePose.LOCAL_ANIM_FRAME;
+            });
+            g.step("write a base frame", ctx -> setAdditiveFrame(ctx, 3));
+            g.settleMs(400).step("save", ctx -> EsUiTest.pressIn(ctx, copyView(ctx), "es_clip_save"))
+                    .settleMs(500)
+                    .check("and the FILE says the clip is additive against its own frame 3", ctx -> {
+                        Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
+                        ctx.require("the copy re-read from disk", fromDisk != null);
+                        ctx.log("on disk: " + fromDisk.additive());
+                        return fromDisk.additive().type() == AdditiveType.LOCAL_SPACE
+                                && fromDisk.additive().basePose() == AdditiveBasePose.LOCAL_ANIM_FRAME
+                                && fromDisk.additive().baseFrame() == 3;
+                    });
+            // ⚠️ Put back: this clip is in the shared asset library, and a later scenario opening it
+            // as an ordinary animation would find a delta.
+            g.settleMs(400).step("make it an ordinary clip again", ctx ->
+                    selectAdditive(ctx, "es.clip.additive", AdditiveType.NONE));
+            g.settleMs(400).step("save", ctx -> EsUiTest.pressIn(ctx, copyView(ctx), "es_clip_save"))
+                    .settleMs(500)
+                    .check("the file is an ordinary clip again", ctx -> {
+                        Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
+                        return fromDisk != null && !fromDisk.additive().isAdditive();
+                    });
+        });
+
         // ---- 7. a source that imported several meshes previews WHOLE, and a prefab can stand in
         //
         // ⚠️ The first shape of this preview held ONE mesh reference, so the hf_man import — a body
@@ -409,6 +462,88 @@ public class ClipEditorScenario implements UIScenario {
     @Nullable
     private static ClipEditorView copyView(TestContext ctx) {
         return EsUiTest.clipViewFor(ctx, ctx.get(COPY_PATH));
+    }
+
+    /** The document behind {@link #copyView} — the thing the rows write. */
+    private static com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument copyDoc(TestContext ctx) {
+        return copyView(ctx).state().document;
+    }
+
+    /**
+     * One of Basic Settings' selector rows by its label key, or null when the pane is not showing it
+     * — which is itself what half the additive assertions are about.
+     *
+     * <p>Matched on the row's <b>label</b> rather than its position: the pane grows and shrinks as
+     * the additive mode changes, so "the third selector" would mean something different each time.
+     */
+    @Nullable
+    private static SelectorConfigurator<?> additiveRow(TestContext ctx, String labelKey) {
+        String wanted = net.minecraft.network.chat.Component.translatable(labelKey).getString();
+        List<SelectorConfigurator> all = new java.util.ArrayList<>();
+        collect(copyView(ctx).basicSettings(), SelectorConfigurator.class, all);
+        for (SelectorConfigurator<?> row : all) {
+            String label = row.label.getText().getString();
+            if (label.equals(wanted) || label.equals(labelKey)) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /** Every row the pane is showing, by label — for the log when an assertion about them fails. */
+    private static List<String> additiveRowLabels(TestContext ctx) {
+        List<String> out = new java.util.ArrayList<>();
+        List<UIElement> rows = new java.util.ArrayList<>();
+        collect(copyView(ctx).basicSettings(), UIElement.class, rows);
+        for (UIElement row : rows) {
+            if (row instanceof SelectorConfigurator<?> selector) {
+                out.add(selector.label.getText().getString());
+            } else if (row instanceof NumberConfigurator number) {
+                out.add(number.label.getText().getString());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Picks a value on one of those rows, through the widget's own setter so the row's writer runs
+     * — which is what a click does, and what makes this a test of the row rather than of the
+     * document.
+     */
+    @SuppressWarnings("unchecked")
+    private static void selectAdditive(TestContext ctx, String rowKey, Object value) {
+        SelectorConfigurator<Object> row = (SelectorConfigurator<Object>) additiveRow(ctx, rowKey);
+        ctx.require("the " + rowKey + " row is on screen", row != null);
+        ctx.require("the row offers " + value + ", not " + row.selector.getCandidates(),
+                row.selector.getCandidates().contains(value));
+        // ⚠️ setSelected, not setValue: setValue moves the widget and leaves the row's writer alone,
+        // so the document never hears about it — which is a green-looking way to test nothing.
+        row.selector.setSelected(value);
+    }
+
+    /** Types a base frame into its row, through the widget so the row's writer runs. */
+    private static void setAdditiveFrame(TestContext ctx, int frame) {
+        List<NumberConfigurator> all = new java.util.ArrayList<>();
+        collect(copyView(ctx).basicSettings(), NumberConfigurator.class, all);
+        String wanted = net.minecraft.network.chat.Component
+                .translatable("es.clip.additive.base_frame").getString();
+        for (NumberConfigurator row : all) {
+            if (row.label.getText().getString().equals(wanted)) {
+                // the second argument is "tell the responder", which is the row's writer
+                row.textField.setText(String.valueOf(frame), true);
+                return;
+            }
+        }
+        ctx.require("the base frame row is on screen", false);
+    }
+
+    private static <T> void collect(UIElement element, Class<T> type, List<T> out) {
+        if (type.isInstance(element)) {
+            out.add(type.cast(element));
+        }
+        for (UIElement child : element.getChildren()) {
+            collect(child, type, out);
+        }
     }
 
     /** The Notifies lane row, so a test can ask it what it has selected. */

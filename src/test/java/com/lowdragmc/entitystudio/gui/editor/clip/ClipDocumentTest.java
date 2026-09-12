@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
@@ -706,5 +709,45 @@ class ClipDocumentTest {
         doc.restore(snapshot);
         assertTrue(doc.enableRootMotion());
         assertTrue(doc.toAsset().enableRootMotion());
+    }
+
+    /**
+     * The additive settings are the clip's, so they go through the asset, the file and the undo
+     * stack — doc 30 §3.2. ⚠️ {@code restore} copies field by field, so a field left out of it is
+     * one the undo stack silently drops.
+     */
+    @Test
+    void theAdditiveSettingsArePartOfTheDocumentItsAssetAndItsSnapshot() {
+        ClipDocument doc = ClipDocument.empty("c");
+        assertFalse(doc.additive().isAdditive());
+
+        int before = doc.version();
+        doc.setAdditiveType(AdditiveType.ROTATION_OFFSET_MESH_SPACE);
+        doc.setAdditiveBasePose(AdditiveBasePose.ANIM_FRAME);
+        doc.setAdditiveBaseClip("entitystudio:idle");
+        doc.setAdditiveBaseFrame(4);
+        assertNotEquals(before, doc.version(), "each of those is an edit");
+
+        AdditiveSettings asset = doc.toAsset().additive();
+        assertEquals(AdditiveType.ROTATION_OFFSET_MESH_SPACE, asset.type());
+        assertEquals(AdditiveBasePose.ANIM_FRAME, asset.basePose());
+        assertEquals("entitystudio:idle", asset.baseClipRef());
+        assertEquals(4, asset.baseFrame());
+        assertEquals(asset, ClipDocument.fromAsset(doc.toAsset()).additive(), "and it survives a reload");
+
+        CompoundTag snapshot = doc.snapshot();
+        doc.setAdditiveType(AdditiveType.NONE);
+        assertFalse(doc.toAsset().additive().isAdditive());
+        doc.restore(snapshot);
+        assertEquals(AdditiveType.ROTATION_OFFSET_MESH_SPACE, doc.additive().type(), "undo brings it back");
+        assertEquals(4, doc.additive().baseFrame());
+    }
+
+    @Test
+    void aNegativeAdditiveBaseFrameIsClampedRatherThanStored() {
+        ClipDocument doc = ClipDocument.empty("c");
+        doc.setAdditiveType(AdditiveType.LOCAL_SPACE);
+        doc.setAdditiveBaseFrame(-5);
+        assertEquals(0, doc.additive().baseFrame());
     }
 }

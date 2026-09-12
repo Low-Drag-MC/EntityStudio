@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 
+import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -71,6 +74,8 @@ public final class ClipDocument extends KeyedDocument
     private String name;
     private boolean loop;
     private boolean enableRootMotion;
+    /** Whether the clip's poses are deltas — doc 30 §3.2. {@link AdditiveSettings#NONE} by default. */
+    private AdditiveSettings additiveSettings = AdditiveSettings.NONE;
     private float authoredDuration;
     private final List<Channel> channels = new ArrayList<>();
     /** The notifies and their tracks — the edits live on {@link NotifyList}, shared with the montage document. */
@@ -303,6 +308,7 @@ public final class ClipDocument extends KeyedDocument
     public static ClipDocument fromAsset(Clip clip) {
         ClipDocument doc = new ClipDocument(clip.name(), clip.loop(), clip.duration(), clip.rootMotion());
         doc.enableRootMotion = clip.enableRootMotion();
+        doc.additiveSettings = clip.additive();
         for (int t = 0; t < clip.trackCount(); t++) {
             Track track = clip.track(t);
             Channel channel = new Channel(track.jointName(), track.path(), track.interp());
@@ -428,7 +434,8 @@ public final class ClipDocument extends KeyedDocument
         }
         return new Clip(name, duration, loop, tracks.toArray(new Track[0]), events, notifyLanes.toTracks(),
                 built.toArray(new ClipCurve[0]), syncMarkers, rootMotion)
-                .withRootMotionEnabled(enableRootMotion);
+                .withRootMotionEnabled(enableRootMotion)
+                .withAdditive(additiveSettings);
     }
 
     private Track buildTrack(Channel channel) {
@@ -467,6 +474,44 @@ public final class ClipDocument extends KeyedDocument
     public void setEnableRootMotion(boolean value) {
         if (value == enableRootMotion) return;
         enableRootMotion = value;
+        touch();
+    }
+
+    /**
+     * {@link Clip#additive()}: whether this clip's poses are deltas, and from what (doc 30 §3.2).
+     *
+     * <p>⚠️ Not to be confused with {@link AdditiveChannel}, the editor's correction layer — that one
+     * is folded into the clip's own tracks on save ({@link AdditiveBake}) and nothing at runtime
+     * knows it existed. This is the opposite: the runtime, not the editor, does the subtracting.
+     */
+    public AdditiveSettings additive() { return additiveSettings; }
+
+    public void setAdditiveType(AdditiveType type) {
+        if (type == additiveSettings.type()) return;
+        additiveSettings = new AdditiveSettings(type, additiveSettings.basePose(),
+                additiveSettings.baseClipRef(), additiveSettings.baseFrame());
+        touch();
+    }
+
+    public void setAdditiveBasePose(AdditiveBasePose basePose) {
+        if (basePose == additiveSettings.basePose()) return;
+        additiveSettings = new AdditiveSettings(additiveSettings.type(), basePose,
+                additiveSettings.baseClipRef(), additiveSettings.baseFrame());
+        touch();
+    }
+
+    public void setAdditiveBaseClip(String ref) {
+        if (ref.equals(additiveSettings.baseClipRef())) return;
+        additiveSettings = new AdditiveSettings(additiveSettings.type(), additiveSettings.basePose(), ref,
+                additiveSettings.baseFrame());
+        touch();
+    }
+
+    public void setAdditiveBaseFrame(int frame) {
+        int clamped = Math.max(0, frame);
+        if (clamped == additiveSettings.baseFrame()) return;
+        additiveSettings = new AdditiveSettings(additiveSettings.type(), additiveSettings.basePose(),
+                additiveSettings.baseClipRef(), clamped);
         touch();
     }
 
@@ -856,6 +901,7 @@ public final class ClipDocument extends KeyedDocument
         name = other.name;
         loop = other.loop;
         enableRootMotion = other.enableRootMotion;
+        additiveSettings = other.additiveSettings;
         authoredDuration = other.authoredDuration;
         rootMotion = other.rootMotion;
         channels.clear();

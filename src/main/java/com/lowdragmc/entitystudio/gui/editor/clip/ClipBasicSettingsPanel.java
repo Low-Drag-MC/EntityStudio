@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
@@ -112,6 +115,8 @@ public class ClipBasicSettingsPanel extends UIElement {
                 rootMotion.setTips(Component.translatable("es.clip.root_motion.tips"));
                 group.addConfigurator(rootMotion);
 
+                addAdditiveRows(group, document, view);
+
                 // Reads the EFFECTIVE duration and writes the authored floor. Typing a value below
                 // the content is not refused, it simply does not take: the row snaps back on the
                 // next rebuild, which is the honest way to show "the keys decide this".
@@ -191,6 +196,67 @@ public class ClipBasicSettingsPanel extends UIElement {
             // broken. It now lives on the Additive Layer Track row that does the recording, where
             // Photon and Unreal both put it.
         });
+    }
+
+    /**
+     * The additive rows — Unreal's {@code AdditiveSettings} category on an Animation Sequence
+     * (doc 30 §3.2): what the poses mean, and what they are measured from.
+     *
+     * <p>⚠️ <b>All four, always</b> — which is also what Unreal's own Details panel does with them.
+     * Showing the base pose's clip and frame only for the modes that read them would be friendlier,
+     * and it cannot work here: {@link #refresh} deliberately does <b>not</b> rebuild when the change
+     * came from one of these rows (a rebuild mid-keystroke tears the field down under the cursor),
+     * so a row that changes which rows exist would leave the pane showing the old set until
+     * something else happened to rebuild it. The tips say which modes read which row instead.
+     *
+     * <p>⚠️ Not to be confused with the <b>Additive Layer</b> rows further down the editor: that is
+     * a correction baked into this clip's own tracks ({@link AdditiveBake}). This says the finished
+     * clip is a delta from something else.
+     */
+    private static void addAdditiveRows(com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group,
+                                        ClipDocument document, ClipEditorView view) {
+        SelectorConfigurator<AdditiveType> type = new SelectorConfigurator<>("es.clip.additive",
+                () -> document.additive().type(),
+                value -> view.editRow("es.clip.edit.additive", () -> document.setAdditiveType(value)),
+                AdditiveType.NONE, false,
+                java.util.List.of(AdditiveType.values()), ClipBasicSettingsPanel::additiveName);
+        type.setTips(Component.translatable("es.clip.additive.tips"));
+        group.addConfigurator(type);
+        SelectorConfigurator<AdditiveBasePose> basePose = new SelectorConfigurator<>("es.clip.additive.base",
+                () -> document.additive().basePose(),
+                value -> view.editRow("es.clip.edit.additive_base", () -> document.setAdditiveBasePose(value)),
+                AdditiveBasePose.REF_POSE, false,
+                java.util.List.of(AdditiveBasePose.values()), ClipBasicSettingsPanel::basePoseName);
+        basePose.setTips(Component.translatable("es.clip.additive.base.tips"));
+        group.addConfigurator(basePose);
+        AssetRefConfigurator<com.lowdragmc.entitystudio.core.clip.Clip> baseClip = new AssetRefConfigurator<>(
+                "es.clip.additive.base_clip",
+                () -> document.additive().baseClipRef(),
+                value -> view.editRow("es.clip.edit.additive_base_clip",
+                        () -> document.setAdditiveBaseClip(value)),
+                com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE,
+                com.lowdragmc.entitystudio.core.clip.Clip.class,
+                ref -> Icons.NODE);
+        baseClip.setTips(Component.translatable("es.clip.additive.base_clip.tips"));
+        group.addConfigurator(baseClip);
+        NumberConfigurator frame = new NumberConfigurator("es.clip.additive.base_frame",
+                () -> document.additive().baseFrame(),
+                value -> view.editRow("es.clip.edit.additive_base_frame",
+                        () -> document.setAdditiveBaseFrame(value.intValue())),
+                document.additive().baseFrame(), false);
+        frame.setRange(0, Integer.MAX_VALUE);
+        frame.setTips(Component.translatable("es.clip.additive.base_frame.tips"));
+        group.addConfigurator(frame);
+    }
+
+    private static String additiveName(AdditiveType type) {
+        return Component.translatable("es.clip.additive."
+                + type.name().toLowerCase(java.util.Locale.ROOT)).getString();
+    }
+
+    private static String basePoseName(AdditiveBasePose basePose) {
+        return Component.translatable("es.clip.additive.base."
+                + basePose.name().toLowerCase(java.util.Locale.ROOT)).getString();
     }
 
     /** "25 joints, 74 keys" — what the read-only view is mostly for. */
