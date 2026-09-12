@@ -86,7 +86,7 @@ public final class FoxExample {
      * length of the pose. At 40 it was a seventh — the tail read as hanging off the animal rather
      * than following it, which is exactly the complaint.
      */
-    public static final float TAIL_STIFFNESS = 120f;
+    public static final float TAIL_ANGULAR_SPRING = 120f;
 
     /** Where the samples sit on the speed axis, in blocks per second. */
     private static final float WALK_SPEED = 2f;
@@ -218,13 +218,13 @@ public final class FoxExample {
         // like a tail, and 30 is the solver's own default.
         setOption(tail, "coneAngle", TAIL_CONE_ANGLE);
         setOption(tail, "gravityScale", 1f);
-        setOption(tail, "thickness", 0.05f);
+        setOption(tail, "sphereCollisionRadius", 0.05f);
         // ⚠️ …and a spring back to the pose, which is what makes it look like a tail rather than a
         // rope. With stiffness at 0 — Unreal's default, and what this demo shipped with first —
         // gravity always wins: the tail sags until the cone stops it and hangs there.
-        setOption(tail, "stiffness", TAIL_STIFFNESS);
+        setOption(tail, "angularSpringConstant", TAIL_ANGULAR_SPRING);
         // a ball on the hip, so the tail cannot swing through the animal it belongs to
-        setOption(tail, "limits",
+        setOption(tail, "sphericalLimits",
                 AnimPhysSphericalLimit.write(new AnimPhysSphericalLimit(TAIL_BLOCKER, 0f, 0f, 0f, 0.22f, false)));
         NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class,
                 new Vector2f(-420, 120));

@@ -310,8 +310,8 @@ public final class AnimGraphFrontend {
         if (raw instanceof Enum<?> constant) {
             return constant.name();
         }
-        if (raw instanceof com.lowdragmc.entitystudio.core.skeleton.BoneName bone) {
-            return bone.name();   // the compiler reads a bone by its name, as it always has
+        if (raw instanceof org.joml.Vector3f vector) {
+            return new float[]{vector.x, vector.y, vector.z};   // the IR carries a vector as its components
         }
         return raw.toString();
     }

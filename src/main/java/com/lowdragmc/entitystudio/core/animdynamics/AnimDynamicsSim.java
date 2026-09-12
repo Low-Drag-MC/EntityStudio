@@ -56,9 +56,13 @@ public final class AnimDynamicsSim {
 
     /** What {@link #measure} leaves for {@link #apply}. */
     private final Vector3f gravity = new Vector3f();
+    /** The authored external force, turned into the rig's space — Unreal's {@code OrientedExternalForce}. */
+    private final Vector3f externalForce = new Vector3f();
     private final Vector3f externalAcceleration = new Vector3f();
     private final Vector3f angularVelocity = new Vector3f();
     private final Vector3f angularAcceleration = new Vector3f();
+    private final Vector3f scratchPush = new Vector3f();
+    private final Vector3f scratchNormal = new Vector3f();
 
     // previous-frame state, all on whichever thread calls measure
     private final Vector3f previousPosition = new Vector3f();
@@ -108,15 +112,18 @@ public final class AnimDynamicsSim {
         // distance eighty times too short, and the chain decides it has been teleported every frame.
         float scale = uniformScale(rigToWorld);
         modelUnitsPerBlock = scale > 1.0E-4f ? 1f / scale : 1f;
-        // ⚠️ Compared against the SCALED thickness, so that a rig whose scale changed — a model
+        // ⚠️ Compared against the SCALED radius, so that a rig whose scale changed — a model
         // swapped, an entity resized — rebuilds the boxes too. Comparing the authored number would
         // leave a fox wearing a humanoid's link sizes.
-        if (settings.thickness * modelUnitsPerBlock != builtThickness) {
+        if (settings.sphereCollisionRadius * modelUnitsPerBlock != builtThickness) {
             needsRebuild = true;
         }
         // gravity, turned out of the world and into the rig
         scratchB.set(0f, -worldGravity / scale, 0f);
         scratchQ.transformInverse(scratchB, gravity);
+        // and the authored push the same way — Unreal's TransformWorldVectorToSimSpace(ExternalForce)
+        scratchB.set(settings.externalForce).div(scale);
+        scratchQ.transformInverse(scratchB, externalForce);
     }
 
     /**
@@ -132,7 +139,7 @@ public final class AnimDynamicsSim {
      * {@code SimSpaceAngularAlpha}: measure the rig's motion in the world, turn it round, and apply
      * it as the pseudo-force of an accelerating frame. (⚠️ Unreal ships all three at <b>zero</b> —
      * the tail there follows the animation and nothing else until an author opts in. Ours default
-     * on, see {@link AnimDynamicsSettings#turnResponse}.)
+     * on, see {@link AnimDynamicsSettings#simSpaceAngularAlpha}.)
      *
      * <p>The alternative — simulating in world space — is worse in exactly one important way: a
      * teleport becomes a chain stretched across the map.
@@ -183,20 +190,20 @@ public final class AnimDynamicsSim {
         previousPosition.set(scratchA);
         scratchB.sub(previousVelocity, scratchA).mul(inverseDt);       // world acceleration
         previousVelocity.set(scratchB);
-        if (settings.travelResponse > 0f) {
-            scratchA.mul(-settings.travelResponse / scale);
+        if (settings.componentLinearAccScale > 0f) {
+            scratchA.mul(-settings.componentLinearAccScale / scale);
             scratchQ.transformInverse(scratchA, externalAcceleration);
-            clamp(externalAcceleration, settings.maxAcceleration);
+            clamp(externalAcceleration, settings.componentAppliedLinearAccClamp);
         }
 
         // ---- turn: the angular velocity of the rig, and its derivative ----
-        if (settings.turnResponse > 0f) {
+        if (settings.simSpaceAngularAlpha > 0f) {
             angularVelocityBetween(previousRotation, scratchQ, inverseDt, scratchA);
             clamp(scratchA, MAX_ANGULAR_VELOCITY);
             scratchA.sub(previousAngularVelocity, scratchB).mul(inverseDt);
             previousAngularVelocity.set(scratchA);
-            scratchA.mul(settings.turnResponse);
-            scratchB.mul(settings.turnResponse);
+            scratchA.mul(settings.simSpaceAngularAlpha);
+            scratchB.mul(settings.simSpaceAngularAlpha);
             // into the rig's own axes, which is where the solver's positions are
             scratchQ.transformInverse(scratchA, angularVelocity);
             scratchQ.transformInverse(scratchB, angularAcceleration);
@@ -259,17 +266,22 @@ public final class AnimDynamicsSim {
      */
     public boolean apply(float deltaSeconds, Skeleton skeleton, ModelPose model, LocalPose local,
                          String rootBone, String tipBone, AnimDynamicsSettings settings,
-                         List<AnimPhysSphericalLimit> limits) {
+                         List<AnimPhysSphericalLimit> sphericalLimits,
+                         List<AnimPhysPlanarLimit> planarLimits) {
         settings.copyScaledInto(inModelUnits, modelUnitsPerBlock);
         if (needsRebuild || !chain.isBuilt()) {
             needsRebuild = false;
-            builtThickness = inModelUnits.thickness;
+            builtThickness = inModelUnits.sphereCollisionRadius;
             if (!chain.build(skeleton, model, rootBone, tipBone, inModelUnits)) {
                 return false;   // said by the editor, not by a log every frame
             }
         }
-        collectLimits(skeleton, model, limits);
-        substepsRun += chain.step(deltaSeconds, model, inModelUnits, gravity, externalAcceleration,
+        collectLimits(skeleton, model, sphericalLimits, planarLimits);
+        // ⚠️ Unreal's ExternalForce is a momentum per second on every body, which is exactly what
+        // the travel injection already is — one push, applied the same way, so the two are summed
+        // rather than plumbed separately (FAnimPhys::PhysicsUpdate: LinearMomentum += Force * dt)
+        scratchPush.set(externalAcceleration).add(externalForce);
+        substepsRun += chain.step(deltaSeconds, model, inModelUnits, gravity, scratchPush,
                 angularVelocity, angularAcceleration, colliders);
         chain.writeLocal(skeleton, model, local);
         posesApplied++;
@@ -285,8 +297,34 @@ public final class AnimDynamicsSim {
      * a sphere on the head is exactly where the head is this frame. It costs nothing extra and it is
      * safe: the pose belongs to this rig, and reading it is what this call is already doing.
      */
-    private void collectLimits(Skeleton skeleton, ModelPose model, List<AnimPhysSphericalLimit> limits) {
+    private void collectLimits(Skeleton skeleton, ModelPose model,
+                               List<AnimPhysSphericalLimit> limits, List<AnimPhysPlanarLimit> planes) {
         colliders.clear();
+        for (int i = 0; i < planes.size(); i++) {
+            AnimPhysPlanarLimit plane = planes.get(i);
+            if (!(plane.normal.lengthSquared() > 1.0E-8f)) {
+                continue;   // a plane with no facing is not a plane
+            }
+            // the point goes through the rig's scale like a length; the normal is a direction and
+            // is only turned, then normalised — a bone's matrix may carry a scale of its own
+            scratchLimit.set(plane.offset).mul(modelUnitsPerBlock);
+            scratchNormal.set(plane.normal);
+            String planeBone = plane.bone.name();
+            if (!planeBone.isEmpty()) {
+                int joint = skeleton.indexOf(planeBone);
+                if (joint < 0 || joint >= model.size()) {
+                    continue;
+                }
+                model.matrix(joint).transformPosition(scratchLimit);
+                model.matrix(joint).transformDirection(scratchNormal);
+            }
+            float length = scratchNormal.length();
+            if (!(length > 1.0E-6f)) {
+                continue;
+            }
+            scratchNormal.div(length);
+            colliders.addPlane(scratchLimit, scratchNormal);
+        }
         for (int i = 0; i < limits.size(); i++) {
             AnimPhysSphericalLimit limit = limits.get(i);
             if (!(limit.radius > 0f)) {

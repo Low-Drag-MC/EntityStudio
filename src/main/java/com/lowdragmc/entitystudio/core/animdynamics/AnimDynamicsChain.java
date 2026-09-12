@@ -32,7 +32,7 @@ import org.joml.Vector3f;
  * <p>Everything here is in <b>model space</b>: the rig's own frame, which is what {@link ModelPose}
  * holds. That is Unreal's {@code ComponentSpace}, and it is the choice that makes a teleport free —
  * the chain never notices — at the cost of having to inject the rig's own motion by hand
- * ({@link AnimDynamicsSettings#turnResponse}).
+ * ({@link AnimDynamicsSettings#simSpaceAngularAlpha}).
  */
 public final class AnimDynamicsChain {
 
@@ -150,7 +150,7 @@ public final class AnimDynamicsChain {
                 } else {
                     forwards[i].set(0f, 1f, 0f);
                 }
-                length = Math.max(length, settings.thickness * 2f);
+                length = Math.max(length, settings.sphereCollisionRadius * 2f);
             } else {
                 // the direction to the child, expressed in this bone's own axes
                 scratchQ.transformInverse(scratchB, forwards[i]).normalize();
@@ -163,7 +163,7 @@ public final class AnimDynamicsChain {
             // ⚠️ The box is fitted to the bone rather than authored: the long axis is however the
             // rig runs, which differs per exporter, so projecting the forward direction onto each
             // axis is what makes one "thickness" setting work on any rig.
-            float t = Math.max(settings.thickness, 1.0E-3f);
+            float t = Math.max(settings.sphereCollisionRadius, 1.0E-3f);
             body.setBox(
                     t + Math.abs(forwards[i].x) * Math.max(0f, half - t),
                     t + Math.abs(forwards[i].y) * Math.max(0f, half - t),
@@ -342,7 +342,7 @@ public final class AnimDynamicsChain {
         for (int iteration = 0; iteration < steps; iteration++) {
             buildLimits(fixed, settings, colliders);
             AnimPhys.physicsUpdate(fixed, bodies, bodyCount, limits, gravity, externalAcc,
-                    angularVel, angularAcc, settings.preIterations, settings.postIterations, scratch);
+                    angularVel, angularAcc, settings.numSolverIterationsPreUpdate, settings.numSolverIterationsPostUpdate, scratch);
         }
         return steps;
     }
@@ -377,7 +377,7 @@ public final class AnimDynamicsChain {
             // walk cycle and one that wanders.
             limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],
                     settings.coneAngle, AnimPhys.JOINT_BIAS);
-            springTowardsAnimation(deltaTime, settings.stiffness, body, i);
+            springTowardsAnimation(deltaTime, settings.angularSpringConstant, body, i);
             if (colliders != null) {
                 colliders.constrain(deltaTime, body, limits);
             }

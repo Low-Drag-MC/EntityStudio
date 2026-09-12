@@ -78,7 +78,8 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
                         context.selected() ? SELECTED : IDLE);
             }
             List<Pair<Vector3f, Vector3f>> limits =
-                    limitEdges(component, node.limits(), sim.modelUnitsPerBlock());
+                    limitEdges(component, node.sphericalLimits(), sim.modelUnitsPerBlock());
+            limits.addAll(planeEdges(component, node.planarLimits(), sim.modelUnitsPerBlock()));
             if (!limits.isEmpty()) {
                 RenderBufferUtils.drawEdges(context.poseStack(), buffer, limits, LIMIT);
             }
@@ -179,6 +180,52 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
             circle(lines, radius, at, 0, 2);
             circle(lines, radius, at, 0, 1);
             circle(lines, radius, at, 2, 1);
+        }
+        return lines;
+    }
+
+    /**
+     * The limit planes, where their bones currently have them: a square a block across, drawn in
+     * the plane, with a short line along the normal so which side the chain is kept on can be seen.
+     */
+    private static List<Pair<Vector3f, Vector3f>> planeEdges(AnimationBlueprintComponent component,
+                                                             List<com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit> planes,
+                                                             float scale) {
+        List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
+        Skeleton skeleton = component.poseSkeleton();
+        ModelPose pose = component.modelPose();
+        for (var plane : planes) {
+            Vector3f at = new Vector3f(plane.offset).mul(scale);
+            Vector3f normal = new Vector3f(plane.normal);
+            String bone = plane.bone.name();
+            if (!bone.isEmpty()) {
+                if (skeleton == null || pose == null) {
+                    continue;
+                }
+                int joint = skeleton.indexOf(bone);
+                if (joint < 0 || joint >= pose.size()) {
+                    continue;
+                }
+                pose.matrix(joint).transformPosition(at);
+                pose.matrix(joint).transformDirection(normal);
+            }
+            if (!(normal.lengthSquared() > 1.0E-8f)) {
+                continue;
+            }
+            normal.normalize();
+            // two axes in the plane: the normal crossed with whichever world axis it is least along
+            Vector3f helper = Math.abs(normal.y) < 0.9f ? new Vector3f(0f, 1f, 0f) : new Vector3f(1f, 0f, 0f);
+            Vector3f u = new Vector3f(normal).cross(helper).normalize().mul(0.5f * scale);
+            Vector3f v = new Vector3f(normal).cross(u).normalize().mul(0.5f * scale);
+            Vector3f a = new Vector3f(at).add(u).add(v);
+            Vector3f b = new Vector3f(at).sub(u).add(v);
+            Vector3f c = new Vector3f(at).sub(u).sub(v);
+            Vector3f d = new Vector3f(at).add(u).sub(v);
+            lines.add(new Pair<>(a, b));
+            lines.add(new Pair<>(b, c));
+            lines.add(new Pair<>(c, d));
+            lines.add(new Pair<>(d, a));
+            lines.add(new Pair<>(new Vector3f(at), new Vector3f(at).add(new Vector3f(normal).mul(0.25f * scale))));
         }
         return lines;
     }

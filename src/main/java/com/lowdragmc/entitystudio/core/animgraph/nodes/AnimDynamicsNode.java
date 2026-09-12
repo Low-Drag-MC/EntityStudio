@@ -1,10 +1,11 @@
 package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
-import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
-import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -42,18 +43,20 @@ public final class AnimDynamicsNode extends AnimNode {
     private final String rootBone;
     private final String tipBone;
     private final AnimDynamicsSettings settings;
-    private volatile List<AnimPhysSphericalLimit> limits;
+    private volatile List<AnimPhysSphericalLimit> sphericalLimits;
+    private volatile List<AnimPhysPlanarLimit> planarLimits;
 
     public AnimDynamicsNode(AnimNode source, ValuePin alpha, String rootBone, String tipBone,
-                           AnimDynamicsSettings settings, List<AnimPhysSphericalLimit> limits,
-                           int stateSlot) {
+                            AnimDynamicsSettings settings, List<AnimPhysSphericalLimit> sphericalLimits,
+                            List<AnimPhysPlanarLimit> planarLimits, int stateSlot) {
         super(stateSlot);
         this.source = source;
         this.alpha = alpha;
         this.rootBone = rootBone;
         this.tipBone = tipBone;
         this.settings = settings;
-        this.limits = List.copyOf(limits);
+        this.sphericalLimits = List.copyOf(sphericalLimits);
+        this.planarLimits = List.copyOf(planarLimits);
     }
 
     /** Everything one chain has to remember, per graph instance. */
@@ -109,7 +112,7 @@ public final class AnimDynamicsNode extends AnimNode {
             animated.copyFrom(out);
         }
         boolean applied = s.sim.apply(s.deltaSeconds, skeleton, s.model, out,
-                rootBone, tipBone, settings, limits);
+                rootBone, tipBone, settings, sphericalLimits, planarLimits);
         if (animated != null) {
             if (applied) {
                 // this pose is the simulated one; walk it back toward the animation by 1 − alpha,
@@ -153,12 +156,22 @@ public final class AnimDynamicsNode extends AnimNode {
         return rootBone;
     }
 
+    public String tipBone() {
+        return tipBone;
+    }
+
     public AnimDynamicsSettings settings() {
         return settings;
     }
 
-    public List<AnimPhysSphericalLimit> limits() {
-        return limits;
+    /** The balls the chain is kept out of (or inside) — Unreal's {@code SphericalLimits}. */
+    public List<AnimPhysSphericalLimit> sphericalLimits() {
+        return sphericalLimits;
+    }
+
+    /** The planes the chain is kept on one side of — Unreal's {@code PlanarLimits}. */
+    public List<AnimPhysPlanarLimit> planarLimits() {
+        return planarLimits;
     }
 
     /**
@@ -171,8 +184,12 @@ public final class AnimDynamicsNode extends AnimNode {
      * at. Every instance of this graph shares the list, which is what "a property of the node"
      * means.
      */
-    public void setLimits(List<AnimPhysSphericalLimit> next) {
-        limits = List.copyOf(next);
+    public void setSphericalLimits(List<AnimPhysSphericalLimit> next) {
+        sphericalLimits = List.copyOf(next);
+    }
+
+    public void setPlanarLimits(List<AnimPhysPlanarLimit> next) {
+        planarLimits = List.copyOf(next);
     }
 
     private State state(AnimGraphInstance instance) {

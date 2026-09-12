@@ -6,7 +6,10 @@ import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.example.FoxExample;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.prefab.AnimDynamicsGizmo;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
@@ -62,6 +65,10 @@ public class AnimDynamicsRideScenario implements UIScenario {
     private static final String TRUE_PEAK_ACCELERATION = "es.physride.true_peak_acceleration";
     private static final String TRUE_PEAK_TURN = "es.physride.true_peak_turn";
     private static final String GIZMO_WAS_ON = "es.physride.gizmo_was_on";
+    private static final String SPHERES_BEFORE = "es.physride.spheres_before";
+    private static final String ADD_AT = "es.physride.add_at";
+    private static final String SIMULATED_TIP = "es.physride.simulated_tip";
+    private static final String FRAMES_AT = "es.physride.frames_at";
     private static final String PREVIEW_STATE = "es.physride.preview_state";
 
     private static final float TICK_SECONDS = 0.05f;
@@ -143,6 +150,53 @@ public class AnimDynamicsRideScenario implements UIScenario {
             g.step("put the gizmo back", ctx ->
                     ComponentGizmos.setShown(AnimDynamicsGizmo.KIND, ctx.<Boolean>get(GIZMO_WAS_ON)));
         });
+        // ---- the node's properties: in the Inspector, under Unreal's names, with real lists ----
+        s.group("the node's properties are in the inspector", g -> {
+            g.step("select the Anim Dynamics node", ctx -> {
+                var view = EsUiTest.blueprintView(ctx);
+                var graphView = view == null ? null : view.graphEditor().getCurrentView();
+                ctx.require("a blueprint editor with a graph is open", graphView != null);
+                NodeModel node = EsFixtures.findNode(graphView.getGraph().graphModel, AnimDynamicsEditorNode.class);
+                ctx.require("the graph has an Anim Dynamics node", node != null);
+                graphView.clearAllSelected();
+                graphView.addSelected(node);
+            });
+            // ⚠️ The GRAPH's inspector — the floating panel on the canvas that every node's options
+            // go to (ABPEditorView: node selection is the framework's, the dockable Inspector on the
+            // right is the document's). Filled means the list editor is in it, buttons and all.
+            g.settleMs(600).check("and the graph's inspector shows the limit list",
+                    ctx -> ctx.query("#es_spherical_limit_add").count() > 0);
+            g.screenshot("11_node_inspector");
+            // ⚠️ The spherical limits are a LIST with a + button, not a line of text. The button is
+            // what an author presses, so it is what is pressed here — and the row it adds has to
+            // land in the option the compiler reads, which is the whole point of the list writing
+            // through. The list sits below the fold of a small panel, so it is scrolled to first.
+            g.step("note the spherical limits", ctx ->
+                    ctx.put(SPHERES_BEFORE, editorNode(ctx).sphericalLimits().size()));
+            g.timeoutMs(10_000).waitUntil("the + button is scrolled into view",
+                    ctx -> scrolledIntoView(ctx, "#es_spherical_limit_add"));
+            // ⚠️ Pressed at coordinates taken once, not through click(selector): the row is added
+            // on the press, the panel lays itself out again, and the button is somewhere else by
+            // the time the release comes looking for it under the same name.
+            g.settleMs(200).step("press +", ctx -> {
+                var bounds = ctx.el("#es_spherical_limit_add").bounds();
+                float[] at = {bounds.centerX(), bounds.centerY()};
+                ctx.put(ADD_AT, at);
+                ctx.input().moveTo(at[0], at[1]);
+                ctx.input().mouseDown(at[0], at[1], 0);
+            });
+            g.settleMs(100).step("and let go", ctx -> {
+                float[] at = ctx.get(ADD_AT);
+                ctx.input().mouseUp(at[0], at[1], 0);
+            });
+            g.settleMs(400).check("the + button added a row to the option the compiler reads", ctx -> {
+                int now = editorNode(ctx).sphericalLimits().size();
+                ctx.log("spherical limit rows " + ctx.<Integer>get(SPHERES_BEFORE) + " -> " + now
+                        + ", option = '" + editorNode(ctx).readStringOption("sphericalLimits", "") + "'");
+                return now == ctx.<Integer>get(SPHERES_BEFORE) + 1;
+            });
+            g.screenshot("12_limit_row_added");
+        });
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         // ---- the world half: worn, walked, turned ----
@@ -177,6 +231,33 @@ public class AnimDynamicsRideScenario implements UIScenario {
             g.timeoutMs(30_000).waitUntil("forty ticks of steady walking", ctx -> measured(ctx, TICKS));
             g.screenshot("20_ride_walking");
             checkWhatTheSolverWasTold(g);
+            // ⚠️ "The tail loses its physics when I walk" was the report, so this is the check: the
+            // pose the renderer skins from, against the animation's own — read by switching the
+            // node off for two frames, which is the one clean way to see the animated pose alone
+            // while the walk cycle keeps running.
+            g.step("note where the simulated tail is, then drive TailAlpha to 0", ctx -> {
+                ctx.put(SIMULATED_TIP, tipPosition(ctx));
+                AnimDynamicsSim sim = sim(ctx);
+                ctx.put(FRAMES_AT, sim == null ? 0 : sim.framesMeasured());
+                setAlpha(ctx, 0f);
+            });
+            g.timeoutMs(20_000).waitUntil("two frames later", ctx -> {
+                AnimDynamicsSim sim = sim(ctx);
+                Integer at = ctx.get(FRAMES_AT);
+                return sim != null && at != null && sim.framesMeasured() >= at + 2;
+            });
+            g.check("the simulation was moving the tail while the fox walked", ctx -> {
+                Vector3f simulated = ctx.get(SIMULATED_TIP);
+                Vector3f animated = tipPosition(ctx);
+                float bone = boneLength(ctx);
+                if (simulated == null || animated == null || !(bone > 0f)) {
+                    return false;
+                }
+                float apart = simulated.distance(animated);
+                ctx.log("while walking, the simulated tail tip was " + apart + " from the animated one; a bone is " + bone);
+                return apart > bone / 6f;
+            });
+            g.step("and back to 1", ctx -> setAlpha(ctx, 1f));
         });
 
         s.group("turning while walking", g -> {
@@ -185,8 +266,8 @@ public class AnimDynamicsRideScenario implements UIScenario {
             g.step("switch the turn response on and start measuring", ctx -> {
                 AnimDynamicsNode node = node(worn(ctx));
                 if (node != null) {
-                    ctx.put(TURN_RESPONSE_WAS, node.settings().turnResponse);
-                    node.settings().turnResponse = 1f;
+                    ctx.put(TURN_RESPONSE_WAS, node.settings().simSpaceAngularAlpha);
+                    node.settings().simSpaceAngularAlpha = 1f;
                 }
                 startMeasuring(ctx);
             });
@@ -213,7 +294,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 AnimDynamicsNode node = node(worn(ctx));
                 Float was = ctx.get(TURN_RESPONSE_WAS);
                 if (node != null && was != null) {
-                    node.settings().turnResponse = was;
+                    node.settings().simSpaceAngularAlpha = was;
                 }
             });
         });
@@ -255,7 +336,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 return false;
             }
             float told = sim.peakExternalAcceleration();
-            float allowed = truePeak * node.settings().travelResponse;
+            float allowed = truePeak * node.settings().componentLinearAccScale;
             ctx.log("solver was told a peak of " + told + " blocks/s2; the body's own per-tick peak was "
                     + truePeak + " (x travel response = " + allowed + ")");
             // a tenth of g of slack for the two clocks not quite agreeing on where a tick ends
@@ -269,7 +350,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 return false;
             }
             float told = sim.peakAngularVelocity();
-            float allowed = truePeak * node.settings().turnResponse;
+            float allowed = truePeak * node.settings().simSpaceAngularAlpha;
             ctx.log("solver was told a peak turn of " + told + " rad/s; the body's own per-tick peak was "
                     + truePeak + " (x turn response = " + allowed + ")");
             return told <= allowed + 0.5f;
@@ -385,5 +466,93 @@ public class AnimDynamicsRideScenario implements UIScenario {
     private static AnimDynamicsChain chain(@Nullable AnimationBlueprintComponent graph) {
         AnimDynamicsNode node = node(graph);
         return node == null ? null : node.sim(graph.instance()).chain();
+    }
+
+    /**
+     * Scrolls the panel an element sits in until the element is inside the panel's window — one
+     * notch per call, so it is polled. The graph's inspector is a small scrolling panel and a list
+     * at the bottom of a long node is below its fold.
+     */
+    private static boolean scrolledIntoView(TestContext ctx, String selector) {
+        if (ctx.query(selector).count() == 0) {
+            return false;
+        }
+        com.lowdragmc.lowdraglib2.gui.ui.UIElement control = ctx.query(selector).one().element();
+        com.lowdragmc.lowdraglib2.gui.ui.UIElement clip = null;
+        for (var up = control.getParent(); up != null; up = up.getParent()) {
+            if (!up.getStyle().overflowVisible()) {
+                clip = up;
+                break;
+            }
+        }
+        if (clip == null) {
+            return true;
+        }
+        float top = control.getPositionY();
+        float bottom = top + control.getSizeHeight();
+        float viewTop = clip.getContentY();
+        float viewBottom = viewTop + clip.getContentHeight();
+        if (top >= viewTop && bottom <= viewBottom) {
+            return true;
+        }
+        ctx.input().scroll(clip.getContentX() + clip.getContentWidth() / 2f,
+                clip.getContentY() + clip.getContentHeight() / 2f,
+                bottom > viewBottom ? -1 : 1);
+        return false;
+    }
+
+    /** The Anim Dynamics node as the EDITOR holds it — its options, not the compiled copy. */
+    private static AnimDynamicsEditorNode editorNode(TestContext ctx) {
+        var view = EsUiTest.blueprintView(ctx);
+        var graphView = view == null ? null : view.graphEditor().getCurrentView();
+        NodeModel model = graphView == null ? null
+                : EsFixtures.findNode(graphView.getGraph().graphModel, AnimDynamicsEditorNode.class);
+        if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof AnimDynamicsEditorNode node) {
+            return node;
+        }
+        throw new IllegalStateException("no Anim Dynamics node in the open blueprint");
+    }
+
+    /** Where the last bone of the tail is, in the rig's own space — the pose the renderer skins from. */
+    @Nullable
+    private static Vector3f tipPosition(TestContext ctx) {
+        AnimationBlueprintComponent graph = worn(ctx);
+        ModelPose pose = graph == null ? null : graph.modelPose();
+        Skeleton skeleton = graph == null ? null : graph.poseSkeleton();
+        if (pose == null || skeleton == null) {
+            return null;
+        }
+        int tip = skeleton.indexOf(FoxExample.TAIL_TIP);
+        return tip < 0 ? null : pose.matrix(tip).getTranslation(new Vector3f());
+    }
+
+    /** How long one tail bone is: the root-to-tip reach of a three-bone chain, over its two links. */
+    private static float boneLength(TestContext ctx) {
+        AnimationBlueprintComponent graph = worn(ctx);
+        ModelPose pose = graph == null ? null : graph.modelPose();
+        Skeleton skeleton = graph == null ? null : graph.poseSkeleton();
+        if (pose == null || skeleton == null) {
+            return 0f;
+        }
+        int root = skeleton.indexOf(FoxExample.TAIL_ROOT);
+        int tip = skeleton.indexOf(FoxExample.TAIL_TIP);
+        if (root < 0 || tip < 0) {
+            return 0f;
+        }
+        return pose.matrix(root).getTranslation(new Vector3f())
+                .distance(pose.matrix(tip).getTranslation(new Vector3f())) / 2f;
+    }
+
+    /** Drives the blueprint's {@code TailAlpha}, the way a graph or a script would. */
+    private static void setAlpha(TestContext ctx, float value) {
+        AnimationBlueprintComponent graph = worn(ctx);
+        AnimGraphInstance instance = graph == null ? null : graph.instance();
+        if (instance == null) {
+            return;
+        }
+        int slot = instance.binding().graph().params().slotOf(FoxExample.TAIL_ALPHA);
+        if (slot >= 0) {
+            instance.setFloat(slot, value);
+        }
     }
 }

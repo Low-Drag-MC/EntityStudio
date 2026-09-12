@@ -58,8 +58,13 @@ public record IRNode(UUID id, String typeId, Map<String, Object> options) {
         return fallback;
     }
 
-    /** A list option, empty when absent — a physics bone's limit rows are the first user. */
+    /** A list option, empty when absent. */
     public String[] stringArrayOption(String key) {
         return options.get(key) instanceof String[] a ? a : new String[0];
+    }
+
+    /** A vector option, empty when absent — an Anim Dynamics node's external force is the first user. */
+    public float[] floatArrayOption(String key) {
+        return options.get(key) instanceof float[] a ? a : new float[0];
     }
 }

@@ -483,9 +483,11 @@ public final class AnimGraphGameTest {
         NodeModel bone = addNode(model, AnimDynamicsEditorNode.class);
         setOption(bone, "rootBone", "spine");
         setOption(bone, "coneAngle", 37f);
-        setOption(bone, "stiffness", 41f);
+        setOption(bone, "angularSpringConstant", 41f);
         setOption(bone, "gravityScale", 0.25f);
-        setOption(bone, "limits", "spine|0,0.5,0|0.75|false");
+        setOption(bone, "sphericalLimits", "spine|0,0.5,0|0.75|false");
+        setOption(bone, "planarLimits", "spine|0,-0.3,0|0,1,0");
+        setOption(bone, "externalForce", new org.joml.Vector3f(0f, 0f, 3f));
         wire(model, seq, "pose", bone, "source");
         wire(model, bone, "pose", output, "result");
 
@@ -497,14 +499,18 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "the compiled graph has the physics bone", !instance.animDynamicsNodes().isEmpty());
         var node = instance.animDynamicsNodes().get(0);
         assertEq(helper, "cone angle arrived", 37f, node.settings().coneAngle, EPS);
-        assertEq(helper, "stiffness arrived", 41f, node.settings().stiffness, EPS);
+        assertEq(helper, "stiffness arrived", 41f, node.settings().angularSpringConstant, EPS);
         assertEq(helper, "gravity scale arrived", 0.25f, node.settings().gravityScale, EPS);
         assertEq(helper, "and a number nobody touched keeps the solver's default",
                 new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings().angularDamping,
                 node.settings().angularDamping, EPS);
         assertEq(helper, "the root bone arrived", "spine", node.rootBone());
-        assertEq(helper, "and the limit row was parsed", 1, node.limits().size());
-        assertEq(helper, "with its radius", 0.75f, node.limits().get(0).radius, EPS);
+        assertEq(helper, "and the limit row was parsed", 1, node.sphericalLimits().size());
+        assertEq(helper, "with its radius", 0.75f, node.sphericalLimits().get(0).radius, EPS);
+        assertEq(helper, "the plane row was parsed", 1, node.planarLimits().size());
+        assertEq(helper, "with its normal", 1f, node.planarLimits().get(0).normal.y, EPS);
+        // a vector option — the first non-scalar the export carries
+        assertEq(helper, "and the external force arrived as a vector", 3f, node.settings().externalForce.z, EPS);
         helper.succeed();
     }
 

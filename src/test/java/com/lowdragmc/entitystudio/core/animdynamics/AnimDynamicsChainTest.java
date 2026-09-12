@@ -70,7 +70,7 @@ class AnimDynamicsChainTest {
     private static AnimDynamicsSettings free() {
         AnimDynamicsSettings settings = new AnimDynamicsSettings();
         settings.coneAngle = 180f;   // no angular limit at all
-        settings.thickness = 0.02f;
+        settings.sphereCollisionRadius = 0.02f;
         return settings;
     }
 
@@ -133,7 +133,7 @@ class AnimDynamicsChainTest {
         skeleton.copyBindPoseTo(local);
         pose.computeFrom(skeleton, local);
         AnimDynamicsSettings sprung = free();
-        sprung.stiffness = 40f;
+        sprung.angularSpringConstant = 40f;
         run(chain(sprung), sprung, 2f, null);
         float held = tip(pose).y;
 
@@ -159,7 +159,7 @@ class AnimDynamicsChainTest {
             skeleton.copyBindPoseTo(local);
             pose.computeFrom(skeleton, local);
             AnimDynamicsSettings settings = free();
-            settings.stiffness = stiffness[i];
+            settings.angularSpringConstant = stiffness[i];
             run(chain(settings), settings, 2f, null);
             sag[i] = -tip(pose).y;
         }
@@ -196,7 +196,7 @@ class AnimDynamicsChainTest {
     void aConeIsMeasuredFromTheAnimationNotFromTheLinkAbove() {
         AnimDynamicsSettings settings = free();
         settings.coneAngle = 30f;
-        settings.stiffness = 0f;
+        settings.angularSpringConstant = 0f;
 
         run(chain(settings), settings, 2f, null);
 
@@ -213,11 +213,51 @@ class AnimDynamicsChainTest {
     }
 
     /**
+     * ⭐⭐ <b>A planar limit is a floor</b> — Unreal's {@code PlanarLimits}, through the whole
+     * authoring path: a plane bound to a bone, read off the pose by {@code AnimDynamicsSim} each
+     * frame, and handed to the solver as the one-sided constraint it already had. The chain is
+     * dropped onto it and must land on it rather than fall through — and must actually land, so
+     * that a plane that held the chain up by mistake would fail too.
+     */
+    @Test
+    void aPlanarLimitIsAFloor() {
+        AnimDynamicsSettings settings = free();
+        AnimDynamicsSim sim = new AnimDynamicsSim();
+        sim.measure(new org.joml.Matrix4f(), 9.8f, settings);
+        // ⚠️ Below the first link's reach and above the second's. A plane constrains body CENTRES
+        // (Unreal's ConstrainPlanar does the same), so a floor closer than the first link would
+        // hold the centres up while the joints between them hung below it — a jammed chain, not a
+        // resting one. Free, the tip joint hangs at −1.0; on this floor the last link lies along
+        // it and the joint above it ends up around −0.82.
+        java.util.List<AnimPhysPlanarLimit> floor = java.util.List.of(
+                new AnimPhysPlanarLimit("root", 0f, -0.8f, 0f, 0f, 1f, 0f));
+        for (int i = 0; i < 120; i++) {
+            // ⚠️ against the ANIMATION each frame — the bind pose here — never against the chain's
+            // own previous output, exactly as the node hands the source pose in fresh every frame
+            skeleton.copyBindPoseTo(local);
+            pose.computeFrom(skeleton, local);
+            assertTrue(sim.apply(1f / 60f, skeleton, pose, local, "tail1", "tail3", settings,
+                    java.util.List.of(), floor), "the chain built and stepped");
+        }
+        // ⚠️ Read off the BODIES, which is what the plane constrains — a joint between two links
+        // can sit below a floor the links' centres are resting on. Free, the last body's centre
+        // hangs at −1.25.
+        AnimDynamicsChain chain = sim.chain();
+        float lowest = Float.POSITIVE_INFINITY;
+        for (int i = 0; i < chain.bodyCount(); i++) {
+            lowest = Math.min(lowest, chain.body(i).position.y);
+        }
+        float floorY = -0.8f - settings.sphereCollisionRadius;
+        assertTrue(lowest > floorY - 0.05f, "no link is below the floor at " + floorY + "; the lowest is at " + lowest);
+        assertTrue(lowest < floorY + 0.1f, "and the chain came down onto it rather than being held up; the lowest is at " + lowest);
+    }
+
+    /**
      * ⭐⭐⭐ <b>The same authored numbers look the same on a rig of a different size.</b>
      *
      * <p>glTF carries no unit convention, so one rig's model space is a hundred times another's, and
      * {@code copyScaledInto} is what stops an author having to know which. A length is easy to see
-     * being converted; {@link AnimDynamicsSettings#stiffness} is an angular momentum and carries the
+     * being converted; {@link AnimDynamicsSettings#angularSpringConstant} is an angular momentum and carries the
      * length <i>squared</i>, and it went unconverted at first — on a rig in its own units the tail
      * would have hung a different amount from the identical settings, which reads as the setting
      * not working rather than as a unit slipping.
@@ -248,7 +288,7 @@ class AnimDynamicsChainTest {
         pose.computeFrom(skeleton, local);
 
         AnimDynamicsSettings authored = free();
-        authored.stiffness = 120f;
+        authored.angularSpringConstant = 120f;
         AnimDynamicsSettings settings = new AnimDynamicsSettings();
         authored.copyScaledInto(settings, units);
         // an acceleration crosses the same way a length does — AnimDynamicsSim.measure divides the

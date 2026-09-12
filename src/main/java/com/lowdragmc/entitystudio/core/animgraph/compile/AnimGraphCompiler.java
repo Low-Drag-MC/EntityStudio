@@ -434,33 +434,46 @@ public final class AnimGraphCompiler {
             case NodeTypeIds.ANIM_DYNAMICS -> {
                 AnimNode source = poseInput(index, node, "source", visited, building, true);
                 ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
+                // the option ids are Unreal's property names — see AnimDynamicsSettings for the table
                 var settings = new com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings();
                 settings.coneAngle = node.floatOption("coneAngle", settings.coneAngle);
-                settings.stiffness = node.floatOption("stiffness", settings.stiffness);
+                settings.angularSpringConstant = node.floatOption("angularSpringConstant", settings.angularSpringConstant);
                 settings.linearDamping = node.floatOption("linearDamping", settings.linearDamping);
                 settings.angularDamping = node.floatOption("angularDamping", settings.angularDamping);
                 settings.gravityScale = node.floatOption("gravityScale", settings.gravityScale);
-                settings.thickness = node.floatOption("thickness", settings.thickness);
-                settings.turnResponse = node.floatOption("turnResponse", settings.turnResponse);
-                settings.travelResponse = node.floatOption("travelResponse", settings.travelResponse);
-                settings.maxAcceleration = node.floatOption("maxAcceleration", settings.maxAcceleration);
+                float[] force = node.floatArrayOption("externalForce");
+                if (force.length == 3) {
+                    settings.externalForce.set(force[0], force[1], force[2]);
+                }
+                settings.sphereCollisionRadius = node.floatOption("sphereCollisionRadius", settings.sphereCollisionRadius);
+                settings.simSpaceAngularAlpha = node.floatOption("simSpaceAngularAlpha", settings.simSpaceAngularAlpha);
+                settings.componentLinearAccScale = node.floatOption("componentLinearAccScale", settings.componentLinearAccScale);
+                settings.componentAppliedLinearAccClamp = node.floatOption("componentAppliedLinearAccClamp", settings.componentAppliedLinearAccClamp);
                 settings.resetDistance = node.floatOption("resetDistance", settings.resetDistance);
-                settings.preIterations = node.intOption("preIterations", settings.preIterations);
-                settings.postIterations = node.intOption("postIterations", settings.postIterations);
+                settings.numSolverIterationsPreUpdate = node.intOption("numSolverIterationsPreUpdate", settings.numSolverIterationsPreUpdate);
+                settings.numSolverIterationsPostUpdate = node.intOption("numSolverIterationsPostUpdate", settings.numSolverIterationsPostUpdate);
                 settings.substepHz = node.intOption("substepHz", settings.substepHz);
-                var limits = new java.util.ArrayList<
+                // each list is one string of rows separated by ';' — see AnimDynamicsEditorNode.ROW_SEPARATOR
+                var spheres = new java.util.ArrayList<
                         com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit>();
-                // one string of rows separated by ';' — see AnimDynamicsEditorNode.LIMIT_SEPARATOR
-                for (String row : node.stringOption("limits", "").split(";")) {
+                for (String row : node.stringOption("sphericalLimits", "").split(";")) {
                     if (!row.isBlank()) {
-                        limits.add(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit
+                        spheres.add(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit
+                                .parse(row.trim()));
+                    }
+                }
+                var planes = new java.util.ArrayList<
+                        com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit>();
+                for (String row : node.stringOption("planarLimits", "").split(";")) {
+                    if (!row.isBlank()) {
+                        planes.add(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit
                                 .parse(row.trim()));
                     }
                 }
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode(
                         source, alphaPin,
                         node.stringOption("rootBone", ""), node.stringOption("tipBone", ""),
-                        settings, limits, nextStateSlot());
+                        settings, spheres, planes, nextStateSlot());
             }
             case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
             case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);

@@ -166,12 +166,12 @@ public class AnimDynamicsScenario implements UIScenario {
             g.check("and the tail's authored numbers reached the solver", ctx -> {
                 AnimDynamicsNode node = node(ctx);
                 if (node == null) return false;
-                ctx.log("cone " + node.settings().coneAngle + ", stiffness " + node.settings().stiffness
-                        + ", limits " + node.limits().size());
+                ctx.log("cone " + node.settings().coneAngle + ", stiffness " + node.settings().angularSpringConstant
+                        + ", limits " + node.sphericalLimits().size());
                 return Math.abs(node.settings().coneAngle - FoxExample.TAIL_CONE_ANGLE) < 1e-3f
-                        && Math.abs(node.settings().stiffness - FoxExample.TAIL_STIFFNESS) < 1e-3f
-                        && node.limits().size() == 1
-                        && FoxExample.TAIL_BLOCKER.equals(node.limits().get(0).bone.name());
+                        && Math.abs(node.settings().angularSpringConstant - FoxExample.TAIL_ANGULAR_SPRING) < 1e-3f
+                        && node.sphericalLimits().size() == 1
+                        && FoxExample.TAIL_BLOCKER.equals(node.sphericalLimits().get(0).bone.name());
             });
             // ⚠️ "Wired up but never called" is what this feature is most exposed to, and it looks
             // exactly like a tail that is not moving much: the node has to be reached by the graph,
@@ -413,7 +413,7 @@ public class AnimDynamicsScenario implements UIScenario {
                 Vector3f offset = new Matrix4f(pose.matrix(hip)).invert()
                         .transformPosition(new Vector3f(resting)).mul(1f / perBlock);
                 float radius = ctx.<Float>get(BONE_LENGTH) * 0.6f / perBlock;
-                node.setLimits(List.of(new AnimPhysSphericalLimit(FoxExample.TAIL_BLOCKER,
+                node.setSphericalLimits(List.of(new AnimPhysSphericalLimit(FoxExample.TAIL_BLOCKER,
                         offset.x, offset.y, offset.z, radius, false)));
                 ctx.put(BALL_RADIUS, radius);
                 ctx.put(PASSES_BEFORE, sim.posesApplied());
@@ -438,7 +438,7 @@ public class AnimDynamicsScenario implements UIScenario {
                 Skeleton skeleton = skeleton(ctx);
                 AnimDynamicsNode node = node(ctx);
                 if (chain == null || sim == null || pose == null || skeleton == null || node == null
-                        || !chain.isBuilt() || node.limits().isEmpty()) {
+                        || !chain.isBuilt() || node.sphericalLimits().isEmpty()) {
                     return false;
                 }
                 int hip = skeleton.indexOf(FoxExample.TAIL_BLOCKER);
@@ -447,7 +447,7 @@ public class AnimDynamicsScenario implements UIScenario {
                     return false;
                 }
                 Vector3f centre = pose.matrix(hip).transformPosition(
-                        new Vector3f(node.limits().get(0).offset).mul(sim.modelUnitsPerBlock()));
+                        new Vector3f(node.sphericalLimits().get(0).offset).mul(sim.modelUnitsPerBlock()));
                 float radius = ctx.<Float>get(BALL_RADIUS) * sim.modelUnitsPerBlock();
                 for (int i = 0; i < chain.bodyCount(); i++) {
                     float distance = chain.body(i).position.distance(centre);
