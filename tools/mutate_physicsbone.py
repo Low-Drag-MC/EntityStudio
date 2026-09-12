@@ -1,7 +1,8 @@
 """Mutation check for physics bones (doc 29: the AnimDynamics port and the component around it).
 
-    python tools/mutate_physicsbone.py            # the JUnit table — the solver, seconds each
-    python tools/mutate_physicsbone.py --uitest   # the scenario table (~2 min per entry)
+    python tools/mutate_physicsbone.py             # the JUnit table — the solver, seconds each
+    python tools/mutate_physicsbone.py --gametest  # authoring -> IR -> solver (~25 s per entry)
+    python tools/mutate_physicsbone.py --uitest    # the scenario table (~2 min per entry)
 
 The solver is arithmetic over arrays, which is the whole reason it is not a physics engine: almost
 every claim about it is a JUnit assertion and a mutation of a few lines. The table below is
@@ -70,14 +71,42 @@ MUTATIONS = [
     ("*PhysicsBoneChainTest*",
      "the cone limit is not applied, so a tight chain flops",
      CORE + "PhysicsBoneChain.java",
-     "                limits.coneAngle(deltaTime, parent, forwards[i - 1], body, forwards[i],\n"
-     "                        settings.coneAngle, AnimPhys.JOINT_BIAS);",
-     "                ;"),
+     "            limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],\n"
+     "                    settings.coneAngle, AnimPhys.JOINT_BIAS);",
+     "            ;"),
+
+    # The knot. Each link's cone measured against the link ABOVE IT rather than against the
+    # animation, which is what Unreal passes for its second and later bodies and what this did at
+    # first: three 30-degree links then compose into 90 degrees of fold from anywhere, nothing pulls
+    # the chain back towards the pose, and a tail curls up and wanders.
+    ("*PhysicsBoneChainTest*",
+     "each cone is measured from the link above, so the fold composes down the chain",
+     CORE + "PhysicsBoneChain.java",
+     "            limits.coneAngle(deltaTime, null, animatedForwards[i], body, forwards[i],\n"
+     "                    settings.coneAngle, AnimPhys.JOINT_BIAS);",
+     "            limits.coneAngle(deltaTime, i == 0 ? null : bodies[i - 1],\n"
+     "                    i == 0 ? animatedForwards[0] : forwards[i - 1], body, forwards[i],\n"
+     "                    settings.coneAngle, AnimPhys.JOINT_BIAS);"),
+
+    ("*PhysicsBoneChainTest*",
+     "nothing springs the chain back to the pose, so gravity always wins",
+     CORE + "PhysicsBoneChain.java",
+     "            springTowardsAnimation(deltaTime, settings.stiffness, body, i);",
+     "            ;"),
+
+    # ⚠️ A length SQUARED, because a stiffness is an angular momentum. Written as a plain copy it is
+    # invisible on every rig the importer fitted (the factor is 1 there) and wrong on any rig an
+    # author scaled by hand — the same settings would hang a different amount.
+    ("*PhysicsBoneChainTest*",
+     "the stiffness is not converted into the rig's units, so it means something else per rig",
+     CORE + "PhysicsBoneSettings.java",
+     "        into.stiffness = stiffness * modelUnitsPerBlock * modelUnitsPerBlock;",
+     "        into.stiffness = stiffness;"),
 
     ("*PhysicsBoneChainTest*",
      "the chain is not linked, so every body falls on its own",
      CORE + "PhysicsBoneChain.java",
-     "                limits.positionNailed(deltaTime, parent, parentAnchors[i], body, scratchB);",
+     "                limits.positionNailed(deltaTime, bodies[i - 1], parentAnchors[i], body, scratchB);",
      "                ;"),
 
     ("*PhysicsBoneChainTest*",
@@ -136,6 +165,27 @@ MUTATIONS = [
      "                    t + Math.abs(forwards[i].z) * Math.max(0f, half - t),\n"
      "                    1f);",
      "            body.setBox(t, t, t, 1f);"),
+]
+
+# The trip from an author's typed number to the solver, which no JUnit can make because it starts
+# in an editor node. One full GameTest run each (~25 s).
+#
+#     python tools/mutate_physicsbone.py --gametest
+GAMETEST_MUTATIONS = [
+    # ⚠️ THE bug this table exists for. Every option a node declares in exportedOptions() went
+    # through readStringOption, which returns its fallback for anything that is not a String — so
+    # a physics bone's cone angle, stiffness, damping and gravity all reached the IR as "" and the
+    # compiler filled in its own defaults. The tail still swung, so every assertion about motion
+    # stayed green while nothing an author typed did anything at all.
+    ("a node's options are copied into the IR as text, so every number arrives blank",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AnimGraphFrontend.java",
+     "            options.putIfAbsent(optionId, exported(node.rawOption(optionId)));",
+     "            options.putIfAbsent(optionId, node.readStringOption(optionId, \"\"));"),
+
+    ("the packed limit rows are dropped, so a chain has nothing to miss",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java",
+     "                for (String row : node.stringOption(\"limits\", \"\").split(\";\")) {",
+     "                for (String row : \"\".split(\";\")) {"),
 ]
 
 # Mutations only the running client can judge: the wiring between a component, a pose source, a
@@ -250,6 +300,19 @@ def main(only=None):
     _mod.sweep(table, lambda entry: _mod.run_tests(entry[0]), lambda entry: entry[1:])
 
 
+def main_gametest(only=None):
+    table = _mod.select(GAMETEST_MUTATIONS, only, 0)
+    if not table:
+        print("no GameTest mutation label contains", repr(only))
+        return
+    fails = _mod.run_gametests()
+    if fails:
+        print("ABORTED: GameTest does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: _mod.run_gametests(), lambda entry: entry)
+
+
 def main_uitest(only=None):
     table = _mod.select(UITEST_MUTATIONS, only, 0)
     if not table:
@@ -265,4 +328,9 @@ def main_uitest(only=None):
 
 if __name__ == "__main__":
     only = _mod.argv_value("--only")
-    main_uitest(only) if "--uitest" in sys.argv else main(only)
+    if "--uitest" in sys.argv:
+        main_uitest(only)
+    elif "--gametest" in sys.argv:
+        main_gametest(only)
+    else:
+        main(only)
