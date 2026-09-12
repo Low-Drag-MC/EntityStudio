@@ -19,6 +19,12 @@ What only a real connection can judge — a copy that is not the authority — h
 
 Each entry there is one full runMpTest of `es_mp_montage` (~70 s).
 
+What only a real client can judge — the editor row a per-bone table is picked in, and the two combo
+idioms of the sword example, which live in a script graph and an asset rather than in code — has its
+own table too, whose entries each name the scenario that judges them:
+
+    python tools/mutate_montage.py --uitest
+
 The runner itself — the launcher, the compile-failure guard, the JUnit and GameTest runs, the
 sweep, and the ``--only`` parsing — is borrowed from tools/mutate_notify.py the way
 tools/mutate_script.py and tools/mutate_rpc.py borrow it. This file keeps only its three tables
@@ -39,6 +45,9 @@ SLOT = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/nodes/SlotNode.j
 DOCUMENT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageDocument.java"
 CLIP = "src/main/java/com/lowdragmc/entitystudio/core/clip/Clip.java"
 BONE_BLEND = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageBoneBlend.java"
+SWORD_INPUT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/SwordInputExample.java"
+MONTAGE_EDITOR = "es_montage_editor"
+SWORD = "es_sword"
 MONTAGE = "src/main/java/com/lowdragmc/entitystudio/core/montage/Montage.java"
 POSE = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePose.java"
 
@@ -699,6 +708,78 @@ MP_MUTATIONS = [
 ]
 
 
+# Mutations only a real client can judge: the editor row a blend profile is picked in, and the two
+# combo idioms of the sword example, which live in a script graph and an asset rather than in code.
+# One uitest scenario each (~60-70 s).
+#
+#     python tools/mutate_montage.py --uitest
+UITEST_MUTATIONS = [
+    # doc 24 §4.15: the row a montage's per-bone table is named in
+    (MONTAGE_EDITOR, "the Blend Profile row keeps nothing the rig cannot resolve",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageBasicSettingsPanel.java",
+     "        if (!current.isEmpty() && !names.contains(current)) {\n            names.add(current);\n        }\n",
+     ""),
+
+    (MONTAGE_EDITOR, "the Blend Profile row is not offered at all",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageBasicSettingsPanel.java",
+     "        rows.addConfigurator(profile);\n",
+     ""),
+
+    # doc 24 §4.17: a press the window has not opened for yet
+    (SWORD, "a press that could not be used is dropped instead of remembered",
+     SWORD_INPUT,
+     "        setBuffer(model, advance, \"falseExec\", ATTACK_BUFFER_SECONDS, 820, cy + 500);\n",
+     "        setBuffer(model, advance, \"falseExec\", 0f, 820, cy + 500);\n"),
+
+    # doc 24 §4.16: the heavy continues by queueing the link, not by jumping
+    #
+    # ⚠️ On the TRIGGER, not on the `to` constant. Mutating the constant leaves the request to the
+    # server standing — it carries the section in its own args — and the server's copy comes back
+    # replicated, so the finisher still arrives and the mutation SURVIVES (measured). Cutting the
+    # trigger takes the local link and the request with it, which is the defect worth guarding.
+    (SWORD, "the heavy's window queues nothing, so the finisher never follows it",
+     SWORD_INPUT,
+     "        wire(model, queue, \"trueExec\", link, \"trigger\");\n",
+     ""),
+]
+
+
+def run_uitest(scenario):
+    """One uitest scenario through the parallel runner; None when it passed (SURVIVED).
+
+    ⚠️ Which scenario is part of the entry, unlike tools/mutate_notify.py's runner: the two claims
+    here live in two different scenarios, and a sweep that ran the wrong one would report SURVIVED
+    for a claim nothing had exercised.
+    """
+    proc = subprocess.run(_mod.launcher()
+                          + ["runParTest", "verifyParTest", "-PldTest=" + scenario, "-PldTestJobs=1",
+                             "-PldTestHeadless", "-PldTestWindow=3840x2160", "--console=plain"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+    text = proc.stdout + proc.stderr
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    report = pathlib.Path("build/ldlib2-uitest-par/shard0/report.txt")
+    said = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+    if proc.returncode == 0 and "status    : PASS" in said:
+        return None
+    lines = [line.strip() for line in said.splitlines() if "[FAIL]" in line or "[ERR ]" in line]
+    return lines[:5] or ["(failed with no recognisable report)"]
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 1)
+    if not table:
+        print("no uitest mutation label contains", repr(only))
+        return
+    for scenario in sorted({entry[0] for entry in table}):
+        fails = run_uitest(scenario)
+        if fails:
+            print("ABORTED:", scenario, "does not pass unmutated:", *fails[:5], sep="\n  ")
+            return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: run_uitest(entry[0]), lambda entry: entry[1:])
+
+
 def run_mp():
     """One run of the montage multi-client scenario — the only runner this file still owns.
 
@@ -769,5 +850,7 @@ if __name__ == "__main__":
         main_gametest(only)
     elif "--mp" in sys.argv:
         main_mp(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
     else:
         main(only)

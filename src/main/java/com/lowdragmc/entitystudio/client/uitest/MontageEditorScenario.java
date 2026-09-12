@@ -2060,6 +2060,46 @@ public class MontageEditorScenario implements UIScenario {
                     .check("and back off again", ctx -> !state(ctx).clearFxOnLoop());
         });
 
+        // ---- 10b. the Blend Profile of each blend (doc 24 §4.15): a montage's blend in and blend
+        // out can each name a per-bone table on the rig, which is what makes "the sword arm arrives
+        // first" a blend rather than two montages. Asserted through the row, because what the
+        // runtime reads is exactly what the row writes.
+        s.group("each blend names a per-bone table, or none", g -> {
+            g.step("bring Basic Settings up", ctx -> {
+                var pane = (com.lowdragmc.lowdraglib2.editor.ui.View) view(ctx).basicSettings().getParent();
+                pane.getViewContainer().selectView(pane);
+            }).settleMs(400)
+                    .check("there are two profile rows — one per blend — and both offer None", ctx -> {
+                        List<SelectorConfigurator<?>> rows = blendProfileRows(ctx);
+                        ctx.log("profile rows " + rows.size() + ", the first offers " + candidatesOf(rows.get(0)));
+                        return rows.size() == 2 && candidatesOf(rows.get(0)).contains("")
+                                && candidatesOf(rows.get(1)).contains("");
+                    })
+                    // ⚠️ A name this rig has never heard of, which is an ordinary thing to open: a
+                    // montage is authored against one skeleton and played on whatever plays it. The
+                    // row has to keep saying what the asset says rather than dropping it to None.
+                    // ⚠️ notifyChanged, as every edit outside these rows does: a pane built out of
+                    // configurators shows what it was built with until something rebuilds it, and
+                    // that is the path the editor itself takes (MontageEditorView.onStateChanged)
+                    .step("give the blend in a table the rig does not have", ctx -> {
+                        doc(ctx).setBlendIn(doc(ctx).blendIn().withProfile("UpperBody"));
+                        state(ctx).notifyChanged();
+                    }).settleMs(500)
+                    .check("the row still offers it, so opening the montage cannot lose it", ctx -> {
+                        List<String> offered = candidatesOf(blendProfileRows(ctx).get(0));
+                        ctx.log("blend in offers " + offered + ", asset says '"
+                                + doc(ctx).blendIn().blendProfile() + "'");
+                        return offered.contains("UpperBody") && "UpperBody".equals(doc(ctx).blendIn().blendProfile());
+                    })
+                    .step("pick None in that row", ctx -> selectNone(blendProfileRows(ctx).get(0))).settleMs(400)
+                    .check("and the montage's blend in names no table again", ctx -> {
+                        ctx.log("blend in profile '" + doc(ctx).blendIn().blendProfile() + "', blend out '"
+                                + doc(ctx).blendOut().blendProfile() + "'");
+                        return doc(ctx).blendIn().blendProfile().isEmpty()
+                                && doc(ctx).blendOut().blendProfile().isEmpty();
+                    });
+        });
+
         // ---- 11. the montage's OWN curves. A UAnimMontage inherits RawCurveData from
         // UAnimSequenceBase, so Persona shows a Curves track here exactly as it does on a sequence —
         // and the widget is the clip editor's, because the thing being edited is the same thing.
@@ -2558,6 +2598,47 @@ public class MontageEditorScenario implements UIScenario {
         ctx.require("the Details pane shows exactly one selector row, the section's Next Section: "
                 + found.size(), found.size() == 1);
         return found.get(0);
+    }
+
+    /**
+     * The two Blend Profile rows of Basic Settings, blend in first.
+     *
+     * <p>Found by their <b>label</b> rather than by where they sit: the pane has six selector rows
+     * and three of them offer a "None", so neither an index nor the candidates would say which is
+     * which — and an index would go on finding <i>something</i> after the pane was reordered.
+     */
+    private static List<SelectorConfigurator<?>> blendProfileRows(TestContext ctx) {
+        List<SelectorConfigurator> all = new java.util.ArrayList<>();
+        collectRows(view(ctx).basicSettings(), SelectorConfigurator.class, all);
+        String wanted = net.minecraft.network.chat.Component
+                .translatable("es.montage.blend.profile").getString();
+        List<SelectorConfigurator<?>> found = new java.util.ArrayList<>();
+        List<String> labels = new java.util.ArrayList<>();
+        for (SelectorConfigurator<?> row : all) {
+            String label = row.label.getText().getString();
+            labels.add(label);
+            if (label.equals(wanted) || label.equals("es.montage.blend.profile")) {
+                found.add(row);
+            }
+        }
+        ctx.require("Basic Settings shows the two Blend Profile rows, not " + found.size()
+                + " of " + all.size() + " selectors " + labels, found.size() == 2);
+        return found;
+    }
+
+    /** Picks the "None" entry of a profile row — its candidates are strings, as its writer's are. */
+    @SuppressWarnings("unchecked")
+    private static void selectNone(SelectorConfigurator<?> row) {
+        ((SelectorConfigurator<String>) row).selector.setSelected("");
+    }
+
+    /** What a combo offers, as the raw values — {@code ""} being the "None" entry. */
+    private static List<String> candidatesOf(SelectorConfigurator<?> row) {
+        List<String> out = new java.util.ArrayList<>();
+        for (Object candidate : row.selector.getCandidates()) {
+            out.add(String.valueOf(candidate));
+        }
+        return out;
     }
 
     /** What that combo offers, as the raw values — {@code ""} being the "None" entry. */
