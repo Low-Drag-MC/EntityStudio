@@ -83,6 +83,10 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String LIGHT_ID = "es.sword.light.id";
     private static final String LIGHT_FROM = "es.sword.light.from";
     private static final String HEAVY_KEY = "es.sword.heavy.key";
+    private static final String HEAVY_ID = "es.sword.heavy.id";
+    private static final String BUFFER_ID = "es.sword.buffer.id";
+    private static final String BUFFER_AT = "es.sword.buffer.at";
+    private static final String BUFFER_CLICKED = "es.sword.buffer.clicked";
     private static final String DODGE_TAPPED = "es.sword.dodge.tapped";
     private static final String DODGE_X = "es.sword.dodge.x";
     private static final String DODGE_Z = "es.sword.dodge.z";
@@ -424,8 +428,55 @@ public class SwordCharacterScenario implements UIScenario {
             g.check("and the blade is still out", ctx -> paramOf(playerBlueprint(ctx), SwordCharacterExample.ARMED) > 0.5f);
         });
 
+        // ⚠️⚠️ A press the window has NOT opened for yet is remembered, and the window spends it —
+        // the input buffer (doc 24 §4.17). The guard is what makes this a test: the second click is
+        // required to land before the server has recorded the window opening, so a run where the
+        // timing drifted late aborts instead of quietly re-testing the ordinary path above.
+        s.group("a click slightly too early is remembered until the window opens", g -> {
+            g.step("start again from idle", ctx -> serverWindows.clear());
+            g.settleMs(200).step("click", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            // ⚠️ Clicked from inside the poll, on the first frame the stage is there: a step of its
+            // own would have to wait for a settle first, and by then the window is open — which is
+            // what the first run of this group measured. Too EARLY is not an option either: a press
+            // while nothing is playing starts a fresh stage 1 rather than being remembered.
+            g.timeoutMs(10_000).waitUntil("click again as soon as the stage is up, long before its window", ctx -> {
+                if (Boolean.TRUE.equals(ctx.get(BUFFER_CLICKED))) {
+                    return true;
+                }
+                MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                if (light == null || !"1".equals(light.currentSection())) {
+                    return false;
+                }
+                ctx.require("the window has not opened yet",
+                        !serverWindows.contains(SwordCharacterExample.COMBO_WINDOW + "@1"));
+                ctx.put(BUFFER_ID, light.instanceId());
+                ctx.put(BUFFER_AT, light.position());
+                ctx.log("clicking at " + light.position() + " s, windows so far " + serverWindows);
+                HeldKeys.raw(SwordInputExample.ATTACK_KEY);
+                ctx.put(BUFFER_CLICKED, true);
+                return false;
+            });
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("the chain continues into stage 2 with no further click", ctx -> {
+                MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                ctx.log("light " + (light == null ? null : light.currentSection() + " id " + light.instanceId())
+                        + ", clicked at " + ctx.get(BUFFER_AT) + " s");
+                return light != null && "2".equals(light.currentSection())
+                        && light.instanceId() == ctx.<Integer>get(BUFFER_ID);
+            });
+            g.timeoutMs(10_000).waitUntil("and the server was asked for it too", ctx -> {
+                MontageInstance light = active(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                return light != null && "2".equals(light.currentSection());
+            });
+            g.timeoutMs(10_000).waitUntil("the chain is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
+        });
+
         s.group("a right click is the heavy", g -> {
-            g.settleMs(200).step("click", ctx -> HeldKeys.raw(SwordInputExample.HEAVY_KEY));
+            g.settleMs(200).step("click", ctx -> {
+                serverWindows.clear();
+                HeldKeys.raw(SwordInputExample.HEAVY_KEY);
+            });
             g.settleMs(150).step("and let go", ctx -> release(ctx));
             g.timeoutMs(10_000).waitUntil("the heavy plays here, from its own section, under a key", ctx -> {
                 MontageInstance heavy = active(playerBlueprint(ctx), NAME + SwordCharacterExample.HEAVY);
@@ -433,10 +484,49 @@ public class SwordCharacterScenario implements UIScenario {
                     return false;
                 }
                 ctx.put(HEAVY_KEY, heavy.predictionKey());
+                ctx.put(HEAVY_ID, heavy.instanceId());
                 return SwordCharacterExample.HEAVY_SECTION.equals(heavy.currentSection());
             });
             g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
                     servedUnder(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.HEAVY, ctx.get(HEAVY_KEY)));
+            // ⚠️⚠️ And a second right click inside the HEAVY's own window QUEUES the finisher rather
+            // than playing it: the heavy keeps its section and its instance, plays its recovery out,
+            // and the finisher picks up at the section boundary (doc 24 §4.16). That is the other
+            // half of the light chain's "cancel it now", and the two are told apart here by what the
+            // press does NOT do — the section does not change on the frame of the click.
+            g.timeoutMs(10_000).waitUntil("the heavy's own combo window opened on the server", ctx -> {
+                ctx.log("server windows " + serverWindows);
+                return serverWindows.contains(SwordCharacterExample.COMBO_WINDOW + "@"
+                        + SwordCharacterExample.HEAVY_SECTION);
+            });
+            g.step("click again, inside it", ctx -> HeldKeys.raw(SwordInputExample.HEAVY_KEY));
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            g.check("the heavy is still the heavy — nothing was cut short", ctx -> {
+                MontageInstance heavy = active(playerBlueprint(ctx), NAME + SwordCharacterExample.HEAVY);
+                ctx.log("heavy " + (heavy == null ? null : heavy.currentSection() + " id " + heavy.instanceId()));
+                return heavy != null && SwordCharacterExample.HEAVY_SECTION.equals(heavy.currentSection())
+                        && heavy.instanceId() == ctx.<Integer>get(HEAVY_ID);
+            });
+            // ⚠️ What this pair does NOT separate: whether the finisher arrived because this copy
+            // queued it or because the server's did and replicated back. Both paths are wanted and
+            // both are wired; telling them apart needs the two-client suite, where a copy that is
+            // not the authority is a thing that exists (es_mp_*). What is asserted here is that the
+            // press queued rather than jumped, which is the claim this group is about.
+            g.timeoutMs(10_000).waitUntil("and it runs on into the finisher by itself, same instance", ctx -> {
+                MontageInstance heavy = active(playerBlueprint(ctx), NAME + SwordCharacterExample.HEAVY);
+                ctx.log("heavy " + (heavy == null ? null : heavy.currentSection() + " id " + heavy.instanceId()));
+                return heavy != null && SwordCharacterExample.FINISHER_SECTION.equals(heavy.currentSection())
+                        && heavy.instanceId() == ctx.<Integer>get(HEAVY_ID);
+            });
+            g.timeoutMs(10_000).waitUntil("the server's copy went into the finisher too", ctx -> {
+                MontageInstance heavy = active(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.HEAVY);
+                return heavy != null && SwordCharacterExample.FINISHER_SECTION.equals(heavy.currentSection());
+            });
+            g.timeoutMs(10_000).waitUntil("the finisher's damage window opened on the server", ctx -> {
+                ctx.log("server windows " + serverWindows);
+                return serverWindows.contains(CharacterExample.DAMAGE_WINDOW + "@"
+                        + SwordCharacterExample.FINISHER_SECTION);
+            });
             // ⚠️ Empty, not "no active instance": a montage blending out is still listed and still
             // counts as playing to the script's gate, so a key pressed in that tail is dropped —
             // which is what the first run of this scenario did to the dodge below.

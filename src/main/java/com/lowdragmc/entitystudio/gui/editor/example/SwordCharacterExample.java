@@ -191,6 +191,8 @@ public final class SwordCharacterExample {
     static final float HIT_LENGTH = 0.25f;
     /** The light chain's blend-out — and so the tail of every stage during which nothing can be jumped. */
     static final float LIGHT_BLEND_OUT = 0.2f;
+    /** The heavy's, which is the tail of the heavy during which the finisher can no longer be queued. */
+    static final float HEAVY_BLEND_OUT = 0.2f;
 
     /** What {@link #install} produced, and what it could not. */
     public record Installed(ResourceLocation prefabRef,
@@ -431,7 +433,13 @@ public final class SwordCharacterExample {
         return window(sectionStart + start, length, DAMAGE_WINDOW);
     }
 
-    /** The heavy, and the finisher out of the first light stage when the set has one — two sections. */
+    /**
+     * The heavy, and the finisher out of the first light stage when the set has one — two sections.
+     *
+     * <p>⚠️ The two sections are <b>not linked</b>, like the light chain's: a heavy on its own ends
+     * after the heavy. What continues it is the script, and — unlike the light chain — it continues
+     * it by <b>queueing the link</b> rather than by jumping: see {@value #COMBO_WINDOW} below.
+     */
     private static String writeHeavyMontage(String name, SwordSet set, Clips clips, boolean finisher) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
@@ -444,6 +452,15 @@ public final class SwordCharacterExample {
         sections.add(new MontageSection(HEAVY_SECTION, 0f));
         notifies.add(hitWindow(0f, heavyDuration, set.heavyHit()));
         if (finisher) {
+            // ⚠️ The heavy's own combo window, which no light stage has: a second press inside it
+            // QUEUES the finisher (Set Next Section) instead of cutting the heavy short, so the
+            // heavy plays its recovery and the two run together at the section boundary — Unreal's
+            // own relink idiom (doc 24 §4.16), and the other half of the light chain's "cancel it
+            // now" (Jump To Section). It opens where the blade has passed and closes before the
+            // blend-out, for the same reason the light chain's does: nothing can be queued on a
+            // montage that has started blending out.
+            float open = Math.max(0f, Math.min(set.heavyHit(), heavyDuration - HEAVY_BLEND_OUT - 0.05f));
+            notifies.add(window(open, heavyDuration - HEAVY_BLEND_OUT - open, COMBO_WINDOW));
             String finisherRef = clips.get(set.finisher(), FINISHER_SECTION);
             float finisherDuration = durationOf(finisherRef);
             finisherRef = CharacterExample.offeringRootMotion(name + FINISHER_SECTION + "Clip", finisherRef,
