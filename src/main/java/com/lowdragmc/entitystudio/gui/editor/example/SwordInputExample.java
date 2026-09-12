@@ -172,7 +172,15 @@ public final class SwordInputExample {
     static final String SECTION = "section";
     static final String JUMP = "jump";
 
-    /** Whether the playing light stage is inside its combo window. */
+    /**
+     * Whether the montage that is playing is inside a {@code ComboWindow} — the light chain's stages
+     * and the heavy both have one, and both read and write this one variable.
+     *
+     * <p>⚠️ One variable for both is only sound because <b>every</b> way a montage can stop closes
+     * it: the window's own End, a section change, and {@code On Montage Ended} with no filter at all.
+     * Give that last entry a filter and a light stage's leftover window would let the next right
+     * click queue the finisher onto a heavy that is not playing.
+     */
     public static final String COMBO_WINDOW_VAR = "comboWindow";
     /**
      * <b>How long a press that could not be used is remembered</b> — seconds counted down on Tick.
@@ -187,7 +195,7 @@ public final class SwordInputExample {
      * script, not in the input layer (doc 24 §4.17).
      */
     public static final String ATTACK_BUFFER_VAR = "attackBuffer";
-    static final float ATTACK_BUFFER_SECONDS = 0.2f;
+    public static final float ATTACK_BUFFER_SECONDS = 0.2f;
     /** Move's magnitude above which a dodge is forward rather than a back-flip. */
     static final float MOVING_THRESHOLD = 0.1f;
 

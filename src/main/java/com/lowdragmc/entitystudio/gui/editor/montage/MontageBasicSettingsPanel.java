@@ -254,6 +254,10 @@ public class MontageBasicSettingsPanel extends UIElement {
      * resolved against whatever skeleton the montage is played on, so a montage opened without its
      * preview rig — or authored against another one — must not lose what it says the moment its
      * Details are drawn.
+     *
+     * <p>⚠️ Asked once, when the row is built. Pointing the montage at another Preview Skeleton is a
+     * document edit, so the pane is rebuilt from {@code MontageEditorView.onStateChanged} and the
+     * list is asked again then; nothing here polls the library.
      */
     private List<String> blendProfileNames(String current) {
         List<String> names = new ArrayList<>();

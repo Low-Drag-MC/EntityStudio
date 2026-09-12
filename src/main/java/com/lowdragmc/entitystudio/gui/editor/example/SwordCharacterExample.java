@@ -212,9 +212,17 @@ public final class SwordCharacterExample {
      * thing the Animation Blueprint's Target Skeleton field tells an author to do by hand.
      */
     public static final String UPPER_BODY_PROFILE = "UpperBody";
-    static final float UPPER_BODY_BLEND_FACTOR = 0.4f;
+    public static final float UPPER_BODY_BLEND_FACTOR = 0.4f;
     /** The heavy's blend in — long enough that {@value #UPPER_BODY_PROFILE} is visible on it. */
     static final float HEAVY_BLEND_IN = 0.3f;
+    /**
+     * How far before the automatic blend-out a queueable window closes — one tick and a little.
+     *
+     * <p>⚠️ A window that closed <i>on</i> the blend-out's trigger left its last instant and the
+     * deadline on the same frame: a press there queues a link onto a montage that has just been
+     * asked to fade, which revives it from whatever weight it had reached.
+     */
+    static final float QUEUE_GUARD = 0.06f;
 
     /** What {@link #install} produced, and what it could not. */
     public record Installed(ResourceLocation prefabRef,
@@ -479,11 +487,16 @@ public final class SwordCharacterExample {
             // QUEUES the finisher (Set Next Section) instead of cutting the heavy short, so the
             // heavy plays its recovery and the two run together at the section boundary — Unreal's
             // own relink idiom (doc 24 §4.16), and the other half of the light chain's "cancel it
-            // now" (Jump To Section). It opens where the blade has passed and closes before the
-            // blend-out, for the same reason the light chain's does: nothing can be queued on a
-            // montage that has started blending out.
-            float open = Math.max(0f, Math.min(set.heavyHit(), heavyDuration - HEAVY_BLEND_OUT - 0.05f));
-            notifies.add(window(open, heavyDuration - HEAVY_BLEND_OUT - open, COMBO_WINDOW));
+            // now" (Jump To Section).
+            //
+            // ⚠️⚠️ It opens where the blade has passed and closes a frame's worth BEFORE the
+            // automatic blend-out, not on it: the deadline is the blend-out, because nothing can be
+            // queued on a montage that has started blending out (the API goes quiet, §4.17). Closing
+            // exactly on it left a window whose last instant and the deadline were the same one, and
+            // a press there revived a montage that was already fading.
+            float deadline = Math.max(0f, heavyDuration - HEAVY_BLEND_OUT - QUEUE_GUARD);
+            float open = Math.max(0f, Math.min(set.heavyHit(), deadline - 0.05f));
+            notifies.add(window(open, Math.max(0.05f, deadline - open), COMBO_WINDOW));
             String finisherRef = clips.get(set.finisher(), FINISHER_SECTION);
             float finisherDuration = durationOf(finisherRef);
             finisherRef = CharacterExample.offeringRootMotion(name + FINISHER_SECTION + "Clip", finisherRef,
