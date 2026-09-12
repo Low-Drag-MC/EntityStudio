@@ -94,8 +94,10 @@ class MorphImportTest {
 
     /** @param scale the import scale, which is the half of the bake this test cares about */
     private ImportResult importWith(float scale, boolean rotate) throws IOException {
+        // ⚠️ fitHeight 0: this test measures the bake that `scale` asks for, and a fit height would
+        // compute a scale of its own from the model's size instead (ImportSettings.fitHeight)
         ImportResult result = new GltfImporter().importModel(writeMorphGltf().toFile(),
-                new ImportSettings(scale, rotate, false, false, false));
+                new ImportSettings(scale, rotate, false, false, false, 0f));
         assertTrue(result.success(), "issues: " + result.issues());
         return result;
     }
