@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
@@ -121,6 +122,20 @@ public class StateMachineScenario implements UIScenario {
             }).check("the IR says Custom", ctx -> transitionWire(ctx, AlphaBlendOption.CUSTOM) != null)
                     .screenshot("26_sm_transition_custom_curve");
 
+            // ⚠️ The plot lives under a collapsed header — see StateMachineCanvas: this pane is
+            // about nine rows tall, and a flat layout put Blend Profile out of sight AND out of
+            // reach of a drop. Clicked open rather than expanded through the widget, because the
+            // drag below needs it genuinely laid out and on screen.
+            EsUiTest.clickPoint(g, "open the Blend Curve group",
+                    EsUiTest.at("#es_transition_blend_curve_group"));
+            // ⚠️ The settle is load-bearing, not politeness: the group had no laid-out size a
+            // moment ago, and the drag below aims at a point computed from the plot's content box.
+            // Without it the aim read a stale box, the press landed on the canvas behind, and the
+            // five drag steps PANNED THE GRAPH — which also dropped the selection, so the three
+            // steps after this one failed for a reason that had nothing to do with them.
+            g.settleMs(400).check("the plot is laid out on screen",
+                    ctx -> plot(ctx).isVisible() && plot(ctx).getContentWidth() > 10f);
+
             // and now the point of the whole feature: pulling the shape by hand
             EsUiTest.drag(g, "drag the first curve handle",
                     ctx -> point(ctx, plot(ctx).handleScreen(0)),
@@ -141,7 +156,14 @@ public class StateMachineScenario implements UIScenario {
                         && Math.abs(curve.y2() - BlendCurve.LINEAR.y2()) < 1e-3f;
             }).screenshot("27_sm_transition_curve_dragged");
 
-            g.settleMs(300).step("type a re-entry delay", ctx -> ctx
+            // ⚠️ Opened through the widget, not clicked: a collapsed group's rows are not laid out,
+            // so no query matches them — and by this point the header of a group further down is
+            // itself below the fold, where a click lands on the canvas behind and clears the
+            // selection. The gesture that opens a group is covered by the Blend Curve one above.
+            g.settleMs(300).step("open the Rules group", ctx -> ctx
+                            .el("#es_transition_rules_group").as(ConfiguratorGroup.class)
+                            .setCollapse(false))
+                    .step("type a re-entry delay", ctx -> ctx
                             .el("#es_transition_min_time_before_reentry").as(TextField.class)
                             .setText("0.75", true))
                     .check("the delay reached the IR", ctx -> {
@@ -150,10 +172,9 @@ public class StateMachineScenario implements UIScenario {
                         return Math.abs(wire.floatAttr("minTimeBeforeReentry", -1f) - 0.75f) < 1e-3f;
                     });
 
-            // ⚠️ Flipped through the widget rather than clicked: this pane is ~9 rows tall in ~8
-            // rows of space, so Disabled sits below the fold and a click aimed at its bounds lands
-            // on the canvas behind — which clears the selection and empties the pane. Same reason
-            // the row above is typed into rather than clicked.
+            // ⚠️ Flipped through the widget rather than clicked, for the same reason as the row
+            // above: inside a group that had to be opened by API, so its rows have no dependable
+            // place on screen to aim at.
             g.settleMs(300).step("flip the Disabled toggle", ctx -> ctx
                             .el("#es_transition_disabled").as(Toggle.class).setOn(true, true))
                     .check("the IR marks the wire disabled", ctx -> {
@@ -178,6 +199,8 @@ public class StateMachineScenario implements UIScenario {
             // asserted end to end in AnimNotifyGameTest, which has a real notify registry and a
             // real Event Graph; here the question is again only whether the row writes them down.
             g.settleMs(300).step("type the two notify names", ctx -> {
+                ctx.el("#es_transition_notifies_group").as(ConfiguratorGroup.class)
+                        .setCollapse(false);
                 ctx.el("#es_transition_start_notify").as(TextField.class).setText("Departed", true);
                 ctx.el("#es_transition_end_notify").as(TextField.class).setText("Arrived", true);
             }).check("both names reached the IR", ctx -> {

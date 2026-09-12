@@ -50,6 +50,14 @@ public class ESAnimGraphView extends GraphView {
     @Override
     protected void initPanels() {
         var inspectorPanel = new GraphPanel(this, inspector);
+        // ⚠️⚠️ Taller than the stock 150. A transition's settings are nine rows and the stock panel
+        // shows six — and the ones past the fold are not merely out of sight but out of REACH: an
+        // element scrolled out of a panel still HAS bounds, so a gesture aimed at it lands on the
+        // canvas behind. That is how dragging a blend profile onto a transition's picker came to
+        // drop it on the graph and do nothing at all, with nothing anywhere looking wrong.
+        // Default origin, so a panel the user has resized keeps their size.
+        com.lowdragmc.lowdraglib2.gui.ui.Style.defaultPipeline(inspectorPanel.getLayout(),
+                l -> l.height(240));
         var previewPanel = new GraphPanel(this, preview);
         getPanelLayer().addChildren(inspectorPanel, previewPanel);
         dockManager.register(inspectorPanel, DockSlot.TOP_RIGHT);

@@ -322,9 +322,17 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
             blendMode.selector.setId("es_transition_blend_mode");
             group.addConfigurator(blendMode);
             // Unreal's CustomBlendCurve (AnimStateTransitionNode.h:48-49), as two draggable handles.
-            // ⚠️ Shown whatever the mode says, rather than only under Custom: this pane is rebuilt
-            // only when the SELECTION changes, so a row that appears with a mode would appear one
-            // click late — and hiding the handles would also hide that they are still remembered.
+            //
+            // ⚠️⚠️ Under a COLLAPSED header, and next to the mode it belongs to, because of how
+            // small this pane is: it shows about nine rows, and the plot alone is worth two and a
+            // half of them. Left flat and in the middle, it pushed Blend Profile out of the visible
+            // rows — and an element scrolled out of view still HAS bounds, so dragging a table from
+            // the Skeleton pane onto the picker dropped it on the canvas behind instead. Nothing
+            // looked broken anywhere. The three groups below keep the default view to nine rows.
+            //
+            // ⚠️ The plot is also shown whatever the mode says, rather than only under Custom: this
+            // pane is rebuilt only when the SELECTION changes, so a row that appeared with a mode
+            // would appear one click late — and hiding the handles would hide that they are kept.
             var blendCurve = new BlendCurveConfigurator("es.transition.blend_curve",
                     () -> readCurve(result),
                     curve -> {
@@ -334,27 +342,9 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
                         AnimEditorNode.writeOption(resultModel, "curveY2", curve.y2());
                     });
             blendCurve.plot.setId("es_transition_blend_curve");
-            blendCurve.setTips("es.transition.blend_curve.tips");
-            group.addConfigurator(blendCurve);
-            // Unreal's bDisabled (AnimStateTransitionNode.h:103-104): not compiled at all
-            var disabled = new BooleanConfigurator("es.transition.disabled",
-                    () -> result.readBoolOption("disabled", false),
-                    value -> AnimEditorNode.writeOption(resultModel, "disabled", value),
-                    false, false);
-            disabled.toggle.setId("es_transition_disabled");
-            group.addConfigurator(disabled);
-            // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74): negative = off
-            var reentry = new NumberConfigurator("es.transition.min_time_before_reentry",
-                    () -> result.readFloatOption("minTimeBeforeReentry", -1f),
-                    value -> AnimEditorNode.writeOption(resultModel, "minTimeBeforeReentry",
-                            value.floatValue()),
-                    -1f, false).setWheel(0.05f);
-            reentry.textField.setId("es_transition_min_time_before_reentry");
-            group.addConfigurator(reentry);
-            group.addConfigurator(new NumberConfigurator("es.transition.priority",
-                    () -> result.readIntOption("priority", 0),
-                    value -> AnimEditorNode.writeOption(resultModel, "priority", value.intValue()),
-                    0, false).setWheel(1));
+            blendCurve.label.setDisplay(false);   // the group header above it says it
+            group.addConfigurator(collapsed("es.transition.blend_curve",
+                    "es.transition.blend_curve.tips", blendCurve));
             // Unreal's per-bone transition (AnimNode_StateMachine.h:68). Blank = the ordinary
             // whole-skeleton crossfade, which is what every transition did before this existed.
             var blendProfile = BlendProfileOptions.selector("es.transition.blend_profile", result,
@@ -363,6 +353,25 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
                             BlendProfileMode.TIME_FACTOR);
             blendProfile.selector.setId("es_transition_blend_profile");
             group.addConfigurator(blendProfile);
+            group.addConfigurator(new NumberConfigurator("es.transition.priority",
+                    () -> result.readIntOption("priority", 0),
+                    value -> AnimEditorNode.writeOption(resultModel, "priority", value.intValue()),
+                    0, false).setWheel(1));
+            // when this transition may fire at all
+            // Unreal's bDisabled (AnimStateTransitionNode.h:103-104): not compiled at all
+            var disabled = new BooleanConfigurator("es.transition.disabled",
+                    () -> result.readBoolOption("disabled", false),
+                    value -> AnimEditorNode.writeOption(resultModel, "disabled", value),
+                    false, false);
+            disabled.toggle.setId("es_transition_disabled");
+            // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74): negative = off
+            var reentry = new NumberConfigurator("es.transition.min_time_before_reentry",
+                    () -> result.readFloatOption("minTimeBeforeReentry", -1f),
+                    value -> AnimEditorNode.writeOption(resultModel, "minTimeBeforeReentry",
+                            value.floatValue()),
+                    -1f, false).setWheel(0.05f);
+            reentry.textField.setId("es_transition_min_time_before_reentry");
+            group.addConfigurator(collapsed("es.transition.rules", null, disabled, reentry));
             // Unreal's TransitionStart / TransitionEnd (AnimStateTransitionNode.h:81-92): a notify
             // name, delivered to the Event Graph's On Anim Notify exactly as a clip's named notify
             var startNotify = new StringConfigurator("es.transition.start_notify",
@@ -371,16 +380,37 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
                     "", false);
             startNotify.textField.setId("es_transition_start_notify");
             startNotify.setTips("es.transition.start_notify.tips");
-            group.addConfigurator(startNotify);
             var endNotify = new StringConfigurator("es.transition.end_notify",
                     () -> result.readStringOption("endNotify", ""),
                     value -> AnimEditorNode.writeOption(resultModel, "endNotify", value),
                     "", false);
             endNotify.textField.setId("es_transition_end_notify");
             endNotify.setTips("es.transition.end_notify.tips");
-            group.addConfigurator(endNotify);
+            group.addConfigurator(collapsed("es.transition.notifies", null, startNotify, endNotify));
             father.addConfigurator(group);
         });
+    }
+
+    /**
+     * A collapsed sub-header holding {@code rows} — one line until it is clicked open.
+     *
+     * <p>Unreal files the same settings under details categories; here it is also what keeps the
+     * pane usable, since it is a corner overlay rather than a full-height details panel. The
+     * header's id is the group's, so a test can click it open.
+     *
+     * @param tips a tips key for the header, or null
+     */
+    private static ConfiguratorGroup collapsed(String nameKey, @Nullable String tips,
+                                               com.lowdragmc.lowdraglib2.configurator.ui.Configurator... rows) {
+        ConfiguratorGroup group = new ConfiguratorGroup(nameKey, true);
+        // ⚠️ the "_group" suffix, not the bare key: the row inside a one-row group is named after
+        // the same thing, and two elements answering one selector is a query that picks either
+        group.setId(nameKey.replace('.', '_') + "_group");
+        if (tips != null) {
+            group.setTips(tips);
+        }
+        group.addConfigurators(rows);
+        return group;
     }
 
     /** The Custom curve's handles as they are stored: four floats on the Result node. */

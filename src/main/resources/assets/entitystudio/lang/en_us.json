@@ -84,6 +84,8 @@
   "es.transition.blend_curve.tips": "The shape the Custom blend mode reads: drag either handle to pull the crossfade. Left to right is the blend's progress, bottom to top is how much of the target state is showing, and the grey diagonal is what linear looks like. Handles left where they started are exactly linear, so Custom changes nothing until one is moved. Every other blend mode ignores this.",
   "es.transition.disabled": "Disabled",
   "es.transition.min_time_before_reentry": "Min Time Before Re-entry",
+  "es.transition.rules": "Rules",
+  "es.transition.notifies": "Notifies",
   "es.transition.start_notify": "Start Notify",
   "es.transition.start_notify.tips": "A notify name fired the moment this transition is taken — the same named notify a clip can carry, so the Event Graph's On Anim Notify with this name runs. Leave it blank for none.",
   "es.transition.end_notify": "End Notify",
