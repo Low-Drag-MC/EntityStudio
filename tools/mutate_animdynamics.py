@@ -92,7 +92,7 @@ MUTATIONS = [
     ("*AnimDynamicsChainTest*",
      "nothing springs the chain back to the pose, so gravity always wins",
      CORE + "AnimDynamicsChain.java",
-     "            springTowardsAnimation(deltaTime, settings.stiffness, body, i);",
+     "            springTowardsAnimation(deltaTime, settings.angularSpringConstant, body, i);",
      "            ;"),
 
     # ⚠️ A length SQUARED, because a stiffness is an angular momentum. Written as a plain copy it is
@@ -101,8 +101,8 @@ MUTATIONS = [
     ("*AnimDynamicsChainTest*",
      "the stiffness is not converted into the rig's units, so it means something else per rig",
      CORE + "AnimDynamicsSettings.java",
-     "        into.stiffness = stiffness * modelUnitsPerBlock * modelUnitsPerBlock;",
-     "        into.stiffness = stiffness;"),
+     "        into.angularSpringConstant = angularSpringConstant * modelUnitsPerBlock * modelUnitsPerBlock;",
+     "        into.angularSpringConstant = angularSpringConstant;"),
 
     ("*AnimDynamicsChainTest*",
      "the chain is not linked, so every body falls on its own",
@@ -185,20 +185,24 @@ GAMETEST_MUTATIONS = [
 
     ("the packed limit rows are dropped, so a chain has nothing to miss",
      "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java",
-     "                for (String row : node.stringOption(\"limits\", \"\").split(\";\")) {",
+     "                for (String row : node.stringOption(\"sphericalLimits\", \"\").split(\";\")) {",
      "                for (String row : \"\".split(\";\")) {"),
 
-    # ⚠️ A bone option is a BoneName, and every authoring call names the bone by a String. Left as
-    # a String the constant is fine in memory and REFUSED by the codec on save — the bone comes
-    # back from disk as nothing, the chain never builds, and the only trace is one log line.
-    ("a bone written by name stays a String, and the codec drops it on save",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/animation/EsTypeHandles.java",
-     "        if (value instanceof String name && BONE.equals(type)) {\n"
-     "            return com.lowdragmc.entitystudio.core.skeleton.BoneName.of(name);\n"
+    # A vector option — the external force — is the first non-scalar the export carries. Dropped
+    # to toString() it arrives as text and the compiler reads nothing: the force is silently zero.
+    ("a vector option is exported as text, so the external force never reaches the solver",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AnimGraphFrontend.java",
+     "        if (raw instanceof org.joml.Vector3f vector) {\n"
+     "            return new float[]{vector.x, vector.y, vector.z};   // the IR carries a vector as its components\n"
      "        }",
      "        if (false) {\n"
      "            return null;\n"
      "        }"),
+
+    ("the planar limit rows are dropped, so a chain has no floor",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java",
+     "                for (String row : node.stringOption(\"planarLimits\", \"\").split(\";\")) {",
+     "                for (String row : \"\".split(\";\")) {"),
 ]
 
 # The fox WORN BY THE PLAYER, walked and turned with the real keys — the one report this feature
@@ -264,7 +268,7 @@ UITEST_MUTATIONS = [
     ("the graph half never runs, so the pose is the animation's alone",
      NODES + "AnimDynamicsNode.java",
      "        boolean applied = s.sim.apply(s.deltaSeconds, skeleton, s.model, out,\n"
-     "                rootBone, tipBone, settings, limits);",
+     "                rootBone, tipBone, settings, sphericalLimits, planarLimits);",
      "        boolean applied = s.alpha > 0f;"),
 
     ("Alpha is ignored, so the chain runs however far it is turned down",
