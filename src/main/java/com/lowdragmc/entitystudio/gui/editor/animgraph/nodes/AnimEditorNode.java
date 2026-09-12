@@ -78,6 +78,29 @@ public abstract class AnimEditorNode extends Node {
                 : Component.translatable(attribute.name());
     }
 
+    /**
+     * The rig the blueprint's editor is previewing on, or {@code null} when this node's blueprint is
+     * not open in one — so a bone field on the node can say when the name is not a bone the preview
+     * has. Null is the ordinary case for a node built by a test or a fixture and degrades to a plain
+     * text box, never to an error.
+     */
+    @org.jetbrains.annotations.Nullable
+    protected com.lowdragmc.entitystudio.core.skeleton.Skeleton previewSkeleton() {
+        var blueprint = blueprint();
+        var editor = com.lowdragmc.entitystudio.gui.editor.ESEditor.current();
+        if (blueprint == null || editor == null) {
+            return null;
+        }
+        for (var view : editor.rootWindow.getAllViews()) {
+            if (view instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView abp
+                    && abp.blueprint() == blueprint) {
+                var driver = abp.previewDriver();
+                return driver == null ? null : driver.poseSkeleton();
+            }
+        }
+        return null;
+    }
+
     /** Current option value with type coercion, falling back when missing (editor-value read). */
     public int readIntOption(String optionId, int fallback) {
         Object raw = rawOption(optionId);
@@ -161,9 +184,7 @@ public abstract class AnimEditorNode extends Node {
             if (constant == null) {
                 throw new IllegalStateException("No constant for option " + entry.getKey());
             }
-            // a bone option holds a BoneName; callers name the bone — see EsTypeHandles.BONE
-            constant.setValue(com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles
-                    .coerceOptionValue(option.portModel.getDataTypeHandle(), entry.getValue()));
+            constant.setValue(entry.getValue());
         }
     }
 }

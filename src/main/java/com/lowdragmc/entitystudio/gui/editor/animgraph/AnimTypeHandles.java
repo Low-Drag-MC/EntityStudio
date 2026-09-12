@@ -28,14 +28,6 @@ public final class AnimTypeHandles {
             com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles.VECTOR;
     /** State-machine transition wires (entry→state, state→state). Structure only, no value. */
     public static final TypeHandle TRANSITION;
-    /**
-     * A bone's name, as a node option — the bone field with the drag-and-drop. Forwards to
-     * {@link com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles#BONE}, where it is
-     * documented, for the same reason {@link #VECTOR} does.
-     */
-    public static final TypeHandle BONE =
-            com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles.BONE;
-
     static {
         POSE_LOCAL = TypeHandleHelpers.customType(PoseFlow.class, "ES_POSE_LOCAL", "Pose");
         TypeHandleHelpers.setCustomColor(POSE_LOCAL, 0xFFF5F5F5);
