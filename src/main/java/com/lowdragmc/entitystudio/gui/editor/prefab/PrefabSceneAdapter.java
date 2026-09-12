@@ -95,6 +95,20 @@ public class PrefabSceneAdapter {
         return selected == object;
     }
 
+    /**
+     * Whether this viewport has a selection at all.
+     *
+     * <p>⚠️ A gizmo draws for the selected object, which is the right rule in the prefab editor and
+     * no rule at all in a preview panel: there is no Hierarchy there, nothing is ever selected, and
+     * "only the selected one" silently means "none". A physics chain was invisible in the one
+     * viewport built for tuning it. Where there is no selection, every object counts as selected.
+     */
+    public void setSelectionDriven(boolean driven) {
+        this.selectionDriven = driven;
+    }
+
+    private boolean selectionDriven = true;
+
     /** Whether this proxy is the one that draws the whole tree — see {@link ESObjectProxy#draw}. */
     boolean isRoot(ESObjectProxy proxy) {
         return rootProxy == proxy;
@@ -306,7 +320,8 @@ public class PrefabSceneAdapter {
         }
         // the object's transform is pushed inside ComponentGizmos, around each gizmo
         ComponentGizmos.draw(object,
-                new GizmoContext(poseStack, buffers, partialTicks, isSelected(object)));
+                new GizmoContext(poseStack, buffers, partialTicks,
+                        !selectionDriven || isSelected(object)));
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {
             gizmos(children.get(i), poseStack, buffers, partialTicks);

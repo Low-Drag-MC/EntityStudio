@@ -179,10 +179,20 @@ public class AnimPreviewPanel extends UIElement {
         sceneEditor.topBar.addChild(PreviewOptionsMenu.button(viewOptionsId, "es.preview.options",
                 List.of(PreviewStatsOverlay.option())));
         ViewAxes.attachTo(sceneEditor.scene);
+        // ⚠️ The same menu the prefab viewport has, because this is the viewport a physics chain is
+        // actually tuned in: a gizmo an author cannot switch on where they are looking is one they
+        // will conclude does not exist.
+        var gizmos = com.lowdragmc.entitystudio.gui.editor.view.GizmoOptions.button();
+        if (gizmos != null) {
+            sceneEditor.topBar.addChild(gizmos);
+        }
         adapter = new PrefabSceneAdapter(sceneEditor);
         PreviewStatsOverlay.attachTo(sceneEditor,
                 PreviewStatsOverlay.of(adapter, this::previewRoot, this::previewedSkeleton, this::previewPhotonFx),
                 PreviewStatsOverlay::isShown);
+        // no Hierarchy here, so nothing is ever the selected object — draw the gizmos that are
+        // switched on rather than none of them, see PrefabSceneAdapter.setSelectionDriven
+        adapter.setSelectionDriven(false);
         addChild(sceneEditor);
         if (withTransport) {
             addChild(new TransportBar(transport, "es_abp_preview").layout(l -> {
