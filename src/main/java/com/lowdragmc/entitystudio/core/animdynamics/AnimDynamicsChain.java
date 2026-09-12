@@ -115,6 +115,19 @@ public final class AnimDynamicsChain {
     }
 
     /**
+     * <b>Where the joint this body hangs off is</b>, in the simulation's space: the body's centre
+     * less its offset arm, which is also where the link above it ends.
+     *
+     * <p>For the gizmo — Unreal draws the same line from every live body ({@code LocalPinOffset} in
+     * {@code FAnimDynamicsEditMode::Render}) — and it is the position {@link #writeLocal} writes
+     * back to the bone, so a picture drawn from it is a picture of what the pose will say.
+     */
+    public Vector3f jointAnchor(int index, Vector3f dest) {
+        bodies[index].orientation.transform(jointOffsets[index], dest);
+        return dest.negate().add(bodies[index].position);
+    }
+
+    /**
      * Works out which bones the chain is, builds a body for each, and puts them where the animation
      * currently has them.
      *

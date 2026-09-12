@@ -133,9 +133,15 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
             "numSolverIterationsPreUpdate", "numSolverIterationsPostUpdate", "substepHz", "resetDistance",
             "doUpdate", "doEval"));
 
-    /** Every category, in the order the Inspector shows them. */
+    /**
+     * Every category, in the order the Inspector shows them — which is the order Unreal's own
+     * details panel pins them to ({@code UAnimGraphNode_AnimDynamics::CustomizeDetails}:
+     * {@code Setup, PhysicsParameters, Settings, SphericalLimit, PlanarLimit, Forces}). Body
+     * Definitions is hoisted out of Physics Parameters, which is the one deviation: it is an array
+     * with its own rows, and Unreal's panel is four times as wide as this one.
+     */
     public static final List<Category> CATEGORIES =
-            List.of(SETUP, BODIES, PHYSICS, FORCES, SIM_SPACE, SPHERICAL, PLANAR, ADVANCED);
+            List.of(SETUP, BODIES, PHYSICS, SIM_SPACE, SPHERICAL, PLANAR, FORCES, ADVANCED);
 
     /** The three list options, each edited by the category of the same name. */
     private static final List<String> LISTS = List.of("bodies", "sphericalLimits", "planarLimits");
@@ -201,14 +207,26 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
                     .showInInspectorOnly().withoutConfigurator().build();
         }
         // ---- what the Inspector draws: Unreal's categories, titled and collapsible ----
-        category(context, SETUP, () -> fields(SETUP));
-        category(context, BODIES, () -> new BodyListConfigurator(this));
-        category(context, PHYSICS, () -> fields(PHYSICS));
-        category(context, FORCES, () -> fields(FORCES));
-        category(context, SIM_SPACE, () -> fields(SIM_SPACE));
-        category(context, SPHERICAL, () -> LimitListConfigurator.spherical(this));
-        category(context, PLANAR, () -> LimitListConfigurator.planar(this));
-        category(context, ADVANCED, () -> fields(ADVANCED));
+        // ⚠️ Driven by the list, not by a second hand-written sequence: the Inspector shows options
+        // in the order they were added, so a call order beside CATEGORIES is a second source of
+        // truth — and it drifted the moment the list was re-ordered to match Unreal's.
+        for (Category category : CATEGORIES) {
+            category(context, category, () -> content(category));
+        }
+    }
+
+    /** What a category draws: its own rows, or the list it is the title of. */
+    private Configurator content(Category category) {
+        if (category == BODIES) {
+            return new BodyListConfigurator(this);
+        }
+        if (category == SPHERICAL) {
+            return LimitListConfigurator.spherical(this);
+        }
+        if (category == PLANAR) {
+            return LimitListConfigurator.planar(this);
+        }
+        return fields(category);
     }
 
     /**

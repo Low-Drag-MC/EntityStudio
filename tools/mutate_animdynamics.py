@@ -492,6 +492,13 @@ RIDE_MUTATIONS = [
      "        return row.setTips(configurable.tips());",
      "        return row;"),
 
+    # Unreal outlines every body with its own box; ours drew a fixed little cross, which said nothing
+    # about the thickness that decides both the inertia and the standoff from a limit.
+    ("every body is drawn as the same little cube whatever its bone",
+     CORE + "AnimPhysBody.java",
+     "        halfExtents.set(hx, hy, hz);",
+     "        halfExtents.set(0.03f, 0.03f, 0.03f);"),
+
     ("a bone field labels itself, so the node draws every name twice",
      EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
      "                        group.addConfigurator(new BoneNameConfigurator(\"\",",

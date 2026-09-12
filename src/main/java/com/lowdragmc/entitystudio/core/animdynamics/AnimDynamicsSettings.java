@@ -263,13 +263,17 @@ public final class AnimDynamicsSettings {
      * <i>squared</i> — every body's mass is 1 and its inertia is derived from its box, so a rig at
      * twice the size needs four times the constant for the same hang. {@link #linearSpringConstant}
      * is length-free: its impulse already scales with the distance it acts over.
+     *
+     * <p>⚠️ {@link #externalForce} and {@link #gravityOverride} are <b>not</b> converted here, and
+     * the copy keeps them as authored: they are world-space vectors, so they have to be turned into
+     * the simulation's axes as well as its units, which is {@code AnimDynamicsSim.measure}'s job —
+     * it is the only place that knows the space's own transform. Scaling them here as well was dead
+     * code that would have been wrong the day something read it.
      */
     public void copyScaledInto(AnimDynamicsSettings into, float modelUnitsPerBlock) {
         copyInto(into);
         into.resetDistance = resetDistance * modelUnitsPerBlock;
         into.componentAppliedLinearAccClamp = componentAppliedLinearAccClamp * modelUnitsPerBlock;
-        into.externalForce.mul(modelUnitsPerBlock);
-        into.gravityOverride.mul(modelUnitsPerBlock);
         into.angularSpringConstant = angularSpringConstant * modelUnitsPerBlock * modelUnitsPerBlock;
     }
 

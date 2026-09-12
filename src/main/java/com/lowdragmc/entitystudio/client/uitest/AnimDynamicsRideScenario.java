@@ -157,6 +157,38 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 // the body sits half a bone below its joint by construction; a bone is 0.44
                 return apart < 0.4f;
             });
+            // ⚠️ Unreal outlines every body of the chain with ITS OWN box (FAnimDynamicsEditMode:
+            // the body's FAnimPhysShape, plus a line along LocalPinOffset to the joint). Ours drew a
+            // fixed three-centimetre cross, which showed where the links were and nothing about the
+            // one property the boxes exist for — a link's thickness, which decides both how it
+            // resists twisting and how far it stands off a limit.
+            g.check("and it outlines every body with that body's own box", ctx -> {
+                AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
+                AnimDynamicsChain chain = chain(driver);
+                AnimDynamicsSim sim = sim(driver);
+                if (chain == null || sim == null || !chain.isBuilt() || chain.bodyCount() == 0) {
+                    return false;
+                }
+                var edges = AnimDynamicsGizmo.chainEdges(chain, sim.simToModel());
+                var extents = chain.body(0).halfExtents;
+                float longest = 0f;
+                float shortest = Float.MAX_VALUE;
+                for (int i = 0; i < 12; i++) {   // the first body's twelve box edges
+                    float length = edges.get(i).getA().distance(edges.get(i).getB());
+                    longest = Math.max(longest, length);
+                    shortest = Math.min(shortest, length);
+                }
+                float longestSide = 2f * Math.max(extents.x, Math.max(extents.y, extents.z));
+                float shortestSide = 2f * Math.min(extents.x, Math.min(extents.y, extents.z));
+                ctx.log(edges.size() + " lines for " + chain.bodyCount() + " bodies; the first box measures "
+                        + shortest + " to " + longest + ", its extents are " + extents);
+                return edges.size() == chain.bodyCount() * AnimDynamicsGizmo.EDGES_PER_BODY
+                        && Math.abs(longest - longestSide) < 1.0E-3f
+                        && Math.abs(shortest - shortestSide) < 1.0E-3f
+                        // and it is a tail link: fitted to the bone, not the little cube it used to
+                        // draw — a fox's is 0.30 long and 0.10 thick
+                        && longest > 2f * shortest;
+            });
             g.step("put the gizmo back", ctx ->
                     ComponentGizmos.setShown(AnimDynamicsGizmo.KIND, ctx.<Boolean>get(GIZMO_WAS_ON)));
         });

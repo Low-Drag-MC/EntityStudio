@@ -84,6 +84,15 @@ public final class AnimPhysBody {
      */
     public float collisionRadius;
 
+    /**
+     * Half the body's box, as {@link #setBox} was given it — the shape the inertia came from.
+     *
+     * <p>Kept because it is what the editor <b>draws</b>: Unreal's viewport outlines every body of
+     * the chain with its own box ({@code FAnimPhysShape::MakeBox(BoxExtents)}), which is the only way
+     * an author can see what {@code Box Extents} did. The solver never reads it back.
+     */
+    public final Vector3f halfExtents = new Vector3f();
+
     // scratch, so the step allocates nothing
     private final Matrix3f scratchRotation = new Matrix3f();
     private final Matrix3f scratchTransposed = new Matrix3f();
@@ -100,6 +109,7 @@ public final class AnimPhysBody {
         float hx = Math.max(halfX, 1.0E-4f);
         float hy = Math.max(halfY, 1.0E-4f);
         float hz = Math.max(halfZ, 1.0E-4f);
+        halfExtents.set(hx, hy, hz);
         mass = Math.max(bodyMass, 1.0E-4f);
         inverseMass = 1f / mass;
         // I = m/3 · (b² + c²) for half-extents b, c — the m/12·(w² + h²) form with w = 2b

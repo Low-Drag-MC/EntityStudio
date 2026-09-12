@@ -21,17 +21,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>What an Anim Dynamics chain looks like in the viewport</b>: the simulated chain, and the balls it has to
- * miss.
+ * <b>What an Anim Dynamics chain looks like in the viewport</b>: every body as its own box, the arm
+ * from each to the joint it hangs off, and the shapes it has to miss.
  *
- * <p>The gizmo is the whole of authoring this. A cone angle, a damping and a sphere radius are three
- * numbers that mean nothing on their own — an author types them, watches the tail, and adjusts. The
- * preview is where that happens, so the preview has to show both what the solver is doing and what it
- * is being kept out of.
+ * <p>The gizmo is the whole of authoring this. A cone angle, a damping and a box are numbers that
+ * mean nothing on their own — an author types them, watches the tail, and adjusts. The preview is
+ * where that happens, so the preview has to show both what the solver is doing and what it is being
+ * kept out of.
  *
  * <p>⚠️ <b>The chain is drawn where the solver has it, not where the animation does.</b> That is the
  * point: the two differ by exactly the amount this feature adds, so a chain drawn from the animated
- * pose would be a picture of the feature being switched off.
+ * pose would be a picture of the feature being switched off. Unreal's viewport has it both ways —
+ * the authored boxes sit on the bones and {@code bPreviewLive} moves them onto the simulation — and
+ * the live one is the view worth having by default.
  */
 public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComponent> {
 
@@ -46,8 +48,8 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
     private static final int SEGMENTS = 24;
 
     /**
-     * ⚠️ Registered against the <b>blueprint</b> and not against anything called "physics bone",
-     * because a physics bone is a node in a graph rather than a component on an object — see
+     * ⚠️ Registered against the <b>blueprint</b> and not against a component of its own, because a
+     * swinging chain is a node in a graph rather than something mounted on an object — see
      * {@code AnimDynamicsNode}. Unreal draws it the same way round: the picture belongs to
      * {@code UAnimGraphNode_AnimDynamics}, in Persona's viewport, over whatever rig the blueprint is
      * previewing. One blueprint may hold several chains and all of them are drawn.
@@ -74,13 +76,8 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
             AnimDynamicsSim sim = node.sim(instance);
             AnimDynamicsChain chain = sim.chain();
             if (chain.isBuilt() && chain.bodyCount() > 0) {
-                context.poseStack().pushPose();
-                // the bodies sit in the SIMULATION's space — the rig's own unless the node chose
-                // another (AnimPhysSimSpaceType), in which case this is the way back to the model
-                context.poseStack().last().pose().mul(sim.simToModel());
-                RenderBufferUtils.drawEdges(context.poseStack(), buffer, chainEdges(chain),
-                        context.selected() ? SELECTED : IDLE);
-                context.poseStack().popPose();
+                RenderBufferUtils.drawEdges(context.poseStack(), buffer,
+                        chainEdges(chain, sim.simToModel()), context.selected() ? SELECTED : IDLE);
             }
             List<Pair<Vector3f, Vector3f>> limits =
                     limitEdges(component, node.sphericalLimits(), sim.modelUnitsPerBlock());
@@ -121,31 +118,56 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
 
     // ---- the outlines ----
 
-    /** Each simulated body as a box, plus a line from one to the next so the chain reads as a chain. */
-    private static List<Pair<Vector3f, Vector3f>> chainEdges(AnimDynamicsChain chain) {
+    /** How many lines one body contributes: the twelve edges of its box, and the arm to its joint. */
+    public static final int EDGES_PER_BODY = 13;
+
+    /**
+     * <b>Every body of the chain as its own box</b>, plus the arm from each body to the joint it
+     * hangs off — Unreal's live preview draws exactly these two things
+     * ({@code FAnimDynamicsEditMode::Render}: the body's {@code FAnimPhysShape} as wireframe, and a
+     * line along {@code LocalPinOffset}).
+     *
+     * <p>⚠️ The box is the body's OWN — {@code Box Extents}, or what the import fitted to the bone
+     * when they are left at zero. It was a fixed three-centimetre cross for a while, which drew the
+     * chain's shape but said nothing about the one property the boxes exist for: a link's thickness
+     * decides its inertia (how it resists twisting) and how far it stands off a limit, and neither
+     * could be seen.
+     *
+     * @param simToModel the way back from the simulation's space into the model's — identity in
+     *                   Component space, and a full affine (scale included) in the others, which is
+     *                   why the corners go through it as POSITIONS rather than being rotated by hand
+     */
+    public static List<Pair<Vector3f, Vector3f>> chainEdges(AnimDynamicsChain chain, Matrix4f simToModel) {
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
-        Vector3f previous = null;
+        Vector3f joint = new Vector3f();
         for (int i = 0; i < chain.bodyCount(); i++) {
             AnimPhysBody body = chain.body(i);
-            box(lines, body, 0.03f);
-            Vector3f at = new Vector3f(body.position);
-            if (previous != null) {
-                lines.add(new Pair<>(previous, at));
-            }
-            previous = at;
+            box(lines, body, simToModel);
+            lines.add(new Pair<>(
+                    simToModel.transformPosition(new Vector3f(body.position)),
+                    simToModel.transformPosition(chain.jointAnchor(i, joint))));
         }
         return lines;
     }
 
-    /** A small cross at each body — enough to read the chain's shape without hiding the model. */
-    private static void box(List<Pair<Vector3f, Vector3f>> lines, AnimPhysBody body, float size) {
-        Vector3f at = body.position;
-        for (int axis = 0; axis < 3; axis++) {
-            float[] arm = new float[3];
-            arm[axis] = size;
-            Vector3f offset = new Vector3f(arm[0], arm[1], arm[2]);
-            body.orientation.transform(offset);
-            lines.add(new Pair<>(new Vector3f(at).sub(offset), new Vector3f(at).add(offset)));
+    /** The twelve edges of one body's box, in model space. */
+    private static void box(List<Pair<Vector3f, Vector3f>> lines, AnimPhysBody body, Matrix4f simToModel) {
+        Vector3f[] corners = new Vector3f[8];
+        for (int corner = 0; corner < corners.length; corner++) {
+            Vector3f at = new Vector3f(
+                    (corner & 1) == 0 ? -body.halfExtents.x : body.halfExtents.x,
+                    (corner & 2) == 0 ? -body.halfExtents.y : body.halfExtents.y,
+                    (corner & 4) == 0 ? -body.halfExtents.z : body.halfExtents.z);
+            body.orientation.transform(at).add(body.position);
+            corners[corner] = simToModel.transformPosition(at);
+        }
+        // one edge per axis per corner, taken only towards the higher corner, which is twelve
+        for (int corner = 0; corner < corners.length; corner++) {
+            for (int axis = 1; axis <= 4; axis <<= 1) {
+                if ((corner & axis) == 0) {
+                    lines.add(new Pair<>(new Vector3f(corners[corner]), new Vector3f(corners[corner | axis])));
+                }
+            }
         }
     }
 
