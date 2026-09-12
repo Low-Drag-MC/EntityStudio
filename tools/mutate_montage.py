@@ -38,6 +38,9 @@ PLAYER = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePlayer.ja
 SLOT = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/nodes/SlotNode.java"
 DOCUMENT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageDocument.java"
 CLIP = "src/main/java/com/lowdragmc/entitystudio/core/clip/Clip.java"
+BONE_BLEND = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageBoneBlend.java"
+MONTAGE = "src/main/java/com/lowdragmc/entitystudio/core/montage/Montage.java"
+POSE = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePose.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -155,9 +158,91 @@ MUTATIONS = [
 
     ("*MontagePoseTest*",
      "the server pose ignores the montage's weight",
-     "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePose.java",
+     POSE,
      "            out.blendWith(sample, w / (accumulated + w));\n",
      "            out.blendWith(sample, 1f);\n"),
+
+    # ---- doc 24 §4.15: a montage's blend, per bone — UBlendProfile::CalculateBoneWeight and the
+    # per-bone half of SlotEvaluatePoseWithBlendProfiles
+    (["*MontageBoneBlendTest*", "*MontageBlendProfileSlotTest*"],
+     "a weight factor does not scale the weight",
+     BONE_BLEND,
+     "            return Math.max(weight * boneFactor, MIN_WEIGHT);\n",
+     "            return weight;\n"),
+
+    ("*MontageBoneBlendTest*",
+     "a per-bone weight is allowed to reach zero",
+     BONE_BLEND,
+     "        return Math.max(MIN_WEIGHT, Math.min(1f, result));\n",
+     "        return Math.min(1f, result);\n"),
+
+    (["*MontageBoneBlendTest*", "*MontageBlendProfileSlotTest*"],
+     "a time factor divides the eased weight rather than the linear alpha",
+     BONE_BLEND,
+     "        float alpha = factor > MIN_WEIGHT ? clamp01(linearAlpha / factor) : 1f;\n",
+     "        float alpha = factor > MIN_WEIGHT ? clamp01(weight / factor) : 1f;\n"),
+
+    ("*MontageBoneBlendTest*",
+     "a time factor forgets the alpha the blend turned around from",
+     BONE_BLEND,
+     "        float begin = factor > MIN_WEIGHT ? clamp01(startAlpha / factor) : 1f;\n",
+     "        float begin = 0f;\n"),
+
+    ("*MontageBoneBlendTest*",
+     "a time factor above one makes the bone late instead of leaving it alone",
+     BONE_BLEND,
+     "        if (boneFactor >= 1f - MIN_WEIGHT) {\n            return weight;\n        }\n",
+     ""),
+
+    (["*MontageBoneBlendTest*", "*MontagePoseTest*", "*MontageBlendProfileSlotTest*"],
+     "a blend mask is applied to a montage's blend",
+     BONE_BLEND,
+     "            if (profile.mode().isMask()) {\n",
+     "            if (false) {\n"),
+
+    (["*MontageBoneBlendTest*", "*MontagePoseTest*", "*MontageBlendProfileSlotTest*"],
+     "the pose underneath keeps nothing where the montages weigh little",
+     BONE_BLEND,
+     "            accumulated[joint] = sourceKept ? Math.max(0f, 1f - totals[joint]) : 0f;\n",
+     "            accumulated[joint] = 0f;\n"),
+
+    (["*MontageBoneBlendTest*", "*MontageBlendProfileSlotTest*"],
+     "a montage with no profile is left out of the table it is normalised against",
+     BONE_BLEND,
+     "        if (profile == null) {\n            java.util.Arrays.fill(out, weight);\n            return;\n        }\n",
+     "        if (profile == null) {\n            java.util.Arrays.fill(out, 0f);\n            return;\n        }\n"),
+
+    (["*MontagePoseTest*", "*MontageBlendProfileSlotTest*"],
+     "the profile a blend runs under is never picked up from the asset",
+     INSTANCE,
+     "        activeBlendProfile = blendIn.blendProfile();\n",
+     "        activeBlendProfile = \"\";\n"),
+
+    ("*MontageBlendProfileSlotTest*",
+     "the profile is kept after the blend it belongs to is over",
+     INSTANCE,
+     "        if (blend.blendTimeRemaining() < KINDA_SMALL) {\n            activeBlendProfile = \"\";\n        }\n",
+     ""),
+
+    ("*MontageBlendProfileSlotTest*",
+     "the slot never takes the per-bone path",
+     SLOT,
+     "        if (anyBlendProfile(instance, s, montages)) {\n",
+     "        if (false) {\n"),
+
+    ("*MontagePoseTest*",
+     "the server's pose never takes the per-bone path",
+     POSE,
+     "        if (perBone) {\n",
+     "        if (false) {\n"),
+
+    # ---- doc 24 §4.16: a branching point sitting exactly on a section boundary fires just before it
+    ("*MontagePlayerTest*",
+     "a window closing on a section boundary fires after the boundary was consumed",
+     MONTAGE,
+     "            if (Math.abs(section.time() - time) <= NOTIFY_TRIGGER_OFFSET) {\n"
+     "                return time - NOTIFY_TRIGGER_OFFSET;\n            }\n",
+     ""),
 
     ("*MontagePoseTest*",
      "the server pose puts the travel back on a clip the owner is moved by",

@@ -1,0 +1,215 @@
+package com.lowdragmc.entitystudio.core.animgraph;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.attach;
+import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.frame;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.opts;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.resolver;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * <b>A montage blending in under a per-bone table</b>, through the slot node (doc 24 §4.15) —
+ * Unreal's {@code SlotEvaluatePoseWithBlendProfiles}.
+ *
+ * <p>Three joints, root → spine → arm. The montage's clip puts <b>both</b> the spine and the arm at
+ * x = 2 and the graph underneath holds both at 0, so each joint's x <i>is</i> how far that joint has
+ * blended — which is the only way to see a per-bone blend at all.
+ */
+class MontageBlendProfileSlotTest {
+
+    private static final float EPS = 1e-3f;
+    private static final String SLOT = "DefaultSlot";
+
+    /** {@code SequencePlayer(idle) → Slot(DefaultSlot) → Output}, bound to {@code rig}. */
+    private static AnimGraphInstance instance(Skeleton rig, Clip idle) {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode slot = g.add(NodeTypeIds.SLOT, opts("slotName", SLOT));
+        IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", idle.name()));
+        g.wire(seq, "pose", slot, "source");
+        g.wire(slot, "pose", out, "result");
+        return AnimGraphBinding.bind(compileOk(g.build()), rig, resolver(idle)).newInstance();
+    }
+
+    private static Skeleton rig(BlendProfile... profiles) {
+        Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
+        return new Skeleton(joints, new LocalPose(3),
+                java.util.Arrays.stream(profiles).collect(
+                        java.util.stream.Collectors.toMap(BlendProfile::name, p -> p)));
+    }
+
+    /** A clip holding both the spine and the arm at {@code x} for a second. */
+    private static Clip spineAndArm(String name, float x) {
+        return new Clip(name, 1f, false, new Track[]{held("spine", x), held("arm", x)},
+                Clip.NO_NOTIFIES, null);
+    }
+
+    private static Track held(String joint, float x) {
+        return new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{x, 0f, 0f, x, 0f, 0f});
+    }
+
+    private static Montage profiled(Clip clip, float blendIn, String profile) {
+        return grouped(clip, Montage.DEFAULT_GROUP, profile, blendIn);
+    }
+
+    private static Montage grouped(Clip clip, String group, String profile) {
+        return grouped(clip, group, profile, 1f);
+    }
+
+    private static Montage grouped(Clip clip, String group, String profile, float blendIn) {
+        return new Montage(clip.name() + "_m", group,
+                List.of(new MontageSlotTrack(SLOT,
+                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(), new MontageBlend(blendIn, AlphaBlendOption.LINEAR, profile),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES);
+    }
+
+    private static float x(AnimGraphInstance instance, int joint) {
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        return pose.tx(joint);
+    }
+
+    /**
+     * A Time Factor of 0.5 on the spine: it runs the whole blend in half the time, so a quarter of
+     * the way through a one-second blend it is half way there while the arm is a quarter.
+     */
+    @Test
+    void theProfiledBonesAreFurtherThroughTheBlendThanTheRest() {
+        Clip swing = spineAndArm("swing", 2f);
+        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
+        MontagePlayer player = attach(instance, swing);
+
+        player.play(profiled(swing, 1f, "UpperBody"));
+        frame(player, instance, 0.25f);
+
+        assertEquals(0.5f, x(instance, 2), EPS, "the arm blends with the montage");
+        assertEquals(1f, x(instance, 1), EPS, "the spine is twice as far along");
+    }
+
+    /** And once the blend is over every bone is at the montage, profile or no profile. */
+    @Test
+    void theProfileIsGoneOnceTheBlendIsDone() {
+        Clip swing = spineAndArm("swing", 2f);
+        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
+        MontagePlayer player = attach(instance, swing);
+
+        player.play(profiled(swing, 0.5f, "UpperBody"));
+        frame(player, instance, 0.6f);
+
+        assertEquals(2f, x(instance, 1), EPS);
+        assertEquals(2f, x(instance, 2), EPS);
+        assertEquals("", player.instances().get(0).activeBlendProfile(),
+                "and the instance has dropped it, so nothing pays for it any more");
+    }
+
+    /** A Weight Factor scales the weight itself rather than the time — twice as far in, no sooner. */
+    @Test
+    void aWeightFactorScalesHowFarTheBoneComesRatherThanWhen() {
+        Clip swing = spineAndArm("swing", 2f);
+        Skeleton rig = rig(new BlendProfile("Harder", BlendProfileMode.WEIGHT_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 2f, false))));
+        AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
+        MontagePlayer player = attach(instance, swing);
+
+        player.play(profiled(swing, 1f, "Harder"));
+        frame(player, instance, 0.25f);
+
+        assertEquals(0.5f, x(instance, 2), EPS);
+        assertEquals(1f, x(instance, 1), EPS, "0.25 × 2 of the way there");
+    }
+
+    /**
+     * ⚠️ A montage that names <b>no</b> profile blends every bone alike — the case every montage
+     * there has ever been is, and the one that must not change.
+     */
+    @Test
+    void withoutAProfileEveryBoneBlendsAlike() {
+        Clip swing = spineAndArm("swing", 2f);
+        AnimGraphInstance instance = instance(rig(), spineAndArm("idle", 0f));
+        MontagePlayer player = attach(instance, swing);
+
+        player.play(profiled(swing, 1f, ""));
+        frame(player, instance, 0.25f);
+
+        assertEquals(0.5f, x(instance, 1), EPS);
+        assertEquals(0.5f, x(instance, 2), EPS);
+    }
+
+    /**
+     * <b>A profiled montage and a plain one on the same slot</b> — the case the per-bone table has to
+     * hold <i>both</i> of them for.
+     *
+     * <p>⚠️ Unreal fills a profileless montage's whole row with its scalar weight
+     * ({@code AnimInstanceProxy.cpp:1668-1674}) rather than leaving it out, and this is why: the two
+     * are normalised against each other <b>bone by bone</b>. Leave the plain one out and it stops
+     * contributing to the joints the other one scales — the profile would silently mute it.
+     */
+    @Test
+    void aPlainMontageIsNormalisedAgainstAProfiledOneBoneByBone() {
+        Clip near = spineAndArm("near", 2f);
+        Clip far = spineAndArm("far", 10f);
+        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        AnimGraphInstance instance = instance(rig, spineAndArm("idle", 0f));
+        MontagePlayer player = attach(instance, near, far);
+
+        // separate groups, or the second play would stop the first
+        player.play(grouped(near, "GroupA", "UpperBody"));
+        player.play(grouped(far, "GroupB", ""));
+        frame(player, instance, 0.25f);
+
+        // the arm: both at 0.25, so the graph keeps 0.5 — 0.25×2 + 0.25×10
+        assertEquals(3f, x(instance, 2), EPS);
+        // the spine: the profiled one is at 0.5 there, so the graph keeps only 0.25 — and the plain
+        // montage still gets its own 0.25 of the joint
+        assertEquals(3.5f, x(instance, 1), EPS);
+    }
+
+    /**
+     * ⚠️ A name the rig has never heard of blends as if there were no profile, rather than freezing
+     * the bones it cannot resolve: a montage authored against one rig and played on another is an
+     * ordinary thing to have done.
+     */
+    @Test
+    void aProfileTheRigDoesNotHaveIsNotAProfile() {
+        Clip swing = spineAndArm("swing", 2f);
+        AnimGraphInstance instance = instance(rig(), spineAndArm("idle", 0f));
+        MontagePlayer player = attach(instance, swing);
+
+        player.play(profiled(swing, 1f, "NotHere"));
+        frame(player, instance, 0.25f);
+
+        assertEquals(0.5f, x(instance, 1), EPS);
+        assertEquals(0.5f, x(instance, 2), EPS);
+    }
+}

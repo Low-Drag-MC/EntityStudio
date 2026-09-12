@@ -53,6 +53,16 @@ public final class MontagePose {
         @Nullable
         private LocalPose scratch;
         private final Vector3f travel = new Vector3f();
+        /** The per-bone tables the playing montages' blends name — see {@link MontageBoneBlend}. */
+        private final MontageBoneBlend.Cache profiles = new MontageBoneBlend.Cache();
+        @Nullable
+        private float[] weights;
+        @Nullable
+        private float[] totals;
+        @Nullable
+        private float[] accumulated;
+        @Nullable
+        private float[] alphas;
 
         Bound bind(Clip clip, Skeleton skeleton) {
             Bound b = bound.get(clip);
@@ -76,6 +86,21 @@ public final class MontagePose {
         public void clear() {
             bound.clear();
             scratch = null;
+            profiles.clear();
+            weights = null;
+            totals = null;
+            accumulated = null;
+            alphas = null;
+        }
+
+        /** The four per-joint arrays a per-bone blend needs, made on the first blend that wants them. */
+        private void perJoint(int joints) {
+            if (weights == null || weights.length != joints) {
+                weights = new float[joints];
+                totals = new float[joints];
+                accumulated = new float[joints];
+                alphas = new float[joints];
+            }
         }
     }
 
@@ -102,8 +127,15 @@ public final class MontagePose {
         // the bind pose towards its own, the way the client's move from the graph's — rather than
         // snapping to the montage's full reach on the first tick of its blend-in.
         float total = 0f;
+        boolean perBone = false;
         for (int i = 0; i < montages.evalCount(); i++) {
-            total += montages.evalState(i).weight();
+            MontageEvalState state = montages.evalState(i);
+            total += state.weight();
+            perBone |= state.weight() > AnimNode.RELEVANCY_EPS
+                    && cache.profiles.profile(skeleton, state.blendProfile()) != null;
+        }
+        if (perBone) {
+            return evaluatePerBone(montages, skeleton, mode, out, cache);
         }
         float accumulated = 1f - Math.min(1f, total);
         boolean any = false;
@@ -115,6 +147,47 @@ public final class MontagePose {
             }
             out.blendWith(sample, w / (accumulated + w));
             accumulated += w;
+            any = true;
+        }
+        return any;
+    }
+
+    /**
+     * The same, with a montage's blend scaled <b>per bone</b> by the profile it named — the server's
+     * copy of what {@code SlotNode} does (doc 24 §4.15).
+     *
+     * <p>⚠️ Here as well as there, and for the same reason the bind pose stands in for the graph's
+     * pose at all: this is the pose a <b>hit</b> is judged against. A profile that brings the sword
+     * arm in twice as fast changes where the blade is during the blend, and a server that blended
+     * the montage in evenly would judge the hit off a pose the client never drew.
+     */
+    private static boolean evaluatePerBone(MontagePlayer montages, Skeleton skeleton, RootMotionMode mode,
+                                           LocalPose out, Cache cache) {
+        int joints = skeleton.jointCount();
+        cache.perJoint(joints);
+        LocalPose sample = cache.scratch(joints);
+        java.util.Arrays.fill(cache.totals, 0f);
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            if (state.weight() <= AnimNode.RELEVANCY_EPS) {
+                continue;
+            }
+            MontageBoneBlend.fill(cache.weights, cache.profiles.profile(skeleton, state.blendProfile()), state);
+            MontageBoneBlend.accumulate(cache.totals, cache.weights);
+        }
+        // the bind pose keeps what the montages leave it, joint by joint — the same complement the
+        // scalar path above takes from one minus the total
+        MontageBoneBlend.seed(cache.accumulated, cache.totals, true);
+        boolean any = false;
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            if (state.weight() <= AnimNode.RELEVANCY_EPS
+                    || !samplePose(state, skeleton, mode, sample, cache)) {
+                continue;
+            }
+            MontageBoneBlend.fill(cache.weights, cache.profiles.profile(skeleton, state.blendProfile()), state);
+            MontageBoneBlend.step(cache.alphas, cache.accumulated, cache.weights);
+            out.blendPerJoint(sample, cache.alphas);
             any = true;
         }
         return any;

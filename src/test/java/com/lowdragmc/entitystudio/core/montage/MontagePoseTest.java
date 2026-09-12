@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -14,6 +16,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -29,6 +32,7 @@ class MontagePoseTest {
 
     private static final int ROOT = 0;
     private static final int SPINE = 1;
+    private static final int ARM = 2;
 
     private static Skeleton skeleton() {
         return new Skeleton(new Joint[]{new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)},
@@ -78,6 +82,36 @@ class MontagePoseTest {
 
     private static float spineX(LocalPose pose) {
         return pose.getTranslation(SPINE, new Vector3f()).x;
+    }
+
+    private static float armX(LocalPose pose) {
+        return pose.getTranslation(ARM, new Vector3f()).x;
+    }
+
+    /** The same rig with one per-bone table on it, by name — how a montage's blend profile resolves. */
+    private static Skeleton riggedWith(BlendProfile profile) {
+        return new Skeleton(new Joint[]{new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)},
+                new LocalPose(3), Map.of(profile.name(), profile));
+    }
+
+    /** A 1 s clip holding <b>both</b> the spine and the arm at x = 2, so the two can be compared. */
+    private static Clip spineAndArmAt2(String name) {
+        Track spine = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{2f, 0f, 0f, 2f, 0f, 0f});
+        Track arm = new Track("arm", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{2f, 0f, 0f, 2f, 0f, 0f});
+        return new Clip(name, 1f, false, new Track[]{spine, arm}, Clip.NO_NOTIFIES, null);
+    }
+
+    /** A montage blending in over {@code blendIn} seconds under a named per-bone table. */
+    private static Montage profiled(Clip clip, float blendIn, String profile) {
+        return new Montage(clip.name() + "_m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
+                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(),
+                new MontageBlend(blendIn, AlphaBlendOption.LINEAR, profile),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                -1f, false, "", 0, new NotifyEvent[0]);
     }
 
     @Test
@@ -149,6 +183,71 @@ class MontagePoseTest {
         player.advance(0.35f);                     // track 0.6: 0.1 into a segment played at ×2
         MontagePose.evaluate(player, skeleton(), RootMotionMode.DEFAULT, out, cache);
         assertEquals(4.5f, spineX(out), 1e-4f, "clip time 0.25 + 0.1 × 2, not the track's 0.6");
+    }
+
+    /**
+     * <b>A blend profile brings its own bones in sooner — on the server too</b> (doc 24 §4.15).
+     *
+     * <p>⚠️ Here as well as in the graph, and for the same reason the bind pose stands in for the
+     * graph's pose at all: this is the pose a <b>hit</b> is judged against. A profile that brings the
+     * sword arm in twice as fast changes where the blade is during the blend, and a server that
+     * blended the montage in evenly would judge the hit off a pose the client never drew.
+     */
+    @Test
+    void aBlendProfileBringsItsOwnBonesInSooner() {
+        Clip clip = spineAndArmAt2("swing");
+        Skeleton rig = riggedWith(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        MontagePlayer player = MontagePlayerTest.player(
+                new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
+        player.play(profiled(clip, 1f, "UpperBody"), 1f, 0f, true);
+
+        player.advance(0.25f);
+
+        LocalPose out = new LocalPose(3);
+        MontagePose.evaluate(player, rig, RootMotionMode.DEFAULT, out, new MontagePose.Cache());
+        // a quarter into a one-second blend: the arm is a quarter of the way there, and the spine —
+        // which takes half the time — is half of the way
+        assertEquals(0.5f, armX(out), 0.02f, "the arm blends with the montage");
+        assertEquals(1f, spineX(out), 0.02f, "and the spine is twice as far along");
+    }
+
+    /** And a montage that named no profile blends every bone alike, which is every montage there was. */
+    @Test
+    void aMontageWithoutAProfileBlendsEveryBoneTheSame() {
+        Clip clip = spineAndArmAt2("swing");
+        MontagePlayer player = MontagePlayerTest.player(
+                new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
+        player.play(profiled(clip, 1f, ""), 1f, 0f, true);
+
+        player.advance(0.25f);
+
+        LocalPose out = new LocalPose(3);
+        MontagePose.evaluate(player, skeleton(), RootMotionMode.DEFAULT, out, new MontagePose.Cache());
+        assertEquals(0.5f, spineX(out), 0.02f);
+        assertEquals(0.5f, armX(out), 0.02f);
+    }
+
+    /**
+     * ⚠️ A <b>blend mask</b> named by a montage is refused, so the montage blends as if it had named
+     * nothing. Applied, the arm — which the mask does not mention, and whose mask default is 0 —
+     * would sit at the bind pose for the whole blend.
+     */
+    @Test
+    void aBlendMaskNamedByAMontageIsIgnoredRatherThanApplied() {
+        Clip clip = spineAndArmAt2("swing");
+        Skeleton rig = riggedWith(new BlendProfile("Mask", BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("spine", 1f, false))));
+        MontagePlayer player = MontagePlayerTest.player(
+                new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
+        player.play(profiled(clip, 1f, "Mask"), 1f, 0f, true);
+
+        player.advance(0.25f);
+
+        LocalPose out = new LocalPose(3);
+        MontagePose.evaluate(player, rig, RootMotionMode.DEFAULT, out, new MontagePose.Cache());
+        assertEquals(0.5f, armX(out), 0.02f);
+        assertEquals(0.5f, spineX(out), 0.02f);
     }
 
     /**

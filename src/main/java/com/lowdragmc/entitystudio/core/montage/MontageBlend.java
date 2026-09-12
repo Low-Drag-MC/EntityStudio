@@ -6,8 +6,11 @@ package com.lowdragmc.entitystudio.core.montage;
  *
  * @param time         seconds; Unreal's montage default is 0.25 ({@code AnimMontage.cpp:73-74})
  * @param option       the curve
- * @param blendProfile a per-bone weight table on the skeleton, by name; empty for none. Carried
- *                     but not applied by the P4 slot node (doc 24 §9-16).
+ * @param blendProfile a per-bone weight table on the skeleton, by name; empty for none. Applied by
+ *                     {@link MontageBoneBlend} wherever a montage's pose is blended — the slot node
+ *                     and the server's graph-less path both (doc 24 §4.15). Resolved against the
+ *                     skeleton the pose is evaluated on, never against an asset, which is Unreal's
+ *                     own rule for a profile name.
  */
 public record MontageBlend(float time, AlphaBlendOption option, String blendProfile) {
 
@@ -36,6 +39,10 @@ public record MontageBlend(float time, AlphaBlendOption option, String blendProf
     }
 
     public MontageBlend withOption(AlphaBlendOption option) {
+        return new MontageBlend(time, option, blendProfile);
+    }
+
+    public MontageBlend withProfile(String blendProfile) {
         return new MontageBlend(time, option, blendProfile);
     }
 

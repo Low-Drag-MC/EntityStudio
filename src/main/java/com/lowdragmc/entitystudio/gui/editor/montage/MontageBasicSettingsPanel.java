@@ -2,11 +2,14 @@ package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageBoneBlend;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -20,6 +23,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -222,6 +226,60 @@ public class MontageBasicSettingsPanel extends UIElement {
                 getter.get().option().name(), false, MontageDocument.blendOptionNames(), name -> name);
         curve.selector.layout(l -> l.widthPercent(100));
         rows.addConfigurator(curve);
+        SelectorConfigurator<String> profile = new SelectorConfigurator<>("es.montage.blend.profile",
+                () -> getter.get().blendProfile(),
+                name -> {
+                    if (readOnly) return;
+                    view.editRow("es.montage.edit.blend",
+                            () -> setter.accept(getter.get().withProfile(name)));
+                },
+                getter.get().blendProfile(), false, blendProfileNames(getter.get().blendProfile()),
+                name -> name.isEmpty()
+                        ? Component.translatable("es.montage.blend.profile.none").getString() : name);
+        profile.selector.layout(l -> l.widthPercent(100));
+        profile.setTips(Component.translatable("es.montage.blend.profile.tips"));
+        rows.addConfigurator(profile);
         return rows;
+    }
+
+    /**
+     * The per-bone tables this montage's blends may name: none, plus the preview rig's own.
+     *
+     * <p>⚠️ <b>Blend masks are left out</b>, as Unreal's own montage picker leaves them out
+     * ({@code SBlendProfilePicker.cpp:421-427}): a mask is a layer's per-bone alpha, whose
+     * unmentioned bones are worth <i>nothing</i>, and a montage scaling its blend by one would drop
+     * every bone the author did not list. The runtime refuses one too ({@link MontageBoneBlend}).
+     *
+     * <p>⚠️ And {@code current} is kept in the list even when the rig does not have it. A name is
+     * resolved against whatever skeleton the montage is played on, so a montage opened without its
+     * preview rig — or authored against another one — must not lose what it says the moment its
+     * Details are drawn.
+     */
+    private List<String> blendProfileNames(String current) {
+        List<String> names = new ArrayList<>();
+        names.add("");
+        com.lowdragmc.entitystudio.core.skeleton.Skeleton rig = previewRig();
+        if (rig != null) {
+            for (var entry : rig.profiles().entrySet()) {
+                if (!entry.getValue().mode().isMask()) {
+                    names.add(entry.getKey());
+                }
+            }
+        }
+        if (!current.isEmpty() && !names.contains(current)) {
+            names.add(current);
+        }
+        return names;
+    }
+
+    /** The skeleton the montage previews on: its own Preview Skeleton, else its subject's. */
+    @Nullable
+    private com.lowdragmc.entitystudio.core.skeleton.Skeleton previewRig() {
+        String ref = state.previewSkeletonRef();
+        if (ref.isEmpty()) {
+            ref = PreviewRig.skeletonRefOf(state.previewSubject());
+        }
+        return ref.isEmpty() ? null
+                : AssetLookup.findByRef(SkeletonResource.INSTANCE, ref);
     }
 }

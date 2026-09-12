@@ -8,12 +8,14 @@ import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBoneBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageEvalState;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontagePose;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.HashMap;
@@ -30,9 +32,10 @@ import java.util.function.Consumer;
  * source by weight; the source is updated only for the weight it has left
  * ({@code SourceWeight = 1 − Σ montage weight}), and not at all once the montages own the pose.
  *
- * <p><b>What is left out</b>, on purpose: additive slots and the per-bone blend-profile path
- * (§9-16); sync groups (§9-10). A montage's clip is bound to the skeleton here, lazily and per
- * clip, because which clips will play is not known when the graph is bound.
+ * <p><b>What is left out</b>, on purpose: additive slots (§9-16); sync groups (§9-10). A montage's
+ * clip is bound to the skeleton here, lazily and per clip, because which clips will play is not
+ * known when the graph is bound — and so is the per-bone table a montage's blend names, for the
+ * same reason ({@link MontageBoneBlend}, doc 24 §4.15).
  */
 public final class SlotNode extends AnimNode {
 
@@ -64,12 +67,38 @@ public final class SlotNode extends AnimNode {
         }
     }
 
+    /**
+     * The four per-joint arrays a per-bone blend needs, made once and reused — see
+     * {@link #evaluatePerBone}. Allocated only for a slot that has actually seen a blend profile.
+     */
+    static final class PerBone {
+        final float[] weights;
+        final float[] totals;
+        final float[] accumulated;
+        final float[] alphas;
+
+        PerBone(int joints) {
+            weights = new float[joints];
+            totals = new float[joints];
+            accumulated = new float[joints];
+            alphas = new float[joints];
+        }
+
+        int length() {
+            return weights.length;
+        }
+    }
+
     static final class State {
         float slotWeight;
         float sourceWeight;
         final Map<Clip, Bound> bound = new HashMap<>();
         /** Each montage's own curves, resolved to this instance's curve table. Same cap as {@link #bound}. */
         final Map<Montage, MontageCurves> montageCurves = new HashMap<>();
+        /** The blend profiles the playing montages named, expanded against this graph's skeleton. */
+        final MontageBoneBlend.Cache profiles = new MontageBoneBlend.Cache();
+        @Nullable
+        PerBone perBone;
         /** Scratch for one curve sample — this runs every update and must not allocate. */
         final float[] curveSample = new float[1];
         final Vector3f travel = new Vector3f();
@@ -234,16 +263,19 @@ public final class SlotNode extends AnimNode {
             return;
         }
         float sourceWeight = clamp01(s.sourceWeight);
-        float accumulated;
-        if (sourceWeight > RELEVANCY_EPS) {
+        boolean sourceKept = sourceWeight > RELEVANCY_EPS;
+        if (sourceKept) {
             source.evaluate(instance, out);
-            accumulated = sourceWeight;
         } else {
             // the first montage pose replaces this outright (alpha 1); it only shows through when
             // every montage on the slot is weightless, which is the reference pose Unreal shows too
             instance.binding().skeleton().copyBindPoseTo(out);
-            accumulated = 0f;
         }
+        if (anyBlendProfile(instance, s, montages)) {
+            evaluatePerBone(instance, s, montages, out, sourceKept);
+            return;
+        }
+        float accumulated = sourceKept ? sourceWeight : 0f;
         LocalPose sample = instance.pool().borrow();
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
@@ -256,6 +288,80 @@ public final class SlotNode extends AnimNode {
             accumulated += w;
         }
         instance.pool().release(sample);
+    }
+
+    /**
+     * Whether any montage on this slot is blending under a <b>per-bone profile</b> — the one thing
+     * that sends the whole slot down the per-bone path, as it does in Unreal
+     * ({@code AnimInstanceProxy.cpp:1907-1914}).
+     *
+     * <p>⚠️ Asked before anything is evaluated, and false for every slot in every frame that has no
+     * profile in play: a montage's blend is one number per bone for at most the length of its blend
+     * in and out, and the scalar path above must stay exactly what it was for everything else.
+     */
+    private boolean anyBlendProfile(AnimGraphInstance instance, State s, MontagePlayer montages) {
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            if (state.weight() <= RELEVANCY_EPS || !state.montage().isValidSlot(slotName)
+                    || state.blendProfile().isEmpty()) {
+                continue;
+            }
+            if (s.profiles.profile(instance.binding().skeleton(), state.blendProfile()) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The same blend, <b>one weight per joint</b> — {@code SlotEvaluatePoseWithBlendProfiles}.
+     *
+     * <p>Two passes, because a joint's share cannot be known until every montage has said what it
+     * wants of that joint: the first adds up each montage's per-joint weights, and the second blends
+     * each pose in at its share of what has accumulated, seeded with what the pose underneath keeps
+     * ({@link MontageBoneBlend#seed}). A montage with no profile takes part with its scalar weight on
+     * every joint, so that a profiled montage beside it still normalises against it.
+     *
+     * <p>⚠️ Curves are <b>not</b> touched here and are accumulated in {@code updateNode} at the
+     * scalar weight, which is Unreal's own asymmetry ({@code AnimInstanceProxy.cpp:1863-1866}): a
+     * curve has no bones to be weighted per.
+     */
+    private void evaluatePerBone(AnimGraphInstance instance, State s, MontagePlayer montages,
+                                 LocalPose out, boolean sourceKept) {
+        int joints = instance.binding().skeleton().jointCount();
+        s.perBone = s.perBone == null || s.perBone.length() != joints ? new PerBone(joints) : s.perBone;
+        PerBone bone = s.perBone;
+        java.util.Arrays.fill(bone.totals, 0f);
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            if (!contributes(state)) {
+                continue;
+            }
+            MontageBoneBlend.fill(bone.weights, profileOf(instance, s, state), state);
+            MontageBoneBlend.accumulate(bone.totals, bone.weights);
+        }
+        MontageBoneBlend.seed(bone.accumulated, bone.totals, sourceKept);
+        LocalPose sample = instance.pool().borrow();
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            if (!contributes(state)) {
+                continue;
+            }
+            MontageBoneBlend.fill(bone.weights, profileOf(instance, s, state), state);
+            MontageBoneBlend.step(bone.alphas, bone.accumulated, bone.weights);
+            samplePose(instance, s, state, sample);
+            out.blendPerJoint(sample, bone.alphas);
+        }
+        instance.pool().release(sample);
+    }
+
+    private boolean contributes(MontageEvalState state) {
+        return state.weight() > RELEVANCY_EPS && state.montage().isValidSlot(slotName);
+    }
+
+    @Nullable
+    private MontageBoneBlend.Profile profileOf(AnimGraphInstance instance, State s, MontageEvalState state) {
+        return s.profiles.profile(instance.binding().skeleton(), state.blendProfile());
     }
 
     /** {@code FAnimTrack::GetAnimationPose}: the segment under the position, sampled in clip time. */

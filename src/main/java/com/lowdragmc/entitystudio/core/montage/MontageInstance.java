@@ -62,6 +62,22 @@ public final class MontageInstance {
     private boolean sectionPredicted;
     private float notifyWeight;
     private boolean enableAutoBlendOut = true;
+    /**
+     * The blend profile this blend is running under, or {@code ""} — the name of a per-bone table on
+     * the skeleton the pose is evaluated against ({@code FAnimMontageInstance::ActiveBlendProfile}).
+     *
+     * <p>Whose profile it is depends on <b>which blend is running</b>: the montage's own blend in
+     * when it was played, its blend out when it stopped itself — and the <b>new</b> montage's blend
+     * in when a montage of the same group pushed this one out, because that is the blend being
+     * shared ({@code AnimInstance.cpp:2842} hands its settings to the stop at {@code :3685}).
+     */
+    private String activeBlendProfile = "";
+    /**
+     * The blend's linear alpha at the moment it was last aimed somewhere new — Unreal keeps this
+     * outside its {@code FAlphaBlend} ({@code AnimMontage.h:426}) and so do we, because only a Time
+     * Factor profile reads it: it is what stops a bone jumping when a blend reverses mid-flight.
+     */
+    private float blendStartAlpha;
     private final int[] nextSections;
     private final int[] prevSections;
     private boolean terminated;
@@ -186,6 +202,16 @@ public final class MontageInstance {
         return blend;
     }
 
+    /** The per-bone table this blend is scaled by, or {@code ""} — see {@link #activeBlendProfile}. */
+    public String activeBlendProfile() {
+        return activeBlendProfile;
+    }
+
+    /** See {@link #blendStartAlpha} — only a Time Factor profile reads it. */
+    public float blendStartAlpha() {
+        return blendStartAlpha;
+    }
+
     /** {@code IsValid}: not yet terminated. */
     public boolean isValid() {
         return !terminated;
@@ -264,8 +290,12 @@ public final class MontageInstance {
         playing = true;
         playRate = rate;
         float currentWeight = blend.blendedValue();
+        // ⚠️ Before the range moves, which is what makes it the alpha the blend is turning around
+        // from rather than the one it is heading to (AnimMontage.cpp:1543-1545)
+        blendStartAlpha = blend.alpha();
         blend.initializeBlend(blendIn);
         blend.setValueRange(currentWeight, 1f);
+        activeBlendProfile = blendIn.blendProfile();
         enableAutoBlendOut = montage.enableAutoBlendOut();
     }
 
@@ -278,8 +308,12 @@ public final class MontageInstance {
             interrupted = true;
         }
         if (!isStopped()) {
+            blendStartAlpha = blend.alpha();
             blend.initializeBlend(blendOut);
             blend.setDesiredValue(0f);
+            // ⚠️ Only here, not in the shorten-the-blend branch below: swapping the profile of a
+            // blend that is already running would jump every bone it scales (AnimMontage.cpp:1588)
+            activeBlendProfile = blendOut.blendProfile();
             // forces ResetAlpha / ResetBlendTime now, so this frame's weight is already on the
             // way out (AnimMontage.cpp:1586)
             blend.update(0f);
@@ -325,6 +359,7 @@ public final class MontageInstance {
             }
         }
         terminated = true;
+        activeBlendProfile = "";   // AnimMontage.cpp:1810
         player.queueEnded(montage, instanceId, interrupted);
     }
 
@@ -430,6 +465,12 @@ public final class MontageInstance {
         float previousWeight = blend.blendedValue();
         boolean wasComplete = blend.isComplete();
         blend.update(deltaSeconds);
+        // ⚠️ The profile is dropped the moment the blend is over (AnimMontage.cpp:2048-2051): a
+        // montage at full weight is the same pose on every bone, so keeping it would buy nothing and
+        // cost a per-bone pass for as long as the montage plays.
+        if (blend.blendTimeRemaining() < KINDA_SMALL) {
+            activeBlendProfile = "";
+        }
         if (!isStopped() && !wasComplete && blend.isComplete()) {
             player.queueBlendedIn(this);
         }
