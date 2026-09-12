@@ -3,11 +3,14 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSampler;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageAdditive;
 import com.lowdragmc.entitystudio.core.montage.MontageBoneBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageEvalState;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -15,6 +18,8 @@ import com.lowdragmc.entitystudio.core.montage.MontagePose;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -47,11 +52,15 @@ public final class SlotNode extends AnimNode {
         final ClipBinding binding;
         final SampleCursors cursors;
         final int[] curveSlots;
+        /** Null unless the clip is additive — then this is how it becomes a delta (doc 30 §3.4). */
+        @Nullable
+        final AdditiveSampler additive;
 
-        Bound(ClipBinding binding, SampleCursors cursors, int[] curveSlots) {
+        Bound(ClipBinding binding, SampleCursors cursors, int[] curveSlots, @Nullable AdditiveSampler additive) {
             this.binding = binding;
             this.cursors = cursors;
             this.curveSlots = curveSlots;
+            this.additive = additive;
         }
     }
 
@@ -70,6 +79,12 @@ public final class SlotNode extends AnimNode {
     static final class State {
         float slotWeight;
         float sourceWeight;
+        /**
+         * The slot's total montage weight, additives included and <b>not</b> clamped — Unreal's
+         * {@code out_TotalNodeWeight}. Over 1 it is what every pose's weight is divided by in the
+         * scalar path ({@code AnimInstanceProxy.cpp:2023-2034}).
+         */
+        float totalWeight;
         final Map<Clip, Bound> bound = new HashMap<>();
         /** Each montage's own curves, resolved to this instance's curve table. Same cap as {@link #bound}. */
         final Map<Montage, MontageCurves> montageCurves = new HashMap<>();
@@ -116,8 +131,11 @@ public final class SlotNode extends AnimNode {
         State s = state(instance);
         MontagePlayer montages = instance.montages();
         float total = totalWeight(montages);
+        s.totalWeight = total;
         s.slotWeight = Math.min(1f, total);
-        s.sourceWeight = 1f - s.slotWeight;
+        // 1 - NonAdditiveTotalWeight, itself renormalised when the slot's total went over 1 —
+        // Unreal's GetSlotWeight ({@code AnimInstanceProxy.cpp:2148-2169})
+        s.sourceWeight = 1f - nonAdditiveWeight(montages) / Math.max(1f, total);
         if (montages != null) {
             // ⚠️ The SLOT's weight, not this node's. Unreal reports SlotNodeWeight
             // (AnimNode_Slot.cpp:58); the node's own weight says whether the node is being asked
@@ -132,7 +150,12 @@ public final class SlotNode extends AnimNode {
         }
     }
 
-    /** Σ weight of every snapshot montage that has segments on this slot. */
+    /**
+     * Σ weight of every snapshot montage that has segments on this slot, additive ones included —
+     * Unreal's {@code NewSlotNodeWeight} / {@code out_TotalNodeWeight}
+     * ({@code AnimInstanceProxy.cpp:2116-2143}). This is what says the slot is relevant at all and
+     * what the curve shares are normalised by.
+     */
     private float totalWeight(MontagePlayer montages) {
         if (montages == null) {
             return 0f;
@@ -141,6 +164,32 @@ public final class SlotNode extends AnimNode {
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
             if (state.montage().isValidSlot(slotName)) {
+                total += state.weight();
+            }
+        }
+        return total;
+    }
+
+    /**
+     * Σ weight of the <b>non-additive</b> montages on this slot — Unreal's
+     * {@code NonAdditiveTotalWeight} ({@code AnimInstanceProxy.cpp:2124-2127}), and the source's
+     * weight is one minus it.
+     *
+     * <p>⚠️⚠️ This is the difference an additive slot turns on: an additive montage does not
+     * <i>replace</i> what the graph is doing, it is added on top of it, so a recoil at full weight
+     * must leave the run underneath at full weight too. Counting it against the source would fade
+     * the graph out and then add the recoil to the bind pose — which is what the first version of
+     * this did, and what {@code AdditiveSlotTest} caught.
+     */
+    private float nonAdditiveWeight(MontagePlayer montages) {
+        if (montages == null) {
+            return 0f;
+        }
+        float total = 0f;
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            if (state.montage().isValidSlot(slotName)
+                    && !MontageAdditive.kindOf(state, slotName).isAdditive()) {
                 total += state.weight();
             }
         }
@@ -181,7 +230,7 @@ public final class SlotNode extends AnimNode {
             if (segmentIndex >= 0) {
                 Clip clip = state.instance().clip(slotIndex, segmentIndex);
                 if (clip != null && clip.curveCount() > 0) {
-                    Bound bound = bind(instance, s, clip);
+                    Bound bound = bind(instance, s, clip, state.instance().baseClip(slotIndex, segmentIndex));
                     float time = MontagePose.sampleTime(clip,
                             track.segments().get(segmentIndex).animPositionAt(position));
                     for (int c = 0; c < bound.curveSlots.length; c++) {
@@ -254,19 +303,66 @@ public final class SlotNode extends AnimNode {
             evaluatePerBone(instance, s, montages, out, sourceKept);
             return;
         }
+        // ⚠️ Over a total of 1 EVERY pose's weight is divided by the total, additives included —
+        // Unreal's re-normalisation ({@code AnimInstanceProxy.cpp:2023-2034}). So an additive
+        // playing beside an ordinary montage does dilute it; that is Unreal's arithmetic, and the
+        // per-bone path below deliberately does something else (it says so in its own note).
+        float scale = 1f / Math.max(1f, s.totalWeight);
         float accumulated = sourceKept ? sourceWeight : 0f;
         LocalPose sample = instance.pool().borrow();
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
-            float w = state.weight();
-            if (w <= RELEVANCY_EPS || !state.montage().isValidSlot(slotName)) {
+            float w = state.weight() * scale;
+            if (w <= RELEVANCY_EPS || !contributes(state)
+                    || MontageAdditive.kindOf(state, slotName).isAdditive()) {
                 continue;
             }
             samplePose(instance, s, state, sample);
             out.blendWith(sample, w / (accumulated + w));
             accumulated += w;
         }
+        accumulateAdditives(instance, s, montages, out, sample, null, scale);
         instance.pool().release(sample);
+    }
+
+    /**
+     * The second pass: every additive montage on this slot, added on top of what the first pass
+     * blended — Unreal's two passes ({@code AnimInstanceProxy.cpp:1828-1855} and {@code :2087-2094}).
+     *
+     * <p>⚠️ After the normalisation, never inside it: an additive pose is not one of the poses being
+     * blended between, it is a delta applied to the result, and a delta that took part in
+     * "everybody's share of one" would be diluted by whatever else happened to be playing.
+     *
+     * @param perJoint per-joint weights when a blend profile is running, else null for the scalar
+     *                 weight — the same asymmetry as the non-additive path
+     * @param scale    what the scalar path divides every weight by; ⚠️ the per-bone path passes 1,
+     *                 because Unreal explicitly does not normalise additives there
+     *                 ({@code AnimInstanceProxy.cpp:1756} "we don't normalize the additive poses")
+     */
+    private void accumulateAdditives(AnimGraphInstance instance, State s, MontagePlayer montages,
+                                     LocalPose out, LocalPose sample,
+                                     @Nullable MontageBoneBlend.Scratch perJoint, float scale) {
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            AdditiveType kind = MontageAdditive.kindOf(state, slotName);
+            if (state.weight() <= RELEVANCY_EPS || !contributes(state) || !kind.isAdditive()) {
+                continue;
+            }
+            samplePose(instance, s, state, sample);
+            Skeleton rig = instance.binding().skeleton();
+            if (kind.isMeshSpaceRotation()) {
+                out.toMeshRotation(rig);
+            }
+            if (perJoint != null) {
+                MontageBoneBlend.fill(perJoint.weights, profileOf(instance, s, state), state);
+                out.accumulateAdditivePerJoint(sample, perJoint.weights);
+            } else {
+                out.accumulateAdditive(sample, state.weight() * scale);
+            }
+            if (kind.isMeshSpaceRotation()) {
+                out.meshRotationToLocal(rig);
+            }
+        }
     }
 
     /**
@@ -319,7 +415,7 @@ public final class SlotNode extends AnimNode {
         bone.reset();
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
-            if (!contributes(state)) {
+            if (!blendsPerJoint(state)) {
                 continue;
             }
             MontageBoneBlend.fill(bone.weights, profileOf(instance, s, state), state);
@@ -329,7 +425,7 @@ public final class SlotNode extends AnimNode {
         LocalPose sample = instance.pool().borrow();
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
-            if (!contributes(state)) {
+            if (!blendsPerJoint(state)) {
                 continue;
             }
             MontageBoneBlend.fill(bone.weights, profileOf(instance, s, state), state);
@@ -337,11 +433,18 @@ public final class SlotNode extends AnimNode {
             samplePose(instance, s, state, sample);
             out.blendPerJoint(sample, bone.alphas);
         }
+        // and the additives on top, with their own per-bone weights (AnimInstanceProxy.cpp:1836-1852)
+        accumulateAdditives(instance, s, montages, out, sample, bone, 1f);
         instance.pool().release(sample);
     }
 
     private boolean contributes(MontageEvalState state) {
         return state.weight() > RELEVANCY_EPS && state.montage().isValidSlot(slotName);
+    }
+
+    /** Contributes to the normalised blend — that is, contributes and is not additive. */
+    private boolean blendsPerJoint(MontageEvalState state) {
+        return contributes(state) && !MontageAdditive.kindOf(state, slotName).isAdditive();
     }
 
     @Nullable
@@ -367,7 +470,12 @@ public final class SlotNode extends AnimNode {
         }
         MontageSegment segment = track.segments().get(segmentIndex);
         float time = MontagePose.sampleTime(clip, segment.animPositionAt(position));
-        Bound bound = bind(instance, s, clip);
+        Bound bound = bind(instance, s, clip, state.instance().baseClip(slotIndex, segmentIndex));
+        if (bound.additive != null) {
+            // an additive segment contributes a delta, and travel has no meaning on one
+            bound.additive.sample(time, dest, bound.cursors);
+            return;
+        }
         clip.sample(time, bound.binding, dest, bound.cursors);
         // The root's travel stays in the pose unless this montage is actually taking it as
         // movement. ⚠️ "Taking it" means the FIRST slot track: that is the only one
@@ -398,7 +506,7 @@ public final class SlotNode extends AnimNode {
      */
     private static final int MAX_BOUND_CLIPS = 16;
 
-    private Bound bind(AnimGraphInstance instance, State s, Clip clip) {
+    private Bound bind(AnimGraphInstance instance, State s, Clip clip, @Nullable Clip baseClip) {
         Bound bound = s.bound.get(clip);
         if (bound == null) {
             if (s.bound.size() >= MAX_BOUND_CLIPS) {
@@ -408,7 +516,15 @@ public final class SlotNode extends AnimNode {
             for (int c = 0; c < curveSlots.length; c++) {
                 curveSlots[c] = instance.internCurve(clip.curve(c).name());
             }
-            bound = new Bound(ClipBinding.bind(clip, instance.binding().skeleton()), new SampleCursors(clip), curveSlots);
+            Skeleton rig = instance.binding().skeleton();
+            ClipBinding clipBinding = ClipBinding.bind(clip, rig);
+            AdditiveSampler additive = AdditiveSampler.of(clip, clipBinding, rig, baseClip);
+            if (additive != null && !additive.issue().isEmpty()) {
+                // a montage's clips are resolved per play, so this cannot go in the graph's
+                // binding diagnostics — once per cause is what the rest of the runtime does
+                WarnOnce.warn("montage-additive:" + clip.name(), "{}", additive.issue());
+            }
+            bound = new Bound(clipBinding, new SampleCursors(clip), curveSlots, additive);
             s.bound.put(clip, bound);
         }
         return bound;

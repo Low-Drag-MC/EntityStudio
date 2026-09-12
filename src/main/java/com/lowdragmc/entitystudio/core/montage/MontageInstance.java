@@ -41,6 +41,11 @@ public final class MontageInstance {
     private final int instanceId;
     /** {@code [slot][segment]}; null where the clip could not be resolved. */
     private final Clip[][] clips;
+    /**
+     * Per segment, the clip its additive base pose is measured against — null unless the segment's
+     * clip is additive against another clip ({@code ANIM_FRAME} / {@code ANIM_SCALED}, doc 30 §3.2).
+     */
+    private final Clip[][] baseClips;
     private final boolean hasRootMotion;
     /** The reference {@link #montage} was resolved from, or empty — see {@code MontagePlayer.play}. */
     private String assetRef = "";
@@ -99,13 +104,21 @@ public final class MontageInstance {
         this.montage = montage;
         this.instanceId = instanceId;
         this.clips = new Clip[montage.slotTrackCount()][];
+        this.baseClips = new Clip[montage.slotTrackCount()][];
         boolean rootMotion = false;
         for (int s = 0; s < clips.length; s++) {
             MontageSlotTrack track = montage.slotTrack(s);
             clips[s] = new Clip[track.segments().size()];
+            baseClips[s] = new Clip[track.segments().size()];
             for (int i = 0; i < clips[s].length; i++) {
                 Clip clip = resolver.resolve(track.segments().get(i).clipName());
                 clips[s][i] = clip;
+                // An additive segment needs its base pose, and two of the four base pose modes name
+                // another clip — resolved here, with the segment's own, because this is the only
+                // place a montage instance is handed a resolver (doc 30 §3.4).
+                if (clip != null && !clip.additive().baseClipRef().isEmpty()) {
+                    baseClips[s][i] = resolver.resolve(clip.additive().baseClipRef());
+                }
                 if (clip == null) {
                     player.clipMissing(montage, track.segments().get(i).clipName());
                 } else if (s == 0 && clip.enableRootMotion() && clip.rootMotion() != null) {
@@ -276,6 +289,15 @@ public final class MontageInstance {
     @Nullable
     public Clip clip(int slotIndex, int segmentIndex) {
         return clips[slotIndex][segmentIndex];
+    }
+
+    /**
+     * The clip an additive segment's base pose comes from, or null — either because the segment is
+     * not additive, or because its base pose is the rig's own (doc 30 §3.2).
+     */
+    @Nullable
+    public Clip baseClip(int slotIndex, int segmentIndex) {
+        return baseClips[slotIndex][segmentIndex];
     }
 
     /** Sub-step time not yet spent — carried into the next {@link #advance}. For tests. */

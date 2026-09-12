@@ -3,10 +3,13 @@ package com.lowdragmc.entitystudio.core.montage;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.RootMotionSupport;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSampler;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.jetbrains.annotations.Nullable;
@@ -62,13 +65,18 @@ public final class MontagePose {
         @Nullable
         private MontageBoneBlend.Scratch perJoint;
 
-        Bound bind(Clip clip, Skeleton skeleton) {
+        Bound bind(Clip clip, Skeleton skeleton, @Nullable Clip baseClip) {
             Bound b = bound.get(clip);
             if (b == null) {
                 if (bound.size() >= MAX_BOUND_CLIPS) {
                     bound.clear();
                 }
-                b = new Bound(ClipBinding.bind(clip, skeleton), new SampleCursors(clip));
+                ClipBinding clipBinding = ClipBinding.bind(clip, skeleton);
+                AdditiveSampler additive = AdditiveSampler.of(clip, clipBinding, skeleton, baseClip);
+                if (additive != null && !additive.issue().isEmpty()) {
+                    WarnOnce.warn("montage-additive:" + clip.name(), "{}", additive.issue());
+                }
+                b = new Bound(clipBinding, new SampleCursors(clip), additive);
                 bound.put(clip, b);
             }
             return b;
@@ -94,7 +102,8 @@ public final class MontagePose {
         }
     }
 
-    private record Bound(ClipBinding binding, SampleCursors cursors) {
+    /** @param additive null unless the clip is additive — then this is how it becomes a delta */
+    private record Bound(ClipBinding binding, SampleCursors cursors, @Nullable AdditiveSampler additive) {
     }
 
     /**
@@ -116,10 +125,16 @@ public final class MontagePose {
         // the bind pose towards its own, the way the client's move from the graph's — rather than
         // snapping to the montage's full reach on the first tick of its blend-in.
         float total = 0f;
+        float nonAdditive = 0f;
         boolean perBone = false;
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
             total += state.weight();
+            // ⚠️ additive montages do not take weight away from the pose underneath — the slot
+            // node's NonAdditiveTotalWeight, and the same reason (doc 30 §3.4)
+            if (!MontageAdditive.kindOfAnyTrack(state).isAdditive()) {
+                nonAdditive += state.weight();
+            }
             perBone |= state.weight() > AnimNode.RELEVANCY_EPS
                     && cache.profiles.profile(skeleton, state.blendProfile()) != null;
         }
@@ -127,16 +142,56 @@ public final class MontagePose {
             return evaluatePerBone(montages, skeleton, mode, out, cache);
         }
         LocalPose sample = cache.scratch(skeleton.jointCount());
-        float accumulated = 1f - Math.min(1f, total);
+        // over a total of 1 every weight is divided by it, additives included — the slot node's
+        // scalar path, spelled out there
+        float scale = 1f / Math.max(1f, total);
+        float accumulated = 1f - nonAdditive * scale;
         boolean any = false;
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
-            float w = state.weight();
-            if (w <= AnimNode.RELEVANCY_EPS || !samplePose(state, skeleton, mode, sample, cache)) {
+            float w = state.weight() * scale;
+            if (w <= AnimNode.RELEVANCY_EPS || MontageAdditive.kindOfAnyTrack(state).isAdditive()
+                    || !samplePose(state, skeleton, mode, sample, cache)) {
                 continue;
             }
             out.blendWith(sample, w / (accumulated + w));
             accumulated += w;
+            any = true;
+        }
+        return accumulateAdditives(montages, skeleton, mode, out, sample, cache, null, scale) || any;
+    }
+
+    /**
+     * The additive montages, added on top of whatever the blend above produced — the server's copy
+     * of the slot node's second pass (doc 30 §3.4).
+     *
+     * @param perJoint per-joint weights when a blend profile is running, else null for the scalar one
+     * @return whether any additive contributed
+     */
+    private static boolean accumulateAdditives(MontagePlayer montages, Skeleton skeleton, RootMotionMode mode,
+                                               LocalPose out, LocalPose sample, Cache cache,
+                                               @Nullable MontageBoneBlend.Scratch perJoint, float scale) {
+        boolean any = false;
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            AdditiveType kind = MontageAdditive.kindOfAnyTrack(state);
+            if (state.weight() <= AnimNode.RELEVANCY_EPS || !kind.isAdditive()
+                    || !samplePose(state, skeleton, mode, sample, cache)) {
+                continue;
+            }
+            if (kind.isMeshSpaceRotation()) {
+                out.toMeshRotation(skeleton);
+            }
+            if (perJoint != null) {
+                MontageBoneBlend.fill(perJoint.weights,
+                        cache.profiles.profile(skeleton, state.blendProfile()), state);
+                out.accumulateAdditivePerJoint(sample, perJoint.weights);
+            } else {
+                out.accumulateAdditive(sample, state.weight() * scale);
+            }
+            if (kind.isMeshSpaceRotation()) {
+                out.meshRotationToLocal(skeleton);
+            }
             any = true;
         }
         return any;
@@ -159,7 +214,8 @@ public final class MontagePose {
         bone.reset();
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
-            if (state.weight() <= AnimNode.RELEVANCY_EPS) {
+            if (state.weight() <= AnimNode.RELEVANCY_EPS
+                    || MontageAdditive.kindOfAnyTrack(state).isAdditive()) {
                 continue;
             }
             MontageBoneBlend.fill(bone.weights, cache.profiles.profile(skeleton, state.blendProfile()), state);
@@ -172,6 +228,7 @@ public final class MontagePose {
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
             if (state.weight() <= AnimNode.RELEVANCY_EPS
+                    || MontageAdditive.kindOfAnyTrack(state).isAdditive()
                     || !samplePose(state, skeleton, mode, sample, cache)) {
                 continue;
             }
@@ -180,7 +237,7 @@ public final class MontagePose {
             out.blendPerJoint(sample, bone.alphas);
             any = true;
         }
-        return any;
+        return accumulateAdditives(montages, skeleton, mode, out, sample, cache, bone, 1f) || any;
     }
 
     /** One montage's pose at its playhead: every slot track's clip, over the bind pose. */
@@ -202,7 +259,13 @@ public final class MontagePose {
             }
             MontageSegment segment = track.segments().get(segmentIndex);
             float time = sampleTime(clip, segment.animPositionAt(position));
-            Bound bound = cache.bind(clip, skeleton);
+            Bound bound = cache.bind(clip, skeleton, state.instance().baseClip(slotIndex, segmentIndex));
+            if (bound.additive() != null) {
+                // an additive segment contributes a delta; travel has no meaning on one
+                bound.additive().sample(time, dest, bound.cursors());
+                any = true;
+                continue;
+            }
             clip.sample(time, bound.binding(), dest, bound.cursors());
             // the same rule as the slot node's: travel stays in the pose unless the first track is
             // actually moving the owner with it

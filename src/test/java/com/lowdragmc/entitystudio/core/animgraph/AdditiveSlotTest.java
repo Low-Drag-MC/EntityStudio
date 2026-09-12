@@ -1,0 +1,271 @@
+package com.lowdragmc.entitystudio.core.animgraph;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.montage.MontagePose;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.attach;
+import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.frame;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * <b>Additive montages on a slot</b> — design doc 30 §3.4, Unreal's two passes
+ * ({@code AnimInstanceProxy.cpp:1620-1651}, {@code :1828-1855}, {@code :2087-2094}).
+ *
+ * <p>Three joints, root → spine → arm, and the rig's bind pose puts the spine at x = 0.5 so that a
+ * delta is not the same number as the clip's own value — see {@code AdditiveGraphTest} for why that
+ * matters.
+ */
+class AdditiveSlotTest {
+
+    private static final float EPS = 1e-3f;
+    private static final String SLOT = MontageSlotTrack.DEFAULT_SLOT;
+
+    private static Skeleton rig(BlendProfile... profiles) {
+        LocalPose bind = new LocalPose(3);
+        bind.setTranslation(1, 0.5f, 0f, 0f);
+        Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
+        return new Skeleton(joints, bind, java.util.Arrays.stream(profiles)
+                .collect(java.util.stream.Collectors.toMap(BlendProfile::name, p -> p)));
+    }
+
+    private static Track held(String joint, float x) {
+        return new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{x, 0f, 0f, x, 0f, 0f});
+    }
+
+    private static Clip spineAt(String name, float x) {
+        return new Clip(name, 1f, false, new Track[]{held("spine", x)}, Clip.NO_NOTIFIES, null);
+    }
+
+    private static Clip additiveSpine(String name, float x) {
+        return spineAt(name, x).withAdditive(AdditiveSettings.againstRefPose());
+    }
+
+    /** One montage, one clip on the default slot, instant blend in. */
+    private static Montage montage(Clip clip) {
+        return new Montage(clip.name() + "_m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES);
+    }
+
+    private static Montage profiled(Clip clip, float blendIn, String profile) {
+        return new Montage(clip.name() + "_m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(), new MontageBlend(blendIn, AlphaBlendOption.LINEAR, profile),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES);
+    }
+
+    private static AnimGraphInstance instance(Skeleton rig, Clip idle) {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode slot = g.add(NodeTypeIds.SLOT, opts("slotName", SLOT));
+        IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", idle.name()));
+        g.wire(seq, "pose", slot, "source");
+        g.wire(slot, "pose", out, "result");
+        return AnimGraphBinding.bind(compileOk(g.build()), rig, resolver(idle)).newInstance();
+    }
+
+    private static float spineX(AnimGraphInstance instance) {
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        return pose.tx(1);
+    }
+
+    // ============================================================ the graph's pose survives
+
+    /**
+     * ⚠️⚠️ The whole point of an additive slot: the graph's pose is <b>still there</b> underneath.
+     * A non-additive montage at full weight replaces the graph's 3 with its own 2; an additive one
+     * adds its delta (2 − 0.5) to it, giving 4.5. A build that treated additive montages like
+     * ordinary ones would answer 2 to both.
+     */
+    @Test
+    void anAdditiveMontageAddsToTheGraphsPoseInsteadOfReplacingIt() {
+        Skeleton rig = rig();
+        Clip idle = spineAt("idle", 3f);
+        AnimGraphInstance instance = instance(rig, idle);
+        Clip punch = additiveSpine("punch", 2f);
+        MontagePlayer player = attach(instance, punch);
+
+        player.play(montage(punch));
+        frame(player, instance, 0.1f);
+
+        assertEquals(4.5f, spineX(instance), EPS, "3 + (2 - 0.5)");
+    }
+
+    @Test
+    void thatSameMontageUnmarkedReplacesTheGraphsPose() {
+        Skeleton rig = rig();
+        AnimGraphInstance instance = instance(rig, spineAt("idle", 3f));
+        Clip punch = spineAt("punch", 2f);
+        MontagePlayer player = attach(instance, punch);
+
+        player.play(montage(punch));
+        frame(player, instance, 0.1f);
+
+        assertEquals(2f, spineX(instance), EPS, "an ordinary montage at full weight is the pose");
+    }
+
+    /** An additive at half weight contributes half its delta and still leaves the graph whole. */
+    @Test
+    void anAdditiveBlendingInContributesAShareOfItsDeltaOnly() {
+        Skeleton rig = rig();
+        AnimGraphInstance instance = instance(rig, spineAt("idle", 3f));
+        Clip punch = additiveSpine("punch", 2.5f);
+        MontagePlayer player = attach(instance, punch);
+
+        player.play(new Montage("punch_m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("punch", 0f, 1f)))),
+                Montage.defaultSections(), new MontageBlend(1f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
+        frame(player, instance, 0.5f);
+
+        assertEquals(4f, spineX(instance), EPS, "3 + (2.5 - 0.5) * 0.5 — the graph is not faded at all");
+    }
+
+    /**
+     * Two additives stack — but ⚠️ at a slot total of 2 each is <b>halved</b>, like everything else
+     * in Unreal's scalar path ({@code AnimInstanceProxy.cpp:2023-2034}). "Both in full" is what one
+     * would expect of deltas and is <i>not</i> what Unreal does; the per-bone path is where additives
+     * really do go un-normalised, and it says so itself.
+     */
+    @Test
+    void twoAdditivesShareTheSlotsTotalWeight() {
+        Skeleton rig = rig();
+        AnimGraphInstance instance = instance(rig, spineAt("idle", 0f));
+        Clip a = additiveSpine("a", 1.5f);
+        Clip b = additiveSpine("b", 2.5f);
+        MontagePlayer player = attach(instance, a, b);
+
+        player.play(new Montage("a_m", "groupA",
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("a", 0f, 1f)))),
+                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
+        player.play(new Montage("b_m", "groupB",
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("b", 0f, 1f)))),
+                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
+        frame(player, instance, 0.1f);
+
+        assertEquals(1.5f, spineX(instance), EPS,
+                "deltas 1 and 2 on top of the graph's 0, each at half because the slot's total is 2");
+    }
+
+    /**
+     * A non-additive and an additive together — and ⚠️⚠️ <b>Unreal's arithmetic is surprising here</b>:
+     * the slot's total weight counts the additive too, so at a total of 2 every pose's weight is
+     * halved ({@code AnimInstanceProxy.cpp:2023-2034}). The swing therefore only gets half the blend
+     * against a source that kept half, and the delta lands at half strength on top.
+     *
+     * <p>Written down as the number it actually is rather than the number that reads nicer, because
+     * this is exactly the kind of place where "fixing" it would silently diverge from Unreal.
+     */
+    @Test
+    void anAdditiveLandsOnTopOfWhateverTheOrdinaryMontagesBlendedTo() {
+        Skeleton rig = rig();
+        AnimGraphInstance instance = instance(rig, spineAt("idle", 0f));
+        Clip swing = spineAt("swing", 4f);
+        Clip punch = additiveSpine("punch", 1.5f);
+        MontagePlayer player = attach(instance, swing, punch);
+
+        player.play(new Montage("swing_m", "groupA",
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("swing", 0f, 1f)))),
+                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
+        player.play(new Montage("punch_m", "groupB",
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("punch", 0f, 1f)))),
+                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
+        frame(player, instance, 0.1f);
+
+        assertEquals(2.5f, spineX(instance), EPS,
+                "total 2 halves everything: source 0.5 and swing 0.5 blend to 2, plus the delta of 1 at 0.5");
+    }
+
+    // ============================================================ with a blend profile
+
+    /**
+     * An additive under a per-bone table lands <b>per bone</b>: the spine's Time Factor of 0.5 puts
+     * it twice as far through its blend as the arm, so it gets twice as much of the delta.
+     */
+    @Test
+    void anAdditiveUnderAPerBoneTableLandsBoneByBone() {
+        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        Clip idle = new Clip("idle", 1f, false, new Track[]{held("spine", 0f), held("arm", 0f)},
+                Clip.NO_NOTIFIES, null);
+        AnimGraphInstance instance = instance(rig, idle);
+        Clip punch = new Clip("punch", 1f, false, new Track[]{held("spine", 4.5f), held("arm", 4f)},
+                Clip.NO_NOTIFIES, null).withAdditive(AdditiveSettings.againstRefPose());
+        MontagePlayer player = attach(instance, punch);
+
+        player.play(profiled(punch, 1f, "UpperBody"));
+        frame(player, instance, 0.25f);
+
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        // spine delta 4.5 - 0.5 = 4 at weight 0.5; arm delta 4 - 0 = 4 at weight 0.25
+        assertEquals(2f, pose.tx(1), EPS, "the profiled bone takes half the delta a quarter of the way in");
+        assertEquals(1f, pose.tx(2), EPS, "the unprofiled one takes a quarter");
+    }
+
+    // ============================================================ the server's graph-less path
+
+    /** The same additive, laid over the bind pose with no graph — {@link MontagePose}. */
+    @Test
+    void theServersGraphlessPoseAddsTheDeltaToTheBindPose() {
+        Skeleton rig = rig();
+        Clip punch = additiveSpine("punch", 2f);
+        MontagePlayer player = new MontagePlayer(resolver(punch));
+        player.play(montage(punch));
+        player.advance(0.1f);
+
+        LocalPose out = new LocalPose(3);
+        MontagePose.Cache cache = new MontagePose.Cache();
+        boolean any = MontagePose.evaluate(player, rig,
+                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION, out, cache);
+
+        assertTrue(any, "an additive montage is still a contribution");
+        assertEquals(2f, out.tx(1), EPS, "the bind pose's 0.5 plus the delta of 2 - 0.5");
+    }
+
+    @Test
+    void theServersPoseKeepsTheBindPoseWhereAnAdditiveSaysNothing() {
+        Skeleton rig = rig();
+        Clip punch = additiveSpine("punch", 2f);
+        MontagePlayer player = new MontagePlayer(resolver(punch));
+        player.play(montage(punch));
+        player.advance(0.1f);
+
+        LocalPose out = new LocalPose(3);
+        MontagePose.evaluate(player, rig,
+                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION, out,
+                new MontagePose.Cache());
+
+        assertEquals(0f, out.tx(0), EPS, "the root is not in the clip and not in the bind pose either");
+    }
+}
