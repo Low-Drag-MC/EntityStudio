@@ -7,10 +7,16 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.notify.NotifyRef;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
+import com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
@@ -262,6 +268,108 @@ class TransitionSettingsTest {
         var result = AnimGraphCompiler.compile(g.build());
         assertTrue(result.success(), () -> "report: " + result.report().messages());
     }
+
+    // ============================================================ the two notifies
+
+    /**
+     * The named notify types are registered by the runtime bootstrap, which no unit test runs for
+     * itself — and a transition whose notify type is missing simply carries no notify, so without
+     * this every assertion below would pass by finding nothing.
+     */
+    @BeforeAll
+    static void registerNotifyTypes() {
+        RuntimeNotifyTypes.bootstrap();
+    }
+
+    /** What this update queued, by notify name, in queue order. */
+    private static List<String> notified(AnimGraphInstance instance) {
+        List<String> names = new ArrayList<>();
+        for (NotifyRef ref : instance.notifyQueue().refs()) {
+            names.add(ref.event().label());
+        }
+        return names;
+    }
+
+    /**
+     * ⚠️ Unreal fires Start from {@code TransitionToState} ({@code AnimNode_StateMachine.cpp:1406}),
+     * i.e. when the transition is <b>taken</b> — not when the blend reaches anywhere.
+     */
+    @Test
+    void theStartNotifyFiresTheUpdateTheTransitionIsTaken() {
+        AnimGraphInstance instance = machine(Map.of("startNotify", "Go"));
+        assertEquals(List.of(), notified(instance), "nothing yet — the rule is still false");
+        fire(instance);
+        assertEquals(List.of("Go"), notified(instance));
+    }
+
+    /** And once: the queue is one update's crossings, not a log. */
+    @Test
+    void theStartNotifyDoesNotFireAgainWhileTheBlendRuns() {
+        AnimGraphInstance instance = machine(Map.of("startNotify", "Go"));
+        fire(instance);
+        instance.update(0.25f);
+        assertEquals(List.of(), notified(instance));
+        instance.update(0.25f);
+        assertEquals(List.of(), notified(instance));
+    }
+
+    /**
+     * ⚠️ End is the <b>crossfade</b> finishing ({@code AnimNode_StateMachine.cpp:555}), which is
+     * strictly later than the state change: the machine decides where it is going the moment the
+     * transition is taken, and the blend then runs for its duration.
+     */
+    @Test
+    void theEndNotifyWaitsForTheBlendToFinish() {
+        AnimGraphInstance instance = machine(Map.of("endNotify", "Arrived"));
+        fire(instance);
+        assertEquals(List.of(), notified(instance), "the transition has only just been taken");
+        instance.update(0.5f);
+        assertEquals(List.of(), notified(instance), "half way is not arrived");
+        instance.update(0.6f);
+        assertEquals(List.of("Arrived"), notified(instance));
+        instance.update(0.1f);
+        assertEquals(List.of(), notified(instance), "and not again afterwards");
+    }
+
+    /** A hard cut has no frame in between, so both fire in one update — Start first. */
+    @Test
+    void aTransitionWithNoDurationFiresBothAtOnce() {
+        AnimGraphInstance instance = machine(Map.of(
+                "duration", 0f, "startNotify", "Go", "endNotify", "Arrived"));
+        fire(instance);
+        assertEquals(List.of("Go", "Arrived"), notified(instance));
+    }
+
+    @Test
+    void aBlankNotifyNameFiresNothingAtEitherEnd() {
+        AnimGraphInstance instance = machine(Map.of("startNotify", "", "endNotify", "   "));
+        fire(instance);
+        assertEquals(List.of(), notified(instance));
+        instance.update(1.1f);
+        assertEquals(List.of(), notified(instance), "and nothing when it completes either");
+    }
+
+    /**
+     * What it queues has to be the <b>same kind of thing</b> a clip's "New Notify..." makes, or it
+     * would not reach the Event Graph's {@code On Anim Notify} — which is the whole point of the
+     * setting. Unreal's transition notifies likewise arrive as {@code AnimNotify_<Name>}.
+     */
+    @Test
+    void whatItFiresIsAnOrdinaryNamedInstantNotify() {
+        AnimGraphInstance instance = machine(Map.of("startNotify", "Go"));
+        fire(instance);
+        assertEquals(1, instance.notifyQueue().size());
+        NotifyRef ref = instance.notifyQueue().refs().getFirst();
+        assertEquals(NamedNotify.ID, ref.event().instance().type().id());
+        assertFalse(ref.event().isState(), "an instant, not a window");
+        assertEquals("B", ref.sourceName(), "named after the state being entered");
+        assertEquals(0, ref.montageInstanceId(), "it comes from the graph, not from a montage play");
+    }
+
+    // ⚠️ Not asserted: that the notify is queued with the MACHINE's weight rather than 1, which it
+    // is. It cannot be observed through a graph — the queue's threshold is the same number the pose
+    // graph prunes a branch below (NotifyEvent.DEFAULT_WEIGHT_THRESHOLD), so a machine light enough
+    // for the difference to matter was never updated at all.
 
     // ============================================================ min time before re-entry
 

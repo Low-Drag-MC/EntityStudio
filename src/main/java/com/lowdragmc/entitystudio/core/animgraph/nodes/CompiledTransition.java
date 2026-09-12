@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One compiled transition. {@code rule} is the compiled transition-rule graph (nullable:
@@ -55,6 +57,26 @@ public final class CompiledTransition {
      * you were <i>there</i>.
      */
     final float minTimeBeforeReentry;
+    /** What this transition fires as it starts and as it finishes — see {@link Notifies}. */
+    final Notifies notifies;
+
+    /**
+     * The notifies a transition fires, baked once by the compiler the way Unreal bakes them into
+     * the generated class ({@code FAnimationTransitionBetweenStates::StartNotify / EndNotify},
+     * fired at {@code AnimNode_StateMachine.cpp:1406} and {@code :555}).
+     *
+     * <p>⚠️ <b>Unreal's third one, {@code InterruptNotify}, is deliberately absent.</b> It fires on
+     * the transition that was still running when a newer one replaced it ({@code :1298}), and this
+     * state machine accepts no transition while one is in flight (v1a) — so the field would be an
+     * authorable setting that can never fire. It belongs with interruptible transitions, not here.
+     *
+     * @param start fired the moment the transition begins, or null when the author named none
+     * @param end   fired when the crossfade completes
+     */
+    public record Notifies(@Nullable NotifyEvent start, @Nullable NotifyEvent end) {
+
+        public static final Notifies NONE = new Notifies(null, null);
+    }
 
     public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
                               float exitTime) {
@@ -70,12 +92,13 @@ public final class CompiledTransition {
                               float exitTime, int profileIndex, AlphaBlendOption blendMode,
                               float minTimeBeforeReentry) {
         this(target, rule, duration, hasExitTime, exitTime, profileIndex, blendMode,
-                minTimeBeforeReentry, BlendCurve.LINEAR);
+                minTimeBeforeReentry, BlendCurve.LINEAR, Notifies.NONE);
     }
 
     public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
                               float exitTime, int profileIndex, AlphaBlendOption blendMode,
-                              float minTimeBeforeReentry, BlendCurve blendCurve) {
+                              float minTimeBeforeReentry, BlendCurve blendCurve, Notifies notifies) {
+        this.notifies = notifies == null ? Notifies.NONE : notifies;
         this.target = target;
         this.rule = rule;
         this.duration = Math.max(0f, duration);
@@ -95,6 +118,11 @@ public final class CompiledTransition {
     /** Never null — see {@link #blendCurve}. */
     public BlendCurve blendCurve() {
         return blendCurve;
+    }
+
+    /** Never null — see {@link Notifies}. */
+    public Notifies notifies() {
+        return notifies;
     }
 
     public float minTimeBeforeReentry() {

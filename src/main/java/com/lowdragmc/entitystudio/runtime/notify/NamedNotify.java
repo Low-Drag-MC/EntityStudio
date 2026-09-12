@@ -20,7 +20,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  */
 public final class NamedNotify extends ConfiguredInstantNotify implements RelabelableByName {
 
-    public static final String ID = "es:notify";
+    /** {@code core} names this id too — it decides that a transition fires one; see {@link NotifyTypes#NAMED_ID}. */
+    public static final String ID = NotifyTypes.NAMED_ID;
     public static final NotifyType<NamedNotify> TYPE = NotifyTypes.register(
             NotifyType.builder(ID, NotifyKind.INSTANT, NamedNotify::new).build());
 

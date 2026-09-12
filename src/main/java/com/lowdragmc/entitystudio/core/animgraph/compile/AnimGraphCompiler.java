@@ -30,6 +30,9 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.BlendCurve;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.Notify;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -69,6 +72,8 @@ public final class AnimGraphCompiler {
     private ParameterTable params;
     private int stateSlots;
     private int maxExprRegs;
+    /** Hands out the ids of the notifies transitions fire — see {@code compileTransitionNotifies}. */
+    private int transitionNotifyIds;
     /** The document being compiled — layer bodies are looked up on it from any depth. */
     private IRGraph document;
     /** Declared layer signatures by name, filled before anything is compiled. */
@@ -805,11 +810,41 @@ public final class AnimGraphCompiler {
                 target,
                 rule == null ? null : rule.program(),
                 duration, hasExitTime, exitTime, profileIndex, blendMode, minTimeBeforeReentry,
-                blendCurve);
+                blendCurve, compileTransitionNotifies(wire));
         if (rule != null) {
             maxExprRegs = Math.max(maxExprRegs, rule.program().regCount());
         }
         return new TransitionDraft(priority, transition);
+    }
+
+    /**
+     * The named notifies a transition fires, baked once — Unreal's {@code TransitionStart} and
+     * {@code TransitionEnd} ({@code AnimStateTransitionNode.h:81-92}), which likewise end up in the
+     * generated class rather than being looked up per crossing.
+     *
+     * <p>A blank name is no notify; an unregistered notify type is no notify either, and no
+     * diagnostic — see {@link com.lowdragmc.entitystudio.core.notify.NotifyTypes#named}.
+     */
+    private CompiledTransition.Notifies compileTransitionNotifies(IRWire wire) {
+        NotifyEvent start = transitionNotify(wire.stringAttr("startNotify", ""));
+        NotifyEvent end = transitionNotify(wire.stringAttr("endNotify", ""));
+        return start == null && end == null ? CompiledTransition.Notifies.NONE
+                : new CompiledTransition.Notifies(start, end);
+    }
+
+    @Nullable
+    private NotifyEvent transitionNotify(String name) {
+        if (name.isBlank()) {
+            return null;
+        }
+        Notify notify = NotifyTypes.named(name.trim());
+        if (notify == null) {
+            return null;
+        }
+        // time 0 and track 0: it is not placed on a timeline at all, and the id only has to be
+        // unique among this graph's own events for the dispatcher's window table — which these
+        // never enter, being instants. Counted anyway so two transitions are never one event.
+        return NotifyEvent.of(transitionNotifyIds++, 0f, 0f, 0, notify);
     }
 
     /** @return the compiled rule, or {@code null} for an unconnected Result (exit-time-only transition). */

@@ -173,6 +173,21 @@ public class StateMachineScenario implements UIScenario {
                         return compiled.success();
                     })
                     .screenshot("28_sm_transition_disabled");
+
+            // the two notify names (Unreal's TransitionStart / TransitionEnd). What they then do is
+            // asserted end to end in AnimNotifyGameTest, which has a real notify registry and a
+            // real Event Graph; here the question is again only whether the row writes them down.
+            g.settleMs(300).step("type the two notify names", ctx -> {
+                ctx.el("#es_transition_start_notify").as(TextField.class).setText("Departed", true);
+                ctx.el("#es_transition_end_notify").as(TextField.class).setText("Arrived", true);
+            }).check("both names reached the IR", ctx -> {
+                IRWire wire = transitionWire(ctx, AlphaBlendOption.CUSTOM);
+                ctx.require("the Custom wire is still there", wire != null);
+                ctx.log("start = '" + wire.stringAttr("startNotify", "") + "', end = '"
+                        + wire.stringAttr("endNotify", "") + "'");
+                return "Departed".equals(wire.stringAttr("startNotify", ""))
+                        && "Arrived".equals(wire.stringAttr("endNotify", ""));
+            });
         });
 
         s.group("selecting a state reaches the same pane", g -> g

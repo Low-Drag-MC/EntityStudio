@@ -17,7 +17,11 @@ import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import com.lowdragmc.entitystudio.core.notify.StateNotify;
 import com.lowdragmc.entitystudio.core.notify.UnknownNotify;
 import com.lowdragmc.entitystudio.runtime.asset.NotifyCodec;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleContextEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
@@ -613,6 +617,62 @@ public final class AnimNotifyGameTest {
         frame(instance, 0.6f);
         assertEq(helper, "the crossing is seen by the listener, and nothing was called or thrown",
                 List.of("POINT:es:play_sound"), heard);
+        helper.succeed();
+    }
+
+    /**
+     * A <b>transition's</b> Start and End notify, all the way to an Event Graph entry — Unreal's
+     * {@code TransitionStart} / {@code TransitionEnd} ({@code AnimStateTransitionNode.h:81-92}).
+     *
+     * <p>⚠️ <b>The half no unit test can reach.</b> {@code core} cannot name {@code NamedNotify},
+     * so the compiler asks the notify <i>registry</i> for it — and an unregistered type and an
+     * author who typed no name are the same silence. A JUnit test bootstraps that registry by hand;
+     * only here is it the one a running game builds. The rest is what an author actually sees: a
+     * name typed on a transition, an {@code On Anim Notify} entry listening for it.
+     *
+     * <p>The two are timed differently on purpose — Start when the transition is taken, End when
+     * its crossfade finishes — so a single assertion that "a notify arrived" cannot pass for both.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTransitionsNotifiesReachTheEventGraph(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        NodeModel smNode = ESGameTestHelpers.addStateMachineNode(helper, main, "a", "b",
+                (ruleImpl, result) -> {
+                    NodeModel stateTime = addNode(ruleImpl, RuleContextEditorNodes.StateTime.class);
+                    NodeModel gt = addNode(ruleImpl, ExprEditorNodes.Gt.class);
+                    setInputConstant(gt, "b", 0.25f);
+                    wire(ruleImpl, stateTime, "out", gt, "a");
+                    wire(ruleImpl, gt, "out", result, "in");
+                    setOption(result, "duration", 0.5f);
+                    setOption(result, "startNotify", "Departed");
+                    setOption(result, "endNotify", "Arrived");
+                });
+        wire(main.graphModel, smNode, "pose",
+                findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+        AnimationBlueprint blueprint = withFloatVariable(new AnimationBlueprint(main), "Speed");
+        setSpeed(blueprint, addHandler(blueprint, "Departed"), 11f);
+        setSpeed(blueprint, addHandler(blueprint, "Arrived"), 22f);
+
+        AnimGraphInstance instance = running(helper, blueprint, "transition notifies",
+                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        int speed = instance.paramIndex("Speed");
+
+        frame(instance, 0.1f);
+        assertEq(helper, "the rule is still false, so nothing has been taken",
+                0f, instance.getParam(speed), EPS);
+
+        frame(instance, 0.2f);   // state_time 0.3 > 0.25: the transition is taken
+        assertEq(helper, "the Start notify reached its Event Graph entry",
+                11f, instance.getParam(speed), EPS);
+
+        frame(instance, 0.2f);   // 0.2 of a 0.5 crossfade
+        assertEq(helper, "and End has not fired half way through the blend",
+                11f, instance.getParam(speed), EPS);
+
+        frame(instance, 0.4f);   // past 0.5: the crossfade completes
+        assertEq(helper, "the End notify reached its own entry when the blend finished",
+                22f, instance.getParam(speed), EPS);
         helper.succeed();
     }
 

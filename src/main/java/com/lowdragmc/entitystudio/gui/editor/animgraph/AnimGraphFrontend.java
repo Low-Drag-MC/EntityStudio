@@ -180,6 +180,8 @@ public final class AnimGraphFrontend {
                 attrs.put("curveY2", result.readFloatOption("curveY2", linear.y2()));
                 attrs.put("disabled", result.readBoolOption("disabled", false));
                 attrs.put("minTimeBeforeReentry", result.readFloatOption("minTimeBeforeReentry", -1f));
+                attrs.put("startNotify", result.readStringOption("startNotify", ""));
+                attrs.put("endNotify", result.readStringOption("endNotify", ""));
                 return attrs;
             }
         }

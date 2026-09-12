@@ -6,7 +6,9 @@ import com.lowdragmc.entitystudio.core.animgraph.BlendProfileWeights;
 import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
 
@@ -66,6 +68,15 @@ public final class StateMachineNode extends AnimNode {
         /** Its drawn curve, read only when {@link #blendMode} is Custom. */
         BlendCurve blendCurve = BlendCurve.LINEAR;
         /**
+         * The notify the transition in flight fires when it completes, or null.
+         *
+         * <p>Held here rather than looked up again at completion because the transition that is
+         * finishing is not reachable from the state it is going to: a state's transitions are the
+         * ones leaving it.
+         */
+        @Nullable
+        NotifyEvent endNotify;
+        /**
          * Per-joint alpha scratch for a profiled transition. Allocated with the state rather than
          * per frame, and only for machines that can actually have one: a state machine whose
          * transitions are all plain crossfades never allocates it at all.
@@ -118,6 +129,7 @@ public final class StateMachineNode extends AnimNode {
         s.profileIndex = -1;
         s.blendMode = AlphaBlendOption.DEFAULT;
         s.blendCurve = BlendCurve.LINEAR;
+        s.endNotify = null;
         java.util.Arrays.fill(s.stateTime, 0f);
         if (s.lastEntry != null) {
             // ⚠️ Far enough in the past that a de-bounce cannot block the FIRST entry into a state:
@@ -192,7 +204,7 @@ public final class StateMachineNode extends AnimNode {
                 sm.states[s.to].poseRoot.update(instance, wt, dt);
             }
             if (s.elapsed >= s.duration) {
-                finishTransition(instance, s);
+                finishTransition(instance, s, weight);
             }
             return;
         }
@@ -333,9 +345,17 @@ public final class StateMachineNode extends AnimNode {
         s.stateTime[target] = 0f;
         s.lastEntry[target] = s.clock;
         instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_ENTER, sm.states[target].name));
+        // Unreal fires the Start notify from TransitionToState, before the entry is even built
+        // (AnimNode_StateMachine.cpp:1406) — so it is "the transition was taken", not "the blend
+        // reached somewhere", and a hard cut fires it too
+        queueNotify(instance, tr.notifies.start(), target, weight);
         if (tr.duration <= 0f) {
             s.current = target;
             instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_EXIT, sm.states[cur].name));
+            // ⚠️ A hard cut fires BOTH, in that order, in one update: Unreal builds a transition
+            // entry even for a crossfade of 0 and completes it, so Start and End both happen —
+            // there is simply no frame in between for anything to observe.
+            queueNotify(instance, tr.notifies.end(), target, weight);
             // register weights at the start position without advancing time
             sm.states[target].poseRoot.update(instance, weight, 0f);
         } else {
@@ -346,18 +366,44 @@ public final class StateMachineNode extends AnimNode {
             s.duration = tr.duration;
             s.blendMode = tr.blendMode;
             s.blendCurve = tr.blendCurve;
+            s.endNotify = tr.notifies.end();
             // ⚠️ Only honoured when the state was created with the scratch array. A machine whose
             // transitions gained a profile after its instances existed would otherwise index a null.
             s.profileIndex = s.boneAlphas == null ? -1 : tr.profileIndex;
         }
     }
 
-    private void finishTransition(AnimGraphInstance instance, State s) {
+    private void finishTransition(AnimGraphInstance instance, State s, float weight) {
         instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_EXIT, sm.states[s.from].name));
+        // Unreal's End notify is the crossfade completing, not the state changing
+        // (AnimNode_StateMachine.cpp:555, on the update that retires the entry)
+        queueNotify(instance, s.endNotify, s.to, weight);
+        s.endNotify = null;
         s.current = s.to;
         s.inTransition = false;
         s.from = -1;
         s.to = -1;
         s.profileIndex = -1;
+    }
+
+    /**
+     * Queues one of a transition's notifies — the same queue a clip's notifies go through, so it is
+     * delivered on the game thread after the update has joined and reaches the Event Graph's
+     * {@code On Anim Notify} exactly as a skeleton notify does (Unreal's
+     * {@code AddAnimNotifyFromGeneratedClass} → {@code AnimNotify_<Name>}).
+     *
+     * @param stateIndex the state this is about — the one being entered, for both notifies
+     * @param weight     this machine's share of the pose; the queue drops a notify below the
+     *                   event's threshold, which is what "a transition nobody can see" means
+     */
+    private void queueNotify(AnimGraphInstance instance, @Nullable NotifyEvent event, int stateIndex,
+                             float weight) {
+        if (event == null) {
+            return;
+        }
+        // sourceIsLeader true: a state machine is not a member of a sync group, so the "only the
+        // leader's notifies fire" rule has nothing to say about it
+        instance.notifyQueue().add(event, sm, sm.states[stateIndex].name(), weight, 0f, false,
+                true, 0);
     }
 }

@@ -48,6 +48,12 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("disabled", TypeHandles.BOOL).withDefaultValue(false).build();
         // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74); negative = no such rule
         context.addOption("minTimeBeforeReentry", TypeHandles.FLOAT).withDefaultValue(-1f).build();
+        // Unreal's TransitionStart / TransitionEnd notifies (AnimStateTransitionNode.h:81-92): a
+        // name, fired at AnimNotify_<Name>. Blank fires nothing. (Unreal's third one,
+        // TransitionInterrupt, is not here — nothing can interrupt a transition yet; see
+        // CompiledTransition.Notifies.)
+        context.addOption("startNotify", TypeHandles.STRING).withDefaultValue("").build();
+        context.addOption("endNotify", TypeHandles.STRING).withDefaultValue("").build();
         // Unreal's per-bone transition (FAnimationActiveTransitionEntry::BlendProfile,
         // AnimNode_StateMachine.h:68): "Specifying this will make the transition evaluate per-bone".
         // Blank is the ordinary whole-skeleton crossfade, and stays the default.

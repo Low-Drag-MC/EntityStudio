@@ -27,10 +27,40 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class NotifyTypes {
 
+    /**
+     * The type whose identity is <b>a name and nothing else</b> — Unreal's skeleton notify.
+     *
+     * <p>Named here because {@code core} decides that things fire one: a state machine transition's
+     * Start and End notify are exactly Unreal's, which likewise carry only a name
+     * ({@code AnimStateTransitionNode.h:81-92}, delivered by {@code AnimNotify_<Name>}). It cannot
+     * see the class that implements it — {@code runtime}'s {@code NamedNotify}, which reads this
+     * constant back so there is one spelling of the id.
+     */
+    public static final String NAMED_ID = "es:notify";
+
     private static final Map<String, NotifyType<?>> BY_ID = new ConcurrentHashMap<>();
     private static final List<NotifyType<?>> ORDERED = new CopyOnWriteArrayList<>();
 
     private NotifyTypes() {
+    }
+
+    /**
+     * A named instant notify — what {@code core} has instead of naming {@code NamedNotify}.
+     *
+     * @return null when {@link #NAMED_ID} is not registered, which on a running game it always is
+     *         (bootstrapped at mod construction) and in a unit test means the class was never
+     *         loaded. Null rather than a throw: a transition losing its notify is not worth
+     *         failing a compile that is otherwise fine.
+     */
+    @Nullable
+    public static Notify named(String name) {
+        NotifyType<?> type = BY_ID.get(NAMED_ID);
+        if (type == null) {
+            return null;
+        }
+        Notify notify = type.create();
+        notify.relabel(name);
+        return notify;
     }
 
     /**

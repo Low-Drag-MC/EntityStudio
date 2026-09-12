@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -362,6 +363,22 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
                             BlendProfileMode.TIME_FACTOR);
             blendProfile.selector.setId("es_transition_blend_profile");
             group.addConfigurator(blendProfile);
+            // Unreal's TransitionStart / TransitionEnd (AnimStateTransitionNode.h:81-92): a notify
+            // name, delivered to the Event Graph's On Anim Notify exactly as a clip's named notify
+            var startNotify = new StringConfigurator("es.transition.start_notify",
+                    () -> result.readStringOption("startNotify", ""),
+                    value -> AnimEditorNode.writeOption(resultModel, "startNotify", value),
+                    "", false);
+            startNotify.textField.setId("es_transition_start_notify");
+            startNotify.setTips("es.transition.start_notify.tips");
+            group.addConfigurator(startNotify);
+            var endNotify = new StringConfigurator("es.transition.end_notify",
+                    () -> result.readStringOption("endNotify", ""),
+                    value -> AnimEditorNode.writeOption(resultModel, "endNotify", value),
+                    "", false);
+            endNotify.textField.setId("es_transition_end_notify");
+            endNotify.setTips("es.transition.end_notify.tips");
+            group.addConfigurator(endNotify);
             father.addConfigurator(group);
         });
     }
