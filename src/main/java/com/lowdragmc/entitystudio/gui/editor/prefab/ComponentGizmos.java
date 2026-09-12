@@ -125,7 +125,7 @@ public final class ComponentGizmos {
     /**
      * Whether this kind is drawn for <b>every</b> object rather than only the selected one.
      *
-     * <p>Off by default. A character rig carries a volume on a dozen bones and a physics bone on
+     * <p>Off by default. A character rig carries a volume on a dozen bones and an Anim Dynamics chain on
      * several chains, and all of them at once is a ball of lines that hides the model they are
      * supposed to be placed against.
      */

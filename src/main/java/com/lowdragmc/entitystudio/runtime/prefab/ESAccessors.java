@@ -69,7 +69,7 @@ public final class ESAccessors {
                 .copyMark(com.lowdragmc.entitystudio.core.collision.ChannelRule::copy)
                 .build(), 100);
 
-        // A physics bone's sphere limit — same shape, same reason, same mutability.
+        // An Anim Dynamics sphere limit — same shape, same reason, same mutability.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
                         com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit.class)
                 .codec(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit.CODEC)

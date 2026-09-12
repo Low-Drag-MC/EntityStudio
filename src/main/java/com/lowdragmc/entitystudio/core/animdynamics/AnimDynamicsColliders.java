@@ -6,7 +6,7 @@ import org.joml.Vector3f;
  * <b>The shapes a chain is not allowed through</b>, in the simulation's space, rebuilt every frame.
  *
  * <p>Unreal's {@code FAnimPhysSphericalLimit} and {@code FAnimPhysPlanarLimit} — and the important
- * thing about them is what they are <i>not</i>. A physics bone does not collide against the world,
+ * thing about them is what they are <i>not</i>. An Anim Dynamics chain does not collide against the world,
  * against other entities, or against a physics engine. It collides against a handful of spheres and
  * planes that somebody attached to bones of this same rig, and nothing else. That is the whole of
  * collision for secondary motion in Unreal, and it is enough: a braid needs to miss the head and the

@@ -7,7 +7,7 @@ import org.joml.Vector3f;
 /**
  * <b>One rigid body of a physics-bone chain</b> — Unreal's {@code FAnimPhysRigidBody}.
  *
- * <p>A physics bone is not a physics-engine body. It lives in a tiny solver of its own that runs
+ * <p>An Anim Dynamics body is not a physics-engine body. It lives in a tiny solver of its own that runs
  * inside the animation frame, in the rig's own space, and never meets the world's collision at all.
  * That is Unreal's arrangement and not an economy: {@code AnimNode_AnimDynamics} — the node a braid,
  * a tail or a cape is authored with — runs {@code FAnimPhys}, a solver Epic wrote for exactly this
