@@ -103,6 +103,67 @@ class MorphWeightsTest {
         assertEquals(afterEmptyClear, renderer.morphVersion(), "clearing nothing is not a change");
     }
 
+    /**
+     * ⚠️⚠️ Both sources at once, which is the only case where the precedence means anything: while a
+     * curve is driving a name it <b>wins</b>, and the scripted value is still there underneath for
+     * when it stops (doc 31 §3.4). A mutation that dropped the precedence survived every other test
+     * in this file, because none of them had a curve.
+     */
+    @Test
+    void aCurveDrivenWeightWinsOverAScriptedOneAndGivesItBackAfterwards() {
+        SkinnedMeshRendererComponent renderer = renderer();
+        renderer.setMorphWeight("Smile", 0.25f);
+        renderer.setCurveMorphWeight("Smile", 0.75f);
+
+        assertTrue(renderer.isCurveDriven("Smile"));
+        assertEquals(0.75f, renderer.morphWeight("Smile"), EPS, "the curve is what shows");
+        assertEquals(0.25f, renderer.scriptedMorphWeight("Smile"), EPS, "and the script's value is kept");
+        assertEquals(0.75f, renderer.morphWeightsFor(face())[0], EPS, "the deformer gets the curve's");
+
+        renderer.setCurveMorphWeight("Smile", 0f);
+        assertFalse(renderer.isCurveDriven("Smile"));
+        assertEquals(0.25f, renderer.morphWeight("Smile"), EPS, "and the script's comes back");
+    }
+
+    @Test
+    void aCurveDrivenWeightOnItsOwnStillDeformsAndStillMovesTheVersion() {
+        SkinnedMeshRendererComponent renderer = renderer();
+        int before = renderer.morphVersion();
+        renderer.setCurveMorphWeight("Blink", 1f);
+        assertNotEquals(before, renderer.morphVersion(), "the buffer has to be re-deformed");
+        float[] weights = renderer.morphWeightsFor(face());
+        assertNotNull(weights, "a curve alone is enough to take the deformed path");
+        assertEquals(1f, weights[1], EPS);
+        assertTrue(renderer.morphTargetsInUse().contains("Blink"));
+    }
+
+    /** ⚠️ A curve-driven weight is derived, so it must not travel — every copy computes its own. */
+    @Test
+    void aCurveDrivenWeightIsNotSavedOrSent() {
+        SkinnedMeshRendererComponent renderer = renderer();
+        renderer.setCurveMorphWeight("Smile", 0.5f);
+        CompoundTag saved = ESStateSync.capture(List.of(renderer));
+
+        SkinnedMeshRendererComponent restored = renderer();
+        assertTrue(ESStateSync.restore(List.of(restored), saved));
+        assertEquals(0f, restored.morphWeight("Smile"), EPS,
+                "the receiver derives it from the same animation, so sending it would be two truths");
+    }
+
+    @Test
+    void clearingTheScriptedWeightsLeavesTheCurveDrivenOnesAlone() {
+        SkinnedMeshRendererComponent renderer = renderer();
+        renderer.setMorphWeight("Smile", 0.25f);
+        renderer.setCurveMorphWeight("Blink", 1f);
+
+        renderer.clearMorphWeights();
+
+        assertEquals(0f, renderer.morphWeight("Smile"), EPS);
+        assertEquals(1f, renderer.morphWeight("Blink"), EPS, "a curve is not a script's to clear");
+        renderer.clearCurveMorphWeights();
+        assertEquals(0f, renderer.morphWeight("Blink"), EPS);
+    }
+
     @Test
     void anEmptyNameIsIgnoredRatherThanStored() {
         SkinnedMeshRendererComponent renderer = renderer();

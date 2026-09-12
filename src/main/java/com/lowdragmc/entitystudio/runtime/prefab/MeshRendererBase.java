@@ -410,6 +410,43 @@ public abstract class MeshRendererBase extends ESComponent {
                         }
                     }));
         }
+        addMorphRows(father);
+    }
+
+    /**
+     * One row per morph target the resolved mesh carries — doc 31 §3.5.
+     *
+     * <p>⚠️ Built from the <b>mesh's</b> shapes rather than from the weight table, for the same
+     * reason the material rows are built from its slots: the mesh decides what exists, and a row per
+     * stored weight would show nothing at all on the neutral face an author wants to start posing.
+     *
+     * <p>⚠️ A shape an animation curve is driving is shown with its curve's value and marked as
+     * such: an author dragging that slider would see it snap back on the next frame, and the honest
+     * answer to "why" is a label rather than a row that silently does nothing.
+     */
+    private void addMorphRows(ConfiguratorGroup father) {
+        Mesh resolved = mesh();
+        if (resolved == null) {
+            return;
+        }
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        for (int s = 0; s < resolved.submeshCount(); s++) {
+            SubMesh submesh = resolved.submesh(s);
+            for (int t = 0; t < submesh.morphTargetCount(); t++) {
+                names.add(submesh.morphTarget(t).name());
+            }
+        }
+        for (String name : names) {
+            var row = new com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator(
+                    name, () -> morphWeight(name), value -> setMorphWeight(name, value.floatValue()),
+                    0f, false);
+            row.setRange(0f, 1f);
+            if (isCurveDriven(name)) {
+                row.setTips(net.minecraft.network.chat.Component
+                        .translatable("entitystudio.renderer.morph.curve_driven"));
+            }
+            father.addConfigurator(row);
+        }
     }
 
     /**

@@ -80,9 +80,13 @@ class AdditiveSlotTest {
     }
 
     private static AnimGraphInstance instance(Skeleton rig, Clip idle) {
+        return instance(rig, idle, SLOT);
+    }
+
+    private static AnimGraphInstance instance(Skeleton rig, Clip idle, String slotName) {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode slot = g.add(NodeTypeIds.SLOT, opts("slotName", SLOT));
+        IRNode slot = g.add(NodeTypeIds.SLOT, opts("slotName", slotName));
         IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", idle.name()));
         g.wire(seq, "pose", slot, "source");
         g.wire(slot, "pose", out, "result");
@@ -231,6 +235,31 @@ class AdditiveSlotTest {
         // spine delta 4.5 - 0.5 = 4 at weight 0.5; arm delta 4 - 0 = 4 at weight 0.25
         assertEquals(2f, pose.tx(1), EPS, "the profiled bone takes half the delta a quarter of the way in");
         assertEquals(1f, pose.tx(2), EPS, "the unprofiled one takes a quarter");
+    }
+
+    /**
+     * ⚠️⚠️ A montage with <b>two slot tracks of different kinds</b>: the first track's clip is
+     * ordinary and the second's is additive, and a Slot node on the second must read <i>its own</i>
+     * track. Every other test here has one track, where "this slot's track" and "the montage's first
+     * track" are the same thing — which is exactly how a mutation that read track 0 survived them.
+     */
+    @Test
+    void aSlotReadsItsOwnTracksKindNotTheMontagesFirst() {
+        Skeleton rig = rig();
+        Clip ordinary = spineAt("swing", 4f);
+        Clip additive = additiveSpine("punch", 2f);
+        AnimGraphInstance instance = instance(rig, spineAt("idle", 3f), "Upper");
+        MontagePlayer player = attach(instance, ordinary, additive);
+
+        player.play(new Montage("two_track", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("swing", 0f, 1f))),
+                        new MontageSlotTrack("Upper", List.of(new MontageSegment("punch", 0f, 1f)))),
+                Montage.defaultSections(), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0, Clip.NO_NOTIFIES));
+        frame(player, instance, 0.1f);
+
+        assertEquals(4.5f, spineX(instance), EPS,
+                "the Upper slot's own track is additive: the graph's 3 plus a delta of 2 - 0.5");
     }
 
     // ============================================================ the server's graph-less path

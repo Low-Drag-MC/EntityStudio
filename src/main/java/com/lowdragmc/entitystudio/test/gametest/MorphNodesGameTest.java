@@ -48,18 +48,28 @@ public final class MorphNodesGameTest {
 
     private static final String SCRIPT_REF = "estest:morph_nodes";
     private static final String SHAPE = "Smile";
+    /** A second shape no curve ever mentions — see {@link #faceMesh()}. */
+    private static final String OTHER_SHAPE = "Blink";
     private static final String MESH_REF = "face";
 
     private MorphNodesGameTest() {
     }
 
-    /** A one-triangle mesh carrying one shape called {@value #SHAPE}. */
+    /**
+     * A one-triangle mesh carrying <b>two</b> shapes: {@value #SHAPE}, which a curve drives, and
+     * {@value #OTHER_SHAPE}, which nothing does.
+     *
+     * <p>⚠️⚠️ Two rather than one on purpose. With a single shape, "the curve of this shape's name"
+     * and "the first curve there is" are the same answer, and a build that drove every shape from
+     * one curve would pass every assertion below — which is exactly what a mutation proved.
+     */
     private static Mesh faceMesh() {
         float[] positions = {0, 0, 0, 1, 0, 0, 0, 1, 0};
         float[] normals = {0, 0, 1, 0, 0, 1, 0, 0, 1};
         MorphTarget smile = new MorphTarget(SHAPE, new int[]{1}, new float[]{0, 1, 0}, null);
+        MorphTarget blink = new MorphTarget(OTHER_SHAPE, new int[]{2}, new float[]{0, -1, 0}, null);
         SubMesh submesh = new SubMesh(0, positions, normals, new float[6], null, null, null,
-                new int[]{0, 1, 2}, new MorphTarget[]{smile});
+                new int[]{0, 1, 2}, new MorphTarget[]{smile, blink});
         return new Mesh("face", new String[0], new Matrix4f[0], new SubMesh[]{submesh});
     }
 
@@ -142,6 +152,10 @@ public final class MorphNodesGameTest {
         assertTrue(helper, "the weight followed the curve up: " + early + " then " + later,
                 later > early + 0.2f);
         assertTrue(helper, "and it is a weight, not a flag: " + later, later > 0f && later <= 1f);
+        // ⚠️ and the OTHER shape, which no curve mentions, is untouched — "by name" means by name
+        assertEq(helper, "the shape no curve names stayed at zero",
+                0f, renderer.morphWeight(OTHER_SHAPE), 1e-4f);
+        assertTrue(helper, "and nothing claims to be driving it", !renderer.isCurveDriven(OTHER_SHAPE));
         helper.succeed();
     }
 
@@ -165,6 +179,49 @@ public final class MorphNodesGameTest {
 
         assertEq(helper, "no curve, no weight", 0f, renderer.morphWeight(SHAPE), 1e-4f);
         assertTrue(helper, "and nothing claims to be driving it", !renderer.isCurveDriven(SHAPE));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>The curve has to be let go of when the animation carrying it goes away.</b> Swapping the
+     * blueprint for one whose clip has no such curve rebinds the graph with a fresh curve table, and
+     * a face left frozen in the last expression it was given is the failure — which no test that only
+     * ever plays one clip can see.
+     */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void aCurveThatWentAwayReleasesTheShapeItWasDriving(GameTestHelper helper) {
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var blueprint = giveBlueprint(pig, clipBlueprint("a"),
+                meshLibrary(ref -> clipWithCurve(), ref -> faceMesh()),
+                root -> {
+                    var renderer = new SkinnedMeshRendererComponent();
+                    renderer.setMeshName(MESH_REF);
+                    root.addComponent(renderer);
+                });
+        MeshRendererBase renderer = rendererOf(blueprint);
+
+        for (int i = 0; i < 20; i++) {
+            frameThenTick(pig);
+        }
+        assertTrue(helper, "the curve is driving it to start with", renderer.isCurveDriven(SHAPE));
+
+        // ⚠️ The state is set here rather than produced: what produces it is a REBIND to a graph
+        // whose clips no longer carry that curve (the interned curve table is rebuilt, and the name
+        // stops resolving), or a mesh swapped for one whose shape something else was driving —
+        // neither of which this fixture can reach, because a graph's curve table only ever grows.
+        // So what this pins is the contract: a shape left curve-driven with no curve behind it is
+        // released on the next frame, rather than frozen in the last expression it was given.
+        renderer.setCurveMorphWeight(OTHER_SHAPE, 1f);
+        assertTrue(helper, "the second shape is now marked driven", renderer.isCurveDriven(OTHER_SHAPE));
+
+        frameThenTick(pig);
+
+        assertTrue(helper, "and the frame let it go again", !renderer.isCurveDriven(OTHER_SHAPE));
+        assertEq(helper, "so that face went back to neutral", 0f, renderer.morphWeight(OTHER_SHAPE), 1e-4f);
+        assertTrue(helper, "while the shape a curve really does drive is still driven",
+                renderer.isCurveDriven(SHAPE));
         helper.succeed();
     }
 

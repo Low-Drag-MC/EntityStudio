@@ -129,6 +129,7 @@
   "animation": "Animation",
   "entitystudio.renderer.mesh": "Mesh",
   "entitystudio.renderer.root_bone": "Root Bone",
+  "entitystudio.renderer.morph.curve_driven": "An animation curve of this name is driving this shape; a value typed here applies only while nothing is.",
   "entitystudio.animation.root_bone": "Root Bone",
   "entitystudio.prefab_instance.prefab": "Prefab",
   "entitystudio.prefab_instance.prefab.tips": "Which prefab to expand here, as a ResourceLocation - entitystudio:sword resolves to <assets>/entitystudio/prefabs/sword.esprefab.",
