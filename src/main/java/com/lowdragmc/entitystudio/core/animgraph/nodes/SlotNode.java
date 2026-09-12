@@ -67,28 +67,6 @@ public final class SlotNode extends AnimNode {
         }
     }
 
-    /**
-     * The four per-joint arrays a per-bone blend needs, made once and reused — see
-     * {@link #evaluatePerBone}. Allocated only for a slot that has actually seen a blend profile.
-     */
-    static final class PerBone {
-        final float[] weights;
-        final float[] totals;
-        final float[] accumulated;
-        final float[] alphas;
-
-        PerBone(int joints) {
-            weights = new float[joints];
-            totals = new float[joints];
-            accumulated = new float[joints];
-            alphas = new float[joints];
-        }
-
-        int length() {
-            return weights.length;
-        }
-    }
-
     static final class State {
         float slotWeight;
         float sourceWeight;
@@ -97,8 +75,9 @@ public final class SlotNode extends AnimNode {
         final Map<Montage, MontageCurves> montageCurves = new HashMap<>();
         /** The blend profiles the playing montages named, expanded against this graph's skeleton. */
         final MontageBoneBlend.Cache profiles = new MontageBoneBlend.Cache();
+        /** Made on the first blend that names a table, and never again — see {@link #evaluatePerBone}. */
         @Nullable
-        PerBone perBone;
+        MontageBoneBlend.Scratch perBone;
         /** Scratch for one curve sample — this runs every update and must not allocate. */
         final float[] curveSample = new float[1];
         final Vector3f travel = new Vector3f();
@@ -325,13 +304,19 @@ public final class SlotNode extends AnimNode {
      * <p>⚠️ Curves are <b>not</b> touched here and are accumulated in {@code updateNode} at the
      * scalar weight, which is Unreal's own asymmetry ({@code AnimInstanceProxy.cpp:1863-1866}): a
      * curve has no bones to be weighted per.
+     *
+     * <p>⚠️ Each montage's weights are computed <b>twice</b> — once per pass — rather than kept in a
+     * row per pose the way Unreal keeps them ({@code PerBoneWeights[pose][bone]}). That is one
+     * multiply, or two easing curves, per joint per montage, and only while a blend profile is
+     * running; a row per pose would mean a second dimension to grow and to bound. If this ever shows
+     * up in a profile, that is the trade to revisit.
      */
     private void evaluatePerBone(AnimGraphInstance instance, State s, MontagePlayer montages,
                                  LocalPose out, boolean sourceKept) {
-        int joints = instance.binding().skeleton().jointCount();
-        s.perBone = s.perBone == null || s.perBone.length() != joints ? new PerBone(joints) : s.perBone;
-        PerBone bone = s.perBone;
-        java.util.Arrays.fill(bone.totals, 0f);
+        MontageBoneBlend.Scratch bone = MontageBoneBlend.scratchFor(s.perBone,
+                instance.binding().skeleton().jointCount());
+        s.perBone = bone;
+        bone.reset();
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
             if (!contributes(state)) {

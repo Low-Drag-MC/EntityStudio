@@ -59,6 +59,46 @@ public final class MontageBoneBlend {
     }
 
     /**
+     * The four per-joint arrays a per-bone blend works in, made once and reused — the slot node and
+     * the server's graph-less path each keep one beside their clip bindings.
+     *
+     * <p>⚠️ Nothing here is allocated per frame, and nothing is shared between the two: this runs on
+     * a worker, on whatever pose a montage is being blended into.
+     */
+    public static final class Scratch {
+
+        /** One montage's weight per joint — refilled for each montage, twice per frame. */
+        public final float[] weights;
+        /** Σ of every montage's, so a joint knows what it owes before anything is blended. */
+        public final float[] totals;
+        /** What each joint has taken so far, seeded with what the pose underneath keeps. */
+        public final float[] accumulated;
+        /** What the next pose enters at, per joint — {@code LocalPose.blendPerJoint}'s argument. */
+        public final float[] alphas;
+
+        public Scratch(int joints) {
+            weights = new float[joints];
+            totals = new float[joints];
+            accumulated = new float[joints];
+            alphas = new float[joints];
+        }
+
+        public int joints() {
+            return weights.length;
+        }
+
+        /** Ready for another frame: the totals are the only thing that must not carry over. */
+        public void reset() {
+            java.util.Arrays.fill(totals, 0f);
+        }
+    }
+
+    /** {@code scratch} if it fits {@code joints}, a new one otherwise — a rig can change under it. */
+    public static Scratch scratchFor(@Nullable Scratch scratch, int joints) {
+        return scratch != null && scratch.joints() == joints ? scratch : new Scratch(joints);
+    }
+
+    /**
      * The profiles a slot has resolved, expanded once per name.
      *
      * <p>Kept beside the clip bindings that {@code SlotNode} and {@link MontagePose} already cache
@@ -141,7 +181,12 @@ public final class MontageBoneBlend {
     public static float boneWeight(BlendProfileMode mode, float boneFactor, AlphaBlendOption option,
                                    float linearAlpha, float desiredValue, float startAlpha, float weight) {
         if (mode == BlendProfileMode.WEIGHT_FACTOR) {
-            return Math.max(weight * boneFactor, MIN_WEIGHT);
+            // ⚠️ Not clamped above 1 — a factor of 2 does mean twice the weight, and what brings it
+            // back into range is the per-bone normalisation. NaN is caught, though: an authored NaN
+            // would otherwise reach LocalPose.blendPerJoint, whose `w > 0` test is false for it, and
+            // every joint would silently hold the pose underneath for as long as the blend ran.
+            float scaled = weight * boneFactor;
+            return Float.isNaN(scaled) ? MIN_WEIGHT : Math.max(scaled, MIN_WEIGHT);
         }
         if (mode != BlendProfileMode.TIME_FACTOR) {
             return weight;   // a mask never reaches here; see Cache#expand

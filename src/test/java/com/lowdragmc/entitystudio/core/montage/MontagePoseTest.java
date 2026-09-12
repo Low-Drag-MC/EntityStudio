@@ -228,27 +228,12 @@ class MontagePoseTest {
         assertEquals(0.5f, armX(out), 0.02f);
     }
 
-    /**
-     * ⚠️ A <b>blend mask</b> named by a montage is refused, so the montage blends as if it had named
-     * nothing. Applied, the arm — which the mask does not mention, and whose mask default is 0 —
-     * would sit at the bind pose for the whole blend.
-     */
-    @Test
-    void aBlendMaskNamedByAMontageIsIgnoredRatherThanApplied() {
-        Clip clip = spineAndArmAt2("swing");
-        Skeleton rig = riggedWith(new BlendProfile("Mask", BlendProfileMode.BLEND_MASK,
-                List.of(new BlendProfile.Entry("spine", 1f, false))));
-        MontagePlayer player = MontagePlayerTest.player(
-                new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
-        player.play(profiled(clip, 1f, "Mask"), 1f, 0f, true);
-
-        player.advance(0.25f);
-
-        LocalPose out = new LocalPose(3);
-        MontagePose.evaluate(player, rig, RootMotionMode.DEFAULT, out, new MontagePose.Cache());
-        assertEquals(0.5f, armX(out), 0.02f);
-        assertEquals(0.5f, spineX(out), 0.02f);
-    }
+    // ⚠️ There was a third test here — "a blend mask named by a montage is ignored rather than
+    // applied" — and it could not fail. A mask's per-bone number is never read on this path
+    // (MontageBoneBlend.boneWeight answers with the montage's own weight for any mode that is not a
+    // factor), so applying one and refusing one produce the same pose to the last bit. What the
+    // refusal is actually worth is asserted where it can be: MontageBoneBlendTest's `assertNull` on
+    // the resolution, and es_montage_editor's check that the picker does not offer a mask at all.
 
     /**
      * ⚠️ Two montages at once, which no other test here has. Each is folded in at its share of

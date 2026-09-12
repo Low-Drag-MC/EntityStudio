@@ -26,11 +26,14 @@ import java.util.Map;
  * and the blend out — and matches it in between, which is where the hit windows are.
  *
  * <p>Every slot track of every playing montage contributes, in play order, each montage weighted by
- * its own blend weight ({@link MontageEvalState#weight()}) the way the slot node weights it. A
- * montage with two slot tracks lays the second track's clip over the first's on the same scratch
- * pose: slots are disjoint sets of bones in practice, and without a graph there is no mask to say
- * otherwise. The segment under the playhead and the clip time inside it are found the way the slot
- * node finds them, through the same {@link #sampleTime}.
+ * its own blend weight ({@link MontageEvalState#weight()}) the way the slot node weights it — or
+ * <b>bone by bone</b>, when a montage's blend names a per-bone table ({@link MontageBoneBlend}, doc
+ * 24 §4.15); that path is taken only while such a blend is running, and for the same reason the bind
+ * pose stands in for the graph's at all: this is the pose a hit is judged against. A montage with
+ * two slot tracks lays the second track's clip over the first's on the same scratch pose: slots are
+ * disjoint sets of bones in practice, and without a graph there is no mask to say otherwise. The
+ * segment under the playhead and the clip time inside it are found the way the slot node finds them,
+ * through the same {@link #sampleTime}.
  */
 public final class MontagePose {
 
@@ -55,14 +58,9 @@ public final class MontagePose {
         private final Vector3f travel = new Vector3f();
         /** The per-bone tables the playing montages' blends name — see {@link MontageBoneBlend}. */
         private final MontageBoneBlend.Cache profiles = new MontageBoneBlend.Cache();
+        /** Made on the first blend that names a table; the slot node keeps the same thing. */
         @Nullable
-        private float[] weights;
-        @Nullable
-        private float[] totals;
-        @Nullable
-        private float[] accumulated;
-        @Nullable
-        private float[] alphas;
+        private MontageBoneBlend.Scratch perJoint;
 
         Bound bind(Clip clip, Skeleton skeleton) {
             Bound b = bound.get(clip);
@@ -87,20 +85,12 @@ public final class MontagePose {
             bound.clear();
             scratch = null;
             profiles.clear();
-            weights = null;
-            totals = null;
-            accumulated = null;
-            alphas = null;
+            perJoint = null;
         }
 
-        /** The four per-joint arrays a per-bone blend needs, made on the first blend that wants them. */
-        private void perJoint(int joints) {
-            if (weights == null || weights.length != joints) {
-                weights = new float[joints];
-                totals = new float[joints];
-                accumulated = new float[joints];
-                alphas = new float[joints];
-            }
+        private MontageBoneBlend.Scratch perJoint(int joints) {
+            perJoint = MontageBoneBlend.scratchFor(perJoint, joints);
+            return perJoint;
         }
     }
 
@@ -121,7 +111,6 @@ public final class MontagePose {
         // eval states are read from
         montages.snapshotForEvaluation();
         skeleton.copyBindPoseTo(out);
-        LocalPose sample = cache.scratch(skeleton.jointCount());
         // The bind pose stands in for the graph's pose, with the weight the slot node gives its
         // source: one minus the montages' total. So a montage blending in moves the bones from
         // the bind pose towards its own, the way the client's move from the graph's — rather than
@@ -137,6 +126,7 @@ public final class MontagePose {
         if (perBone) {
             return evaluatePerBone(montages, skeleton, mode, out, cache);
         }
+        LocalPose sample = cache.scratch(skeleton.jointCount());
         float accumulated = 1f - Math.min(1f, total);
         boolean any = false;
         for (int i = 0; i < montages.evalCount(); i++) {
@@ -164,20 +154,20 @@ public final class MontagePose {
     private static boolean evaluatePerBone(MontagePlayer montages, Skeleton skeleton, RootMotionMode mode,
                                            LocalPose out, Cache cache) {
         int joints = skeleton.jointCount();
-        cache.perJoint(joints);
+        MontageBoneBlend.Scratch bone = cache.perJoint(joints);
         LocalPose sample = cache.scratch(joints);
-        java.util.Arrays.fill(cache.totals, 0f);
+        bone.reset();
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
             if (state.weight() <= AnimNode.RELEVANCY_EPS) {
                 continue;
             }
-            MontageBoneBlend.fill(cache.weights, cache.profiles.profile(skeleton, state.blendProfile()), state);
-            MontageBoneBlend.accumulate(cache.totals, cache.weights);
+            MontageBoneBlend.fill(bone.weights, cache.profiles.profile(skeleton, state.blendProfile()), state);
+            MontageBoneBlend.accumulate(bone.totals, bone.weights);
         }
         // the bind pose keeps what the montages leave it, joint by joint — the same complement the
         // scalar path above takes from one minus the total
-        MontageBoneBlend.seed(cache.accumulated, cache.totals, true);
+        MontageBoneBlend.seed(bone.accumulated, bone.totals, true);
         boolean any = false;
         for (int i = 0; i < montages.evalCount(); i++) {
             MontageEvalState state = montages.evalState(i);
@@ -185,9 +175,9 @@ public final class MontagePose {
                     || !samplePose(state, skeleton, mode, sample, cache)) {
                 continue;
             }
-            MontageBoneBlend.fill(cache.weights, cache.profiles.profile(skeleton, state.blendProfile()), state);
-            MontageBoneBlend.step(cache.alphas, cache.accumulated, cache.weights);
-            out.blendPerJoint(sample, cache.alphas);
+            MontageBoneBlend.fill(bone.weights, cache.profiles.profile(skeleton, state.blendProfile()), state);
+            MontageBoneBlend.step(bone.alphas, bone.accumulated, bone.weights);
+            out.blendPerJoint(sample, bone.alphas);
             any = true;
         }
         return any;
