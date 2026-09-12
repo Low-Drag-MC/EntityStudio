@@ -160,15 +160,51 @@ public final class Montage {
             if (!notify.isBranchingPoint()) {
                 continue;
             }
-            markers.add(new BranchingPoint(notify.time(), i, true));
+            markers.add(new BranchingPoint(triggerTime(notify.time(), sorted), i, true));
             if (notify.isState()) {
-                markers.add(new BranchingPoint(notify.endTime(), i, false));
+                markers.add(new BranchingPoint(triggerTime(notify.endTime(), sorted), i, false));
                 stateIndices.add(i);
             }
         }
         markers.sort(Comparator.comparingDouble(BranchingPoint::triggerTime));
         this.branchingPoints = markers.toArray(new BranchingPoint[0]);
         this.branchingStateNotifyIndices = stateIndices.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /**
+     * ⚠️ <b>How far before a section boundary a marker sitting on it is triggered</b> —
+     * {@code NOTIFY_TRIGGER_OFFSET} ({@code AnimTypes.cpp:13}, {@code UE_KINDA_SMALL_NUMBER}).
+     */
+    public static final float NOTIFY_TRIGGER_OFFSET = 1e-4f;
+
+    /**
+     * When a branching point sits <b>exactly on a section boundary</b>, the instant the sub-stepper
+     * stops on is nudged just before it — Unreal's {@code CalculateOffsetFromSections}
+     * ({@code AnimMontage.cpp:887-898}) with {@code EAnimEventTriggerOffsets::OffsetBefore}.
+     *
+     * <p>This is what makes the most natural way to author a combo window work: a window that closes
+     * exactly where the section ends. Without the nudge its end lands on the same instant the
+     * sub-stepper consumes the boundary at, and the handler that would have queued the next section
+     * runs <i>after</i> the montage has already decided there is none — so the window's last frame
+     * silently does nothing. With it, the window closes on the section's last sub-step and the
+     * boundary is consumed on the next one, which is the order everything else assumes.
+     *
+     * <p>⚠️ <b>Not below zero</b>, which is where we leave Unreal: a notify at the very start of a
+     * montage coincides with the first section's own start, and Unreal nudges that one to
+     * {@code -1e-4} — out of reach of a sub-stepper that starts at 0 and looks in
+     * {@code (from, to]}, so the notify never fires at all. There is nothing to be "just before" at
+     * the start of a montage.
+     */
+    private static float triggerTime(float time, MontageSection[] sections) {
+        if (time <= NOTIFY_TRIGGER_OFFSET) {
+            return time;
+        }
+        for (MontageSection section : sections) {
+            if (Math.abs(section.time() - time) <= NOTIFY_TRIGGER_OFFSET) {
+                return time - NOTIFY_TRIGGER_OFFSET;
+            }
+        }
+        return time;
     }
 
     /** The sections a montage gets when it has none: one, called {@value #DEFAULT_SECTION}, at 0. */

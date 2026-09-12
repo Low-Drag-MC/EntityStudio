@@ -403,6 +403,52 @@ class MontagePlayerTest {
         assertEquals(List.of("started:m", "blendedIn:m", "section:C:false"), recorder.events);
     }
 
+    /**
+     * <b>A window that closes exactly where its section ends still gets to decide what comes next</b>
+     * — the combo window an author reaches for first (doc 24 §4.16).
+     *
+     * <p>⚠️ The window's End and the section's boundary are the same instant, and the boundary is
+     * consumed <i>after</i> the events of the sub-step that reached it. Without Unreal's trigger
+     * offset ({@code CalculateOffsetFromSections}: a marker on a boundary fires {@code 1e-4} before
+     * it) the End lands on the sub-step that has already read the link, so the handler queues the
+     * next section one sub-step too late and the montage stops on the section it was in — the
+     * author's last frame of the window silently does nothing.
+     *
+     * <p>Auto blend-out is off so that the only thing this can be measuring is the order of the two
+     * events: with it on, the same montage would have begun blending out before the window even
+     * opened, which is a different (and authored) deadline.
+     */
+    @Test
+    void aWindowClosingOnTheSectionBoundaryStillChoosesTheNextSection() {
+        Clip clip = clip("combo", 1f);
+        // the window runs 0.3 → 0.5, and section B starts at exactly 0.5
+        NotifyEvent window = com.lowdragmc.entitystudio.core.notify.TestNotifies.state(0.3f, 0.2f, "ComboWindow")
+                .withTickType(NotifyTickType.BRANCHING_POINT);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                List.of(new MontageSection("A", 0f), new MontageSection("B", 0.5f)),
+                INSTANT, LINEAR_QUARTER, -1f, false, window);
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        var deciding = new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+        deciding.setMontages(player);
+        deciding.addListener(fire -> {
+            recorder.fires.add(fire);
+            // the last thing the window does on its way out, which is when a combo script knows
+            // whether the button was pressed
+            if (fire.name().equals("ComboWindow") && fire.phase() == NotifyPhase.END) {
+                player.setNextSection("A", "B", montage);
+            }
+        });
+        player.setNotifySink(deciding);
+        MontageInstance instance = player.instance(player.play(montage));
+
+        player.advance(0.6f);
+
+        assertEquals(List.of("started:m", "blendedIn:m", "section:B:false"), recorder.events);
+        assertEquals(0.6f, instance.position(), EPS, "straight on into B rather than stopping at A's end");
+        assertTrue(instance.isPlaying());
+    }
+
     @Test
     void stopBlendsOutAsInterruptedSilencesNotifiesAndOnlyEverShortens() {
         Clip clip = clip("swing", 1f);
