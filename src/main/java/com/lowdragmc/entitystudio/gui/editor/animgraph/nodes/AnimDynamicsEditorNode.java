@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
@@ -101,23 +102,20 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     }
 
     /**
-     * A bone option: a String, drawn as the bone field — a text box a bone can be dragged onto
-     * from the Skeleton panel, red when the previewed rig has no such bone.
-     *
-     * <p>⚠️ A String and not a bone-typed option. The value's type is what the toolkit persists
-     * and checks on load, and a saved graph whose option changed type between builds has that
-     * value <b>silently discarded</b> ({@code NodeModel.updateConstantForInput}: "incompatible type,
-     * remove constant"). It happened: both bones of every saved blueprint came back empty. The
-     * widget is the only thing that needed to change, so the widget is the only thing that does.
+     * A bone option — Unreal's {@code FBoneReference}: typed as a bone
+     * ({@link AnimTypeHandles#BONE}), drawn as the bone field — a text box a bone can be dragged
+     * onto from the Skeleton panel, red when the previewed rig has no such bone — and persisted
+     * through {@code BoneName.CODEC}, without which the toolkit would drop it on save.
      */
     private void bone(IOptionDefinitionContext context, String id, String label) {
-        context.addOption(id, TypeHandles.STRING)
+        context.addOption(id, AnimTypeHandles.BONE)
                 .withDisplayName(Component.translatable(label))
-                .withDefaultValue("")
+                .withCodec(BoneName.CODEC)
+                .withDefaultValue(BoneName.EMPTY)
                 .withConfigurable((value, type) -> IConfigurable.create(group ->
                         group.addConfigurator(new BoneNameConfigurator(label,
-                                () -> value.getValue() instanceof String s ? s : "",
-                                value::setValue, true)
+                                () -> value.getValue() instanceof BoneName bone ? bone.name() : "",
+                                name -> value.setValue(BoneName.of(name)), true)
                                 .checkAgainst(this::previewSkeleton))))
                 .build();
     }

@@ -313,6 +313,9 @@ public final class AnimGraphFrontend {
         if (raw instanceof org.joml.Vector3f vector) {
             return new float[]{vector.x, vector.y, vector.z};   // the IR carries a vector as its components
         }
+        if (raw instanceof com.lowdragmc.entitystudio.core.skeleton.BoneName bone) {
+            return bone.name();   // the compiler reads a bone by its name
+        }
         return raw.toString();
     }
 

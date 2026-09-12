@@ -481,7 +481,7 @@ public final class AnimGraphGameTest {
         NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
         setOption(seq, "clip", "a");
         NodeModel bone = addNode(model, AnimDynamicsEditorNode.class);
-        setOption(bone, "rootBone", "spine");
+        setOption(bone, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
         setOption(bone, "coneAngle", 37f);
         setOption(bone, "angularSpringConstant", 41f);
         setOption(bone, "gravityScale", 0.25f);

@@ -210,8 +210,8 @@ public final class FoxExample {
         wire(model, speedIn, "out", player, "x");
 
         NodeModel tail = addNode(model, AnimDynamicsEditorNode.class, new Vector2f(-160, 0));
-        setOption(tail, "rootBone", TAIL_ROOT);
-        setOption(tail, "tipBone", TAIL_TIP);
+        setOption(tail, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(TAIL_ROOT));
+        setOption(tail, "tipBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(TAIL_TIP));
         // ⚠️ Numbers that look right, not numbers that make a test's signal big. They were 75° and
         // double gravity for exactly that reason, and 75° per link over a three-link tail is 225° of
         // fold: the tail knotted and then wandered. A cone is the whole of what keeps a chain looking
