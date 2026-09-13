@@ -58,7 +58,9 @@ public class ColliderOutlineScenario implements UIScenario {
     private static final String OFF = "es.outline.pixels_off";
     private static final String ON = "es.outline.pixels_on";
     private static final String AMBER = "es.outline.pixels_amber";
+    private static final String AMBER_OFF = "es.outline.pixels_amber_off";
     private static final String RED = "es.outline.pixels_red";
+    private static final String RED_OFF = "es.outline.pixels_red_off";
     private static final String WINDOW = "es.outline.window";
 
     /** {@code ColliderOutlines.IN_WORLD} — the colour a live volume is drawn in. */
@@ -139,9 +141,18 @@ public class ColliderOutlineScenario implements UIScenario {
         });
 
         s.group("with hitboxes off, nothing of ours is drawn", g -> {
-            g.settleMs(400).step("count the outline's colour on screen", ctx ->
-                    ctx.log("baseline green = " + ctx.put(OFF,
-                            EsUiTest.countPixelsOnScreen(LIVE, 12))));
+            // ⚠️ A baseline per colour, not just for the green one. "There are amber pixels" is not a
+            // measurement of anything on a screen holding a textured model, a sky and a hotbar; only
+            // "there are more than there were with the drawing off" is. The red one is measured here for
+            // the same reason, since its own check below compares against a count taken while a window
+            // was open and would not notice a screen that was already that colour.
+            g.settleMs(400).step("count each outline colour on screen", ctx -> {
+                ctx.put(OFF, EsUiTest.countPixelsOnScreen(LIVE, 12));
+                ctx.put(AMBER_OFF, EsUiTest.countPixelsOnScreen(ATTACKING, 12));
+                ctx.put(RED_OFF, EsUiTest.countPixelsOnScreen(SWINGING, 12));
+                ctx.log("baseline green = " + ctx.get(OFF) + ", amber = " + ctx.get(AMBER_OFF)
+                        + ", swinging = " + ctx.get(RED_OFF));
+            });
             g.screenshot("20_hitboxes_off");
         });
 
@@ -168,9 +179,10 @@ public class ColliderOutlineScenario implements UIScenario {
         s.group("a volume that hurts is drawn as one, and an open window redder still", g -> {
             g.settleMs(400).check("the attack channel's volume is amber, not green", ctx -> {
                 int amber = EsUiTest.countPixelsOnScreen(ATTACKING, 12);
+                int before = ctx.get(AMBER_OFF);
                 ctx.put(AMBER, amber);
-                ctx.log("amber pixels = " + amber);
-                return amber > 40;
+                ctx.log("amber pixels: " + before + " -> " + amber);
+                return amber > before + 40;
             });
             g.screenshot("23_attack_channel");
             g.step("open a real window over that volume, as a Damage Window does", ctx -> {
@@ -192,9 +204,10 @@ public class ColliderOutlineScenario implements UIScenario {
             });
             g.settleMs(600).check("the swinging colour appears while it is open", ctx -> {
                 int red = EsUiTest.countPixelsOnScreen(SWINGING, 12);
+                int before = ctx.get(RED_OFF);
                 ctx.put(RED, red);
-                ctx.log("swinging pixels = " + red);
-                return red > 40;
+                ctx.log("swinging pixels: " + before + " -> " + red);
+                return red > before + 40;
             });
             g.screenshot("24_window_open");
             g.step("close it, as the notify's end does", ctx -> {
@@ -215,8 +228,17 @@ public class ColliderOutlineScenario implements UIScenario {
         // ...and back off, which is what stops "the fox happens to be greenish" from passing the
         // check above — the same pixels have to go away again
         s.group("and stops when it is switched off", g -> {
-            g.step("hitboxes off again", ctx ->
-                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+            // ⚠️ In a later GROUP, and idempotent, because the close above is inside the group that
+            // opened the window: a check failing between the two aborts the rest of that group, and the
+            // entry would outlive the scenario in a process-wide static list that the next scenario in
+            // this shard would then be drawing. `closed` is a list removal, so doing it twice is free.
+            g.step("hitboxes off again, and no window left open whatever happened above", ctx -> {
+                AttackWindow window = ctx.get(WINDOW);
+                if (window != null) {
+                    OpenAttackWindows.closed(window);
+                }
+                ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
+            });
             g.settleMs(800).check("the colour goes back to the baseline", ctx -> {
                 int off = EsUiTest.countPixelsOnScreen(LIVE, 12);
                 ctx.log("green pixels back to " + off + " (was " + ctx.get(ON) + ")");

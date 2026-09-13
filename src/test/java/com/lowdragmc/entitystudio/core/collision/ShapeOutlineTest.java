@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.core.collision;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,14 +26,21 @@ class ShapeOutlineTest {
     private static final float EPS = 1e-4f;
 
     @Test
-    void aBoxIsTwelveEdgesAndEveryCornerIsItsHalfExtents() {
+    void aBoxIsTwelveDistinctEdgesOverAllEightCorners() {
         List<float[]> lines = ShapeOutline.edges(EsShape.box(1f, 2f, 3f));
         assertEquals(12, lines.size(), "a cube has twelve edges");
+        // ⚠️⚠️ Distinct edges and all eight corners, not merely "twelve lines that each look like an
+        // edge". Review broke the earlier version on paper: duplicating one entry of the pair table and
+        // dropping another kept the count at twelve and every corner at its half extents, so a box drawn
+        // with one edge missing and one doubled was green.
+        Set<String> edges = new HashSet<>();
+        Set<String> corners = new HashSet<>();
         for (float[] line : lines) {
             for (int end = 0; end < 2; end++) {
                 assertEquals(1f, Math.abs(line[end * 3]), EPS);
                 assertEquals(2f, Math.abs(line[end * 3 + 1]), EPS);
                 assertEquals(3f, Math.abs(line[end * 3 + 2]), EPS);
+                corners.add(corner(line, end));
             }
             // an edge joins two corners that differ in exactly one axis
             int differing = 0;
@@ -41,17 +50,49 @@ class ShapeOutlineTest {
                 }
             }
             assertEquals(1, differing, "an edge of a box runs along one axis");
+            // unordered, so the same edge drawn the other way round is still the same edge
+            String a = corner(line, 0);
+            String b = corner(line, 1);
+            assertTrue(edges.add(a.compareTo(b) < 0 ? a + "-" + b : b + "-" + a),
+                    "the same edge is drawn twice: " + a + " to " + b);
         }
+        assertEquals(8, corners.size(), "every corner of the box is reached");
     }
 
-    /** ⚠️ Every point of a sphere's outline is exactly a radius from the middle, on all three rings. */
+    /** A corner as the signs of its three coordinates — which is all that distinguishes eight of them. */
+    private static String corner(float[] line, int end) {
+        return (line[end * 3] > 0 ? "+" : "-")
+                + (line[end * 3 + 1] > 0 ? "+" : "-")
+                + (line[end * 3 + 2] > 0 ? "+" : "-");
+    }
+
+    /**
+     * ⚠️ Every point of a sphere's outline is exactly a radius from the middle — and the three rings are
+     * in three <b>different</b> planes.
+     *
+     * <p>⚠️⚠️ The plane count is the half review broke on paper: make all three circles the same one and
+     * the count is still {@code 3 × SEGMENTS} and every point is still exactly a radius out, so a sphere
+     * drawn as one flat disc outline three times over was green. That is precisely the failure the
+     * builder's own note names — "an author placing a sphere is judging where its edge is".
+     */
     @Test
-    void aSpheresRingsAllSitOnItsSurface() {
+    void aSpheresThreeRingsSitOnItsSurfaceInThreeDifferentPlanes() {
         List<float[]> lines = ShapeOutline.edges(EsShape.sphere(2.5f));
-        assertEquals(3 * ShapeOutline.SEGMENTS, lines.size(), "three great circles");
+        assertEquals(72, lines.size(), "three great circles of 24 segments each");
+        int[] flatIn = new int[3];
         for (float[] line : lines) {
             assertEquals(2.5f, length(line, 0), 1e-3f);
             assertEquals(2.5f, length(line, 1), 1e-3f);
+            // a great circle lies in the plane of two axes, so the third is zero the whole way round
+            for (int axis = 0; axis < 3; axis++) {
+                if (Math.abs(line[axis]) < EPS && Math.abs(line[axis + 3]) < EPS) {
+                    flatIn[axis]++;
+                }
+            }
+        }
+        for (int axis = 0; axis < 3; axis++) {
+            assertEquals(ShapeOutline.SEGMENTS, flatIn[axis],
+                    "one ring should be flat in axis " + axis + ", got " + flatIn[axis] + " segments");
         }
     }
 
@@ -70,7 +111,8 @@ class ShapeOutlineTest {
 
         float highest = Float.NEGATIVE_INFINITY;
         float lowest = Float.POSITIVE_INFINITY;
-        int onTheRings = 0;
+        int onTopRing = 0;
+        int onBottomRing = 0;
         for (float[] line : lines) {
             for (int end = 0; end < 2; end++) {
                 float y = line[end * 3 + 1];
@@ -81,15 +123,22 @@ class ShapeOutlineTest {
                 assertTrue(distanceToSurface(line, end, radius, halfHeight) < 1e-3f,
                         "a point off the capsule's surface: " + line[end * 3] + ", " + y + ", "
                                 + line[end * 3 + 2]);
-                if (Math.abs(Math.abs(y) - halfHeight) < EPS) {
-                    onTheRings++;
+                if (Math.abs(y - halfHeight) < EPS) {
+                    onTopRing++;
+                } else if (Math.abs(y + halfHeight) < EPS) {
+                    onBottomRing++;
                 }
             }
         }
         assertEquals(halfHeight + radius, highest, 1e-3f, "the cap stands a radius above the ring");
         assertEquals(-(halfHeight + radius), lowest, 1e-3f);
-        assertTrue(onTheRings >= 2 * ShapeOutline.SEGMENTS,
-                "both rings are drawn at the half height, not at the ends: " + onTheRings);
+        // ⚠️ Counted per end, not together: "at least two rings' worth of points at ±halfHeight" would
+        // survive losing one ring entirely, since the other one plus the side lines and the caps' first
+        // points make the total up on their own.
+        assertTrue(onTopRing >= ShapeOutline.SEGMENTS,
+                "the top ring is drawn at the half height: " + onTopRing + " points");
+        assertTrue(onBottomRing >= ShapeOutline.SEGMENTS,
+                "and the bottom one: " + onBottomRing + " points");
     }
 
     /** How far a point is from the capsule's surface — zero on it. */
