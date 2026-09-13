@@ -30,20 +30,20 @@ public final class EsShape {
         CAPSULE
     }
 
-    @Configurable(name = "es.collider.kind")
+    @Configurable(name = "es.collider.kind", tips = "es.collider.kind.tips")
     public Kind kind = Kind.BOX;
 
     /** Half-extents for {@link Kind#BOX}, in blocks. Ignored by the other two. */
-    @Configurable(name = "es.collider.half_extents")
+    @Configurable(name = "es.collider.half_extents", tips = "es.collider.half_extents.tips")
     public org.joml.Vector3f halfExtents = new org.joml.Vector3f(0.25f, 0.25f, 0.25f);
 
     /** Radius for {@link Kind#SPHERE} and {@link Kind#CAPSULE}, in blocks. */
-    @Configurable(name = "es.collider.radius")
+    @Configurable(name = "es.collider.radius", tips = "es.collider.radius.tips")
     @ConfigNumber(range = {0.01, 16}, wheel = 0.05)
     public float radius = 0.25f;
 
     /** Half the straight section of a {@link Kind#CAPSULE}, in blocks. The caps are on top of it. */
-    @Configurable(name = "es.collider.half_height")
+    @Configurable(name = "es.collider.half_height", tips = "es.collider.half_height.tips")
     @ConfigNumber(range = {0, 16}, wheel = 0.05)
     public float halfHeight = 0.5f;
 
@@ -87,12 +87,21 @@ public final class EsShape {
     }
 
     public EsShape copy() {
-        EsShape copy = new EsShape();
-        copy.kind = kind;
-        copy.halfExtents.set(halfExtents);
-        copy.radius = radius;
-        copy.halfHeight = halfHeight;
-        return copy;
+        return scaled(1f, new EsShape());
+    }
+
+    /**
+     * This shape at {@code scale} times its size, written into {@code dest} — the same kind, every
+     * dimension multiplied. What a volume on a scaled object is built at, and what an attack window
+     * hands the query for a source it sampled this tick; into a caller's object so that a window
+     * sampling its sources every tick allocates nothing.
+     */
+    public EsShape scaled(float scale, EsShape dest) {
+        dest.kind = kind;
+        dest.halfExtents.set(halfExtents).mul(scale);
+        dest.radius = radius * scale;
+        dest.halfHeight = halfHeight * scale;
+        return dest;
     }
 
     @Override

@@ -1,0 +1,160 @@
+package com.lowdragmc.entitystudio.runtime.notify;
+
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifySource;
+import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.runtime.asset.NotifyCodec;
+import com.lowdragmc.entitystudio.runtime.combat.HitPayload;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * {@link AttackNotify} as an asset: registered under its id, every setting round-trips through the
+ * clip codec — the nested shape and rules by the persisted walk, the payload rows by hand — and the
+ * name is what the timeline shows and renames.
+ */
+class AttackNotifyTest {
+
+    @BeforeAll
+    static void accessors() {
+        HeadlessAccessors.registerAll();
+        RuntimeNotifyTypes.bootstrap();
+        CollisionChannels.bootstrap();
+    }
+
+    @Test
+    void theTypeIsRegisteredAsAWindowUnderItsId() {
+        assertSame(AttackNotify.TYPE, NotifyTypes.byId(AttackNotify.ID));
+        assertTrue(AttackNotify.TYPE.create() instanceof AttackNotify);
+        assertTrue(NotifyEvent.state(1, 0f, 0.3f, 0, new AttackNotify("Light")).isState());
+        assertTrue(AttackNotify.TYPE.canBePlaced(NotifySource.CLIP), "a clip may carry one too");
+        assertTrue(AttackNotify.TYPE.canBePlaced(NotifySource.MONTAGE));
+    }
+
+    @Test
+    void theDefaultsAreTheCommonSwing() {
+        AttackNotify notify = new AttackNotify();
+        assertEquals(AttackNotify.SourceMode.COLLIDERS, notify.sourceMode());
+        assertEquals(CollisionChannels.ATTACK_ID, notify.sourceChannel());
+        assertEquals(CollisionChannels.HURT_ID, notify.targetChannel());
+        assertTrue(notify.rules().sweep);
+        assertEquals(0f, notify.rules().reHitSeconds, "once per window");
+        assertEquals(0, notify.rules().maxHits, "no cap");
+        assertFalse(notify.rules().hitSelf);
+        assertFalse(notify.rules().hitVehicle);
+        assertEquals(EsShape.Kind.BOX, notify.shape().shape.kind);
+        assertEquals(0.5f, notify.shape().shape.halfExtents.x);
+        assertTrue(notify.payload().isEmpty());
+        assertEquals("", notify.label(), "unnamed: the bar shows the type");
+    }
+
+    @Test
+    void everySettingRoundTripsThroughTheCodec() {
+        AttackNotify notify = new AttackNotify("Heavy");
+        notify.setSourceMode(AttackNotify.SourceMode.SHAPE);
+        notify.setSourceChannel(CollisionChannels.TRIGGER_ID);
+        notify.setTargetChannel(CollisionChannels.ATTACK_ID);
+        notify.shape().shape.kind = EsShape.Kind.CAPSULE;
+        notify.shape().shape.radius = 0.15f;
+        notify.shape().shape.halfHeight = 0.6f;
+        notify.shape().bone = BoneName.of("Hand_R");
+        notify.shape().offset.set(0.1f, 0.2f, 0.3f);
+        notify.shape().rotation.set(10f, 20f, 30f);
+        notify.rules().sweep = false;
+        notify.rules().reHitSeconds = 0.25f;
+        notify.rules().maxHits = 4;
+        notify.rules().hitSelf = true;
+        notify.rules().hitVehicle = true;
+        notify.setPayload("damage", "12");
+        notify.setPayload("effect", "minecraft:slowness");
+
+        NotifyEvent back = NotifyCodec.read(NotifyCodec.write(NotifyEvent.state(3, 0.2f, 0.3f, 1, notify)),
+                NotifySource.MONTAGE);
+
+        assertEquals(AttackNotify.TYPE, back.type());
+        AttackNotify read = (AttackNotify) back.instance();
+        assertEquals("Heavy", read.name());
+        assertEquals("Heavy", back.label());
+        assertEquals(AttackNotify.SourceMode.SHAPE, read.sourceMode());
+        assertEquals(CollisionChannels.TRIGGER_ID, read.sourceChannel());
+        assertEquals(CollisionChannels.ATTACK_ID, read.targetChannel());
+        assertEquals(EsShape.Kind.CAPSULE, read.shape().shape.kind);
+        assertEquals(0.15f, read.shape().shape.radius, 1e-6f);
+        assertEquals(0.6f, read.shape().shape.halfHeight, 1e-6f);
+        assertEquals("Hand_R", read.shape().bone.name());
+        assertEquals(0.2f, read.shape().offset.y, 1e-6f);
+        assertEquals(30f, read.shape().rotation.z, 1e-6f);
+        assertFalse(read.rules().sweep);
+        assertEquals(0.25f, read.rules().reHitSeconds, 1e-6f);
+        assertEquals(4, read.rules().maxHits);
+        assertTrue(read.rules().hitSelf);
+        assertTrue(read.rules().hitVehicle);
+        assertEquals(2, read.payload().size());
+        assertEquals("damage", read.payload().get(0).key());
+        assertEquals("12", read.payload().get(0).value());
+        assertEquals("minecraft:slowness", read.payload().get(1).value());
+
+        HitPayload payload = HitPayload.of(read.name(), read.payload());
+        assertEquals("Heavy", payload.tag());
+        assertEquals(12f, payload.number("damage", 0f));
+        assertEquals(1f, payload.number("missing", 1f), "absent is the fallback");
+        assertEquals(1f, payload.number("effect", 1f), "not a number is the fallback too");
+        assertEquals("minecraft:slowness", payload.get("effect"));
+        assertNull(payload.get("missing"));
+    }
+
+    @Test
+    void anEmptyPayloadWritesNoPayloadKeyAndReadsBackEmpty() {
+        CompoundTag tag = new AttackNotify("Light").save();
+        assertFalse(tag.contains("payload"), "nothing authored, nothing written");
+        AttackNotify read = new AttackNotify();
+        read.setPayload("stale", "1");
+        read.load(tag);
+        assertTrue(read.payload().isEmpty(), "a load replaces, it does not merge");
+        assertEquals("Light", read.name());
+    }
+
+    @Test
+    void aBlankPayloadKeyIsDroppedFromWhatAHitCarries() {
+        AttackNotify notify = new AttackNotify("Light");
+        notify.setPayload("", "ignored");
+        notify.setPayload("damage", "3");
+        HitPayload payload = HitPayload.of(notify.name(), notify.payload());
+        assertEquals(1, payload.data().size());
+        assertTrue(payload.has("damage"));
+    }
+
+    @Test
+    void theNameIsWhatTheTimelineRenames() {
+        AttackNotify notify = new AttackNotify("Light");
+        assertTrue(notify.canRelabel());
+        assertTrue(notify.relabel("Heavy"));
+        assertEquals("Heavy", notify.label());
+        assertFalse(notify.relabel("Heavy"), "the same name again changes nothing");
+        assertTrue(notify.relabel(null));
+        assertEquals("", notify.name());
+    }
+
+    @Test
+    void aCopyIsIndependent() {
+        AttackNotify notify = new AttackNotify("Light");
+        notify.setPayload("damage", "3");
+        AttackNotify copy = (AttackNotify) notify.copy();
+        copy.setPayload("damage", "9");
+        copy.rules().maxHits = 2;
+        assertEquals("3", notify.payload().get(0).value());
+        assertEquals(0, notify.rules().maxHits);
+        assertEquals("9", copy.payload().get(0).value());
+    }
+}

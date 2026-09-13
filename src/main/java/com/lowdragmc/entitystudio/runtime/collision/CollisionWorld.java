@@ -351,15 +351,29 @@ public final class CollisionWorld {
     /** Every volume a shape sitting still overlaps — an attack window, an aura, a trigger. */
     public List<Object> overlap(EsShape shape, Vec3 at, Quaternionf rotation,
                                 long queryChannel, long targetMask) {
+        return overlap(shape, at.x, at.y, at.z, rotation, queryChannel, targetMask);
+    }
+
+    /** {@link #overlap(EsShape, Vec3, Quaternionf, long, long)} for a caller holding the point as three doubles. */
+    public List<Object> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation,
+                                long queryChannel, long targetMask) {
         if (closed || !onOurThread("overlapping a shape")) {
             return List.of();
         }
-        anchorNear(at.x, at.y, at.z);
-        Vector3f where = relative(at, new Vector3f());
+        anchorNear(x, y, z);
+        scratchStart.set((float) (x - originX), (float) (y - originY), (float) (z - originZ));
         synchronized (CollisionBackend.NATIVE) {
-            return world.overlap(shape, where, rotation, queryChannel, targetMask);
+            return world.overlap(shape, scratchStart, rotation, queryChannel, targetMask);
         }
     }
+
+    /**
+     * Room for the origin-relative start and travel of one query. Fields rather than locals so
+     * that a sweep asked every tick allocates nothing; safe because every query is on this world's
+     * one thread ({@link #onOurThread}) and the two are consumed before the call returns.
+     */
+    private final Vector3f scratchStart = new Vector3f();
+    private final Vector3f scratchTravel = new Vector3f();
 
     /** A level-absolute point in this world's frame. */
     public Vector3f relative(Vec3 at, Vector3f dest) {
@@ -398,14 +412,26 @@ public final class CollisionWorld {
      */
     public void castAll(@Nullable EsShape shape, Vec3 from, Quaternionf rotation, Vec3 to,
                         long queryChannel, long targetMask, CollisionBackend.CastSink sink) {
+        castAll(shape, from.x, from.y, from.z, rotation, to.x, to.y, to.z, queryChannel, targetMask, sink);
+    }
+
+    /**
+     * {@link #castAll(EsShape, Vec3, Quaternionf, Vec3, long, long, CollisionBackend.CastSink)} for a
+     * caller holding both ends as doubles — an attack window sweeping every tick, which must not
+     * make two {@link Vec3}s per source per tick to say where it went. The subtraction is still done
+     * in doubles before anything is narrowed, for the reason {@link #travel} gives.
+     */
+    public void castAll(@Nullable EsShape shape, double fromX, double fromY, double fromZ,
+                        Quaternionf rotation, double toX, double toY, double toZ,
+                        long queryChannel, long targetMask, CollisionBackend.CastSink sink) {
         if (closed || !onOurThread("casting through a world")) {
             return;
         }
-        anchorNear(from.x, from.y, from.z);
-        Vector3f start = relative(from, new Vector3f());
-        Vector3f travel = travel(from, to);
+        anchorNear(fromX, fromY, fromZ);
+        scratchStart.set((float) (fromX - originX), (float) (fromY - originY), (float) (fromZ - originZ));
+        scratchTravel.set((float) (toX - fromX), (float) (toY - fromY), (float) (toZ - fromZ));
         synchronized (CollisionBackend.NATIVE) {
-            world.castAll(shape, start, rotation, travel, queryChannel, targetMask, sink);
+            world.castAll(shape, scratchStart, rotation, scratchTravel, queryChannel, targetMask, sink);
         }
     }
 

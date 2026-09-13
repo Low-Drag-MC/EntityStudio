@@ -1,0 +1,293 @@
+"""Mutation check for hit detection (doc 32: the attack window, its ledger and its sources).
+
+    python tools/mutate_hitdetection.py             # the JUnit table   (seconds each)
+    python tools/mutate_hitdetection.py --gametest  # the GameTest table (one full run each, ~35 s)
+
+Same runner as tools/mutate_notify.py; only the tables are ours.
+
+⚠️ What this does NOT claim to cover, so a green sweep is not read for more than it is:
+
+  * **The inline shape's offset and rotation.** ``BoneAttackSource`` composes the bone's matrix with
+    the window's own offset and turn, and every fixture here authors both as zero — the shape sits on
+    the joint. Deleting the composition therefore changes nothing any test looks at. Covering it
+    needs a fixture whose volume only reaches its target *because* of the offset, which is a second
+    scene for one line; said here rather than left looking covered.
+  * **The warnings.** ``ColliderAttackSource.explainAbsence`` and the "no collider on that channel"
+    line are diagnostics: deleting them loses the only explanation an author would get, and no
+    assertion anywhere reads a log. The states they explain are covered (the window hits nothing);
+    the explanation is not.
+  * **Concurrency.** ``HitEvents``'s listener list is copy-on-write because a single-player world is
+    two threads producing hits at once. A sweep cannot fail that; it fails as a rare exception.
+  * **``ColliderAttackSource``'s ``isInWorld`` guard.** Tried, survived, and removed rather than
+    dressed up. Without it a blade whose joint has no pose is swung from whatever the collider last
+    wrote — which for a volume that was never placed is the collision world's own origin, tens of
+    blocks from anything a scene put down. So deleting the guard makes the window sweep a
+    meaningless place, and a meaningless place is empty: no assertion can see it until the day
+    something happens to be standing there, which is exactly the failure the guard is for. The
+    state it guards *is* covered (``aColliderOnAJointTheServerDoesNotPoseIsNotSwung``: the window
+    hits nothing); what is not covered is that the guard is what makes it so.
+"""
+import pathlib
+import importlib.util
+import sys
+
+_notify = importlib.util.spec_from_file_location(
+    "_mutate_notify", pathlib.Path(__file__).with_name("mutate_notify.py"))
+_mod = importlib.util.module_from_spec(_notify)
+_notify.loader.exec_module(_mod)
+
+LEDGER = "src/main/java/com/lowdragmc/entitystudio/core/combat/HitLedger.java"
+WINDOW = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackWindow.java"
+PAYLOAD = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitPayload.java"
+NOTIFY = "src/main/java/com/lowdragmc/entitystudio/runtime/notify/AttackNotify.java"
+SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/ColliderAttackSource.java"
+BONE_SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/BoneAttackSource.java"
+EXCLUSION = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackExclusion.java"
+QUERIES = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQueries.java"
+ABP = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java"
+POSE_SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PoseSourceComponent.java"
+
+COMBAT = ["*HitLedgerTest*", "*AttackWindowTest*", "*AttackNotifyTest*"]
+
+# (suites, label, path, old, new)
+MUTATIONS = [
+    # ---- the ledger: the three counting rules ----
+    ("*HitLedgerTest*",
+     "a target already hit is admitted again, so one swing hits a body every tick it touches it",
+     LEDGER,
+     "        float last = lastHit.getFloat(target);\n"
+     "        if (!Float.isNaN(last)) {\n"
+     "            if (reHitSeconds <= 0f || now - last < reHitSeconds) {\n"
+     "                return false;\n"
+     "            }\n"
+     "        }\n",
+     ""),
+
+    ("*HitLedgerTest*",
+     "the re-hit interval has to be EXCEEDED rather than reached, so a whirlwind skips a beat",
+     LEDGER,
+     "            if (reHitSeconds <= 0f || now - last < reHitSeconds) {",
+     "            if (reHitSeconds <= 0f || now - last <= reHitSeconds) {"),
+
+    ("*HitLedgerTest*",
+     "a re-hit does not restart the clock, so every later tick is a hit",
+     LEDGER,
+     "        lastHit.put(target, now);\n        hits++;",
+     "        lastHit.putIfAbsent(target, now);\n        hits++;"),
+
+    ("*HitLedgerTest*",
+     "the cap is one hit too generous",
+     LEDGER,
+     "        if (maxHits > 0 && hits >= maxHits) {",
+     "        if (maxHits > 0 && hits > maxHits) {"),
+
+    ("*HitLedgerTest*",
+     "window time runs backwards when a step is negative",
+     LEDGER,
+     "        now += Math.max(0f, seconds);",
+     "        now += seconds;"),
+
+    (["*HitLedgerTest*", "*AttackWindowTest*"],
+     "a new window remembers who the last one hit",
+     LEDGER,
+     "    public void reset() {\n        lastHit.clear();",
+     "    public void reset() {\n        if (false) lastHit.clear();"),
+
+    # ---- the window: prime, sweep, sub-step, count ----
+    ("*AttackWindowTest*",
+     "the window does not prime, so a target already inside the blade is never hit",
+     WINDOW,
+     "        tracked.previous.set(current);\n"
+     "        tracked.primed = true;\n"
+     "        report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation),\n"
+     "                tracked, 0f, 1f);",
+     "        tracked.previous.set(current);\n        tracked.primed = true;"),
+
+    ("*AttackWindowTest*",
+     "the tick sweeps from where the blade is to where the blade is",
+     WINDOW,
+     "            if (sweep) {\n                sweep(tracked);",
+     "            if (sweep) {\n                tracked.previous.set(current);\n                sweep(tracked);"),
+
+    ("*AttackWindowTest*",
+     "a blade held still is swept through a segment of no length instead of overlapped",
+     WINDOW,
+     "        if (!moved(from, current)) {",
+     "        if (false) {"),
+
+    ("*AttackWindowTest*",
+     "a turn is never sub-stepped, so a fast swing cuts the chord of its own arc",
+     WINDOW,
+     "        int steps = substeps(from.rotation, current.rotation);",
+     "        int steps = 1;"),
+
+    ("*AttackWindowTest*",
+     "a sub-step's hit reports its fraction within the piece rather than along the tick",
+     WINDOW,
+     "                    tracked, k * width, width);",
+     "                    tracked, 0f, 1f);"),
+
+    ("*AttackWindowTest*",
+     "the cap does not stop the remaining sources, only their hits",
+     WINDOW,
+     "            if (capped()) {\n                return;\n            }\n",
+     ""),
+
+    ("*AttackWindowTest*",
+     "every hit calls itself the first on its target",
+     WINDOW,
+     "            boolean first = !ledger.hasHit(target);",
+     "            boolean first = true;"),
+
+    ("*AttackWindowTest*",
+     "a source that came back sweeps from wherever it was before it vanished",
+     WINDOW,
+     "                tracked.primed = false;\n                continue;",
+     "                continue;"),
+
+    ("*AttackWindowTest*",
+     "Sweep off still sweeps",
+     WINDOW,
+     "            if (sweep) {\n                sweep(tracked);",
+     "            if (true) {\n                sweep(tracked);"),
+
+    ("*AttackWindowTest*",
+     "a blocking contact is reported as an ordinary one",
+     WINDOW,
+     "                    fractionOffset + contact.fraction() * fractionScale, contact.blocking(),",
+     "                    fractionOffset + contact.fraction() * fractionScale, false,"),
+
+    ("*AttackWindowTest*",
+     "the hit names the volume that swung rather than the one that was hit",
+     WINDOW,
+     "                    contact.entity(), contact.collider(),",
+     "                    contact.entity(), tracked.source.collider() == null\n"
+     "                            ? contact.collider() : tracked.source.collider(),"),
+
+    # ---- what the author wrote on the window ----
+    ("*AttackNotifyTest*",
+     "a payload row with no key is carried anyway",
+     PAYLOAD,
+     "            if (entry != null && !entry.key().isBlank()) {",
+     "            if (entry != null) {"),
+
+    ("*AttackNotifyTest*",
+     "a payload number is always the fallback",
+     PAYLOAD,
+     "            return Float.parseFloat(raw.trim());",
+     "            return fallback;"),
+
+    ("*AttackNotifyTest*",
+     "loading a window merges its payload into whatever was there",
+     NOTIFY,
+     "        super.load(tag);\n        payload = new ArrayList<>();",
+     "        super.load(tag);"),
+
+    ("*AttackNotifyTest*",
+     "an empty payload is written anyway, so every window saved carries a list",
+     NOTIFY,
+     "        if (!payload.isEmpty()) {",
+     "        if (true) {"),
+
+    ("*AttackNotifyTest*",
+     "renaming a window to the name it already has reports a change",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/notify/RelabelableByName.java",
+     "        if (next.equals(name())) {\n            return false;\n        }",
+     "        if (false) {\n            return false;\n        }"),
+]
+
+# (label, path, old, new) — the ones that need real bodies in a real level
+GAMETEST_MUTATIONS = [
+    # ---- ⭐⭐⭐ the two defects doc 32's round found ----
+    ("the server delivers its notifies BEFORE posing the tick, so every blade is a tick behind",
+     ABP,
+     "        advanceMontagesAlone(montageStep(deltaSeconds), true);",
+     "        advanceMontagesAlone(montageStep(deltaSeconds));\n        evaluateServerPose();"),
+
+    ("a rig's bones are only bound when something poses them, so a bone volume sits at the "
+     "body's origin on a server that never poses",
+     POSE_SOURCE,
+     "    @Override\n    public void onEnable() {\n        bindBones();\n    }",
+     "    @Override\n    public void onEnable() {\n    }"),
+
+    # ---- the window against real volumes ----
+    ("the blade is queried where it was last tick, not where the animation just put it",
+     SOURCE,
+     "        collider.syncNow();",
+     "        ;"),
+
+    ("every collider on the attacker swings, whatever channel it is on",
+     NOTIFY,
+     "            if (collider.isActive() && sourceChannel.equals(collider.channel())) {",
+     "            if (collider.isActive()) {"),
+
+    ("the swinger is not left out of its own swing",
+     EXCLUSION,
+     "        if (entity == attacker) {\n            return !hitSelf;\n        }",
+     "        if (entity == attacker) {\n            return false;\n        }"),
+
+    ("an overlap does not leave anybody out, so the window opens on the attacker's own body",
+     QUERIES,
+     "            if (exclude != null && exclude.excludes(entity)) {\n                continue;\n            }",
+     "            if (false) {\n                continue;\n            }"),
+
+    ("each volume of a body is its own target, so one swing hits a body once per part",
+     WINDOW,
+     "            Object target = contact.entity() != null ? contact.entity() : contact.collider();",
+     "            Object target = contact.collider();"),
+
+    ("a shape on a bone the pose does not have falls back to the body",
+     BONE_SOURCE,
+     "        } else if (!bones.boneWorld(bone, world, 1f, ox, oy, oz)) {",
+     "        } else if (false) {"),
+
+    # ⚠️ The precision half. Eleven million blocks out — where a game test's structures are — a float
+    # holds a level position to about a block, so a volume smaller than a block cannot be placed from
+    # one. Forgetting the origin here is silent near spawn and wrong everywhere a test runs.
+    ("a shape on a bone is placed from the level's zero rather than from the body",
+     BONE_SOURCE,
+     "        } else if (!bones.boneWorld(bone, world, 1f, ox, oy, oz)) {",
+     "        } else if (!bones.boneWorld(bone, world, 1f, 0.0, 0.0, 0.0)) {"),
+
+    ("the sweep is cut at the first blocker by the backend's tree order again",
+     WINDOW,
+     "            if (sweep) {\n                sweep(tracked);",
+     "            if (!sweep) {\n                sweep(tracked);"),
+]
+
+
+def main(only=None):
+    table = _mod.select(MUTATIONS, only, 1)
+    if not table:
+        print("no mutation label contains", repr(only))
+        return
+    every = sorted({p for suites, *_ in table
+                    for p in (suites if isinstance(suites, list) else [suites])})
+    fails = _mod.run_tests(every)
+    if fails:
+        print("ABORTED: the suites do not pass unmutated, so nothing below would mean anything:",
+              *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: _mod.run_tests(entry[0]), lambda entry: entry[1:])
+
+
+def main_gametest(only=None):
+    table = _mod.select(GAMETEST_MUTATIONS, only, 0)
+    if not table:
+        print("no GameTest mutation label contains", repr(only))
+        return
+    fails = _mod.run_gametests()
+    if fails:
+        print("ABORTED: GameTest does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: _mod.run_gametests(), lambda entry: entry)
+
+
+if __name__ == "__main__":
+    only = _mod.argv_value("--only")
+    if "--gametest" in sys.argv:
+        main_gametest(only)
+    else:
+        main(only)

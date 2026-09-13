@@ -90,6 +90,17 @@ public final class CollisionQueries {
     }
 
     /**
+     * Which bodies a query leaves out of its answer — the asker, almost always, and for an attack
+     * the thing the asker is riding (doc 32 §3.2). A left-out body is not in the answer <b>at
+     * all</b>: it does not block a cast either, or a swing would stop dead on the swinger's own
+     * shield.
+     */
+    @FunctionalInterface
+    public interface Exclusion {
+        boolean excludes(@Nullable Entity entity);
+    }
+
+    /**
      * Everything along a cast, nearest first, up to and including the first volume that blocks it.
      *
      * <p>{@code shape} may be null for a bare ray. The list is empty when nothing was in the way;
@@ -101,40 +112,143 @@ public final class CollisionQueries {
     public static List<Contact> cast(Level level, @Nullable EsShape shape, Vec3 from,
                                      Quaternionf rotation, Vec3 to, String queryChannel,
                                      String targetChannel, @Nullable Entity except) {
-        CollisionWorld world = CollisionWorld.existing(level);
-        if (world == null) {
-            return List.of();
-        }
-        List<Contact> found = new ArrayList<>(2);
-        world.castAll(shape, from, rotation, to,
-                CollisionChannels.bit(queryChannel), CollisionChannels.bit(targetChannel),
-                (owner, point, normal, fraction) -> {
-                    if (!(owner instanceof ColliderComponent collider)) {
-                        return false;
-                    }
-                    Entity entity = collider.host();
-                    if (entity == except) {
-                        return false;
-                    }
-                    boolean blocks = collider.responseTo(queryChannel) == ChannelResponse.BLOCK;
-                    // ⚠️ Copied, and the point is put back into level coordinates on the way. The
-                    // backend hands the same two vectors to every hit, so keeping the reference
-                    // would leave every contact in this list pointing at the last one; and the
-                    // point it hands over is measured from the world's origin, not the level's.
-                    found.add(new Contact(collider, entity, world.absolute(point),
-                            new Vector3f(normal), fraction, blocks));
-                    // ⚠️⚠️ NEVER stops the traversal, however blocking this one is — see below.
-                    return false;
-                });
-        // ⚠️ Sorted here rather than trusted from the backend. A broad phase walks its tree in tree
-        // order, not along the ray, so "nearest first" is only true once somebody makes it true —
-        // and the caller of a sweep is usually about to take the first element.
-        found.sort((a, b) -> Float.compare(a.fraction(), b.fraction()));
-        return upToTheFirstBlocker(found);
+        return cast(level, shape, from.x, from.y, from.z, rotation, to.x, to.y, to.z,
+                queryChannel, targetChannel, except == null ? null : entity -> entity == except,
+                new CastCollector());
     }
 
     /**
-     * Everything up to and including the first volume along the cast that blocks it.
+     * The same cast for a caller that asks it <b>every tick</b> — an attack window sweeping its
+     * volumes: both ends as doubles, whoever is left out as a rule rather than one entity, and the
+     * answer written into a {@link CastCollector} the caller keeps, so that a tick in which the
+     * blade met nothing allocates nothing.
+     *
+     * @return {@code into}'s list — sorted nearest first and cut at the first blocker, valid until
+     *         the collector is next used
+     */
+    public static List<Contact> cast(Level level, @Nullable EsShape shape,
+                                     double fromX, double fromY, double fromZ, Quaternionf rotation,
+                                     double toX, double toY, double toZ,
+                                     String queryChannel, String targetChannel,
+                                     @Nullable Exclusion exclude, CastCollector into) {
+        List<Contact> found = into.contacts;
+        found.clear();
+        CollisionWorld world = CollisionWorld.existing(level);
+        if (world == null) {
+            return found;
+        }
+        into.begin(world, queryChannel, exclude);
+        world.castAll(shape, fromX, fromY, fromZ, rotation, toX, toY, toZ,
+                CollisionChannels.bit(queryChannel), CollisionChannels.bit(targetChannel), into);
+        into.world = null;
+        // ⚠️ Sorted here rather than trusted from the backend. A broad phase walks its tree in tree
+        // order, not along the ray, so "nearest first" is only true once somebody makes it true —
+        // and the caller of a sweep is usually about to take the first element.
+        found.sort(BY_FRACTION);
+        upToTheFirstBlocker(found);
+        return found;
+    }
+
+    private static final java.util.Comparator<Contact> BY_FRACTION =
+            (a, b) -> Float.compare(a.fraction(), b.fraction());
+
+    /**
+     * Every volume a shape overlaps where it stands, <b>as contacts</b> — what {@link #overlap}
+     * answers with the part kept: an attack window opening on a target already inside its volume
+     * still needs to say which part it is on.
+     *
+     * <p>An overlap has no distance and no direction of travel, so the contact's point is the
+     * volume's own centre, its normal points from the shape to that centre, its fraction is zero
+     * and nothing blocks — there is no cast to stop. Contacts of one body are still one per volume;
+     * whoever asked decides whether that is one hit.
+     *
+     * @return {@code into}'s list, in no particular order, valid until the collector is next used
+     */
+    public static List<Contact> overlapContacts(Level level, EsShape shape,
+                                                double x, double y, double z, Quaternionf rotation,
+                                                String queryChannel, String targetChannel,
+                                                @Nullable Exclusion exclude, CastCollector into) {
+        List<Contact> found = into.contacts;
+        found.clear();
+        CollisionWorld world = CollisionWorld.existing(level);
+        if (world == null) {
+            return found;
+        }
+        List<Object> owners = world.overlap(shape, x, y, z, rotation,
+                CollisionChannels.bit(queryChannel), CollisionChannels.bit(targetChannel));
+        for (Object owner : owners) {
+            if (!(owner instanceof ColliderComponent collider)) {
+                continue;
+            }
+            Entity entity = collider.host();
+            if (exclude != null && exclude.excludes(entity)) {
+                continue;
+            }
+            Vec3 centre = collider.worldPositionAbsolute();
+            Vector3f normal = new Vector3f((float) (centre.x - x), (float) (centre.y - y),
+                    (float) (centre.z - z));
+            if (normal.lengthSquared() > 1.0E-12f) {
+                normal.normalize();
+            } else {
+                normal.set(0f, 1f, 0f);   // concentric: no direction to give, so straight up
+            }
+            found.add(new Contact(collider, entity, centre, normal, 0f, false));
+        }
+        return found;
+    }
+
+    /**
+     * <b>What one cast writes into</b>, kept by a caller that casts every tick.
+     *
+     * <p>The sink the backend calls, with the list it fills and the rule for who is left out. One
+     * per caller rather than one per call so that the sweep of an attack window — every source,
+     * every tick, mostly meeting nothing — costs no list and no lambda; the contacts themselves are
+     * made only when something is met.
+     */
+    public static final class CastCollector implements CollisionBackend.CastSink {
+
+        private final List<Contact> contacts = new ArrayList<>(4);
+        @Nullable
+        private CollisionWorld world;
+        private String queryChannel = "";
+        @Nullable
+        private Exclusion exclude;
+
+        /** The last answer, live: cleared and refilled by the next query through this collector. */
+        public List<Contact> contacts() {
+            return contacts;
+        }
+
+        void begin(CollisionWorld world, String queryChannel, @Nullable Exclusion exclude) {
+            this.world = world;
+            this.queryChannel = queryChannel;
+            this.exclude = exclude;
+        }
+
+        @Override
+        public boolean hit(Object owner, Vector3f point, Vector3f normal, float fraction) {
+            CollisionWorld world = this.world;
+            if (world == null || !(owner instanceof ColliderComponent collider)) {
+                return false;
+            }
+            Entity entity = collider.host();
+            if (exclude != null && exclude.excludes(entity)) {
+                return false;
+            }
+            boolean blocks = collider.responseTo(queryChannel) == ChannelResponse.BLOCK;
+            // ⚠️ Copied, and the point is put back into level coordinates on the way. The backend
+            // hands the same two vectors to every hit, so keeping the reference would leave every
+            // contact in this list pointing at the last one; and the point it hands over is
+            // measured from the world's origin, not the level's.
+            contacts.add(new Contact(collider, entity, world.absolute(point),
+                    new Vector3f(normal), fraction, blocks));
+            // ⚠️⚠️ NEVER stops the traversal, however blocking this one is — see upToTheFirstBlocker.
+            return false;
+        }
+    }
+
+    /**
+     * Cuts a sorted list after the first volume along the cast that blocks it.
      *
      * <h2>⚠️ Why the sink cannot do this itself</h2>
      *
@@ -153,13 +267,13 @@ public final class CollisionQueries {
      * <p>So everything on the segment is collected, sorted by distance, and cut here. It costs
      * visiting the volumes behind a blocker, which for a level's worth of hurt boxes is a handful.
      */
-    private static List<Contact> upToTheFirstBlocker(List<Contact> sorted) {
+    private static void upToTheFirstBlocker(List<Contact> sorted) {
         for (int i = 0; i < sorted.size(); i++) {
             if (sorted.get(i).blocking()) {
-                return new ArrayList<>(sorted.subList(0, i + 1));
+                sorted.subList(i + 1, sorted.size()).clear();
+                return;
             }
         }
-        return sorted;
     }
 
     /**

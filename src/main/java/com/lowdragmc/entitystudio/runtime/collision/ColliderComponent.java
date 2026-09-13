@@ -61,7 +61,7 @@ public class ColliderComponent extends ESComponent {
 
     public static final String TYPE = "collider";
 
-    @Configurable(name = "es.collider.shape", subConfigurable = true)
+    @Configurable(name = "es.collider.shape", tips = "es.collider.shape.tips", subConfigurable = true)
     protected final EsShape shape = new EsShape();
 
     /**
@@ -454,15 +454,21 @@ public class ColliderComponent extends ESComponent {
         if (Math.abs(scale - 1f) < 1.0E-4f) {
             return shape;
         }
-        EsShape scaled = shape.copy();
-        scaled.radius *= scale;
-        scaled.halfHeight *= scale;
-        scaled.halfExtents.mul(scale);
-        return scaled;
+        return shape.scaled(scale, new EsShape());
+    }
+
+    /**
+     * <b>The shape as it is in the world right now</b> — the authored one at {@link #worldScale()},
+     * written into {@code dest}. What a query that swings this volume hands the backend: the same
+     * size the volume itself was built at, or a sword on a scaled rig would be found at one size
+     * and swung at another.
+     */
+    public EsShape worldShape(EsShape dest) {
+        return shape.scaled(worldScale(), dest);
     }
 
     /** The largest axis of a matrix's scale — see {@link #worldScale()} for why the largest. */
-    private static float uniformScale(org.joml.Matrix4f matrix) {
+    public static float uniformScale(org.joml.Matrix4f matrix) {
         float x = (float) Math.sqrt(matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01()
                 + matrix.m02() * matrix.m02());
         float y = (float) Math.sqrt(matrix.m10() * matrix.m10() + matrix.m11() * matrix.m11()
@@ -645,6 +651,16 @@ public class ColliderComponent extends ESComponent {
         return world == null
                 ? new net.minecraft.world.phys.Vec3(position.x, position.y, position.z)
                 : world.absolute(position);
+    }
+
+    /** The same, into a caller's vector — for the caller that asks every tick. */
+    public org.joml.Vector3d worldPositionAbsolute(org.joml.Vector3d dest) {
+        CollisionWorld world = registeredIn == null ? null : CollisionWorld.existing(registeredIn);
+        if (world == null) {
+            return dest.set(position.x, position.y, position.z);
+        }
+        return dest.set(position.x + world.originX(), position.y + world.originY(),
+                position.z + world.originZ());
     }
 
     /** How it is turned, in level space. Live and reused — see {@link #worldPosition()}. */

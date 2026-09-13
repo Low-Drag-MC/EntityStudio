@@ -37,6 +37,16 @@ public final class PoseBoneLocator implements BoneLocator {
 
     @Override
     public boolean boneWorld(String bone, Matrix4f dest, float partialTicks) {
+        return boneWorld(bone, dest, partialTicks, 0.0, 0.0, 0.0);
+    }
+
+    /**
+     * Exact: the origin goes into {@link PrefabInstance#hostToWorld} <i>before</i> the host's
+     * double position is narrowed, which is the only place the precision can be kept.
+     */
+    @Override
+    public boolean boneWorld(String bone, Matrix4f dest, float partialTicks,
+                             double originX, double originY, double originZ) {
         Skeleton skeleton = source.poseSkeleton();
         ModelPose pose = source.modelPose();
         ESObject rig = source.poseRoot();
@@ -50,7 +60,7 @@ public final class PoseBoneLocator implements BoneLocator {
         dest.set(rig.transform().localToWorld()).mul(pose.matrix(joint));
         PrefabInstance tree = rig.tree();
         if (tree != null && tree.host() != null) {
-            tree.hostToWorld(hostMatrix, partialTicks).mul(dest, dest);
+            tree.hostToWorld(hostMatrix, partialTicks, originX, originY, originZ).mul(dest, dest);
         }
         return true;
     }

@@ -31,6 +31,28 @@ public interface BoneLocator {
         return boneWorld(bone, dest);
     }
 
+    /**
+     * The same, <b>measured from {@code origin} instead of from the level's zero</b>.
+     *
+     * <p>For a caller that is going to compare the answer against another world position at the
+     * size of a hurt box: a float holds a level position to a whole block eleven million blocks
+     * out, and no subtraction afterwards puts back what the conversion threw away — the reason the
+     * collision world has an origin ({@code CollisionWorld.originX}) and {@code PrefabInstance
+     * .hostToWorld} takes one. A locator that owns the host's double position answers exactly; this
+     * default, for one that does not, subtracts after the fact and is only as good as the float it
+     * started from.
+     */
+    default boolean boneWorld(String bone, Matrix4f dest, float partialTicks,
+                              double originX, double originY, double originZ) {
+        if (!boneWorld(bone, dest, partialTicks)) {
+            return false;
+        }
+        dest.m30(dest.m30() - (float) originX);
+        dest.m31(dest.m31() - (float) originY);
+        dest.m32(dest.m32() - (float) originZ);
+        return true;
+    }
+
     /** Knows no bones. */
     BoneLocator NONE = (bone, dest) -> false;
 }

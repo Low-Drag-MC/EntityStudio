@@ -1,0 +1,86 @@
+package com.lowdragmc.entitystudio.runtime.combat;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * <b>Where a hit goes</b> — the Java side of doc 32 §3.4's "events are the trunk".
+ *
+ * <p>Two audiences, in this order:
+ * <ol>
+ *   <li>the attacker's own tree: every {@link HitReceiver} component on it — the script that runs
+ *       {@code On Hit} lives there;</li>
+ *   <li>the {@linkplain #addListener global listeners}: an addon that wants every hit in the game,
+ *       a test that wants to see one, a debug overlay.</li>
+ * </ol>
+ *
+ * <p>The listener list is copy-on-write because a single-player world is two threads — a client
+ * and an integrated server — each producing hits of its own, and neither may see the other's
+ * half-added listener. A listener that throws is logged and the rest still hear the hit: one
+ * addon's bug must not silence a fight.
+ *
+ * <p>⚠️ <b>Both sides publish.</b> The client sweeps its own windows for what it may do on its
+ * own — a spark, a sound. A listener that deals damage, or does anything else the server owns,
+ * checks {@link Hit#authority()} first; nothing here does it for them, because the query is not
+ * the decision (the same rule {@code CollisionQueries} states).
+ */
+public final class HitEvents {
+
+    /** Somebody who wants every hit, on every side — see the class note about authority. */
+    @FunctionalInterface
+    public interface Listener {
+        void onHit(Hit hit);
+    }
+
+    private static final List<Listener> LISTENERS = new CopyOnWriteArrayList<>();
+
+    private HitEvents() {
+    }
+
+    public static void addListener(Listener listener) {
+        if (listener != null && !LISTENERS.contains(listener)) {
+            LISTENERS.add(listener);
+        }
+    }
+
+    public static void removeListener(Listener listener) {
+        LISTENERS.remove(listener);
+    }
+
+    /**
+     * The sink an opening window hands its hits to: the receivers on {@code tree} as they are
+     * <b>now</b>, then the global listeners. Collected once per window rather than per hit, because
+     * walking a tree for its components is not free and a window's tree does not change while it is
+     * open.
+     */
+    public static AttackWindow.Sink sinkFor(@Nullable PrefabInstance tree) {
+        List<HitReceiver> receivers = tree == null ? List.of()
+                : tree.root().getComponentsInChildren(HitReceiver.class, new ArrayList<>(2));
+        return hit -> {
+            for (int i = 0; i < receivers.size(); i++) {
+                deliver(receivers.get(i)::onHit, hit);
+            }
+            publish(hit);
+        };
+    }
+
+    /** Tells the global listeners only — what a hit that arrived from elsewhere (a packet) does. */
+    public static void publish(Hit hit) {
+        for (Listener listener : LISTENERS) {
+            deliver(listener, hit);
+        }
+    }
+
+    private static void deliver(Listener listener, Hit hit) {
+        try {
+            listener.onHit(hit);
+        } catch (RuntimeException e) {
+            EntityStudio.LOGGER.error("[es] a hit listener threw on {}", hit, e);
+        }
+    }
+}
