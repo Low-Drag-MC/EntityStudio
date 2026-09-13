@@ -108,19 +108,11 @@ public final class ESClientRuntime {
             // class reaching across it.
             com.lowdragmc.entitystudio.client.render.MorphedMeshBuffers.endFrame();
             // and the collider outlines, on the same switch as vanilla's hitboxes — this stage is
-            // where the camera offset is still the one the entities were queued against
-            var buffers = net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource();
-            com.lowdragmc.entitystudio.client.render.ColliderOutlines.render(
-                    event.getPoseStack(), buffers, event.getCamera().getPosition());
-            // ⚠️⚠️ Flushed with the depth test OFF, so the outlines are drawn THROUGH the body.
-            // A volume is inside the body it wraps by definition, so lines that lost to the model's
-            // depth buffer were invisible in exactly the case somebody turns this on for — which is
-            // what "I cannot tell what shape it is" was about. The editor's viewport has had the same
-            // rule since it was written (see PrefabSceneAdapter.drawGizmos), and a debug overlay that
-            // shows two different pictures of one volume is worse than either.
-            com.mojang.blaze3d.systems.RenderSystem.disableDepthTest();
-            buffers.endBatch(net.minecraft.client.renderer.RenderType.lines());
-            com.mojang.blaze3d.systems.RenderSystem.enableDepthTest();
+            // where the camera offset is still the one the entities were queued against. It owns its
+            // own flush and depth state, because it owns the switch they only make sense under.
+            com.lowdragmc.entitystudio.client.render.ColliderOutlines.render(event.getPoseStack(),
+                    net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
+                    event.getCamera().getPosition());
         }
     }
 
