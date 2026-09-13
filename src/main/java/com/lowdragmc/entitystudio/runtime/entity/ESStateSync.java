@@ -244,7 +244,7 @@ public final class ESStateSync {
             message.clear();
             message.varInt(entry.getValue().count);
             message.writeAll(entry.getValue().bodies);
-            PacketDistributor.sendToPlayer(entry.getKey(), new ESStatePayload(message.toByteArray()));
+            ESPackets.sendTo(entry.getKey(), new ESStatePayload(message.toByteArray()));
         }
     }
 
@@ -294,7 +294,9 @@ public final class ESStateSync {
     static void sendFull(ServerPlayer watcher, Entity target) {
         byte[] message = fullMessage(target);
         if (message != null) {
-            PacketDistributor.sendToPlayer(watcher, new ESStatePayload(message));
+            // ⚠️ Through ESPackets, which is what stops a connection that cannot take our channels
+            // from taking the server down from inside a world tick — see there.
+            ESPackets.sendTo(watcher, new ESStatePayload(message));
         }
     }
 

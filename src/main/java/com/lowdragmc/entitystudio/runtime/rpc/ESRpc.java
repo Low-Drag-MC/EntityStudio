@@ -153,7 +153,7 @@ public final class ESRpc {
                 if (message == null) {
                     return false;
                 }
-                PacketDistributor.sendToPlayer(player, new ESRpcPayload(message));
+                com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(player, new ESRpcPayload(message));
                 return true;
             }
             case MULTICAST -> {
@@ -174,7 +174,7 @@ public final class ESRpc {
                 if (host.level() instanceof ServerLevel level) {
                     ESRpcPayload payload = new ESRpcPayload(message);
                     for (ServerPlayer watcher : ESStateSync.recipients(level, host)) {
-                        PacketDistributor.sendToPlayer(watcher, payload);
+                        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(watcher, payload);
                     }
                 }
                 return true;

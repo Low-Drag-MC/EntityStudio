@@ -102,7 +102,8 @@ public final class MoveNetwork {
         }
         ESStateBytes buffer = new ESStateBytes(64);
         correction.write(buffer);
-        PacketDistributor.sendToPlayer(player, new MovePayloads.Correction(buffer.toByteArray()));
+        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(player,
+                new MovePayloads.Correction(buffer.toByteArray()));
     }
 
     /**
