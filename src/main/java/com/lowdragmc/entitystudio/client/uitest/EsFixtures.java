@@ -1164,9 +1164,13 @@ public final class EsFixtures {
         // ⚠️ One volume on the ATTACK channel, so the drawing has something that hurts to draw
         // differently from the three that can be hurt. Without it "every volume is green" would be
         // indistinguishable from "the colour says which channel it is on".
-        ESObject blade = volume("Blade", 0f, 1.6f, -0.9f, shape -> {
+        // ⚠️ On the +Z side, which is the side {@code es_collider_outline} stands its camera on, and
+        // big enough to count: behind the body it was a small ring that a frame captured a moment early
+        // — before the camera had been put in place — did not contain, and "amber pixels = 0" then reads
+        // as the channel's colour not working rather than as a frame arriving early.
+        ESObject blade = volume("Blade", 0f, 1.6f, 0.9f, shape -> {
             shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.SPHERE;
-            shape.radius = 0.4f;
+            shape.radius = 0.5f;
         });
         blade.getComponent(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class)
                 .setChannel(com.lowdragmc.entitystudio.core.collision.CollisionChannels.ATTACK_ID);
