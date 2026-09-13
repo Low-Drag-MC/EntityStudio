@@ -7,8 +7,11 @@ import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.RandomIntNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
@@ -148,6 +151,66 @@ public final class ScriptGraphWiringGameTest {
                 GraphAuthoring.port(owner, "object", false), "an object into an ESComponent pin");
         GraphAuthoring.wire(model, owner, "object", play, ScriptTargets.PORT);
         helper.succeed();
+    }
+
+    /**
+     * <b>Set Var writes a declaration, not a spelling.</b> Reading a variable has always been a node
+     * that holds the declaration's uid, takes its pin type from it and follows a rename; writing one
+     * held a bare string with an {@code UNKNOWN} pin, so the same variable was two different things
+     * depending on the direction of the data.
+     *
+     * <p>Three things, which are one cause: the pin types itself from the declaration; a save records
+     * which declaration that was, so a <b>rename</b> carries the write with it; and a load types the
+     * pin from the mirror, because deserialization builds nodes before variables and a pin that came
+     * back {@code UNKNOWN} would have dropped the constant and the wire on it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSetVarTakesItsTypeFromTheVariableAndFollowsItsRename(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var speed = model.createVariable("speed", float.class, 0f, VariableKind.LOCAL);
+        NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(0, 0));
+        // as an older save has it: the name alone, no uid — the path every existing graph takes
+        GraphAuthoring.setOption(set, SetVarNode.NAME_OPTION, "speed");
+        PortModel value = GraphAuthoring.port(set, "value", true);
+        if (!TypeHandles.FLOAT.equals(value.getDataTypeHandle())) {
+            helper.fail("Set Var's value pin is " + value.getDataTypeHandle() + ", not the variable's FLOAT");
+        }
+
+        // a save records the declaration behind the name...
+        var provider = com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry();
+        model.serializeNBT(provider);
+        if (optionOf(set, SetVarNode.UID_OPTION).isEmpty()) {
+            helper.fail("saving did not record which declaration Set Var writes");
+        }
+        // ...so renaming the variable carries the write with it
+        ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase) speed)
+                .setName("velocity");
+        var saved = model.serializeNBT(provider);
+        if (!"velocity".equals(optionOf(set, SetVarNode.NAME_OPTION))) {
+            helper.fail("Set Var still writes '" + optionOf(set, SetVarNode.NAME_OPTION) + "' after the rename");
+        }
+
+        // and a load types the pin before the variables are back
+        EsScriptGraph loadedGraph = new EsScriptGraph();
+        loadedGraph.graphModel.deserializeNBT(provider, saved);
+        NodeModel loaded = GraphAuthoring.require(loadedGraph.graphModel, SetVarNode.class);
+        PortModel loadedValue = GraphAuthoring.port(loaded, "value", true);
+        if (!TypeHandles.FLOAT.equals(loadedValue.getDataTypeHandle())) {
+            helper.fail("a loaded Set Var's value pin is " + loadedValue.getDataTypeHandle() + ", not FLOAT");
+        }
+        helper.succeed();
+    }
+
+    private static String optionOf(NodeModel node, String optionId) {
+        for (var option : node.getNodeOptions()) {
+            if (option.id.equals(optionId)) {
+                var constant = node.getInputConstantsById().get(option.portModel.getUniqueName());
+                return constant != null && constant.getValue() instanceof String s ? s : "";
+            }
+        }
+        return "";
     }
 
     private static void assertRefuses(GameTestHelper helper, CustomGraphModelImpl model,
