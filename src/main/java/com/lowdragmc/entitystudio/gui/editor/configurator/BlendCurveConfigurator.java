@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
-import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -12,51 +12,123 @@ import net.minecraft.client.gui.GuiGraphics;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * A row that draws a {@link BlendCurve} and lets its two handles be dragged — the shape of a blend,
- * authored by pulling it rather than by typing four numbers.
+ * A row that draws a blend's shape over its progress, and — when the shape is a
+ * {@link BlendCurve} the author owns — lets the keys be dragged, added and deleted.
  *
- * <p>The plot is the unit square: {@code alpha} left to right, blended alpha bottom to top, with the
- * two end points pinned at its corners. Handles stay inside it because the result is clamped to
- * {@code [0, 1]} anyway (as Unreal clamps it), so a handle dragged outside would describe a piece of
- * curve that can never be seen.
+ * <p>Two jobs, because they are the same picture. A built-in easing gets a <b>read-only</b> plot,
+ * which is the only way to know what "Circular In Out" looks like without playing it; a Custom
+ * blend gets the same plot with its keys as handles. Left to right is the blend's progress, bottom
+ * to top is how much of the target is showing, and the grey diagonal is what linear looks like.
  *
- * <p>LDLib2 has no curve configurator and Photon's is a client-side editor over its own
- * {@code NumberFunction} — neither can be pointed at four floats living on a two-sided asset, which
- * is what a transition's blend mode is (see {@link BlendCurve} for why the shape is two handles).
+ * <p>LDLib2 has no curve configurator, and Photon's is a client-side editor over its own
+ * {@code NumberFunction} — neither can be pointed at a two-sided asset's packed curve, which is
+ * what a transition's blend mode is (see {@link BlendCurve}).
  */
 public class BlendCurveConfigurator extends Configurator {
 
     public final Plot plot;
 
+    /**
+     * The plot goes <b>below</b> the label rather than beside it, and takes the row's whole width.
+     *
+     * <p>⚠️⚠️ Not a matter of taste. A configurator's line is
+     * {@code [label][inline content][14x14 tip]} in a row, and the inline slot in a 150-wide panel
+     * is narrower than a plot worth dragging in — so a fixed-width plot <b>overflowed its slot and
+     * the help icon was laid out on top of it</b>. The top quarter of the box then belonged to the
+     * icon: the hit test found the icon, keys up there could not be grabbed, and a gesture aimed
+     * into them fell through to whatever was behind the panel. Nothing about it looked wrong.
+     */
     public BlendCurveConfigurator(String name, Supplier<BlendCurve> getter,
                                   Consumer<BlendCurve> setter) {
         super(name);
         plot = new Plot(getter, setter);
-        addInlineChild(plot);
+        plot.layout(layout -> layout.widthPercent(100).height(Plot.SIZE_Y));
+        addChild(plot);
     }
 
-    /** The square itself, public so a test can aim a drag at a handle rather than at a fraction. */
+    /** The shape of a blend, as a function of its 0..1 progress. */
+    public interface Sampler {
+        float valueAt(float alpha);
+    }
+
+    /**
+     * A thumbnail of a shape, with an optional name beside it — small enough to sit inside a row
+     * or a dropdown entry, so "Circular In Out" is something you can see rather than a phrase.
+     *
+     * <p>One element that draws both halves itself: two laid-out children (a plot and a label)
+     * would need a flex row inside a dropdown entry, and the whole thing is 13 pixels tall.
+     */
+    public static class Swatch extends UIElement {
+
+        private static final float BOX_W = 22f;
+        private static final float BOX_H = 12f;
+        private static final int SEGMENTS = 12;
+        /** Small enough that the longest mode name still fits beside the box in a 150-wide pane. */
+        private static final float TEXT_SCALE = 0.55f;
+        /**
+         * White with a shadow, because one provider draws both the dropdown's dark entries and the
+         * selector's own light display — a flat grey reads on one of the two and vanishes on the
+         * other, which is what the first version did on the row itself.
+         */
+        private static final int TEXT_COLOR = 0xFFFFFFFF;
+
+        private final Supplier<Sampler> sampler;
+        @Nullable
+        private final Supplier<String> label;
+        private final SDFRectTexture frame = new SDFRectTexture();
+
+        public Swatch(Supplier<Sampler> sampler, @Nullable Supplier<String> label) {
+            this.sampler = sampler;
+            this.label = label;
+            layout(layout -> layout.width(label == null ? BOX_W + 2f : 70f).height(14f));
+        }
+
+        @Override
+        public void drawBackgroundAdditional(GUIContext guiContext) {
+            super.drawBackgroundAdditional(guiContext);
+            GuiGraphics graphics = guiContext.graphics;
+            float left = getContentX() + 2f;
+            float top = getContentY() + 1f;
+            frame.setColor(0).setBorderColor(Plot.FRAME_COLOR).setStroke(1f).setRadius(0f);
+            frame.draw(graphics, 0, 0, left, top, BOX_W, BOX_H, 0);
+            Sampler shape = sampler.get();
+            List<Vector2f> points = new ArrayList<>(SEGMENTS + 1);
+            for (int i = 0; i <= SEGMENTS; i++) {
+                float alpha = (float) i / SEGMENTS;
+                float value = shape == null ? alpha : shape.valueAt(alpha);
+                value = value < 0f ? 0f : value > 1f ? 1f : value;
+                points.add(new Vector2f(left + alpha * BOX_W, top + (1f - value) * BOX_H));
+            }
+            DrawerHelper.drawLines(graphics, points, Plot.PREVIEW_COLOR, Plot.PREVIEW_COLOR, 1f);
+            if (label != null) {
+                DrawerHelper.drawText(graphics, label.get(), left + BOX_W + 4f, top + 3f,
+                        TEXT_SCALE, TEXT_COLOR, true);
+            }
+        }
+    }
+
+    /** The box itself, public so a test can aim a drag at a key rather than at a fraction. */
     public static class Plot extends UIElement {
 
-        private static final float SIZE_X = 78f;
-        private static final float SIZE_Y = 54f;
-        /** Inset so a handle sitting on a corner is drawn whole rather than half outside. */
+        static final float SIZE_Y = 54f;
+        /** Inset so a key sitting on a corner is drawn whole rather than half outside. */
         private static final float PAD = 5f;
-        private static final float HANDLE_RADIUS = 2.5f;
+        private static final float KEY_RADIUS = 2.5f;
         private static final float GRAB_REACH = 5f;
-        private static final int SEGMENTS = 24;
+        private static final int SEGMENTS = 32;
 
-        private static final int FRAME_COLOR = 0xFF9A9A9A;
+        static final int FRAME_COLOR = 0xFF9A9A9A;
         private static final int GRID_COLOR = 0xFF3A3A3A;
         private static final int CURVE_COLOR = 0xFFFFB000;
-        private static final int HANDLE_LINE_COLOR = 0xFF6A6A6A;
-        private static final int HANDLE_COLOR = 0xFFDCDCDC;
-        private static final int HANDLE_BORDER = 0xFF2A2A2A;
+        static final int PREVIEW_COLOR = 0xFF8AC8FF;
+        private static final int KEY_COLOR = 0xFFDCDCDC;
+        private static final int KEY_BORDER = 0xFF2A2A2A;
 
         private final Supplier<BlendCurve> getter;
         private final Consumer<BlendCurve> setter;
@@ -66,9 +138,10 @@ public class BlendCurveConfigurator extends Configurator {
         public Plot(Supplier<BlendCurve> getter, Consumer<BlendCurve> setter) {
             this.getter = getter;
             this.setter = setter;
-            layout(layout -> layout.width(SIZE_X).height(SIZE_Y));
+            layout(layout -> layout.height(SIZE_Y));
             addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown);
             addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::onDragUpdate);
+            addEventListener(UIEvents.DOUBLE_CLICK, this::onDoubleClick);
         }
 
         public BlendCurve curve() {
@@ -76,23 +149,27 @@ public class BlendCurveConfigurator extends Configurator {
             return curve == null ? BlendCurve.LINEAR : curve;
         }
 
-        /** Screen position of handle {@code index} (0 or 1) — what a drag gesture has to aim at. */
-        public Vector2f handleScreen(int index) {
+        /** Screen position of key {@code index} — what a drag gesture has to aim at. */
+        public Vector2f keyScreen(int index) {
             BlendCurve curve = curve();
-            return screenFor(curve.handleX(index), curve.handleY(index));
+            return screenFor(curve.keyTime(index), curve.keyValue(index));
         }
 
         /**
-         * Screen position of a point given in CURVE units — so a gesture can aim at "0.85, 0.02"
+         * Screen position of a point given in CURVE units — so a gesture can aim at "0.85, 0.2"
          * rather than at a fraction of the box.
          */
         public Vector2f screenFor(float x, float y) {
             return new Vector2f(plotX(x), plotY(y));
         }
 
-        /** Moves a handle as if it had been dragged there, in curve units. */
-        public void moveHandle(int index, float x, float y) {
-            setter.accept(curve().withHandle(index, clamp01(x), clamp01(y)));
+        /** Moves a key as if it had been dragged there, in curve units. */
+        public void moveKey(int index, float x, float y) {
+            write(curve().withKeyMoved(index, clamp01(x), clamp01(y)));
+        }
+
+        private void write(BlendCurve curve) {
+            setter.accept(curve);
         }
 
         // ---- curve units <-> screen pixels
@@ -133,33 +210,50 @@ public class BlendCurveConfigurator extends Configurator {
         // ---- interaction
 
         private void onMouseDown(UIEvent event) {
-            if (event.button != 0) {
+            Integer key = keyAt(event.x, event.y);
+            if (event.button == 1) {
+                // right-click a key deletes it; the curve refuses below two, so there is always one
+                if (key != null) {
+                    write(curve().withKeyRemoved(key));
+                    event.stopPropagation();
+                }
                 return;
             }
-            Integer handle = handleAt(event.x, event.y);
-            if (handle == null) {
-                return;   // not a grab: let the row's own menu/selection handling have the press
+            if (event.button != 0 || key == null) {
+                return;   // not a grab: leave the press to the row
             }
-            moveHandle(handle, curveXAt(event.x), curveYAt(event.y));
-            startDrag(new HandleDrag(handle), null);
+            moveKey(key, curveXAt(event.x), curveYAt(event.y));
+            startDrag(new KeyDrag(key), null);
+            event.stopPropagation();
+        }
+
+        /**
+         * Double-click adds a key where it landed — Photon's and Unity's gesture. Plain click would
+         * mean an author who missed a key by two pixels gets a new one instead of moving it.
+         */
+        private void onDoubleClick(UIEvent event) {
+            if (event.button != 0 || keyAt(event.x, event.y) != null) {
+                return;
+            }
+            write(curve().withKeyAdded(clamp01(curveXAt(event.x)), clamp01(curveYAt(event.y))));
             event.stopPropagation();
         }
 
         private void onDragUpdate(UIEvent event) {
             Object dragging = event.dragHandler == null ? null : event.dragHandler.getDraggingObject();
-            if (dragging instanceof HandleDrag drag) {
-                moveHandle(drag.index(), curveXAt(event.x), curveYAt(event.y));
+            if (dragging instanceof KeyDrag drag && drag.index() < curve().keyCount()) {
+                moveKey(drag.index(), curveXAt(event.x), curveYAt(event.y));
             }
         }
 
-        private record HandleDrag(int index) {
+        private record KeyDrag(int index) {
         }
 
         @Nullable
-        private Integer handleAt(float screenX, float screenY) {
-            // second handle first: with both stacked, the one drawn on top is the one grabbed
-            for (int index = 1; index >= 0; index--) {
-                Vector2f at = handleScreen(index);
+        private Integer keyAt(float screenX, float screenY) {
+            // last first: with two keys stacked, the one drawn on top is the one grabbed
+            for (int index = curve().keyCount() - 1; index >= 0; index--) {
+                Vector2f at = keyScreen(index);
                 float dx = at.x - screenX;
                 float dy = at.y - screenY;
                 if (dx * dx + dy * dy <= GRAB_REACH * GRAB_REACH) {
@@ -175,14 +269,13 @@ public class BlendCurveConfigurator extends Configurator {
         public void drawBackgroundAdditional(GUIContext guiContext) {
             super.drawBackgroundAdditional(guiContext);
             GuiGraphics graphics = guiContext.graphics;
-            BlendCurve curve = curve();
             drawGrid(graphics);
             drawFrame(graphics);
-            drawHandleLines(graphics, curve);
-            drawCurve(graphics, curve);
-            for (int index = 0; index < 2; index++) {
-                Vector2f at = handleScreen(index);
-                circle(graphics, at.x, at.y, HANDLE_RADIUS, HANDLE_COLOR, HANDLE_BORDER, 1f);
+            drawShape(graphics);
+            BlendCurve curve = curve();
+            for (int index = 0; index < curve.keyCount(); index++) {
+                Vector2f at = keyScreen(index);
+                circle(graphics, at.x, at.y, KEY_RADIUS, KEY_COLOR, KEY_BORDER, 1f);
             }
         }
 
@@ -196,22 +289,16 @@ public class BlendCurveConfigurator extends Configurator {
             frame.draw(graphics, 0, 0, plotLeft(), plotTop(), plotWidth(), plotHeight(), 0);
         }
 
-        private void drawHandleLines(GuiGraphics graphics, BlendCurve curve) {
-            line(graphics, plotX(0f), plotY(0f), plotX(curve.x1()), plotY(curve.y1()),
-                    HANDLE_LINE_COLOR, 1f);
-            line(graphics, plotX(1f), plotY(1f), plotX(curve.x2()), plotY(curve.y2()),
-                    HANDLE_LINE_COLOR, 1f);
-        }
-
         /**
-         * Sampled through {@link BlendCurve#apply} rather than as a parametric bezier, so what is
-         * drawn is the function the blend actually reads — including the x solve and the clamp.
+         * Sampled through {@link BlendCurve#apply} — what will actually be read at run time, so
+         * what is drawn is the blend rather than a second idea of it.
          */
-        private void drawCurve(GuiGraphics graphics, BlendCurve curve) {
-            List<Vector2f> points = new java.util.ArrayList<>(SEGMENTS + 1);
+        private void drawShape(GuiGraphics graphics) {
+            BlendCurve curve = curve();
+            List<Vector2f> points = new ArrayList<>(SEGMENTS + 1);
             for (int i = 0; i <= SEGMENTS; i++) {
-                float x = (float) i / SEGMENTS;
-                points.add(new Vector2f(plotX(x), plotY(curve.apply(x))));
+                float alpha = (float) i / SEGMENTS;
+                points.add(new Vector2f(plotX(alpha), plotY(curve.apply(alpha))));
             }
             DrawerHelper.drawLines(graphics, points, CURVE_COLOR, CURVE_COLOR, 1f);
         }

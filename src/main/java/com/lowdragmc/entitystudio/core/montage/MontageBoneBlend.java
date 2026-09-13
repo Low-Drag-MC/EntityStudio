@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;

@@ -5,8 +5,9 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.notify.NotifyRef;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
@@ -137,19 +138,20 @@ class TransitionSettingsTest {
 
     // ============================================================ the custom curve
 
-    /** The four handle floats a Custom transition carries — Unreal's {@code CustomBlendCurve}. */
+    /** The mode and the packed curve a Custom transition carries — Unreal's {@code CustomBlendCurve}. */
     private static Map<String, Object> custom(BlendCurve curve) {
         Map<String, Object> attrs = new LinkedHashMap<>();
         attrs.put("blendMode", AlphaBlendOption.CUSTOM.name());
-        attrs.put("curveX1", curve.x1());
-        attrs.put("curveY1", curve.y1());
-        attrs.put("curveX2", curve.x2());
-        attrs.put("curveY2", curve.y2());
+        attrs.put("curve", curve.encode());
         return attrs;
     }
 
-    /** A long slow start, then a rush — a shape no built-in option produces. */
-    private static final BlendCurve DRAWN = new BlendCurve(0.85f, 0.05f, 0.95f, 0.4f);
+    /**
+     * A long slow start, then a rush — a shape no built-in option produces, and one that needs a
+     * third key, which is the whole reason the curve is keyed rather than a pair of handles.
+     */
+    private static final BlendCurve DRAWN = new BlendCurve(Interpolation.LINEAR,
+            new float[]{0f, 0.5f, 1f}, new float[]{0f, 0.1f, 1f});
 
     @Test
     void aCustomBlendModeTakesItsShapeFromTheDrawnHandles() {

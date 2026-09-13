@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;

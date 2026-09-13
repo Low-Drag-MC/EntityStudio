@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+
 /**
  * A value that travels from where it is to where it is asked to be over a blend time, along an
  * {@link AlphaBlendOption} — Unreal's {@code FAlphaBlend}, ported method for method from

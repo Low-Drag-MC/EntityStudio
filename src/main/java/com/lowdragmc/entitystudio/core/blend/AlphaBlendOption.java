@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.montage;
+package com.lowdragmc.entitystudio.core.blend;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -6,6 +6,13 @@ import org.jetbrains.annotations.Nullable;
  * The shape of a blend's alpha over time — Unreal's {@code EAlphaBlendOption}, every formula
  * copied from {@code AlphaBlend.cpp:239} ({@code AlphaToBlendOption}) and
  * {@code UnrealMathUtility.h} ({@code InterpEaseInOut}, {@code InterpCircular*}, {@code InterpExpo*}).
+ *
+ * <p><b>Why its own package rather than {@code montage}, where it was written.</b> A montage was
+ * the first thing to need a blend shape, and for a while it was the only one — then a state
+ * machine transition needed the same enum and the same drawn {@link BlendCurve}, and "the easing a
+ * transition uses" was reached for through {@code core.montage}, which says something untrue about
+ * both. {@code core.blend} is the vocabulary of a blend and nothing else; {@code MontageBlend},
+ * {@code AlphaBlend} and the per-bone tables stay where their own subject is.
  *
  * <p>{@link #CUSTOM} is the one that needs something alongside it: the shape is a
  * {@link BlendCurve} the author drew, so it is read through {@link #apply(float, BlendCurve)}.

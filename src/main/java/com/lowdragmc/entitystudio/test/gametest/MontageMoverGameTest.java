@@ -195,7 +195,7 @@ public class MontageMoverGameTest {
                 java.util.List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
                 ESGameTestHelpers.noBlend(),
                 new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.1f,
-                        com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.LINEAR, ""),
+                        com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
                 -1f, true, "", 0, new com.lowdragmc.entitystudio.core.notify.NotifyEvent[0]);
         var component = onAMovingPig(helper, lunge, montage);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);

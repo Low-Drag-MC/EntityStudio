@@ -13,8 +13,8 @@ import subprocess
 SM = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/nodes/StateMachineNode.java"
 WEIGHTS = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/BlendProfileWeights.java"
 COMPILER = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java"
-CURVE = "src/main/java/com/lowdragmc/entitystudio/core/montage/BlendCurve.java"
-OPTION = "src/main/java/com/lowdragmc/entitystudio/core/montage/AlphaBlendOption.java"
+CURVE = "src/main/java/com/lowdragmc/entitystudio/core/blend/BlendCurve.java"
+OPTION = "src/main/java/com/lowdragmc/entitystudio/core/blend/AlphaBlendOption.java"
 
 MUTATIONS = [
     # ---- the blend mode (T1)
@@ -82,33 +82,46 @@ MUTATIONS = [
      "        s.clock += 0f;"),
 
     # ---- the drawn curve (T4)
-    ("the curve is read at the parameter instead of solving for x", CURVE,
-     "        return clamp01(valueAt(solveForX(x), y1, y2));",
-     "        return clamp01(valueAt(x, y1, y2));"),
+    ("the alpha is read as an x instead of mapped onto the key range", CURVE,
+     "        CurveSampling.sample(times, values, interp, 1, first + (last - first) * a, -1, out);",
+     "        CurveSampling.sample(times, values, interp, 1, a, -1, out);"),
 
     ("the result is not clamped", CURVE,
-     "        return clamp01(valueAt(solveForX(x), y1, y2));",
-     "        return valueAt(solveForX(x), y1, y2);"),
+     "        return Float.isNaN(value) ? 0f : value < 0f ? 0f : value > 1f ? 1f : value;",
+     "        return value;"),
 
-    ("a handle's x is left outside [0,1]", CURVE,
-     "        x1 = clamp01(safe(x1, 1f / 3f));\n        x2 = clamp01(safe(x2, 2f / 3f));",
-     "        x1 = safe(x1, 1f / 3f);\n        x2 = safe(x2, 2f / 3f);"),
+    ("a cubic key is passed through flat instead of at its neighbours' slope", CURVE,
+     "            float slope = span <= 0f ? 0f : (plain[next] - plain[previous]) / span;",
+     "            float slope = 0f;"),
 
-    ("a NaN handle is kept", CURVE,
-     "        y1 = safe(y1, 1f / 3f);\n        y2 = safe(y2, 2f / 3f);",
-     "        y1 = y1;\n        y2 = y2;"),
+    ("a key may be dragged past its neighbour", CURVE,
+     "        movedTimes[key] = Math.max(low, Math.min(high, x));",
+     "        movedTimes[key] = x;"),
 
-    ("the bisection fallback searches the wrong half", CURVE,
-     "            if (value < x) {\n                low = u;\n            } else {\n                high = u;\n            }",
-     "            if (value < x) {\n                high = u;\n            } else {\n                low = u;\n            }"),
+    ("a key dropped on top of another is taken anyway", CURVE,
+     "        if (at < times.length && times[at] - x < MIN_GAP) {\n            return this;\n        }",
+     "        if (false) {\n            return this;\n        }"),
+
+    ("the last two keys can be deleted as well", CURVE,
+     "        if (times.length <= MIN_KEYS) {\n            return this;\n        }",
+     "        if (false) {\n            return this;\n        }"),
+
+    ("the packed curve forgets its interpolation mode", CURVE,
+     "        StringBuilder packed = new StringBuilder(interp.name());",
+     '        StringBuilder packed = new StringBuilder("LINEAR");'),
+
+    ("a NaN or out-of-order key is read rather than refused", CURVE,
+     "            if (Float.isNaN(times[key]) || Float.isNaN(values[key])\n"
+     "                    || Float.isInfinite(times[key]) || times[key] <= previous) {",
+     "            if (false) {"),
 
     ("Custom ignores the curve beside it", OPTION,
      "        if (this == CUSTOM && curve != null) {",
      "        if (false) {"),
 
-    ("the compiler drops the drawn handles", COMPILER,
-     '        BlendCurve blendCurve = new BlendCurve(\n                wire.floatAttr("curveX1", BlendCurve.LINEAR.x1()),',
-     '        BlendCurve blendCurve = new BlendCurve(\n                BlendCurve.LINEAR.x1(),'),
+    ("the compiler drops the drawn curve", COMPILER,
+     '        BlendCurve blendCurve = BlendCurve.parse(wire.stringAttr("curve", ""), BlendCurve.LINEAR);',
+     "        BlendCurve blendCurve = BlendCurve.LINEAR;"),
 
     ("the curve is not remembered when the transition starts", SM,
      "            s.blendCurve = tr.blendCurve;",

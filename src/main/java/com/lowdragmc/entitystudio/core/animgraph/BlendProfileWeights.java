@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
-import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.jetbrains.annotations.Nullable;
 

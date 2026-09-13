@@ -7,8 +7,8 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
@@ -339,15 +339,13 @@ class BlendProfileGraphTest {
      */
     @Test
     void aProfiledTransitionReadsTheDrawnCurveTooAndPerBoneTimeIsWhatItReadsItAt() {
-        BlendCurve drawn = new BlendCurve(0.85f, 0.05f, 0.95f, 0.4f);
+        BlendCurve drawn = new BlendCurve(com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                new float[]{0f, 0.5f, 1f}, new float[]{0f, 0.1f, 1f});
         BlendProfile fast = new BlendProfile("fastArm", BlendProfileMode.TIME_FACTOR,
                 List.of(new BlendProfile.Entry("arm", 0.5f, true)));
         Map<String, Object> attrs = new LinkedHashMap<>();
         attrs.put("blendMode", AlphaBlendOption.CUSTOM.name());
-        attrs.put("curveX1", drawn.x1());
-        attrs.put("curveY1", drawn.y1());
-        attrs.put("curveX2", drawn.x2());
-        attrs.put("curveY2", drawn.y2());
+        attrs.put("curve", drawn.encode());
         AnimGraphInstance instance = transitioning("fastArm", attrs, fast);
         instance.update(0.25f);
         LocalPose pose = evaluate(instance);

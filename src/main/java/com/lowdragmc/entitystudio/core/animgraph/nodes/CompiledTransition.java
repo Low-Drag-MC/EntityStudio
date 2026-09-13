@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
-import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import org.jetbrains.annotations.Nullable;
 

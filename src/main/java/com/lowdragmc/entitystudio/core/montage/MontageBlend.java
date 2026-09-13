@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+
 /**
  * How a montage blends in or out — Unreal's {@code FAlphaBlendArgs} plus the
  * {@code BlendProfileIn/Out} name that sits beside it on {@code UAnimMontage}.

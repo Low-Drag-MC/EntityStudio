@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+
 /**
  * What the worker sees of one montage instance — Unreal's {@code FMontageEvaluationState}
  * ({@code AnimMontageEvaluationState.h}), copied by {@link MontagePlayer#snapshotForEvaluation}

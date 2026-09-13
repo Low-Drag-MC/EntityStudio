@@ -187,9 +187,9 @@ public final class EsMpFixtures {
                         new com.lowdragmc.entitystudio.core.montage.MontageSection(
                                 UNREACHABLE_SECTION, SECTION_C_AT)),
                 new com.lowdragmc.entitystudio.core.montage.MontageBlend(0f,
-                        com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.LINEAR, ""),
+                        com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
                 new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.25f,
-                        com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.LINEAR, ""),
+                        com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""),
                 -1f, true, "", 0,
                 new com.lowdragmc.entitystudio.core.notify.NotifyEvent[]{window});
     }

@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
-import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageBoneBlend;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;

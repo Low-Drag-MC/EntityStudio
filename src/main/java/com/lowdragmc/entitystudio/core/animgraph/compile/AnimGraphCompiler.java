@@ -27,8 +27,8 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
-import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.Notify;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
@@ -794,15 +794,11 @@ public final class AnimGraphCompiler {
         AlphaBlendOption blendMode = AlphaBlendOption.parse(
                 wire.stringAttr("blendMode", AlphaBlendOption.DEFAULT.name()), AlphaBlendOption.DEFAULT);
         float minTimeBeforeReentry = wire.floatAttr("minTimeBeforeReentry", -1f);
-        // the two handles of the Custom curve (Unreal's CustomBlendCurve slot). Defaults that make
-        // the straight line, so a graph written before the feature existed reads as linear even if
-        // its mode somehow says Custom.
-        BlendCurve blendCurve = new BlendCurve(
-                wire.floatAttr("curveX1", BlendCurve.LINEAR.x1()),
-                wire.floatAttr("curveY1", BlendCurve.LINEAR.y1()),
-                wire.floatAttr("curveX2", BlendCurve.LINEAR.x2()),
-                wire.floatAttr("curveY2", BlendCurve.LINEAR.y2()));
-        if (blendMode == AlphaBlendOption.CUSTOM && blendCurve.isLinear()) {
+        // the drawn Custom curve (Unreal's CustomBlendCurve slot). Anything unreadable — a curve
+        // from a newer build, a truncated line — falls back to the straight one rather than failing
+        // a compile: a blend shape is a look.
+        BlendCurve blendCurve = BlendCurve.parse(wire.stringAttr("curve", ""), BlendCurve.LINEAR);
+        if (blendMode == AlphaBlendOption.CUSTOM && blendCurve.isLinearRamp()) {
             report.warning(wire.fromNode(), "transition blend mode is Custom but its curve was"
                     + " never drawn, so the blend is linear");
         }

@@ -4,16 +4,18 @@ package com.lowdragmc.entitystudio.core.clip;
  * The keyframe sampling core: interval search plus the three glTF interpolation modes, over a
  * packed {@code (times, values)} pair of any component count.
  *
- * <p>Extracted because this package now holds two kinds of curve — a {@link Track}, which is one
- * joint's 3- or 4-component channel, and a {@link ClipCurve}, which is one named float. They carry
- * different data and mean different things, but "where does {@code t} sit between the keys" and
- * "what does a CUBICSPLINE segment evaluate to" are the same question for both, and a second copy
- * of a Hermite basis is the copy that drifts.
+ * <p>Extracted because there are now three kinds of curve — a {@link Track}, which is one joint's
+ * 3- or 4-component channel, a {@link ClipCurve}, which is one named float, and
+ * {@code montage.BlendCurve}, which is a blend's drawn shape. They carry different data and mean
+ * different things, but "where does {@code t} sit between the keys" and "what does a CUBICSPLINE
+ * segment evaluate to" are the same question for all of them, and a second copy of a Hermite basis
+ * is the copy that drifts.
  *
- * <p>Package-private and static: this is arithmetic over arrays the callers already own, so it
- * allocates nothing and has nothing to be an instance of.
+ * <p>Static, and {@code public} for that third one, which lives in another package: this is
+ * arithmetic over arrays the callers already own, so it allocates nothing and has nothing to be an
+ * instance of.
  */
-final class CurveSampling {
+public final class CurveSampling {
 
     private CurveSampling() {
     }
@@ -24,7 +26,7 @@ final class CurveSampling {
      *
      * @param what what to name in the exception — a track's {@code joint/path}, a curve's name
      */
-    static void validate(String what, float[] times, float[] values, Interpolation interp, int comp) {
+    public static void validate(String what, float[] times, float[] values, Interpolation interp, int comp) {
         if (times.length == 0) {
             throw new IllegalArgumentException("no keyframes: " + what);
         }
@@ -50,8 +52,8 @@ final class CurveSampling {
      * @param cursorHint the interval index this returned last time, or {@code -1}
      * @return the interval index to hand back next time
      */
-    static int sample(float[] times, float[] values, Interpolation interp, int comp,
-                      float t, int cursorHint, float[] out) {
+    public static int sample(float[] times, float[] values, Interpolation interp, int comp,
+                             float t, int cursorHint, float[] out) {
         int last = times.length - 1;
         if (t <= times[0]) {
             readValue(values, 0, comp, interp, out);

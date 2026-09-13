@@ -1,8 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendProfileOptions;
@@ -12,12 +13,14 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.GraphView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -36,6 +39,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -65,13 +69,16 @@ import java.util.UUID;
  * <p>While the blueprint's preview runs, states glow by how much pose weight is flowing through
  * them, so the active state and any crossfade are visible on the graph (see {@link AnimGraphDebug}).
  */
-public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.elements.GraphView {
+public class StateMachineCanvas extends GraphView {
 
     private static final float ENTRY_ARROW_OFFSET = 6;
     private static final float ARROW_HIT = 5;
     private static final int ARROW_COLOR = 0xFFB8B8B8;
     private static final int ENTRY_ARROW_COLOR = 0xFF8A8A8A;
     private static final int SELECTED_COLOR = 0xFFFF8800;
+    /** A transition that is switched off: dimmer than the entry arrow, which is already quiet. */
+    private static final int DISABLED_COLOR = 0xFF5A5A5A;
+    private static final int DISABLED_FILL = 0xFF6E6E6E;
     /** Transition marker: radius, distance from the shared line, spacing between siblings. */
     private static final float MARKER_RADIUS = 7;
     private static final float MARKER_OFFSET = 11;
@@ -313,38 +320,56 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
             // Unreal's BlendMode (AnimStateTransitionNode.h:45-46) — the shape of the crossfade.
             // ⚠️ Before this row existed every transition was linear, including the ones authored
             // expecting Unreal's default, which is HermiteCubic.
-            var blendMode = new SelectorConfigurator<AlphaBlendOption>("es.transition.blend_mode",
+            //
+            // A ConfiguratorSelectorConfigurator, so the rows BELOW it are the chosen mode's own:
+            // Custom is the only one with anything to set, and a curve editor sitting there under
+            // every other mode is a control that edits something nothing reads. The thumbnails —
+            // inline beside the dropdown and on every entry inside it — are the other half: the
+            // names are the only clue otherwise, and "Circular In Out" is not a shape anyone can
+            // picture.
+            var blendMode = new ConfiguratorSelectorConfigurator<AlphaBlendOption>(
+                    "es.transition.blend_mode",
                     () -> AlphaBlendOption.parse(
                             result.readStringOption("blendMode", AlphaBlendOption.DEFAULT.name()),
                             AlphaBlendOption.DEFAULT),
                     value -> AnimEditorNode.writeOption(resultModel, "blendMode", value.name()),
-                    AlphaBlendOption.DEFAULT, false, List.of(AlphaBlendOption.values()), Enum::name);
-            blendMode.selector.setId("es_transition_blend_mode");
-            group.addConfigurator(blendMode);
-            // Unreal's CustomBlendCurve (AnimStateTransitionNode.h:48-49), as two draggable handles.
-            //
-            // ⚠️⚠️ Under a COLLAPSED header, and next to the mode it belongs to, because of how
-            // small this pane is: it shows about nine rows, and the plot alone is worth two and a
-            // half of them. Left flat and in the middle, it pushed Blend Profile out of the visible
-            // rows — and an element scrolled out of view still HAS bounds, so dragging a table from
-            // the Skeleton pane onto the picker dropped it on the canvas behind instead. Nothing
-            // looked broken anywhere. The three groups below keep the default view to nine rows.
-            //
-            // ⚠️ The plot is also shown whatever the mode says, rather than only under Custom: this
-            // pane is rebuilt only when the SELECTION changes, so a row that appeared with a mode
-            // would appear one click late — and hiding the handles would hide that they are kept.
-            var blendCurve = new BlendCurveConfigurator("es.transition.blend_curve",
-                    () -> readCurve(result),
-                    curve -> {
-                        AnimEditorNode.writeOption(resultModel, "curveX1", curve.x1());
-                        AnimEditorNode.writeOption(resultModel, "curveY1", curve.y1());
-                        AnimEditorNode.writeOption(resultModel, "curveX2", curve.x2());
-                        AnimEditorNode.writeOption(resultModel, "curveY2", curve.y2());
+                    AlphaBlendOption.DEFAULT, false, List.of(AlphaBlendOption.values()), Enum::name,
+                    (option, container) -> {
+                        if (option != AlphaBlendOption.CUSTOM) {
+                            return;
+                        }
+                        // Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49)
+                        var interp = new SelectorConfigurator<Interpolation>(
+                                "es.transition.curve_interp",
+                                () -> readCurve(result).interp(),
+                                mode -> writeCurve(resultModel, readCurve(result).withInterp(mode)),
+                                Interpolation.LINEAR, false, List.of(Interpolation.values()),
+                                Enum::name);
+                        interp.selector.setId("es_transition_curve_interp");
+                        // ⚠️ Wide enough for the longest mode name (the selector sizes itself to
+                        // its slot, and in this pane that clipped "LINEAR" to "L"), and the tip on
+                        // the WIDGET rather than the row: a configurator's help icon is laid out
+                        // after the inline content, which in a pane this narrow lands on top of it.
+                        interp.selector.layout(layout -> layout.minWidth(54))
+                                .style(style -> style.tooltips(
+                                        Component.translatable("es.transition.curve_interp.tips")));
+                        container.addConfigurator(interp);
+                        var editor = new BlendCurveConfigurator("es.transition.blend_curve",
+                                () -> readCurve(result),
+                                curve -> writeCurve(resultModel, curve));
+                        editor.plot.setId("es_transition_blend_curve");
+                        editor.setTips("es.transition.blend_curve.tips");
+                        container.addConfigurator(editor);
                     });
-            blendCurve.plot.setId("es_transition_blend_curve");
-            blendCurve.label.setDisplay(false);   // the group header above it says it
-            group.addConfigurator(collapsed("es.transition.blend_curve",
-                    "es.transition.blend_curve.tips", blendCurve));
+            blendMode.selector.setId("es_transition_blend_mode");
+            // room for the thumbnail AND the name — the selector sizes itself to its slot, and in
+            // this pane that left the name of the mode cut off entirely
+            blendMode.selector.layout(layout -> layout.minWidth(82));
+            // ⚠️ One provider does both: the dropdown's entries AND the row's own display are built
+            // from it, so the closed row shows the shape it is set to without a second widget.
+            blendMode.selector.setCandidateUIProvider(option -> new BlendCurveConfigurator.Swatch(
+                    () -> shapeOf(option, result), () -> option == null ? "---" : option.name()));
+            group.addConfigurator(blendMode);
             // Unreal's per-bone transition (AnimNode_StateMachine.h:68). Blank = the ordinary
             // whole-skeleton crossfade, which is what every transition did before this existed.
             var blendProfile = BlendProfileOptions.selector("es.transition.blend_profile", result,
@@ -364,6 +389,7 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
                     value -> AnimEditorNode.writeOption(resultModel, "disabled", value),
                     false, false);
             disabled.toggle.setId("es_transition_disabled");
+            disabled.setTips("es.transition.disabled.tips");
             // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74): negative = off
             var reentry = new NumberConfigurator("es.transition.min_time_before_reentry",
                     () -> result.readFloatOption("minTimeBeforeReentry", -1f),
@@ -371,6 +397,7 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
                             value.floatValue()),
                     -1f, false).setWheel(0.05f);
             reentry.textField.setId("es_transition_min_time_before_reentry");
+            reentry.setTips("es.transition.min_time_before_reentry.tips");
             group.addConfigurator(collapsed("es.transition.rules", null, disabled, reentry));
             // Unreal's TransitionStart / TransitionEnd (AnimStateTransitionNode.h:81-92): a notify
             // name, delivered to the Event Graph's On Anim Notify exactly as a clip's named notify
@@ -413,13 +440,26 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
         return group;
     }
 
-    /** The Custom curve's handles as they are stored: four floats on the Result node. */
+    /** What a blend mode's alpha does over time — the drawn curve for Custom, the formula else. */
+    private static BlendCurveConfigurator.Sampler shapeOf(@Nullable AlphaBlendOption option,
+                                                          RuleResultEditorNode result) {
+        if (option == null) {
+            return alpha -> alpha;
+        }
+        if (option != AlphaBlendOption.CUSTOM) {
+            return option::apply;
+        }
+        // read at draw time, not captured: the thumbnail beside the row has to follow the keys
+        return alpha -> readCurve(result).apply(alpha);
+    }
+
+    /** The Custom curve as it is stored: one packed String on the Result node. */
     private static BlendCurve readCurve(RuleResultEditorNode result) {
-        return new BlendCurve(
-                result.readFloatOption("curveX1", BlendCurve.LINEAR.x1()),
-                result.readFloatOption("curveY1", BlendCurve.LINEAR.y1()),
-                result.readFloatOption("curveX2", BlendCurve.LINEAR.x2()),
-                result.readFloatOption("curveY2", BlendCurve.LINEAR.y2()));
+        return BlendCurve.parse(result.readStringOption("curve", ""), BlendCurve.LINEAR);
+    }
+
+    private static void writeCurve(NodeModel resultModel, BlendCurve curve) {
+        AnimEditorNode.writeOption(resultModel, "curve", curve.encode());
     }
 
     @Nullable
@@ -848,18 +888,26 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
         if (line == null) {
             return;
         }
+        // ⚠️ The LINE only dims when every transition on it is off, because the line belongs to the
+        // pair rather than to a transition: with one of three disabled, the pair is still a way
+        // through, and the marker that is off says so itself.
+        boolean allDisabled = true;
+        for (WireModel wire : pair) {
+            allDisabled &= isDisabled(wire);
+        }
+        int lineColor = allDisabled ? DISABLED_COLOR : ARROW_COLOR;
         // The shared line stays neutral even when one of its transitions is selected: the pair is
         // not the selection, one marker on it is, and the marker's ring already says which.
-        drawLine(graphics, line[0].x, line[0].y, line[1].x, line[1].y, ARROW_COLOR);
+        drawLine(graphics, line[0].x, line[0].y, line[1].x, line[1].y, lineColor);
         // an arrowhead per travelled direction, so the line reads as directional on its own;
         // line[0] is on the first wire's SOURCE box, so "forward" points at line[1]
         int forwardCount = countForward(pair);
         Vector2f dir = new Vector2f(line[1]).sub(line[0]).normalize();
         if (forwardCount > 0) {
-            drawArrowHead(graphics, line[1], dir, ARROW_COLOR);
+            drawArrowHead(graphics, line[1], dir, lineColor);
         }
         if (forwardCount < pair.size()) {
-            drawArrowHead(graphics, line[0], new Vector2f(dir).negate(), ARROW_COLOR);
+            drawArrowHead(graphics, line[0], new Vector2f(dir).negate(), lineColor);
         }
         for (Marker marker : markersOf(pair)) {
             drawMarker(graphics, marker);
@@ -899,6 +947,36 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
         drawArrowHead(graphics, mid, dir, ENTRY_ARROW_COLOR);
     }
 
+    /**
+     * Whether this transition is switched off — the {@code disabled} option on its rule graph's
+     * Result node, the one the compiler refuses to bake.
+     *
+     * <p>Read per frame rather than cached: the switch is a row in the inspector, and a graph that
+     * went on drawing a live transition until something else invalidated it would be worse than
+     * the two map lookups this costs.
+     */
+    public boolean isDisabled(WireModel wire) {
+        var model = model();
+        GraphModel rule = model == null ? null : model.ruleGraphFor(wire.getUid());
+        NodeModel resultModel = rule == null ? null : findRuleResult(rule);
+        return resultModel instanceof ICustomNodeModel custom
+                && custom.getNode() instanceof RuleResultEditorNode result
+                && result.readBoolOption("disabled", false);
+    }
+
+    /** How many transitions are drawn switched off — what a test asks instead of reading pixels. */
+    public int disabledTransitionCount() {
+        int count = 0;
+        for (List<WireModel> pair : transitionPairs().values()) {
+            for (WireModel wire : pair) {
+                if (isDisabled(wire)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
     /** A "V" opening backwards from {@code tip}, pointing along {@code dir}. */
     private void drawArrowHead(GuiGraphics graphics, Vector2f tip, Vector2f dir, int color) {
         Vector2f perp = new Vector2f(-dir.y, dir.x);
@@ -910,13 +988,18 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
     /** The transition handle: a round chip carrying a small arrow that shows which way it goes. */
     private void drawMarker(GuiGraphics graphics, Marker marker) {
         boolean selected = marker.wire.getUid().equals(selectedWire);
+        // ⚠️ A disabled transition is not compiled at all, so it is not a transition that rarely
+        // fires — it is one that cannot. Drawn greyed out for the same reason Unreal greys it: the
+        // switch is three groups down the details panel, and the graph is where you are looking.
+        boolean off = isDisabled(marker.wire);
         float radius = MARKER_RADIUS * getScale();
         float cx = viewX(marker.position.x);
         float cy = viewY(marker.position.y);
         if (selected) {
             drawCircle(graphics, cx, cy, radius + 2.5f * getScale(), SELECTED_COLOR, 0, 0);
         }
-        drawCircle(graphics, cx, cy, radius, MARKER_FILL, MARKER_BORDER, Math.max(1f, getScale()));
+        drawCircle(graphics, cx, cy, radius, off ? DISABLED_FILL : MARKER_FILL,
+                off ? DISABLED_COLOR : MARKER_BORDER, Math.max(1f, getScale()));
         // glyph, in world space so it scales with the canvas like everything else
         Vector2f dir = marker.direction;
         Vector2f perp = new Vector2f(-dir.y, dir.x);

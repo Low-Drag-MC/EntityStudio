@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
-import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.montage.BlendCurve;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.junit.jupiter.api.Test;
 
@@ -172,7 +172,8 @@ class BlendProfileWeightsTest {
     /** A drawn curve eases each mode in the same place a built-in option does. */
     @Test
     void aCustomEasingReadsItsCurveInTheSameTwoPlaces() {
-        BlendCurve drawn = new BlendCurve(0.85f, 0.05f, 0.95f, 0.4f);
+        BlendCurve drawn = new BlendCurve(com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                new float[]{0f, 0.5f, 1f}, new float[]{0f, 0.1f, 1f});
         AlphaBlendOption custom = AlphaBlendOption.CUSTOM;
         float linear = 0.25f;
 

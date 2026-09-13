@@ -265,7 +265,7 @@ public final class ESGameTestHelpers {
     /** An instant blend: what a test that is not measuring blending wants at both ends. */
     public static com.lowdragmc.entitystudio.core.montage.MontageBlend noBlend() {
         return new com.lowdragmc.entitystudio.core.montage.MontageBlend(0f,
-                com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.LINEAR, "");
+                com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, "");
     }
 
     /** Front-end translate + core compile; fails the test on compiler errors. */
