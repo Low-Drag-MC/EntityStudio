@@ -115,7 +115,7 @@ class MontagePlayerTest {
         }
 
         @Override
-        public void onMontageEnded(Montage montage, int instanceId, boolean interrupted) {
+        public void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
             events.add("ended:" + montage.name() + ":" + interrupted);
         }
 
@@ -658,7 +658,7 @@ class MontagePlayerTest {
         MontagePlayer player = player(new Library().with(attack, recover), recorder);
         player.addListener(new MontageListener() {
             @Override
-            public void onMontageEnded(Montage ended, int instanceId, boolean interrupted) {
+            public void onMontageEnded(Montage ended, String assetRef, int instanceId, boolean interrupted) {
                 if (ended == montage) {
                     player.play(follow);
                 }

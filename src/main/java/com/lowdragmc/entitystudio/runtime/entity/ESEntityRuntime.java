@@ -218,6 +218,25 @@ public final class ESEntityRuntime {
         return new ArrayList<>(instances.values());
     }
 
+    /**
+     * Which mounts this entity has, in mount order. The ids {@link #instance(String)} takes — and
+     * the only way to ask "what is on this entity" without already knowing what to look for, which
+     * is what a script holding somebody else's entity is doing.
+     */
+    public List<String> mountIds() {
+        return new ArrayList<>(instances.keySet());
+    }
+
+    /** The mount a tree is on, or empty when it is not one of this entity's. */
+    public String mountIdOf(PrefabInstance instance) {
+        for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
+            if (entry.getValue() == instance) {
+                return entry.getKey();
+            }
+        }
+        return "";
+    }
+
     // ---- static conveniences: most callers hold an entity, not a runtime ----
 
     /** This entity's runtime, or null when it carries nothing. */

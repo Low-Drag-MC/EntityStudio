@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.notify.ScriptNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -1028,6 +1029,88 @@ public final class ScriptContextGameTest {
         assertEq(helper, "the call found the brain's event", true, root.runner().variable("pokeOk"));
         assertEq(helper, "and the brain's poke read x through its own pin", 4f, floatOf(brainScript.runner().variable("poked")), EPS);
         helper.succeed();
+    }
+
+    /**
+     * <b>Out of the tree and back down into another one.</b> The entity is the only thing that sees
+     * across mounts (README §3.0), and until now no script node took one: a prefab could reach
+     * around inside itself and no further.
+     *
+     * <p>Two mounts on one entity, a script on the first. It asks for
+     * <b>the entity's</b> prefabs and gets both roots and both mount ids; it asks the entity for a
+     * component of a kind and finds the one on the <b>other</b> mount, a tree it is not in; and it
+     * asks an object which prefab it belongs to and gets the mount and the asset id back.
+     *
+     * <p>Both ways of naming the entity are asserted to agree: unwired (this script's host) and
+     * wired from {@code Get Host Entity}. The wired path is the one anything the {@code mc/} library
+     * found arrives on, which is the whole point of the pin.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aScriptReachesTheOtherPrefabsOnItsEntity(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(bridgeScript(), null, null, null));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        // a second mount, of the same prefab: another tree on the same entity, which the script is
+        // not part of and could not have reached by any search inside its own
+        IESEntity.of(entity).addESMount(new ESMount("held", PREFAB, ESMountFlags.NONE));
+        ESLevelRuntime.tick(entity);
+        ScriptComponent root = scriptOf(helper, entity);
+        ESLevelRuntime.tick(entity);
+        EsScriptRunner runner = root.runner();
+
+        assertEq(helper, "the entity's prefabs are both mounts", 2f,
+                ((Number) runner.variable("mountCount")).floatValue(), EPS);
+        assertEq(helper, "and wiring the entity in gives the same answer as leaving it alone", 2f,
+                ((Number) runner.variable("wiredCount")).floatValue(), EPS);
+        assertEq(helper, "naming one mount gives that one", 1f,
+                ((Number) runner.variable("namedCount")).floatValue(), EPS);
+        assertEq(helper, "Get Prefab reports which mount the script's own object is on", MOUNT,
+                runner.variable("ownMount"));
+        assertEq(helper, "and which asset it was made from", PREFAB.toString(), runner.variable("ownPrefab"));
+        assertEq(helper, "a component search across the entity finds one", true, runner.variable("foundScript"));
+        // the second mount carries a script component of its own — the same prefab — so the search
+        // across the entity sees more than the one in this script's tree
+        assertEq(helper, "and sees the other mount's as well", 2f,
+                ((Number) runner.variable("scriptCount")).floatValue(), EPS);
+        helper.succeed();
+    }
+
+    /** Tick → the entity bridge, unwired and wired, plus Get Prefab on the script's own object. */
+    private static CompoundTag bridgeScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+
+        NodeModel all = GraphAuthoring.addNode(model, EsPrefabNodes.GetEntityPrefab.class, new Vector2f(0, 150));
+        NodeModel host = GraphAuthoring.addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(0, 250));
+        NodeModel wired = GraphAuthoring.addNode(model, EsPrefabNodes.GetEntityPrefab.class, new Vector2f(0, 350));
+        GraphAuthoring.wire(model, host, "entity", wired, "entity");
+        NodeModel named = GraphAuthoring.addNode(model, EsPrefabNodes.GetEntityPrefab.class, new Vector2f(0, 450));
+        GraphAuthoring.setInputConstant(named, "mount", MOUNT);
+        NodeModel prefab = GraphAuthoring.addNode(model, EsPrefabNodes.GetPrefab.class, new Vector2f(0, 550));
+        NodeModel find = GraphAuthoring.addNode(model, EsPrefabNodes.FindComponentOnEntity.class, new Vector2f(0, 650));
+        GraphAuthoring.setOption(find, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        NodeModel findAll = GraphAuthoring.addNode(model, EsPrefabNodes.FindComponentsOnEntity.class,
+                new Vector2f(0, 750));
+        GraphAuthoring.setOption(findAll, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+
+        NodeModel a = setFrom(model, "mountCount", all, "count", 400, 0);
+        GraphAuthoring.wire(model, tick, "next", a, "trigger");
+        NodeModel b = setFrom(model, "wiredCount", wired, "count", 700, 0);
+        GraphAuthoring.wire(model, a, "next", b, "trigger");
+        NodeModel c = setFrom(model, "namedCount", named, "count", 1000, 0);
+        GraphAuthoring.wire(model, b, "next", c, "trigger");
+        NodeModel d = setFrom(model, "ownMount", prefab, "mount", 1300, 0);
+        GraphAuthoring.wire(model, c, "next", d, "trigger");
+        NodeModel e = setFrom(model, "ownPrefab", prefab, "prefab", 1600, 0);
+        GraphAuthoring.wire(model, d, "next", e, "trigger");
+        NodeModel f = setFrom(model, "foundScript", find, "ok", 1900, 0);
+        GraphAuthoring.wire(model, e, "next", f, "trigger");
+        NodeModel g = setFrom(model, "scriptCount", findAll, "count", 2200, 0);
+        GraphAuthoring.wire(model, f, "next", g, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     @GameTest(template = "empty")
