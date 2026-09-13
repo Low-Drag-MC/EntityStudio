@@ -72,7 +72,13 @@ public final class MontageNotify extends ConfiguredInstantNotify implements Rela
         broadcast(ctx, name, true);
     }
 
-    /** Shared with the window: nothing to reach off a montage play, which is what Unreal's does too. */
+    /**
+     * Shared with the window: nothing to reach off a montage play, which is what Unreal's does too.
+     *
+     * <p>Also shared with {@link AttackNotify}, whose window is a montage notify window that hits:
+     * a script that wants "the blade is live" — an FX, a stance, a counter — should not need a
+     * second notify beside the one that does the hitting.
+     */
     static void broadcast(NotifyContext ctx, String name, boolean begin) {
         MontagePlayer player = ctx.montages();
         if (player != null && ctx.montageInstanceId() > 0) {

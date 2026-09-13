@@ -170,6 +170,12 @@ public final class CharacterExample {
     public static final String ATTACK = "Attack";
     /** The notify state over the middle of the attack; the script hears it begin and end. */
     public static final String DAMAGE_WINDOW = "DamageWindow";
+    /**
+     * The payload key the sword character's attack windows carry their damage under (doc 32 §3.2):
+     * the number lives on the montage, beside the animation it belongs to, and the script reads it
+     * with {@code Get Hit Payload}. One name, written once, read once.
+     */
+    public static final String DAMAGE_KEY = "damage";
     /** The sound the attack's Play Sound notify makes as the swing starts — a registered vanilla sound. */
     public static final String ATTACK_SOUND = "minecraft:entity.player.attack.sweep";
     /** The Photon FX the attack's Play Effect notify spawns at the body: the project's {@code photon/fx/test.fx}. */

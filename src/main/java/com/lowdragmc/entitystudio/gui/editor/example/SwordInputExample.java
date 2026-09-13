@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -608,16 +609,33 @@ public final class SwordInputExample {
         NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, y + 600));
         setWindow(model, ended, "next", window, false, 320, y + 600);
 
-        // the damage window: every copy hears it; the server is where a hit would be judged
-        NodeModel damage = addNode(model, EsMontageNodes.OnMontageNotifyBegin.class, new Vector2f(0, y + 800));
-        setOption(damage, "filter", DAMAGE_WINDOW);
+        // ---- the hit itself (doc 32): the Damage Window swept the blade through something
+        //
+        // On Hit runs once per body the blade passed through — on the server AND on every client,
+        // because both sides sweep. Only the server may change health, which is what the authority
+        // branch is: a client that dealt damage would be a client deciding everyone's health, and all
+        // it would achieve locally is a bar that snaps back.
+        //
+        // ⚠️ The amount comes off the NOTIFY, not out of this graph: each stage's window carries its
+        // own `damage` payload row (SwordCharacterExample.hitWindow), so retuning a stage is an edit
+        // on the montage beside the animation rather than a hunt through a script.
+        NodeModel hit = addNode(model, EsCombatNodes.OnHit.class, new Vector2f(0, y + 800));
+        setOption(hit, "window", DAMAGE_WINDOW);
         NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(320, y + 800));
-        wire(model, damage, "next", side, "trigger");
-        NodeModel judge = addNode(model, PrintNode.class, new Vector2f(620, y + 800));
-        NodeModel text = addNode(model, TrimNode.class, new Vector2f(320, y + 960));
-        setInputConstant(text, "in", "DamageWindow is open on the server: judge the hit here");
-        wire(model, text, "out", judge, "value");
-        wire(model, side, "authority", judge, "trigger");
+        wire(model, hit, "next", side, "trigger");
+        NodeModel payload = addNode(model, EsCombatNodes.GetHitPayload.class, new Vector2f(320, y + 1000));
+        setInputConstant(payload, "key", CharacterExample.DAMAGE_KEY);
+        setInputConstant(payload, "fallback", 3f);
+        NodeModel damage = addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(660, y + 800));
+        wire(model, side, "authority", damage, "trigger");
+        wire(model, hit, "target", damage, "target");
+        wire(model, payload, "number", damage, "amount");
+        // vanilla's own melee knockback, away from the attacker
+        setInputConstant(damage, "knockback", 0.4f);
+        // ⚠️ On, and it is what makes a combo feel like one: Minecraft gives a body ten ticks of
+        // invulnerability after a hit, which is longer than the gap between two stages of this chain,
+        // so without this the second swing of every chain lands on nothing.
+        setInputConstant(damage, "bypassCooldown", true);
     }
 
     // ---- pieces ----

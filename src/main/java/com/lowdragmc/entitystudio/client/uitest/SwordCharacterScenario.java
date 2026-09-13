@@ -34,6 +34,8 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -82,6 +84,21 @@ public class SwordCharacterScenario implements UIScenario {
     /** Bones the scenario reads: one under the upper-body layer, one the walk keeps. */
     private static final String ARM = "Arm_R";
     private static final String THIGH = "Thigh_L";
+    /** The hit group's pig: how far in front of the player it stands, and what it reports. */
+    private static final float TARGET_AHEAD = 1.5f;
+    private static final String TARGET_ID = "es.sword.target.id";
+    private static final String TARGET_HEALTH = "es.sword.target.health";
+    private static final String TARGET_LOST = "es.sword.target.lost";
+    private static final String TARGET_BLAMED = "es.sword.target.blamed";
+    private static final String TARGET_MESSAGE = "es.sword.target.message";
+    private static final String TARGET_PUSHED = "es.sword.target.pushed";
+    /**
+     * What a light stage's window carries as its {@code damage} payload — the same number
+     * {@code SwordCharacterExample} writes onto the notify. Spelled here rather than imported,
+     * deliberately: if somebody retunes the example the assertion should fail and be re-read, not
+     * follow along silently.
+     */
+    private static final float LIGHT_DAMAGE_EXPECTED = 3f;
     private static final String LIGHT_KEY = "es.sword.light.key";
     private static final String LIGHT_ID = "es.sword.light.id";
     private static final String LIGHT_FROM = "es.sword.light.from";
@@ -490,6 +507,94 @@ public class SwordCharacterScenario implements UIScenario {
                 return moved > 1.0;
             });
             g.check("and the blade is still out", ctx -> paramOf(playerBlueprint(ctx), SwordCharacterExample.ARMED) > 0.5f);
+        });
+
+        // ---- ⭐⭐⭐ doc 32: the swing actually hurts something ----
+        //
+        // Everything above is about the animation being right. This is about the attack being real:
+        // the Damage Window sweeps the es:attack volume on the blade's joint, meets an ordinary
+        // Minecraft pig — which carries no volume of ours and is met as its own box — and the script's
+        // On Hit → Apply Damage takes the number off the notify's payload and hurts it, with the
+        // player as the attacker, on the server.
+        s.group("the blade takes health off an ordinary mob, and the server blames the attacker", g -> {
+            g.server("stand still and put a pig within the blade's reach", sc -> {
+                ServerPlayer player = sc.player();
+                player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                double yaw = Math.toRadians(player.getYRot());
+                net.minecraft.world.phys.Vec3 ahead =
+                        new net.minecraft.world.phys.Vec3(-Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+                net.minecraft.world.phys.Vec3 at = player.position().add(ahead.scale(TARGET_AHEAD));
+                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                if (pig == null) {
+                    throw new IllegalStateException("no pig");
+                }
+                // ⚠️ Goals removed rather than setNoAi: no-AI skips travel() entirely, so the body
+                // could not be knocked back and the knockback half of Apply Damage would be untested.
+                pig.goalSelector.removeAllGoals(goal -> true);
+                pig.moveTo(at.x, player.getY(), at.z, player.getYRot() + 180f, 0f);
+                sc.level().addFreshEntity(pig);
+                sc.put(TARGET_ID, pig.getId());
+                sc.put(TARGET_HEALTH, pig.getHealth());
+                sc.log("a pig at " + at + " with " + pig.getHealth() + " health, "
+                        + TARGET_AHEAD + " ahead of the player at " + player.position());
+            });
+            g.timeoutMs(10_000).waitUntil("the pig reaches this client", ctx -> target(ctx) != null);
+            g.settleMs(200).step("swing once", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            // the health is a replicated field, so the hit is visible on this client too — which is
+            // the honest way to watch it: a check reading the server's own number could not tell a
+            // hit from a value that never left the server
+            g.timeoutMs(10_000).waitUntil("it lost health where everybody can see it", ctx -> {
+                LivingEntity pig = target(ctx);
+                if (pig == null) {
+                    return false;
+                }
+                ctx.log("pig health " + pig.getHealth() + " (was " + ctx.<Float>get(TARGET_HEALTH) + ")");
+                return pig.getHealth() < ctx.<Float>get(TARGET_HEALTH) - 0.01f;
+            });
+            g.server("read what hurt it", sc -> {
+                var entity = sc.level().getEntity(sc.<Integer>get(TARGET_ID));
+                if (!(entity instanceof LivingEntity pig)) {
+                    throw new IllegalStateException("the pig is gone");
+                }
+                var source = pig.getLastDamageSource();
+                sc.put(TARGET_LOST, sc.<Float>get(TARGET_HEALTH) - pig.getHealth());
+                sc.put(TARGET_BLAMED, source == null || source.getEntity() == null ? ""
+                        : source.getEntity().getName().getString());
+                sc.put(TARGET_MESSAGE, source == null ? ""
+                        : source.getLocalizedDeathMessage(pig).getString());
+                sc.put(TARGET_PUSHED, pig.getDeltaMovement().horizontalDistance());
+            });
+            g.check("it lost exactly what the notify's payload said", ctx -> {
+                float lost = ctx.get(TARGET_LOST);
+                ctx.log("lost " + lost + ", the light stage's payload is " + LIGHT_DAMAGE_EXPECTED);
+                return Math.abs(lost - LIGHT_DAMAGE_EXPECTED) < 0.01f;
+            });
+            // ⚠️⚠️ THE assertion the whole Apply Damage node exists for. KilaGraph's own
+            // mc_damage_entity uses damageSources().generic(), which has no attacker — so there is no
+            // "X was slain by Y", no aggro, no player statistic, and nothing for vanilla's knockback
+            // to point away from. A hit whose blame is empty is the shape of that bug.
+            g.check("and the server blames the player, by name, in the death message it would print", ctx -> {
+                String blamed = ctx.get(TARGET_BLAMED);
+                String message = ctx.get(TARGET_MESSAGE);
+                LocalPlayer me = ctx.mc().player;
+                String mine = me == null ? "?" : me.getName().getString();
+                ctx.log("blamed '" + blamed + "' (I am '" + mine + "'), the message would read: " + message);
+                return mine.equals(blamed) && message.contains(mine);
+            });
+            g.check("and the knockback pushed it", ctx -> {
+                double pushed = ctx.get(TARGET_PUSHED);
+                ctx.log("the pig was moving at " + pushed + " right after the hit");
+                return pushed > 0.05;
+            });
+            g.screenshot("96_sword_hit");
+            g.timeoutMs(10_000).waitUntil("the swing is over", ctx -> idle(playerBlueprint(ctx)));
+            g.server("take the pig away", sc -> {
+                var entity = sc.level().getEntity(sc.<Integer>get(TARGET_ID));
+                if (entity != null) {
+                    entity.discard();
+                }
+            });
         });
 
         // ⚠️⚠️ A press the window has NOT opened for yet is remembered, and the window spends it —
@@ -1108,6 +1213,17 @@ public class SwordCharacterScenario implements UIScenario {
             }
         }
         return 0f;
+    }
+
+    /** The hit group's pig, as this client sees it; null until it arrives or after it is gone. */
+    @Nullable
+    private static LivingEntity target(TestContext ctx) {
+        Integer id = ctx.get(TARGET_ID);
+        var level = ctx.level();
+        if (id == null || level == null) {
+            return null;
+        }
+        return level.getEntity(id) instanceof LivingEntity living ? living : null;
     }
 
     private static void release(TestContext ctx) {

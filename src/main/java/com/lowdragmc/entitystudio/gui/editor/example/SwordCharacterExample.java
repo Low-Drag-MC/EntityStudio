@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
@@ -45,6 +47,8 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -282,7 +286,7 @@ public final class SwordCharacterExample {
 
         ResourceLocation prefabRef = CharacterExample.writePrefab(name,
                 buildPrefab(name, source, blueprintRef, bodyLookLeash, input, set.bodyMesh(), skinRef,
-                        set.upperBodyRoot()));
+                        set.upperBodyRoot(), set.bladeJoint()));
 
         if (!clips.missing.isEmpty()) {
             EntityStudio.LOGGER.warn("[es] the {} example was built without {} — what wanted them was left out",
@@ -446,7 +450,7 @@ public final class SwordCharacterExample {
                 float open = Math.max(0f, Math.min(set.comboWindows().get(i), duration - LIGHT_BLEND_OUT - 0.05f));
                 notifies.add(window(at + open, duration - LIGHT_BLEND_OUT - open, COMBO_WINDOW));
             }
-            notifies.add(hitWindow(at, duration, set.lightHits().get(i)));
+            notifies.add(hitWindow(at, duration, set.lightHits().get(i), LIGHT_DAMAGE));
             at += duration;
         }
         Montage montage = new Montage(name + LIGHT, Montage.DEFAULT_GROUP,
@@ -458,11 +462,32 @@ public final class SwordCharacterExample {
         return writeAsset(MontageResource.INSTANCE, name + LIGHT, montage);
     }
 
-    private static NotifyEvent hitWindow(float sectionStart, float duration, float hit) {
+    /**
+     * <b>The window that actually hits</b> (doc 32): an {@code Attack Window} over the moment the
+     * blade is fastest, sweeping the {@code es:attack} volume on the weapon joint through whatever
+     * is in front of it.
+     *
+     * <p>The damage rides on the notify as a payload row rather than in the script, so the number
+     * sits beside the animation it belongs to and a designer retuning a stage never opens a graph.
+     * {@code SwordInputExample} reads it back with {@code Get Hit Payload}.
+     *
+     * <p>⚠️ It is still a montage notify window: an Attack Window broadcasts its Name to the
+     * montage's listeners exactly as {@code MontageNotifyWindow} does, so everything that watched
+     * {@value #DAMAGE_WINDOW} — the scenario's combo markers, a script's "the blade is live" — goes
+     * on working.
+     */
+    private static NotifyEvent hitWindow(float sectionStart, float duration, float hit, float damage) {
         float start = Math.max(0f, hit - HIT_LEAD);
         float length = Math.min(HIT_LENGTH, Math.max(0.05f, duration - start));
-        return window(sectionStart + start, length, DAMAGE_WINDOW);
+        AttackNotify attack = new AttackNotify(DAMAGE_WINDOW);
+        attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(damage));
+        return NotifyEvent.state(0, sectionStart + start, length, 0, attack);
     }
+
+    /** What each swing is worth, on the notify — see {@link #hitWindow}. */
+    private static final float LIGHT_DAMAGE = 3f;
+    private static final float HEAVY_DAMAGE = 6f;
+    private static final float FINISHER_DAMAGE = 8f;
 
     /**
      * The heavy, and the finisher out of the first light stage when the set has one — two sections.
@@ -481,7 +506,7 @@ public final class SwordCharacterExample {
                 AssetLookup.findByRef(ClipResource.INSTANCE, heavyRef));
         segments.add(new MontageSegment(heavyRef, 0f, heavyDuration));
         sections.add(new MontageSection(HEAVY_SECTION, 0f));
-        notifies.add(hitWindow(0f, heavyDuration, set.heavyHit()));
+        notifies.add(hitWindow(0f, heavyDuration, set.heavyHit(), HEAVY_DAMAGE));
         if (finisher) {
             // ⚠️ The heavy's own combo window, which no light stage has: a second press inside it
             // QUEUES the finisher (Set Next Section) instead of cutting the heavy short, so the
@@ -503,7 +528,7 @@ public final class SwordCharacterExample {
                     AssetLookup.findByRef(ClipResource.INSTANCE, finisherRef));
             segments.add(new MontageSegment(finisherRef, heavyDuration, finisherDuration));
             sections.add(new MontageSection(FINISHER_SECTION, heavyDuration));
-            notifies.add(hitWindow(heavyDuration, finisherDuration, set.finisherHit()));
+            notifies.add(hitWindow(heavyDuration, finisherDuration, set.finisherHit(), FINISHER_DAMAGE));
         }
         Montage montage = new Montage(name + HEAVY, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
@@ -752,7 +777,8 @@ public final class SwordCharacterExample {
      */
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
                                         float bodyLookLeash, SwordInputExample.Built input,
-                                        String bodyMesh, String skinRef, String upperBodyRoot) {
+                                        String bodyMesh, String skinRef, String upperBodyRoot,
+                                        String bladeJoint) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -786,6 +812,13 @@ public final class SwordCharacterExample {
             root.removeComponent(imported);
         }
         graph.setBlueprintRef(blueprintRef);
+        // ⚠️⚠️ Without this the blade cannot hit anything, and nothing on screen says why: the attack
+        // volume hangs on a joint, a joint has no place to be until something poses it, and a server
+        // poses nothing by default (doc 24 §4.6). This is the setting that gives the server the
+        // montage's own pose while a montage plays — Unreal's
+        // OnlyTickMontagesAndRefreshBonesWhenPlayingMontages, and the one an author would never guess.
+        graph.setServerPoseEvaluation(
+                com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
@@ -798,7 +831,42 @@ public final class SwordCharacterExample {
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
+        addBladeVolume(root, upperBodyRoot, bladeJoint);
         return root;
+    }
+
+    /** How far the blade's volume reaches from the joint it hangs on, in blocks — see {@link #addBladeVolume}. */
+    static final float BLADE_REACH = 0.9f;
+
+    /**
+     * <b>The blade's attack volume</b> (doc 32 §3.8): an {@code es:attack} sphere on the weapon
+     * joint. This is what the Damage Window sweeps, and the only thing on the prefab that makes the
+     * character able to hurt anything.
+     *
+     * <p>⚠️ <b>A sphere, not a capsule down the blade, and that is a stated compromise.</b> A capsule
+     * has an axis, and which of {@code Tool_R}'s local axes this export's katana runs along is a fact
+     * about the model that nothing here has measured — a wrong guess is a hit box at right angles to
+     * the sword, which looks like the whole system is broken. A sphere cannot be wrong about it. The
+     * cost is that it reaches as far behind the hand as in front, so it is sized to the blade's
+     * <i>reach</i> ({@value #BLADE_REACH} of a block) rather than to the blade. Open the prefab, look
+     * at the gizmo, and give it a capsule and an offset — that is an Inspector edit, not a code one.
+     *
+     * <p>The volume is on the joint object itself, so the pose carries it: while a montage plays the
+     * server evaluates that pose ({@link #buildPrefab}) and the volume is where the animation put it.
+     */
+    private static void addBladeVolume(ESObject root, String upperBodyRoot, String bladeJoint) {
+        Map<String, ESObject> byName = new LinkedHashMap<>();
+        ESObject.collectByName(root, byName);
+        ESObject joint = byName.get(bladeJoint);
+        if (joint == null) {
+            throw new IllegalStateException("no joint called '" + bladeJoint + "' to hang the blade's "
+                    + "attack volume on; the rig under '" + upperBodyRoot + "' has " + byName.keySet());
+        }
+        ColliderComponent blade = new ColliderComponent();
+        blade.setChannel(CollisionChannels.ATTACK_ID);
+        blade.shape().kind = EsShape.Kind.SPHERE;
+        blade.shape().radius = BLADE_REACH;
+        joint.addComponent(blade);
     }
 
     /**

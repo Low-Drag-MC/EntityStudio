@@ -31,6 +31,11 @@ import java.util.List;
 public record SwordSet(
         String bodyMesh,
         String upperBodyRoot,
+        /**
+         * The joint the blade is skinned to — where the attack volume goes (doc 32 §3.8). Per export,
+         * like every other name here: the katana of {@link #HF_MAN} hangs on {@code Tool_R}.
+         */
+        String bladeJoint,
         String sheathedIdle,
         String sheathedWalk,
         String armedIdle,
@@ -92,6 +97,7 @@ public record SwordSet(
             // Root → Torso → Chest → shoulders → hands → Tool_L / Tool_R: the whole upper body and
             // both weapon joints; the thighs hang from Root beside it
             "Torso",
+            "Tool_R",   // the blade; Tool_L is the scabbard
             "收刀待机", "收刀走路",
             "持刀待机", "持刀走路", "持刀跑步(无切换待机)",
             "待机过渡持刀", "收刀待机过渡",
