@@ -276,10 +276,13 @@ GAMETEST_MUTATIONS = [
      "                    hit.entity(), tracked.source.collider(), hit.point(), hit.normal(),\n"
      "                    hit.fraction(), false,"),
 
-    ("a plain body is met wherever it is, however far the volume has to reach",
+    # ⚠️ Shrunk rather than grown, and the first version of this taught the lesson: growing the
+    # per-entity box changes nothing, because the candidate list is already bounded by the swept box.
+    # A mutation that cannot be observed is a mutation that says nothing about the tests.
+    ("the attack volume's own size is ignored, so only its centre can touch a plain body",
      PLAIN,
      "            AABB box = entity.getBoundingBox().inflate(grow);",
-     "            AABB box = entity.getBoundingBox().inflate(grow + 64);"),
+     "            AABB box = entity.getBoundingBox();"),
 
     # ---- who is left out ----
     ("an ally is hit like anybody else",

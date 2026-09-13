@@ -69,6 +69,9 @@ public final class CombatNodesGameTest {
     private static final String MONTAGE_REF = "estest:slash";
     private static final String WINDOW = "Slash";
     private static final String SMASH = "Smash";
+    private static final String LUNGE = "Lunge";
+    /** How far the far pig stands from the attacker: three times the volume's reach. */
+    private static final int FAR = 6;
     private static final float DAMAGE = 5f;
     /** The reach of the attacker's volume: it sits on the body, so it has to cover the gap itself. */
     private static final float BLADE_REACH = 2f;
@@ -87,7 +90,7 @@ public final class CombatNodesGameTest {
      * {@code Get Hit Payload}, which is the arrangement the sword example ships and the one that
      * would break silently if the payload did not survive the window.
      */
-    private static CompoundTag script() {
+    private static CompoundTag script(org.joml.Vector3f lungeFrom, org.joml.Vector3f lungeTo) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -100,6 +103,11 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, hit, "next", damage, "trigger");
         GraphAuthoring.wire(model, payload, "number", damage, "amount");
         GraphAuthoring.setInputConstant(damage, "bypassCooldown", true);
+        // ⚠️⚠️ Deliberately FIVE TIMES vanilla's own melee push, and that is what makes the pin
+        // assertable at all: Minecraft knocks a body back by 0.4 for <b>any</b> damage from an
+        // entity ({@code LivingEntity.hurt}), so "it moved" says nothing about our pin. Only a
+        // magnitude vanilla's own could not produce does.
+        GraphAuthoring.setInputConstant(damage, "knockback", 2f);
         NodeModel damaged = set(model, "damaged", damage, "damaged", 600, 0);
         GraphAuthoring.wire(model, damage, "next", damaged, "trigger");
         NodeModel part = set(model, "part", hit, "part", 900, 0);
@@ -116,6 +124,20 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, event, "next", smash, "trigger");
         NodeModel hits = set(model, "smashHits", smash, "hits", 600, 700);
         GraphAuthoring.wire(model, smash, "next", hits, "trigger");
+
+        // ⚠️ The other script-driven shape: a sweep between two points the AUTHOR chose, which is
+        // what a thrust or a dash is. The ends are baked as absolute world coordinates because a
+        // constant pin cannot ask where the scene ended up — the same reason CollisionNodesGameTest
+        // builds its graph per test.
+        NodeModel lungeEvent = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, 1000));
+        GraphAuthoring.setOption(lungeEvent, "name", "lunge");
+        NodeModel lunge = GraphAuthoring.addNode(model, EsCombatNodes.AttackSweep.class, new Vector2f(300, 1000));
+        GraphAuthoring.setInputConstant(lunge, "from", new org.joml.Vector3f(lungeFrom));
+        GraphAuthoring.setInputConstant(lunge, "to", new org.joml.Vector3f(lungeTo));
+        GraphAuthoring.setInputConstant(lunge, "window", LUNGE);
+        GraphAuthoring.wire(model, lungeEvent, "next", lunge, "trigger");
+        NodeModel lungeHits = set(model, "lungeHits", lunge, "hits", 600, 1000);
+        GraphAuthoring.wire(model, lunge, "next", lungeHits, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -138,9 +160,13 @@ public final class CombatNodesGameTest {
                 NotifyEvent.state(1, 0.2f, 0.4f, 0, attack));
     }
 
-    /** The attacker and its script, plus the ordinary pig it is about to hit. */
-    private record Fight(Pig attacker, Pig victim, AnimationBlueprintComponent blueprint,
-                         ScriptComponent script, Montage montage, float healthBefore) {
+    /**
+     * The attacker and its script, the ordinary pig it is about to hit, and one standing
+     * {@value #FAR} blocks away — far outside the volume's reach, which is what makes "the reach is
+     * the volume's" and "a sweep goes where it was told" assertable at all.
+     */
+    private record Fight(Pig attacker, Pig victim, Pig far, AnimationBlueprintComponent blueprint,
+                         ScriptComponent script, Montage montage, float healthBefore, float farHealthBefore) {
     }
 
     /**
@@ -154,16 +180,37 @@ public final class CombatNodesGameTest {
      */
     private static Fight fight(GameTestHelper helper) {
         return fight(helper, notify -> {
-        });
+        }, null);
     }
 
     private static Fight fight(GameTestHelper helper, java.util.function.Consumer<AttackNotify> configure) {
+        return fight(helper, configure, null);
+    }
+
+    /**
+     * @param victimVolume when given, the near pig is dressed with a prefab carrying one hurt volume
+     *                     configured by it — a body that <b>declares</b> volumes, which is a
+     *                     different case from a plain one
+     */
+    private static Fight fight(GameTestHelper helper, java.util.function.Consumer<AttackNotify> configure,
+                               java.util.function.Consumer<ColliderComponent> victimVolume) {
         CollisionChannels.bootstrap();
         buildFloor(helper);
         Pig victim = pig(helper, new BlockPos(4, 2, 4));
+        if (victimVolume != null) {
+            ColliderGameTest.mounted(helper, victim, victimVolume);
+            tick(victim);
+            tick(victim);
+        }
+        Pig far = pig(helper, new BlockPos(2 + FAR, 2, 4));
         Pig attacker = pig(helper, new BlockPos(2, 2, 4));
         Montage montage = slash(configure);
-        CompoundTag script = script();
+        // the lunge's ends: from over the attacker to over the far pig, in absolute coordinates
+        org.joml.Vector3f lungeFrom = new org.joml.Vector3f((float) attacker.getX(),
+                (float) attacker.getY() + 1f, (float) attacker.getZ());
+        org.joml.Vector3f lungeTo = new org.joml.Vector3f((float) far.getX(),
+                (float) far.getY() + 1f, (float) far.getZ());
+        CompoundTag script = script(lungeFrom, lungeTo);
         var blueprint = giveBlueprint(attacker, clipBlueprint("idle"),
                 clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
                         ref -> SCRIPT_REF.equals(ref) ? script : null,
@@ -186,10 +233,12 @@ public final class CombatNodesGameTest {
             frameThenTick(attacker);
         }
         assertTrue(helper, "the script resolved", scripted.runner() != null);
-        assertEq(helper, "and the pig it is about to hit carries nothing of ours", false,
+        assertEq(helper, "the near pig declares volumes only when this fixture dressed it",
+                victimVolume != null,
                 com.lowdragmc.entitystudio.runtime.combat.PlainBodies.declaresVolumes(victim,
                         CollisionChannels.HURT_ID));
-        return new Fight(attacker, victim, blueprint, scripted, montage, victim.getHealth());
+        return new Fight(attacker, victim, far, blueprint, scripted, montage,
+                victim.getHealth(), far.getHealth());
     }
 
     /** What hurt the victim last, as the server recorded it. */
@@ -213,7 +262,8 @@ public final class CombatNodesGameTest {
         Fight fight = fight(helper);
         EsScriptRunner runner = fight.script().runner();
 
-        float lost = swing(helper, fight);
+        Swung swung = swing(helper, fight);
+        float lost = swung.lost();
 
         assertEq(helper, "the graph saw the hit and Apply Damage took", true, runner.variable("damaged"));
         assertEq(helper, "the window it came from", WINDOW, runner.variable("window"));
@@ -224,19 +274,117 @@ public final class CombatNodesGameTest {
         // damageSources().generic(), which has nobody on it — no death message, no aggro, no stats.
         assertEq(helper, "and the server blames the attacker", fight.attacker().getName().getString(),
                 blamed(fight.victim()));
+        // ⚠️ A bar above what vanilla alone could have done: it pushes a body by 0.4 for any entity's
+        // damage, so "it moved" says nothing about our pin — only a magnitude does. See the script.
+        assertTrue(helper, "the node's own knockback pushed it harder than vanilla's would: "
+                        + swung.peakPush(), swung.peakPush() > 1.0);
+        // ⚠️ The reach is the volume's, not the level's: a pig three times the volume's radius away is
+        // untouched. Without this the fixture would pass just as well with a volume the size of the
+        // scene, which is the shape of every "it hits everything" bug.
+        assertEq(helper, "and the pig " + FAR + " blocks away was not touched",
+                fight.farHealthBefore(), fight.far().getHealth(), 0.001f);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
     }
 
-    /** Plays the window through and answers what the victim lost. */
-    private static float swing(GameTestHelper helper, Fight fight) {
+    /**
+     * ⭐⭐ <b>A sweep goes where the graph told it</b>, not where the volume happens to be:
+     * {@code Attack Sweep} between two points reaches a body {@value #FAR} blocks away that
+     * {@code Attack Overlap} cannot touch at all.
+     *
+     * <p>The two nodes differ in exactly this, and a fixture where the volume already overlaps its
+     * target cannot tell them apart — which is how a build where both did the same thing would look
+     * perfectly fine.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptCanSweepTheAttackBetweenTwoPointsItChose(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Fight fight = fight(helper);
+        EsScriptRunner runner = fight.script().runner();
+
+        assertTrue(helper, "the overlap runs", fight.script().callEvent("smash"));
+        for (int i = 0; i < 2; i++) {
+            frameThenTick(fight.attacker());
+        }
+        assertEq(helper, "and reaches the near pig only", 1, runner.variable("smashHits"));
+        assertEq(helper, "the far pig is beyond the volume, so it is untouched",
+                fight.farHealthBefore(), fight.far().getHealth(), 0.001f);
+
+        assertTrue(helper, "the sweep runs", fight.script().callEvent("lunge"));
+        for (int i = 0; i < 2; i++) {
+            frameThenTick(fight.attacker());
+        }
+
+        // ⚠️ Two, which is the whole difference from the overlap: the near pig ON the way and the far
+        // pig at the end. An overlap from the volume's own place can only ever reach the first.
+        assertEq(helper, "the sweep crossed the whole segment and met both", 2, runner.variable("lungeHits"));
+        assertEq(helper, "and the hits came through On Hit under the sweep's own name", LUNGE,
+                runner.variable("window"));
+        // ⚠️ And no damage, deliberately: this graph's Apply Damage sits behind On Hit("Slash"), so a
+        // window called Lunge produces hits that nothing in it answers. That is the filter working,
+        // and it is why the damage half is asserted on the Slash window instead.
+        assertEq(helper, "the Slash-only handler did not answer a Lunge", 0f,
+                fight.farHealthBefore() - fight.far().getHealth(), 0.001f);
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A body that declares hurt volumes is hit through them or not at all</b> — never through
+     * its bounding box instead (doc 32 §7.5).
+     *
+     * <p>Here the near pig carries one hurt volume six blocks over its head, far outside the blade's
+     * reach, while its own box is well inside it. Two ways into one body would mean a hit whose
+     * {@code targetPart} is a part on one swing and nothing on the next, depending only on where the
+     * blade happened to be; and a body that says "hit me precisely" has said something an
+     * approximation must not overrule.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyThatDeclaresVolumesIsNotHitThroughItsBoxInstead(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Fight fight = fight(helper, notify -> {
+        }, volume -> {
+            volume.shape().kind = EsShape.Kind.SPHERE;
+            volume.shape().radius = 0.5f;
+            volume.offset().set(0f, 6f, 0f);   // out of the blade's reach, unlike the body's box
+        });
+
+        Swung swung = swing(helper, fight);
+        float lost = swung.lost();
+
+        assertEq(helper, "its volume is out of reach and its box does not stand in for it", 0f, lost, 0.001f);
+        helper.succeed();
+    }
+
+    /**
+     * What one swing did: the health taken off the near pig, and the hardest the pig was pushed at
+     * any point during it.
+     *
+     * <p>⚠️ The <b>peak</b> push, not the one left at the end. A knockback decays over the ticks that
+     * follow it, and the window runs for several — read afterwards, a hard push and a light one are
+     * a few hundredths apart, which is no basis for an assertion about either.
+     */
+    private record Swung(float lost, double peakPush) {
+    }
+
+    private static Swung swing(GameTestHelper helper, Fight fight) {
         int id = fight.blueprint().montages().play(fight.montage(), MONTAGE_REF, 1f, 0f, true);
         assertTrue(helper, "the montage started", id > 0);
+        double peak = 0;
         for (int i = 0; i < 12; i++) {
             frameThenTick(fight.attacker());
             tick(fight.victim());
+            peak = Math.max(peak, fight.victim().getDeltaMovement().horizontalDistance());
         }
-        return fight.healthBefore() - fight.victim().getHealth();
+        return new Swung(fight.healthBefore() - fight.victim().getHealth(), peak);
     }
 
     /**
@@ -253,7 +401,8 @@ public final class CombatNodesGameTest {
         }
         Fight fight = fight(helper, notify -> notify.rules().hitPlainBodies = false);
 
-        float lost = swing(helper, fight);
+        Swung swung = swing(helper, fight);
+        float lost = swung.lost();
 
         assertEq(helper, "the pig carries no volume of ours, so nothing was found", 0f, lost, 0.001f);
         assertTrue(helper, "and the graph was never entered",
@@ -286,8 +435,14 @@ public final class CombatNodesGameTest {
             notify.rules().reHitSeconds = 0.1f;
             notify.setPayload("damage", "1");
         });
+        // ⚠️⚠️ And it must not be knocked back, which the graph's own Apply Damage does: half a block
+        // of push takes a body out of a two-block volume's reach, and the second hit then misses for
+        // a reason that has nothing to do with the cooldown this test is about. No AI is what stops
+        // vanilla applying the velocity at all (LivingEntity.aiStep skips travel).
+        fight.victim().setNoAi(true);
 
-        float lost = swing(helper, fight);
+        Swung swung = swing(helper, fight);
+        float lost = swung.lost();
 
         // ⚠️ "More than once", not a count: how many re-hits fit depends on how the window's time is
         // fed to it, and pinning a number here would be pinning the harness's tick pattern. One is
@@ -319,7 +474,8 @@ public final class CombatNodesGameTest {
         assertTrue(helper, "Minecraft agrees they are allies now",
                 fight.attacker().isAlliedTo(fight.victim()));
 
-        float lost = swing(helper, fight);
+        Swung swung = swing(helper, fight);
+        float lost = swung.lost();
 
         assertEq(helper, "an ally is not hit", 0f, lost, 0.001f);
         assertTrue(helper, "so the graph never ran", fight.script().runner().variable("window") == null);
@@ -342,7 +498,8 @@ public final class CombatNodesGameTest {
         scoreboard.addPlayerToTeam(fight.attacker().getScoreboardName(), team);
         scoreboard.addPlayerToTeam(fight.victim().getScoreboardName(), team);
 
-        float lost = swing(helper, fight);
+        Swung swung = swing(helper, fight);
+        float lost = swung.lost();
 
         assertEq(helper, "friendly fire, as asked for", DAMAGE, lost, 0.01f);
         scoreboard.removePlayerTeam(team);
