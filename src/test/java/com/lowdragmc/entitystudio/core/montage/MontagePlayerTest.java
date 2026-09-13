@@ -21,6 +21,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -1158,31 +1159,136 @@ class MontagePlayerTest {
         MontagePlayer player = new MontagePlayer(new Library());
         assertFalse(player.isWindowOpen("Window"), "nothing has opened anything");
 
-        player.broadcastMontageNotify(windowFire(1), "Window", true);
+        openWindow(player, 1, "Window");
         assertTrue(player.isWindowOpen("Window"));
         assertFalse(player.isWindowOpen("Other"), "and only the name that was opened");
 
-        player.broadcastMontageNotify(windowFire(2), "Window", true);
-        player.broadcastMontageNotify(windowFire(1), "Window", false);
+        openWindow(player, 2, "Window");
+        closeWindow(player, 1, "Window");
         assertTrue(player.isWindowOpen("Window"), "the second play still has it open");
-        player.broadcastMontageNotify(windowFire(2), "Window", false);
+        closeWindow(player, 2, "Window");
         assertFalse(player.isWindowOpen("Window"));
 
-        // ⚠️ A close nothing opened must not push the count below zero, or the next open would answer
-        // "closed" — which is the state an abandoned dispatcher's end can arrive in
-        player.broadcastMontageNotify(windowFire(1), "Window", false);
-        player.broadcastMontageNotify(windowFire(1), "Window", true);
+        // ⚠️ A close nothing opened leaves it closed rather than owing an open — which is the state an
+        // abandoned dispatcher's end can arrive in. Both halves are asserted: without the first, a
+        // count driven to -1 would be invisible here, and the re-open below would be answering "open"
+        // off a count of zero while the window it belongs to is genuinely open.
+        closeWindow(player, 1, "Window");
+        assertFalse(player.isWindowOpen("Window"), "a close with nothing open does not owe an open");
+        openWindow(player, 1, "Window");
         assertTrue(player.isWindowOpen("Window"), "and the open after it still counts");
+        closeWindow(player, 1, "Window");
+        assertFalse(player.isWindowOpen("Window"), "which its own close then balances");
 
-        player.broadcastMontageNotify(windowFire(3), "", true);
+        openWindow(player, 3, "");
         assertFalse(player.isWindowOpen(""), "a window with no name is not a window");
+
+        // ⚠️⚠️ And nothing is open once nothing is playing, whatever the counts said. The ordinary
+        // path balances itself — a terminate ends the instance's windows and each END decrements —
+        // but terminateAll's give-up branch DROPS instances without terminating them, and a count
+        // left standing there would make this answer yes for ever: a character permanently
+        // interruptible with no montage on it, which nothing else in the game would explain.
+        openWindow(player, 4, "Window");
+        assertTrue(player.isWindowOpen("Window"));
+        player.terminateAll();
+        assertFalse(player.isWindowOpen("Window"),
+                "terminateAll left a named window open, so isWindowOpen's promise is not kept");
     }
 
-    /** The least a broadcast needs: which play it came from. */
-    private static NotifyFire windowFire(int montageInstanceId) {
+    /**
+     * ⚠️⚠️⚠️ <b>An instant Montage Notify does not open a window, however it is named.</b>
+     *
+     * <p>Both notify types broadcast through the one funnel the count hangs off, and only one of them is
+     * a window: {@code Montage Notify} is an instant, so it fires once — Unreal's
+     * {@code OnPlayMontageNotifyBegin}, with nothing to answer it — and the {@code begin} flag is true
+     * for that single crossing.
+     *
+     * <p>What counting it would do, and the reason this is a test: an author puts a plain Montage Notify
+     * named {@code CancelWindow} on any montage of the blueprint — it is offered in the same Add Notify
+     * menu, one row above the window — and from the first crossing onward {@code Montage In Window}
+     * answers yes for the rest of the entity's life. In the sword graph that turns the gate that blocks
+     * a key during an uncancellable montage permanently off, and makes holding a direction fire
+     * {@code Stop Montage} every frame, so nothing can play while walking. Nothing throws and nothing
+     * logs; the character just stops obeying its own graph.
+     */
+    @Test
+    void anInstantMontageNotifyOpensNoWindowWhateverItIsNamed() {
+        MontagePlayer player = new MontagePlayer(new Library());
+        player.broadcastMontageNotify(notifyFire(1, NotifyPhase.POINT), "CancelWindow", true);
+        assertFalse(player.isWindowOpen("CancelWindow"),
+                "an instant notify has no end, so an open it made could never be undone");
+
+        // and it does not disturb a real window of the same name either way round
+        openWindow(player, 2, "CancelWindow");
+        player.broadcastMontageNotify(notifyFire(1, NotifyPhase.POINT), "CancelWindow", true);
+        assertTrue(player.isWindowOpen("CancelWindow"));
+        closeWindow(player, 2, "CancelWindow");
+        assertFalse(player.isWindowOpen("CancelWindow"),
+                "the window's own close still ends it, rather than paying off an instant's phantom open");
+    }
+
+    private static void openWindow(MontagePlayer player, int montageInstanceId, String name) {
+        player.broadcastMontageNotify(notifyFire(montageInstanceId, NotifyPhase.BEGIN), name, true);
+    }
+
+    private static void closeWindow(MontagePlayer player, int montageInstanceId, String name) {
+        player.broadcastMontageNotify(notifyFire(montageInstanceId, NotifyPhase.END), name, false);
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A window that ends exactly on a section boundary must NOT be open for a play that
+     * starts at that boundary.</b>
+     *
+     * <p>{@code isWindowActive} is {@code pos > start && pos <= end} — half-open at the start and
+     * <b>closed at the end</b>, which is Unreal's own convention for branching points and is what makes
+     * a window whose end sits on a boundary close on its marker rather than one step late. The cost of
+     * that closed end is this case: a montage played <i>from</i> the later section begins at a position
+     * that is the earlier window's last instant.
+     *
+     * <p>What it would break, and the reason this is a test rather than a comment: the sword example
+     * generates one {@code CancelWindow} per dodge section, the forward one ending exactly where the
+     * back one begins. A back dodge that opened the forward window on its first step would be
+     * cancellable from the instant it started — so holding a direction would drop the dodge on frame
+     * one, and a buffered attack press would be spent there. Both read as "the interrupt is broken",
+     * and neither points at a boundary.
+     */
+    @Test
+    void aWindowEndingOnASectionBoundaryIsNotOpenForAPlayThatStartsThere() {
+        Clip clip = clip("dodge", 1f);
+        // ends exactly where section B begins
+        NotifyEvent window = TestNotifies.state(0.2f, 0.3f, "CancelWindow")
+                .withTickType(NotifyTickType.BRANCHING_POINT);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                List.of(new MontageSection("A", 0f), new MontageSection("B", 0.5f)),
+                INSTANT, LINEAR_QUARTER, -1f, false, window);
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+
+        // played from B, which starts at 0.5 — the window's last instant
+        MontageInstance instance = player.instance(player.play(montage, "", 1f,
+                montage.sectionStart(1), true));
+        assertNotNull(instance);
+        assertEquals("B", instance.currentSection());
+        for (int i = 0; i < 4; i++) {
+            player.advance(STEP);
+        }
+
+        for (NotifyFire fire : recorder.fires) {
+            assertNotEquals("CancelWindow", fire.name(),
+                    "the earlier section's window fired for a play that never entered it: "
+                            + fire.phase() + " at " + fire.ref().atTime());
+        }
+    }
+
+    /**
+     * The least a broadcast needs: which play it came from, and <b>which of its moments this is</b> —
+     * the phase is what tells a window's two ends from an instant's one crossing, so a helper that
+     * always said BEGIN would make every close read as another open.
+     */
+    private static NotifyFire notifyFire(int montageInstanceId, NotifyPhase phase) {
         NotifyEvent event = TestNotifies.state(0f, 1f, "Window");
         return new NotifyFire(new com.lowdragmc.entitystudio.core.notify.NotifyRef(
                 event, null, "montage", 1f, 0f, false, montageInstanceId),
-                NotifyPhase.BEGIN, 1f, 0f, false, montageInstanceId);
+                phase, 1f, 0f, false, montageInstanceId);
     }
 }

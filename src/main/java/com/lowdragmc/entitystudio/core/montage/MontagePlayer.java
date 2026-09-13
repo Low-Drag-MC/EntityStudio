@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.notify.BranchingPointSink;
 import com.lowdragmc.entitystudio.core.notify.NotifyCollector;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.NotifyQueue;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -68,6 +69,10 @@ public final class MontagePlayer {
      * is true by construction, which is exactly the invariant a graph keeping the same bookkeeping in
      * a variable has to remember by hand and gets wrong once ({@code SwordInputExample}'s combo
      * variable carries the warning).
+     *
+     * <p>A <b>window</b>, which is to say a state notify with a duration: the instant {@code Montage
+     * Notify} broadcasts through the same funnel and is deliberately not counted, because it has no end
+     * — see the warning on {@link #broadcastMontageNotify}.
      *
      * <p>Counted, not a set: two plays may have a window of the same name open at once — the light
      * chain's stages do — and the first one to close must not answer for the other.
@@ -582,6 +587,14 @@ public final class MontagePlayer {
         }
         rootMotionInstance = null;
         notifyQueue.reset();
+        // ⚠️⚠️ And the named windows. The terminations above close them one by one — a terminate ends
+        // the instance's open branching windows, which broadcasts each END and decrements the count —
+        // so on every ordinary path this is already empty. The exception is the give-up branch just
+        // above: it DROPS instances without terminating them, and a count left standing there would
+        // make isWindowOpen answer yes for ever, so a character would read as permanently
+        // interruptible with nothing playing. That method promises "every way a montage can stop
+        // closes its windows"; this is the line that makes the promise true on that path too.
+        openWindows.clear();
     }
 
     /** {@code UpdateMontageEvaluationData}: what the worker reads — instances with any weight. */
@@ -704,10 +717,19 @@ public final class MontagePlayer {
         int instanceId = fire.ref().montageInstanceId();
         // ⚠️ Before the listeners, not after: a handler may ask whether it is inside the window it was
         // just told about — which is the obvious thing for one to do — and the answer has to be yes.
+        //
+        // ⚠️⚠️ Counted off the PHASE, not off `begin`. Two notify types broadcast through here, and only
+        // one of them is a window: `Montage Notify` is an instant, which fires once — Unreal's
+        // OnPlayMontageNotifyBegin, with no End to answer it — and `begin` is true for that one crossing.
+        // Counting it as an open would leave the name open for the rest of the entity's life, so a graph
+        // asking `Montage In Window` about a name an author happened to reuse would be told yes for ever.
+        // A state notify's begin and end carry BEGIN and END; a point notify carries POINT and opens
+        // nothing. Deriving it from the delivery is what keeps the invariant above true by construction
+        // rather than by every caller remembering.
         if (!name.isEmpty()) {
-            if (begin) {
+            if (fire.phase() == NotifyPhase.BEGIN) {
                 openWindows.merge(name, 1, Integer::sum);
-            } else {
+            } else if (fire.phase() == NotifyPhase.END) {
                 openWindows.compute(name, (key, count) -> count == null || count <= 1 ? null : count - 1);
             }
         }
