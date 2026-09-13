@@ -79,9 +79,13 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
     /**
      * Where the attack volumes come from — see the class note.
      *
-     * <p>Serialized names because that is what LDLib2 draws an enum row with
-     * ({@code EnumAccessor.getEnumName}), so the dropdown reads the same way every other enum row in
-     * the Inspector does.
+     * <p>⚠️ The serialized names are <b>what is written to disk</b>, not decoration: LDLib2 keys an
+     * enum's persisted value off {@code getSerializedName()} when the constant is
+     * {@code StringRepresentable} ({@code syncdata.accessor.direct.EnumAccessor.getEnumName}), so
+     * renaming one of these strings orphans the setting in every saved montage. Those two lowercase
+     * words are also what the dropdown row reads, since the configurator's own accessor resolves a label
+     * the same way and never looks at the lang file — which is why this row does not read
+     * {@code COLLIDERS} the way an enum row without a serialized name does.
      */
     public enum SourceMode implements net.minecraft.util.StringRepresentable {
         /** The colliders on the attacker's prefab whose channel is the source channel. */
@@ -454,9 +458,9 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
      * <p>⚠️ <b>Only meaningful in {@link SourceMode#SHAPE}.</b> In Colliders mode the volumes belong to
      * the prefab's collider components, which have their own gizmos, and moving <i>this</i> offset
      * would move nothing — so the bone and the offsets read as the shape's and writing them is
-     * harmless but pointless. The timeline is the one that decides to offer the gizmo at all.
+     * harmless but pointless. The timeline is the one that decides to offer the gizmo at all, and this
+     * is what it asks.
      */
-    /** Only the shape mode has a placement to drag — see {@link PlacedNotify#isPlaced()}. */
     @Override
     public boolean isPlaced() {
         return volume.mode == SourceMode.SHAPE;
@@ -517,18 +521,26 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
         volume.shape.rotation.set(degrees);
     }
 
+    /**
+     * ⚠️ <b>Clamped to the same range the rows are drawn with</b> ({@link EsShape#MIN_RADIUS}). A gizmo
+     * is the one writer of these numbers that does not go through the configurator declaring their
+     * range, and dragging a scale handle to the volume's centre wrote a radius of 0 — a swept volume
+     * that is a point, with an Inspector row displaying a number its own range forbids.
+     */
     @Override
     public void setScale(Vector3f scale) {
         EsShape shape = volume.shape.shape;
         switch (shape.kind) {
-            case BOX -> shape.halfExtents.set(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
+            case BOX -> shape.halfExtents.set(EsShape.clampRadius(Math.abs(scale.x)),
+                    EsShape.clampRadius(Math.abs(scale.y)), EsShape.clampRadius(Math.abs(scale.z)));
             // ⚠️ The average of the three, not one axis: a sphere has one number and the gizmo has
             // three handles, so dragging any of them has to grow it. Taking x alone would make two of
             // the three handles look broken.
-            case SPHERE -> shape.radius = (Math.abs(scale.x) + Math.abs(scale.y) + Math.abs(scale.z)) / 3f;
+            case SPHERE -> shape.radius = EsShape.clampRadius(
+                    (Math.abs(scale.x) + Math.abs(scale.y) + Math.abs(scale.z)) / 3f);
             case CAPSULE -> {
-                shape.radius = (Math.abs(scale.x) + Math.abs(scale.z)) / 2f;
-                shape.halfHeight = Math.abs(scale.y);
+                shape.radius = EsShape.clampRadius((Math.abs(scale.x) + Math.abs(scale.z)) / 2f);
+                shape.halfHeight = EsShape.clampHalfHeight(Math.abs(scale.y));
             }
         }
     }

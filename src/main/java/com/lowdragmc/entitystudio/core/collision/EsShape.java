@@ -43,19 +43,50 @@ public final class EsShape implements IConfigurable {
     @Configurable(name = "es.collider.kind", tips = "es.collider.kind.tips")
     public Kind kind = Kind.BOX;
 
+    /**
+     * <b>The bounds every one of these numbers is edited within</b> — named rather than repeated,
+     * because the rows are not the only writer.
+     *
+     * <p>⚠️ A scale gizmo drags these values too ({@code AttackNotify}'s placement), and a gizmo does
+     * not go through the row that declares the range. Dragged to the volume's own centre it wrote a
+     * radius of 0: a swept "shape" that is a point, a bounding radius of 0, and an Inspector row
+     * displaying a number outside the range it is drawn from. So the clamp lives here, next to the
+     * declaration, and {@link #clampRadius} / {@link #clampSize} are what the other writers use.
+     */
+    public static final double MIN_RADIUS = 0.01;
+    /** No dimension goes past this, in blocks — sixteen being a chunk's width. */
+    public static final double MAX_SIZE = 16;
+
     /** Half-extents for {@link Kind#BOX}, in blocks. Ignored by the other two. */
     @Configurable(name = "es.collider.half_extents", tips = "es.collider.half_extents.tips")
     public org.joml.Vector3f halfExtents = new org.joml.Vector3f(0.25f, 0.25f, 0.25f);
 
     /** Radius for {@link Kind#SPHERE} and {@link Kind#CAPSULE}, in blocks. */
     @Configurable(name = "es.collider.radius", tips = "es.collider.radius.tips")
-    @ConfigNumber(range = {0.01, 16}, wheel = 0.05)
+    @ConfigNumber(range = {MIN_RADIUS, MAX_SIZE}, wheel = 0.05)
     public float radius = 0.25f;
 
     /** Half the straight section of a {@link Kind#CAPSULE}, in blocks. The caps are on top of it. */
     @Configurable(name = "es.collider.half_height", tips = "es.collider.half_height.tips")
-    @ConfigNumber(range = {0, 16}, wheel = 0.05)
+    @ConfigNumber(range = {0, MAX_SIZE}, wheel = 0.05)
     public float halfHeight = 0.5f;
+
+    /**
+     * A number that is the <b>only</b> thing giving the volume size along an axis — a radius, or one of
+     * a box's half extents — held inside the range its row declares. Never zero: that is a volume
+     * nothing can overlap.
+     */
+    public static float clampRadius(float value) {
+        return (float) Math.min(MAX_SIZE, Math.max(MIN_RADIUS, value));
+    }
+
+    /**
+     * A {@link Kind#CAPSULE}'s half height, which <b>may</b> be zero — a capsule with no straight
+     * section is a sphere, and its radius is still keeping it alive. Only the sign is refused.
+     */
+    public static float clampHalfHeight(float value) {
+        return (float) Math.min(MAX_SIZE, Math.max(0, value));
+    }
 
     public EsShape() {
     }
