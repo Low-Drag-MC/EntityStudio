@@ -446,6 +446,53 @@ public final class EsInputNodes {
         }
     }
 
+    /**
+     * <b>Which perspective the player is looking through.</b>
+     *
+     * <p>The graph half of {@link InputContextDef#perspective}: an author who wants "this ability only
+     * from behind the shoulder" says so on the <i>context</i> and needs no node at all, and this is for
+     * the case that is genuinely one handler with two behaviours — "left click: a light attack in third
+     * person, and nothing of ours in first".
+     *
+     * <p><b>Three booleans rather than an enum pin</b>, because what a graph does with the answer is
+     * branch on it, and a Branch takes a boolean. {@code Third Person} is either detached view;
+     * {@code Third Person Front} distinguishes the mirror view from the ordinary one for the rare graph
+     * that cares.
+     *
+     * <p><b>Read inside an input handler it is the perspective the action fired in</b>, because the
+     * handler runs on the frame the action fired and this is that frame's camera. There is no second
+     * clock involved and therefore no window in which the two could disagree.
+     *
+     * <p>⚠️ <b>This machine's camera.</b> There is one camera, exactly as there is one keyboard
+     * ({@link ActionSource}), so every answer is false on a server and on a dedicated-server script —
+     * which is the honest answer there, and the reason a graph should not branch on it to decide
+     * anything the server also has to agree with.
+     */
+    @NodeAttribute(name = "es_view_perspective", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetViewPerspective extends AnnotatedNode {
+
+        @OutputPort
+        public boolean firstPerson;
+        /** Either detached view — see {@link ViewPerspective#isThirdPerson()}. */
+        @OutputPort
+        public boolean thirdPerson;
+        /** The mirror view only, which is also a third-person one. */
+        @OutputPort
+        public boolean thirdPersonFront;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            // ⚠️ Straight from the machine's answerer rather than through a host: the perspective is
+            // not a property of a body, and a target pin here would promise a per-object answer that
+            // cannot exist. It is also why this reads correctly from a Tick handler, where the input
+            // host of a frame is not installed at all.
+            ViewPerspective perspective = ActionSource.Holder.get().perspective();
+            ctx.setOutput("firstPerson", perspective.isFirstPerson());
+            ctx.setOutput("thirdPerson", perspective.isThirdPerson());
+            ctx.setOutput("thirdPersonFront", perspective == ViewPerspective.THIRD_PERSON_FRONT);
+        }
+    }
+
     // ---- writers ----
 
     /**

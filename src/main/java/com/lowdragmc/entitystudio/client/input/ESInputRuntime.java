@@ -13,10 +13,13 @@ import com.lowdragmc.entitystudio.runtime.input.InputAssets;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
+import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -55,6 +58,14 @@ import java.util.Set;
  * <p>⚠️ <b>Masking is per key across contexts, never within one.</b> A context binding Space to both
  * Jump and Dodge (one of them chorded) means both, which is the whole point of chords; a
  * <i>lower-priority</i> context binding Space means nothing while the higher one is pushed.
+ *
+ * <h2>A context is live in a perspective, or it is not there at all</h2>
+ *
+ * <p>{@link InputContextDef#perspective} gates a whole context on which perspective the player is
+ * looking through, and the gate is applied <b>before</b> its keys are claimed — so a third-person
+ * context does not own the left button in first person, and does not
+ * {@linkplain #suppresses suppress} vanilla's use of it either. One concept, both answers; see the
+ * field's own note on why that is not two fields.
  */
 public final class ESInputRuntime {
 
@@ -81,6 +92,25 @@ public final class ESInputRuntime {
 
     private boolean dirty;
     private float now;
+
+    /**
+     * Which perspective the player is looking through, as {@code ESClientInput} last measured it.
+     *
+     * <p>⚠️ <b>Pushed in rather than read from {@code Minecraft} here</b>, and that is not ceremony:
+     * every test in {@code ESInputRuntimeTest} runs this class with no game behind it, and one
+     * {@code options.getCameraType()} on this path would turn all of them into an NPE about a null
+     * client. The client driver already measures the view for the look delta on the same hook.
+     */
+    private ViewPerspective perspective = ViewPerspective.NONE;
+
+    /**
+     * What the live contexts are suppressing. Recomputed by {@link #rebuild}, never per click.
+     *
+     * <p>Reused rather than replaced: a rebuild happens when a prefab arrives or the camera changes,
+     * and an {@link EnumSet} allocation per change is the kind of garbage this class is written to
+     * avoid everywhere else.
+     */
+    private final EnumSet<VanillaInteraction> suppressed = EnumSet.noneOf(VanillaInteraction.class);
 
     /**
      * A pushed context, and the tag it was decoded from.
@@ -166,7 +196,52 @@ public final class ESInputRuntime {
         liveByBinding.clear();
         live = List.of();
         consumesMouse = false;
+        suppressed.clear();
+        perspective = ViewPerspective.NONE;
         dirty = false;
+    }
+
+    // ---- the view ----
+
+    /**
+     * <b>Tells this runtime which perspective the player is looking through.</b> Called by
+     * {@code ESClientInput} on both of its hooks, before anything reads the answer.
+     *
+     * <p>A change rebuilds the binding list, because a context filtered to a perspective is live in
+     * that perspective and nowhere else — see {@link InputContextDef#perspective} — so pressing F5 has
+     * to be able to hand a key from one context to another, or to vanilla.
+     */
+    public void perspective(ViewPerspective perspective) {
+        ViewPerspective now = perspective == null ? ViewPerspective.NONE : perspective;
+        if (this.perspective == now) {
+            return;
+        }
+        this.perspective = now;
+        dirty = true;
+    }
+
+    /** What a script reads through {@code ActionSource.perspective()}. */
+    public ViewPerspective perspective() {
+        return perspective;
+    }
+
+    /**
+     * <b>Whether a live context has turned this vanilla interaction off.</b>
+     *
+     * <p>Read by {@code ESClientInput}'s interaction gate — the one place a click can still be stopped
+     * before anything is sent. Decided at rebuild time like {@link #consumesMouse()}, because the
+     * answer only changes when a context is pushed, popped, edited, or falls in or out of the current
+     * perspective.
+     */
+    public boolean suppresses(VanillaInteraction interaction) {
+        if (dirty) {
+            // ⚠️ Vanilla handles the keybinds inside the same client tick this runtime reconciles in,
+            // and the frame that would otherwise rebuild comes after. Without this, the click on the
+            // tick a prefab is put on — or the tick F5 is pressed — is answered from the previous
+            // arrangement, which is exactly the click an author tests with.
+            rebuild();
+        }
+        return suppressed.contains(interaction);
     }
 
     // ---- reading ----
@@ -328,8 +403,17 @@ public final class ESInputRuntime {
         Set<KeySpec> claimedKeys = new HashSet<>();
         Set<String> wantedActions = new HashSet<>();
         List<Live> built = new ArrayList<>();
+        suppressed.clear();
         for (Map.Entry<String, Pushed> entry : ordered) {
             InputContextDef context = entry.getValue().def();
+            // ⚠️ Before the keys are claimed, so a context that is not live in this perspective does
+            // not mask a lower-priority one either. "Not live" has to mean the same thing to every
+            // question, or the third-person context would keep owning the left button in first person
+            // while doing nothing with it.
+            if (!context.liveIn(perspective)) {
+                continue;
+            }
+            suppressed.addAll(context.suppressed());
             Set<KeySpec> claimedHere = new HashSet<>();
             for (InputBinding binding : context.bindings()) {
                 KeySpec key = binding.key();

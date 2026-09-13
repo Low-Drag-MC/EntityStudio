@@ -3,16 +3,21 @@ package com.lowdragmc.entitystudio.client.input;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
+import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.HitResult;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,15 +27,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <b>The one thing that drives input on the client — two hooks, and only one of them is input.</b>
+ * <b>The one thing that drives input on the client — three hooks, and only one of them is input.</b>
  *
  * <table>
  *   <tr><th>hook</th><th>job</th><th>why there</th></tr>
  *   <tr><td>{@code ClientTickEvent.Pre}<br>({@link #onClientTick})</td>
- *       <td>reconcile the context stack; take or give back the driving role</td>
+ *       <td>measure the view; reconcile the context stack; take or give back the driving role</td>
  *       <td>Both answer "what is mounted", which only changes when the world does — and
  *           {@code Pre} is before the level ticks, so a prefab that arrived this tick is bound
  *           before its mover is asked anything.</td></tr>
+ *   <tr><td>{@code InputEvent.InteractionKeyMappingTriggered}<br>({@link #onInteractionKey})</td>
+ *       <td>stop a vanilla interaction a live context suppresses</td>
+ *       <td>The only point at which a click can still be stopped on the client without the server
+ *           performing it anyway — see {@link VanillaInteraction}.</td></tr>
  *   <tr><td>{@code RenderFrameEvent.Pre}<br>({@link #onRenderFrame})</td>
  *       <td>measure the view, then {@linkplain ESInputRuntime#advance evaluate every active
  *           action}</td>
@@ -75,7 +84,23 @@ public final class ESClientInput {
      */
     public static void install() {
         com.lowdragmc.entitystudio.runtime.input.ActionSource.Holder.install(
-                actionId -> ESInputRuntime.get().state(actionId));
+                new com.lowdragmc.entitystudio.runtime.input.ActionSource() {
+
+                    @Override
+                    public com.lowdragmc.entitystudio.runtime.input.ActionInstance state(String actionId) {
+                        return ESInputRuntime.get().state(actionId);
+                    }
+
+                    /**
+                     * ⚠️ The runtime's measurement, not a second {@code getCameraType()} call. Two
+                     * answers to "which perspective is this" is how a script comes to read one
+                     * perspective while the context stack was built for another.
+                     */
+                    @Override
+                    public ViewPerspective perspective() {
+                        return ESInputRuntime.get().perspective();
+                    }
+                });
         // and what the editor may offer when somebody picks a key. Same inversion, same reason:
         // the list is a fact about this machine's keyboard, and runtime may not ask about one
         com.lowdragmc.entitystudio.runtime.input.KeyCatalogue.install(new ClientKeyCatalogue());
@@ -95,8 +120,82 @@ public final class ESClientInput {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Pre event) {
         LocalPlayer player = Minecraft.getInstance().player;
+        measureView();
         reconcileContexts(player);
         assumeRole(player);
+    }
+
+    /**
+     * <b>Hands the runtime the perspective the player is looking through.</b>
+     *
+     * <p>Here rather than inside the runtime because that class is run by tests with no game behind
+     * it, and because the view is measured on this side anyway — the same reason {@code ClientKeys}
+     * and {@code ClientMouse} exist. Sampled on <b>both</b> hooks: the frame hook is the authoritative
+     * one (a perspective can change between two ticks), and the tick hook is before
+     * {@code Minecraft.handleKeybinds}, which is where a click is gated.
+     *
+     * <p>⚠️ <b>{@code options.getCameraType()} is the whole truth</b>, including for a prefab with its
+     * own camera: EntityStudio's follow camera is computed only while vanilla's camera is detached
+     * ({@code ESCameraDriver}), so a prefab cannot be in third person while the option says otherwise.
+     */
+    private static void measureView() {
+        ESInputRuntime.get().perspective(perspectiveOf(Minecraft.getInstance().options.getCameraType()));
+    }
+
+    /** Vanilla's three states, as the input layer's three — package-private so a test can check it. */
+    static ViewPerspective perspectiveOf(CameraType type) {
+        return switch (type) {
+            case FIRST_PERSON -> ViewPerspective.FIRST_PERSON;
+            case THIRD_PERSON_BACK -> ViewPerspective.THIRD_PERSON_BACK;
+            case THIRD_PERSON_FRONT -> ViewPerspective.THIRD_PERSON_FRONT;
+        };
+    }
+
+    /**
+     * <b>The one place a vanilla interaction can still be turned off.</b>
+     *
+     * <p>Fired by {@code Minecraft.startAttack}, {@code continueAttack}, {@code startUseItem} and
+     * {@code pickBlock} <i>before</i> any of them has looked at the hit result and before anything has
+     * been sent. Every later hook — {@code AttackEntityEvent}, {@code PlayerInteractEvent} — is
+     * reached after the packet is already on the wire, so cancelling one of those would stop this
+     * client's copy of an interaction the server still performs. See {@link VanillaInteraction}.
+     *
+     * <p>So the interaction is resolved here, from the button and what the player is pointing at, and
+     * the answer is one {@linkplain ESInputRuntime#suppresses set lookup} decided when the context
+     * stack was last built.
+     *
+     * <p>⚠️ <b>The hand does not swing either.</b> A cancelled click still swings unless this says
+     * otherwise ({@code inputEvent.shouldSwingHand()}), and a vanilla arm swing on a character whose
+     * prefab is playing its own attack is exactly the conflict this feature exists to remove.
+     */
+    @SubscribeEvent
+    public static void onInteractionKey(InputEvent.InteractionKeyMappingTriggered event) {
+        VanillaInteraction interaction = interactionOf(event);
+        if (interaction == null || !ESInputRuntime.get().suppresses(interaction)) {
+            return;
+        }
+        event.setSwingHand(false);
+        event.setCanceled(true);
+    }
+
+    /**
+     * Which interaction a click is about to perform, or null for a key this framework has no name for.
+     *
+     * <p>⚠️ {@code minecraft.hitResult} is what vanilla is about to branch on two lines later — the
+     * same field, read at the same moment, so there is no window in which this and the dispatcher
+     * could disagree.
+     */
+    @Nullable
+    private static VanillaInteraction interactionOf(InputEvent.InteractionKeyMappingTriggered event) {
+        HitResult hit = Minecraft.getInstance().hitResult;
+        HitResult.Type type = hit == null ? null : hit.getType();
+        if (event.isAttack()) {
+            return VanillaInteraction.forAttack(type);
+        }
+        if (event.isUseItem()) {
+            return VanillaInteraction.forUse(type);
+        }
+        return event.isPickBlock() ? VanillaInteraction.PICK_BLOCK : null;
     }
 
     /**
@@ -121,6 +220,7 @@ public final class ESClientInput {
         if (Minecraft.getInstance().player == null) {
             return;
         }
+        measureView();
         ClientLookDelta.tick();
         ESInputRuntime.get().advance(ESFrameDriver.lastDeltaSeconds());
         // ⚠️ Cleared here, immediately after the one thing that reads it. The mouse is a delta the

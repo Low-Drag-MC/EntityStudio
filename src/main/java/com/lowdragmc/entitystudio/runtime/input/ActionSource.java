@@ -20,6 +20,20 @@ public interface ActionSource {
     ActionInstance state(String actionId);
 
     /**
+     * <b>Which perspective the person at this machine is looking through.</b>
+     *
+     * <p>Here rather than on a component because it is a fact about the <i>machine</i>, exactly as the
+     * keyboard is: there is one camera, and a prefab riding somebody else's body has no business
+     * reading it. {@link ViewPerspective#NONE} where there is no camera at all — a server, a fixture —
+     * and that is an answer rather than a default (see the enum).
+     *
+     * <p>⚠️ <b>Not a default method</b>, deliberately: a lambda implementing this interface would
+     * silently inherit whatever "no camera" answer was written here, and the one implementation that
+     * genuinely knows the answer is the one that would have been quietly wrong.
+     */
+    ViewPerspective perspective();
+
+    /**
      * A shared instance that is not doing anything.
      *
      * <p><b>Read only.</b> Nothing writes to an {@link ActionInstance} except the runtime that owns
@@ -29,7 +43,18 @@ public interface ActionSource {
     ActionInstance SILENT = new ActionInstance();
 
     /** What is installed until a client says otherwise. */
-    ActionSource NONE = actionId -> SILENT;
+    ActionSource NONE = new ActionSource() {
+
+        @Override
+        public ActionInstance state(String actionId) {
+            return SILENT;
+        }
+
+        @Override
+        public ViewPerspective perspective() {
+            return ViewPerspective.NONE;
+        }
+    };
 
     final class Holder {
         private static ActionSource current = NONE;

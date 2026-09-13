@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -157,15 +158,36 @@ public final class PlayerScriptGameTest {
         }
     }
 
+    /**
+     * Which perspective the scripted machine is looking through.
+     *
+     * <p>⚠️ A server has no camera, so the honest production answer here is
+     * {@link ViewPerspective#NONE} — which is exactly why a test has to be able to say otherwise. The
+     * node under test reads the installed {@link ActionSource} and nothing else, so dictating it here
+     * exercises the same path a client fills in, the same way {@link #STATES} does for keys.
+     */
+    private static ViewPerspective perspective = ViewPerspective.NONE;
+
     private static void installSource() {
-        ActionSource.Holder.install(actionId ->
-                STATES.getOrDefault(actionId, ActionSource.SILENT));
+        ActionSource.Holder.install(new ActionSource() {
+
+            @Override
+            public ActionInstance state(String actionId) {
+                return STATES.getOrDefault(actionId, ActionSource.SILENT);
+            }
+
+            @Override
+            public ViewPerspective perspective() {
+                return perspective;
+            }
+        });
     }
 
     /** ⚠️ Global state; every test that installs one has to take it away again. */
     private static void uninstallSource() {
         ActionSource.Holder.install(null);
         STATES.clear();
+        perspective = ViewPerspective.NONE;
     }
 
     // ---- the script ----
@@ -205,6 +227,52 @@ public final class PlayerScriptGameTest {
                 new Vector2f(320, 400));
         GraphAuthoring.setOption(setProne, "flag", MoveFlags.PRONE_ID);
         GraphAuthoring.wire(model, proneEvent, "triggered", setProne, "trigger");
+
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * One action, two behaviours, chosen by the perspective:
+     *
+     * <pre>
+     *   [Move] Triggered ─▶ Branch(View Perspective.thirdPerson)
+     *                          true  ─▶ Set Move Input(value)
+     *                          false ─▶ Branch(View Perspective.firstPerson)
+     *                                      true ─▶ Set Flag(JUMP)
+     * </pre>
+     *
+     * <p>The shape an author draws for "the left button is my light attack from behind the shoulder,
+     * and vanilla's from inside the head". Asserted as behaviour rather than as a pin value: a node
+     * whose output is read but reaches no branch would read exactly the same on a graph that does
+     * nothing with it.
+     */
+    private static CompoundTag perspectiveScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+
+        NodeModel moveEvent = event(model, MOVE, 0);
+        NodeModel view = GraphAuthoring.addNode(model, EsInputNodes.GetViewPerspective.class,
+                new Vector2f(0, 200));
+
+        NodeModel third = GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
+                new Vector2f(320, 0));
+        GraphAuthoring.wire(model, moveEvent, "triggered", third, "in");
+        GraphAuthoring.wire(model, view, "thirdPerson", third, "cond");
+        NodeModel setMove = GraphAuthoring.addNode(model, EsInputNodes.SetMoveInput.class,
+                new Vector2f(640, 0));
+        GraphAuthoring.wire(model, third, "trueExec", setMove, "trigger");
+        GraphAuthoring.wire(model, moveEvent, "value", setMove, "move");
+
+        NodeModel first = GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
+                new Vector2f(320, 400));
+        GraphAuthoring.wire(model, third, "falseExec", first, "in");
+        GraphAuthoring.wire(model, view, "firstPerson", first, "cond");
+        NodeModel setJump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
+                new Vector2f(640, 400));
+        GraphAuthoring.setOption(setJump, "flag", "JUMP");
+        GraphAuthoring.wire(model, first, "trueExec", setJump, "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -790,6 +858,59 @@ public final class PlayerScriptGameTest {
             input.updateFrame(frame);
 
             assertEq(helper, "two frames of full stick are one full stick, not two",
+                    1f, taken(input).forward(), 1e-4f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⚠️ <b>One key, two behaviours, chosen by which perspective the player is looking through.</b>
+     *
+     * <p>The graph half of the vanilla-interaction work: an author gates a binding on the perspective
+     * by putting it in a context filtered to one ({@code InputContextDef.perspective}), and gates
+     * <i>within</i> a handler with this node. Both halves read the same measurement — the installed
+     * {@link ActionSource} — so they cannot disagree about which perspective a frame was in.
+     *
+     * <p>Three perspectives, because the third is the one that would quietly not be third person: the
+     * mirror view is a detached camera and an author who said "third person" means it too.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGraphBranchesOnThePerspectiveTheActionFiredIn(GameTestHelper helper) {
+        installSource();
+        try {
+            Driver driver = new Driver(MOVE, InputValueType.AXIS2);
+            StudioEntity entity = scripted(helper, perspectiveScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+            float frame = 1f / 240f;
+
+            perspective = ViewPerspective.FIRST_PERSON;
+            driver.frame(InputValue.of(1f, 0f), frame);
+            input.updateFrame(frame);
+            var inside = taken(input);
+            assertEq(helper, "first person: the third-person branch did not run",
+                    0f, inside.forward(), 1e-4f);
+            assertTrue(helper, "and the first-person one did",
+                    MoveFlags.has(inside.flags(), MoveFlags.JUMP));
+
+            perspective = ViewPerspective.THIRD_PERSON_BACK;
+            driver.frame(InputValue.of(1f, 0f), frame);
+            input.updateFrame(frame);
+            var behind = taken(input);
+            assertEq(helper, "behind the shoulder: the same key walks", 1f, behind.forward(), 1e-4f);
+            assertTrue(helper, "and the first-person branch is not also taken",
+                    !MoveFlags.has(behind.flags(), MoveFlags.JUMP));
+
+            perspective = ViewPerspective.THIRD_PERSON_FRONT;
+            driver.frame(InputValue.of(1f, 0f), frame);
+            input.updateFrame(frame);
+            assertEq(helper, "and the mirror view is a third-person one too",
                     1f, taken(input).forward(), 1e-4f);
             helper.succeed();
         } finally {

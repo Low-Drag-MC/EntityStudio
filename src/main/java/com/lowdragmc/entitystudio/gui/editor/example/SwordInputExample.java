@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
@@ -153,8 +155,16 @@ public final class SwordInputExample {
                            @Nullable String heavy, boolean finisher, float finisherWindow, String dodge) {
     }
 
-    /** What {@link #build} produced. */
-    public record Built(String contextRef, String scriptRef, String drawActionRef, String attackActionRef,
+    /**
+     * What {@link #build} produced.
+     *
+     * @param contextRef       movement, the camera, and everything that is true however you are
+     *                         looking
+     * @param combatContextRef the mouse buttons and the combat keys, live in third person only —
+     *                         see {@link #combat}
+     */
+    public record Built(String contextRef, String combatContextRef, String scriptRef,
+                        String drawActionRef, String attackActionRef,
                         @Nullable String heavyActionRef, String dodgeActionRef) {
     }
 
@@ -207,20 +217,60 @@ public final class SwordInputExample {
         String heavy = montages.heavy() == null ? null : action(name + "Heavy");
         String dodge = action(name + "Dodge");
         String context = writeAsset(InputContextResource.INSTANCE, name + "Controls",
-                controls(draw, attack, heavy, dodge));
+                controls());
+        String combat = writeAsset(InputContextResource.INSTANCE, name + "Combat",
+                combat(draw, attack, heavy, dodge));
         String script = writeAsset(ScriptResource.INSTANCE, name + "Input",
                 buildScript(draw, attack, heavy, dodge, montages));
-        return new Built(context, script, draw, attack, heavy, dodge);
+        return new Built(context, combat, script, draw, attack, heavy, dodge);
     }
 
     private static String action(String name) {
         return writeAsset(InputActionResource.INSTANCE, name, new InputActionDef().valueType(InputValueType.BOOL));
     }
 
-    /** The built-in bindings, plus the four combat keys, plus the mouse — see {@link InputExample#controls}. */
-    private static InputContextDef controls(String draw, String attack, @Nullable String heavy, String dodge) {
+    /**
+     * The built-in bindings plus the mouse — everything that is true however the player is looking.
+     *
+     * <p>See {@link InputExample#controls}. The combat keys are <b>not</b> here: they are a second
+     * context, because they are only meaningful in one perspective — {@link #combat}.
+     */
+    private static InputContextDef controls() {
         InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
                 BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
+        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X), new InputMappingDef(BuiltinInputs.LOOK)));
+        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_Y),
+                new InputMappingDef(BuiltinInputs.LOOK).modifier(InputExample.swizzleForLook())));
+        return context;
+    }
+
+    /**
+     * <b>The combat keys, live behind the shoulder only, with vanilla's mouse turned off while they
+     * are.</b>
+     *
+     * <p>Two contexts rather than one, and this is what the split is for. A character whose light
+     * attack is the left mouse button is in a fight with vanilla over that button: press it and the
+     * prefab swings <i>and</i> the block in front of the player breaks. So this context says both
+     * halves of the answer in one place — the keys it binds and the vanilla interactions it takes away
+     * while it is live — and a perspective decides whether it is live at all.
+     *
+     * <p>⚠️ <b>{@code THIRD_PERSON}, and that is not decoration.</b> In first person Minecraft draws no
+     * player and {@code ESFrameDriver} does not advance the driver's own tree at all, so a sword
+     * character cannot be played from inside its own head — and the honest consequence is that the
+     * mouse goes back to being vanilla's there: the player mines and hits exactly as they always did.
+     * Press F5 and the character takes it over again, with no reload and nothing to configure.
+     *
+     * <p>⚠️ <b>Movement is deliberately in the other context</b>, which is live in both. Walking works
+     * in first person; only the fighting needs a camera that can see the character.
+     */
+    private static InputContextDef combat(String draw, String attack, @Nullable String heavy, String dodge) {
+        InputContextDef context = new InputContextDef()
+                .perspective(PerspectiveFilter.THIRD_PERSON)
+                // the left button is the light attack, the right one the heavy: everything vanilla
+                // would do with either has to go, including the empty swing and the arm with it
+                .suppressing(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY,
+                        VanillaInteraction.SWING_AT_NOTHING, VanillaInteraction.USE_BLOCK,
+                        VanillaInteraction.INTERACT_ENTITY, VanillaInteraction.USE_ITEM);
         // plain presses: the graph listens to Started, which a key raises once per press
         context.bind(new InputBinding(KeySpec.raw(DRAW_KEY), new InputMappingDef(draw)));
         context.bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack)));
@@ -229,9 +279,6 @@ public final class SwordInputExample {
         }
         // V alone: unlike InputExample's roll, a standing dodge is a move of its own here
         context.bind(new InputBinding(KeySpec.raw(DODGE_KEY), new InputMappingDef(dodge)));
-        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X), new InputMappingDef(BuiltinInputs.LOOK)));
-        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_Y),
-                new InputMappingDef(BuiltinInputs.LOOK).modifier(InputExample.swizzleForLook())));
         return context;
     }
 

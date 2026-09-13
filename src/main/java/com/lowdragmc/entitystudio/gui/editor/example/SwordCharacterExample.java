@@ -831,6 +831,12 @@ public final class SwordCharacterExample {
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
+        // ⚠️ A second one, which is what the component allows several of for: the combat keys are only
+        // live behind the shoulder and take vanilla's mouse with them while they are — see
+        // SwordInputExample.combat. One context could not say that about half its bindings.
+        InputContextComponent combat = new InputContextComponent();
+        combat.setContextRef(input.combatContextRef());
+        root.addComponent(combat);
         addBladeVolume(root, upperBodyRoot, bladeJoint);
         return root;
     }

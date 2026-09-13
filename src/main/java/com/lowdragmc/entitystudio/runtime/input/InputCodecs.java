@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -37,6 +38,8 @@ public final class InputCodecs {
     private static final String ACCUMULATION = "accumulation";
     private static final String BINDINGS = "bindings";
     private static final String PRIORITY = "priority";
+    private static final String PERSPECTIVE = "perspective";
+    private static final String SUPPRESS = "suppress";
     private static final String KEY_KIND = "keyKind";
     private static final String KEY = "key";
     private static final String ACTION = "action";
@@ -71,6 +74,15 @@ public final class InputCodecs {
     public static CompoundTag writeContext(InputContextDef context) {
         CompoundTag tag = new CompoundTag();
         tag.putInt(PRIORITY, context.priority());
+        tag.putString(PERSPECTIVE, context.perspective().name());
+        // ⚠️ Written even when empty. A context that suppressed something and then stopped has to be
+        // distinguishable from one that never said anything, and the reader below builds from
+        // whatever is in the file rather than adding to what the object already holds.
+        ListTag suppress = new ListTag();
+        for (VanillaInteraction interaction : context.suppressed()) {
+            suppress.add(net.minecraft.nbt.StringTag.valueOf(interaction.name()));
+        }
+        tag.put(SUPPRESS, suppress);
         ListTag bindings = new ListTag();
         for (InputBinding binding : context.bindings()) {
             CompoundTag entry = new CompoundTag();
@@ -89,7 +101,20 @@ public final class InputCodecs {
     }
 
     public static InputContextDef readContext(CompoundTag tag) {
-        InputContextDef context = new InputContextDef().priority(tag.getInt(PRIORITY));
+        InputContextDef context = new InputContextDef().priority(tag.getInt(PRIORITY))
+                .perspective(enumOf(PerspectiveFilter.class, tag.getString(PERSPECTIVE),
+                        PerspectiveFilter.ANY));
+        ListTag suppress = tag.getList(SUPPRESS, Tag.TAG_STRING);
+        for (int i = 0; i < suppress.size(); i++) {
+            // ⚠️ null rather than a fallback: there is no sensible default interaction to suppress,
+            // and guessing one would turn a name this build does not know into vanilla behaviour
+            // disappearing somewhere the author never asked for it
+            VanillaInteraction interaction =
+                    enumOf(VanillaInteraction.class, suppress.getString(i), null);
+            if (interaction != null) {
+                context.suppress.add(interaction);
+            }
+        }
         ListTag bindings = tag.getList(BINDINGS, Tag.TAG_COMPOUND);
         for (int i = 0; i < bindings.size(); i++) {
             CompoundTag entry = bindings.getCompound(i);
@@ -154,16 +179,22 @@ public final class InputCodecs {
         }
     }
 
-    /** An enum by name, falling back rather than throwing — an asset may predate a value. */
-    private static <E extends Enum<E>> E enumOf(Class<E> type, String name, E fallback) {
+    /**
+     * An enum by name, falling back rather than throwing — an asset may predate a value.
+     *
+     * <p>A null {@code fallback} means "drop it", which is what a member of a set wants: there is no
+     * such thing as a default element.
+     */
+    private static <E extends Enum<E>> E enumOf(Class<E> type, String name, @Nullable E fallback) {
         if (name == null || name.isEmpty()) {
             return fallback;
         }
         try {
             return Enum.valueOf(type, name);
         } catch (IllegalArgumentException e) {
-            EntityStudio.LOGGER.warn("[es] input asset names an unknown {}: {} — using {}",
-                    type.getSimpleName(), name, fallback);
+            EntityStudio.LOGGER.warn("[es] input asset names an unknown {}: {} — {}",
+                    type.getSimpleName(), name,
+                    fallback == null ? "it is dropped" : "using " + fallback);
             return fallback;
         }
     }

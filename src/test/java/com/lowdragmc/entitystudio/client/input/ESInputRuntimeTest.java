@@ -9,9 +9,13 @@ import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
+import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.testsupport.EmptyLibrary;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import net.minecraft.client.CameraType;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -336,6 +340,186 @@ class ESInputRuntimeTest {
 
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state());
         assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state());
+    }
+
+    // ---- the perspective a context is live in ----
+
+    /**
+     * ⚠️⚠️ <b>A context filtered to a perspective binds nothing in the other one, and pressing F5
+     * hands its keys straight over.</b>
+     *
+     * <p>The feature this exists for: "the light attack is the left button from behind the shoulder,
+     * and vanilla's left button inside the head". Without the filter being applied at rebuild time the
+     * binding is live in both, and the author's only recourse is a branch in every handler.
+     *
+     * <p>⚠️ Asserted in both directions with the key <b>physically held the whole time</b>, so what is
+     * being measured is the arrangement rather than the press: a runtime that ignored the filter would
+     * fire in first person, and one that never rebuilt on a perspective change would stay silent after
+     * the switch.
+     */
+    @Test
+    void aContextIsOnlyLiveInThePerspectiveItWasFilteredTo() {
+        library.action(DISMOUNT, new InputActionDef());
+        library.context(MOUNTED, new InputContextDef()
+                .perspective(PerspectiveFilter.THIRD_PERSON)
+                .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
+        ClientKeys.hold(SPACE, 1f);
+
+        runtime.perspective(ViewPerspective.FIRST_PERSON);
+        runtime.push(MOUNTED);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
+                "a third-person context binds nothing in first person");
+        assertFalse(runtime.isActive(), "and has no live bindings at all, so nothing is evaluated");
+
+        runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
+                "and the same held key fires the moment the camera goes behind the body");
+
+        runtime.perspective(ViewPerspective.THIRD_PERSON_FRONT);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
+                "the mirror view is a third-person one too");
+
+        runtime.perspective(ViewPerspective.FIRST_PERSON);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
+                "and going back inside the head gives the key up again");
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A context that is not live does not mask a lower-priority one either.</b>
+     *
+     * <p>The reason the filter is applied <i>before</i> the keys are claimed. A third-person overlay at
+     * priority 10 that still owned Space in first person would leave the first-person context's own
+     * binding dead — and the symptom is a key that does nothing in one perspective while both assets
+     * look correct, which is as close to unfindable as this framework gets.
+     */
+    @Test
+    void aContextThatIsNotLiveDoesNotClaimKeysFromOneThatIs() {
+        library.action(JUMP, new InputActionDef());
+        library.action(DISMOUNT, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef().priority(0)
+                .perspective(PerspectiveFilter.FIRST_PERSON)
+                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(MOUNTED, new InputContextDef().priority(10)
+                .perspective(PerspectiveFilter.THIRD_PERSON)
+                .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
+        ClientKeys.hold(SPACE, 1f);
+
+        runtime.perspective(ViewPerspective.FIRST_PERSON);
+        runtime.push(ON_FOOT);
+        runtime.push(MOUNTED);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
+                "the low-priority context that IS live owns the key");
+        assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
+                "and the higher-priority one is not there at all");
+
+        runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
+        runtime.advance(TICK);
+        assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
+                "in the other perspective the overlay is live and takes the key");
+        assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
+                "and now it is the first-person context that is not there");
+    }
+
+    // ---- what vanilla is not allowed to do ----
+
+    /**
+     * ⚠️⚠️ <b>Suppression is a property of the live contexts, and follows them exactly.</b>
+     *
+     * <p>Read at the one moment a click can still be stopped, so every failure here is a click that
+     * either does two things at once (the prefab's attack and vanilla's) or does nothing at all. The
+     * perspective half is the one an author asked for: turn vanilla's left click off behind the
+     * shoulder, leave it alone inside the head.
+     */
+    @Test
+    void vanillaIsOnlySuppressedWhileALiveContextSaysSo() {
+        library.action(JUMP, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef()
+                .perspective(PerspectiveFilter.THIRD_PERSON)
+                .suppressing(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY)
+                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        ClientKeys.hold(SPACE, 0f);
+
+        assertFalse(runtime.suppresses(VanillaInteraction.BREAK_BLOCK),
+                "nothing pushed, nothing suppressed");
+
+        runtime.perspective(ViewPerspective.FIRST_PERSON);
+        runtime.push(ON_FOOT);
+        assertFalse(runtime.suppresses(VanillaInteraction.BREAK_BLOCK),
+                "pushed, but not live in this perspective, so vanilla keeps its click");
+
+        runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
+        assertTrue(runtime.suppresses(VanillaInteraction.BREAK_BLOCK));
+        assertTrue(runtime.suppresses(VanillaInteraction.ATTACK_ENTITY));
+        assertFalse(runtime.suppresses(VanillaInteraction.USE_ITEM),
+                "and only what it named: everything else is still vanilla's");
+
+        runtime.pop(ON_FOOT);
+        assertFalse(runtime.suppresses(VanillaInteraction.BREAK_BLOCK),
+                "taking the prefab off gives vanilla its click back");
+    }
+
+    /**
+     * ⚠️ <b>Answered without waiting for a frame.</b>
+     *
+     * <p>Vanilla handles its keybinds inside the same client tick this runtime reconciles in, and the
+     * frame that would otherwise rebuild comes afterwards — so the very first click after a prefab is
+     * put on would be answered from the previous arrangement. Every assertion above is made with no
+     * {@code advance} in between, which is what pins that.
+     */
+    @Test
+    void twoContextsSuppressionsAddUp() {
+        library.action(JUMP, new InputActionDef());
+        library.action(DISMOUNT, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef()
+                .suppressing(VanillaInteraction.BREAK_BLOCK)
+                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(MOUNTED, new InputContextDef()
+                .suppressing(VanillaInteraction.USE_BLOCK)
+                .bind(new InputBinding(W, new InputMappingDef(DISMOUNT))));
+
+        runtime.push(ON_FOOT);
+        runtime.push(MOUNTED);
+        assertTrue(runtime.suppresses(VanillaInteraction.BREAK_BLOCK));
+        assertTrue(runtime.suppresses(VanillaInteraction.USE_BLOCK),
+                "a second context adds to the suppression rather than replacing it");
+
+        runtime.pop(MOUNTED);
+        assertTrue(runtime.suppresses(VanillaInteraction.BREAK_BLOCK),
+                "and popping one leaves the other's");
+        assertFalse(runtime.suppresses(VanillaInteraction.USE_BLOCK));
+    }
+
+    /** Leaving a world takes the suppression with it, or the next world starts unable to mine. */
+    @Test
+    void leavingAWorldGivesVanillaEverythingBack() {
+        library.action(JUMP, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef()
+                .suppressing(VanillaInteraction.BREAK_BLOCK)
+                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        runtime.perspective(ViewPerspective.THIRD_PERSON_BACK);
+        runtime.push(ON_FOOT);
+        assertTrue(runtime.suppresses(VanillaInteraction.BREAK_BLOCK));
+
+        runtime.clear();
+        assertFalse(runtime.suppresses(VanillaInteraction.BREAK_BLOCK));
+        assertEquals(ViewPerspective.NONE, runtime.perspective(),
+                "and it has not been told where the next world's camera is yet");
+    }
+
+    /** Vanilla's three camera states are this framework's three, and not each other's. */
+    @Test
+    void everyVanillaCameraTypeHasItsOwnPerspective() {
+        assertEquals(ViewPerspective.FIRST_PERSON,
+                ESClientInput.perspectiveOf(CameraType.FIRST_PERSON));
+        assertEquals(ViewPerspective.THIRD_PERSON_BACK,
+                ESClientInput.perspectiveOf(CameraType.THIRD_PERSON_BACK));
+        assertEquals(ViewPerspective.THIRD_PERSON_FRONT,
+                ESClientInput.perspectiveOf(CameraType.THIRD_PERSON_FRONT));
     }
 
     // ---- rebuilding ----

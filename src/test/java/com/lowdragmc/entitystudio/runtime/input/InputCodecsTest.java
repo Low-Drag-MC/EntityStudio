@@ -16,6 +16,8 @@ import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.EnumSet;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -135,6 +137,67 @@ class InputCodecsTest {
 
         assertEquals(KeySpec.raw("key.keyboard.c"), read.bindings().get(2).key());
         assertEquals("estest:prone", read.bindings().get(2).actionId());
+    }
+
+    /**
+     * ⚠️ <b>What the context suppresses, and the perspective it is live in, survive the file.</b>
+     *
+     * <p>The two halves of the vanilla-interaction feature are asset fields, so a codec that forgot
+     * them would present as an author's suppression working until they reopened the world — and as
+     * vanilla's left click quietly coming back, which is indistinguishable from the feature not
+     * existing.
+     */
+    @Test
+    void aContextKeepsItsPerspectiveAndWhatItSuppresses() {
+        InputContextDef written = new InputContextDef()
+                .perspective(PerspectiveFilter.THIRD_PERSON)
+                .suppressing(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY);
+
+        InputContextDef read = InputCodecs.readContext(InputCodecs.writeContext(written));
+
+        assertEquals(PerspectiveFilter.THIRD_PERSON, read.perspective());
+        assertEquals(EnumSet.of(VanillaInteraction.BREAK_BLOCK, VanillaInteraction.ATTACK_ENTITY),
+                read.suppressed());
+        // ⚠️ The other side of the same assertion: a codec that wrote "all of them" or "none of them"
+        // would satisfy the line above on a fixture that happened to suppress everything
+        assertTrue(!read.suppressed().contains(VanillaInteraction.USE_ITEM),
+                "and an interaction it never named is still vanilla's");
+    }
+
+    /** A context that says nothing arrives saying nothing, rather than with a default guessed for it. */
+    @Test
+    void aContextWithNothingSuppressedRoundTripsEmpty() {
+        InputContextDef read = InputCodecs.readContext(
+                InputCodecs.writeContext(new InputContextDef()));
+        assertEquals(PerspectiveFilter.ANY, read.perspective());
+        assertTrue(read.suppressed().isEmpty());
+    }
+
+    /**
+     * ⚠️ <b>A suppression name this build does not know is dropped, not guessed.</b>
+     *
+     * <p>An asset authored against a later version, or a mod that added an interaction and went away.
+     * Falling back to any value at all would take a vanilla behaviour away somewhere nobody asked,
+     * which is the one failure mode this whole feature has to avoid.
+     */
+    @Test
+    void anUnknownSuppressionNameIsDroppedAndTheRestSurvives() {
+        CompoundTag tag = InputCodecs.writeContext(
+                new InputContextDef().suppressing(VanillaInteraction.USE_BLOCK));
+        tag.getList("suppress", Tag.TAG_STRING)
+                .add(net.minecraft.nbt.StringTag.valueOf("RIDE_A_DRAGON"));
+
+        InputContextDef read = InputCodecs.readContext(tag);
+        assertEquals(EnumSet.of(VanillaInteraction.USE_BLOCK), read.suppressed());
+    }
+
+    /** An unknown perspective falls back to "always live", which is what every old asset means. */
+    @Test
+    void anUnknownPerspectiveFallsBackToAny() {
+        CompoundTag tag = InputCodecs.writeContext(
+                new InputContextDef().perspective(PerspectiveFilter.FIRST_PERSON));
+        tag.putString("perspective", "OVER_THE_SHOULDER");
+        assertEquals(PerspectiveFilter.ANY, InputCodecs.readContext(tag).perspective());
     }
 
     /** A binding may qualify itself, and the qualifier survives with its reference intact. */

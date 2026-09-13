@@ -32,11 +32,17 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -131,6 +137,8 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String DODGE_ENDED_AT = "es.sword.dodge.ended_at";
     private static final String DODGE_TRACE = "es.sword.dodge.trace";
     private static final String SHEATHE_KEY = "es.sword.sheathe.key";
+    /** The stone the vanilla-interaction group clicks at, as a packed position. */
+    private static final String TEST_BLOCK = "es.sword.vanilla_block";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -913,6 +921,56 @@ public class SwordCharacterScenario implements UIScenario {
                             && serverArmed(ctx) > 0.5f);
         });
 
+        // ---- what vanilla is no longer allowed to do ----
+
+        /*
+         * ⚠️⚠️ The complaint this answers: wearing the character, the left button swung the sword AND
+         * broke the block in front of the player. The combat context suppresses vanilla's click and is
+         * live in third person only, so the same button is the character's behind the shoulder and
+         * vanilla's inside the head — with nothing to configure in between.
+         *
+         * ⚠️ Creative, because the first-person half has to be able to SUCCEED: in survival an empty
+         * hand does not break stone in one click, so "the block is still there" would pass in both
+         * perspectives and the test would assert nothing. That is the second-gate trap this project has
+         * been caught by four times.
+         *
+         * ⚠️ Through vanilla's own key mapping ({@link #vanillaAttack}), not ClientKeys: what is under
+         * test is Minecraft's click path, and ClientKeys only feeds ours.
+         */
+        s.setGameMode(GameType.CREATIVE);
+        s.group("the left button breaks blocks in first person and nothing of vanilla's in third", g -> {
+            g.server("stand the player up facing +Z with stone in the crosshair", sc -> {
+                var player = sc.player();
+                player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                player.setDeltaMovement(0, 0, 0);
+                // eye height is 1.62, so the block one above the feet and one step ahead is exactly
+                // what the crosshair is on with pitch 0
+                BlockPos target = player.blockPosition().above().south();
+                sc.player().level().setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
+            });
+            g.step("back behind the shoulder", ctx ->
+                    ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+            g.timeoutMs(10_000).waitUntil("the crosshair is on the stone", ctx -> {
+                BlockPos pos = targeted(ctx);
+                if (pos == null) {
+                    return false;
+                }
+                ctx.put(TEST_BLOCK, pos.asLong());
+                return true;
+            });
+            g.step("click the vanilla attack key", ctx -> vanillaAttack(ctx));
+            g.settleMs(750).check("third person: the block is untouched, on the server too", ctx -> {
+                ctx.log("client " + clientBlock(ctx) + ", server " + serverBlock(ctx));
+                return !clientBlock(ctx).isAir() && !serverBlock(ctx).isAir();
+            });
+            g.step("go inside the head", ctx ->
+                    ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+            g.settleMs(300).step("click again, at the same block", ctx -> vanillaAttack(ctx));
+            g.timeoutMs(10_000).waitUntil("and now vanilla breaks it, because nothing suppresses it",
+                    ctx -> serverBlock(ctx).isAir());
+            g.check("on the client as well, so the two ends agree", ctx -> clientBlock(ctx).isAir());
+        });
+
         s.teardown("back to first person", ctx ->
                 ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
         s.teardown("give the keyboard back", ctx -> release(ctx));
@@ -1102,6 +1160,54 @@ public class SwordCharacterScenario implements UIScenario {
     /** A bool parameter read as false — and read at all: the readers answer −1 when there is nothing to read. */
     private static boolean away(float value) {
         return value >= 0f && value < 0.5f;
+    }
+
+    // ---- vanilla's own click ----
+
+    /**
+     * <b>Presses and releases the player's real attack mapping</b>, the way {@code MouseHandler} does.
+     *
+     * <p>⚠️ Not {@code ClientKeys.hold}: that is the seam <i>our</i> actions read, and what is under
+     * test here is Minecraft's own path — {@code handleKeybinds} consuming a click and calling
+     * {@code startAttack}, which is where the interaction gate sits. A test that pressed our seam
+     * would prove the character swings and say nothing about whether the block breaks.
+     */
+    private static void vanillaAttack(TestContext ctx) {
+        KeyMapping attack = ctx.mc().options.keyAttack;
+        KeyMapping.set(attack.getKey(), true);
+        KeyMapping.click(attack.getKey());
+        KeyMapping.set(attack.getKey(), false);
+    }
+
+    /** The block the crosshair is on, or null when it is on a mob or on nothing. */
+    @Nullable
+    private static BlockPos targeted(TestContext ctx) {
+        HitResult hit = ctx.mc().hitResult;
+        return hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK
+                ? block.getBlockPos() : null;
+    }
+
+    private static BlockState clientBlock(TestContext ctx) {
+        var level = ctx.mc().level;
+        return level == null ? Blocks.AIR.defaultBlockState()
+                : level.getBlockState(BlockPos.of(ctx.<Long>get(TEST_BLOCK)));
+    }
+
+    /**
+     * The same block on the server.
+     *
+     * <p>⚠️ The load-bearing half. A suppression that only stopped the client's copy would leave the
+     * block standing here for a moment and then let the server's answer put it back — the desync this
+     * whole design is shaped to avoid ({@code VanillaInteraction}), and the one a client-only
+     * assertion cannot see.
+     */
+    private static BlockState serverBlock(TestContext ctx) {
+        var server = ctx.mc().getSingleplayerServer();
+        var local = ctx.mc().player;
+        ServerPlayer player = server == null || local == null ? null
+                : server.getPlayerList().getPlayer(local.getUUID());
+        return player == null ? Blocks.AIR.defaultBlockState()
+                : player.level().getBlockState(BlockPos.of(ctx.<Long>get(TEST_BLOCK)));
     }
 
     /** Nothing listed at all — not even a montage blending out, which the script's gate still counts as playing. */
