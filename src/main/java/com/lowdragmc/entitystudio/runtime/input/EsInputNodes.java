@@ -200,6 +200,29 @@ public final class EsInputNodes {
         @OutputPort
         public float triggeredSeconds;
 
+        /**
+         * <b>Which perspective the action fired in</b> — the same three booleans the
+         * {@code View Perspective} node publishes, on the event itself.
+         *
+         * <p>Here as well as on that node because this is where an author is standing when the
+         * question comes up: "this key is a skill from behind the shoulder and vanilla's click inside
+         * the head" is one handler with a Branch at the top of it, and having to drag a second node in
+         * to ask made the common case the longer one. The values are the frame's, which is the frame
+         * the action fired in — there is no second clock between the two.
+         *
+         * <p>⚠️ <b>Gating a whole binding on the perspective is better said on the context</b>
+         * ({@code InputContextDef}'s Live In): a context that is not live does not bind the key at all,
+         * so vanilla keeps it. These pins are for a handler that has to do <i>different</i> things, not
+         * for one that should not run.
+         */
+        @OutputPort
+        public boolean firstPerson;
+        @OutputPort
+        public boolean thirdPerson;
+        /** The mirror view only, which is also a third-person one. */
+        @OutputPort
+        public boolean thirdPersonFront;
+
         /** Which action this waits on — what the host indexes to know whether to run it. */
         public String actionId() {
             return optionValue(ACTION_OPTION, String.class, "");
@@ -226,6 +249,7 @@ public final class EsInputNodes {
             publishValue(ctx::setOutput, instance);
             ctx.setOutput("elapsedSeconds", instance.elapsedSeconds());
             ctx.setOutput("triggeredSeconds", instance.triggeredSeconds());
+            publishPerspective(ctx::setOutput);
 
             // This frame's transition, and there is no other question to ask: the handler runs on
             // the frame the action does something, so there is no gap for it to summarise. What
@@ -270,6 +294,20 @@ public final class EsInputNodes {
      * and the alternative is the same five lines twice — which is where a bool published as a float
      * comes from, on one of the two paths only.
      */
+    /**
+     * The three perspective pins, on whichever node asked for them.
+     *
+     * <p>⚠️ One place, because two would be two answers: the event node and the
+     * {@link GetViewPerspective} reader publish the same three names from the same measurement, so a
+     * graph that reads one and branches on the other cannot disagree with itself.
+     */
+    private static void publishPerspective(BiConsumer<String, Object> sink) {
+        ViewPerspective perspective = ActionSource.Holder.get().perspective();
+        sink.accept("firstPerson", perspective.isFirstPerson());
+        sink.accept("thirdPerson", perspective.isThirdPerson());
+        sink.accept("thirdPersonFront", perspective == ViewPerspective.THIRD_PERSON_FRONT);
+    }
+
     private static void publishValue(BiConsumer<String, Object> sink, ActionInstance instance) {
         InputValue value = instance.value();
         switch (value.type()) {
@@ -486,10 +524,7 @@ public final class EsInputNodes {
             // not a property of a body, and a target pin here would promise a per-object answer that
             // cannot exist. It is also why this reads correctly from a Tick handler, where the input
             // host of a frame is not installed at all.
-            ViewPerspective perspective = ActionSource.Holder.get().perspective();
-            ctx.setOutput("firstPerson", perspective.isFirstPerson());
-            ctx.setOutput("thirdPerson", perspective.isThirdPerson());
-            ctx.setOutput("thirdPersonFront", perspective == ViewPerspective.THIRD_PERSON_FRONT);
+            publishPerspective(ctx::setOutput);
         }
     }
 

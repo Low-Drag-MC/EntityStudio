@@ -1548,6 +1548,17 @@ public class NotifyTrackScenario implements UIScenario {
                                 && !labels.contains(Component.translatable("es.notify.bone").getString())
                                 && attackNotify(ctx).sourceMode() == AttackNotify.SourceMode.COLLIDERS;
                     })
+                    // ⚠️ In Colliders mode there is nothing to drag: the offsets exist on the notify but
+                    // the volumes are the prefab's colliders, which have gizmos of their own. A gizmo
+                    // that wrote fields nothing reads would be worse than none — the author drags it,
+                    // the volume does not move, and the asset has changed.
+                    .check("no gizmo while the window swings the prefab's own colliders", ctx -> {
+                        var target = view(ctx).preview().gizmoTarget();
+                        ctx.log("gizmo in Colliders mode = "
+                                + (target == null ? null : target.getClass().getSimpleName()));
+                        return !(target instanceof NotifyOffsetHandle handle
+                                && handle.placed() == attackNotify(ctx));
+                    })
                     // ⚠️ Through the widget's own setter, which is what a click on the dropdown
                     // does; setting the field would leave the row's writer alone and test nothing.
                     .step("choose a shape on a bone instead", ctx -> {
@@ -1616,30 +1627,17 @@ public class NotifyTrackScenario implements UIScenario {
                                 && labels.contains(Component.translatable("es.collider.half_height").getString())
                                 && !labels.contains(Component.translatable("es.collider.half_extents").getString());
                     })
-                    // ⚠️ In Colliders mode there is nothing to drag: the offsets exist on the notify but
-                    // the volumes are the prefab's colliders, which have gizmos of their own. A gizmo
-                    // that wrote fields nothing reads would be worse than none — the author drags it,
-                    // the volume does not move, and the asset has changed.
-                    .check("no gizmo while the window swings the prefab's own colliders", ctx -> {
-                        var target = view(ctx).preview().gizmoTarget();
-                        ctx.log("gizmo with the notify placed in Colliders mode = "
-                                + (target == null ? null : target.getClass().getSimpleName()));
-                        return !(target instanceof NotifyOffsetHandle handle
-                                && handle.placed() == attackNotify(ctx));
-                    })
-                    .step("select the window again, now that it carries a shape of its own", ctx -> {
-                        ClipDocument.NotifyItem item = attackNotifyItem(ctx);
-                        ctx.require("the attack window is in the document", item != null);
-                        float[] at = lanePoint(ctx, item.track(), item.time() + item.duration() / 2f);
-                        ctx.input().moveTo(at[0], at[1]);
-                        ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-                        ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-                    })
-                    .settleMs(400)
-                    // ⚠️⚠️ The report this answers: <i>"选中 attack window,是不是应该高亮渲染一下设置的
+                    // ⚠️⚠️⚠️ <b>Without re-selecting the notify.</b> The reported bug: "切换过去也不会
+                    // 显示" — the gizmo appeared only if the notify happened to be in Shape mode at the
+                    // moment it was clicked, because the mode row rebuilds its own sub-rows without the
+                    // inspection running again. The gizmo is now reconciled per frame by the preview
+                    // (PreviewAttackVolume.placementIsLive), so it follows the mode. Nothing between the
+                    // mode switch above and this check touches the timeline.
+                    //
+                    // ⚠️ The report's other half: <i>"选中 attack window,是不是应该高亮渲染一下设置的
                     // shape 呢...并且最好提供 gizmo 能够直接调整 shape"</i>. The volume is drawn in the
-                    // preview from this same handle (PreviewAttackVolume), so the outline cannot
-                    // disagree with the thing being dragged.
+                    // preview from this same handle, so the outline cannot disagree with the thing being
+                    // dragged.
                     .check("a shape on a bone gets the viewport's gizmo, at the body since no bone is named", ctx -> {
                         var target = view(ctx).preview().gizmoTarget();
                         ESObject body = view(ctx).preview().previewRoot();
@@ -1674,6 +1672,41 @@ public class NotifyTrackScenario implements UIScenario {
                         return Math.abs(shape.radius - radius * 2f) < 1e-3f
                                 && Math.abs(shape.halfHeight - halfHeight * 3f) < 1e-3f;
                     })
+                    // and back, which is what says the gizmo follows the mode rather than merely
+                    // appearing once: the same notify, still inspected, stops having a placement
+                    .step("switch the volume back to the prefab's colliders", ctx -> {
+                        String label = Component.translatable("es.notify.attack.source_mode").getString();
+                        for (SelectorConfigurator<?> row : rows(ctx, SelectorConfigurator.class)) {
+                            if (label.equals(row.getLabel().getString())) {
+                                @SuppressWarnings("unchecked")
+                                SelectorConfigurator<Object> selector = (SelectorConfigurator<Object>) row;
+                                selector.selector.setSelected(AttackNotify.SourceMode.COLLIDERS);
+                                return;
+                            }
+                        }
+                        ctx.require("the source mode row is on screen", false);
+                    })
+                    .settleMs(400)
+                    .check("and the gizmo goes with it, without re-selecting anything either", ctx -> {
+                        var target = view(ctx).preview().gizmoTarget();
+                        ctx.log("gizmo after switching back = "
+                                + (target == null ? null : target.getClass().getSimpleName()));
+                        return !(target instanceof NotifyOffsetHandle handle
+                                && handle.placed() == attackNotify(ctx));
+                    })
+                    .step("and to a shape again, for the rows below", ctx -> {
+                        String label = Component.translatable("es.notify.attack.source_mode").getString();
+                        for (SelectorConfigurator<?> row : rows(ctx, SelectorConfigurator.class)) {
+                            if (label.equals(row.getLabel().getString())) {
+                                @SuppressWarnings("unchecked")
+                                SelectorConfigurator<Object> selector = (SelectorConfigurator<Object>) row;
+                                selector.selector.setSelected(AttackNotify.SourceMode.SHAPE);
+                                return;
+                            }
+                        }
+                        ctx.require("the source mode row is on screen", false);
+                    })
+                    .settleMs(400)
                     .step("give the hit something to carry", ctx ->
                             EsUiTest.pressIn(ctx, view(ctx).details(), "es_attack_payload_add"))
                     .settleMs(400)

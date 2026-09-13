@@ -72,7 +72,13 @@ public class ClientCommands {
             if (sword) {
                 var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", 180f);
                 prefab = built.prefabRef().toString();
-                next = "left click attacks (chain it), right click is the heavy, R draws and sheathes";
+                // ⚠️ The perspective is part of the instructions, not a footnote: the combat context is
+                // live in third person only (SwordInputExample.combat), so in first person the mouse is
+                // vanilla's — which is the point, and which looks exactly like the example being broken
+                // to somebody who was not told.
+                next = "press F5 first — in third person left click attacks (chain it), right click is "
+                        + "the heavy, R draws and sheathes, V dodges; in first person the mouse is "
+                        + "vanilla's again";
                 if (!built.missingClips().isEmpty()) {
                     source.sendSystemMessage(Component.literal(
                             "[es] built without " + built.missingClips() + " — whatever wanted them was left out"));

@@ -235,9 +235,9 @@ public final class PlayerScriptGameTest {
      * One action, two behaviours, chosen by the perspective:
      *
      * <pre>
-     *   [Move] Triggered ─▶ Branch(View Perspective.thirdPerson)
+     *   [Move] Triggered ─▶ Branch([Move].thirdPerson)          // the EVENT node's own pin
      *                          true  ─▶ Set Move Input(value)
-     *                          false ─▶ Branch(View Perspective.firstPerson)
+     *                          false ─▶ Branch(View Perspective.firstPerson)   // the reader node's
      *                                      true ─▶ Set Flag(JUMP)
      * </pre>
      *
@@ -245,6 +245,11 @@ public final class PlayerScriptGameTest {
      * and vanilla's from inside the head". Asserted as behaviour rather than as a pin value: a node
      * whose output is read but reaches no branch would read exactly the same on a graph that does
      * nothing with it.
+     *
+     * <p>⚠️ <b>One branch off each of the two publishers</b>, deliberately: the perspective is on the
+     * input event (where an author is standing when the question comes up) <i>and</i> on the
+     * {@code View Perspective} reader (for a Tick, or for a second question inside one handler). They
+     * read the same measurement through one method, and this is what says both are wired to it.
      */
     private static CompoundTag perspectiveScript() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -258,7 +263,8 @@ public final class PlayerScriptGameTest {
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
                 new Vector2f(320, 0));
         GraphAuthoring.wire(model, moveEvent, "triggered", third, "in");
-        GraphAuthoring.wire(model, view, "thirdPerson", third, "cond");
+        // the event's own pin, which is the one an author reaches for
+        GraphAuthoring.wire(model, moveEvent, "thirdPerson", third, "cond");
         NodeModel setMove = GraphAuthoring.addNode(model, EsInputNodes.SetMoveInput.class,
                 new Vector2f(640, 0));
         GraphAuthoring.wire(model, third, "trueExec", setMove, "trigger");

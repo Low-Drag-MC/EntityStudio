@@ -565,10 +565,16 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
      * nothing records nothing — the same rule {@code ClipRecorder} keeps for a bone.
      */
     private void placeInViewport(ClipTimelineContext ctx, NotifyDocument document, NotifyItem notify) {
-        if (!(notify.instance() instanceof com.lowdragmc.entitystudio.core.notify.PlacedNotify placed)
-                || !placed.isPlaced()) {
-            return;   // nothing placed, or a mode of it that places nothing — see PlacedNotify
+        if (!(notify.instance() instanceof com.lowdragmc.entitystudio.core.notify.PlacedNotify placed)) {
+            return;
         }
+        // ⚠️⚠️ NOT gated on placed.isPlaced() here, and that was a real bug for one round: a notify
+        // whose placement comes and goes with one of its own fields (an attack window switched between
+        // Colliders and Shape) is inspected once and its rows are rebuilt by the selector WITHOUT this
+        // method running again — so whether the gizmo existed depended on which mode the notify
+        // happened to be in at the moment it was clicked. The handle is therefore always handed over,
+        // and whether it is live is reconciled per frame by the preview that owns the gizmo (see
+        // PreviewAttackVolume.placementIsLive).
         com.lowdragmc.entitystudio.core.notify.BoneLocator bones = ctx.previewBones();
         if (bones == null) {
             return;   // no preview driver: nothing to place against

@@ -430,6 +430,7 @@ public class ClipPreviewPanel extends UIElement
      * monitor's rate stepped seven frames at a time.
      */
     private void onFrame() {
+        reconcileGizmo();
         AnimationComponent current = driver;
         if (current == null) {
             return;
@@ -783,7 +784,37 @@ public class ClipPreviewPanel extends UIElement
             return;
         }
         gizmoTarget = target;
+        installedGizmo = target;
         sceneEditor.setTransformGizmoTarget(target);
+    }
+
+    /** What was last handed to the scene editor, so {@link #reconcileGizmo} only writes on a change. */
+    @Nullable
+    private com.lowdragmc.lowdraglib2.math.ITransform installedGizmo;
+
+    /**
+     * <b>Takes the gizmo off a placement that has stopped being one, and gives it back when it is one
+     * again</b> — per frame, because what decides is a field of the notify.
+     *
+     * <p>An attack window placed on a bone has offsets to drag; the same window switched to swinging
+     * the prefab's own colliders has the same fields driving nothing, and a gizmo that writes fields
+     * nothing reads is worse than no gizmo. That switch is a row in the Inspector rather than a
+     * re-selection, so it cannot be decided when the notify is inspected — see
+     * {@code NotifyTrackEditor.placeInViewport}.
+     *
+     * <p>⚠️ Only on a change. Writing the target every frame would restart whatever the gizmo is in the
+     * middle of.
+     */
+    private void reconcileGizmo() {
+        if (sceneEditor == null) {
+            return;
+        }
+        var wanted = com.lowdragmc.entitystudio.gui.editor.view.PreviewAttackVolume
+                .placementIsLive(gizmoTarget) ? gizmoTarget : gizmoFallback.get();
+        if (wanted != installedGizmo) {
+            installedGizmo = wanted;
+            sceneEditor.setTransformGizmoTarget(wanted);
+        }
     }
 
     /** What the gizmo returns to when a timeline row lets go of it — installed by the view that owns the recorder. */
@@ -829,6 +860,9 @@ public class ClipPreviewPanel extends UIElement
      */
     @Nullable
     public com.lowdragmc.lowdraglib2.math.ITransform gizmoTarget() {
-        return gizmoTarget;
+        // ⚠️ What the gizmo is ON, not what was last handed over: a placement that has stopped being
+        // one is taken off the gizmo per frame ({@link #reconcileGizmo}) while the handle is still
+        // remembered, and "is there a gizmo on this" is a question about the screen.
+        return installedGizmo;
     }
 }

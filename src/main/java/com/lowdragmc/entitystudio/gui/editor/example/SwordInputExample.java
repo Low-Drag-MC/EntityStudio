@@ -208,6 +208,17 @@ public final class SwordInputExample {
      */
     public static final String ATTACK_BUFFER_VAR = "attackBuffer";
     public static final float ATTACK_BUFFER_SECONDS = 0.2f;
+    /**
+     * How long a cancelled montage takes to go away — the blend-out a <b>cut</b> uses, not the
+     * montage's own.
+     *
+     * <p>⚠️ Short on purpose: a montage's authored blend-out is what it wears when it <i>finishes</i>,
+     * and during it the montage is still playing — pose, root motion and all. Cancelling with it makes
+     * walking out of a recovery look like the recovery still happening for another three ticks, which
+     * is the whole complaint the cancel window exists to answer. Unreal draws the same distinction:
+     * {@code Montage_Stop} takes the blend-out as an argument rather than reading the asset's.
+     */
+    public static final float CANCEL_BLEND_OUT = 0.08f;
     /** Move's magnitude above which a dodge is forward rather than a back-flip. */
     static final float MOVING_THRESHOLD = 0.1f;
 
@@ -304,6 +315,11 @@ public final class SwordInputExample {
         NodeModel cancelable = cancelable(model, 320, 260);
         NodeModel recovering = branch(model, move, "triggered", cancelable, "open", 560, 0);
         NodeModel cut = InputExample.montageNode(model, EsMontageNodes.StopMontage.class, "", 560, 120);
+        // ⚠️⚠️ An explicit, SHORT blend-out — not the montage's own (−1). A cancel that fades over the
+        // dodge's authored 0.15 s keeps playing the dodge, root motion included, for three ticks after
+        // the player asked to walk out of it: "it still plays a bit of the montage at the end". The
+        // montage's own time is right for a montage ending; a cancel is not an ending.
+        setInputConstant(cut, "blendOut", CANCEL_BLEND_OUT);
         wire(model, recovering, "trueExec", cut, "trigger");
         // both ways lead to the same statement: a request to move is made either way, and the cut is
         // only about what was playing while it was made
@@ -668,6 +684,40 @@ public final class SwordInputExample {
         NodeModel closed = addNode(model, EsMontageNodes.OnMontageNotifyEnd.class, new Vector2f(0, y + 200));
         setOption(closed, "filter", COMBO_WINDOW);
         setWindow(model, closed, "next", window, false, 320, y + 200);
+
+        // ---- the cancel window opening spends a press that was too early ----
+        //
+        // ⚠️⚠️ Without this the interrupt only works for a press made INSIDE the window, and a player
+        // does not watch for windows — they press while they are still watching the swing. The press
+        // was remembered (attackBuffer) and then expired, so the heavy or the dodge played its whole
+        // recovery and the attack arrived after it: "it still plays a bit of the montage first", which
+        // is exactly what a buffer exists to prevent and what the combo chain already does with its own
+        // window. Same shape as spendBuffer, one step shorter: this starts the chain rather than
+        // advancing it.
+        NodeModel cancelOpened = addNode(model, EsMontageNodes.OnMontageNotifyBegin.class,
+                new Vector2f(0, y + 1200));
+        setOption(cancelOpened, "filter", SwordCharacterExample.CANCEL_WINDOW);
+        // only on the driving copy: a notify fires on every copy, and the server replays what the
+        // request below asks for — see spendBuffer's note
+        NodeModel driving = addNode(model, EsScriptNodes.IsLocallyControlled.class,
+                new Vector2f(320, y + 1400));
+        NodeModel mine = branch(model, cancelOpened, "next", driving, "out", 560, y + 1200);
+        var buffered = model.createVariableNode(buffer, new Vector2f(560, y + 1400), null, null);
+        NodeModel waiting = addNode(model, GreaterThanNode.class, new Vector2f(800, y + 1400));
+        model.createWire(port(waiting, "a", true), buffered.getOutputPort());
+        setInputConstant(waiting, "b", 0f);
+        NodeModel cutIn = branch(model, mine, "trueExec", waiting, "out", 1040, y + 1200);
+        NodeModel spent = setBuffer(model, cutIn, "trueExec", 0f, 1280, y + 1200);
+        NodeModel firstStage = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
+                montages.light(), 1560, y + 1200);
+        setInputConstant(firstStage, "startingSection", "1");
+        wire(model, spent, "next", firstStage, "trigger");
+        // the same request the first stage makes when a key starts it — the key it was predicted
+        // under, section 1, and no jump, because this STARTS the chain rather than advancing it
+        NodeModel askCut = callServer(model, firstStage, "next", RPC_LIGHT, 2100, y + 1200);
+        key(model, askCut, firstStage);
+        setInputConstant(askCut, EventParams.portId(1), "1");
+        setInputConstant(askCut, EventParams.portId(2), false);
 
         // a jump leaves the window it was made in; the next stage opens its own.
         // The filter is the montage's asset reference — the identity replication and the Play

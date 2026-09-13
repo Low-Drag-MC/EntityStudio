@@ -908,6 +908,35 @@ public class SwordCharacterScenario implements UIScenario {
             g.timeoutMs(10_000).waitUntil("the attack finishes", ctx -> idle(playerBlueprint(ctx)));
         });
 
+        /*
+         * ⚠️⚠️⚠️ The reported feel: <i>"我目前感觉打断体验很糟糕…感觉最后还会播一下 montage 的动画"</i>.
+         * A player presses while they are still watching the dodge — BEFORE it is willing to be cut —
+         * and the press used to be remembered for a fifth of a second and then thrown away, so the
+         * dodge played its whole recovery and the attack arrived after it. The CancelWindow's own Begin
+         * now spends that buffer, so the same early press cuts in the instant the window opens.
+         *
+         * ⚠️ The press here is deliberately made while `cancelable` is still FALSE, and the assertion
+         * is that the light stage starts WITHOUT another press. A version that only honoured presses
+         * inside the window would sit here until the timeout.
+         */
+        s.group("a press made too early is still spent the moment the window opens", g -> {
+            g.timeoutMs(10_000).waitUntil("everything has settled", ctx -> idle(playerBlueprint(ctx)));
+            g.settleMs(400).step("tap V once more", ctx -> HeldKeys.raw(SwordInputExample.DODGE_KEY));
+            g.settleMs(150).step("and let go of V", ctx -> release(ctx));
+            g.timeoutMs(8_000).waitUntil("the dodge is playing and is NOT cancelable yet", ctx -> {
+                boolean playing = active(playerBlueprint(ctx), NAME + SwordCharacterExample.DODGE) != null;
+                ctx.log("dodge playing " + playing + ", cancelable " + cancelable(ctx));
+                return playing && !cancelable(ctx);
+            });
+            g.step("click too early", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
+            g.settleMs(120).step("and let go of the button", ctx -> release(ctx));
+            g.timeoutMs(6_000).waitUntil("the light stage starts on its own, once the window opens",
+                    ctx -> active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT) != null);
+            g.check("and the dodge is gone rather than still finishing", ctx ->
+                    active(playerBlueprint(ctx), NAME + SwordCharacterExample.DODGE) == null);
+            g.timeoutMs(10_000).waitUntil("the attack finishes", ctx -> idle(playerBlueprint(ctx)));
+        });
+
         s.group("R again sheathes, and the sheathed set takes over", g -> {
             g.timeoutMs(10_000).waitUntil("the forward dodge is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
             // walking again: the sheathe is the other upper-body montage

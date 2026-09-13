@@ -287,6 +287,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
      * at a time.
      */
     private void onFrame() {
+        reconcileGizmo();
         AnimationBlueprintComponent current = driver;
         if (current != null) {
             followTransport(current.montages());
@@ -802,6 +803,18 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         if (gizmoBracket != null) {
             gizmoBracket.listen(target == null ? null : drag);
         }
+        installGizmo(target);
+    }
+
+    /** What is on the scene editor right now — see {@link #reconcileGizmo}. */
+    @Nullable
+    private com.lowdragmc.lowdraglib2.math.ITransform installedGizmo;
+
+    private void installGizmo(@Nullable com.lowdragmc.lowdraglib2.math.ITransform target) {
+        if (sceneEditor == null) {
+            return;
+        }
+        installedGizmo = target;
         if (target != null) {
             sceneEditor.enableTransformGizmo();
             sceneEditor.setTransformGizmoTarget(target);
@@ -811,10 +824,33 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         }
     }
 
-    /** What the gizmo was last put on, or null — a test hook. */
+    /**
+     * <b>The gizmo follows what the notify currently is, not what it was when it was clicked.</b>
+     *
+     * <p>An attack window's placement comes and goes with its {@code Attack Volume} mode, and that is a
+     * row in the Inspector rather than a re-selection — so the decision has to be reconciled per frame.
+     * Same reasoning and same helper as the clip editor's viewport; see
+     * {@code PreviewAttackVolume.placementIsLive}.
+     *
+     * <p>⚠️ Only on a change, or the gizmo would be reset in the middle of a drag every frame.
+     */
+    private void reconcileGizmo() {
+        var wanted = com.lowdragmc.entitystudio.gui.editor.view.PreviewAttackVolume
+                .placementIsLive(gizmoTarget) ? gizmoTarget : null;
+        if (wanted != installedGizmo) {
+            installGizmo(wanted);
+        }
+    }
+
+    /**
+     * What the gizmo is <b>on</b>, or null — a test hook.
+     *
+     * <p>⚠️ Not what was last handed over: a placement that has stopped being one is taken off the
+     * gizmo per frame ({@link #reconcileGizmo}) while the handle is still remembered.
+     */
     @Nullable
     public com.lowdragmc.lowdraglib2.math.ITransform gizmoTarget() {
-        return gizmoTarget;
+        return installedGizmo;
     }
 
     @Nullable

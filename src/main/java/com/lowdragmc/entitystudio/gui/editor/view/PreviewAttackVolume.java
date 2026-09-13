@@ -41,6 +41,18 @@ public final class PreviewAttackVolume {
      * @param gizmoTarget whatever the preview last handed the transform gizmo; anything that is not an
      *                    attack window's placement draws nothing
      */
+    /**
+     * <b>Whether the gizmo this target belongs to should be on the screen right now.</b>
+     *
+     * <p>Reconciled per frame by the previews rather than decided when the notify was inspected: an
+     * attack window's placement comes and goes with its own {@code Attack Volume} mode, and the rows
+     * that change it are rebuilt by the selector without the inspection running again. Asked of
+     * everything, so a target that is not a notify's placement at all (a bone handle) is simply live.
+     */
+    public static boolean placementIsLive(@Nullable ITransform gizmoTarget) {
+        return !(gizmoTarget instanceof NotifyOffsetHandle handle) || handle.placed().isPlaced();
+    }
+
     public static void draw(PoseStack poseStack, MultiBufferSource buffers,
                             @Nullable ITransform gizmoTarget) {
         if (!(gizmoTarget instanceof NotifyOffsetHandle handle)
