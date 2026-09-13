@@ -1,6 +1,10 @@
 package com.lowdragmc.entitystudio.client;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
+import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
@@ -8,6 +12,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.client.Minecraft;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
@@ -22,6 +27,7 @@ public class ClientCommands {
     @SuppressWarnings("unchecked")
     public static <S> List<LiteralArgumentBuilder<S>> createClientCommands() {
         return List.of(
+                (LiteralArgumentBuilder<S>) exampleCommand(),
                 (LiteralArgumentBuilder<S>) createLiteral("entitystudio_editor").executes(context -> {
                     if (Platform.getMinecraftServer() != null && !Platform.getMinecraftServer().isSingleplayer()) {
                         context.getSource().sendFailure(Component.literal("This command can only be used in singleplayer"));
@@ -36,5 +42,56 @@ public class ClientCommands {
                     return 1;
                 })
         );
+    }
+
+    /**
+     * <b>{@code /entitystudio_example <character|sword>} — builds an example into the open project</b>,
+     * and says what to do with it.
+     *
+     * <p>Why a command exists at all: {@code CharacterExample.install} and its sword counterpart are
+     * what the two example characters <i>are</i> — a recipe over the imported model rather than a
+     * binary — and until this they were only ever called by the test scenarios. So the examples could
+     * be asserted and not <b>tried</b>: there was no way for a person to get one into a world, which
+     * is no way to ship an example.
+     *
+     * <p>Client-side, because building one writes assets into the editor's open project: the source
+     * model has to be in that project's library already (import the {@code .glb} in the Resources
+     * panel first). A source that is not there, or one missing a clip the recipe cannot do without,
+     * comes back as a message naming it rather than as a stack trace in the log.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> exampleCommand() {
+        return createLiteral("entitystudio_example")
+                .then(createLiteral("character").executes(context -> install(context.getSource(), false)))
+                .then(createLiteral("sword").executes(context -> install(context.getSource(), true)));
+    }
+
+    private static int install(CommandSourceStack source, boolean sword) {
+        try {
+            String prefab;
+            String next;
+            if (sword) {
+                var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", 180f);
+                prefab = built.prefabRef().toString();
+                next = "left click attacks (chain it), right click is the heavy, R draws and sheathes";
+                if (!built.missingClips().isEmpty()) {
+                    source.sendSystemMessage(Component.literal(
+                            "[es] built without " + built.missingClips() + " — whatever wanted them was left out"));
+                }
+            } else {
+                var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", 180f);
+                prefab = built.prefabRef().toString();
+                next = "WASD walks, space jumps, left click attacks";
+            }
+            source.sendSystemMessage(Component.literal("[es] built " + prefab));
+            source.sendSystemMessage(Component.literal("[es] wear it:  /es mount @s body " + prefab + " replace"));
+            source.sendSystemMessage(Component.literal("[es] or spawn one to look at:  /es spawn " + prefab));
+            source.sendSystemMessage(Component.literal("[es] then: " + next));
+            return 1;
+        } catch (RuntimeException e) {
+            // ⚠️ The message, not the stack: every way this fails is something the person can fix —
+            // the source model is not in the project, or it has no clip for a role the recipe needs.
+            source.sendFailure(Component.literal("[es] could not build the example: " + e.getMessage()));
+            return 0;
+        }
     }
 }
