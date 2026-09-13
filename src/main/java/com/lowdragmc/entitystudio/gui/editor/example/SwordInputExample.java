@@ -625,7 +625,10 @@ public final class SwordInputExample {
         wire(model, hit, "next", side, "trigger");
         NodeModel payload = addNode(model, EsCombatNodes.GetHitPayload.class, new Vector2f(320, y + 1000));
         setInputConstant(payload, "key", CharacterExample.DAMAGE_KEY);
-        setInputConstant(payload, "fallback", 3f);
+        // ⚠️ One, and deliberately NOT a light stage's own number: a fallback that happens to equal
+        // what the notify carries makes a window that forgot to say what it is worth indistinguishable
+        // from one that said it. A swing with nothing on it should be visibly feeble instead.
+        setInputConstant(payload, "fallback", 1f);
         NodeModel damage = addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(660, y + 800));
         wire(model, side, "authority", damage, "trigger");
         wire(model, hit, "target", damage, "target");
