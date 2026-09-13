@@ -39,6 +39,11 @@ _notify.loader.exec_module(_mod)
 LEDGER = "src/main/java/com/lowdragmc/entitystudio/core/combat/HitLedger.java"
 WINDOW = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackWindow.java"
 PAYLOAD = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitPayload.java"
+PLAIN = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodies.java"
+NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCombatNodes.java"
+SCRIPT = "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java"
+SWORD = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/SwordCharacterExample.java"
+LEVEL_QUERY = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/LevelSweepQuery.java"
 NOTIFY = "src/main/java/com/lowdragmc/entitystudio/runtime/notify/AttackNotify.java"
 SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/ColliderAttackSource.java"
 BONE_SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/BoneAttackSource.java"
@@ -253,6 +258,131 @@ GAMETEST_MUTATIONS = [
      WINDOW,
      "            if (sweep) {\n                sweep(tracked);",
      "            if (!sweep) {\n                sweep(tracked);"),
+
+    # ---- plain Minecraft bodies: the targets almost every fight is against ----
+    ("a body with no volume of ours cannot be hit at all",
+     LEVEL_QUERY,
+     "        if (plainBodies) {",
+     "        if (false) {"),
+
+    ("a body that declares hurt volumes is ALSO hit through its bounding box",
+     PLAIN,
+     "                        && !declaresVolumes(entity, targetChannel));",
+     "                        );"),
+
+    ("a plain body's hit is reported as though it had a part",
+     WINDOW,
+     "                    hit.entity(), null, hit.point(), hit.normal(), hit.fraction(), false,",
+     "                    hit.entity(), tracked.source.collider(), hit.point(), hit.normal(),\n"
+     "                    hit.fraction(), false,"),
+
+    ("a plain body is met wherever it is, however far the volume has to reach",
+     PLAIN,
+     "            AABB box = entity.getBoundingBox().inflate(grow);",
+     "            AABB box = entity.getBoundingBox().inflate(grow + 64);"),
+
+    # ---- who is left out ----
+    ("an ally is hit like anybody else",
+     EXCLUSION,
+     "        return !hitAllies && allied(attacker, entity);",
+     "        return false;"),
+
+    ("the window's Hit Allies switch decides nothing",
+     EXCLUSION,
+     "        return !hitAllies && allied(attacker, entity);",
+     "        return allied(attacker, entity);"),
+
+    # ---- the graph: On Hit, Apply Damage, and the pipeline without a notify ----
+    ("damage is dealt with nobody on it — no death message, no aggro, no statistic",
+     NODES,
+     "            if (attacker instanceof Player player) {\n"
+     "                return level.damageSources().playerAttack(player);\n"
+     "            }\n"
+     "            if (attacker instanceof LivingEntity living) {\n"
+     "                return level.damageSources().mobAttack(living);\n"
+     "            }\n",
+     ""),
+
+    ("Apply Damage ignores the amount it was given and hurts by one",
+     NODES,
+     "                damaged = hurt(victim, source, ctx.getInput(\"damageType\", String.class, \"\"),\n"
+     "                        amount == null ? 0f : amount,",
+     "                damaged = hurt(victim, source, ctx.getInput(\"damageType\", String.class, \"\"),\n"
+     "                        1f,"),
+
+    ("Apply Damage cannot find the hit's own target, so an unwired pin hurts nothing",
+     NODES,
+     "            if (victim == null && hit != null) {\n                victim = hit.target();\n            }",
+     "            if (false) {\n                victim = hit.target();\n            }"),
+
+    # ⚠️ Minecraft's own invulnerability window is ten ticks, which is longer than the gap between two
+    # stages of a combo: without this the second and third swing of every chain in the game land on
+    # nothing, and every other assertion in the suite stays green.
+    ("Minecraft's invulnerability window swallows every hit after the first",
+     NODES,
+     "            if (bypassCooldown) {\n                victim.invulnerableTime = 0;\n            }",
+     "            if (false) {\n                victim.invulnerableTime = 0;\n            }"),
+
+    ("the knockback is not applied",
+     NODES,
+     "                    living.knockback(knockback, source.getX() - victim.getX(), source.getZ() - victim.getZ());",
+     "                    living.knockback(0f, 0f, 0f);"),
+
+    ("a script's own attack produces no hits anybody can answer",
+     NODES,
+     "            sink.onHit(hit);",
+     "            ;"),
+
+    ("Attack Sweep and Attack Overlap are the same call",
+     NODES,
+     "        if (swept) {\n"
+     "            // ⚠️ Not begin(): that overlaps where the volume happens to be, which for a sweep\n"
+     "            // between two points the author chose is somewhere else entirely.\n"
+     "            window.sweepBetween(fromX, fromY, fromZ, toX, toY, toZ);\n"
+     "        } else {\n"
+     "            window.begin();   // primes every source where it stands, which IS the overlap\n"
+     "        }",
+     "        window.begin();"),
+
+    ("every On Hit entry hears every window, whatever its filter says",
+     SCRIPT,
+     "            if (filter.isEmpty() || filter.equals(hit.window())) {\n                wanted.add(node);\n            }",
+     "            wanted.add(node);"),
+
+    ("a hit reaches no script on the attacker's tree",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
+     "                deliver(receivers.get(i)::onHit, hit);",
+     "                ;"),
+]
+
+# The example the author actually opens — asserted by es_sword, which swings at a pig and watches its
+# health. One client run each (~90 s), so this table is short on purpose: what is in it is the four
+# ways the example stops being a working example while every other suite stays green.
+#
+#     python tools/mutate_hitdetection.py --uitest
+UITEST_MUTATIONS = [
+    ("the blade carries no attack volume, so the character can swing at nothing",
+     SWORD,
+     "        addBladeVolume(root, upperBodyRoot, bladeJoint);",
+     "        ;"),
+
+    ("the server does not pose the montage, so the volume on the joint is never in the world",
+     SWORD,
+     "        graph.setServerPoseEvaluation(\n"
+     "                com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);",
+     "        ;"),
+
+    ("the window carries no damage, so the graph falls back to its own number",
+     SWORD,
+     "        attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(damage));",
+     "        ;"),
+
+    # ⚠️ The half that keeps every OLD listener working: an Attack Window is still a montage notify
+    # window. The combo markers in es_sword are montage-notify listeners, so this is what says so.
+    ("an Attack Window no longer announces itself to the montage's listeners",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/notify/AttackNotify.java",
+     "        MontageNotify.broadcast(ctx, name, true);",
+     "        ;"),
 ]
 
 
@@ -285,9 +415,50 @@ def main_gametest(only=None):
     _mod.sweep(table, lambda entry: _mod.run_gametests(), lambda entry: entry)
 
 
+def run_sword(_entry=None):
+    """One {@code es_sword} through the parallel runner; None when it passed (SURVIVED).
+
+    Through runParTest like every other uitest sweep in this project — the two runners disagree and
+    the one the suite is verified with is the one a sweep has to use (see mutate_notify.run_uitest).
+    """
+    import os
+    import subprocess
+    environment = dict(os.environ)
+    environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
+    proc = subprocess.run(
+        _mod.launcher() + ["runParTest", "verifyParTest", "-PldTest=es_sword",
+                           "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                           "--console=plain"],
+        capture_output=True, timeout=1800, env=environment, **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    report = pathlib.Path("build/ldlib2-uitest-par/shard0/report.txt")
+    said = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+    if proc.returncode == 0 and "status    : PASS" in said:
+        return None
+    lines = [line.strip() for line in said.splitlines() if "[FAIL]" in line or "[ERR ]" in line]
+    return lines[:5] or ["(failed with no recognisable report)"]
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 0)
+    if not table:
+        print("no uitest mutation label contains", repr(only))
+        return
+    fails = run_sword()
+    if fails:
+        print("ABORTED: es_sword does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, run_sword, lambda entry: entry)
+
+
 if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--gametest" in sys.argv:
         main_gametest(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
     else:
         main(only)

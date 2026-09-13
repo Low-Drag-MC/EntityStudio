@@ -262,6 +262,42 @@ public final class CombatNodesGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A re-hit window keeps landing</b>, which in Minecraft it only does because
+     * {@code Apply Damage} was told to ignore the invulnerability window.
+     *
+     * <p>Vanilla gives a body twenty ticks of invulnerability and ignores any later hit of the same
+     * size or smaller for the first ten of them — longer than the gap between two stages of a combo.
+     * So without {@code bypassCooldown} a flurry lands <b>once</b> however many times the blade goes
+     * through, and the second and third swings of every chain in the game are cosmetic. The window
+     * here re-hits every tenth of a second for four tenths, and what is asserted is that more than
+     * one of those took.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aReHitWindowKeepsLandingBecauseTheCooldownIsBypassed(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        // ⚠️ One point of damage per hit, not five: a window that re-hits eight times for five would
+        // kill the pig, and a dead body stops being hit — the test would then be measuring its health
+        // bar hitting the floor rather than the rule.
+        Fight fight = fight(helper, notify -> {
+            notify.rules().reHitSeconds = 0.1f;
+            notify.setPayload("damage", "1");
+        });
+
+        float lost = swing(helper, fight);
+
+        // ⚠️ "More than once", not a count: how many re-hits fit depends on how the window's time is
+        // fed to it, and pinning a number here would be pinning the harness's tick pattern. One is
+        // what vanilla's invulnerability window allows; anything above it is the rule working.
+        assertTrue(helper, "it was hit more than once over the window: lost " + lost, lost > 1.5f);
+        assertTrue(helper, "and it is still alive, so this measured hits and not a death", fight.victim().isAlive());
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐ <b>A teammate is not hit</b> unless the window says so — Minecraft's own notion of a side
      * (a scoreboard team, an owner), which is the answer to "I do not want to cut my own party down".
      */

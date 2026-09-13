@@ -79,6 +79,7 @@ class AttackWindowTest {
     /** Answers casts and overlaps from a function of the question, and remembers every question. */
     private static final class Scripted implements AttackWindow.Query {
         final List<Asked> asked = new ArrayList<>();
+        final List<Asked> plainAsked = new ArrayList<>();
         final List<Contact> answer = new ArrayList<>();
         Function<Asked, List<Contact>> script = q -> List.of();
 
@@ -91,6 +92,19 @@ class AttackWindowTest {
         @Override
         public List<Contact> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation) {
             return ask(new Asked("overlap", x, y, z, new Quaternionf(rotation), x, y, z));
+        }
+
+        /**
+         * ⚠️ Kept in a list of its own, and that is not tidiness: every test below counts the
+         * questions the <b>volume</b> layer was asked, and folding a second question per tick into
+         * that list would make each of them count something else.
+         */
+        @Override
+        public List<com.lowdragmc.entitystudio.runtime.combat.PlainBodies.PlainHit> plain(
+                EsShape shape, double fromX, double fromY, double fromZ,
+                double toX, double toY, double toZ) {
+            plainAsked.add(new Asked("plain", fromX, fromY, fromZ, UPRIGHT, toX, toY, toZ));
+            return List.of();
         }
 
         private List<Contact> ask(Asked question) {
@@ -192,6 +206,32 @@ class AttackWindowTest {
         window.tick(0.05f);
 
         assertEquals(List.of(new Asked("overlap", 0, 0.2, 0, UPRIGHT, 0, 0.2, 0)), query.asked);
+    }
+
+    /**
+     * ⚠️ <b>The plain bodies of a tick are asked about over the same segment as the volumes</b> —
+     * a cow has no volume of ours and is met as its own box ({@code PlainBodies}), which is how
+     * almost everything in Minecraft is hit at all. What this pins is the wiring and the two points;
+     * that the box test itself is right is the game test's, where there are real entities.
+     */
+    @Test
+    void thePlainBodiesOfATickAreAskedForOverTheSameSegment() {
+        Puppet blade = new Puppet().at(0, 0, 0);
+        Scripted query = new Scripted();
+        AttackWindow window = window(List.of(blade), query, new ArrayList<>(), true, 0f, 0);
+
+        window.begin();
+        assertEquals(List.of(new Asked("plain", 0, 0, 0, UPRIGHT, 0, 0, 0)), query.plainAsked,
+                "priming asks about them where it stands");
+
+        query.asked.clear();
+        query.plainAsked.clear();
+        blade.at(0, 0.2, 0);
+        window.tick(0.05f);
+
+        assertEquals(List.of(new Asked("cast", 0, 0, 0, UPRIGHT, 0, 0.2, 0)), query.asked);
+        assertEquals(List.of(new Asked("plain", 0, 0, 0, UPRIGHT, 0, 0.2, 0)), query.plainAsked,
+                "and the tick asks over the same segment the volumes were swept along, once");
     }
 
     @Test
