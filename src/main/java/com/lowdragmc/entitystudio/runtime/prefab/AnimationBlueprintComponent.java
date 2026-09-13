@@ -292,8 +292,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         claimMontageClock(true);
-        advanceMontagesAlone(montageStep(deltaSeconds));
-        evaluateServerPose();
+        advanceMontagesAlone(montageStep(deltaSeconds), true);
         // and tell the watchers: on any change at once, and a keyframe a second in between
         if (montages.version() != publishedMontages) {
             publishedMontages = montages.version();
@@ -443,6 +442,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * replicated montage arrives in on a watcher.
      */
     private void advanceMontagesAlone(float deltaSeconds) {
+        advanceMontagesAlone(deltaSeconds, false);
+    }
+
+    /**
+     * @param poseBeforeNotifies the server: evaluate the montage's pose over the bind pose
+     *                           <b>between</b> advancing and delivering — see below
+     */
+    private void advanceMontagesAlone(float deltaSeconds, boolean poseBeforeNotifies) {
         EntityAnimator current = animator;
         // ⚠️ The tick's dispatcher is ALSO where the branching points go on this clock, so that a
         // window a branching point opened and the queued notifies of the same play sit in one
@@ -456,6 +463,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         montages.setNotifySink(tickNotifies);
         montages.notifyQueue().setDedicatedServer(isDedicatedServer());
         montages.advance(deltaSeconds);
+        if (poseBeforeNotifies) {
+            // ⚠️⚠️ The pose BEFORE the notifies, and this order is the whole of what makes a hit
+            // decidable on a server. A notify that asks where a bone is — an attack window
+            // sweeping the collider on the hand, an effect on a socket — must be answered with
+            // THIS tick's pose; delivered first, it would read the pose of the tick before, and a
+            // sword would be found one tick behind where the animation had put it, for every
+            // swing, on every server. Unreal's TickComponent does the same: RefreshBoneTransforms,
+            // then DispatchQueuedAnimEvents.
+            evaluateServerPose();
+        }
         // ⚠️ Dispatched here and never through the graph's frame join, whether or not a graph
         // exists: a server that runs one (a test) still has no frame to wait for, and a queue
         // that waits for a join that never comes is a window that never closes
