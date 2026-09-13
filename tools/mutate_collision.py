@@ -66,8 +66,8 @@ MUTATIONS = [
     ("*ColliderShapeAndRuleTest*",
      "copying a shape shares its half-extents vector",
      "src/main/java/com/lowdragmc/entitystudio/core/collision/EsShape.java",
-     "        copy.halfExtents.set(halfExtents);",
-     "        copy.halfExtents = halfExtents;"),
+     "        dest.halfExtents.set(halfExtents).mul(scale);",
+     "        dest.halfExtents = halfExtents;"),
 
     ("*ColliderShapeAndRuleTest*",
      "a rule splits on the FIRST equals sign, so a channel id loses its namespace",
@@ -91,15 +91,17 @@ MUTATIONS = [
 # (label, path, old, new)
 GAMETEST_MUTATIONS = [
     # ---- the two defects this round fixed ----
+    # ⚠️ Both re-anchored when doc 32's attack window moved the sink onto a reusable collector — the
+    # rules did not change, only where they are written.
     ("the sink steers the cast again, so BLOCK is decided by tree order rather than distance",
      "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQueries.java",
-     "                    // ⚠️⚠️ NEVER stops the traversal, however blocking this one is — see below.\n"
-     "                    return false;\n",
-     "                    return blocks;\n"),
+     "            // ⚠️⚠️ NEVER stops the traversal, however blocking this one is — see upToTheFirstBlocker.\n"
+     "            return false;\n",
+     "            return blocks;\n"),
 
     ("nothing is truncated, so volumes behind a blocker stay in the answer",
      "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQueries.java",
-     "        return upToTheFirstBlocker(found);",
+     "        upToTheFirstBlocker(found);\n        return found;",
      "        return found;"),
 
     ("a thrown projectile's vanilla hit is measured to the target's FEET again",

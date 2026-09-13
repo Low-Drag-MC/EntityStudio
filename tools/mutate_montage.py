@@ -486,10 +486,12 @@ GAMETEST_MUTATIONS = [
      "            boolean ok = player != null && which.valid()\n"
      "                    && player.setPlayRate(1f, which.montage());\n"),
 
+    # ⚠️ Re-anchored when doc 32 moved the pose BETWEEN advancing and dispatching (the notifies of a
+    # tick have to be answered with that tick's bones). The flag is what asks for the pose now.
     ("the server never poses a montage",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
-     "        advanceMontagesAlone(montageStep(deltaSeconds));\n        evaluateServerPose();\n",
-     "        advanceMontagesAlone(montageStep(deltaSeconds));\n"),
+     "        advanceMontagesAlone(montageStep(deltaSeconds), true);",
+     "        advanceMontagesAlone(montageStep(deltaSeconds), false);"),
 
     ("the server keeps posing a montage that is over",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
