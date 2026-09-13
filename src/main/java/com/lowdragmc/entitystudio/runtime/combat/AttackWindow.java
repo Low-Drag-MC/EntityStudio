@@ -98,7 +98,7 @@ public final class AttackWindow {
         }
     }
 
-    /** The two questions, so the window can be driven against anything that answers them. */
+    /** The questions, so the window can be driven against anything that answers them. */
     public interface Query {
 
         /** Everything a shape travelling from one point to another meets, nearest first, cut at the first blocker. */
@@ -107,6 +107,19 @@ public final class AttackWindow {
 
         /** Everything a shape standing at a point overlaps, as contacts at fraction zero. */
         List<Contact> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation);
+
+        /**
+         * The <b>plain</b> bodies the same travel meets — entities with no volume of ours, hit as
+         * the box Minecraft gives them ({@link PlainBodies}). Empty when the window was told not to
+         * hit them, and empty for an implementation that has no level to ask.
+         *
+         * <p>Asked with the same two points as {@link #cast}, and with {@code from == to} for a
+         * window that does not sweep, so one method covers both.
+         */
+        default List<PlainBodies.PlainHit> plain(EsShape shape, double fromX, double fromY, double fromZ,
+                                                double toX, double toY, double toZ) {
+            return List.of();
+        }
     }
 
     /** Where the hits go. */
@@ -205,11 +218,49 @@ public final class AttackWindow {
             }
             if (sweep) {
                 sweep(tracked);
+                reportPlain(query.plain(current.shape, tracked.previous.x, tracked.previous.y,
+                        tracked.previous.z, current.x, current.y, current.z), tracked);
             } else {
                 report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation),
                         tracked, 0f, 1f);
+                reportPlain(query.plain(current.shape, current.x, current.y, current.z,
+                        current.x, current.y, current.z), tracked);
             }
             tracked.previous.set(current);
+        }
+    }
+
+    /**
+     * <b>One sweep between two points the caller chose</b>, through this window's own ledger and
+     * sink — what a script that drives the pipeline itself uses ({@code Attack Sweep}), where the
+     * two ends are pins rather than two consecutive ticks.
+     *
+     * <p>Each source is still asked where it is, for its <b>shape and its turn</b>; only the two
+     * positions come from the caller. Needs no {@link #begin()} — and a caller that wants "what the
+     * volume is touching right now" wants exactly {@link #begin()} instead, which is an overlap.
+     */
+    public void sweepBetween(double fromX, double fromY, double fromZ,
+                             double toX, double toY, double toZ) {
+        for (int i = 0; i < sources.size(); i++) {
+            Tracked tracked = sources.get(i);
+            if (capped()) {
+                return;
+            }
+            if (!tracked.source.sample(current)) {
+                continue;
+            }
+            Sample from = tracked.previous;
+            from.set(current);   // the shape and the turn, which are the volume's own
+            from.x = fromX;
+            from.y = fromY;
+            from.z = fromZ;
+            current.x = toX;
+            current.y = toY;
+            current.z = toZ;
+            tracked.primed = true;
+            sweep(tracked);
+            reportPlain(query.plain(current.shape, fromX, fromY, fromZ, toX, toY, toZ), tracked);
+            from.set(current);
         }
     }
 
@@ -239,6 +290,8 @@ public final class AttackWindow {
         tracked.primed = true;
         report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation),
                 tracked, 0f, 1f);
+        reportPlain(query.plain(current.shape, current.x, current.y, current.z,
+                current.x, current.y, current.z), tracked);
     }
 
     private void sweep(Tracked tracked) {
@@ -312,6 +365,31 @@ public final class AttackWindow {
                     contact.entity(), contact.collider(),
                     contact.point(), contact.normal(),
                     fractionOffset + contact.fraction() * fractionScale, contact.blocking(),
+                    context.payload(), context.name(), context.windowId(), context.montageInstanceId(),
+                    first, context.authority()));
+        }
+    }
+
+    /**
+     * The same for the plain bodies of a tick — a cow, a zombie — which have no part and cannot
+     * block.
+     *
+     * <p>⚠️ <b>After the volumes, not before.</b> The ledger hits a body once, so whichever pass
+     * reaches it first is the one that decides what the hit says; the precise answer is worth more
+     * than the approximate one. In practice they never compete — a body that declares volumes is
+     * left out of the plain pass entirely ({@link PlainBodies}) — and the order is what makes that
+     * true rather than something to rely on.
+     */
+    private void reportPlain(List<PlainBodies.PlainHit> hits, Tracked tracked) {
+        for (int i = 0; i < hits.size(); i++) {
+            PlainBodies.PlainHit hit = hits.get(i);
+            boolean first = !ledger.hasHit(hit.entity());
+            if (!ledger.admit(hit.entity(), reHitSeconds, maxHits)) {
+                continue;
+            }
+            sink.onHit(new Hit(context.attacker(), context.attackerTree(),
+                    tracked.source.collider(), tracked.source.bone(),
+                    hit.entity(), null, hit.point(), hit.normal(), hit.fraction(), false,
                     context.payload(), context.name(), context.windowId(), context.montageInstanceId(),
                     first, context.authority()));
         }

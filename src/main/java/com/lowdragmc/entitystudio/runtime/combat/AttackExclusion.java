@@ -22,11 +22,14 @@ public final class AttackExclusion implements CollisionQueries.Exclusion {
     private final Entity attacker;
     private final boolean hitSelf;
     private final boolean hitVehicle;
+    private final boolean hitAllies;
 
-    public AttackExclusion(@Nullable Entity attacker, boolean hitSelf, boolean hitVehicle) {
+    public AttackExclusion(@Nullable Entity attacker, boolean hitSelf, boolean hitVehicle,
+                           boolean hitAllies) {
         this.attacker = attacker;
         this.hitSelf = hitSelf;
         this.hitVehicle = hitVehicle;
+        this.hitAllies = hitAllies;
     }
 
     @Override
@@ -37,6 +40,24 @@ public final class AttackExclusion implements CollisionQueries.Exclusion {
         if (entity == attacker) {
             return !hitSelf;
         }
-        return !hitVehicle && entity.getRootVehicle() == attacker.getRootVehicle();
+        if (!hitVehicle && entity.getRootVehicle() == attacker.getRootVehicle()) {
+            return true;
+        }
+        return !hitAllies && allied(attacker, entity);
+    }
+
+    /**
+     * Minecraft's own answer to "are these two on the same side": a scoreboard team, or a tamed
+     * animal and its owner ({@code Entity.isAlliedTo}, overridden by {@code TamableAnimal} and
+     * {@code Mob}). Two entities on no team are not allied, so nothing is excluded by this unless
+     * somebody said so.
+     *
+     * <p>⚠️ Asked <b>both ways round</b>, because vanilla's is not symmetric: a wolf answers that it
+     * is allied to its owner, while the owner — a player with no team — answers that it is not
+     * allied to the wolf. One direction would mean the wolf cannot bite its owner while the owner
+     * can cut the wolf down, which is not what "do not hit my own side" means.
+     */
+    private static boolean allied(Entity attacker, Entity entity) {
+        return attacker.isAlliedTo(entity) || entity.isAlliedTo(attacker);
     }
 }

@@ -116,6 +116,19 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
 
         @Configurable(name = "es.notify.attack.hit_vehicle", tips = "es.notify.attack.hit_vehicle.tips")
         public boolean hitVehicle = false;
+
+        /** Off, so a swing does not cut down the player's own wolf or a teammate — see {@link AttackExclusion}. */
+        @Configurable(name = "es.notify.attack.hit_allies", tips = "es.notify.attack.hit_allies.tips")
+        public boolean hitAllies = false;
+
+        /**
+         * <b>On</b>, and the default matters: almost everything a character fights in Minecraft — a
+         * zombie, a cow, another player — carries no volume of ours, and a window that could only
+         * hit our own bodies would look broken the first time anybody tried it. See
+         * {@link com.lowdragmc.entitystudio.runtime.combat.PlainBodies}.
+         */
+        @Configurable(name = "es.notify.attack.hit_plain_bodies", tips = "es.notify.attack.hit_plain_bodies.tips")
+        public boolean hitPlainBodies = true;
     }
 
     /** One row of the payload: a key and its value, edited in place. */
@@ -392,6 +405,11 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     @Override
     @Nullable
     public AttackWindow begin(NotifyContext ctx) {
+        // ⚠️ A window that hits is still a window: the montage's listeners and a Play Montage node's
+        // On Notify Begin / End pins hear it under its Name, exactly as a Montage Notify Window is
+        // heard. Without this an author who wanted "the blade is live" as well as the hits would have
+        // to place two notifies over the same moment and keep their names in step.
+        MontageNotify.broadcast(ctx, name, true);
         ESObject owner = ctx.host() instanceof ESObject object ? object : null;
         PrefabInstance tree = owner == null ? null : owner.tree();
         Entity host = tree == null ? null : tree.host();
@@ -403,8 +421,9 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
             return null;
         }
         Level level = host.level();
-        AttackWindow.Query query = new LevelSweepQuery(level, sourceChannel, targetChannel,
-                new AttackExclusion(host, rules.hitSelf, rules.hitVehicle));
+        AttackWindow.Query query = new LevelSweepQuery(level, host, sourceChannel, targetChannel,
+                new AttackExclusion(host, rules.hitSelf, rules.hitVehicle, rules.hitAllies),
+                rules.hitPlainBodies);
         AttackWindow.Context context = new AttackWindow.Context(host, tree, HitPayload.of(name, payload),
                 name, ctx.instanceId(), ctx.montageInstanceId(), !level.isClientSide());
         AttackWindow window = new AttackWindow(sources, query, HitEvents.sinkFor(tree), context,
@@ -422,8 +441,9 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
 
     @Override
     public void end(NotifyContext ctx, @Nullable AttackWindow window) {
-        // nothing to close: the window's state is dropped with it, and a hit already delivered is
-        // a hit
+        // nothing to close about the hitting: the window's state is dropped with it, and a hit
+        // already delivered is a hit. The broadcast is the other half of begin's — see there.
+        MontageNotify.broadcast(ctx, name, false);
     }
 
     /** The volumes this window swings on {@code tree} — see {@link SourceMode}. */
