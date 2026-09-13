@@ -545,9 +545,19 @@ public class ScriptEventParamsScenario implements UIScenario {
                 break;
             }
         }
-        if (clip == null || clip == scriptView(ctx).getCurrentView()
-                || clip == scriptView(ctx).getCurrentView().getContentViewContainer()) {
-            // on the node's body: the canvas clips it, and a wheel there zooms rather than scrolls
+        // ⚠️ Whether the clip is INSIDE the canvas, not whether it IS the canvas. A wheel anywhere
+        // over the canvas zooms, so there is nothing to scroll wherever the clipping happens — and
+        // the identity test this used to be broke the moment LDLib2 put another clipping element
+        // between a node's controls and the canvas: every poll then "scrolled" the node body, which
+        // zoomed the graph out a notch, which made the control smaller, until the wait timed out on
+        // a canvas shrunk to nothing. The screenshot of that failure is what it looks like.
+        GraphView view = scriptView(ctx).getCurrentView();
+        for (UIElement up = clip; up != null; up = up.getParent()) {
+            if (up == view || up == view.getContentViewContainer()) {
+                return true;
+            }
+        }
+        if (clip == null) {
             return true;
         }
         float top = control.getPositionY();
