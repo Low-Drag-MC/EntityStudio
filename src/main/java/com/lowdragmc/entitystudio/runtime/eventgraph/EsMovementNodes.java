@@ -126,14 +126,14 @@ public final class EsMovementNodes {
     }
 
     /**
-     * <b>What is being asked of the mover</b> — Unreal's {@code GetCurrentAcceleration()}, and the
-     * thing a locomotion graph needs beside speed rather than instead of it.
+     * <b>What is being asked of the mover</b> — Unreal's {@code GetLastInputVector()}, the vector its
+     * acceleration is scaled from, and the thing a locomotion graph needs beside speed rather than
+     * instead of it.
      *
      * <p>Non-zero on the very frame a direction is pressed, while the body still has no velocity; zero
      * while a body coasts with plenty of it. That difference is what lets a walk start on the frame the
-     * key goes down instead of an acceleration ramp later — Unreal's own locomotion graphs decide
-     * idle-versus-moving from acceleration for exactly this reason, and a graph that has only speed to
-     * go on shows an idle pose over a body that is already moving.
+     * key goes down instead of an acceleration ramp later, and a graph that has only speed to go on
+     * shows an idle pose over a body that is already moving.
      *
      * <p>{@code amount} is the magnitude, {@code 0…1} — a stick deflection, so it is the natural thing
      * to multiply a walk speed by. {@code move} is the same thing as a world-space direction.

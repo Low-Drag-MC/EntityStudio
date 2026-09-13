@@ -63,13 +63,16 @@ public interface MovementView {
 
     /**
      * <b>What is being asked of this mover</b>, world space, length 0…1 — Unreal's
-     * {@code GetCurrentAcceleration()}.
+     * {@code UPawnMovementComponent::GetLastInputVector()}, clamped the way the engine clamps it before
+     * it becomes acceleration ({@code ScaleInputAcceleration}: {@code GetClampedToMaxSize(1.f)}).
      *
      * <p>The <i>request</i>, not the result: it is non-zero on the frame a key goes down, before the
      * body has any velocity at all, and it is zero while a body coasts to a stop with plenty of it.
-     * Unreal's animation blueprints lean on exactly that difference — ALS decides idle-versus-moving
-     * from acceleration rather than from speed, because a locomotion pose that waits for velocity is a
-     * pose that starts a whole acceleration ramp late.
+     * That difference is what an animation graph wants for idle-versus-moving: a locomotion pose that
+     * waits for velocity starts a whole acceleration ramp late, and one that waits for velocity to fall
+     * keeps walking on the spot through the whole braking ramp. Unreal's own character movement is built
+     * the same way round — the input vector exists before the acceleration it scales into, and the
+     * acceleration before the velocity it produces.
      *
      * <p>⚠️ The <b>consumed</b> input, which is the one the simulation actually ran: on a client that is
      * the tick's own request, and on an authority it is whatever arrived. A graph reading it therefore

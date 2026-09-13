@@ -570,11 +570,25 @@ public abstract class MovementComponent extends ESComponent
 
     /**
      * See {@link MovementView#requestedMove}. The push the last simulated tick was given —
-     * {@code MoveInput.intent}, which is already clamped to length one and already in world space.
+     * {@code MoveInput.intent}, already in world space.
+     *
+     * <p>⚠️⚠️ <b>Clamped here, because {@code intent} is not.</b> It is an accumulator: the character
+     * block clamps forward and strafe to ±1 <i>independently</i>, so holding W+D alone is already √2
+     * long, and {@code addInputVector} adds world pushes on top of that ("the solver clamps the total
+     * to 1", as it says). The solver's own clamp writes into its output and never back into this field,
+     * so a graph reading it raw would be handed 1.41 for a pin documented as a stick deflection and
+     * would blend a quarter of the way into a run while the body walked diagonally.
+     *
+     * <p>Clamped rather than normalised, and clamped to 1 rather than to anything else, because that is
+     * what the engine this pin is modelled on does with the same vector:
+     * {@code UCharacterMovementComponent::ScaleInputAcceleration} is
+     * {@code GetMaxAcceleration() * InputAcceleration.GetClampedToMaxSize(1.f)}
+     * ({@code CharacterMovementComponent.cpp:8136}). Half a stick still means half speed.
      */
     @Override
     public Vector3f requestedMove(Vector3f dest) {
-        return dest.set(pending.intent);
+        com.lowdragmc.entitystudio.core.movement.MovementUtils.clampIntent(pending.intent, dest);
+        return dest;
     }
 
     public void setVelocity(float x, float y, float z) {
