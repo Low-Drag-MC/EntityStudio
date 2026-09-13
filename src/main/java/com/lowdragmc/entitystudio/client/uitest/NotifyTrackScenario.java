@@ -97,6 +97,9 @@ public class NotifyTrackScenario implements UIScenario {
     private static final String SECOND_ID = "second_id";
     private static final String HISTORY_BEFORE = "history_before";
     private static final String DRAGGED_TO = "dragged_to";
+    /** The attack volume's own numbers before the gizmo's scale handle is dragged. */
+    private static final String SHAPE_RADIUS = "shape_radius";
+    private static final String SHAPE_HALF_HEIGHT = "shape_half_height";
     private static final String DRIVE_HISTORY = "drive_history";
     private static final String DRIVE_OBJECT = "drive_object";
     private static final String DRIVE_SLOT = "drive_slot";
@@ -1612,6 +1615,64 @@ public class NotifyTrackScenario implements UIScenario {
                         return labels.contains(Component.translatable("es.collider.radius").getString())
                                 && labels.contains(Component.translatable("es.collider.half_height").getString())
                                 && !labels.contains(Component.translatable("es.collider.half_extents").getString());
+                    })
+                    // ⚠️ In Colliders mode there is nothing to drag: the offsets exist on the notify but
+                    // the volumes are the prefab's colliders, which have gizmos of their own. A gizmo
+                    // that wrote fields nothing reads would be worse than none — the author drags it,
+                    // the volume does not move, and the asset has changed.
+                    .check("no gizmo while the window swings the prefab's own colliders", ctx -> {
+                        var target = view(ctx).preview().gizmoTarget();
+                        ctx.log("gizmo with the notify placed in Colliders mode = "
+                                + (target == null ? null : target.getClass().getSimpleName()));
+                        return !(target instanceof NotifyOffsetHandle handle
+                                && handle.placed() == attackNotify(ctx));
+                    })
+                    .step("select the window again, now that it carries a shape of its own", ctx -> {
+                        ClipDocument.NotifyItem item = attackNotifyItem(ctx);
+                        ctx.require("the attack window is in the document", item != null);
+                        float[] at = lanePoint(ctx, item.track(), item.time() + item.duration() / 2f);
+                        ctx.input().moveTo(at[0], at[1]);
+                        ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+                        ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+                    })
+                    .settleMs(400)
+                    // ⚠️⚠️ The report this answers: <i>"选中 attack window,是不是应该高亮渲染一下设置的
+                    // shape 呢...并且最好提供 gizmo 能够直接调整 shape"</i>. The volume is drawn in the
+                    // preview from this same handle (PreviewAttackVolume), so the outline cannot
+                    // disagree with the thing being dragged.
+                    .check("a shape on a bone gets the viewport's gizmo, at the body since no bone is named", ctx -> {
+                        var target = view(ctx).preview().gizmoTarget();
+                        ESObject body = view(ctx).preview().previewRoot();
+                        ctx.log("gizmo target = " + (target == null ? null : target.getClass().getSimpleName()));
+                        if (!(target instanceof NotifyOffsetHandle handle) || body == null) {
+                            return false;
+                        }
+                        Vector3f bodyAt = body.transform().localToWorld().getTranslation(new Vector3f());
+                        ctx.log("gizmo at " + handle.position() + ", body at " + bodyAt);
+                        return handle.placed() == attackNotify(ctx)
+                                && handle.position().distance(bodyAt) < 1e-3f;
+                    })
+                    // ⚠️ The scale handle IS the shape's size — there is no scale field, deliberately,
+                    // so dragging it has to move the numbers the runtime sweeps rather than a second
+                    // multiplier beside them. A capsule takes its radius across and its half height up.
+                    .step("drag the gizmo's scale to twice across and three times up", ctx -> {
+                        var target = view(ctx).preview().gizmoTarget();
+                        ctx.require("the gizmo has a target", target != null);
+                        EsShape shape = attackNotify(ctx).shape().shape;
+                        ctx.put(SHAPE_RADIUS, shape.radius);
+                        ctx.put(SHAPE_HALF_HEIGHT, shape.halfHeight);
+                        target.localScale(new Vector3f(shape.radius * 2f, shape.halfHeight * 3f,
+                                shape.radius * 2f));
+                    })
+                    .settleMs(200)
+                    .check("the capsule really grew, in its own two numbers", ctx -> {
+                        EsShape shape = attackNotify(ctx).shape().shape;
+                        float radius = ctx.get(SHAPE_RADIUS);
+                        float halfHeight = ctx.get(SHAPE_HALF_HEIGHT);
+                        ctx.log("radius " + radius + " -> " + shape.radius
+                                + ", half height " + halfHeight + " -> " + shape.halfHeight);
+                        return Math.abs(shape.radius - radius * 2f) < 1e-3f
+                                && Math.abs(shape.halfHeight - halfHeight * 3f) < 1e-3f;
                     })
                     .step("give the hit something to carry", ctx ->
                             EsUiTest.pressIn(ctx, view(ctx).details(), "es_attack_payload_add"))

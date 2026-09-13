@@ -232,6 +232,9 @@ public class ClipPreviewPanel extends UIElement
      */
     private void drawSkeleton(com.mojang.blaze3d.vertex.PoseStack poseStack,
                               net.minecraft.client.renderer.MultiBufferSource buffers) {
+        // ⚠️ Before the Bones switch is consulted: the selected Attack Window's volume is not part of
+        // the skeleton drawing and must not be hidden with it
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewAttackVolume.draw(poseStack, buffers, gizmoTarget);
         String focused = state.focusedJoint();
         Skeleton rig = skeleton();
         if (!state.showSkeleton() || focused == null || rig == null) {

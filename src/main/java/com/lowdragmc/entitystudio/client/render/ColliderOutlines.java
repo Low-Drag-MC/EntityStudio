@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.collision.ShapeOutline;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
+import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -37,6 +41,16 @@ import java.util.List;
  * the world whenever its joint is not being posed, and "why did my arrow go through the sword" has
  * exactly that answer most of the time. A wireframe that looked the same either way would hide the
  * one thing somebody turning this on is trying to find out.
+ *
+ * <h2>Three colours, because there are three questions</h2>
+ *
+ * <ul>
+ *   <li><b>green</b> — a volume that can be hit (faded when it is out of the world);</li>
+ *   <li><b>amber</b> — a volume on the attack channel: something that can hurt, sitting there;</li>
+ *   <li><b>red</b> — a volume an <b>open attack window</b> is swinging <i>this instant</i>, which is
+ *       the only way to see a shape a notify carries on a bone: that volume is not a collider and
+ *       exists for as long as the window does ({@code OpenAttackWindows}).</li>
+ * </ul>
  */
 public final class ColliderOutlines {
 
@@ -45,8 +59,16 @@ public final class ColliderOutlines {
 
     private static final int IN_WORLD = 0xFF56C271;
     private static final int OUT_OF_WORLD = 0x60C25656;
-    /** As {@code ColliderGizmo}: the two pictures of one volume have to be the same picture. */
-    private static final int SEGMENTS = 24;
+    /**
+     * A volume that can <b>hurt</b> somebody, in a colour that says so.
+     *
+     * <p>⚠️ Every volume used to be the same green, which made the one thing an author is usually
+     * looking for — "where does my sword actually reach" — indistinguishable from the hit boxes it is
+     * swinging through. The channel is the only thing that knows which is which.
+     */
+    private static final int ATTACK = 0xFFFFA53C;
+    /** An attack window that is <b>open right now</b>: the volume being swept, this instant. */
+    private static final int SWINGING = 0xFFFF3C3C;
 
     /** Draws every collider in the level, in level space, with the camera already offset out. */
     public static void render(PoseStack poseStack, MultiBufferSource bufferSource, Vec3 camera) {
@@ -71,12 +93,55 @@ public final class ColliderOutlines {
                 }
             }
         }
+        drawOpenWindows(poseStack, buffer, camera, minecraft);
+    }
+
+    /**
+     * <b>The volumes an attack window is swinging right now.</b>
+     *
+     * <p>Drawn from the window rather than from the tree, because a window's volume need not be a
+     * collider at all: an {@code Attack Window} in Shape mode carries its own shape on a bone, and
+     * that shape is on nothing an outline could otherwise find. It is also the only drawing that says
+     * <i>when</i> — an author asking "is my blade live during the swing" is asking about the window,
+     * not about the collider.
+     *
+     * <p>⚠️ Filtered by level: both sides open windows on the same body in single player, and this
+     * client only draws its own — otherwise every swing would be two outlines a tick apart, and a
+     * server-side one would be drawn over an entity the client is not even tracking.
+     */
+    private static void drawOpenWindows(PoseStack poseStack, VertexConsumer buffer, Vec3 camera,
+                                        Minecraft minecraft) {
+        List<AttackWindow> open = OpenAttackWindows.view();
+        if (open.isEmpty()) {
+            return;
+        }
+        Matrix4f pose = poseStack.last().pose();
+        for (int i = 0; i < open.size(); i++) {
+            AttackWindow window = open.get(i);
+            Entity attacker = window.context().attacker();
+            if (attacker == null || attacker.level() != minecraft.level) {
+                continue;
+            }
+            window.eachVolume((shape, x, y, z, rotation) -> {
+                Vector3f at = new Vector3f((float) (x - camera.x), (float) (y - camera.y),
+                        (float) (z - camera.z));
+                for (float[] line : ShapeOutline.edges(shape)) {
+                    segment(buffer, pose,
+                            place(line[0], line[1], line[2], rotation, at),
+                            place(line[3], line[4], line[5], rotation, at), SWINGING);
+                }
+            });
+        }
     }
 
     private static void draw(PoseStack poseStack, VertexConsumer buffer, Vec3 camera,
                              ColliderComponent collider) {
         boolean live = collider.isInWorld();
-        int colour = live ? IN_WORLD : OUT_OF_WORLD;
+        // amber for a volume that hurts, green for one that can be hurt — and the faded red stays the
+        // answer to "why did that go straight through", whichever it is
+        int colour = live
+                ? (CollisionChannels.ATTACK_ID.equals(collider.channel()) ? ATTACK : IN_WORLD)
+                : OUT_OF_WORLD;
         // ⚠️ Absolute minus camera, subtracted as doubles and narrowed once — the same rule the
         // collision world's origin follows, and for the same reason. Taking the relative position
         // and subtracting the camera would be mixing two different frames; taking the absolute one
@@ -90,7 +155,7 @@ public final class ColliderOutlines {
         // its object's world scale (`ColliderComponent.worldScale`), so an outline drawn from the
         // authored radius is a picture of a volume nothing tests against the moment anything in the
         // chain is scaled — which is the failure this whole drawing exists to catch.
-        for (float[] line : edges(scaled(collider))) {
+        for (float[] line : ShapeOutline.edges(scaled(collider))) {
             segment(buffer, pose,
                     place(line[0], line[1], line[2], turn, at),
                     place(line[3], line[4], line[5], turn, at), colour);
@@ -130,96 +195,4 @@ public final class ColliderOutlines {
                 .setNormal(direction.x, direction.y, direction.z);
     }
 
-    /**
-     * The shape's outline as flat {@code [ax, ay, az, bx, by, bz]} rows, in the volume's own space.
-     *
-     * <p>Flat arrays rather than a pair type: this runs per collider per frame under a debug switch
-     * and the shapes are static per component, so the allocation that matters is the one that is not
-     * made rather than the one that reads nicely.
-     */
-    private static List<float[]> edges(EsShape shape) {
-        List<float[]> lines = new ArrayList<>();
-        switch (shape.kind) {
-            case BOX -> box(lines, shape.halfExtents);
-            case SPHERE -> {
-                circle(lines, shape.radius, 0f, 0, 2);
-                circle(lines, shape.radius, 0f, 0, 1);
-                circle(lines, shape.radius, 0f, 2, 1);
-            }
-            case CAPSULE -> {
-                circle(lines, shape.radius, shape.halfHeight, 0, 2);
-                circle(lines, shape.radius, -shape.halfHeight, 0, 2);
-                float r = shape.radius;
-                float h = shape.halfHeight;
-                lines.add(new float[]{r, -h, 0f, r, h, 0f});
-                lines.add(new float[]{-r, -h, 0f, -r, h, 0f});
-                lines.add(new float[]{0f, -h, r, 0f, h, r});
-                lines.add(new float[]{0f, -h, -r, 0f, h, -r});
-                cap(lines, r, h, 1f);
-                cap(lines, r, h, -1f);
-            }
-        }
-        return lines;
-    }
-
-    private static void box(List<float[]> lines, Vector3f half) {
-        float[][] corners = new float[8][];
-        int i = 0;
-        for (int sx = -1; sx <= 1; sx += 2) {
-            for (int sy = -1; sy <= 1; sy += 2) {
-                for (int sz = -1; sz <= 1; sz += 2) {
-                    corners[i++] = new float[]{sx * half.x, sy * half.y, sz * half.z};
-                }
-            }
-        }
-        int[][] pairs = {
-                {0, 1}, {2, 3}, {4, 5}, {6, 7},
-                {0, 2}, {1, 3}, {4, 6}, {5, 7},
-                {0, 4}, {1, 5}, {2, 6}, {3, 7}};
-        for (int[] pair : pairs) {
-            float[] a = corners[pair[0]];
-            float[] b = corners[pair[1]];
-            lines.add(new float[]{a[0], a[1], a[2], b[0], b[1], b[2]});
-        }
-    }
-
-    private static void circle(List<float[]> lines, float radius, float along, int axisA, int axisB) {
-        float[] previous = null;
-        float[] first = null;
-        for (int i = 0; i < SEGMENTS; i++) {
-            double angle = i * 2 * Math.PI / SEGMENTS;
-            float[] point = new float[3];
-            point[axisA] = (float) (Math.cos(angle) * radius);
-            point[axisB] = (float) (Math.sin(angle) * radius);
-            point[3 - axisA - axisB] = along;
-            if (previous != null) {
-                lines.add(new float[]{previous[0], previous[1], previous[2],
-                        point[0], point[1], point[2]});
-            } else {
-                first = point;
-            }
-            previous = point;
-        }
-        lines.add(new float[]{previous[0], previous[1], previous[2], first[0], first[1], first[2]});
-    }
-
-    private static void cap(List<float[]> lines, float radius, float halfHeight, float direction) {
-        int steps = SEGMENTS / 2;
-        for (int plane = 0; plane < 2; plane++) {
-            float[] previous = null;
-            for (int i = 0; i <= steps; i++) {
-                double angle = i * Math.PI / steps;
-                float flat = (float) (Math.cos(angle) * radius);
-                float up = (float) (Math.sin(angle) * radius) * direction;
-                float[] point = plane == 0
-                        ? new float[]{flat, halfHeight * direction + up, 0f}
-                        : new float[]{0f, halfHeight * direction + up, flat};
-                if (previous != null) {
-                    lines.add(new float[]{previous[0], previous[1], previous[2],
-                            point[0], point[1], point[2]});
-                }
-                previous = point;
-            }
-        }
-    }
 }

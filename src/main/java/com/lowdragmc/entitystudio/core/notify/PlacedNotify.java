@@ -17,6 +17,19 @@ import org.joml.Vector3f;
  */
 public interface PlacedNotify extends AttachedNotify {
 
+    /**
+     * <b>Whether the placement means anything as the notify is configured right now.</b>
+     *
+     * <p>True for everything whose whole content is placed on a bone. False for a notify that can be
+     * <i>either</i> placed or not — an attack window swinging the prefab's own colliders rather than a
+     * shape of its own, where the offsets exist but drive nothing. The editor asks before handing over
+     * the viewport's gizmo, because a gizmo that writes fields nothing reads is worse than no gizmo:
+     * the author drags it, the volume does not move, and the fields have changed.
+     */
+    default boolean isPlaced() {
+        return true;
+    }
+
     Vector3f locationOffset();
 
     /** Euler degrees, XYZ. */

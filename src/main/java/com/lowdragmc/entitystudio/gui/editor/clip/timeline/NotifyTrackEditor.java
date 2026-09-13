@@ -565,8 +565,9 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
      * nothing records nothing — the same rule {@code ClipRecorder} keeps for a bone.
      */
     private void placeInViewport(ClipTimelineContext ctx, NotifyDocument document, NotifyItem notify) {
-        if (!(notify.instance() instanceof com.lowdragmc.entitystudio.core.notify.PlacedNotify placed)) {
-            return;
+        if (!(notify.instance() instanceof com.lowdragmc.entitystudio.core.notify.PlacedNotify placed)
+                || !placed.isPlaced()) {
+            return;   // nothing placed, or a mode of it that places nothing — see PlacedNotify
         }
         com.lowdragmc.entitystudio.core.notify.BoneLocator bones = ctx.previewBones();
         if (bones == null) {

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
+import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
@@ -17,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.combat.ColliderAttackSource;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import com.lowdragmc.entitystudio.runtime.combat.HitPayload;
 import com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery;
+import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
@@ -67,7 +69,8 @@ import java.util.function.Supplier;
  * sweep of the same window is for what it may do alone — a spark, a sound, a frame of hit-stop —
  * and its hits say so (doc 32 §3.5). An editor preview has no world to ask and opens no window.
  */
-public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> implements RelabelableByName {
+public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
+        implements RelabelableByName, PlacedNotify {
 
     public static final String ID = "es:attack";
     public static final NotifyType<AttackNotify> TYPE = NotifyTypes.register(
@@ -436,6 +439,103 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
         return row;
     }
 
+    // ---- placing the shape: what the viewport's gizmo drags ----
+
+    /**
+     * <b>The inline shape, as something the editor's gizmo can place.</b>
+     *
+     * <p>{@link PlacedNotify} is the interface the clip and montage timelines look for when one notify
+     * is inspected: the viewport hands that notify the transform gizmo, composed as
+     * {@code bone × offset × rotation}. The FX notifies already implement it, so an attack volume gets
+     * the same handling by <b>being the same kind of thing</b> rather than by growing an editor of its
+     * own — an author drags the damage volume onto the blade instead of typing three numbers and
+     * running the game to find out.
+     *
+     * <p>⚠️ <b>Only meaningful in {@link SourceMode#SHAPE}.</b> In Colliders mode the volumes belong to
+     * the prefab's collider components, which have their own gizmos, and moving <i>this</i> offset
+     * would move nothing — so the bone and the offsets read as the shape's and writing them is
+     * harmless but pointless. The timeline is the one that decides to offer the gizmo at all.
+     */
+    /** Only the shape mode has a placement to drag — see {@link PlacedNotify#isPlaced()}. */
+    @Override
+    public boolean isPlaced() {
+        return volume.mode == SourceMode.SHAPE;
+    }
+
+    @Override
+    public String bone() {
+        return volume.shape.bone.name();
+    }
+
+    @Override
+    public void setBone(String bone) {
+        volume.shape.bone = BoneName.of(bone);
+    }
+
+    @Override
+    public Vector3f locationOffset() {
+        return volume.shape.offset;
+    }
+
+    @Override
+    public Vector3f rotationOffset() {
+        return volume.shape.rotation;
+    }
+
+    /**
+     * <b>The shape's own size, as a scale.</b>
+     *
+     * <p>⚠️ There is no scale field, and adding one would have been the wrong answer twice over: the
+     * volume that is queried is the shape's own numbers, so a second multiplier beside them is a second
+     * source of truth, and an author dragging the gizmo's scale handle expects the <b>shape</b> to
+     * change — which is what the Inspector's rows would then fail to show.
+     *
+     * <p>So the scale <i>is</i> the size: a box's half extents, a sphere's radius on all three axes, a
+     * capsule's radius across and half height up. Dragging the handle to twice the size doubles exactly
+     * the numbers the runtime sweeps, and the rows follow.
+     *
+     * <p>⚠️ The returned vector is a view this notify owns and refills; writing to it does nothing.
+     * {@link #setScale} is the way in, as the interface says.
+     */
+    @Override
+    public Vector3f scale() {
+        EsShape shape = volume.shape.shape;
+        return switch (shape.kind) {
+            case BOX -> scaleView.set(shape.halfExtents);
+            case SPHERE -> scaleView.set(shape.radius, shape.radius, shape.radius);
+            case CAPSULE -> scaleView.set(shape.radius, shape.halfHeight, shape.radius);
+        };
+    }
+
+    @Override
+    public void setLocationOffset(Vector3f offset) {
+        volume.shape.offset.set(offset);
+    }
+
+    @Override
+    public void setRotationOffset(Vector3f degrees) {
+        volume.shape.rotation.set(degrees);
+    }
+
+    @Override
+    public void setScale(Vector3f scale) {
+        EsShape shape = volume.shape.shape;
+        switch (shape.kind) {
+            case BOX -> shape.halfExtents.set(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
+            // ⚠️ The average of the three, not one axis: a sphere has one number and the gizmo has
+            // three handles, so dragging any of them has to grow it. Taking x alone would make two of
+            // the three handles look broken.
+            case SPHERE -> shape.radius = (Math.abs(scale.x) + Math.abs(scale.y) + Math.abs(scale.z)) / 3f;
+            case CAPSULE -> {
+                shape.radius = (Math.abs(scale.x) + Math.abs(scale.z)) / 2f;
+                shape.halfHeight = Math.abs(scale.y);
+            }
+        }
+    }
+
+    /** See {@link #scale()}: refilled per read, never handed out as a field. */
+    private final Vector3f scaleView = new Vector3f();
+
     // ---- the window
 
     @Override
@@ -465,6 +565,9 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
         AttackWindow window = new AttackWindow(sources, query, HitEvents.sinkFor(tree), context,
                 rules.sweep, rules.reHitSeconds, rules.maxHits);
         window.begin();
+        // so that F3+B can draw what is being swung — see OpenAttackWindows on why this is here and
+        // not inside the window
+        OpenAttackWindows.opened(window);
         return window;
     }
 
@@ -479,6 +582,9 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     public void end(NotifyContext ctx, @Nullable AttackWindow window) {
         // nothing to close about the hitting: the window's state is dropped with it, and a hit
         // already delivered is a hit. The broadcast is the other half of begin's — see there.
+        if (window != null) {
+            OpenAttackWindows.closed(window);
+        }
         MontageNotify.broadcast(ctx, name, false);
     }
 

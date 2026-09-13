@@ -170,6 +170,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
      */
     private void drawSkeleton(com.mojang.blaze3d.vertex.PoseStack poseStack,
                               net.minecraft.client.renderer.MultiBufferSource buffers) {
+        // ⚠️ Before the Bones switch is consulted: the selected Attack Window's volume is not part of
+        // the skeleton drawing and must not be hidden with it
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewAttackVolume.draw(poseStack, buffers, gizmoTarget);
         String focused = state.focusedBone();
         Skeleton rig = previewedSkeleton();
         AnimationBlueprintComponent current = driver;

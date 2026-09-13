@@ -1161,6 +1161,16 @@ public final class EsFixtures {
             shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.SPHERE;
             shape.radius = 0.5f;
         }));
+        // ⚠️ One volume on the ATTACK channel, so the drawing has something that hurts to draw
+        // differently from the three that can be hurt. Without it "every volume is green" would be
+        // indistinguishable from "the colour says which channel it is on".
+        ESObject blade = volume("Blade", 0f, 1.6f, -0.9f, shape -> {
+            shape.kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.SPHERE;
+            shape.radius = 0.4f;
+        });
+        blade.getComponent(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class)
+                .setChannel(com.lowdragmc.entitystudio.core.collision.CollisionChannels.ATTACK_ID);
+        root.addChild(blade);
         return writePrefab("ColliderSubject", root);
     }
 

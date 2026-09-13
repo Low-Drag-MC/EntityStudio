@@ -50,6 +50,12 @@ BONE_SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/BoneAttac
 EXCLUSION = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackExclusion.java"
 QUERIES = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQueries.java"
 ABP = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java"
+OUTLINE = "src/main/java/com/lowdragmc/entitystudio/core/collision/ShapeOutline.java"
+INTERACTION = "src/main/java/com/lowdragmc/entitystudio/runtime/input/VanillaInteraction.java"
+PERSPECTIVE = "src/main/java/com/lowdragmc/entitystudio/runtime/input/ViewPerspective.java"
+RUNTIME = "src/main/java/com/lowdragmc/entitystudio/client/input/ESInputRuntime.java"
+PLAYER = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePlayer.java"
+WINDOWS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/OpenAttackWindows.java"
 POSE_SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PoseSourceComponent.java"
 
 COMBAT = ["*HitLedgerTest*", "*AttackWindowTest*", "*AttackNotifyTest*"]
@@ -199,6 +205,50 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/notify/RelabelableByName.java",
      "        if (next.equals(name())) {\n            return false;\n        }",
      "        if (false) {\n            return false;\n        }"),
+
+    # ---- what the author reads and draws: the outline, the perspective, the cancel window ----
+
+    ("*ShapeOutlineTest*",
+     "a capsule is drawn with its rings at the ENDS, so every capsule looks a radius too short",
+     OUTLINE,
+     "                circle(lines, shape.radius, shape.halfHeight, 0, 2);\n"
+     "                circle(lines, shape.radius, -shape.halfHeight, 0, 2);",
+     "                circle(lines, shape.radius, shape.halfHeight + shape.radius, 0, 2);\n"
+     "                circle(lines, shape.radius, -shape.halfHeight - shape.radius, 0, 2);"),
+
+    ("*VanillaInteractionTest*",
+     "a left click at a block is read as an attack on an entity, so the wrong half of the "
+     "button is suppressed",
+     INTERACTION,
+     "        return hit == HitResult.Type.BLOCK ? BREAK_BLOCK : SWING_AT_NOTHING;",
+     "        return hit == HitResult.Type.BLOCK ? ATTACK_ENTITY : SWING_AT_NOTHING;"),
+
+    ("*VanillaInteractionTest*",
+     "third person means only the camera behind the body, so the second press of F5 drops "
+     "the character's controls",
+     PERSPECTIVE,
+     "        return this == THIRD_PERSON_BACK || this == THIRD_PERSON_FRONT;",
+     "        return this == THIRD_PERSON_BACK;"),
+
+    ("*ESInputRuntimeTest*",
+     "a context filtered to a perspective is live in every perspective",
+     RUNTIME,
+     "            if (!context.liveIn(perspective)) {\n                continue;\n            }",
+     "            if (false) {\n                continue;\n            }"),
+
+    ("*ESInputRuntimeTest*",
+     "a context suppresses vanilla in a perspective it is not live in",
+     RUNTIME,
+     "            if (!context.liveIn(perspective)) {\n                continue;\n            }\n"
+     "            suppressed.addAll(context.suppressed());",
+     "            suppressed.addAll(context.suppressed());\n"
+     "            if (!context.liveIn(perspective)) {\n                continue;\n            }"),
+
+    ("*MontagePlayerTest*",
+     "the first play to leave a named window closes it for every other play as well",
+     PLAYER,
+     "                openWindows.compute(name, (key, count) -> count == null || count <= 1 ? null : count - 1);",
+     "                openWindows.remove(name);"),
 ]
 
 # (label, path, old, new) — the ones that need real bodies in a real level
@@ -230,6 +280,18 @@ GAMETEST_MUTATIONS = [
      NOTIFY,
      "        ESObject from = under.isEmpty() ? tree.root() : tree.root().findByName(under);",
      "        ESObject from = tree.root();"),
+
+    # ---- what F3+B draws: the open window has to be findable, and only while it is open ----
+
+    ("a window that has closed stays in the list, so the debug view draws a sword swinging for ever",
+     NOTIFY,
+     "        if (window != null) {\n            OpenAttackWindows.closed(window);\n        }",
+     "        if (false && window != null) {\n            OpenAttackWindows.closed(window);\n        }"),
+
+    ("a volume is reported where it was PRIMED rather than where it is, so the outline lags a swing",
+     WINDOW,
+     "                out.volume(at.shape, at.x, at.y, at.z, at.rotation);",
+     "                out.volume(at.shape, at.x, at.y + 3.0, at.z, at.rotation);"),
 
     ("the swinger is not left out of its own swing",
      EXCLUSION,

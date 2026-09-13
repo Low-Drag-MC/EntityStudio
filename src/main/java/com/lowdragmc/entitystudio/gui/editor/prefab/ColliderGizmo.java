@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.collision.ShapeOutline;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
@@ -47,14 +48,6 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
 
     private static final int SELECTED = 0xFFFFC83C;
     private static final int IDLE = 0xFF56C271;
-    /**
-     * How many segments a drawn circle has.
-     *
-     * <p>⚠️ Twenty-four rather than the twelve this started at: a twelve-sided ring reads as a
-     * polygon against a smooth model, and an author placing a sphere is judging where its <i>edge</i>
-     * is. The cost is lines, and a viewport draws a handful of volumes rather than a thousand.
-     */
-    private static final int SEGMENTS = 24;
 
     @Override
     public void draw(ColliderComponent collider, ESObject owner, GizmoContext context) {
@@ -79,20 +72,24 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
 
     // ---- the outlines ----
 
-    private static List<Pair<Vector3f, Vector3f>> edges(ColliderComponent collider) {
-        EsShape shape = collider.shape();
-        Quaternionf turn = turnOf(collider);
-        Vector3f at = collider.offset();
-        List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
-        switch (shape.kind) {
-            case BOX -> box(lines, shape.halfExtents, turn, at);
-            case SPHERE -> {
-                // three great circles: the shape has no orientation, but the object it hangs on does
-                circle(lines, shape.radius, 0f, 0, 2, turn, at);
-                circle(lines, shape.radius, 0f, 0, 1, turn, at);
-                circle(lines, shape.radius, 0f, 2, 1, turn, at);
-            }
-            case CAPSULE -> capsule(lines, shape.radius, shape.halfHeight, turn, at);
+    /**
+     * The collider's outline, turned and offset as the runtime composes it.
+     *
+     * <p>The geometry itself is {@link ShapeOutline}'s — one builder for the four places that draw a
+     * volume, because the pictures have to be the same picture. This is the part that is the
+     * <b>collider's</b>: its own rotation, its own offset, and the pair type this buffer wants.
+     */
+    static List<Pair<Vector3f, Vector3f>> edges(ColliderComponent collider) {
+        return edges(collider.shape(), turnOf(collider), collider.offset());
+    }
+
+    /** Any shape, turned and placed — also what the attack-volume drawings in the editor use. */
+    public static List<Pair<Vector3f, Vector3f>> edges(EsShape shape, Quaternionf turn, Vector3f at) {
+        List<float[]> rows = ShapeOutline.edges(shape);
+        List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>(rows.size());
+        for (float[] row : rows) {
+            lines.add(new Pair<>(place(row[0], row[1], row[2], turn, at),
+                    place(row[3], row[4], row[5], turn, at)));
         }
         return lines;
     }
@@ -112,95 +109,4 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
         return point.add(at);
     }
 
-    private static void box(List<Pair<Vector3f, Vector3f>> lines, Vector3f half,
-                            Quaternionf turn, Vector3f at) {
-        Vector3f[] corners = new Vector3f[8];
-        int i = 0;
-        for (int sx = -1; sx <= 1; sx += 2) {
-            for (int sy = -1; sy <= 1; sy += 2) {
-                for (int sz = -1; sz <= 1; sz += 2) {
-                    corners[i++] = place(sx * half.x, sy * half.y, sz * half.z, turn, at);
-                }
-            }
-        }
-        // the index pairs of a cube whose corners were generated in (x, y, z) sign order
-        int[][] pairs = {
-                {0, 1}, {2, 3}, {4, 5}, {6, 7},
-                {0, 2}, {1, 3}, {4, 6}, {5, 7},
-                {0, 4}, {1, 5}, {2, 6}, {3, 7}};
-        for (int[] pair : pairs) {
-            lines.add(new Pair<>(corners[pair[0]], corners[pair[1]]));
-        }
-    }
-
-    /**
-     * One circle of {@code radius} in the plane of two axes, offset along the third.
-     *
-     * @param axisA the axis the cosine goes on, {@code 0..2}
-     * @param axisB the axis the sine goes on
-     * @param along how far along the remaining axis the circle sits
-     */
-    private static void circle(List<Pair<Vector3f, Vector3f>> lines, float radius, float along,
-                               int axisA, int axisB, Quaternionf turn, Vector3f at) {
-        Vector3f previous = null;
-        Vector3f first = null;
-        for (int i = 0; i < SEGMENTS; i++) {
-            double angle = i * 2 * Math.PI / SEGMENTS;
-            float[] xyz = new float[3];
-            xyz[axisA] = (float) (Math.cos(angle) * radius);
-            xyz[axisB] = (float) (Math.sin(angle) * radius);
-            xyz[3 - axisA - axisB] = along;
-            Vector3f point = place(xyz[0], xyz[1], xyz[2], turn, at);
-            if (previous != null) {
-                lines.add(new Pair<>(previous, point));
-            } else {
-                first = point;
-            }
-            previous = point;
-        }
-        lines.add(new Pair<>(previous, first));
-    }
-
-    /**
-     * A capsule: a ring at each end of the straight section, four lines down its sides, and an arc
-     * over each cap.
-     *
-     * <p>⚠️ The rings are at {@code ±halfHeight} and the caps are <b>on top of them</b> — which is
-     * what the runtime means by the field, and is the thing an author gets wrong. Drawing the rings
-     * at {@code ±(halfHeight + radius)} would show a shorter capsule than the one being queried.
-     */
-    private static void capsule(List<Pair<Vector3f, Vector3f>> lines, float radius, float halfHeight,
-                                Quaternionf turn, Vector3f at) {
-        circle(lines, radius, halfHeight, 0, 2, turn, at);
-        circle(lines, radius, -halfHeight, 0, 2, turn, at);
-        float[][] sides = {{radius, 0f}, {-radius, 0f}, {0f, radius}, {0f, -radius}};
-        for (float[] side : sides) {
-            lines.add(new Pair<>(
-                    place(side[0], -halfHeight, side[1], turn, at),
-                    place(side[0], halfHeight, side[1], turn, at)));
-        }
-        cap(lines, radius, halfHeight, 1f, turn, at);
-        cap(lines, radius, halfHeight, -1f, turn, at);
-    }
-
-    /** The two arcs of one rounded end, in the XY and ZY planes. */
-    private static void cap(List<Pair<Vector3f, Vector3f>> lines, float radius, float halfHeight,
-                            float direction, Quaternionf turn, Vector3f at) {
-        int steps = SEGMENTS / 2;
-        for (int plane = 0; plane < 2; plane++) {
-            Vector3f previous = null;
-            for (int i = 0; i <= steps; i++) {
-                double angle = i * Math.PI / steps;
-                float flat = (float) (Math.cos(angle) * radius);
-                float up = (float) (Math.sin(angle) * radius) * direction;
-                Vector3f point = plane == 0
-                        ? place(flat, halfHeight * direction + up, 0f, turn, at)
-                        : place(0f, halfHeight * direction + up, flat, turn, at);
-                if (previous != null) {
-                    lines.add(new Pair<>(previous, point));
-                }
-                previous = point;
-            }
-        }
-    }
 }

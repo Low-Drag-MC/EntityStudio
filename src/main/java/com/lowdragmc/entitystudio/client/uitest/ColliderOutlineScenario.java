@@ -1,10 +1,18 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
+import com.lowdragmc.entitystudio.runtime.combat.ColliderAttackSource;
+import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
+import com.lowdragmc.entitystudio.runtime.combat.HitPayload;
+import com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery;
+import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -49,9 +57,16 @@ public class ColliderOutlineScenario implements UIScenario {
     private static final String PREFAB = "es.outline.prefab";
     private static final String OFF = "es.outline.pixels_off";
     private static final String ON = "es.outline.pixels_on";
+    private static final String AMBER = "es.outline.pixels_amber";
+    private static final String RED = "es.outline.pixels_red";
+    private static final String WINDOW = "es.outline.window";
 
     /** {@code ColliderOutlines.IN_WORLD} — the colour a live volume is drawn in. */
     private static final int LIVE = 0x56C271;
+    /** {@code ColliderOutlines.ATTACK} — a volume that can hurt somebody. */
+    private static final int ATTACKING = 0xFFA53C;
+    /** {@code ColliderOutlines.SWINGING} — a volume an open window is sweeping this instant. */
+    private static final int SWINGING = 0xFF3C3C;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -95,15 +110,17 @@ public class ColliderOutlineScenario implements UIScenario {
             }
         }).settleMs(800);
 
-        s.group("the client's tree really carries all three shapes", g -> {
-            g.check("a capsule, a box and a sphere", ctx -> {
+        s.group("the client's tree really carries all its shapes", g -> {
+            g.check("a capsule, a box and two spheres, one of which hurts", ctx -> {
                 List<ColliderComponent> found = colliders(ctx);
                 ctx.log("colliders on the client = " + found.stream()
-                        .map(c -> c.shape().kind.name()).toList());
-                return found.size() == 3
+                        .map(c -> c.shape().kind.name() + "/" + c.channel()).toList());
+                return found.size() == 4
                         && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.CAPSULE)
                         && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.BOX)
-                        && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.SPHERE);
+                        && found.stream().anyMatch(c -> c.shape().kind == EsShape.Kind.SPHERE)
+                        && found.stream().filter(c -> CollisionChannels.ATTACK_ID.equals(c.channel()))
+                                .count() == 1;
             });
             // ⚠️ In the world, not merely constructed. A collider whose volume never reached the
             // collision world would draw an outline at the origin and this is what says so.
@@ -144,6 +161,57 @@ public class ColliderOutlineScenario implements UIScenario {
             g.screenshot("21_hitboxes_on");
         });
 
+        // ⚠️⚠️ The other half of the report this round: <i>"F3+B 应该也显示 damage 的 shape 吧"</i>. Two
+        // things are damage: a volume sitting on the attack channel (amber, drawn with the rest) and a
+        // window that is OPEN — the volume being swept this instant, which in Shape mode is on no
+        // collider at all and is reachable from nothing but OpenAttackWindows.
+        s.group("a volume that hurts is drawn as one, and an open window redder still", g -> {
+            g.settleMs(400).check("the attack channel's volume is amber, not green", ctx -> {
+                int amber = EsUiTest.countPixelsOnScreen(ATTACKING, 12);
+                ctx.put(AMBER, amber);
+                ctx.log("amber pixels = " + amber);
+                return amber > 40;
+            });
+            g.screenshot("23_attack_channel");
+            g.step("open a real window over that volume, as a Damage Window does", ctx -> {
+                ColliderComponent blade = channelled(ctx, CollisionChannels.ATTACK_ID);
+                ctx.require("the client's tree has the attack volume", blade != null);
+                var subject = EsUiTest.studioEntity(ctx);
+                ctx.require("the subject is on the client", subject != null);
+                var tree = blade.owner().tree();
+                AttackWindow window = new AttackWindow(
+                        List.of(new ColliderAttackSource(blade, "Damage")),
+                        new LevelSweepQuery(subject.level(), subject, CollisionChannels.ATTACK_ID,
+                                CollisionChannels.HURT_ID, null, false),
+                        HitEvents.sinkFor(tree),
+                        new AttackWindow.Context(subject, tree, HitPayload.EMPTY, "Damage", 1, 0, false),
+                        true, 0f, 0);
+                window.begin();
+                OpenAttackWindows.opened(window);
+                ctx.put(WINDOW, window);
+            });
+            g.settleMs(600).check("the swinging colour appears while it is open", ctx -> {
+                int red = EsUiTest.countPixelsOnScreen(SWINGING, 12);
+                ctx.put(RED, red);
+                ctx.log("swinging pixels = " + red);
+                return red > 40;
+            });
+            g.screenshot("24_window_open");
+            g.step("close it, as the notify's end does", ctx -> {
+                AttackWindow window = ctx.get(WINDOW);
+                if (window != null) {
+                    OpenAttackWindows.closed(window);
+                }
+            });
+            // ⚠️ And they go away again, which is what stops "the model happens to be reddish" from
+            // passing the check above
+            g.settleMs(600).check("and goes with it", ctx -> {
+                int red = EsUiTest.countPixelsOnScreen(SWINGING, 12);
+                ctx.log("swinging pixels back to " + red + " (was " + ctx.get(RED) + ")");
+                return red < ctx.<Integer>get(RED) - 40;
+            });
+        });
+
         // ...and back off, which is what stops "the fox happens to be greenish" from passing the
         // check above — the same pixels have to go away again
         s.group("and stops when it is switched off", g -> {
@@ -163,6 +231,14 @@ public class ColliderOutlineScenario implements UIScenario {
         return colliders(ctx).stream()
                 .filter(c -> c.shape().kind == EsShape.Kind.CAPSULE)
                 .findFirst().orElseThrow();
+    }
+
+    /** The client's collider on that channel, or null — what the window fixture swings. */
+    @Nullable
+    private static ColliderComponent channelled(TestContext ctx, String channel) {
+        return colliders(ctx).stream()
+                .filter(c -> channel.equals(c.channel()))
+                .findFirst().orElse(null);
     }
 
     private static List<ColliderComponent> colliders(TestContext ctx) {

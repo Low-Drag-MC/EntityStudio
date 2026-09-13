@@ -265,6 +265,34 @@ public final class AttackWindow {
     }
 
     /** How many hits so far. */
+    /** What a drawing is handed for each volume this window is swinging. */
+    public interface VolumeView {
+
+        /** The shape at world size, where it was last sampled, turned as it was turned. */
+        void volume(EsShape shape, double x, double y, double z, Quaternionf rotation);
+    }
+
+    /**
+     * <b>Every volume this window is swinging, where it last was</b> — what F3+B and the editor draw.
+     *
+     * <p>⚠️ <b>The last sample, deliberately, and never a fresh one.</b> This is called from the render
+     * thread; sampling a source means asking a collider where it is in the collision world and a bone
+     * where the pose put it, and doing that off the game thread is how a debug view comes to be the
+     * reason a body's transform is torn. A frame-old outline is the honest cost.
+     *
+     * <p>Unprimed sources are skipped: a source that has never been sampled has nowhere to be drawn,
+     * which is the same reason the sweep skips it.
+     */
+    public void eachVolume(VolumeView out) {
+        for (int i = 0; i < sources.size(); i++) {
+            Tracked tracked = sources.get(i);
+            if (tracked.primed) {
+                Sample at = tracked.previous;
+                out.volume(at.shape, at.x, at.y, at.z, at.rotation);
+            }
+        }
+    }
+
     public int hits() {
         return ledger.hits();
     }

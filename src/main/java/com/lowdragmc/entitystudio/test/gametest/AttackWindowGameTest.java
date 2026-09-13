@@ -13,8 +13,11 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
+import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
+import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -567,6 +570,73 @@ public final class AttackWindowGameTest {
         assertTrue(helper, "nothing under the belly swings, so nothing is hit: " + parts(nothing),
                 nothing.hits.isEmpty());
         helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>An open window is findable, with its volume where the blade is — and is gone when it
+     * closes.</b>
+     *
+     * <p>This is what F3+B draws ({@code ColliderOutlines.drawOpenWindows} through
+     * {@link OpenAttackWindows}), and it is the only way to see the volume of a window in <i>Shape</i>
+     * mode at all: that shape is on no collider and exists for exactly as long as the window does. A
+     * registry that leaked would draw a sword swinging in mid-air for ever; one that never registered
+     * would look exactly like the feature not existing.
+     *
+     * <p>⚠️ <b>The blade's own height is what the volume is checked against</b>, not merely "somewhere
+     * near the pig": the drawing's whole job is to say <i>where</i>, so a volume reported at the body's
+     * origin — the shape of the bug doc 32 §7.3 found — has to fail here.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anOpenWindowIsListedWithItsVolumeAndGoesWhenItCloses(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Scene scene = scene(helper, notify -> {
+        });
+        Attacker attacker = scene.attacker();
+        int id = attacker.animation().montages().play(scene.montage(), MONTAGE_REF, 1f, 0f, true);
+        assertTrue(helper, "the montage started", id > 0);
+
+        // the window is open from 0.2 s to 0.6 s: four ticks in, it is somebody's to draw
+        AttackWindow open = null;
+        for (int i = 0; i < 8 && open == null; i++) {
+            tick(attacker.pig());
+            open = mine(attacker);
+        }
+        assertTrue(helper, "an open window is listed while the notify is inside it", open != null);
+
+        List<float[]> volumes = new ArrayList<>();
+        open.eachVolume((shape, x, y, z, rotation) ->
+                volumes.add(new float[]{(float) x, (float) y, (float) z, shape.radius}));
+        assertEq(helper, "one volume: the blade", 1, volumes.size());
+        // ⚠️ The collider's ABSOLUTE position, not the hand object's transform: a sample is in level
+        // space, because that is the space a drawing subtracts the camera from. Comparing against the
+        // object's own (model-space, ~1.1) passed the whole floor's worth of Y as an error.
+        net.minecraft.world.phys.Vec3 blade = attacker.hand().worldPositionAbsolute();
+        assertEq(helper, "reported where the blade is, not at the body's origin",
+                (float) blade.y, volumes.getFirst()[1], 0.2f);
+        assertEq(helper, "and there horizontally too", (float) blade.x, volumes.getFirst()[0], 0.2f);
+        assertEq(helper, "and at the size it is swept at", HAND_RADIUS, volumes.getFirst()[3], 1e-3f);
+
+        // past 0.6 s, so the notify has ended
+        for (int i = 0; i < 12; i++) {
+            tick(attacker.pig());
+        }
+        assertTrue(helper, "a closed window is not left in the list", mine(attacker) == null);
+        helper.succeed();
+    }
+
+    /** This attacker's open window, if it has one — the list is global and a batch shares a level. */
+    @Nullable
+    private static AttackWindow mine(Attacker attacker) {
+        for (AttackWindow window : OpenAttackWindows.view()) {
+            if (window.context().attacker() == attacker.pig()) {
+                return window;
+            }
+        }
+        return null;
     }
 
     /**
