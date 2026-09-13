@@ -2,7 +2,14 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
+import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
@@ -923,6 +930,13 @@ public final class EsScriptNodes {
         String rpcName();
 
         RpcKind rpcKind();
+
+        /**
+         * The parameters this entry declares, by name and type — what its output pins are, what the
+         * caller's input pins mirror, and what the wire's {@code RpcArgs} is built from. Empty for
+         * an entry that declares none, which carries the one compound rpcs always did.
+         */
+        List<EventParams.Param> rpcParams();
     }
 
     @Nullable
@@ -931,8 +945,78 @@ public final class EsScriptNodes {
         return context == null ? null : context.extra(RpcContext.class);
     }
 
-    private static void publishRpc(ExecContext ctx, @Nullable RpcContext call) {
-        ctx.setOutput("args", call == null ? new CompoundTag() : call.args());
+    /**
+     * The parameters an rpc entry declares, in the same rows and the same packed option a custom
+     * event's use ({@link EventParams}) — one mechanism for "this entry takes these, by name and
+     * type", not two.
+     *
+     * <p>⚠️ The types on offer are narrower: a custom event's call is a method call in this process
+     * and may pass anything, an rpc's arguments are bytes. {@link RpcArgHandles#pickable()} is that
+     * subset, derived from the registry rather than listed a second time.
+     */
+    static void defineRpcParams(IOptionDefinitionContext ctx) {
+        ctx.addOption(EventParams.OPTION, TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                        EventParams.rows(() -> EventParams.parse(value.getValue() instanceof String s ? s : ""),
+                                params -> value.setValue(EventParams.write(params)),
+                                RpcArgHandles::pickable))))
+                .build();
+    }
+
+    /** What an entry declares; empty for one that never has. */
+    static List<EventParams.Param> rpcParamsOf(@Nullable NodeModel node) {
+        return node instanceof ICustomNodeModel custom && custom.getNode() instanceof RpcEntry entry
+                ? entry.rpcParams() : List.of();
+    }
+
+    /**
+     * The wire types an rpc entry's declaration comes to — and, for an entry that declares nothing,
+     * the single compound every rpc carried before declarations existed. That fallback is what keeps
+     * a saved graph working untouched: its {@code args} pin is still one compound, in and out.
+     */
+    public static RpcArgs rpcArgsOf(NodeModel node) {
+        List<EventParams.Param> params = rpcParamsOf(node);
+        if (params.isEmpty()) {
+            return RpcArgs.of(RpcArgTypes.NBT);
+        }
+        RpcArgType[] types = new RpcArgType[params.size()];
+        for (int i = 0; i < types.length; i++) {
+            RpcArgType type = RpcArgHandles.typeOf(params.get(i).type());
+            if (type == null) {
+                // a declaration naming a type this side does not have: the whole schema would
+                // disagree with the other end, so say so rather than guessing a width
+                ESRpc.warnOnce("rpc-arg-type:" + params.get(i).type(),
+                        "an rpc parameter is declared as '{}', which no registered argument type "
+                                + "carries — it is sent as an empty compound", params.get(i).type());
+                type = RpcArgTypes.NBT;
+            }
+            types[i] = type;
+        }
+        return RpcArgs.of(types);
+    }
+
+    /** An entry's outputs: its declared parameters, or the one compound of an entry with none. */
+    private static void defineRpcOutputs(IPortDefinitionContext ctx, List<EventParams.Param> params) {
+        if (params.isEmpty()) {
+            ctx.addOutputPort("args", KGTypeHandles.NBT_COMPOUND).build();
+            return;
+        }
+        for (int i = 0; i < params.size(); i++) {
+            ctx.addOutputPort(EventParams.portId(i), params.get(i).type())
+                    .withDisplayName(Component.literal(params.get(i).name())).build();
+        }
+    }
+
+    private static void publishRpc(ExecContext ctx, @Nullable RpcContext call, List<EventParams.Param> params) {
+        if (params.isEmpty()) {
+            ctx.setOutput("args", call == null ? new CompoundTag() : call.args());
+        } else {
+            for (int i = 0; i < params.size(); i++) {
+                ctx.setOutput(EventParams.portId(i), call == null ? null : call.value(i));
+            }
+        }
         ctx.setOutput("local", call != null && call.local());
     }
 
@@ -954,8 +1038,6 @@ public final class EsScriptNodes {
 
         @ExecOutputPort
         public ExecutionFlow next;
-        @OutputPort
-        public CompoundTag args = new CompoundTag();
         /** The player who called, or null when the server called it on itself. */
         @OutputPort
         public Entity sender;
@@ -969,6 +1051,21 @@ public final class EsScriptNodes {
         }
 
         @Override
+        public List<EventParams.Param> rpcParams() {
+            return EventParams.parse(optionValue(EventParams.OPTION, String.class, ""));
+        }
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineRpcParams(ctx);
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineRpcOutputs(ctx, rpcParams());
+        }
+
+        @Override
         public RpcKind rpcKind() {
             return RpcKind.SERVER;
         }
@@ -976,7 +1073,7 @@ public final class EsScriptNodes {
         @Override
         public void execute(ExecContext ctx) {
             RpcContext call = rpcOf(ctx);
-            publishRpc(ctx, call);
+            publishRpc(ctx, call, rpcParams());
             ctx.setOutput("sender", call == null ? null : call.sender());
             ctx.flow("next");
         }
@@ -992,13 +1089,26 @@ public final class EsScriptNodes {
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
-        public CompoundTag args = new CompoundTag();
-        @OutputPort
         public boolean local;
 
         @Override
         public String rpcName() {
             return optionValue("name", String.class, "");
+        }
+
+        @Override
+        public List<EventParams.Param> rpcParams() {
+            return EventParams.parse(optionValue(EventParams.OPTION, String.class, ""));
+        }
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineRpcParams(ctx);
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineRpcOutputs(ctx, rpcParams());
         }
 
         @Override
@@ -1008,7 +1118,7 @@ public final class EsScriptNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            publishRpc(ctx, rpcOf(ctx));
+            publishRpc(ctx, rpcOf(ctx), rpcParams());
             ctx.flow("next");
         }
     }
@@ -1027,13 +1137,26 @@ public final class EsScriptNodes {
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
-        public CompoundTag args = new CompoundTag();
-        @OutputPort
         public boolean local;
 
         @Override
         public String rpcName() {
             return optionValue("name", String.class, "");
+        }
+
+        @Override
+        public List<EventParams.Param> rpcParams() {
+            return EventParams.parse(optionValue(EventParams.OPTION, String.class, ""));
+        }
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineRpcParams(ctx);
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineRpcOutputs(ctx, rpcParams());
         }
 
         @Override
@@ -1043,19 +1166,63 @@ public final class EsScriptNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            publishRpc(ctx, rpcOf(ctx));
+            publishRpc(ctx, rpcOf(ctx), rpcParams());
             ctx.flow("next");
         }
     }
 
-    /** The one body of the three call nodes: hand the compound to the component's call of that kind. */
-    private static void call(ExecContext ctx, RpcKind kind) {
+    /**
+     * A call node's inputs: the entry's parameters when it declares any, mirrored the way a custom
+     * event's caller mirrors its event's — the entry is in this same graph, so the declaration is
+     * read from it rather than kept in two places.
+     */
+    private static void defineRpcInputs(IPortDefinitionContext ctx, AnnotatedNode node, RpcKind kind, String name) {
+        List<EventParams.Param> params = rpcEntryParams(node, kind, name);
+        if (params.isEmpty()) {
+            ctx.addInputPort("args", KGTypeHandles.NBT_COMPOUND).build();
+            return;
+        }
+        for (int i = 0; i < params.size(); i++) {
+            ctx.addInputPort(EventParams.portId(i), params.get(i).type())
+                    .withDisplayName(Component.literal(params.get(i).name())).build();
+        }
+    }
+
+    /** The declaration of the entry a call node names, in its own graph. Empty when there is none. */
+    private static List<EventParams.Param> rpcEntryParams(AnnotatedNode node, RpcKind kind, String name) {
+        var model = node.getNodeModel();
+        var graph = model == null ? null : model.getGraphModel();
+        if (name == null || name.isEmpty() || graph == null) {
+            return List.of();
+        }
+        for (var candidate : graph.getNodeModels()) {
+            if (candidate instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof RpcEntry entry
+                    && entry.rpcKind() == kind && name.equals(entry.rpcName())) {
+                return entry.rpcParams();
+            }
+        }
+        return List.of();
+    }
+
+    /** The one body of the three call nodes: hand the arguments to the component's call of that kind. */
+    private static void call(ExecContext ctx, RpcKind kind, AnnotatedNode node) {
         ScriptContext context = EsScriptEnv.contextOf(ctx);
         String name = ctx.getOption("name", String.class, "");
         boolean sent = false;
         if (context != null && context.component() instanceof ScriptComponent script && !name.isEmpty()) {
-            CompoundTag args = ctx.getInput("args", CompoundTag.class, null);
-            sent = script.callRpc(name, kind, args == null ? new CompoundTag() : args);
+            List<EventParams.Param> params = rpcEntryParams(node, kind, name);
+            Object[] args;
+            if (params.isEmpty()) {
+                CompoundTag tag = ctx.getInput("args", CompoundTag.class, null);
+                args = new Object[]{tag == null ? new CompoundTag() : tag};
+            } else {
+                args = new Object[params.size()];
+                for (int i = 0; i < args.length; i++) {
+                    args[i] = ctx.getInputRaw(EventParams.portId(i));
+                }
+            }
+            sent = script.callRpc(name, kind, args);
         } else if (context != null && !name.isEmpty()) {
             // a notify script, most likely: it is entered for an animated object, not for a
             // component, and a call has nothing to be addressed to. Said once, like every other
@@ -1083,14 +1250,17 @@ public final class EsScriptNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        @InputPort
-        public CompoundTag args = new CompoundTag();
         @OutputPort
         public boolean sent;
 
         @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineRpcInputs(ctx, this, RpcKind.SERVER, optionValue("name", String.class, ""));
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
-            call(ctx, RpcKind.SERVER);
+            call(ctx, RpcKind.SERVER, this);
         }
     }
 
@@ -1105,14 +1275,17 @@ public final class EsScriptNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        @InputPort
-        public CompoundTag args = new CompoundTag();
         @OutputPort
         public boolean sent;
 
         @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineRpcInputs(ctx, this, RpcKind.CLIENT, optionValue("name", String.class, ""));
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
-            call(ctx, RpcKind.CLIENT);
+            call(ctx, RpcKind.CLIENT, this);
         }
     }
 
@@ -1127,14 +1300,17 @@ public final class EsScriptNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        @InputPort
-        public CompoundTag args = new CompoundTag();
         @OutputPort
         public boolean sent;
 
         @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineRpcInputs(ctx, this, RpcKind.MULTICAST, optionValue("name", String.class, ""));
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
-            call(ctx, RpcKind.MULTICAST);
+            call(ctx, RpcKind.MULTICAST, this);
         }
     }
 }

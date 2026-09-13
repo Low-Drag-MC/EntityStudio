@@ -1016,7 +1016,7 @@ public class ScriptComponent extends ESComponent
      *
      * @return whether the call ran or was sent — false when absorbed, dropped, or of another kind
      */
-    public boolean callRpc(String name, RpcKind kind, CompoundTag args) {
+    public boolean callRpc(String name, RpcKind kind, Object... args) {
         ESRpcSchema.Definition<ESComponent> definition = rpcSchema.byName(name);
         if (definition == null || definition.kind() != kind) {
             // said once per script and name: a Call Server RPC wired to a Multicast entry runs
@@ -1027,7 +1027,7 @@ public class ScriptComponent extends ESComponent
                     definition == null ? null : definition.kind());
             return false;
         }
-        return ESRpc.call(this, rpcSchema.indexOf(name), new Object[]{args});
+        return ESRpc.call(this, rpcSchema.indexOf(name), args);
     }
 
     /** Runs one rpc entry with the decoded call — what every definition in {@link #rpcSchema} does. */
@@ -1036,9 +1036,9 @@ public class ScriptComponent extends ESComponent
         if (active == null || !isActive()) {
             return;   // a switched-off script's entries are as silent as the rest of it
         }
-        CompoundTag tag = args.length > 0 && args[0] instanceof CompoundTag t ? t : new CompoundTag();
         Entity sender = invocation.sender() instanceof Entity e ? e : null;
-        active.execute(context(0f, new RpcContext(kind, tag, sender, invocation.local())), List.of(entry));
+        active.execute(context(0f, new RpcContext(kind, args == null ? new Object[0] : args, sender,
+                invocation.local())), List.of(entry));
     }
 
     private ESRpcSchema<ESComponent> buildRpcSchema(EsScriptGraph graph) {
@@ -1065,10 +1065,14 @@ public class ScriptComponent extends ESComponent
             last = name;
             ESRpcSchema.RpcHandler<ESComponent> handler = (component, args, invocation) ->
                     ((ScriptComponent) component).runRpc(node, kind, args, invocation);
+            // What the entry declares — and, for an entry that declares nothing, the one compound
+            // every rpc used to carry. Both ends read the declaration out of the same asset, so the
+            // digest agrees without anything about it travelling.
+            RpcArgs args = EsScriptNodes.rpcArgsOf(node);
             switch (kind) {
-                case SERVER -> builder.server(name, RpcArgs.of(RpcArgTypes.NBT), handler);
-                case CLIENT -> builder.client(name, RpcArgs.of(RpcArgTypes.NBT), handler);
-                case MULTICAST -> builder.multicast(name, RpcArgs.of(RpcArgTypes.NBT), handler);
+                case SERVER -> builder.server(name, args, handler);
+                case CLIENT -> builder.client(name, args, handler);
+                case MULTICAST -> builder.multicast(name, args, handler);
             }
         }
         return builder.build();

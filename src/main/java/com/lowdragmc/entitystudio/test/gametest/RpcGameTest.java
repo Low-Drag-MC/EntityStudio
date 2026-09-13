@@ -20,6 +20,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import java.util.List;
+import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -461,6 +466,68 @@ public final class RpcGameTest {
         GraphAuthoring.setOption(shout, "name", "shout");
         NodeModel shouted = setFrom(model, "shouted", shout, "args", 300, 600);
         GraphAuthoring.wire(model, shout, "next", shouted, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>An rpc entry declares its parameters, and both ends follow the declaration.</b> Before this
+     * every call carried one compound, which the caller built with the {@code mc/nbt} nodes and the
+     * receiver took apart with them — the keys agreed only because one author typed both, and the
+     * types agreed with nothing at all.
+     *
+     * <p>The declaration is read out of the same asset on both sides, so nothing about it travels;
+     * what travels is the values, in order, under the wire types the registry gave them. Asserted
+     * through the whole path — the caller's pins, the codec, the entry's pins — because a
+     * declaration that only agreed with itself would pass a shallower test.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEntryDeclaresItsParametersAndTheCallerMirrorsThem(GameTestHelper helper) {
+        StudioEntity entity = mounted(helper, typedRpcScript());
+        ScriptComponent script = ESEntityRuntime.find(entity, ScriptComponent.class);
+        assertTrue(helper, "the tree built the script component", script != null);
+        EsScriptRunner runner = script.runner();
+        assertTrue(helper, "and its script resolved", runner != null);
+
+        // the schema the wire uses is the declaration, not one compound
+        ESRpcSchema.Definition<ESComponent> definition = script.rpcSchema().byName("hit");
+        assertTrue(helper, "the entry is declared", definition != null);
+        assertEq(helper, "with two parameters", 2, definition.args().size());
+        assertEq(helper, "an int", RpcArgTypes.INT, definition.args().types().get(0));
+        assertEq(helper, "and a vec3", RpcArgTypes.VEC3, definition.args().types().get(1));
+
+        // and the values arrived, through the codec, on the entry's own pins
+        assertEq(helper, "the call node reported it ran", true, runner.variable("sent"));
+        assertEq(helper, "the entry got the damage", 7, runner.variable("damage"));
+        assertEq(helper, "and the point", new Vector3f(1f, 2f, 3f), runner.variable("point"));
+        helper.succeed();
+    }
+
+    /**
+     * {@code Begin Play → Call Server RPC "hit"(7, (1,2,3))}; {@code Server RPC "hit"(damage, point)}
+     * writes both into variables. The caller's pins are the entry's declaration, mirrored.
+     */
+    private static CompoundTag typedRpcScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(entry, "name", "hit");
+        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(List.of(
+                new EventParams.Param("damage", TypeHandles.INT),
+                new EventParams.Param("point", KGTypeHandles.VEC3))));
+        NodeModel gotDamage = setFrom(model, "damage", entry, EventParams.portId(0), 300, 300);
+        GraphAuthoring.wire(model, entry, "next", gotDamage, "trigger");
+        NodeModel gotPoint = setFrom(model, "point", entry, EventParams.portId(1), 600, 300);
+        GraphAuthoring.wire(model, gotDamage, "next", gotPoint, "trigger");
+
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel call = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(300, 0));
+        GraphAuthoring.setOption(call, "name", "hit");
+        GraphAuthoring.setInputConstant(call, EventParams.portId(0), 7);
+        GraphAuthoring.setInputConstant(call, EventParams.portId(1), new Vector3f(1f, 2f, 3f));
+        GraphAuthoring.wire(model, begin, "next", call, "trigger");
+        NodeModel sent = setFrom(model, "sent", call, "sent", 600, 0);
+        GraphAuthoring.wire(model, call, "next", sent, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
