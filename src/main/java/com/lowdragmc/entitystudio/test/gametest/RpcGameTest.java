@@ -42,6 +42,9 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -203,11 +206,20 @@ public final class RpcGameTest {
     }
 
     private static StudioEntity mounted(GameTestHelper helper, @Nullable CompoundTag script) {
+        prepare(helper);
+        return mountTree(helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2)), script);
+    }
+
+    /** The registration, the clean slate and the floor every one of these starts from. */
+    private static void prepare(GameTestHelper helper) {
         ESComponents.register(ESComponentType.of(PingComponent.TYPE, PingComponent::new));
         PingComponent.CALLS.clear();
         ESRpc.forgetWarnings();
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+    }
+
+    /** ⚠️ Any entity, not only ours — {@code EntityMixin} makes every entity an {@link IESEntity}. */
+    private static <T extends Entity> T mountTree(T entity, @Nullable CompoundTag script) {
         PrefabAssets.installServer(new Library(script));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
@@ -350,6 +362,48 @@ public final class RpcGameTest {
             ESRpc.clearPending(false);
             helper.getLevel().getServer().getPlayerList().remove(stranger);
             helper.getLevel().getServer().getPlayerList().remove(victim);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>A player may call a server rpc on the body they are driving, not only on the one they are.</b>
+     *
+     * <p>Unreal's rule: a client may call a server rpc on any actor it <i>owns</i>, and ownership is
+     * a walk — {@code AActor::GetNetOwningPlayer} recurses into {@code Owner}, and a {@code Pawn}
+     * answers with its controller's player. The gate here used to be {@code entity == sender}, which
+     * is the walk with its first step and nothing else, so a script on anything but a player's own
+     * body could never send one. {@code ESEntityRuntime.owningPlayer} is that walk over the
+     * relationships Minecraft has.
+     *
+     * <p>A boat because it is the plainest of them: its controlling passenger is whoever is aboard,
+     * with no taming or saddle in the way, and a boat carries an ES tree like anything else does
+     * ({@code EntityMixin}). What is asserted is the <b>gate</b>, so the entity only has to be one a
+     * player can own.
+     */
+    @GameTest(template = "empty", batch = "esMockPlayer")
+    @PrefixGameTestTemplate(false)
+    public static void aServerCallIsAcceptedFromThePlayerDrivingTheBody(GameTestHelper helper) {
+        prepare(helper);
+        var driver = helper.makeMockServerPlayerInLevel();
+        try {
+            Boat boat = mountTree(helper.spawn(EntityType.BOAT, new BlockPos(2, 2, 2)), null);
+            assertTrue(helper, "the player got aboard", driver.startRiding(boat, true));
+            assertTrue(helper, "and is what drives it", boat.getControllingPassenger() == driver);
+            assertTrue(helper, "the walk finds them", ESEntityRuntime.owningPlayer(boat) == driver);
+            PingComponent ping = ESEntityRuntime.find(boat, PingComponent.class);
+            assertTrue(helper, "the tree built on the boat", ping != null);
+
+            byte[] message = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[]{9});
+            assertTrue(helper, "the call encodes", message != null);
+            ESRpc.receiveOnServer(message, driver);
+
+            assertEq(helper, "and a call for what they drive is accepted, as remote",
+                    List.of("ping:9:remote"), PingComponent.CALLS);
+        } finally {
+            // as in the drop test above: the mock player and anything held for these ids go with it
+            ESRpc.clearPending(false);
+            helper.getLevel().getServer().getPlayerList().remove(driver);
         }
         helper.succeed();
     }

@@ -7,6 +7,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -57,6 +60,9 @@ public final class ESEntityRuntime {
 
     /** A prefab this side does not have is a permanent condition; retrying every tick re-reads the library. */
     private static final int RETRY_TICKS = 60;
+
+    /** How far {@link #owningPlayer} walks before it gives up; see there for why there is a cap. */
+    private static final int OWNER_CHAIN_HOPS = 8;
 
     /**
      * Only components that are actually running count as an answer.
@@ -238,6 +244,60 @@ public final class ESEntityRuntime {
     }
 
     // ---- static conveniences: most callers hold an entity, not a runtime ----
+
+    /**
+     * <b>The player this entity belongs to</b> — Unreal's {@code AActor::GetNetOwningPlayer}, over
+     * the ownership Minecraft already models.
+     *
+     * <p>This is the question a remote call asks at every one of its gates: a server call may only
+     * come <i>from</i> this player, and a client call may only be sent <i>to</i> them. Unreal walks
+     * the {@code Owner} chain until it reaches something a connection is behind
+     * ({@code AActor::GetNetOwningPlayer} recurses into {@code Owner}; {@code APawn} answers with
+     * its controller's). There is no {@code Owner} field here, so the walk is over the three
+     * relationships vanilla has:
+     *
+     * <ul>
+     *   <li>it <b>is</b> the player;</li>
+     *   <li>a player is <b>driving</b> it — {@code getControllingPassenger}, which is Unreal's Pawn
+     *       case exactly: what a player rides, they act through;</li>
+     *   <li>a player <b>owns</b> it — {@code OwnableEntity} (a tamed animal, and vanilla resolves
+     *       that only to players) or {@code Projectile} (whose owner may itself be owned, so the
+     *       walk continues).</li>
+     * </ul>
+     *
+     * <p>⚠️ <b>Hop-capped.</b> Unreal's chain is a tree it maintains; these are three fields any mod
+     * may set, and a projectile owned by a mob ridden by that projectile is a hang rather than a
+     * refusal. Eight is past anything meaningful and short enough to cost nothing.
+     *
+     * <p>⚠️⚠️ Both sides must answer the same, or a client refuses to send what the server would
+     * have accepted (or worse, sends what it drops). All three relationships read the same on a
+     * client, with one honest gap: {@code Projectile.getOwner} resolves only on the server, and a
+     * client that has not cached it answers null — which fails <i>closed</i>, the safe direction.
+     */
+    @Nullable
+    public static Player owningPlayer(@Nullable Entity entity) {
+        Entity walk = entity;
+        for (int hops = 0; walk != null && hops < OWNER_CHAIN_HOPS; hops++) {
+            if (walk instanceof Player player) {
+                return player;
+            }
+            walk = ownerOf(walk);
+        }
+        return null;
+    }
+
+    /** One hop up {@link #owningPlayer}'s chain. */
+    @Nullable
+    private static Entity ownerOf(Entity entity) {
+        Entity driver = entity.getControllingPassenger();
+        if (driver != null) {
+            return driver;
+        }
+        if (entity instanceof OwnableEntity ownable) {
+            return ownable.getOwner();
+        }
+        return entity instanceof Projectile projectile ? projectile.getOwner() : null;
+    }
 
     /** This entity's runtime, or null when it carries nothing. */
     @Nullable

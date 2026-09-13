@@ -111,12 +111,12 @@ public final class ESRpc {
                 if (!client) {
                     return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.SERVER));
                 }
-                if (!(host instanceof Player owner && owner.isLocalPlayer())) {
+                if (!(ESEntityRuntime.owningPlayer(host) instanceof Player owner && owner.isLocalPlayer())) {
                     // Unreal: a call with no owning connection is Absorbed — not an error, and
                     // the normal fate of a server call made from a simulated copy. ⚠️ The same
-                    // test the server applies (entity == sender), not isControlledByLocalInstance:
-                    // that is also true of what the local player rides, and the server would drop
-                    // a call for the horse — there is no owner chain yet (doc 24 §6.2).
+                    // question the server asks of the sender, and it has to be the same one: a
+                    // client that refused to send what the server would have accepted would make
+                    // an owned body's calls vanish with no warning on either side.
                     return false;
                 }
                 byte[] message = encode(component, host, index, definition, args);
@@ -128,17 +128,17 @@ public final class ESRpc {
             }
             case CLIENT -> {
                 if (client) {
-                    // the same test the server applies (the host is a player, and this one): not
-                    // isControlledByLocalInstance, which is also true of what the local player rides
-                    if (host instanceof Player owner && owner.isLocalPlayer()) {
+                    // the same question the server asks before it picks a connection: whose is
+                    // this body, and is it this client's
+                    if (ESEntityRuntime.owningPlayer(host) instanceof Player owner && owner.isLocalPlayer()) {
                         return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.CLIENT));
                     }
                     return false;
                 }
-                if (!(host instanceof ServerPlayer player)) {
-                    warnOnce("client-rpc-not-player:" + component.type() + ":" + definition.name(),
-                            "client rpc '{}' on {} was dropped: the entity is not a player, so no "
-                                    + "client owns it", definition.name(), component.type());
+                if (!(ESEntityRuntime.owningPlayer(host) instanceof ServerPlayer player)) {
+                    warnOnce("client-rpc-not-owned:" + component.type() + ":" + definition.name(),
+                            "client rpc '{}' on {} was dropped: no player owns that entity, so there "
+                                    + "is no connection to send it down", definition.name(), component.type());
                     return false;
                 }
                 byte[] message = encode(component, host, index, definition, args);
@@ -312,9 +312,13 @@ public final class ESRpc {
         // resolved against THAT entity, so without this line anybody could call a server rpc on
         // anybody's body. (Resolving against the sender instead would have made the gate look
         // redundant — a mutation removing it survived until the resolve was moved to the message.)
-        if (entity != sender) {
+        //
+        // ⚠️⚠️ OWNS, not IS — Unreal's rule, and the same walk the sending side made
+        // ({@code ESEntityRuntime.owningPlayer}). A player may act through the body they ride and
+        // the minion they own; a player who owns neither still cannot touch it.
+        if (ESEntityRuntime.owningPlayer(entity) != sender) {
             warnOnce("rpc-not-owner:" + sender.getGameProfile().getName(),
-                    "{} sent an rpc for entity {} which is not them; dropped",
+                    "{} sent an rpc for entity {}, which they do not own; dropped",
                     sender.getGameProfile().getName(), entityId);
             return;
         }

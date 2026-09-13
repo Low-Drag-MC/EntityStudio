@@ -59,7 +59,7 @@ GAMETEST_MUTATIONS = [
 
     ("the server accepts a server call from anybody",
      "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
-     "        if (entity != sender) {",
+     "        if (ESEntityRuntime.owningPlayer(entity) != sender) {",
      "        if (false) {"),
 
     ("a message with another shape is delivered anyway",
@@ -74,8 +74,8 @@ GAMETEST_MUTATIONS = [
 
     ("a client call on a non-player runs on the server instead",
      "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
-     "                if (!(host instanceof ServerPlayer player)) {\n                    warnOnce(",
-     "                if (!(host instanceof ServerPlayer player)) {\n                    return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.CLIENT));\n                }\n                if (false) {\n                    warnOnce("),
+     "                if (!(ESEntityRuntime.owningPlayer(host) instanceof ServerPlayer player)) {\n                    warnOnce(",
+     "                if (!(ESEntityRuntime.owningPlayer(host) instanceof ServerPlayer player)) {\n                    return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.CLIENT));\n                }\n                if (false) {\n                    warnOnce("),
 
     ("a multicast on the server no longer runs locally",
      "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
@@ -97,6 +97,20 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntityRuntime.java",
      "            if (components.get(i).hasRpcs()) {\n                into.add(components.get(i));",
      "            if (false) {\n                into.add(components.get(i));"),
+
+    # the owner chain (Unreal's GetNetOwningPlayer): the gate, and the hop that makes it a walk
+    ("the server gate is back to 'the entity IS the sender'",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
+     "        if (ESEntityRuntime.owningPlayer(entity) != sender) {",
+     "        if (entity != sender) {"),
+
+    ("the owner walk does not step through what a player is driving",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntityRuntime.java",
+     "        Entity driver = entity.getControllingPassenger();\n"
+     "        if (driver != null) {\n"
+     "            return driver;\n"
+     "        }\n",
+     ""),
 
     # the two halves of "an object argument is an address on the wire and the live thing at both ends"
     ("an arrived object reference is handed to the graph unresolved",
