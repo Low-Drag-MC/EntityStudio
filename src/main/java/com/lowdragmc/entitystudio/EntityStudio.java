@@ -41,6 +41,12 @@ public class EntityStudio {
                     // so a name that registers lazily shifts every other name's bit on one machine
                     // and not the other. See MoveFlags.bootstrap.
                     com.lowdragmc.entitystudio.core.movement.MoveFlags.bootstrap();
+                    // ⚠️ And a fifth, whose failure is the loudest: an rpc argument type's ID is
+                    // folded into the schema digest, and a digest mismatch makes the receiver drop
+                    // EVERY remote call on that entity — the Java ones too — with one warning. See
+                    // RpcArgTypes.bootstrap.
+                    com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.bootstrap();
+                    com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes.bootstrap();
                     // And the notify types both sides have — not for a wire, for the asset files: a
                     // type that is not registered when a clip is read loads as an unknown notify
                     // that never fires. The client adds its sound and effect types on its own side.

@@ -5,8 +5,10 @@ import net.minecraft.nbt.CompoundTag;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link RpcArgs}: every type survives the wire, and a caller's slip becomes a default, not a throw. */
@@ -23,8 +25,8 @@ class RpcArgsTest {
         CompoundTag tag = new CompoundTag();
         tag.putString("part", "left");
         tag.putInt("n", 3);
-        RpcArgs args = RpcArgs.of(RpcArgType.BOOL, RpcArgType.INT, RpcArgType.LONG, RpcArgType.FLOAT,
-                RpcArgType.DOUBLE, RpcArgType.STRING, RpcArgType.VEC3, RpcArgType.NBT);
+        RpcArgs args = RpcArgs.of(RpcArgTypes.BOOL, RpcArgTypes.INT, RpcArgTypes.LONG, RpcArgTypes.FLOAT,
+                RpcArgTypes.DOUBLE, RpcArgTypes.STRING, RpcArgTypes.VEC3, RpcArgTypes.NBT);
         Object[] back = roundTrip(args, true, -12345, 1L << 40, 1.5f, 2.25d, "héllo", new Vector3f(1, 2, 3), tag);
         assertEquals(true, back[0]);
         assertEquals(-12345, back[1]);
@@ -37,10 +39,43 @@ class RpcArgsTest {
         assertNotSame(tag, back[7], "a copy, as it would be on the other end");
     }
 
+    /**
+     * The types are a registry, so an add-on's own crosses the wire like a built-in — the whole
+     * point of the change. Registered here rather than mocked: the registry is the thing under test.
+     */
+    @Test
+    void aTypeAnAddOnRegisteredCrossesLikeAnyOther() {
+        RpcArgType polar = RpcArgTypes.register("estest:polar", float[].class, new float[]{0f, 0f},
+                value -> ((float[]) value).clone(), null,
+                (out, value) -> {
+                    float[] v = (float[]) value;
+                    out.f32(v[0]);
+                    out.f32(v[1]);
+                },
+                in -> new float[]{in.f32(), in.f32()});
+        assertSame(polar, RpcArgTypes.byId("estest:polar"));
+        Object[] back = roundTrip(RpcArgs.of(polar, RpcArgTypes.INT), new float[]{1.5f, -2.5f}, 7);
+        assertArrayEquals(new float[]{1.5f, -2.5f}, (float[]) back[0]);
+        assertEquals(7, back[1]);
+    }
+
+    /**
+     * ⚠️ The digest folds the type's <b>id</b>. Folding a registration index instead would make two
+     * sides with different mod sets disagree about a declaration they both hold, and a digest
+     * mismatch drops every remote call on the entity.
+     */
+    @Test
+    void theDigestIsTheIdsAndNotTheRegistrationOrder() {
+        // what the OTHER side computes from the same declaration, holding none of the same objects
+        assertEquals(17 * 31 + "int".hashCode(), RpcArgs.of(RpcArgTypes.INT).digest());
+        assertEquals(17 * 31 * 31 + "int".hashCode() * 31 + "vec3".hashCode(),
+                RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.VEC3).digest());
+    }
+
     /** A missing or mistyped value goes out as the type's fallback; a number of the wrong width is widened. */
     @Test
     void aSlipBecomesADefaultRatherThanAThrow() {
-        RpcArgs args = RpcArgs.of(RpcArgType.INT, RpcArgType.FLOAT, RpcArgType.STRING, RpcArgType.VEC3, RpcArgType.NBT);
+        RpcArgs args = RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.FLOAT, RpcArgTypes.STRING, RpcArgTypes.VEC3, RpcArgTypes.NBT);
         Object[] back = roundTrip(args, 2.0f, 3, null);
         assertEquals(2, back[0], "a float where an int was declared is truncated, not refused");
         assertEquals(3f, back[1], "an int where a float was declared is widened");
@@ -57,7 +92,7 @@ class RpcArgsTest {
      */
     @Test
     void aCompoundThatDoesNotDecodeReadsAsEmptyAndDoesNotEatTheRestOfTheFrame() {
-        RpcArgs args = RpcArgs.of(RpcArgType.NBT, RpcArgType.STRING);
+        RpcArgs args = RpcArgs.of(RpcArgTypes.NBT, RpcArgTypes.STRING);
         ESStateBytes out = new ESStateBytes();
         out.bytes(new byte[]{9, 9, 9, 9}, 0, 4);   // a length-prefixed blob that is not NBT
         out.utf("after");
@@ -80,9 +115,9 @@ class RpcArgsTest {
     /** Two lists that differ in a type differ in their digest, so a mismatch cannot be misread. */
     @Test
     void theDigestTellsListsApart() {
-        assertEquals(RpcArgs.of(RpcArgType.INT).digest(), RpcArgs.of(RpcArgType.INT).digest());
-        assertTrue(RpcArgs.of(RpcArgType.INT).digest() != RpcArgs.of(RpcArgType.LONG).digest());
-        assertTrue(RpcArgs.of(RpcArgType.INT, RpcArgType.STRING).digest()
-                != RpcArgs.of(RpcArgType.STRING, RpcArgType.INT).digest());
+        assertEquals(RpcArgs.of(RpcArgTypes.INT).digest(), RpcArgs.of(RpcArgTypes.INT).digest());
+        assertTrue(RpcArgs.of(RpcArgTypes.INT).digest() != RpcArgs.of(RpcArgTypes.LONG).digest());
+        assertTrue(RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.STRING).digest()
+                != RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.INT).digest());
     }
 }

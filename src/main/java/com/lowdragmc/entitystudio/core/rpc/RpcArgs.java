@@ -56,11 +56,19 @@ public final class RpcArgs {
         return values;
     }
 
-    /** Part of the schema digest: two ends declaring different parameter lists must not talk. */
+    /**
+     * Part of the schema digest: two ends declaring different parameter lists must not talk.
+     *
+     * <p>⚠️ Folds the type's <b>id</b>, not its position in a registry. Registration order depends
+     * on which mods are installed, so two sides with different mod sets would compute different
+     * digests for the same declaration and drop every call on the entity with one warning — the
+     * shape {@code LayeredMoves} paid for once. {@code ESStateSchema} folds names for the same
+     * reason; this was the one place still folding an ordinal.
+     */
     int digest() {
         int rolling = 17;
         for (RpcArgType type : types) {
-            rolling = rolling * 31 + type.ordinal();
+            rolling = rolling * 31 + type.id().hashCode();
         }
         return rolling;
     }

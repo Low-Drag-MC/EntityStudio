@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
-import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
@@ -107,16 +107,16 @@ public final class RpcGameTest {
         @Override
         protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {
             builder.as(PingComponent.class)
-                    .server("ping", RpcArgs.of(RpcArgType.INT), (self, args, call) -> {
+                    .server("ping", RpcArgs.of(RpcArgTypes.INT), (self, args, call) -> {
                         self.lastInt = (Integer) args[0];
                         CALLS.add("ping:" + args[0] + ":" + (call.local() ? "local" : "remote"));
                     }, (self, args, call) -> self.allow)
-                    .client("pong", RpcArgs.of(RpcArgType.STRING),
+                    .client("pong", RpcArgs.of(RpcArgTypes.STRING),
                             (self, args, call) -> CALLS.add("pong:" + args[0]))
                     // ⚠️ The switch makes the handler itself blow up, which is a different outcome
                     // from a validator saying no: one leaves the server having decided the event
                     // happened, the other leaves it having decided nothing.
-                    .multicast("shout", RpcArgs.of(RpcArgType.STRING, RpcArgType.VEC3), (self, args, call) -> {
+                    .multicast("shout", RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.VEC3), (self, args, call) -> {
                         if (self.shoutThrows) {
                             throw new IllegalStateException("the shout handler blew up");
                         }

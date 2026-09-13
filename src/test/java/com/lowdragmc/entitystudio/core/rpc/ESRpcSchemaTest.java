@@ -26,14 +26,14 @@ class ESRpcSchemaTest {
     private static ESRpcSchema<Base> schema() {
         ESRpcSchema.Builder<Base> builder = ESRpcSchema.builder();
         builder.as(Attacker.class)
-                .server("attack", RpcArgs.of(RpcArgType.INT),
+                .server("attack", RpcArgs.of(RpcArgTypes.INT),
                         (target, args, call) -> {
                             target.weapon = (Integer) args[0];
                             target.calls.add("attack:" + call.kind() + ":" + call.local());
                         },
                         (target, args, call) -> (Integer) args[0] >= 0)
                 .client("rejected", RpcArgs.NONE, (target, args, call) -> target.calls.add("rejected"))
-                .multicast("fx", RpcArgs.of(RpcArgType.VEC3), (target, args, call) -> target.calls.add("fx"));
+                .multicast("fx", RpcArgs.of(RpcArgTypes.VEC3), (target, args, call) -> target.calls.add("fx"));
         return builder.build();
     }
 
@@ -77,19 +77,19 @@ class ESRpcSchemaTest {
         int reference = schema().digest();
         assertEquals(reference, schema().digest(), "deterministic");
         ESRpcSchema.Builder<Base> renamed = ESRpcSchema.builder();
-        renamed.server("attack2", RpcArgs.of(RpcArgType.INT), (t, a, c) -> { });
+        renamed.server("attack2", RpcArgs.of(RpcArgTypes.INT), (t, a, c) -> { });
         renamed.client("rejected", RpcArgs.NONE, (t, a, c) -> { });
-        renamed.multicast("fx", RpcArgs.of(RpcArgType.VEC3), (t, a, c) -> { });
+        renamed.multicast("fx", RpcArgs.of(RpcArgTypes.VEC3), (t, a, c) -> { });
         assertNotEquals(reference, renamed.build().digest());
         ESRpcSchema.Builder<Base> rekinded = ESRpcSchema.builder();
-        rekinded.client("attack", RpcArgs.of(RpcArgType.INT), (t, a, c) -> { });
+        rekinded.client("attack", RpcArgs.of(RpcArgTypes.INT), (t, a, c) -> { });
         rekinded.client("rejected", RpcArgs.NONE, (t, a, c) -> { });
-        rekinded.multicast("fx", RpcArgs.of(RpcArgType.VEC3), (t, a, c) -> { });
+        rekinded.multicast("fx", RpcArgs.of(RpcArgTypes.VEC3), (t, a, c) -> { });
         assertNotEquals(reference, rekinded.build().digest());
         ESRpcSchema.Builder<Base> retyped = ESRpcSchema.builder();
-        retyped.server("attack", RpcArgs.of(RpcArgType.LONG), (t, a, c) -> { });
+        retyped.server("attack", RpcArgs.of(RpcArgTypes.LONG), (t, a, c) -> { });
         retyped.client("rejected", RpcArgs.NONE, (t, a, c) -> { });
-        retyped.multicast("fx", RpcArgs.of(RpcArgType.VEC3), (t, a, c) -> { });
+        retyped.multicast("fx", RpcArgs.of(RpcArgTypes.VEC3), (t, a, c) -> { });
         assertNotEquals(reference, retyped.build().digest());
     }
 

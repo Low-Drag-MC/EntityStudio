@@ -1,155 +1,69 @@
 package com.lowdragmc.entitystudio.core.rpc;
 
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import com.mojang.logging.LogUtils;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtIo;
-import org.joml.Vector3f;
-import org.slf4j.Logger;
+import org.jetbrains.annotations.Nullable;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.util.function.UnaryOperator;
 
 /**
- * The types a remote call's arguments may have — the state channel's set
- * ({@code ESStateField}) plus a compound, which is how a blueprint hands over "whatever it built"
- * (doc 24 §6.2).
+ * <b>A type a remote call's arguments may have.</b> Each one knows how to put a value of itself on
+ * the wire and take it off again, what Java type it is, and what to send in place of a value that
+ * is missing or of the wrong kind.
  *
  * <p>Each writes and reads itself on {@link ESStateBytes}, so an argument list is a fixed sequence
  * of these and nothing on the wire says what type comes next: both ends hold the same declaration,
  * which is what the schema digest in the message guarantees.
+ *
+ * <h2>⚠️ It was an enum, and that was the whole of the limitation</h2>
+ *
+ * <p>"Which types can cross the wire" is not a question this file gets to answer for everyone. A mod
+ * that brings its own value — a stat block, a targeting mode — had no way in, and even the built-in
+ * list was unreachable from a blueprint, which sent one compound and let the author take it apart
+ * with the {@code mc/nbt} nodes. A registry is what every other extension point here already is
+ * ({@code VarType}, {@code NotifyType}, {@code ESComponents}, {@code ScriptVariableKinds}), and this
+ * was the last closed list of the set.
+ *
+ * <p>Register with {@link RpcArgTypes#register}; the id is what identifies the type and what the
+ * schema digest folds in, so it must be stable and namespaced for anything not built in.
  */
-public enum RpcArgType {
+public final class RpcArgType {
 
-    BOOL(Boolean.class, false) {
-        @Override
-        public void write(ESStateBytes out, Object value) {
-            out.bool((Boolean) value);
-        }
+    /** Puts a value of this type on the wire. Never called with null — {@link #coerce} ran first. */
+    public interface Writer {
+        void write(ESStateBytes out, Object value);
+    }
 
-        @Override
-        public Object read(ESStateBytes in) {
-            return in.bool();
-        }
-    },
-    INT(Integer.class, 0) {
-        @Override
-        public void write(ESStateBytes out, Object value) {
-            out.varInt((Integer) value);
-        }
+    /** Takes one back off. */
+    public interface Reader {
+        Object read(ESStateBytes in);
+    }
 
-        @Override
-        public Object read(ESStateBytes in) {
-            return in.varInt();
-        }
-    },
-    LONG(Long.class, 0L) {
-        @Override
-        public void write(ESStateBytes out, Object value) {
-            out.varLong((Long) value);
-        }
-
-        @Override
-        public Object read(ESStateBytes in) {
-            return in.varLong();
-        }
-    },
-    FLOAT(Float.class, 0f) {
-        @Override
-        public void write(ESStateBytes out, Object value) {
-            out.f32((Float) value);
-        }
-
-        @Override
-        public Object read(ESStateBytes in) {
-            return in.f32();
-        }
-    },
-    DOUBLE(Double.class, 0d) {
-        @Override
-        public void write(ESStateBytes out, Object value) {
-            out.f64((Double) value);
-        }
-
-        @Override
-        public Object read(ESStateBytes in) {
-            return in.f64();
-        }
-    },
-    STRING(String.class, "") {
-        @Override
-        public void write(ESStateBytes out, Object value) {
-            out.utf((String) value);
-        }
-
-        @Override
-        public Object read(ESStateBytes in) {
-            return in.utf();
-        }
-    },
-    VEC3(Vector3f.class, new Vector3f()) {
-        @Override
-        public void write(ESStateBytes out, Object value) {
-            Vector3f v = (Vector3f) value;
-            out.f32(v.x);
-            out.f32(v.y);
-            out.f32(v.z);
-        }
-
-        @Override
-        public Object read(ESStateBytes in) {
-            return new Vector3f(in.f32(), in.f32(), in.f32());
-        }
-    },
-    NBT(CompoundTag.class, new CompoundTag()) {
-        @Override
-        public void write(ESStateBytes out, Object value) {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            try {
-                NbtIo.write((CompoundTag) value, new DataOutputStream(bytes));
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            byte[] raw = bytes.toByteArray();
-            out.bytes(raw, 0, raw.length);
-        }
-
-        /**
-         * ⚠️ A compound that does not decode — a truncated frame, one past {@link #MAX_NBT} — reads
-         * as an empty one rather than throwing: this runs inside the packet handler, where every
-         * other refusal on the path is a log line and a dropped call, not an exception on the
-         * network thread.
-         */
-        @Override
-        public Object read(ESStateBytes in) {
-            byte[] raw = in.bytes();
-            try {
-                return NbtIo.read(new DataInputStream(new ByteArrayInputStream(raw)),
-                        NbtAccounter.create(MAX_NBT));
-            } catch (IOException | RuntimeException e) {
-                LOGGER.warn("[es] an rpc compound argument did not decode ({} bytes) and was read as empty: {}",
-                        raw.length, e.toString());
-                return new CompoundTag();
-            }
-        }
-    };
-
-    private static final Logger LOGGER = LogUtils.getLogger();
-
-    /** The most a single compound argument may decode to; beyond it is not a legitimate call. */
-    public static final long MAX_NBT = 64 * 1024;
-
+    private final String id;
     private final Class<?> boxed;
     private final Object fallback;
+    private final UnaryOperator<Object> copy;
+    private final UnaryOperator<Object> coerce;
+    private final Writer writer;
+    private final Reader reader;
 
-    RpcArgType(Class<?> boxed, Object fallback) {
+    RpcArgType(String id, Class<?> boxed, Object fallback, @Nullable UnaryOperator<Object> copy,
+               @Nullable UnaryOperator<Object> coerce, Writer writer, Reader reader) {
+        this.id = id;
         this.boxed = boxed;
         this.fallback = fallback;
+        this.copy = copy == null ? UnaryOperator.identity() : copy;
+        this.coerce = coerce == null ? UnaryOperator.identity() : coerce;
+        this.writer = writer;
+        this.reader = reader;
+    }
+
+    /**
+     * The stable id: {@code int}, {@code vec3}, an add-on's {@code mymod:polar}. Written into no
+     * file today — the declaration is — but folded into the schema digest, which is why it and not
+     * a registration order decides identity.
+     */
+    public String id() {
+        return id;
     }
 
     /** The Java type a value of this argument has, boxed. */
@@ -159,29 +73,42 @@ public enum RpcArgType {
 
     /** What a missing or mistyped value is written as, so a caller's slip is a default, not a throw. */
     public Object fallback() {
-        return fallback instanceof Vector3f v ? new Vector3f(v)
-                : fallback instanceof CompoundTag t ? t.copy() : fallback;
+        return copy.apply(fallback);
     }
 
     /** {@code value} if it is of this type, else the {@link #fallback()}. */
-    public Object coerce(Object value) {
+    public Object coerce(@Nullable Object value) {
         if (boxed.isInstance(value)) {
             return value;
         }
-        // a number of the wrong width is the commonest slip and has one obvious meaning
-        if (value instanceof Number n) {
-            switch (this) {
-                case INT: return n.intValue();
-                case LONG: return n.longValue();
-                case FLOAT: return n.floatValue();
-                case DOUBLE: return n.doubleValue();
-                default: break;
-            }
-        }
-        return fallback();
+        Object coerced = value == null ? null : coerce.apply(value);
+        return boxed.isInstance(coerced) ? coerced : fallback();
     }
 
-    public abstract void write(ESStateBytes out, Object value);
+    public void write(ESStateBytes out, Object value) {
+        writer.write(out, value);
+    }
 
-    public abstract Object read(ESStateBytes in);
+    public Object read(ESStateBytes in) {
+        return reader.read(in);
+    }
+
+    @Override
+    public String toString() {
+        return id;
+    }
+
+    /**
+     * ⚠️ Identity is the <b>id</b>, not the instance: a type registered twice under one id is one
+     * type, and the digest folds the id so two sides agree without holding the same object.
+     */
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof RpcArgType type && id.equals(type.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return id.hashCode();
+    }
 }

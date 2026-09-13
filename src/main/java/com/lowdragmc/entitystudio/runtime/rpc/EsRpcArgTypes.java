@@ -1,0 +1,109 @@
+package com.lowdragmc.entitystudio.runtime.rpc;
+
+import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+
+import java.util.UUID;
+
+/**
+ * The argument types that know about <b>this</b> game's object model, registered from
+ * {@code runtime} because {@code core} does not know it — the same split
+ * {@code EsVarTypes} makes for the animation graph's reference type.
+ *
+ * <h2>⚠️ A reference resolves against the RECEIVER's own tree</h2>
+ *
+ * <p>An {@link ESObjectRef} is a uuid within one prefab instance and an {@link ESComponentRef} is a
+ * slot within one object. Neither is a global address: the same uuid on two entities is two
+ * different objects, and after {@code deepCopy} it is not even the same uuid. So what crosses is
+ * "the object at this place in <b>your</b> copy", which is exactly right for the case these exist
+ * for — one prefab's script telling another copy of the same prefab which of its own bones or
+ * components to act on — and wrong for "that object over there". For that, send the
+ * {@link #ENTITY} as well and resolve the reference against its tree.
+ *
+ * <p>{@link #ENTITY} itself is an id, resolved on arrival in the receiver's level. An entity that
+ * has since died, or one the receiving client cannot see, arrives as null — which a handler has to
+ * expect, the way every other reference in this codebase does.
+ */
+public final class EsRpcArgTypes {
+
+    /** An entity, by network id — resolved in the receiver's own level, null when it is not there. */
+    public static final RpcArgType ENTITY = RpcArgTypes.register("entity", EntityRef.class,
+            EntityRef.NONE, null,
+            value -> value instanceof net.minecraft.world.entity.Entity entity ? new EntityRef(entity.getId()) : null,
+            (out, value) -> out.varInt(((EntityRef) value).id()),
+            in -> new EntityRef(in.varInt()));
+
+    /**
+     * An object of a prefab tree, by the uuid it has in <b>the receiver's</b> copy. Travels in the
+     * form it is saved in — these are mutable objects with one authored representation each, and a
+     * second one on the wire would be a second thing to keep in step for no gain.
+     */
+    public static final RpcArgType OBJECT_REF = RpcArgTypes.register("object_ref", ESObjectRef.class,
+            new ESObjectRef(), value -> new ESObjectRef(),
+            value -> value instanceof String s ? ESObjectRef.deserialize(s) : null,
+            (out, value) -> out.utf(((ESObjectRef) value).serialize().getAsString()),
+            in -> ESObjectRef.deserialize(in.utf()));
+
+    /** One component of one object, by the same rule: the object's uuid, the type, and which of it. */
+    public static final RpcArgType COMPONENT_REF = RpcArgTypes.register("component_ref", ESComponentRef.class,
+            new ESComponentRef(), value -> new ESComponentRef(), null,
+            (out, value) -> {
+                ESComponentRef ref = (ESComponentRef) value;
+                UUID uuid = ref.object();
+                out.utf(uuid == null ? "" : uuid.toString());
+                out.utf(ref.type());
+                out.varInt(ref.index());
+            },
+            in -> {
+                String uuid = in.utf();
+                String type = in.utf();
+                int index = in.varInt();
+                CompoundTag tag = new CompoundTag();
+                if (!uuid.isEmpty()) {
+                    // the same key its own serialize() writes, so one reader serves both
+                    tag.putUUID("object", UUID.fromString(uuid));
+                }
+                tag.putString("type", type);
+                tag.putInt("index", index);
+                return ESComponentRef.deserialize(tag);
+            });
+
+    /** A block position — three varints, which is what every other block address in the game is. */
+    public static final RpcArgType BLOCK_POS = RpcArgTypes.register("block_pos", BlockPos.class,
+            BlockPos.ZERO, null, null,
+            (out, value) -> {
+                BlockPos pos = (BlockPos) value;
+                out.varInt(pos.getX());
+                out.varInt(pos.getY());
+                out.varInt(pos.getZ());
+            },
+            in -> new BlockPos(in.varInt(), in.varInt(), in.varInt()));
+
+    private EsRpcArgTypes() {
+    }
+
+    /** Registers them. Called from common setup — see {@link RpcArgTypes} for why not from a class load. */
+    public static void bootstrap() {
+    }
+
+    /**
+     * An entity as it travels: its network id, resolved by the handler against the level it arrived
+     * in. Not the entity itself — an {@code Entity} is one side's live object, and a handler that
+     * was handed one would be holding the sender's.
+     */
+    public record EntityRef(int id) {
+
+        public static final EntityRef NONE = new EntityRef(-1);
+
+        /** The entity this names in {@code level}, or null: it may be gone, or never have been sent. */
+        @org.jetbrains.annotations.Nullable
+        public net.minecraft.world.entity.Entity resolve(@org.jetbrains.annotations.Nullable
+                                                         net.minecraft.world.level.Level level) {
+            return level == null || id < 0 ? null : level.getEntity(id);
+        }
+    }
+}

@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
-import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
@@ -1066,9 +1066,9 @@ public class ScriptComponent extends ESComponent
             ESRpcSchema.RpcHandler<ESComponent> handler = (component, args, invocation) ->
                     ((ScriptComponent) component).runRpc(node, kind, args, invocation);
             switch (kind) {
-                case SERVER -> builder.server(name, RpcArgs.of(RpcArgType.NBT), handler);
-                case CLIENT -> builder.client(name, RpcArgs.of(RpcArgType.NBT), handler);
-                case MULTICAST -> builder.multicast(name, RpcArgs.of(RpcArgType.NBT), handler);
+                case SERVER -> builder.server(name, RpcArgs.of(RpcArgTypes.NBT), handler);
+                case CLIENT -> builder.client(name, RpcArgs.of(RpcArgTypes.NBT), handler);
+                case MULTICAST -> builder.multicast(name, RpcArgs.of(RpcArgTypes.NBT), handler);
             }
         }
         return builder.build();
