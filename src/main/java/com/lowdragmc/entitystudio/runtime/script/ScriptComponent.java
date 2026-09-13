@@ -88,7 +88,8 @@ import java.util.List;
  * lighting a notify up is what that preview is for.
  */
 public class ScriptComponent extends ESComponent
-        implements MontageListener, LatentHost {
+        implements MontageListener, LatentHost,
+        com.lowdragmc.entitystudio.runtime.combat.HitReceiver {
 
     public static final String TYPE = "script";
 
@@ -140,6 +141,8 @@ public class ScriptComponent extends ESComponent
     private Map<EsMontageNodes.Kind, List<NodeModel>> montageEntries = Map.of();
     /** The script's {@code Custom Event} entries by name — what {@link #callEvent} and a timer set by event run. */
     private Map<String, List<NodeModel>> customEvents = Map.of();
+    /** The script's {@code On Hit} entries — what an attack window's hits are delivered to (doc 32 §3.4). */
+    private List<NodeModel> onHit = List.of();
     /** The player this component listens to, once it found one on its tree. */
     @Nullable
     private MontagePlayer montagesListenedTo;
@@ -944,6 +947,36 @@ public class ScriptComponent extends ESComponent
         }
     }
 
+    /**
+     * <b>An attack window of this body hit something</b> (doc 32 §3.4): the {@code On Hit} entries
+     * whose window filter accepts it run, with the {@link com.lowdragmc.entitystudio.runtime.combat.Hit}
+     * as what their nodes reach.
+     *
+     * <p>Called on <b>both sides</b> — the window sweeps on each of them — so the hit's own
+     * {@code authority} pin is what a graph gates damage on. A switched-off script hears nothing,
+     * the same gate the tick and the montage events have.
+     */
+    @Override
+    public void onHit(com.lowdragmc.entitystudio.runtime.combat.Hit hit) {
+        EsScriptRunner active = runner();
+        if (active == null || onHit.isEmpty() || !isActive()) {
+            return;
+        }
+        // a fresh list per hit rather than `live`: a graph answering a hit may fire something that
+        // produces another hit (a riposte, a chain), from inside this run
+        List<NodeModel> wanted = new ArrayList<>(onHit.size());
+        for (NodeModel node : onHit) {
+            String filter = node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsCombatNodes.HitEntry entry ? entry.filter() : "";
+            if (filter.isEmpty() || filter.equals(hit.window())) {
+                wanted.add(node);
+            }
+        }
+        if (!wanted.isEmpty()) {
+            active.execute(context(0f, hit), wanted);
+        }
+    }
+
     /** Only from {@link #updateTick}, which has already asked {@link #runsHere}. */
     private void beginIfDue() {
         if (begun) {
@@ -1159,6 +1192,7 @@ public class ScriptComponent extends ESComponent
             montageEntries = Map.of();
             listenEpoch = -1;
             customEvents = Map.of();
+            onHit = List.of();
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
             return;
@@ -1178,6 +1212,7 @@ public class ScriptComponent extends ESComponent
             }
         }
         customEvents = events.isEmpty() ? Map.of() : events;
+        onHit = graph.entriesOf(EsCombatNodes.OnHit.class);
         Map<EsMontageNodes.Kind, List<NodeModel>> montage = new EnumMap<>(EsMontageNodes.Kind.class);
         putEntries(montage, graph, EsMontageNodes.Kind.STARTED, EsMontageNodes.OnMontageStarted.class);
         putEntries(montage, graph, EsMontageNodes.Kind.BLENDING_OUT, EsMontageNodes.OnMontageBlendingOut.class);

@@ -1,0 +1,521 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.combat.AttackExclusion;
+import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
+import com.lowdragmc.entitystudio.runtime.combat.ColliderAttackSource;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
+import com.lowdragmc.entitystudio.runtime.combat.HitPayload;
+import com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
+import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
+import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.InputPort;
+import com.lowdragmc.kilagraph.graph.core.Option;
+import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
+import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>What a script does about a hit</b> — design doc 32 §3.4, the third layer.
+ *
+ * <p>The window ({@code AttackNotify}) decides <i>what was hit</i> and nothing else. Everything after
+ * that is here, in the graph, because it is the part every game answers differently: how much
+ * damage, whether the head is worth double, whether a parry cancels it, what a combo counts.
+ *
+ * <h2>Two ways in</h2>
+ *
+ * <ul>
+ *   <li>{@link OnHit} — the montage's window found something. This is the ordinary path.</li>
+ *   <li>{@link AttackOverlap} / {@link AttackSweep} — the script <b>runs the pipeline itself</b>,
+ *       with no notify anywhere: an explosion's area, a thrust between two points, a stomp on
+ *       landing. They produce the same {@link Hit}s through the same event, so everything
+ *       downstream is identical.</li>
+ * </ul>
+ *
+ * <h2>⚠️ Damage is the server's</h2>
+ *
+ * <p>{@link ApplyDamage} refuses on a client and says so once. Health is a replicated field the
+ * server owns; a client that changed it would be a client deciding everyone else's health, and the
+ * only thing it would achieve locally is a health bar that snaps back. A hit carries
+ * {@link Hit#authority()} so a graph can tell which side it is on without asking anything else.
+ */
+public final class EsCombatNodes {
+
+    public static final String GROUP = "es_combat";
+
+    private EsCombatNodes() {
+    }
+
+    public static void init() {
+    }
+
+    /** What every hit entry answers, so a component can index and filter them. */
+    public interface HitEntry {
+        /** The window name this entry is limited to; empty for any. */
+        String filter();
+    }
+
+    @Nullable
+    private static Hit hitOf(ExecContext ctx) {
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
+        return context == null ? null : context.extra(Hit.class);
+    }
+
+    @Nullable
+    private static Hit hitOf(EvalContext ctx) {
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
+        return context == null ? null : context.extra(Hit.class);
+    }
+
+    private static Vector3f vec(net.minecraft.world.phys.Vec3 v) {
+        return new Vector3f((float) v.x, (float) v.y, (float) v.z);
+    }
+
+    // ---- ① the event -----------------------------------------------------------------------------
+
+    /**
+     * <b>Runs when this body's attack window hit something.</b>
+     *
+     * <p>Everything the window found is on the pins: who was hit, which <b>part</b> of them
+     * ({@code part} — a hurt volume's object name, empty for a plain Minecraft entity), where, which
+     * way, whether something blocked it, whether this is the first hit of the window on that body,
+     * and whether this side may act on it ({@code authority}).
+     *
+     * <p>{@code window} filters by the window's Name — {@code Light}, {@code Heavy} — so one graph
+     * can answer several attacks differently; empty hears them all, which is what {@code window} the
+     * output pin is for.
+     *
+     * <p>⚠️ <b>Fires on both sides.</b> The server's hit is the one that may deal damage; a client
+     * gets the same call for what it may do alone — a spark, a sound, a frame of hit-stop. Gate with
+     * {@code authority} or with {@code Switch Has Authority}.
+     */
+    @NodeAttribute(name = "es_on_hit", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnHit extends AnnotatedNode implements HitEntry {
+
+        /** Which window's hits this reacts to, by its Name; empty hears every window. */
+        @Option
+        public String window = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** What was hit. Null only for a volume on a tree that rides no entity. */
+        @OutputPort
+        public Entity target;
+        /** Whose swing it was — this body, ordinarily. */
+        @OutputPort
+        public Entity attacker;
+        /** The hurt volume's object name — {@code Head}, {@code Chest}; empty for a plain entity. */
+        @OutputPort
+        public String part = "";
+        @OutputPort
+        public Vector3f point;
+        /** From the hit point back towards the blade. */
+        @OutputPort
+        public Vector3f normal;
+        /** Whether the part answers this attack with Block — a shield, a parry. */
+        @OutputPort
+        public boolean blocked;
+        /** False for a re-hit: the window has hit this body before. */
+        @OutputPort
+        public boolean first;
+        /** Whether this side decides. Only the server's hits may deal damage. */
+        @OutputPort
+        public boolean authority;
+        /** The window's own Name, for a handler that listens to all of them. */
+        @OutputPort
+        public String name = "";
+
+        @Override
+        public String filter() {
+            return optionValue("window", String.class, "");
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Hit hit = hitOf(ctx);
+            // Null is normal rather than a failure: the editor pulls these pins to draw them long
+            // before anything has been hit, and every node here answers its declared default.
+            ctx.setOutput("target", hit == null ? null : hit.target());
+            ctx.setOutput("attacker", hit == null ? null : hit.attacker());
+            ctx.setOutput("part", hit == null ? "" : hit.targetPartName());
+            ctx.setOutput("point", hit == null ? new Vector3f() : vec(hit.point()));
+            ctx.setOutput("normal", hit == null ? new Vector3f(0f, 1f, 0f) : new Vector3f(hit.normal()));
+            ctx.setOutput("blocked", hit != null && hit.blocked());
+            ctx.setOutput("first", hit == null || hit.firstHitOnTarget());
+            ctx.setOutput("authority", hit == null || hit.authority());
+            ctx.setOutput("name", hit == null ? "" : hit.window());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * A value the window's author wrote on it — the {@code Payload} rows.
+     *
+     * <p>What it is for: the framework carries numbers it does not understand, so "this swing is
+     * worth 7 and applies slowness" lives on the montage beside the animation rather than in the
+     * graph as a chain of string comparisons. Outside a hit's run there is nothing to read and the
+     * pins answer their fallbacks.
+     */
+    @NodeAttribute(name = "es_get_hit_payload", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetHitPayload extends AnnotatedNode {
+
+        @InputPort
+        public String key = "";
+        /** What {@code number} answers when the key is absent or is not a number. */
+        @InputPort
+        public float fallback = 0f;
+        @OutputPort
+        public String value = "";
+        @OutputPort
+        public float number;
+        /** Whether the window carried that key at all. */
+        @OutputPort
+        public boolean present;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            Hit hit = hitOf(ctx);
+            String key = ctx.getInput("key", String.class, "");
+            Float fallback = ctx.getInput("fallback", Float.class, 0f);
+            HitPayload payload = hit == null ? HitPayload.EMPTY : hit.payload();
+            String value = key == null ? null : payload.get(key);
+            ctx.setOutput("value", value == null ? "" : value);
+            ctx.setOutput("number", key == null ? (fallback == null ? 0f : fallback)
+                    : payload.number(key, fallback == null ? 0f : fallback));
+            ctx.setOutput("present", value != null);
+        }
+    }
+
+    // ---- ② the consequence -----------------------------------------------------------------------
+
+    /**
+     * <b>Hurts something, with an attacker.</b>
+     *
+     * <p>⚠️ The whole reason this exists rather than KilaGraph's {@code mc_damage_entity}: that one
+     * uses {@code damageSources().generic()}, which has <b>no attacker</b> — so there is no "X was
+     * slain by Y", no aggro, no player statistic or advancement, no enchantment hooks, and vanilla's
+     * knockback has no direction to point in. Every one of those is a thing an author would report
+     * as a bug in the combat system.
+     *
+     * <p>{@code damageType} empty is the ordinary case: a player's swing becomes
+     * {@code player_attack}, another living thing's becomes {@code mob_attack}, anything else
+     * generic. Naming a registered damage type id ({@code minecraft:magic}, a mod's own) builds that
+     * type with the attacker attached instead.
+     *
+     * <p>{@code bypassCooldown} is Minecraft's own invulnerability window, which is ten ticks and
+     * will swallow the second hit of any combo faster than half a second. Off is vanilla's feel; on
+     * is what a hit-per-frame flurry needs, and neither is a default that suits both.
+     */
+    @NodeAttribute(name = "es_apply_damage", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ApplyDamage extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Who to hurt; unwired, the target of the hit this run is answering. */
+        @InputPort
+        public Entity target;
+        @InputPort
+        public float amount = 1f;
+        /** Who did it; unwired, the hit's attacker, else this body. */
+        @InputPort
+        public Entity attacker;
+        /** A registered damage type id; empty picks player/mob/generic from the attacker. */
+        @InputPort
+        public String damageType = "";
+        /** Vanilla melee knockback, away from the attacker. 0 for none; vanilla's own swing is about 0.4. */
+        @InputPort
+        public float knockback = 0f;
+        /** Ignore Minecraft's ten-tick invulnerability window — see the class note. */
+        @InputPort
+        public boolean bypassCooldown = false;
+        /** Whether it actually took damage: vanilla refuses an invulnerable, dead or immune target. */
+        @OutputPort
+        public boolean damaged;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            Hit hit = hitOf(ctx);
+            Entity victim = ctx.getInput("target", Entity.class, null);
+            if (victim == null && hit != null) {
+                victim = hit.target();
+            }
+            Entity source = ctx.getInput("attacker", Entity.class, null);
+            if (source == null) {
+                source = hit != null && hit.attacker() != null ? hit.attacker()
+                        : (context == null ? null : context.hostEntity());
+            }
+            boolean damaged = false;
+            if (victim != null && !victim.level().isClientSide()) {
+                Float amount = ctx.getInput("amount", Float.class, 1f);
+                damaged = hurt(victim, source, ctx.getInput("damageType", String.class, ""),
+                        amount == null ? 0f : amount,
+                        Boolean.TRUE.equals(ctx.getInput("bypassCooldown", Boolean.class, false)));
+                Float knockback = ctx.getInput("knockback", Float.class, 0f);
+                if (damaged && knockback != null && knockback > 0f && source != null
+                        && victim instanceof LivingEntity living) {
+                    // vanilla's own direction: from the attacker to the victim, flattened
+                    living.knockback(knockback, source.getX() - victim.getX(), source.getZ() - victim.getZ());
+                }
+            } else if (victim != null) {
+                // ⚠️ Said once, not swallowed: a graph that looks like it deals damage and does not
+                // is the hardest kind of nothing to debug. See the class note on why it may not.
+                WarnOnce.warn("apply-damage-client", "[es] Apply Damage ran on a client and did "
+                        + "nothing: health is the server's. Gate the graph on Has Authority, or on "
+                        + "the hit's own authority pin.");
+            }
+            ctx.setOutput("damaged", damaged);
+            ctx.flow("next");
+        }
+
+        private static boolean hurt(Entity victim, @Nullable Entity attacker, @Nullable String type,
+                                    float amount, boolean bypassCooldown) {
+            if (bypassCooldown) {
+                victim.invulnerableTime = 0;
+            }
+            return victim.hurt(damageSource(victim.level(), attacker, type), amount);
+        }
+
+        /** The source, with the attacker on it — see the class note. */
+        private static DamageSource damageSource(Level level, @Nullable Entity attacker, @Nullable String type) {
+            if (type != null && !type.isBlank()) {
+                ResourceLocation id = ResourceLocation.tryParse(type.trim());
+                Holder<DamageType> holder = id == null ? null
+                        : level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
+                                .getHolder(net.minecraft.resources.ResourceKey.create(Registries.DAMAGE_TYPE, id))
+                                .orElse(null);
+                if (holder != null) {
+                    return new DamageSource(holder, attacker, attacker);
+                }
+                WarnOnce.warn("apply-damage-type-" + type,
+                        "[es] Apply Damage names the damage type '{}', which nothing registered — "
+                                + "falling back to the attacker's own kind", type);
+            }
+            if (attacker instanceof Player player) {
+                return level.damageSources().playerAttack(player);
+            }
+            if (attacker instanceof LivingEntity living) {
+                return level.damageSources().mobAttack(living);
+            }
+            return level.damageSources().generic();
+        }
+    }
+
+    // ---- ③ the pipeline without a notify ---------------------------------------------------------
+
+    /**
+     * <b>One sweep or overlap, right now, through the whole pipeline</b> — the answer to "I do not
+     * want to author a notify for this".
+     *
+     * <p>What it shares with the notify: the volumes, the channels, the exclusions, the ledger and
+     * the event. What it does not have is a window over time — it asks once, and a script that wants
+     * a window calls it from {@code Tick} with a {@code window} name, which is what keeps the
+     * once-per-body rule across those calls.
+     */
+    private static int run(ExecContext ctx, @Nullable ScriptContext context, String node,
+                          boolean swept, double fromX, double fromY, double fromZ,
+                          double toX, double toY, double toZ, List<Entity> into) {
+        ESObject owner = context == null ? null : context.owner();
+        var tree = owner == null ? null : owner.tree();
+        Entity host = tree == null ? null : tree.host();
+        if (host == null) {
+            return 0;
+        }
+        ColliderComponent volume = wiredCollider(ctx);
+        String sourceChannel = string(ctx, "sourceChannel", CollisionChannels.ATTACK_ID);
+        List<AttackWindow.Source> sources = new ArrayList<>(2);
+        if (volume != null) {
+            sources.add(new ColliderAttackSource(volume, node));
+        } else {
+            for (ColliderComponent collider : tree.root()
+                    .getComponentsInChildren(ColliderComponent.class, new ArrayList<>(4))) {
+                if (collider.isActive() && sourceChannel.equals(collider.channel())) {
+                    sources.add(new ColliderAttackSource(collider, node));
+                }
+            }
+        }
+        if (sources.isEmpty()) {
+            WarnOnce.warn("attack-node-no-collider-" + node,
+                    "[es] {} found no active collider on channel '{}' to swing; wire one into its "
+                            + "collider pin, or put one on the prefab", node, sourceChannel);
+            return 0;
+        }
+        String targetChannel = string(ctx, "targetChannel", CollisionChannels.HURT_ID);
+        boolean hitSelf = flag(ctx, "hitSelf");
+        AttackWindow.Query query = new LevelSweepQuery(host.level(), host, sourceChannel, targetChannel,
+                new AttackExclusion(host, hitSelf, flag(ctx, "hitOwnMount"), flag(ctx, "hitAllies")),
+                !flag(ctx, "volumesOnly"));
+        String name = string(ctx, "window", node);
+        HitPayload payload = HitPayload.of(name, List.of());
+        int[] hits = {0};
+        AttackWindow.Sink sink = HitEvents.sinkFor(tree);
+        AttackWindow window = new AttackWindow(sources, query, hit -> {
+            hits[0]++;
+            if (hit.target() != null && !into.contains(hit.target())) {
+                into.add(hit.target());
+            }
+            sink.onHit(hit);
+        }, new AttackWindow.Context(host, tree, payload, name, 0, 0, !host.level().isClientSide()),
+                swept, 0f, maxHits(ctx));
+        if (swept) {
+            // ⚠️ Not begin(): that overlaps where the volume happens to be, which for a sweep
+            // between two points the author chose is somewhere else entirely.
+            window.sweepBetween(fromX, fromY, fromZ, toX, toY, toZ);
+        } else {
+            window.begin();   // primes every source where it stands, which IS the overlap
+        }
+        return hits[0];
+    }
+
+    @Nullable
+    private static ColliderComponent wiredCollider(ExecContext ctx) {
+        ESComponent given = ctx.getInput("collider", ESComponent.class, null);
+        return given instanceof ColliderComponent collider ? collider : null;
+    }
+
+    private static String string(ExecContext ctx, String port, String fallback) {
+        String value = ctx.getInput(port, String.class, fallback);
+        return value == null || value.isEmpty() ? fallback : value;
+    }
+
+    private static boolean flag(ExecContext ctx, String port) {
+        return Boolean.TRUE.equals(ctx.getInput(port, Boolean.class, false));
+    }
+
+    private static int maxHits(ExecContext ctx) {
+        Integer value = ctx.getInput("maxHits", Integer.class, 0);
+        return value == null ? 0 : Math.max(0, value);
+    }
+
+    /**
+     * <b>Everything the volume is touching right now becomes a hit</b> — an explosion's area, a
+     * stomp on landing, a shockwave. One call, one answer; no notify anywhere.
+     *
+     * <p>The difference from {@code Overlap Collider} (doc 28's query node) is what comes out: that
+     * one answers a list of entities and stops there, this one produces real {@link Hit}s, so
+     * {@link OnHit} and {@link ApplyDamage} and everything else downstream work exactly as they do
+     * for a montage's window.
+     */
+    @NodeAttribute(name = "es_attack_overlap", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class AttackOverlap extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The volume to attack with; unwired, every collider on this prefab on the attack channel. */
+        @InputPort
+        public ESComponent collider;
+        @InputPort
+        public String sourceChannel = CollisionChannels.ATTACK_ID;
+        @InputPort
+        public String targetChannel = CollisionChannels.HURT_ID;
+        /** What the hits are called, so {@code On Hit} can filter them. */
+        @InputPort
+        public String window = "";
+        @InputPort
+        public int maxHits = 0;
+        @InputPort
+        public boolean hitSelf = false;
+        @InputPort
+        public boolean hitOwnMount = false;
+        @InputPort
+        public boolean hitAllies = false;
+        /** On: only bodies carrying our own volumes are hit, never a plain entity's box. */
+        @InputPort
+        public boolean volumesOnly = false;
+        /** How many hits this call produced. */
+        @OutputPort
+        public int hits;
+        @OutputPort
+        public List<Entity> entities;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            List<Entity> found = new ArrayList<>(1);
+            int hits = run(ctx, EsScriptEnv.contextOf(ctx), "Attack Overlap", false,
+                    0, 0, 0, 0, 0, 0, found);
+            ctx.setOutput("hits", hits);
+            ctx.setOutput("entities", found);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>The same, swept between two points</b> — a thrust, a projectile's step, a dash through a
+     * crowd. Everything on the segment is met, in order, and the first volume that blocks the attack
+     * channel ends it.
+     */
+    @NodeAttribute(name = "es_attack_sweep", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class AttackSweep extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESComponent collider;
+        /** Both ends, in world space. */
+        @InputPort
+        public Vector3f from;
+        @InputPort
+        public Vector3f to;
+        @InputPort
+        public String sourceChannel = CollisionChannels.ATTACK_ID;
+        @InputPort
+        public String targetChannel = CollisionChannels.HURT_ID;
+        @InputPort
+        public String window = "";
+        @InputPort
+        public int maxHits = 0;
+        @InputPort
+        public boolean hitSelf = false;
+        @InputPort
+        public boolean hitOwnMount = false;
+        @InputPort
+        public boolean hitAllies = false;
+        @InputPort
+        public boolean volumesOnly = false;
+        @OutputPort
+        public int hits;
+        @OutputPort
+        public List<Entity> entities;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Vector3f from = ctx.getInput("from", Vector3f.class, null);
+            Vector3f to = ctx.getInput("to", Vector3f.class, null);
+            List<Entity> found = new ArrayList<>(1);
+            int hits = 0;
+            if (from != null && to != null) {
+                hits = run(ctx, EsScriptEnv.contextOf(ctx), "Attack Sweep", true,
+                        from.x, from.y, from.z, to.x, to.y, to.z, found);
+            }
+            ctx.setOutput("hits", hits);
+            ctx.setOutput("entities", found);
+            ctx.flow("next");
+        }
+    }
+}
