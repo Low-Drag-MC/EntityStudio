@@ -58,9 +58,17 @@ public final class StateMachineNode extends AnimNode {
          * the state is active, so it says "how long have I been here", while a de-bounce needs "how
          * long since I was last here" — a state left two seconds ago has a frozen {@code stateTime}.
          */
-        float[] lastEntry;
-        /** This machine's running clock, for {@link #lastEntry}. Never reset while it lives. */
-        float clock;
+        double[] lastEntry;
+        /**
+         * This machine's running clock, for {@link #lastEntry}. Never reset while it lives.
+         *
+         * <p>⚠️ {@code double}, as Unreal's {@code LastStateEntryTime} is against a {@code double}
+         * world time ({@code AnimNode_StateMachine.h:223}). A {@code float} accumulator stops
+         * moving once its ulp exceeds the frame time — around 2^20 seconds of updates, about a
+         * fortnight for an entity nobody unloads — and from then on every de-bounce reads zero
+         * elapsed and blocks its transition for ever.
+         */
+        double clock;
         /** Blend profile slot of the transition in flight, or -1 — see {@link CompiledTransition}. */
         int profileIndex = -1;
         /** The blend mode of the transition in flight — {@link CompiledTransition#blendMode}. */
@@ -99,7 +107,7 @@ public final class StateMachineNode extends AnimNode {
     protected Object createState(AnimGraphBinding binding) {
         State s = new State();
         s.stateTime = new float[sm.states.length];
-        s.lastEntry = new float[sm.states.length];
+        s.lastEntry = new double[sm.states.length];
         if (usesBlendProfile()) {
             s.boneAlphas = new float[binding.skeleton().jointCount()];
         }
@@ -134,9 +142,9 @@ public final class StateMachineNode extends AnimNode {
         if (s.lastEntry != null) {
             // ⚠️ Far enough in the past that a de-bounce cannot block the FIRST entry into a state:
             // a fresh machine has never been anywhere, and "never" must not read as "just now".
-            java.util.Arrays.fill(s.lastEntry, Float.NEGATIVE_INFINITY);
+            java.util.Arrays.fill(s.lastEntry, Double.NEGATIVE_INFINITY);
         }
-        s.clock = 0f;
+        s.clock = 0d;
     }
 
     @Override
@@ -186,23 +194,25 @@ public final class StateMachineNode extends AnimNode {
             s.stateTime[s.to] += dt;
             float wf = weight * (1f - alpha);
             float wt = weight * alpha;
-            // ⚠️⚠️ A profiled transition updates BOTH ends whatever the uniform alpha says. The
-            // evaluate side deliberately takes no end shortcut — see evaluateProfiled: at alpha 0 a
-            // bone whose Time Factor is 0 is already at the target, which is the whole point of the
-            // feature — so gating update() on that same uniform alpha meant the first frame of such
-            // a transition EVALUATED a subtree it had not UPDATED. Its players were never made
-            // relevant, got no time, and posed the head from wherever they happened to be left.
-            // Symmetrically at alpha 1 for a Weight Factor below 1 on the source side.
+            // ⚠️⚠️⚠️ BOTH ends are updated for the whole crossfade, whatever the alpha says —
+            // Unreal's {@code UpdateTransitionStates}, whose own comment is "update both states"
+            // and which passes the weight as {@code FractionalWeight} rather than as a gate
+            // (AnimNode_StateMachine.cpp:898-914). The relevancy gate that used to be here is the
+            // project's rule for a BLEND, and it is wrong for a crossfade in two ways:
             //
-            // The non-profiled path keeps the gate: there the pose really is read from one end
-            // only, and the shortcut in evaluate() matches it exactly.
-            boolean profiled = s.profileIndex >= 0 && s.boneAlphas != null;
-            if (profiled || relevant(wf)) {
-                sm.states[s.from].poseRoot.update(instance, wf, dt);
-            }
-            if (profiled || relevant(wt)) {
-                sm.states[s.to].poseRoot.update(instance, wt, dt);
-            }
+            //   * a profiled transition reads both ends on the very first frame (at alpha 0 a bone
+            //     whose Time Factor is 0 is already at the target — that is the feature), so gating
+            //     on the uniform alpha EVALUATED a subtree it had not UPDATED: its players got no
+            //     time and posed the head from wherever they were left;
+            //   * a drawn Custom curve may sit at 0 or 1 for a stretch in the MIDDLE of the blend
+            //     ("hold, then move", a bounce). The gate then froze that side's playheads for as
+            //     long as the flat stretch lasted, while stateTime kept advancing — so the state's
+            //     Time In State and its own clip disagreed, and the frozen side was blended back in
+            //     as a stale pose.
+            //
+            // Only the frames of an actual transition pay for this, and it is what Unreal pays too.
+            sm.states[s.from].poseRoot.update(instance, wf, dt);
+            sm.states[s.to].poseRoot.update(instance, wt, dt);
             if (s.elapsed >= s.duration) {
                 finishTransition(instance, s, weight);
             }
@@ -345,7 +355,7 @@ public final class StateMachineNode extends AnimNode {
         s.stateTime[target] = 0f;
         s.lastEntry[target] = s.clock;
         instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_ENTER, sm.states[target].name));
-        // Unreal fires the Start notify from TransitionToState, before the entry is even built
+        // Unreal fires the Start notify from TransitionToState, on the entry it has just built
         // (AnimNode_StateMachine.cpp:1406) — so it is "the transition was taken", not "the blend
         // reached somewhere", and a hard cut fires it too
         queueNotify(instance, tr.notifies.start(), target, weight);

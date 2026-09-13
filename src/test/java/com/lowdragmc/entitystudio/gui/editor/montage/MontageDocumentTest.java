@@ -524,4 +524,17 @@ class MontageDocumentTest {
         assertEquals(2f, doc.duration(), EPS);
         assertEquals(2f, doc.toAsset().length(), EPS);
     }
+
+    /**
+     * ⚠️ {@code CUSTOM} is the one blend option a montage must not offer: its shape lives in a
+     * {@link com.lowdragmc.entitystudio.core.blend.BlendCurve} that only a state machine transition
+     * carries, so picking it here would be a menu entry that silently means linear.
+     */
+    @Test
+    void theMontagesBlendCurveMenuOffersEveryOptionExceptCustom() {
+        var offered = MontageDocument.blendOptionNames();
+        assertEquals(AlphaBlendOption.values().length - 1, offered.size());
+        assertFalse(offered.contains(AlphaBlendOption.CUSTOM.name()));
+        assertTrue(offered.contains(AlphaBlendOption.HERMITE_CUBIC.name()), "and the rest are there");
+    }
 }

@@ -79,14 +79,13 @@ public class BlendCurveConfigurator extends Configurator {
         private static final int TEXT_COLOR = 0xFFFFFFFF;
 
         private final Supplier<Sampler> sampler;
-        @Nullable
         private final Supplier<String> label;
         private final SDFRectTexture frame = new SDFRectTexture();
 
-        public Swatch(Supplier<Sampler> sampler, @Nullable Supplier<String> label) {
+        public Swatch(Supplier<Sampler> sampler, Supplier<String> label) {
             this.sampler = sampler;
             this.label = label;
-            layout(layout -> layout.width(label == null ? BOX_W + 2f : 70f).height(14f));
+            layout(layout -> layout.width(70f).height(14f));
         }
 
         @Override
@@ -106,10 +105,8 @@ public class BlendCurveConfigurator extends Configurator {
                 points.add(new Vector2f(left + alpha * BOX_W, top + (1f - value) * BOX_H));
             }
             DrawerHelper.drawLines(graphics, points, Plot.PREVIEW_COLOR, Plot.PREVIEW_COLOR, 1f);
-            if (label != null) {
-                DrawerHelper.drawText(graphics, label.get(), left + BOX_W + 4f, top + 3f,
-                        TEXT_SCALE, TEXT_COLOR, true);
-            }
+            DrawerHelper.drawText(graphics, label.get(), left + BOX_W + 4f, top + 3f,
+                    TEXT_SCALE, TEXT_COLOR, true);
         }
     }
 
@@ -163,9 +160,20 @@ public class BlendCurveConfigurator extends Configurator {
             return new Vector2f(plotX(x), plotY(y));
         }
 
-        /** Moves a key as if it had been dragged there, in curve units. */
+        /**
+         * Moves a key as if it had been dragged there, in curve units.
+         *
+         * <p>⚠️⚠️ <b>The first and last key keep their x.</b> {@link BlendCurve#apply} maps the
+         * alpha onto the key span, so moving an end key sideways cannot change the blend at all —
+         * but it does move the dot, and then the dots no longer sit on the drawn curve: the plot
+         * draws {@code (alpha, apply(alpha))} across the whole box while a key is drawn at its own
+         * x. Pinning the ends is what keeps the picture and the playback the same thing; the
+         * alternative is a control that only lies.
+         */
         public void moveKey(int index, float x, float y) {
-            write(curve().withKeyMoved(index, clamp01(x), clamp01(y)));
+            BlendCurve curve = curve();
+            boolean end = index == 0 || index == curve.keyCount() - 1;
+            write(curve.withKeyMoved(index, end ? curve.keyTime(index) : clamp01(x), clamp01(y)));
         }
 
         private void write(BlendCurve curve) {
@@ -222,7 +230,9 @@ public class BlendCurveConfigurator extends Configurator {
             if (event.button != 0 || key == null) {
                 return;   // not a grab: leave the press to the row
             }
-            moveKey(key, curveXAt(event.x), curveYAt(event.y));
+            // ⚠️ The press only takes hold of the key; the first DRAG_SOURCE_UPDATE moves it.
+            // Moving it here made a plain click within the grab radius snap the key to the cursor —
+            // up to a twentieth of the curve away — and write an edit nobody asked for.
             startDrag(new KeyDrag(key), null);
             event.stopPropagation();
         }

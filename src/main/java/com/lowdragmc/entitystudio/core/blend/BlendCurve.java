@@ -11,9 +11,11 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
  * <p>Unreal's {@code CustomBlendCurve} is a {@code UCurveFloat}: an arbitrary-key float curve,
  * sampled across <i>its own</i> time range — {@code GetTimeRange(Min, Max)} then
  * {@code GetFloatValue(Min + (Max - Min) * Alpha)}, clamped to {@code [0, 1]}
- * ({@code AlphaBlend.cpp:256-265}). {@link #apply} is that, line for line, which is why the keys
- * need not sit in {@code [0, 1]} at all: what matters is their <i>shape</i>, and the first and last
- * key are the ends of the blend whatever their x.
+ * ({@code AlphaBlend.cpp:256-265}). {@link #apply} is that, line for line, which is why <b>where</b>
+ * the keys sit along x does not matter — only their shape does: the first key is the start of the
+ * blend and the last is its end, whatever their x. (Non-negative, though: the shared
+ * {@link CurveSampling} rejects a negative key time, and normalising the span means a negative x
+ * could not express anything a positive one cannot.)
  *
  * <p><b>Two keys is the boring case, not the model.</b> An earlier version of this was a two-handle
  * cubic bezier, which is what CSS and Unity's ease field offer; it could not express "hold, then
@@ -60,6 +62,18 @@ public final class BlendCurve {
      */
     public BlendCurve(Interpolation interp, float[] times, float[] values) {
         this.interp = interp == null ? Interpolation.LINEAR : interp;
+        // ⚠️ Stated by the fields and by parse, so enforced here rather than trusted: one key is a
+        // constant and not a shape, and CurveSampling.validate — which checks ascending times with
+        // a `<=` comparison — lets a NaN time through, because every comparison against NaN is false
+        if (times.length < MIN_KEYS) {
+            throw new IllegalArgumentException("a blend curve needs at least " + MIN_KEYS
+                    + " keys, got " + times.length);
+        }
+        for (int key = 0; key < times.length; key++) {
+            if (Float.isNaN(times[key]) || Float.isInfinite(times[key])) {
+                throw new IllegalArgumentException("blend curve key " + key + " is at " + times[key]);
+            }
+        }
         float[] keyTimes = times.clone();
         float[] keyValues = extractValues(keyTimes.length, values);
         this.times = keyTimes;
@@ -148,9 +162,12 @@ public final class BlendCurve {
      */
     public BlendCurve withKeyMoved(int key, float x, float y) {
         float[] movedTimes = times.clone();
-        float low = key == 0 ? Float.NEGATIVE_INFINITY : times[key - 1] + MIN_GAP;
+        float low = key == 0 ? 0f : times[key - 1] + MIN_GAP;
         float high = key == times.length - 1 ? Float.POSITIVE_INFINITY : times[key + 1] - MIN_GAP;
-        movedTimes[key] = Math.max(low, Math.min(high, x));
+        // ⚠️ Neighbours closer together than two gaps leave no room at all (low > high), and
+        // clamping into an empty interval would put the key PAST its neighbour and throw out of the
+        // constructor. A curve that tight can only come from a file, but a drag must not explode.
+        movedTimes[key] = low > high ? times[key] : Math.max(low, Math.min(high, x));
         float[] plain = plainValues();
         plain[key] = y;
         return new BlendCurve(interp, movedTimes, plain);
@@ -276,8 +293,12 @@ public final class BlendCurve {
                 return fallback;
             }
             if (Float.isNaN(times[key]) || Float.isNaN(values[key])
-                    || Float.isInfinite(times[key]) || times[key] <= previous) {
-                return fallback;   // CurveSampling requires strictly ascending times
+                    || Float.isInfinite(times[key]) || times[key] <= previous
+                    || times[key] < 0f) {
+                // ⚠️ The negative check is not decoration: CurveSampling.validate THROWS on a
+                // negative key time, and this method promises a fallback rather than an exception.
+                // Without it, one hand-edited attr took the whole blueprint's compile down with it.
+                return fallback;
             }
             previous = times[key];
         }
@@ -301,6 +322,9 @@ public final class BlendCurve {
 
     @Override
     public int hashCode() {
-        return java.util.Arrays.hashCode(times) * 31 + interp.hashCode();
+        // every field equals() looks at, or two curves through the same keys with different values
+        // would share a bucket for no reason
+        return (java.util.Arrays.hashCode(times) * 31 + java.util.Arrays.hashCode(values)) * 31
+                + interp.hashCode();
     }
 }

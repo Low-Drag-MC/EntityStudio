@@ -15,6 +15,7 @@ WEIGHTS = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/BlendProfileW
 COMPILER = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java"
 CURVE = "src/main/java/com/lowdragmc/entitystudio/core/blend/BlendCurve.java"
 OPTION = "src/main/java/com/lowdragmc/entitystudio/core/blend/AlphaBlendOption.java"
+MONTAGE_DOC = "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageDocument.java"
 
 MUTATIONS = [
     # ---- the blend mode (T1)
@@ -31,8 +32,8 @@ MUTATIONS = [
      'wire.stringAttr("blendMode", AlphaBlendOption.DEFAULT.name()), AlphaBlendOption.LINEAR);'),
 
     ("a Time Factor eases BEFORE dividing", WEIGHTS,
-     "            case TIME_FACTOR -> option.apply(timeFactor(factor, alpha), curve);",
-     "            case TIME_FACTOR -> timeFactor(factor, option.apply(alpha, curve));"),
+     "        float boneAlpha = option.apply(timeFactor(factor, alpha), curve);",
+     "        float boneAlpha = timeFactor(factor, option.apply(alpha, curve));"),
 
     ("a Weight Factor eases AFTER scaling", WEIGHTS,
      "            case WEIGHT_FACTOR -> weightFactor(factor, option.apply(alpha, curve));",
@@ -42,9 +43,34 @@ MUTATIONS = [
      "            case BLEND_MASK -> option.apply(alpha, curve);",
      "            case BLEND_MASK -> alpha;"),
 
+    # Unreal's begin-value term, which is 0 for all fourteen built-ins and NOT 0 for a drawn curve
+    # that starts above the floor — so only a Custom curve can tell this one from the truth
+    ("the Time Factor drops Unreal's begin-value term", WEIGHTS,
+     "        return clamp(begin + boneAlpha * (1f - begin), ZERO_ANIMWEIGHT_THRESH, 1f);",
+     "        return clamp(boneAlpha, ZERO_ANIMWEIGHT_THRESH, 1f);"),
+
+    ("the factor >= 1 fast path grows a begin term Unreal does not have", WEIGHTS,
+     "        if (factor >= 1f - ZERO_ANIMWEIGHT_THRESH) {\n"
+     "            return option.apply(clamp01(alpha), curve);\n        }",
+     "        if (false) {\n            return option.apply(clamp01(alpha), curve);\n        }"),
+
     ("the profiled path is handed the EASED alpha", SM,
      "            evaluateProfiled(instance, out, s, linearAlpha(s));",
      "            evaluateProfiled(instance, out, s, transitionAlpha(s));"),
+
+    # the relevancy gate this round REMOVED: a crossfade whose weight sits at 0 or 1 for a stretch
+    # (a drawn curve can) would freeze that side's playheads while its stateTime kept running
+    ("a crossfade stops updating the side whose weight is 0", SM,
+     "            sm.states[s.from].poseRoot.update(instance, wf, dt);\n"
+     "            sm.states[s.to].poseRoot.update(instance, wt, dt);",
+     "            if (relevant(wf)) {\n"
+     "                sm.states[s.from].poseRoot.update(instance, wf, dt);\n            }\n"
+     "            if (relevant(wt)) {\n"
+     "                sm.states[s.to].poseRoot.update(instance, wt, dt);\n            }"),
+
+    # ⚠️ Deliberately NOT a mutation: `double clock` back to `float`. It would survive, and it
+    # should — the difference only shows after about 2^20 seconds of updates, which no test is
+    # going to run. The reason it is a double is written on the field.
 
     # ---- Disabled (T2)
     ("a disabled transition is compiled anyway", COMPILER,
@@ -70,8 +96,8 @@ MUTATIONS = [
      "                    && s.clock - s.lastEntry[cur] < tr.minTimeBeforeReentry) {"),
 
     ("an entry nobody has ever made reads as 'just now'", SM,
-     "            java.util.Arrays.fill(s.lastEntry, Float.NEGATIVE_INFINITY);",
-     "            java.util.Arrays.fill(s.lastEntry, 0f);"),
+     "            java.util.Arrays.fill(s.lastEntry, Double.NEGATIVE_INFINITY);",
+     "            java.util.Arrays.fill(s.lastEntry, 0d);"),
 
     ("entering a state is not recorded", SM,
      "        s.lastEntry[target] = s.clock;",
@@ -95,12 +121,31 @@ MUTATIONS = [
      "            float slope = 0f;"),
 
     ("a key may be dragged past its neighbour", CURVE,
-     "        movedTimes[key] = Math.max(low, Math.min(high, x));",
+     "        movedTimes[key] = low > high ? times[key] : Math.max(low, Math.min(high, x));",
      "        movedTimes[key] = x;"),
 
     ("a key dropped on top of another is taken anyway", CURVE,
      "        if (at < times.length && times[at] - x < MIN_GAP) {\n            return this;\n        }",
      "        if (false) {\n            return this;\n        }"),
+
+    # ⚠️ the OTHER side of the same guard. An exact hit stops the scan on the key and is refused by
+    # the first one, so until a test dropped a key just to the RIGHT of an existing one this branch
+    # was never executed at all.
+    ("a key dropped just right of another is taken anyway", CURVE,
+     "        if (at > 0 && x - times[at - 1] < MIN_GAP) {\n            return this;\n        }",
+     "        if (false) {\n            return this;\n        }"),
+
+    ("a key with no room between its neighbours is pushed past one", CURVE,
+     "        movedTimes[key] = low > high ? times[key] : Math.max(low, Math.min(high, x));",
+     "        movedTimes[key] = Math.max(low, Math.min(high, x));"),
+
+    ("a negative key time is read rather than refused", CURVE,
+     "                    || times[key] < 0f) {",
+     "                    || false) {"),
+
+    ("one key counts as a curve", CURVE,
+     "        if (times.length < MIN_KEYS) {",
+     "        if (false) {"),
 
     ("the last two keys can be deleted as well", CURVE,
      "        if (times.length <= MIN_KEYS) {\n            return this;\n        }",
@@ -112,7 +157,8 @@ MUTATIONS = [
 
     ("a NaN or out-of-order key is read rather than refused", CURVE,
      "            if (Float.isNaN(times[key]) || Float.isNaN(values[key])\n"
-     "                    || Float.isInfinite(times[key]) || times[key] <= previous) {",
+     "                    || Float.isInfinite(times[key]) || times[key] <= previous\n"
+     "                    || times[key] < 0f) {",
      "            if (false) {"),
 
     ("Custom ignores the curve beside it", OPTION,
@@ -122,6 +168,14 @@ MUTATIONS = [
     ("the compiler drops the drawn curve", COMPILER,
      '        BlendCurve blendCurve = BlendCurve.parse(wire.stringAttr("curve", ""), BlendCurve.LINEAR);',
      "        BlendCurve blendCurve = BlendCurve.LINEAR;"),
+
+    ("the compiler stops warning about a Custom mode nobody drew", COMPILER,
+     "        if (blendMode == AlphaBlendOption.CUSTOM && blendCurve.isLinearRamp()) {",
+     "        if (false) {"),
+
+    ("the montage blend menu offers Custom too, where it would mean linear", MONTAGE_DOC,
+     "            if (option != AlphaBlendOption.CUSTOM) {",
+     "            if (true) {"),
 
     ("the curve is not remembered when the transition starts", SM,
      "            s.blendCurve = tr.blendCurve;",
@@ -170,7 +224,8 @@ MUTATIONS = [
 
 # The suites that claim this ground. Anything outside them is not part of the claim.
 TEST_FILTERS = ["*TransitionSettingsTest", "*BlendCurveTest", "*BlendProfile*",
-                "*StateMachineTest", "*DebugWeightTest", "*AlphaBlendTest"]
+                "*StateMachineTest", "*DebugWeightTest", "*AlphaBlendTest",
+                "*MontageDocumentTest"]
 
 
 def run_tests():

@@ -1120,6 +1120,23 @@ public class SkeletonEditorScenario implements UIScenario {
         // picker that only asked "is this a profile".
         s.step("scroll the pane to the tables", ctx -> skeletonPanel(ctx).scrollForTest(1f))
                 .settleMs(300);
+        // ⚠️⚠️ The picker has to be REACHABLE, not merely present. An element scrolled out of its
+        // panel still has bounds, so a drop aimed at one lands on the canvas behind and does
+        // nothing at all — which is exactly how this scenario failed when the transition inspector
+        // grew: "the option holds it" went red and blamed the option. The hit test is what tells
+        // the two apart, and it is why this is asserted before the drag rather than after it.
+        s.check("the picker is the thing at that point, not something in front of it", ctx -> {
+            float[] at = centreOf(ctx, "#es_transition_blend_profile", 0);
+            var hit = ctx.requireUI().hitTestAtScreen(at[0], at[1]);
+            var picker = ctx.el("#es_transition_blend_profile").element();
+            ctx.log("hit = " + (hit == null ? "null" : hit.getClass().getSimpleName() + "#" + hit.getId()));
+            for (var e = hit; e != null; e = e.getParent()) {
+                if (e == picker) {
+                    return true;
+                }
+            }
+            return false;
+        });
         EsUiTest.drag(s, "drag the Time Factor table onto the transition's picker",
                 ctx -> paneProfile(ctx, TIMING),
                 ctx -> centreOf(ctx, "#es_transition_blend_profile", 0));

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.blend.BlendCurve;
@@ -43,6 +44,12 @@ class TransitionSettingsTest {
      * @param attrs extra transition attributes, merged over the defaults
      */
     private static AnimGraphInstance machine(Map<String, Object> attrs) {
+        return machine(attrs, constX("a", "spine", 0f, 1f, true),
+                constX("b", "spine", 10f, 1f, true));
+    }
+
+    /** The same machine over clips of the caller's choosing — one that moves, for a timing test. */
+    private static AnimGraphInstance machine(Map<String, Object> attrs, Clip... clips) {
         GB sm = new GB(IRGraph.STATE_MACHINE);
         IRNode entry = sm.add(NodeTypeIds.ENTRY);
         IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
@@ -69,8 +76,7 @@ class TransitionSettingsTest {
         g.nest(node.id().toString(), sm.build());
 
         AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
-                resolver(constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true)))
-                .newInstance();
+                resolver(clips)).newInstance();
         instance.update(0f);
         return instance;
     }
@@ -125,13 +131,24 @@ class TransitionSettingsTest {
         assertEquals(10f * AlphaBlendOption.DEFAULT.apply(0.25f), spineX(instance), EPS);
     }
 
-    /** However it is shaped, it ends exactly on the target — an easing is not an offset. */
+    /**
+     * However it is shaped, it arrives on the target — an easing is not an offset.
+     *
+     * <p>⚠️ Sampled <b>just before</b> the end as well as after it, and against the mode's own
+     * number. Reading only after {@code update(1.1f)} proves nothing about the easing at all: the
+     * transition has finished by then and the pose comes from the target's subtree alone, so
+     * deleting the blend mode entirely would still pass. The 0.999 sample is every one of the
+     * fifteen shapes read back off the posed skeleton — CircularIn is the furthest from the target
+     * there, at 0.955, because it arrives on a vertical tangent.
+     */
     @Test
-    void everyBlendModeStillFinishesOnTheTarget() {
+    void everyBlendModeShapesTheCrossfadeAndStillFinishesOnTheTarget() {
         for (AlphaBlendOption option : AlphaBlendOption.values()) {
             AnimGraphInstance instance = machine(Map.of("blendMode", option.name()));
             fire(instance);
-            instance.update(1.1f);
+            instance.update(0.999f);
+            assertEquals(10f * option.apply(0.999f), spineX(instance), EPS, option.name());
+            instance.update(0.2f);
             assertEquals(10f, spineX(instance), EPS, option.name());
         }
     }
@@ -186,12 +203,51 @@ class TransitionSettingsTest {
         assertEquals(3f, spineX(instance), EPS);
     }
 
-    /** A drawn curve still ends on the target: the ends of the bezier are pinned, not authored. */
+    /**
+     * ⚠️⚠️⚠️ <b>A side of the crossfade whose weight is 0 still gets its time.</b> Unreal updates
+     * both states for the whole transition ({@code AnimNode_StateMachine.cpp:898-914}, "update both
+     * states"), and a drawn curve is what makes the difference visible: this one holds at 0 for the
+     * first half, so a relevancy gate on the blend weight would freeze the target's playhead for
+     * half a second and then blend in a pose half a second stale.
+     *
+     * <p>The target's clip ramps, so its own playhead is readable straight off the pose — with a
+     * constant clip (every other fixture in this file) the freeze is invisible.
+     *
+     * <p>⚠️⚠️ <b>Two steps, and the first one lands inside the flat stretch.</b> One big
+     * {@code update(0.75f)} cannot see this at all: by the time it is read the alpha has left 0, so
+     * both sides were relevant for that step and got their time. The freeze only happens on a step
+     * taken <i>while</i> the weight is 0 — the mutation sweep is what pointed that out, by surviving
+     * the single-step version of this test.
+     */
+    @Test
+    void theSideOfACrossfadeAtZeroWeightStillAdvancesItsOwnClip() {
+        // held at 0 until half way, then a straight run to 1
+        BlendCurve held = new BlendCurve(Interpolation.LINEAR,
+                new float[]{0f, 0.5f, 1f}, new float[]{0f, 0f, 1f});
+        AnimGraphInstance instance = machine(custom(held), constX("a", "spine", 0f, 1f, true),
+                linearX("b", "spine", 100f, 200f, 1f, true));
+        fire(instance);
+
+        instance.update(0.3f);
+        assertEquals(0f, held.apply(0.3f), EPS, "the fixture's curve has to be flat at 0 here");
+        assertEquals(0f, spineX(instance), EPS, "nothing of the target is showing yet");
+
+        instance.update(0.45f);
+        // alpha = curve(0.75) = 0.5, and the target's clip has had the whole 0.75s: 100 + 75 = 175
+        assertEquals(0.5f, held.apply(0.75f), EPS, "and half way up by now");
+        assertEquals(0.5f * 175f, spineX(instance), 0.5f,
+                "the target blended in at its 0.75s pose, not at the 0.45s one it would have"
+                        + " if the flat stretch had given it no time");
+    }
+
+    /** A drawn curve still arrives: its last key is the end of the blend, whatever the shape did. */
     @Test
     void aDrawnCurveStillFinishesOnTheTarget() {
         AnimGraphInstance instance = machine(custom(DRAWN));
         fire(instance);
-        instance.update(1.1f);
+        instance.update(0.999f);
+        assertEquals(10f * DRAWN.apply(0.999f), spineX(instance), EPS, "still on its own curve");
+        instance.update(0.2f);
         assertEquals(10f, spineX(instance), EPS);
     }
 
@@ -247,6 +303,38 @@ class TransitionSettingsTest {
         fire(instance);
         instance.update(1.1f);
         assertEquals(10f, spineX(instance), EPS);
+    }
+
+    /**
+     * ⚠️ Disabled is skipped <b>before</b> its rule graph is compiled, which is what the setting is
+     * for: "parking a transition you are not finished with" (its tooltip). Here the wire names a
+     * rule graph that is not there at all — an error the compiler reports for any live transition —
+     * and the compile comes out clean because the wire is switched off.
+     */
+    @Test
+    void aDisabledTransitionIsNotCompiledAtAllSoItsRuleGraphIsNeverLookedAt() {
+        GB sm = new GB(IRGraph.STATE_MACHINE);
+        IRNode entry = sm.add(NodeTypeIds.ENTRY);
+        IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
+        IRNode b = sm.add(NodeTypeIds.STATE, opts("name", "B"));
+        sm.wire(entry, "out", a, "in");
+        sm.nest(a.id().toString(), clipBody("a"));
+        sm.nest(b.id().toString(), clipBody("b"));
+        // the nested key points at nothing: for a live transition this is "references a missing
+        // rule graph", an error
+        sm.wire(a, "out", b, "in", Map.of("duration", 1f, "disabled", true), "rule-that-is-not-there");
+
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode node = g.add(NodeTypeIds.STATE_MACHINE);
+        g.wire(node, "pose", out, "result");
+        g.nest(node.id().toString(), sm.build());
+
+        var result = AnimGraphCompiler.compile(g.build());
+        assertTrue(result.success(), () -> "report: " + result.report().messages());
+        assertFalse(result.report().messages().stream()
+                        .anyMatch(m -> m.text().contains("missing rule graph")),
+                () -> "and it did not even look: " + result.report().messages());
     }
 
     /** A machine whose only way out is disabled compiles — with the warning, not an error. */
@@ -369,9 +457,9 @@ class TransitionSettingsTest {
     }
 
     /**
-     * ⚠️ A transition's End notify is held on the machine's state while the blend runs, so the one
-     * that fired has to be forgotten: the next transition may name none, and a leftover would fire
-     * the previous one's when <i>it</i> finishes.
+     * ⚠️ A transition's End notify is held on the machine's state while the blend runs, so what
+     * the <b>next</b> transition fires when it finishes has to be its own — a transition that names
+     * none must be silent, however loud the one before it was.
      */
     @Test
     void aFiredEndNotifyDoesNotFollowTheNextTransition() {
@@ -428,6 +516,73 @@ class TransitionSettingsTest {
         assertEquals(10f, spineX(instance), EPS);
         instance.update(0.1f);
         assertEquals(0f, spineX(instance), EPS, "nothing stops it going straight back");
+    }
+
+    /**
+     * ⚠️⚠️ <b>The de-bounce is a fact about the TARGET STATE, not about this transition.</b> The
+     * two-state fixture above cannot tell the difference — the only way into B is A → B, so "B was
+     * entered 0.2s ago" and "this transition fired 0.2s ago" are the same instant, and a
+     * per-transition timestamp would pass every assertion in this file.
+     *
+     * <p>So: three states, and the transition under test has <b>never fired</b>. Coming into B
+     * through A and leaving for C still puts C → B on cooldown, because the cooldown belongs to B.
+     */
+    @Test
+    void theDelayIsAboutTheTargetState_soATransitionThatNeverFiredIsStillBlocked() {
+        AnimGraphInstance instance = threeStateLoop(0.5f);
+
+        instance.update(0.1f);
+        assertEquals(10f, spineX(instance), EPS, "A → B, entering B for the first time");
+        instance.update(0.1f);
+        assertEquals(20f, spineX(instance), EPS, "B → C, which has no delay of its own");
+        instance.update(0.1f);
+        assertEquals(20f, spineX(instance), EPS,
+                "C → B is blocked: B was entered 0.2s ago, even though THIS transition never fired");
+        instance.update(0.1f);
+        assertEquals(20f, spineX(instance), EPS, "and it stays blocked while B's cooldown runs");
+        instance.update(0.3f);
+        assertEquals(10f, spineX(instance), EPS, "past B's cooldown it goes back");
+    }
+
+    /**
+     * A → B → C → B, every rule the same {@code go} variable, all of them instant; {@code delay} is
+     * the re-entry rule on the two transitions that target B, and B → C has none.
+     */
+    private static AnimGraphInstance threeStateLoop(float delay) {
+        GB sm = new GB(IRGraph.STATE_MACHINE);
+        IRNode entry = sm.add(NodeTypeIds.ENTRY);
+        IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
+        IRNode b = sm.add(NodeTypeIds.STATE, opts("name", "B"));
+        IRNode c = sm.add(NodeTypeIds.STATE, opts("name", "C"));
+        sm.wire(entry, "out", a, "in");
+        sm.nest(a.id().toString(), clipBody("a"));
+        sm.nest(b.id().toString(), clipBody("b"));
+        sm.nest(c.id().toString(), clipBody("c"));
+        for (String key : new String[]{"rule-ab", "rule-bc", "rule-cb"}) {
+            GB rule = new GB(IRGraph.TRANSITION_RULE);
+            IRNode result = rule.add(NodeTypeIds.RESULT);
+            IRNode get = rule.add(NodeTypeIds.VAR_GET, opts("var", "go"));
+            rule.wire(get, "out", result, "in");
+            sm.nest(key, rule.build());
+        }
+        sm.wire(a, "out", b, "in", Map.of("duration", 0f, "minTimeBeforeReentry", delay), "rule-ab");
+        sm.wire(b, "out", c, "in", Map.of("duration", 0f), "rule-bc");
+        sm.wire(c, "out", b, "in", Map.of("duration", 0f, "minTimeBeforeReentry", delay), "rule-cb");
+
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.var("go", VarType.BOOL, 0f);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode node = g.add(NodeTypeIds.STATE_MACHINE);
+        g.wire(node, "pose", out, "result");
+        g.nest(node.id().toString(), sm.build());
+
+        AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
+                resolver(constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true),
+                        constX("c", "spine", 20f, 1f, true)))
+                .newInstance();
+        instance.update(0f);
+        instance.setBool(instance.paramIndex("go"), true);
+        return instance;
     }
 
     /** ⚠️ "Never been there" must not read as "just been there", or a machine can never start moving. */

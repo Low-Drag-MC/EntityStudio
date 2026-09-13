@@ -78,7 +78,8 @@ public class StateMachineCanvas extends GraphView {
     private static final int SELECTED_COLOR = 0xFFFF8800;
     /** A transition that is switched off: dimmer than the entry arrow, which is already quiet. */
     private static final int DISABLED_COLOR = 0xFF5A5A5A;
-    private static final int DISABLED_FILL = 0xFF6E6E6E;
+    /** Public because the screenshot test counts pixels of exactly this fill. */
+    public static final int DISABLED_FILL = 0xFF6E6E6E;
     /** Transition marker: radius, distance from the shared line, spacing between siblings. */
     private static final float MARKER_RADIUS = 7;
     private static final float MARKER_OFFSET = 11;
@@ -398,7 +399,7 @@ public class StateMachineCanvas extends GraphView {
                     -1f, false).setWheel(0.05f);
             reentry.textField.setId("es_transition_min_time_before_reentry");
             reentry.setTips("es.transition.min_time_before_reentry.tips");
-            group.addConfigurator(collapsed("es.transition.rules", null, disabled, reentry));
+            group.addConfigurator(collapsed("es.transition.rules", disabled, reentry));
             // Unreal's TransitionStart / TransitionEnd (AnimStateTransitionNode.h:81-92): a notify
             // name, delivered to the Event Graph's On Anim Notify exactly as a clip's named notify
             var startNotify = new StringConfigurator("es.transition.start_notify",
@@ -413,7 +414,7 @@ public class StateMachineCanvas extends GraphView {
                     "", false);
             endNotify.textField.setId("es_transition_end_notify");
             endNotify.setTips("es.transition.end_notify.tips");
-            group.addConfigurator(collapsed("es.transition.notifies", null, startNotify, endNotify));
+            group.addConfigurator(collapsed("es.transition.notifies", startNotify, endNotify));
             father.addConfigurator(group);
         });
     }
@@ -424,18 +425,13 @@ public class StateMachineCanvas extends GraphView {
      * <p>Unreal files the same settings under details categories; here it is also what keeps the
      * pane usable, since it is a corner overlay rather than a full-height details panel. The
      * header's id is the group's, so a test can click it open.
-     *
-     * @param tips a tips key for the header, or null
      */
-    private static ConfiguratorGroup collapsed(String nameKey, @Nullable String tips,
+    private static ConfiguratorGroup collapsed(String nameKey,
                                                com.lowdragmc.lowdraglib2.configurator.ui.Configurator... rows) {
         ConfiguratorGroup group = new ConfiguratorGroup(nameKey, true);
         // ⚠️ the "_group" suffix, not the bare key: the row inside a one-row group is named after
         // the same thing, and two elements answering one selector is a query that picks either
         group.setId(nameKey.replace('.', '_') + "_group");
-        if (tips != null) {
-            group.setTips(tips);
-        }
         group.addConfigurators(rows);
         return group;
     }

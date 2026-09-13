@@ -342,11 +342,10 @@ public class StateMachineScenario implements UIScenario {
     /** How much of the canvas is the fill a switched-off transition's marker is drawn in. */
     private static int greyMarkerPixels(TestContext ctx) {
         StateMachineCanvas canvas = canvas(ctx);
-        return canvas == null ? 0 : EsUiTest.countPixels(canvas, DISABLED_MARKER_FILL, 6);
+        return canvas == null ? 0
+                : EsUiTest.countPixels(canvas, StateMachineCanvas.DISABLED_FILL, 6);
     }
 
-    /** {@code StateMachineCanvas.DISABLED_FILL} — the one number the two files have to share. */
-    private static final int DISABLED_MARKER_FILL = 0xFF6E6E6E;
     private static final String GREY_BEFORE = "greyMarkerPixelsBefore";
 
     private static BlendCurveConfigurator.Plot plot(TestContext ctx) {

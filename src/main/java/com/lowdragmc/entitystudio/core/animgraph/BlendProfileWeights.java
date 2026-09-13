@@ -7,23 +7,26 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Turns a transition's single alpha into one alpha per bone — Unreal's
- * {@code UBlendProfile::CalculateBoneWeight} ({@code BlendProfile.cpp:415-470}), specialised to the
+ * {@code UBlendProfile::CalculateBoneWeight} ({@code BlendProfile.cpp:415-477}), specialised to the
  * one blend this project has.
  *
  * <h2>What "specialised" removes, and why it is safe</h2>
  *
- * <p>Unreal's version is written against an {@code FAlphaBlend}, so it samples a blend <i>option</i>
- * curve twice and carries a {@code BlendStartAlpha} for a transition interrupted part-way through.
- * The curve is here — {@code easing} plus its optional drawn {@link BlendCurve}, applied per mode
- * exactly where Unreal applies it (see {@link #boneAlpha}). {@code BlendStartAlpha} is not:
- * {@code StateMachineNode} refuses a new transition while one is in flight (v1a), so it is always 0,
- * which drops Unreal's Time Factor branch to {@code alpha / factor} — also exactly what its own
- * comment says it computes: <i>"we basically scale the current blend's alpha by the bone's
- * factor"</i>.
+ * <p>Unreal's version is written against an {@code FAlphaBlend}, so it carries a
+ * {@code BlendStartAlpha} for a transition interrupted part-way through. That is the only thing
+ * missing here: {@code StateMachineNode} refuses a new transition while one is in flight (v1a), so
+ * {@code BlendStartAlpha} is always 0.
  *
- * <p>⚠️ If interruptible transitions ever land, this is the file that has to grow that term back —
- * not the caller. The specialisation is stated here so that it is one place to check rather than a
- * silent assumption in a state machine.
+ * <p>⚠️⚠️ <b>It does NOT drop Unreal's begin-value term.</b> With {@code BlendStartAlpha == 0} the
+ * term is {@code AlphaToBlendOption(0)}, which is 0 for all fourteen built-in easings — and
+ * <i>not</i> 0 for a drawn curve whose first key sits above the floor. An earlier version of this
+ * file collapsed the Time Factor branch to {@code ease(alpha / factor)} on the strength of the
+ * built-ins; the term is spelled out in {@link #boneAlpha} instead, so a curve that starts at 0.3
+ * starts there for every bone rather than only for the ones the profile does not mention.
+ *
+ * <p>⚠️ If interruptible transitions ever land, this is the file that has to grow the
+ * {@code BlendStartAlpha} half back — not the caller. The specialisation is stated here so that it
+ * is one place to check rather than a silent assumption in a state machine.
  */
 public final class BlendProfileWeights {
 
@@ -49,29 +52,23 @@ public final class BlendProfileWeights {
      * @param easing the transition's blend mode, applied where Unreal applies it — see below
      * @return this bone's blend alpha, always in {@code [0, 1]}
      *
+     * @param curve  the shape {@link AlphaBlendOption#CUSTOM} reads; null is linear, which is
+     *               Unreal's behaviour for an empty curve slot
+     *
      * <p>⚠️⚠️ <b>Which alpha each mode eases is not the same, and it is Unreal's arrangement rather
      * than a choice.</b> A transition hands {@code UBlendProfile::UpdateBoneWeights} both its eased
      * alpha (as {@code MainWeight}) and its {@code FAlphaBlend} (which still knows the linear one),
-     * and {@code CalculateBoneWeight} ({@code BlendProfile.cpp:415-476}) reads a different one per
+     * and {@code CalculateBoneWeight} ({@code BlendProfile.cpp:415-477}) reads a different one per
      * mode: a <b>Time Factor</b> divides the <i>linear</i> alpha by the factor and eases the result
      * — that is what "this bone takes half the time" means, a shorter blend with the same shape —
      * while a <b>Weight Factor</b> scales the <i>eased</i> weight. Easing first and then dividing
      * would give a bone that arrives early on a curve nobody authored.
      */
     public static float boneAlpha(BlendProfileMode mode, float factor, float alpha,
-                                  AlphaBlendOption easing) {
-        return boneAlpha(mode, factor, alpha, easing, null);
-    }
-
-    /**
-     * The same, for an easing that can be {@link AlphaBlendOption#CUSTOM} — {@code curve} is the
-     * shape it reads, and a null one is linear (Unreal's behaviour for an empty curve slot).
-     */
-    public static float boneAlpha(BlendProfileMode mode, float factor, float alpha,
                                   AlphaBlendOption easing, @Nullable BlendCurve curve) {
         AlphaBlendOption option = easing == null ? AlphaBlendOption.LINEAR : easing;
         return switch (mode) {
-            case TIME_FACTOR -> option.apply(timeFactor(factor, alpha), curve);
+            case TIME_FACTOR -> timeFactorWeight(factor, alpha, option, curve);
             case WEIGHT_FACTOR -> weightFactor(factor, option.apply(alpha, curve));
             // A mask is not a transition modifier — its number IS the weight, and it is read
             // directly by the layered blend. Answering with the transition's alpha is the
@@ -85,21 +82,38 @@ public final class BlendProfileWeights {
      * <i>"0.5 means it takes half the time of the transition [...] A bone value of 0 means the bone
      * will instantly transition into the target state."</i>
      *
-     * <p>⚠️ The {@code factor >= 1} fast path is not only an optimisation, it is the correct answer:
-     * dividing by a factor of exactly 1 gives {@code alpha} back, and Unreal short-circuits it
-     * because <i>"most bones will have a bone factor of 1"</i> — which for a sparse profile means
-     * every bone the author never mentioned.
+     * <p>Unreal's Time Factor branch with {@code BlendStartAlpha == 0}
+     * ({@code BlendProfile.cpp:420-450}), term for term:
+     * {@code RealBeginValue + ease(alpha / factor) * (Desired - RealBeginValue)}, where
+     * {@code Desired} is 1 and {@code RealBeginValue} is {@code ease(0)}.
+     *
+     * <p>⚠️ The {@code factor >= 1} fast path is not only an optimisation, it is the correct answer
+     * <b>and Unreal's own</b>: it returns {@code MainWeight} — the transition's eased alpha — with
+     * no begin term at all, and short-circuits it because <i>"most bones will have a bone factor of
+     * 1"</i>, which for a sparse profile means every bone the author never mentioned.
+     *
+     * <p>⚠️⚠️ {@code ease(0)} is 0 for every built-in easing, so this reads as
+     * {@code ease(alpha / factor)} for all of them — and it is <b>not</b> 0 for a drawn curve whose
+     * first key is above the floor. Dropping the term would leave such a curve starting from 0 on
+     * the profiled bones and from its first key everywhere else.
      */
-    /** The <b>un-eased</b> time-factor alpha; the caller eases the result (see {@link #boneAlpha}). */
-    private static float timeFactor(float factor, float alpha) {
+    private static float timeFactorWeight(float factor, float alpha, AlphaBlendOption option,
+                                          @Nullable BlendCurve curve) {
         if (factor >= 1f - ZERO_ANIMWEIGHT_THRESH) {
-            return clamp01(alpha);
+            return option.apply(clamp01(alpha), curve);
         }
+        float begin = option.apply(0f, curve);
+        float boneAlpha = option.apply(timeFactor(factor, alpha), curve);
+        return clamp(begin + boneAlpha * (1f - begin), ZERO_ANIMWEIGHT_THRESH, 1f);
+    }
+
+    /** The <b>un-eased</b> time-factor alpha; {@link #timeFactorWeight} eases the result. */
+    private static float timeFactor(float factor, float alpha) {
         float clampedFactor = clamp01(factor);
         if (clampedFactor <= ZERO_ANIMWEIGHT_THRESH) {
             return 1f;   // no time at all: this bone is already there
         }
-        return clamp(clamp01(alpha / clampedFactor), ZERO_ANIMWEIGHT_THRESH, 1f);
+        return clamp01(alpha / clampedFactor);
     }
 
     /**

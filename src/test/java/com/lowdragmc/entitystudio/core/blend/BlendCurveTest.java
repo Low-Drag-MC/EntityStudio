@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -126,12 +127,23 @@ class BlendCurveTest {
         assertFalse(three.isLinearRamp());
     }
 
-    /** Two keys at one x has no single answer, so a key landing on one is refused. */
+    /**
+     * Two keys at one x has no single answer, so a key landing on one is refused — and "landing on"
+     * means <b>within the gap</b>, from either side.
+     *
+     * <p>⚠️ Both sides on purpose: an exact hit stops the scan at that key and is refused by the
+     * first guard, so with only exact hits here the second guard — the one for a key dropped just
+     * to the RIGHT of an existing one — was never run at all.
+     */
     @Test
-    void aKeyOnTopOfAnExistingOneIsRefused() {
-        assertSame(BlendCurve.LINEAR, BlendCurve.LINEAR.withKeyAdded(0f, 0.5f));
-        assertSame(BlendCurve.LINEAR, BlendCurve.LINEAR.withKeyAdded(1f, 0.5f));
-        assertEquals(3, BlendCurve.LINEAR.withKeyAdded(0.5f, 0.5f).keyCount());
+    void aKeyOnTopOfAnExistingOneIsRefusedFromEitherSide() {
+        assertSame(BlendCurve.LINEAR, BlendCurve.LINEAR.withKeyAdded(0f, 0.5f), "exactly on the first");
+        assertSame(BlendCurve.LINEAR, BlendCurve.LINEAR.withKeyAdded(1f, 0.5f), "exactly on the last");
+        assertSame(BlendCurve.LINEAR, BlendCurve.LINEAR.withKeyAdded(5e-4f, 0.5f),
+                "half a gap to the right of the first");
+        assertSame(BlendCurve.LINEAR, BlendCurve.LINEAR.withKeyAdded(1f - 5e-4f, 0.5f),
+                "half a gap to the left of the last");
+        assertEquals(3, BlendCurve.LINEAR.withKeyAdded(0.5f, 0.5f).keyCount(), "and clear of both");
     }
 
     /**
@@ -191,6 +203,13 @@ class BlendCurveTest {
         }
     }
 
+    /**
+     * ⚠️ A malformed curve must come back as the fallback and never as an exception: this is the
+     * one path that reads a string nobody validated (a hand-edited asset, a file from a newer
+     * build), and it runs inside the blueprint compile. A negative key time is the sharp one —
+     * {@code CurveSampling.validate} <b>throws</b> on it, so letting one through here used to take
+     * the whole compile down.
+     */
     @Test
     void parseKeepsTheFallbackForAnythingItCannotRead() {
         BlendCurve fallback = curve(Interpolation.STEP, 0f, 0f, 1f, 1f);
@@ -198,10 +217,37 @@ class BlendCurveTest {
                 null, "", "   ", "LINEAR", "|0,0;1,1", "SPLINE|0,0;1,1", "LINEAR|0,0",
                 "LINEAR|1,0;0,1",          // not ascending
                 "LINEAR|0,0;0,1",          // two keys at one x
-                "LINEAR|0,x;1,1", "LINEAR|0;1,1", "LINEAR|NaN,0;1,1"}) {
+                "LINEAR|-0.5,0.0;1.0,1.0", // negative time: validate would throw
+                "LINEAR|0,x;1,1", "LINEAR|0;1,1", "LINEAR|NaN,0;1,1", "LINEAR|Infinity,0;1,1"}) {
             assertSame(fallback, BlendCurve.parse(malformed, fallback),
                     "should have been refused: " + malformed);
         }
+    }
+
+    /** The constructor enforces what the fields claim, rather than leaving it to the sampler. */
+    @Test
+    void oneKeyIsNotACurveAndNaNIsNotAKey() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new BlendCurve(Interpolation.LINEAR, new float[]{0.5f}, new float[]{0.3f}),
+                "a single key is a constant, not a shape");
+        assertThrows(IllegalArgumentException.class,
+                () -> new BlendCurve(Interpolation.LINEAR, new float[]{0f, Float.NaN},
+                        new float[]{0f, 1f}),
+                "CurveSampling's ascending check cannot see a NaN — every comparison with it is false");
+    }
+
+    /**
+     * ⚠️ Keys closer together than two gaps leave nowhere to put the one being dragged. Clamping
+     * into that empty interval would push it past its neighbour and throw out of the constructor,
+     * so it stays where it is. Only a file can be this tight — {@code withKeyAdded} keeps a gap.
+     */
+    @Test
+    void draggingAKeyWithNoRoomLeavesItAlone() {
+        BlendCurve tight = BlendCurve.parse("LINEAR|0.0,0.0;0.0005,0.5;0.001,1.0", BlendCurve.LINEAR);
+        assertEquals(3, tight.keyCount(), "the fixture has to be the tight curve, not the fallback");
+        BlendCurve dragged = tight.withKeyMoved(1, 0.8f, 0.9f);
+        assertEquals(tight.keyTime(1), dragged.keyTime(1), 0f, "x could not move");
+        assertEquals(0.9f, dragged.keyValue(1), EPS, "but y still did");
     }
 
     @Test

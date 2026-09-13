@@ -34,8 +34,14 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("priority", TypeHandles.INT).withDefaultValue(0).build();
         // Unreal's BlendMode (AnimStateTransitionNode.h:45-46). Stored by NAME so the option is a
         // String like every other persisted one here — an enum ordinal would move if the list grew.
+        // ⚠️ withoutConfigurator, unlike duration/exitTime/priority next door: the generic row for a
+        // STRING option is a free-text field, and an enum stored by name in a text field invites
+        // typing "hermite", which parses to nothing and falls back silently. The real control is
+        // the selector in the transition panel, with a thumbnail per mode.
         context.addOption("blendMode", TypeHandles.STRING)
-                .withDefaultValue(AlphaBlendOption.DEFAULT.name()).build();
+                .withDefaultValue(AlphaBlendOption.DEFAULT.name())
+                .withoutConfigurator()
+                .build();
         // The Custom curve — Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49).
         // Packed into ONE String, which is how this project's node options already carry a list
         // (a layered blend's filters and masks): LDLib2's option types are bool/float/int/String,

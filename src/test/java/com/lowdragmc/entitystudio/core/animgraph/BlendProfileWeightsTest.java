@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.junit.jupiter.api.Test;
 
@@ -23,12 +24,12 @@ class BlendProfileWeightsTest {
      */
     private static float time(float factor, float alpha) {
         return BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, factor, alpha,
-                AlphaBlendOption.LINEAR);
+                AlphaBlendOption.LINEAR, null);
     }
 
     private static float weight(float factor, float alpha) {
         return BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, factor, alpha,
-                AlphaBlendOption.LINEAR);
+                AlphaBlendOption.LINEAR, null);
     }
 
     // ------------------------------------------------------------------ time factor
@@ -124,7 +125,7 @@ class BlendProfileWeightsTest {
         // the transition's own alpha, which is "no profile" rather than a reinterpretation.
         for (float factor : new float[]{0f, 0.5f, 1f}) {
             assertEquals(0.37f, BlendProfileWeights.boneAlpha(BlendProfileMode.BLEND_MASK, factor, 0.37f,
-                    AlphaBlendOption.LINEAR), EPS);
+                    AlphaBlendOption.LINEAR, null), EPS);
         }
     }
 
@@ -140,14 +141,20 @@ class BlendProfileWeightsTest {
     @Test
     void aTimeFactorEasesAfterDividingWhileAWeightFactorScalesTheEasedAlpha() {
         AlphaBlendOption cubic = AlphaBlendOption.HERMITE_CUBIC;
-        float linear = 0.25f;
+        // ⚠️ 0.15, not 0.25: with factor 0.5 the quotient would be 0.5, and 0.5 is HermiteCubic's
+        // FIXED POINT — ease(0.5) == 0.5 — so the assertion could not tell "eases the quotient"
+        // from "does not ease at all". 0.15 / 0.5 = 0.3, and ease(0.3) = 0.216.
+        float linear = 0.15f;
 
-        // time: ease(0.25 / 0.5) = ease(0.5) = 0.5 for HermiteCubic (its midpoint is the midpoint)
-        assertEquals(cubic.apply(0.5f),
-                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 0.5f, linear, cubic), EPS);
-        // weight: ease(0.25) * 2, which is NOT ease(0.25 * 2)
+        assertEquals(cubic.apply(0.3f),
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 0.5f, linear, cubic, null),
+                EPS);
+        assertTrue(Math.abs(cubic.apply(0.3f) - 0.3f) > 1e-2f,
+                "the sample must not sit on the easing's fixed point, or this proves nothing");
+        // weight: ease(0.15) * 2, which is NOT ease(0.15 * 2)
         assertEquals(cubic.apply(linear) * 2f,
-                BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, 2f, linear, cubic), EPS);
+                BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, 2f, linear, cubic, null),
+                EPS);
         assertTrue(Math.abs(cubic.apply(linear) * 2f - cubic.apply(linear * 2f)) > 1e-3f,
                 "the fixture must be able to tell the two orders apart, or it proves nothing");
     }
@@ -158,21 +165,49 @@ class BlendProfileWeightsTest {
         // factor 1 is "this bone is not in the table", and then both modes collapse to the
         // transition's own eased alpha — the same number every bone of a plain crossfade gets
         assertEquals(cubic.apply(0.3f),
-                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.3f, cubic), EPS);
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.3f, cubic, null), EPS);
         assertEquals(cubic.apply(0.3f),
-                BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, 1f, 0.3f, cubic), EPS);
+                BlendProfileWeights.boneAlpha(BlendProfileMode.WEIGHT_FACTOR, 1f, 0.3f, cubic, null),
+                EPS);
     }
 
     @Test
     void aNullEasingIsTakenAsLinearRatherThanThrowing() {
         assertEquals(0.4f,
-                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.4f, null), EPS);
+                BlendProfileWeights.boneAlpha(BlendProfileMode.TIME_FACTOR, 1f, 0.4f, null, null), EPS);
+    }
+
+    /**
+     * ⚠️⚠️ Unreal's begin-value term, which only a drawn curve can make visible:
+     * {@code BoneWeight = ease(0) + ease(alpha / factor) * (1 - ease(0))}
+     * ({@code BlendProfile.cpp:434-445}). {@code ease(0)} is 0 for all fourteen built-in easings, so
+     * this test needs a curve whose <b>first key sits above zero</b> — otherwise the term is 0 and
+     * dropping it entirely (which an earlier version of this file did, deliberately) passes.
+     */
+    @Test
+    void aCurveThatStartsAboveZeroStartsThereForAProfiledBoneToo() {
+        BlendCurve fromAThird = new BlendCurve(Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0.3f, 1f});
+        AlphaBlendOption custom = AlphaBlendOption.CUSTOM;
+        float begin = fromAThird.apply(0f);
+        assertEquals(0.3f, begin, EPS, "the fixture's curve has to start above the floor");
+
+        float boneAlpha = fromAThird.apply(0.5f);      // factor 0.5 halves the time: 0.25 -> 0.5
+        assertEquals(begin + boneAlpha * (1f - begin), BlendProfileWeights.boneAlpha(
+                BlendProfileMode.TIME_FACTOR, 0.5f, 0.25f, custom, fromAThird), EPS);
+        assertTrue(Math.abs(begin + boneAlpha * (1f - begin) - boneAlpha) > 1e-2f,
+                "and the term has to be worth something at this sample, or this proves nothing");
+
+        // ⚠️ the factor >= 1 fast path is Unreal's own and has NO begin term: it returns the
+        // transition's eased alpha unchanged ("it will just follow the main weight")
+        assertEquals(fromAThird.apply(0.25f), BlendProfileWeights.boneAlpha(
+                BlendProfileMode.TIME_FACTOR, 1f, 0.25f, custom, fromAThird), EPS);
     }
 
     /** A drawn curve eases each mode in the same place a built-in option does. */
     @Test
     void aCustomEasingReadsItsCurveInTheSameTwoPlaces() {
-        BlendCurve drawn = new BlendCurve(com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+        BlendCurve drawn = new BlendCurve(Interpolation.LINEAR,
                 new float[]{0f, 0.5f, 1f}, new float[]{0f, 0.1f, 1f});
         AlphaBlendOption custom = AlphaBlendOption.CUSTOM;
         float linear = 0.25f;
