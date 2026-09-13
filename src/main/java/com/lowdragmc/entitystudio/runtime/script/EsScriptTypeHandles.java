@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
+import net.minecraft.network.chat.Component;
 
 /**
  * The reference types a script graph passes around: an object of a prefab tree, one of its
@@ -44,6 +47,12 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomColor(COMPONENT, 0xFF8FD18F);
         // between the two it accepts, so a target pin reads as the family it belongs to
         TypeHandleHelpers.setCustomColor(TARGET, 0xFF7FC2BE);
+        // ⚠️ A label, not a control: a target cannot be typed in, but leaving it alone MEANS
+        // something ({@link ScriptTargets}), and a pin whose only editor would be blank said that
+        // nowhere but in a tooltip. One registration covers every target pin there is.
+        TypeHandleHelpers.setCustomConfigurable(TARGET, (value, type) -> IConfigurable.create(group ->
+                group.addConfigurator(new HeaderConfigurator(
+                        Component.translatable("es.node.target.owner"), 0))));
         TypeHandleHelpers.setCustomColor(TIMER, 0xFFD9B36F);
         TypeHandleHelpers.setCustomColor(FX, 0xFFC79BFF);
     }

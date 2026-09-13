@@ -673,6 +673,7 @@
   "es_get_timer_remaining": "Get Timer Remaining",
   "es_get_time_since_creation": "Get Time Since Creation",
   "es.node.option.component_type": "Component type",
+  "es.node.target.owner": "Owner (Self)",
   "es_is_server": "Is Server",
   "es_is_client": "Is Client",
   "es_is_dedicated_server": "Is Dedicated Server",

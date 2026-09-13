@@ -88,6 +88,9 @@ public class ScriptEventParamsScenario implements UIScenario {
         }).settleMs(500)
                 .step("where the controls are", ctx -> logControls(ctx, "#es_param_add"));
 
+        /** How many target pins showed the owner hint before one of them was wired. */
+        int[] ownerHints = new int[1];
+
         // ⚠️ Reported from a real session: the montage pin on the montage nodes drew a plain text
         // box, where a blackboard variable of the same type gets the library picker with its
         // dialog and drop target. The pin's type handle registers that picker; whether the pin
@@ -119,10 +122,53 @@ public class ScriptEventParamsScenario implements UIScenario {
                     GraphView view = scriptView(ctx).getCurrentView();
                     List<com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator<?>> pickers = new ArrayList<>();
                     collect(view, com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator.class, pickers);
-                    List<String> labels = pickers.stream().filter(p -> onAPin(ctx, p))
-                            .map(p -> p.getLabel().getString()).toList();
-                    ctx.log("pin picker labels = " + labels);
+                    List<String> labels = new ArrayList<>();
+                    for (var picker : pickers) {
+                        if (onAPin(ctx, picker)) {
+                            labels.add(picker.getLabel().getString());
+                        }
+                    }
+                    ctx.log("pin picker labels = " + labels + " (of " + pickers.size() + " pickers)");
                     return !labels.isEmpty() && labels.stream().allMatch(String::isEmpty);
+                })
+                // An unwired target means the owner, and used to say so nowhere on the node: the
+                // type has no editor, so the pin drew a blank. It is a label and not a control —
+                // there is nothing to type — and it goes when a wire answers the question instead.
+                .check("an unwired target pin says it means the owner", ctx -> {
+                    ownerHints[0] = ownerHintsOnPins(ctx);
+                    ctx.log("Owner (Self) hints on pins = " + ownerHints[0]);
+                    return ownerHints[0] > 0;
+                })
+                .step("select the event node again", ctx -> {
+                    GraphView view = scriptView(ctx).getCurrentView();
+                    view.clearAllSelected();
+                    view.addSelected(eventModel(ctx));
+                })
+                .settleMs(400));
+
+        // The other half of "it is a hint, not a value": a wire is the answer, so the hint goes.
+        s.group("a wired target pin drops the hint", g -> g
+                .step("wire Get Owner into the Play Montage target", ctx -> {
+                    GraphView view = scriptView(ctx).getCurrentView();
+                    NodeModel play = nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class);
+                    NodeModel owner = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(
+                            graphModel(ctx),
+                            com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.GetOwner.class,
+                            new Vector2f(play.getPosition().x - 260f, play.getPosition().y + 60f));
+                    com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(graphModel(ctx),
+                            owner, "object", play,
+                            com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+                    view.clearAllSelected();
+                    view.addSelected(play);
+                })
+                .settleMs(400)
+                // ⚠️ One fewer, not none: the canvas has other nodes with a target pin of their own,
+                // and theirs are still unwired. "No hint anywhere" would pass just as well with the
+                // hint never drawn at all.
+                .check("one hint fewer than before the wire", ctx -> {
+                    int now = ownerHintsOnPins(ctx);
+                    ctx.log("Owner (Self) hints after wiring = " + now + ", was " + ownerHints[0]);
+                    return now == ownerHints[0] - 1;
                 })
                 .step("select the event node again", ctx -> {
                     GraphView view = scriptView(ctx).getCurrentView();
@@ -383,6 +429,20 @@ public class ScriptEventParamsScenario implements UIScenario {
     }
 
     /** Whether {@code element} is a pin's own constant editor on a node's body — LDLib2 draws those in a {@code PortConstantEditorElement}. */
+    /** How many pins on the canvas currently draw the "means the owner" hint. */
+    private static int ownerHintsOnPins(TestContext ctx) {
+        GraphView view = scriptView(ctx).getCurrentView();
+        List<com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator> hints = new ArrayList<>();
+        collect(view, com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator.class, hints);
+        int found = 0;
+        for (var hint : hints) {
+            if (onAPin(ctx, hint) && "Owner (Self)".equals(hint.getLabel().getString())) {
+                found++;
+            }
+        }
+        return found;
+    }
+
     private static boolean onAPin(TestContext ctx, UIElement element) {
         if (inInspector(ctx, element)) {
             return false;
