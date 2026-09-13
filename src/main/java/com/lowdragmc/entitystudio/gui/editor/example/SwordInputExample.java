@@ -35,6 +35,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode;
@@ -373,7 +374,9 @@ public final class SwordInputExample {
     private static void drawBlock(CustomGraphModelImpl model, String action, Montages montages,
                                   NodeModel anyPlaying, NodeModel armed, float y) {
         NodeModel pressed = InputExample.event(model, action, y);
-        NodeModel busy = branch(model, pressed, "started", anyPlaying, "playing", 320, y);
+        // R sheathes out of a recovery too — see blockedGate
+        NodeModel busy = branch(model, pressed, "started",
+                blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
         sheatheChain(model, isArmed, "trueExec", montages, 820, y);
         drawChain(model, isArmed, "falseExec", montages, 820, y + 260);
@@ -392,13 +395,8 @@ public final class SwordInputExample {
         // ⚠️ The light chain's stages deliberately have no such window (SwordCharacterExample), so a
         // press inside a stage still falls through to the combo path below rather than restarting the
         // chain — that distinction is the whole reason the window is named rather than a flag.
-        NodeModel cancelable = cancelable(model, 0, y + 320);
-        NodeModel free = addNode(model, NotNode.class, new Vector2f(240, y + 320));
-        wire(model, cancelable, "open", free, "in");
-        NodeModel blocked = addNode(model, AndNode.class, new Vector2f(240, y + 220));
-        wire(model, anyPlaying, "playing", blocked, "in1");
-        wire(model, free, "out", blocked, "in2");
-        NodeModel busy = branch(model, pressed, "started", blocked, "out", 320, y);
+        NodeModel busy = branch(model, pressed, "started",
+                blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
         // nothing in the way: the first stage, or the draw
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
         NodeModel first = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.light(), 820, y);
@@ -509,7 +507,24 @@ public final class SwordInputExample {
                                    NodeModel anyPlaying, NodeModel armed, LightState light,
                                    VariableDeclarationModelBase window, float y) {
         NodeModel pressed = InputExample.event(model, action, y);
-        NodeModel busy = branch(model, pressed, "started", anyPlaying, "playing", 320, y);
+        // ⚠️⚠️ The heavy's gate is the shared one with ONE exception: while the HEAVY ITSELF is what is
+        // recovering, a second right click must go down the queue-the-finisher path below rather than
+        // start a new heavy. Its cancel window and its combo window overlap on purpose (the recovery is
+        // both "I may be cut" and "the finisher may be linked"), so without the exception the finisher
+        // would be unreachable — the press would relaunch the heavy every time.
+        //
+        //   blocked = playing AND (NOT cancelable OR the heavy is the one playing)
+        NodeModel heavyRecovering = InputExample.montageNode(model,
+                EsMontageNodes.MontageIsPlaying.class, montages.heavy(), 0, y + 320);
+        NodeModel notCancelable = addNode(model, NotNode.class, new Vector2f(160, y + 240));
+        wire(model, cancelable(model, 0, y + 240), "open", notCancelable, "in");
+        NodeModel mineOrLocked = addNode(model, OrNode.class, new Vector2f(320, y + 280));
+        wire(model, notCancelable, "out", mineOrLocked, "in1");
+        wire(model, heavyRecovering, "playing", mineOrLocked, "in2");
+        NodeModel blocked = addNode(model, AndNode.class, new Vector2f(480, y + 220));
+        wire(model, anyPlaying, "playing", blocked, "in1");
+        wire(model, mineOrLocked, "out", blocked, "in2");
+        NodeModel busy = branch(model, pressed, "started", blocked, "out", 320, y);
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
         NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.heavy(), 820, y);
         setInputConstant(play, "startingSection", HEAVY_SECTION);
@@ -580,7 +595,9 @@ public final class SwordInputExample {
     private static void dodgeBlock(CustomGraphModelImpl model, String action, Montages montages,
                                    NodeModel anyPlaying, NodeModel armed, float y) {
         NodeModel pressed = InputExample.event(model, action, y);
-        NodeModel busy = branch(model, pressed, "started", anyPlaying, "playing", 320, y);
+        // and V rolls out of one, which is what a dodge is for — see blockedGate
+        NodeModel busy = branch(model, pressed, "started",
+                blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
         // forward while a direction is held, the back-flip standing still
         NodeModel moveValue = addNode(model, EsInputNodes.GetActionValue.class, new Vector2f(320, y + 200));
@@ -787,6 +804,28 @@ public final class SwordInputExample {
         NodeModel node = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(x, y));
         setOption(node, "window", SwordCharacterExample.CANCEL_WINDOW);
         return node;
+    }
+
+    /**
+     * <b>"Something is playing that is not willing to be cut short"</b> — the gate <i>every</i> combat
+     * key asks, on the {@code out} pin.
+     *
+     * <p>⚠️⚠️ This is the difference between "the light attack may interrupt a recovery" and "anything
+     * may". The first version only taught the attack key about the window, which left R and V and the
+     * heavy still refusing to start until the montage was completely over — so a recovery was
+     * interruptible by exactly one of the four things a player might press, which is not a rule anybody
+     * could guess. A window that says "cut me" says it to everyone; <i>what</i> may cut in is still the
+     * graph's to decide, and the graph's answer here is "whatever the player pressed".
+     */
+    private static NodeModel blockedGate(CustomGraphModelImpl model, NodeModel anyPlaying,
+                                         float x, float y) {
+        NodeModel cancelable = cancelable(model, x, y + 200);
+        NodeModel free = addNode(model, NotNode.class, new Vector2f(x + 160, y + 200));
+        wire(model, cancelable, "open", free, "in");
+        NodeModel blocked = addNode(model, AndNode.class, new Vector2f(x + 160, y + 100));
+        wire(model, anyPlaying, "playing", blocked, "in1");
+        wire(model, free, "out", blocked, "in2");
+        return blocked;
     }
 
     /** {@code Get Anim Variable(Armed)} — a bool, read from the owner's blueprint. */

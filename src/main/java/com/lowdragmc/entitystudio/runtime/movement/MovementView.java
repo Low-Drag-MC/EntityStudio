@@ -61,6 +61,22 @@ public interface MovementView {
     /** Blocks per second, world space. */
     Vector3f velocity(Vector3f dest);
 
+    /**
+     * <b>What is being asked of this mover</b>, world space, length 0…1 — Unreal's
+     * {@code GetCurrentAcceleration()}.
+     *
+     * <p>The <i>request</i>, not the result: it is non-zero on the frame a key goes down, before the
+     * body has any velocity at all, and it is zero while a body coasts to a stop with plenty of it.
+     * Unreal's animation blueprints lean on exactly that difference — ALS decides idle-versus-moving
+     * from acceleration rather than from speed, because a locomotion pose that waits for velocity is a
+     * pose that starts a whole acceleration ramp late.
+     *
+     * <p>⚠️ The <b>consumed</b> input, which is the one the simulation actually ran: on a client that is
+     * the tick's own request, and on an authority it is whatever arrived. A graph reading it therefore
+     * sees the same thing the solver saw, rather than something a frame ahead of the body.
+     */
+    Vector3f requestedMove(Vector3f dest);
+
     float horizontalSpeed();
 
     float verticalSpeed();

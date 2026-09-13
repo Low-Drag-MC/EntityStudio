@@ -139,6 +139,8 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String SHEATHE_KEY = "es.sword.sheathe.key";
     /** The stone the vanilla-interaction group clicks at, as a packed position. */
     private static final String TEST_BLOCK = "es.sword.vanilla_block";
+    /** Whether the attack key is currently held, while a poll makes press edges. */
+    private static final String ATTACK_DOWN = "es.sword.attack_down";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -921,17 +923,58 @@ public class SwordCharacterScenario implements UIScenario {
          */
         s.group("a press made too early is still spent the moment the window opens", g -> {
             g.timeoutMs(10_000).waitUntil("everything has settled", ctx -> idle(playerBlueprint(ctx)));
-            g.settleMs(400).step("tap V once more", ctx -> HeldKeys.raw(SwordInputExample.DODGE_KEY));
-            g.settleMs(150).step("and let go of V", ctx -> release(ctx));
-            g.timeoutMs(8_000).waitUntil("the dodge is playing and is NOT cancelable yet", ctx -> {
-                boolean playing = active(playerBlueprint(ctx), NAME + SwordCharacterExample.DODGE) != null;
-                ctx.log("dodge playing " + playing + ", cancelable " + cancelable(ctx));
-                return playing && !cancelable(ctx);
-            });
-            g.step("click too early", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
-            g.settleMs(120).step("and let go of the button", ctx -> release(ctx));
-            g.timeoutMs(6_000).waitUntil("the light stage starts on its own, once the window opens",
-                    ctx -> active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT) != null);
+            // ⚠️ No settle between the tap and the pressing below, and that is the whole timing of this
+            // group: hf's dodge sections are under a second, so four hundred milliseconds of settling
+            // was most of one — the first press landed after the window had already opened and closed,
+            // and the test timed out describing the feature as broken. Steps are cheap; a settle is a
+            // deliberate wait, and here there is nothing to wait for.
+            g.step("tap V once more", ctx -> HeldKeys.raw(SwordInputExample.DODGE_KEY));
+            g.step("and let go of V", ctx -> release(ctx));
+            /*
+             * ⚠️⚠️ Pressed over and over while the dodge refuses to be cut, and every press is a
+             * separate edge — held down is one press, and the graph listens for the edge. The last one
+             * therefore lands within a frame or two of the window opening, which is inside the buffer's
+             * fifth of a second; a single press at the start of the dodge is half a second early and is
+             * SUPPOSED to be forgotten (the buffer is a buffer, not a queue).
+             *
+             * ⚠️ What this cannot rule out: an edge landing on the very frame the window opens, which
+             * would start the attack by the ordinary path instead of from the buffer. The pressing stops
+             * the moment `cancelable` turns true, so that is a one-frame window rather than the rule.
+             */
+            g.step("nothing pressed yet", ctx -> ctx.put(ATTACK_DOWN, false));
+            g.timeoutMs(10_000).waitUntil("the light stage starts by itself from a press made too early",
+                    ctx -> {
+                        if (active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT) != null) {
+                            release(ctx);
+                            return true;   // the buffered press was spent by the window
+                        }
+                        MontageInstance dodging = active(playerBlueprint(ctx),
+                                NAME + SwordCharacterExample.DODGE);
+                        if (dodging == null) {
+                            return false;   // still starting
+                        }
+                        if (cancelable(ctx)) {
+                            // the window is open: stop pressing, so whatever starts now can only have
+                            // come from a press made BEFORE it
+                            release(ctx);
+                            ctx.put(ATTACK_DOWN, false);
+                            ctx.log("window open at " + String.format("%.2f", dodging.position())
+                                    + " of " + windowsOf(dodging) + ", buffer " + bufferOf(ctx));
+                            return false;
+                        }
+                        if (Boolean.TRUE.equals(ctx.get(ATTACK_DOWN))) {
+                            release(ctx);
+                            ctx.put(ATTACK_DOWN, false);
+                        } else {
+                            HeldKeys.raw(SwordInputExample.ATTACK_KEY);
+                            ctx.put(ATTACK_DOWN, true);
+                        }
+                        return false;
+                    });
+            // ⚠️ The cut is the same frame as the start — the light's own play is what stops the dodge
+            // (a play stops its group), so "the dodge is gone" is checked after the fact rather than
+            // waited for. An earlier version of this poll required the dodge to still be there and
+            // therefore could never see the moment it succeeded.
             g.check("and the dodge is gone rather than still finishing", ctx ->
                     active(playerBlueprint(ctx), NAME + SwordCharacterExample.DODGE) == null);
             g.timeoutMs(10_000).waitUntil("the attack finishes", ctx -> idle(playerBlueprint(ctx)));
@@ -1242,6 +1285,21 @@ public class SwordCharacterScenario implements UIScenario {
      * <p>The same question the graph's {@code Montage In Window} node asks, through the same method on
      * the same player — so a scenario waiting for it cannot be waiting for something else.
      */
+    /** Every window the playing montage carries, as {@code name[start,end)} — for a timing failure's log. */
+    private static String windowsOf(MontageInstance instance) {
+        Montage montage = instance.montage();
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < montage.notifyCount(); i++) {
+            var event = montage.notify(i);
+            if (event.isState()) {
+                out.append(out.isEmpty() ? "" : " ").append(event.label()).append('[')
+                        .append(String.format("%.2f", event.time())).append(',')
+                        .append(String.format("%.2f", event.endTime())).append(')');
+            }
+        }
+        return out.toString();
+    }
+
     private static boolean cancelable(TestContext ctx) {
         AnimationBlueprintComponent blueprint = playerBlueprint(ctx);
         return blueprint != null

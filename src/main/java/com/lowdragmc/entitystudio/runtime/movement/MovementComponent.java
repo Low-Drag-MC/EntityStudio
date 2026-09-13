@@ -568,6 +568,15 @@ public abstract class MovementComponent extends ESComponent
         return dest.set(state.velocity);
     }
 
+    /**
+     * See {@link MovementView#requestedMove}. The push the last simulated tick was given —
+     * {@code MoveInput.intent}, which is already clamped to length one and already in world space.
+     */
+    @Override
+    public Vector3f requestedMove(Vector3f dest) {
+        return dest.set(pending.intent);
+    }
+
     public void setVelocity(float x, float y, float z) {
         state.velocity.set(x, y, z);
     }

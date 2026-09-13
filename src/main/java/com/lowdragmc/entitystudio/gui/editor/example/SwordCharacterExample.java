@@ -57,6 +57,8 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -414,15 +416,19 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * {@value #CANCEL_WINDOW} from {@code from} until {@code until}, less the blend-out.
+     * {@value #CANCEL_WINDOW} from {@code from} to {@code until}.
      *
-     * <p>⚠️ It stops at the automatic blend-out rather than running to the end: past that point the
-     * montage is already on its way out, so "it may be cancelled" has nothing left to mean — and a
-     * window that was still open there would invite the same revival {@link #QUEUE_GUARD} exists for.
+     * <p>⚠️⚠️ <b>All the way to the end, and NOT shortened by the blend-out</b> — which is the opposite
+     * of what {@link #QUEUE_GUARD} does to the combo window, on purpose. Queueing a link onto a montage
+     * that has started fading revives something that was already leaving, so that window has to close
+     * first; <b>cancelling</b> a montage that is fading is either a no-op or exactly what was wanted, so
+     * closing early only narrows the window for no gain. It was shortened for one round and on the
+     * sets' shorter clips that left a window of about a tenth of a second — a recovery that was
+     * technically interruptible and practically not.
      */
-    private static NotifyEvent cancelWindow(float from, float until, float blendOut) {
+    private static NotifyEvent cancelWindow(float from, float until) {
         float start = Math.max(0f, from);
-        float end = Math.max(start + 0.05f, until - blendOut);
+        float end = Math.max(start + 0.05f, until);
         return window(start, end - start, CANCEL_WINDOW);
     }
 
@@ -431,10 +437,14 @@ public final class SwordCharacterExample {
      *
      * <p>⚠️ A fraction, unlike everything else in this example, and the reason is honesty: the sets
      * publish measured <b>hit</b> times ({@link SwordSet#HF_MAN}) and nothing about where a dodge's
-     * travel ends. Past halfway the body has gone where it was going and the rest is the character
+     * travel ends. Two fifths in, the body has gone where it was going and the rest is the character
      * standing back up, which is the part a player resents waiting for.
+     *
+     * <p>⚠️ <b>Was 0.55 for one round.</b> hf's dodge sections are short — the back-flip is well under a
+     * second — so 0.55 of one, minus a blend-out, was a window too narrow to press into on purpose.
+     * The number that matters is "after the travel", and the travel is the first part of a dodge.
      */
-    static final float DODGE_CANCEL_AFTER = 0.55f;
+    static final float DODGE_CANCEL_AFTER = 0.4f;
 
     /** Ids 1..n in list order: unique within the montage, which is all a {@code NotifyEvent.id} promises. */
     private static NotifyEvent[] numbered(List<NotifyEvent> notifies) {
@@ -576,12 +586,12 @@ public final class SwordCharacterExample {
             sections.add(new MontageSection(FINISHER_SECTION, heavyDuration));
             notifies.add(hitWindow(heavyDuration, finisherDuration, set.finisherHit(), FINISHER_DAMAGE));
             notifies.add(cancelWindow(heavyDuration + set.finisherHit(),
-                    heavyDuration + finisherDuration, HEAVY_BLEND_OUT));
+                    heavyDuration + finisherDuration));
         }
         // the heavy's own recovery: from the moment the blade has passed to the end of whatever this
         // montage turned out to be. ⚠️ The heavy's section alone when there is a finisher — a window
         // spanning the boundary would still be open on a finisher that has its own.
-        notifies.add(cancelWindow(set.heavyHit(), heavyDuration, HEAVY_BLEND_OUT));
+        notifies.add(cancelWindow(set.heavyHit(), heavyDuration));
         Montage montage = new Montage(name + HEAVY, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 sections,
@@ -610,9 +620,9 @@ public final class SwordCharacterExample {
         // through the whole of the other direction's clip.
         float blendOut = 0.15f;
         List<NotifyEvent> notifies = List.of(
-                cancelWindow(forwardDuration * DODGE_CANCEL_AFTER, forwardDuration, blendOut),
+                cancelWindow(forwardDuration * DODGE_CANCEL_AFTER, forwardDuration),
                 cancelWindow(forwardDuration + backDuration * DODGE_CANCEL_AFTER,
-                        forwardDuration + backDuration, blendOut));
+                        forwardDuration + backDuration));
         Montage montage = new Montage(name + DODGE, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, List.of(
                         new MontageSegment(forward, 0f, forwardDuration),
@@ -666,8 +676,32 @@ public final class SwordCharacterExample {
 
         NodeModel velocity = CharacterExample.read(event, mover, EsMovementNodes.GetVelocity.class, -1100, -320);
         NodeModel last = CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, "out", -820, -320);
+        // ⚠️⚠️⚠️ <b>Speed leads the body by one acceleration ramp</b>, and it is the fix for the thing
+        // that made walking out of a cancelled montage feel wrong: <i>"进入 cancel 区间…有一个很微妙
+        // 短促的想站直的动画然后才接走路"</i>.
+        //
+        // The recovery is cut the moment the player asks to move, but at that instant the body's
+        // measured speed is still ~0 (the dodge's root motion had stopped travelling, and the walk has
+        // to accelerate from there). The armed blend space is an axis over SPEED whose sample at 0 is
+        // the idle, so for the two or three ticks of the ramp it showed a body standing up straight —
+        // over a character the player had already told to walk — and WALK_RATE, being speed over the
+        // walk sample's speed, crawled to match.
+        //
+        // So SPEED is the larger of what the body HAS and what it is being ASKED for (a 0…1 stick
+        // deflection scaled to the walk sample's speed). Unreal's locomotion graphs draw on exactly
+        // this difference — ALS decides idle-versus-moving from acceleration, not from velocity —
+        // because the alternative is a pose that starts an acceleration ramp late. It also makes an
+        // ordinary standing start read as walking on the frame the key goes down.
         NodeModel speed = CharacterExample.read(event, mover, EsMovementNodes.GetSpeed.class, -1100, -240);
-        last = CharacterExample.set(event, last, "next", SPEED, speed, "out", -820, -240);
+        NodeModel asked = CharacterExample.read(event, mover, EsMovementNodes.GetRequestedMove.class,
+                -1100, -300);
+        NodeModel askedSpeed = addNode(event, MultiplyNode.class, new Vector2f(-960, -300));
+        wire(event, asked, "amount", askedSpeed, "in1");
+        setInputConstant(askedSpeed, "in2", WALK_SPEED);
+        NodeModel leading = addNode(event, MaxNode.class, new Vector2f(-900, -240));
+        wire(event, speed, "out", leading, "in1");
+        wire(event, askedSpeed, "out", leading, "in2");
+        last = CharacterExample.set(event, last, "next", SPEED, leading, "out", -820, -240);
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsGrounded.class, GROUNDED, -1100, -160);
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsFalling.class, FALLING, -1100, -80);
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsCrouching.class, CROUCHING, -1100, 0);

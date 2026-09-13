@@ -235,10 +235,11 @@ public final class PlayerScriptGameTest {
      * One action, two behaviours, chosen by the perspective:
      *
      * <pre>
-     *   [Move] Triggered ─▶ Branch([Move].thirdPerson)          // the EVENT node's own pin
-     *                          true  ─▶ Set Move Input(value)
-     *                          false ─▶ Branch(View Perspective.firstPerson)   // the reader node's
-     *                                      true ─▶ Set Flag(JUMP)
+     *   [Move] Triggered ─▶ Switch On View Perspective([Move].perspective)   // the EVENT node's pin
+     *                          Third Person Back  ─┬▶ Set Move Input(value)
+     *                          Third Person Front ─┘
+     *                          First Person        ─▶ Switch On View Perspective(unwired)
+     *                                                    First Person ─▶ Set Flag(JUMP)
      * </pre>
      *
      * <p>The shape an author draws for "the left button is my light attack from behind the shoulder,
@@ -246,39 +247,41 @@ public final class PlayerScriptGameTest {
      * whose output is read but reaches no branch would read exactly the same on a graph that does
      * nothing with it.
      *
-     * <p>⚠️ <b>One branch off each of the two publishers</b>, deliberately: the perspective is on the
-     * input event (where an author is standing when the question comes up) <i>and</i> on the
-     * {@code View Perspective} reader (for a Tick, or for a second question inside one handler). They
-     * read the same measurement through one method, and this is what says both are wired to it.
+     * <p>⚠️ <b>One switch fed by the event's pin and one reading the machine itself</b>, deliberately:
+     * the perspective is published on the input event (where an author is standing when the question
+     * comes up) and by an unwired switch or the {@code View Perspective} reader (for a Tick, or for a
+     * second question inside one handler). They read the same measurement through one method, and this
+     * is what says both are wired to it.
      */
     private static CompoundTag perspectiveScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
 
         NodeModel moveEvent = event(model, MOVE, 0);
-        NodeModel view = GraphAuthoring.addNode(model, EsInputNodes.GetViewPerspective.class,
-                new Vector2f(0, 200));
 
-        NodeModel third = GraphAuthoring.addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
-                new Vector2f(320, 0));
-        GraphAuthoring.wire(model, moveEvent, "triggered", third, "in");
         // the event's own pin, which is the one an author reaches for
-        GraphAuthoring.wire(model, moveEvent, "thirdPerson", third, "cond");
+        NodeModel byEvent = GraphAuthoring.addNode(model, EsInputNodes.SwitchOnViewPerspective.class,
+                new Vector2f(320, 0));
+        GraphAuthoring.wire(model, moveEvent, "triggered", byEvent, "trigger");
+        GraphAuthoring.wire(model, moveEvent, "perspective", byEvent, "perspective");
         NodeModel setMove = GraphAuthoring.addNode(model, EsInputNodes.SetMoveInput.class,
                 new Vector2f(640, 0));
-        GraphAuthoring.wire(model, third, "trueExec", setMove, "trigger");
+        // ⚠️ BOTH detached views into the same statement, which is how "third person" is said with a
+        // switch — and the mirror view being a third-person one is the case that would otherwise be
+        // quietly dropped
+        GraphAuthoring.wire(model, byEvent, "thirdPersonBack", setMove, "trigger");
+        GraphAuthoring.wire(model, byEvent, "thirdPersonFront", setMove, "trigger");
         GraphAuthoring.wire(model, moveEvent, "value", setMove, "move");
 
-        NodeModel first = GraphAuthoring.addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
+        // and a second switch with its pin UNWIRED, which reads the machine's own perspective: the two
+        // publishers have to agree, and this is where that is asserted
+        NodeModel byReader = GraphAuthoring.addNode(model, EsInputNodes.SwitchOnViewPerspective.class,
                 new Vector2f(320, 400));
-        GraphAuthoring.wire(model, third, "falseExec", first, "in");
-        GraphAuthoring.wire(model, view, "firstPerson", first, "cond");
+        GraphAuthoring.wire(model, byEvent, "firstPerson", byReader, "trigger");
         NodeModel setJump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
                 new Vector2f(640, 400));
         GraphAuthoring.setOption(setJump, "flag", "JUMP");
-        GraphAuthoring.wire(model, first, "trueExec", setJump, "trigger");
+        GraphAuthoring.wire(model, byReader, "firstPerson", setJump, "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

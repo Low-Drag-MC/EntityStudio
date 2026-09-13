@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
@@ -56,6 +57,29 @@ public final class EsInputNodes {
 
     /** Group id shared by every node here, so they sort together in the node library. */
     private static final String GROUP = "es_input";
+
+    /**
+     * <b>The pin type a perspective travels on</b> — one output instead of a handful of booleans.
+     *
+     * <p>⚠️ <b>Minted here, in the class whose nodes declare it</b>, and that is not decoration: a
+     * port of a custom type resolves its handle from the class the first time a node is <i>defined</i>,
+     * so the registration has to have happened by then. Loading any of the nested node classes loads
+     * this one, which is what makes "before" true without an init order to remember.
+     *
+     * <p>Unreal's equivalent is an enum pin with a Switch on it, which is exactly the pair here:
+     * {@link SwitchOnViewPerspective} is what an author wires this into.
+     */
+    public static final TypeHandle VIEW_PERSPECTIVE;
+
+    static {
+        VIEW_PERSPECTIVE = TypeHandleHelpers.customType(ViewPerspective.class, "ES_VIEW_PERSPECTIVE",
+                "Perspective");
+        // ⚠️ Everything about a handle has to be registered in the same breath as minting it: LDLib2
+        // caches colour and default per handle instance, lazily, so a property attached after
+        // something has already asked is silently dropped (EsTypeHandles carries the same warning).
+        TypeHandleHelpers.setCustomColor(VIEW_PERSPECTIVE, 0xFF7FD1FF);
+        TypeHandleHelpers.setCustomDefaultValue(VIEW_PERSPECTIVE, () -> ViewPerspective.NONE);
+    }
 
     private EsInputNodes() {
     }
@@ -201,27 +225,26 @@ public final class EsInputNodes {
         public float triggeredSeconds;
 
         /**
-         * <b>Which perspective the action fired in</b> — the same three booleans the
-         * {@code View Perspective} node publishes, on the event itself.
+         * <b>Which perspective the action fired in</b> — one pin carrying the perspective itself, which
+         * {@link SwitchOnViewPerspective} branches on.
          *
-         * <p>Here as well as on that node because this is where an author is standing when the
-         * question comes up: "this key is a skill from behind the shoulder and vanilla's click inside
-         * the head" is one handler with a Branch at the top of it, and having to drag a second node in
-         * to ask made the common case the longer one. The values are the frame's, which is the frame
-         * the action fired in — there is no second clock between the two.
+         * <p>Here as well as on the {@code View Perspective} reader because this is where an author is
+         * standing when the question comes up: "this key is a skill from behind the shoulder and
+         * vanilla's click inside the head" is one handler with a switch at the top of it, and having to
+         * drag a second node in to ask made the common case the longer one. The value is the frame's,
+         * which is the frame the action fired in — there is no second clock between the two.
+         *
+         * <p>⚠️ <b>Three booleans for one round</b>, and one value is better: the three could disagree
+         * with each other in a way the perspective cannot, they cost three pins on the busiest node in
+         * the library, and "what is it" is a different question from "is it this". A switch answers both.
          *
          * <p>⚠️ <b>Gating a whole binding on the perspective is better said on the context</b>
          * ({@code InputContextDef}'s Live In): a context that is not live does not bind the key at all,
-         * so vanilla keeps it. These pins are for a handler that has to do <i>different</i> things, not
-         * for one that should not run.
+         * so vanilla keeps it. This pin is for a handler that has to do <i>different</i> things, not for
+         * one that should not run.
          */
         @OutputPort
-        public boolean firstPerson;
-        @OutputPort
-        public boolean thirdPerson;
-        /** The mirror view only, which is also a third-person one. */
-        @OutputPort
-        public boolean thirdPersonFront;
+        public ViewPerspective perspective;
 
         /** Which action this waits on — what the host indexes to know whether to run it. */
         public String actionId() {
@@ -295,17 +318,15 @@ public final class EsInputNodes {
      * comes from, on one of the two paths only.
      */
     /**
-     * The three perspective pins, on whichever node asked for them.
+     * The perspective pin, on whichever node asked for it.
      *
-     * <p>⚠️ One place, because two would be two answers: the event node and the
-     * {@link GetViewPerspective} reader publish the same three names from the same measurement, so a
-     * graph that reads one and branches on the other cannot disagree with itself.
+     * <p>⚠️ One place, because two would be two answers: the event node, the
+     * {@link GetViewPerspective} reader and {@link SwitchOnViewPerspective}'s unwired case all publish
+     * the same measurement, so a graph that reads one and branches on another cannot disagree with
+     * itself.
      */
     private static void publishPerspective(BiConsumer<String, Object> sink) {
-        ViewPerspective perspective = ActionSource.Holder.get().perspective();
-        sink.accept("firstPerson", perspective.isFirstPerson());
-        sink.accept("thirdPerson", perspective.isThirdPerson());
-        sink.accept("thirdPersonFront", perspective == ViewPerspective.THIRD_PERSON_FRONT);
+        sink.accept("perspective", ActionSource.Holder.get().perspective());
     }
 
     private static void publishValue(BiConsumer<String, Object> sink, ActionInstance instance) {
@@ -492,10 +513,10 @@ public final class EsInputNodes {
      * the case that is genuinely one handler with two behaviours — "left click: a light attack in third
      * person, and nothing of ours in first".
      *
-     * <p><b>Three booleans rather than an enum pin</b>, because what a graph does with the answer is
-     * branch on it, and a Branch takes a boolean. {@code Third Person} is either detached view;
-     * {@code Third Person Front} distinguishes the mirror view from the ordinary one for the rare graph
-     * that cares.
+     * <p><b>One pin carrying the perspective</b>, which {@link SwitchOnViewPerspective} branches on —
+     * Unreal's enum pin plus Switch on Enum, which is the pair this is. It was three booleans for one
+     * round; one value cannot disagree with itself, and "what is it" and "is it this" are different
+     * questions that a switch answers both of.
      *
      * <p><b>Read inside an input handler it is the perspective the action fired in</b>, because the
      * handler runs on the frame the action fired and this is that frame's camera. There is no second
@@ -510,13 +531,7 @@ public final class EsInputNodes {
     public static class GetViewPerspective extends AnnotatedNode {
 
         @OutputPort
-        public boolean firstPerson;
-        /** Either detached view — see {@link ViewPerspective#isThirdPerson()}. */
-        @OutputPort
-        public boolean thirdPerson;
-        /** The mirror view only, which is also a third-person one. */
-        @OutputPort
-        public boolean thirdPersonFront;
+        public ViewPerspective perspective;
 
         @Override
         public void evaluate(EvalContext ctx) {
@@ -525,6 +540,58 @@ public final class EsInputNodes {
             // cannot exist. It is also why this reads correctly from a Tick handler, where the input
             // host of a frame is not installed at all.
             publishPerspective(ctx::setOutput);
+        }
+    }
+
+    /**
+     * <b>One exec output per perspective</b> — Unreal's {@code Switch on Enum}, and the thing an author
+     * wires a perspective into.
+     *
+     * <p>Why a switch rather than a boolean and a Branch: the question is "which of these", the answers
+     * are exhaustive and named, and a switch cannot be wired up to test two of them at once by mistake.
+     * "Either detached view" is two outputs into one chain, which is how Unreal's own graphs say it and
+     * is visibly the thing it says.
+     *
+     * <p>⚠️ <b>The pin may be left unwired</b>, and then this reads the perspective itself — the same
+     * measurement the event node publishes. So a Tick handler needs one node rather than two, and a
+     * handler that has the event's pin right there can wire it and see where the value came from.
+     *
+     * <p>⚠️ {@code none} is not padding: a server-side graph, a fixture and a document open in the
+     * editor all have no camera, and a switch that quietly took the first branch there would put
+     * first-person behaviour on a dedicated server.
+     */
+    @NodeAttribute(name = "es_switch_view_perspective", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SwitchOnViewPerspective extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+
+        /** Unwired: this machine's current perspective. */
+        @InputPort
+        public ViewPerspective perspective;
+
+        @ExecOutputPort
+        public ExecutionFlow firstPerson;
+        @ExecOutputPort
+        public ExecutionFlow thirdPersonBack;
+        @ExecOutputPort
+        public ExecutionFlow thirdPersonFront;
+        /** No camera on this side — see the class note. */
+        @ExecOutputPort
+        public ExecutionFlow none;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ViewPerspective value = ctx.getInput("perspective", ViewPerspective.class, null);
+            if (value == null) {
+                value = ActionSource.Holder.get().perspective();
+            }
+            ctx.flow(switch (value) {
+                case FIRST_PERSON -> "firstPerson";
+                case THIRD_PERSON_BACK -> "thirdPersonBack";
+                case THIRD_PERSON_FRONT -> "thirdPersonFront";
+                case NONE -> "none";
+            });
         }
     }
 
