@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.JointPoseHandle;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
@@ -61,9 +62,27 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String JOINT = "joint";
     private static final String POSED = "posed_rotation";
     private static final String MOVED_TO = "notify_moved_to";
-    /** Where the window section parks the notify: early enough that a 0.7 s window fits any clip. */
-    private static final float WINDOW_AT = 0.5f;
-    private static final float WINDOW_LENGTH = 0.3f;
+    /**
+     * Where the window section parks the notify, how long it makes it, and how much further it then
+     * drags the end — <b>as fractions of the clip</b>, each with a floor in seconds.
+     *
+     * <p>⚠️ Not plain seconds, and that is the whole point. The lane is fitted to the clip, so a
+     * window fixed in seconds is a bar whose <b>width in pixels</b> depends on how long the clip is
+     * — and the clip is whichever one {@link #liveliest} found in the cache. On a 16.7 s import a
+     * 0.3 s window draws thirteen pixels wide with its end handle sitting on its start handle, the
+     * drag below grabs nothing, and three checks go red in a row off that one miss: the window never
+     * grew, the undo that followed undid the <i>resize</i> instead, and "still lit" then asked about
+     * a window that was no longer there. As a fraction the bar is the same size on every clip.
+     *
+     * <p>The floors are what the checks need in real time rather than in pixels: the window is
+     * played through, and "still lit" waits out a point notify's whole flash inside it.
+     */
+    private static final float WINDOW_AT_FRACTION = 0.03f;
+    private static final float WINDOW_FRACTION = 0.06f;
+    private static final float WINDOW_GROW_FRACTION = 0.05f;
+    private static final float WINDOW_AT_FLOOR = 0.5f;
+    private static final float WINDOW_LENGTH_FLOOR = 0.3f;
+    private static final float WINDOW_GROW_FLOOR = 0.4f;
     private static final String WINDOW_AFTER = "notify_window_after";
     /** What the notify's script handler points at; any reference will do, the file only carries it. */
     private static final String NOTIFY_SCRIPT_REF = "estest:attack_notify_script";
@@ -426,41 +445,48 @@ public class ClipAuthoringScenario implements UIScenario {
         // end is a handle, and it stays lit for as long as the preview is inside it rather than
         // flashing once. Everything above is a point; the lane has to be both.
         //
-        // ⚠️ Moved to 0.5 s for this section and put back afterwards: the window is dragged 0.4 s
-        // longer and then played through, and that has to fit inside whatever clip the library
-        // handed us — a window that ran past the clip's end could never be "left" by the playhead,
-        // and the wait below would time out describing itself as a bar that never went dark.
+        // ⚠️ Moved to the front of the clip for this section and put back afterwards: the window is
+        // dragged longer and then played through, and that has to fit inside whatever clip the
+        // library handed us — a window that ran past the clip's end could never be "left" by the
+        // playhead, and the wait below would time out describing itself as a bar that never went
+        // dark. How long is a fraction of the clip; see WINDOW_FRACTION for why it cannot be seconds.
         s.step("move the notify to the front and give it a window", ctx -> {
             ClipDocument document = view(ctx).state().document;
             var notify = document.notifies().get(0);
-            view(ctx).edit("es.clip.edit.move_notify", () -> document.moveNotify(notify, WINDOW_AT));
+            float at = windowAt(ctx);
+            float length = windowLength(ctx);
+            ctx.log("clip is " + document.duration() + "s, so the window is " + length
+                    + "s at " + at + "s");
+            view(ctx).edit("es.clip.edit.move_notify", () -> document.moveNotify(notify, at));
             // a window is a TYPE, not a duration (UAnimNotifyState vs UAnimNotify): "Replace with
             // Notify State..." first, then the width — a point's duration is always 0
             view(ctx).edit("es.clip.edit.replace_notify", () -> document.replaceNotify(notify,
                     new com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState(notify.label())));
-            view(ctx).edit("es.clip.edit.resize_notify", () -> document.setNotifyDuration(notify, WINDOW_LENGTH));
-            view(ctx).state().setPlayhead(WINDOW_AT);
+            view(ctx).edit("es.clip.edit.resize_notify", () -> document.setNotifyDuration(notify, length));
+            view(ctx).state().setPlayhead(at);
             view(ctx).timeline().fitToClip();
         }).settleMs(300)
                 .check("it is a window now", ctx -> {
                     var notify = view(ctx).state().document.notifies().get(0);
                     ctx.log("window [" + notify.time() + ", " + notify.endTime() + ")");
-                    return notify.isState() && Math.abs(notify.duration() - WINDOW_LENGTH) < 1e-3f;
+                    return notify.isState() && Math.abs(notify.duration() - windowLength(ctx)) < 1e-3f;
                 });
 
         EsUiTest.drag(s, "drag the window's end later",
-                ClipAuthoringScenario::notifyEndPoint, ctx -> notifyEndOffset(ctx, 0.4f));
+                ClipAuthoringScenario::notifyEndPoint, ctx -> notifyEndOffset(ctx, windowGrow(ctx)));
 
         s.settleMs(300).check("the window grew, and only its end moved", ctx -> {
             var notify = view(ctx).state().document.notifies().get(0);
             ctx.log("window now " + notify.time() + "s + " + notify.duration() + "s");
             ctx.put(WINDOW_AFTER, notify.duration());
-            return notify.duration() > WINDOW_LENGTH + 0.25f
-                    && Math.abs(notify.time() - WINDOW_AT) < 1e-3f;
+            // most of the drag, not all of it: the end snaps to a frame on the way
+            return notify.duration() > windowLength(ctx) + windowGrow(ctx) * 0.6f
+                    && Math.abs(notify.time() - windowAt(ctx)) < 1e-3f;
         })
                 .step("undo the resize", ctx -> EsUiTest.editor(ctx).historyView.undo()).settleMs(300)
                 .check("undo put the end back", ctx ->
-                        Math.abs(view(ctx).state().document.notifies().get(0).duration() - WINDOW_LENGTH) < 1e-3f)
+                        Math.abs(view(ctx).state().document.notifies().get(0).duration()
+                                - windowLength(ctx)) < 1e-3f)
                 .step("redo it", ctx -> EsUiTest.editor(ctx).historyView.redo()).settleMs(300)
                 .check("redo grew it again", ctx ->
                         Math.abs(view(ctx).state().document.notifies().get(0).duration()
@@ -468,7 +494,7 @@ public class ClipAuthoringScenario implements UIScenario {
 
         s.step("rewind to just before the window and play", ctx -> {
             ClipEditorView view = view(ctx);
-            float from = Math.max(0f, WINDOW_AT - 0.3f);
+            float from = Math.max(0f, windowAt(ctx) - 0.3f);
             view.state().setPlayhead(from);
             view.preview().driver().setTime(from);
             view.preview().play();
@@ -1732,6 +1758,14 @@ public class ClipAuthoringScenario implements UIScenario {
         // way to let go of a bone (only picking the same row again did it, which nobody guesses),
         // and pressing Space anywhere but on the timeline widget did nothing at all.
         s.group("the Skeleton pane lets go of a bone, and Space plays from anywhere in the tab", g -> {
+            g.step("filter the tree down, so the pane has room that is not a bone row",
+                            ClipAuthoringScenario::narrowTreeToOneRow)
+                    .settleMs(400)
+                    .check("the filter left the root and nothing under it", ctx -> {
+                        var rows = view(ctx).skeletonTree().tree().bonesForTest();
+                        ctx.log("rows on screen: " + rows);
+                        return rows.size() == 1;
+                    });
             g.step("select a bone again", ctx -> {
                 float[] at = jointRowPoint(ctx);
                 ctx.input().mouseDown(at[0], at[1], 0);
@@ -1826,6 +1860,10 @@ public class ClipAuthoringScenario implements UIScenario {
                         view(ctx).skeletonTree().tree().clearSelection();
                     })
                     .settleMs(300);
+            // the step above put the whole rig back on screen, so the pane needs shortening again
+            // before there is anywhere in it to click that is not a bone
+            g.step("filter the tree down again", ClipAuthoringScenario::narrowTreeToOneRow)
+                    .settleMs(400);
             // ⚠️ The focus goes to the Skeleton pane and NOT to the timeline — asserted, because that
             // is the entire claim: with the timeline widget still focused, Space would go through its
             // own KEY_DOWN and prove nothing about TimelineShortcuts.
@@ -2120,11 +2158,32 @@ public class ClipAuthoringScenario implements UIScenario {
     }
 
     /**
+     * Leaves the Skeleton pane showing one bone row, so that there is room in it to click that is
+     * not a bone.
+     *
+     * <p>⚠️ <b>Staging, and it has to be done rather than assumed.</b> The pane is as tall as the
+     * left column and the rig is whichever one the clip brought with it — a 65-joint humanoid fills
+     * it from the search box to the scrollbar, and "below the last row" is then outside the pane
+     * altogether, which is precisely what {@link #emptyTreePoint} refuses to aim at. The filter is
+     * the one lever that shortens the tree without touching what is selected: it keeps the bones
+     * whose name contains the query <i>and their ancestors</i>, so the rig's root — which no bone
+     * beneath it is named after — leaves exactly one row.
+     *
+     * <p>⚠️⚠️ Applied <b>before</b> the bone is picked, never after. Rebuilding the rows clears the
+     * tree's own selection ({@code setRoot}), so filtering with a bone already chosen would have
+     * made half of "nothing is selected any more" true before the click that is supposed to do it.
+     */
+    private static void narrowTreeToOneRow(TestContext ctx) {
+        view(ctx).skeletonTree().tree().searchField().setValue(ctx.get(TREE_JOINT), true);
+    }
+
+    /**
      * A point in the Skeleton pane where there is no bone row — below the last one.
      *
      * <p>⚠️ Measured off the rows rather than "the bottom of the pane": a rig with enough joints to
      * fill it would put that point on a row, and the test would then be clicking a bone while
-     * claiming to click nothing.
+     * claiming to click nothing. {@link #narrowTreeToOneRow} is how a caller makes sure there is a
+     * point to find at all.
      */
     private static float[] emptyTreePoint(TestContext ctx) {
         UIElement pane = view(ctx).skeletonTree();
@@ -2265,15 +2324,46 @@ public class ClipAuthoringScenario implements UIScenario {
         return new float[]{here[0] + seconds * timeline.scale(), here[1]};
     }
 
-    /** Where the one notify's window ends — the handle an author drags to lengthen it. */
+    /** Where the window section parks the notify, on this clip. See {@link #WINDOW_AT_FRACTION}. */
+    private static float windowAt(TestContext ctx) {
+        return Math.max(WINDOW_AT_FLOOR, WINDOW_AT_FRACTION * view(ctx).state().document.duration());
+    }
+
+    /** How long it makes it, on this clip — enough pixels to grab and enough seconds to play. */
+    private static float windowLength(TestContext ctx) {
+        return Math.max(WINDOW_LENGTH_FLOOR, WINDOW_FRACTION * view(ctx).state().document.duration());
+    }
+
+    /** And how much further the end is then dragged. */
+    private static float windowGrow(TestContext ctx) {
+        return Math.max(WINDOW_GROW_FLOOR, WINDOW_GROW_FRACTION * view(ctx).state().document.duration());
+    }
+
+    /**
+     * Where the one notify's window ends — the handle an author drags to lengthen it.
+     *
+     * <p>⚠️ Half a grip <b>inside</b> the end rather than on it. The grip is the last
+     * {@link PointLaneEditor#EDGE_PX} of the bar's own element ({@code dragModeAt} measures from
+     * that element's left edge), and the element stops at whichever pixel
+     * {@code timeToScreenX(endTime)} lands on — so aiming exactly there is a coin toss between the
+     * last pixel of the window and the first pixel of the empty lane behind it. Losing the toss
+     * starts a <i>marquee</i>, and nothing says so: the drag runs to completion, the window does not
+     * grow, and the undo that follows takes back whichever edit came before it instead.
+     */
     private static float[] notifyEndPoint(TestContext ctx) {
         var notifies = view(ctx).state().document.notifies();
         ctx.require("there is exactly one notify to aim at", notifies.size() == 1);
         ctx.require("and it is a window", notifies.get(0).isState());
         UIElement lane = notifyLane(ctx);
-        float x = view(ctx).timeline().timeToScreenX(notifies.get(0).endTime());
+        float startX = view(ctx).timeline().timeToScreenX(notifies.get(0).time());
+        float endX = view(ctx).timeline().timeToScreenX(notifies.get(0).endTime());
+        // both grips have to fit, or the point below would land in the one that moves the start
+        ctx.require("the window is drawn wide enough to have two grips",
+                endX - startX > PointLaneEditor.EDGE_PX * 3f);
+        float x = endX - PointLaneEditor.EDGE_PX / 2f;
         float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
-        ctx.log("window ends at " + notifies.get(0).endTime() + "s, drawn at " + x + "," + y);
+        ctx.log("window ends at " + notifies.get(0).endTime() + "s, drawn "
+                + (endX - startX) + "px wide, grabbing at " + x + "," + y);
         return new float[]{x, y};
     }
 
