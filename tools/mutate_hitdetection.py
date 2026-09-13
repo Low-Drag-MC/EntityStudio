@@ -223,8 +223,13 @@ GAMETEST_MUTATIONS = [
 
     ("every collider on the attacker swings, whatever channel it is on",
      NOTIFY,
-     "            if (collider.isActive() && sourceChannel.equals(collider.channel())) {",
+     "            if (collider.isActive() && channel.equals(collider.channel())) {",
      "            if (collider.isActive()) {"),
+
+    ("the window swings the whole prefab, ignoring the object it was scoped under",
+     NOTIFY,
+     "        ESObject from = under.isEmpty() ? tree.root() : tree.root().findByName(under);",
+     "        ESObject from = tree.root();"),
 
     ("the swinger is not left out of its own swing",
      EXCLUSION,

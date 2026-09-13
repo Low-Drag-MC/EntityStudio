@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.notify;
 
+import com.lowdragmc.entitystudio.core.collision.ChannelName;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
@@ -20,12 +21,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSelector;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -70,12 +73,89 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     public static final NotifyType<AttackNotify> TYPE = NotifyTypes.register(
             NotifyType.builder(ID, NotifyKind.STATE, AttackNotify::new).color(0xFFE0574A).build());
 
-    /** Where the attack volumes come from — see the class note. */
-    public enum SourceMode {
+    /**
+     * Where the attack volumes come from — see the class note.
+     *
+     * <p>Serialized names because that is what LDLib2 draws an enum row with
+     * ({@code EnumAccessor.getEnumName}), so the dropdown reads the same way every other enum row in
+     * the Inspector does.
+     */
+    public enum SourceMode implements net.minecraft.util.StringRepresentable {
         /** The colliders on the attacker's prefab whose channel is the source channel. */
-        COLLIDERS,
+        COLLIDERS("colliders"),
         /** The window's own shape, on a bone. */
-        SHAPE
+        SHAPE("shape");
+
+        private final String id;
+
+        SourceMode(String id) {
+            this.id = id;
+        }
+
+        @Override
+        public String getSerializedName() {
+            return id;
+        }
+    }
+
+    /**
+     * <b>What swings</b> — the {@code Attack Volume} fold: which of the two sources, and that
+     * source's own settings and nothing else.
+     *
+     * <p>⚠️ The rows are chosen by the mode <b>declaratively</b>: {@code @ConfigSelector}'s
+     * sub-builder runs the annotation walk over whichever of {@link #colliders} / {@link #shape} the
+     * mode names, so a row for the mode you are not in cannot be on screen and there is no
+     * hand-written rebuild to keep in step. (There was one, for exactly one round.)
+     */
+    public static final class Volume {
+
+        @Configurable(name = "es.notify.attack.source_mode", tips = "es.notify.attack.source_mode.tips")
+        @ConfigSelector(subConfiguratorBuilder = "rows")
+        public SourceMode mode = SourceMode.COLLIDERS;
+
+        /**
+         * ⚠️ {@code @Persisted(subPersisted)} and not {@code @Configurable}: both sources are saved,
+         * always — an author who switches to Shape, tunes it, and switches back must find their
+         * channel where they left it — but only the chosen one is <b>drawn</b> ({@link #rows}). A
+         * {@code @Configurable} here would put the whole of both on screen, under the mode that is
+         * supposed to be choosing between them.
+         */
+        @Persisted(subPersisted = true)
+        public final Colliders colliders = new Colliders();
+
+        @Persisted(subPersisted = true)
+        public final ShapeSource shape = new ShapeSource();
+
+        /** The rows of whichever source is chosen — see the class note. */
+        private void rows(SourceMode chosen, ConfiguratorGroup group) {
+            ConfiguratorParser.createConfigurators(group, chosen == SourceMode.SHAPE ? shape : colliders);
+        }
+    }
+
+    /**
+     * {@link SourceMode#COLLIDERS}: which of the prefab's volumes swing.
+     *
+     * <p>⚠️ {@link #under} answers the second report of this round — <i>"没法指定来自哪一个 collider
+     * 会是吗?就全身上下所有的 collider 都可以了?至少也要可以指定哪个 bone 下的 collider 吧"</i> — and it
+     * was right: a body with a hurt box on the off hand and a blade in the other swung both.
+     */
+    public static final class Colliders {
+
+        @Configurable(name = "es.notify.attack.source_channel", tips = "es.notify.attack.source_channel.tips")
+        public ChannelName channel = ChannelName.of(CollisionChannels.ATTACK_ID);
+
+        /**
+         * The object whose subtree the volumes have to be in — a joint, or any object of the prefab.
+         * Empty is the whole prefab.
+         *
+         * <p>⚠️ A <b>name</b>, not a reference: the window lives on a montage, which is played on
+         * whatever prefab has the animation, so the only portable way to point at an object is what
+         * it is called — the same reason a {@code BoneName} is a name. Drawn as a bone field because
+         * a volume that swings is on a joint in every case worth having; an object that is not a
+         * joint still matches by name, the row just says the previewed rig has no such bone.
+         */
+        @Configurable(name = "es.notify.attack.source_under", tips = "es.notify.attack.source_under.tips")
+        public BoneName under = BoneName.EMPTY;
     }
 
     /**
@@ -97,8 +177,14 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
         public Vector3f rotation = new Vector3f();
     }
 
-    /** How the window counts what it meets — the three rules of {@code HitLedger}, plus who is left out. */
+    /**
+     * <b>What it hits and how that is counted</b> — the {@code Targets} fold: the channel it looks
+     * for, the three rules of {@code HitLedger}, and who is left out.
+     */
     public static final class Rules {
+
+        @Configurable(name = "es.notify.attack.target_channel", tips = "es.notify.attack.target_channel.tips")
+        public ChannelName targetChannel = ChannelName.of(CollisionChannels.HURT_ID);
 
         @Configurable(name = "es.notify.attack.sweep", tips = "es.notify.attack.sweep.tips")
         public boolean sweep = true;
@@ -155,19 +241,12 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     @Configurable(name = "es.notify.attack.name", tips = "es.notify.attack.name.tips")
     private String name = "";
 
-    @Configurable(name = "es.notify.attack.source_mode", tips = "es.notify.attack.source_mode.tips")
-    private SourceMode sourceMode = SourceMode.COLLIDERS;
+    @Configurable(name = "es.notify.attack.volume", tips = "es.notify.attack.volume.tips",
+            subConfigurable = true, collapse = false)
+    private final Volume volume = new Volume();
 
-    @Configurable(name = "es.notify.attack.source_channel", tips = "es.notify.attack.source_channel.tips")
-    private String sourceChannel = CollisionChannels.ATTACK_ID;
-
-    @Configurable(name = "es.notify.attack.shape", subConfigurable = true)
-    private final ShapeSource shape = new ShapeSource();
-
-    @Configurable(name = "es.notify.attack.target_channel", tips = "es.notify.attack.target_channel.tips")
-    private String targetChannel = CollisionChannels.HURT_ID;
-
-    @Configurable(name = "es.notify.attack.rules", subConfigurable = true)
+    @Configurable(name = "es.notify.attack.targets", tips = "es.notify.attack.targets.tips",
+            subConfigurable = true, collapse = false)
     private final Rules rules = new Rules();
 
     /**
@@ -196,33 +275,47 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
         this.name = name == null ? "" : name;
     }
 
+    /** The volume fold, to be edited in place — {@link Volume}. */
+    public Volume volume() {
+        return volume;
+    }
+
     public SourceMode sourceMode() {
-        return sourceMode;
+        return volume.mode;
     }
 
     public void setSourceMode(SourceMode mode) {
-        this.sourceMode = mode == null ? SourceMode.COLLIDERS : mode;
+        volume.mode = mode == null ? SourceMode.COLLIDERS : mode;
     }
 
     public String sourceChannel() {
-        return sourceChannel;
+        return volume.colliders.channel.id();
     }
 
     public void setSourceChannel(String channel) {
-        this.sourceChannel = channel == null ? "" : channel;
+        volume.colliders.channel = ChannelName.of(channel);
+    }
+
+    /** The object whose subtree the swung volumes must be in; empty is the whole prefab. */
+    public String sourceUnder() {
+        return volume.colliders.under.name();
+    }
+
+    public void setSourceUnder(String objectName) {
+        volume.colliders.under = BoneName.of(objectName);
     }
 
     public String targetChannel() {
-        return targetChannel;
+        return rules.targetChannel.id();
     }
 
     public void setTargetChannel(String channel) {
-        this.targetChannel = channel == null ? "" : channel;
+        rules.targetChannel = ChannelName.of(channel);
     }
 
     /** The inline volume, to be edited in place. */
     public ShapeSource shape() {
-        return shape;
+        return volume.shape;
     }
 
     /** The counting rules, to be edited in place. */
@@ -306,68 +399,11 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        father.addConfigurator(new StringConfigurator("es.notify.attack.name", () -> name, this::setName, "", true)
-                .setTips("es.notify.attack.name.tips"));
-        father.addConfigurator(volumeRows());
-        father.addConfigurator(targetRows());
+        // ⚠️ The annotation walk draws the name row, the Attack Volume fold and the Targets fold —
+        // including the mode's own sub-rows, which is why there is no hand-written rebuild here any
+        // more. The payload is the one thing it has no shape for: a list of two-string rows with a +.
+        ConfiguratorParser.createConfigurators(father, this);
         father.addConfigurator(payloadRows());
-    }
-
-    private Configurator volumeRows() {
-        return new ConfiguratorGroup("es.notify.attack.volume", false) {
-            private SourceMode builtFor;
-
-            {
-                setTips("es.notify.attack.volume.tips");
-                rebuild();
-            }
-
-            private void rebuild() {
-                removeAllConfigurators();
-                builtFor = sourceMode;
-                addConfigurator(new SelectorConfigurator<>("es.notify.attack.source_mode",
-                        () -> sourceMode, AttackNotify.this::setSourceMode, SourceMode.COLLIDERS, true,
-                        List.of(SourceMode.values()),
-                        mode -> Component.translatable("es.notify.attack.source_mode."
-                                + mode.name().toLowerCase(Locale.ROOT)).getString())
-                        .setTips("es.notify.attack.source_mode.tips"));
-                addConfigurator(channelRow("es.notify.attack.source_channel", () -> sourceChannel,
-                        AttackNotify.this::setSourceChannel, CollisionChannels.ATTACK_ID)
-                        .setTips("es.notify.attack.source_channel.tips"));
-                if (sourceMode == SourceMode.SHAPE) {
-                    ConfiguratorParser.createConfigurators(this, shape);
-                }
-            }
-
-            @Override
-            public void screenTick() {
-                super.screenTick();
-                if (sourceMode != builtFor) {
-                    rebuild();
-                }
-            }
-        };
-    }
-
-    private Configurator targetRows() {
-        ConfiguratorGroup group = new ConfiguratorGroup("es.notify.attack.targets", false);
-        group.setTips("es.notify.attack.targets.tips");
-        group.addConfigurator(channelRow("es.notify.attack.target_channel", () -> targetChannel,
-                this::setTargetChannel, CollisionChannels.HURT_ID)
-                .setTips("es.notify.attack.target_channel.tips"));
-        ConfiguratorParser.createConfigurators(group, rules);
-        return group;
-    }
-
-    /**
-     * A channel is picked from the <b>registered</b> ids, not typed: a channel nothing registered is
-     * a window that silently never hits, the same reason a collider's response rows are a dropdown.
-     */
-    private static Configurator channelRow(String key, Supplier<String> get, Consumer<String> set, String fallback) {
-        List<String> ids = CollisionChannels.ids();
-        return new SelectorConfigurator<>(key,
-                () -> ids.contains(get.get()) ? get.get() : fallback,
-                set, fallback, true, ids, id -> id);
     }
 
     private Configurator payloadRows() {
@@ -421,7 +457,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
             return null;
         }
         Level level = host.level();
-        AttackWindow.Query query = new LevelSweepQuery(level, host, sourceChannel, targetChannel,
+        AttackWindow.Query query = new LevelSweepQuery(level, host, sourceChannel(), targetChannel(),
                 new AttackExclusion(host, rules.hitSelf, rules.hitVehicle, rules.hitAllies),
                 rules.hitPlainBodies);
         AttackWindow.Context context = new AttackWindow.Context(host, tree, HitPayload.of(name, payload),
@@ -449,15 +485,27 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
     /** The volumes this window swings on {@code tree} — see {@link SourceMode}. */
     private List<AttackWindow.Source> sources(NotifyContext ctx, PrefabInstance tree, Entity host) {
         List<AttackWindow.Source> sources = new ArrayList<>(2);
-        if (sourceMode == SourceMode.SHAPE) {
+        ShapeSource shape = volume.shape;
+        if (volume.mode == SourceMode.SHAPE) {
             sources.add(new BoneAttackSource(ctx.bones(), tree, host, shape.bone.name(), shape.shape,
                     shape.offset, shape.rotation, name));
             return sources;
         }
-        List<ColliderComponent> colliders = tree.root().getComponentsInChildren(ColliderComponent.class,
-                new ArrayList<>(4));
-        for (ColliderComponent collider : colliders) {
-            if (collider.isActive() && sourceChannel.equals(collider.channel())) {
+        String channel = sourceChannel();
+        String under = sourceUnder();
+        // ⚠️ The search starts at the named object when there is one, so a blade in one hand and a
+        // shield volume in the other are not the same swing. Empty is the whole prefab, which is what
+        // a body with one weapon wants and what this used to be unconditionally.
+        ESObject from = under.isEmpty() ? tree.root() : tree.root().findByName(under);
+        if (from == null) {
+            WarnOnce.warn("attack-no-object-" + tree.prefabRef() + "-" + under,
+                    "attack window '{}' swings the volumes under '{}', and this prefab ({}) has no "
+                            + "object of that name — nothing will be swung", name, under, tree.prefabRef());
+            return sources;
+        }
+        for (ColliderComponent collider : from.getComponentsInChildren(ColliderComponent.class,
+                new ArrayList<>(4))) {
+            if (collider.isActive() && channel.equals(collider.channel())) {
                 sources.add(new ColliderAttackSource(collider, name));
             }
         }
@@ -465,9 +513,10 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
             // said once per prefab and window, not per swing: a window with nothing to swing looks
             // exactly like a window that does not work, and this is the only thing that can say why
             WarnOnce.warn("attack-no-collider-" + tree.prefabRef() + "-" + name,
-                    "attack window '{}' on {} found no active collider on channel '{}' to swing; "
+                    "attack window '{}' on {} found no active collider on channel '{}'{} to swing; "
                             + "give the weapon a Collider on that channel, or switch the window to "
-                            + "its own Shape", name, tree.prefabRef(), sourceChannel);
+                            + "its own Shape", name, tree.prefabRef(), channel,
+                    under.isEmpty() ? "" : " under '" + under + "'");
         }
         return sources;
     }

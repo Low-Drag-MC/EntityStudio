@@ -531,6 +531,45 @@ public final class AttackWindowGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A window swings only the volumes under the object it names</b> — the answer to "全身上下
+     * 所有的 collider 都可以了？至少也要可以指定哪个 bone 下的 collider 吧".
+     *
+     * <p>Both halves are needed and the second is the one that bites: naming the hand changes nothing
+     * (the blade is the only attack volume this body has), so a build that ignored the field would
+     * pass that on its own. Naming an object that carries no attack volume must therefore hit
+     * <b>nothing</b> — and does, because the search starts there rather than at the prefab's root.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aWindowSwingsOnlyTheVolumesUnderTheObjectItNames(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Scene scoped = scene(helper, notify -> notify.setSourceUnder("Hand"));
+
+        Swing hit = swing(helper, scoped, 20);
+
+        assertEq(helper, "the blade is under the hand, so the swing lands as it always did: "
+                + parts(hit), 1, hit.hits.size());
+        assertEq(helper, "on the chest", "Chest", hit.hits.getFirst().targetPartName());
+        assertEq(helper, "on tick six", 6, hit.onTick.getFirst());
+
+        // ⚠️ The Belly object is real and carries a volume — a hurt box, on the hurt channel, which is
+        // not what this window swings. Naming it must find nothing rather than fall back to the root.
+        Scene elsewhere = scene(helper, notify -> {
+            notify.setSourceUnder("Belly");
+            notify.rules().hitSelf = true;
+        });
+
+        Swing nothing = swing(helper, elsewhere, 20);
+
+        assertTrue(helper, "nothing under the belly swings, so nothing is hit: " + parts(nothing),
+                nothing.hits.isEmpty());
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐ <b>The window's own shape on a bone hits the same as a collider there</b>: the same
      * sphere on the same joint, authored on the montage instead of on the prefab.
      */
