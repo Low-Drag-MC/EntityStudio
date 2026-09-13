@@ -95,6 +95,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         for (int i = 0; i < boneObjects.length; i++) {
             bones[i] = boneObjects[i] == null ? new ESObjectRef() : new ESObjectRef(boneObjects[i]);
         }
+        bindBones();
     }
 
     /**
@@ -171,6 +172,28 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
             }
         }
         driven = new ESObject[0];
+    }
+
+    /**
+     * <b>Started running means the rig is mine</b> — whether or not anything is posing it yet.
+     *
+     * <p>⚠️⚠️ Binding is <i>not</i> posing, and the difference is what a collider on a bone depends
+     * on. A bound joint with no live pose falls back to its own TRS exactly as an unbound object
+     * does, so nothing that draws or moves can tell them apart — but {@link ESTransform#isBoundToJoint()}
+     * can, and {@code ColliderComponent} takes such a volume <b>out of the world</b> rather than
+     * leave it at the reference pose (doc 28 §5.4).
+     *
+     * <p>Without this, that protection did not exist where it matters most. {@link #bindBones()}
+     * used to run only when a pose was built, so on a server with {@code ServerPoseEvaluation.NEVER}
+     * — the default — the bones of every imported rig stayed unbound for ever, and a sword's hurt
+     * box sat at the body's origin looking like an ordinary object that happened to be there. Found
+     * by doc 32's attack window: the swing hit whatever was standing next to the attacker's feet.
+     *
+     * <p>Fires on every activation, so a component switched off and on again takes its rig back.
+     */
+    @Override
+    public void onEnable() {
+        bindBones();
     }
 
     /**
