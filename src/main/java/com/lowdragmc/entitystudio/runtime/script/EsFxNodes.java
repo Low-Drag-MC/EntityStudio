@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -48,26 +49,18 @@ public final class EsFxNodes {
     }
 
     /**
-     * The FX Player a node acts on: the wired component when it is one, else the first on the
-     * target object (unwired: the owner). Null where there is none — including every server, where
-     * the component is an {@code UnknownComponent}.
+     * The FX Player a node acts on — the target pin resolved to one. Null where there is none,
+     * including every server, where the component is an {@code UnknownComponent} and these nodes are
+     * a deliberate no-op ({@link ScriptTargets#componentIfAny}).
+     *
+     * <p>⚠️ There used to be a second pin here, {@code component}, because a {@code target} pin could
+     * only carry an object and there was no way to hand a node one exact player. Aiming it at the
+     * wrong kind of component answered null and said nothing. The pin takes either now
+     * ({@code ESTarget}), so the second one is gone and the wrong kind is a warning.
      */
     @Nullable
     private static FxPlayer playerOf(ExecContext ctx, @Nullable ScriptContext context, String node) {
-        ESComponent given = ctx.getInput("component", ESComponent.class, null);
-        if (given != null) {
-            return given instanceof FxPlayer player ? player : null;
-        }
-        ESObject target = ScriptTargets.of(ctx, context, node);
-        if (target == null) {
-            return null;
-        }
-        for (ESComponent component : target.components()) {
-            if (component instanceof FxPlayer player) {
-                return player;
-            }
-        }
-        return null;
+        return ScriptTargets.componentIfAny(ctx, context, node, FxPlayer.class);
     }
 
     @Nullable
@@ -89,11 +82,12 @@ public final class EsFxNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        /** The FX Player; unwired, the first one on the target (unwired: the owner). */
+        /**
+         * What to act on: an object of the tree, or one exact FX Player on it; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESComponent component;
-        @InputPort
-        public ESObject target;
+        public ESTarget target;
         /** False where there was no FX Player to start — every server. */
         @OutputPort
         public boolean ok;
@@ -116,10 +110,9 @@ public final class EsFxNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
+        /** What to act on: an object, or one exact FX Player on it; unwired, the script's owner. */
         @InputPort
-        public ESComponent component;
-        @InputPort
-        public ESObject target;
+        public ESTarget target;
         @InputPort
         public boolean force = false;
         @OutputPort
@@ -175,7 +168,7 @@ public final class EsFxNodes {
         public String fx = "";
         /** What to hang it from; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         /** A bone of the body, by name; empty hangs it from the object itself. */
         @InputPort
         public String bone = "";
@@ -352,7 +345,7 @@ public final class EsFxNodes {
     @NodeAttribute(name = "es_fx_of_notify", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetNotifyFx extends AnnotatedNode {
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         /** The notify's label — an effect notify is labelled by its effect's name. */
         @InputPort
         public String name = "";
@@ -379,7 +372,7 @@ public final class EsFxNodes {
     @NodeAttribute(name = "es_fx_of_tag", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetTaggedFx extends AnnotatedNode {
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @InputPort
         public String tag = "";
         @OutputPort
@@ -414,7 +407,7 @@ public final class EsFxNodes {
         @ExecOutputPort
         public ExecutionFlow next;
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @InputPort
         public boolean force = false;
 

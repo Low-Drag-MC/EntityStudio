@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -65,17 +65,13 @@ public final class EsAnimVariableNodes {
     }
 
     /**
-     * The variable context of the blueprint component on {@code object} (its own, else the first
-     * below it), or null when there is no such component. The context is the component's, so it is
-     * there before the graph is built and on a server that never builds one.
+     * The variable context of the blueprint component the pin names, or null when there is none —
+     * {@link ScriptTargets} has already said so once by then. The context is the component's, not the
+     * graph's, so it is there before a graph is built and on a server that never builds one.
      */
     @Nullable
-    static AnimContext contextOn(@Nullable ESObject object) {
-        if (object == null) {
-            return null;
-        }
-        AnimationBlueprintComponent component = object.getComponentInChildren(AnimationBlueprintComponent.class);
-        return component == null ? null : component.animContext();
+    private static AnimContext contextOf(@Nullable AnimationBlueprintComponent blueprint) {
+        return blueprint == null ? null : blueprint.animContext();
     }
 
     /**
@@ -100,9 +96,12 @@ public final class EsAnimVariableNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree or the blueprint component itself; unwired, the
+         * script's owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @OutputPort
         public boolean ok;
 
@@ -118,7 +117,8 @@ public final class EsAnimVariableNodes {
             String name = ctx.getOption(VAR_OPTION, String.class, "");
             VarKind kind = ctx.getOption(TYPE_OPTION, VarKind.class, VarKind.BOOL);
             AnimContext vars = name == null || name.isEmpty() ? null
-                    : contextOn(ScriptTargets.of(ctx, context, "Set Anim Variable"));
+                    : contextOf(ScriptTargets.component(ctx, context, "Set Anim Variable",
+                            AnimationBlueprintComponent.class));
             if (vars != null) {
                 switch (kind == null ? VarKind.BOOL : kind) {
                     case BOOL -> vars.setBool(name, Boolean.TRUE.equals(ctx.getInput("value", Boolean.class, false)));
@@ -150,9 +150,12 @@ public final class EsAnimVariableNodes {
         public String var = "";
         @Option
         public VarKind type = VarKind.BOOL;
-        /** What to ask: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to ask: an object of the tree or the blueprint component itself; unwired, the
+         * script's owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @OutputPort
         public boolean ok;
 
@@ -169,7 +172,8 @@ public final class EsAnimVariableNodes {
             if (kind == null) {
                 kind = VarKind.BOOL;
             }
-            AnimContext vars = contextOn(ScriptTargets.of(ctx, context, "Get Anim Variable"));
+            AnimContext vars = contextOf(ScriptTargets.component(ctx, context, "Get Anim Variable",
+                    AnimationBlueprintComponent.class));
             String key = name == null ? "" : name;
             Object value = switch (kind) {
                 case BOOL -> vars != null && vars.getBool(key, false);

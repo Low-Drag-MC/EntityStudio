@@ -102,13 +102,20 @@ public final class ScriptGraphWiringGameTest {
     }
 
     /**
-     * The target pins (design doc 24 §10): typed {@code Object}, fed by Get Owner / Get Object, and
-     * closed to an entity or a component — the two things a script also has in hand and must not
-     * be able to aim a montage at by accident.
+     * The target pins: typed {@code ES Target}, which is the supertype of an object and a component,
+     * so both go in — and nothing else does. An {@code Entity} is the one a script also has in hand
+     * and must not be able to aim a montage at by accident; it is not an {@code ESTarget}, so the
+     * refusal is Java's, not a rule written twice.
+     *
+     * <p>⚠️ It used to be typed {@code ESObject} and this test asserted that a component is
+     * <b>refused</b>. That was the reason the FX nodes carried a second pin and the montage nodes
+     * could not be aimed at one exact blueprint: with one type per pin, refusing the component meant
+     * every node needing one had to be handed its object and search for it. The rule inverted on
+     * purpose; see {@link com.lowdragmc.entitystudio.runtime.prefab.ESTarget}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void anObjectGoesIntoATargetPinAndNothingElseDoes(GameTestHelper helper) {
+    public static void anObjectOrAComponentGoesIntoATargetPinAndNothingElseDoes(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel owner = GraphAuthoring.addNode(model, EsScriptNodes.GetOwner.class, new Vector2f(0, 0));
@@ -117,20 +124,28 @@ public final class ScriptGraphWiringGameTest {
         NodeModel host = GraphAuthoring.addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(0, 360));
         NodeModel play = GraphAuthoring.addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
         PortModel target = GraphAuthoring.port(play, ScriptTargets.PORT, true);
-        if (!EsScriptTypeHandles.OBJECT.equals(target.getDataTypeHandle())) {
-            helper.fail("the target pin is not typed Object but " + target.getDataTypeHandle());
+        if (!EsScriptTypeHandles.TARGET.equals(target.getDataTypeHandle())) {
+            helper.fail("the target pin is not typed ES Target but " + target.getDataTypeHandle());
         }
         if (!EsScriptTypeHandles.COMPONENT.equals(GraphAuthoring.port(component, "component", false).getDataTypeHandle())) {
             helper.fail("Get Component's output is not typed Component");
         }
         assertAccepts(helper, model, target, GraphAuthoring.port(owner, "object", false), "Get Owner into a target pin");
         assertAccepts(helper, model, target, GraphAuthoring.port(object, "object", false), "Get Object into a target pin");
+        assertAccepts(helper, model, target, GraphAuthoring.port(component, "component", false),
+                "Get ESComponent into a target pin");
         assertAccepts(helper, model, GraphAuthoring.port(object, "from", true),
                 GraphAuthoring.port(owner, "object", false), "Get Owner into Get Object's From");
+        assertAccepts(helper, model, GraphAuthoring.port(object, "from", true),
+                GraphAuthoring.port(component, "component", false), "Get ESComponent into Get Object's From");
         assertAccepts(helper, model, GraphAuthoring.port(component, ScriptTargets.PORT, true),
                 GraphAuthoring.port(object, "object", false), "Get Object into Get Component's target");
         assertRefuses(helper, model, target, GraphAuthoring.port(host, "entity", false), "an entity into a target pin");
-        assertRefuses(helper, model, target, GraphAuthoring.port(component, "component", false), "a component into a target pin");
+        // and the other direction still refuses: a target is not narrow enough to BE a component
+        assertRefuses(helper, model, GraphAuthoring.port(
+                        GraphAuthoring.addNode(model, EsScriptNodes.IsComponentEnabled.class, new Vector2f(300, 240)),
+                        "component", true),
+                GraphAuthoring.port(owner, "object", false), "an object into an ESComponent pin");
         GraphAuthoring.wire(model, owner, "object", play, ScriptTargets.PORT);
         helper.succeed();
     }

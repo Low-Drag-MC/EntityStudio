@@ -41,7 +41,7 @@ import java.util.function.Predicate;
  * <p><b>Identity, not value, equality.</b> Two objects with the same name and transform are two
  * objects; the Hierarchy's tree nodes and selection sets are keyed on these instances.
  */
-public class ESObject {
+public class ESObject implements ESTarget {
 
     private String name;
     /**
@@ -153,6 +153,12 @@ public class ESObject {
 
     public UUID uuid() {
         return uuid;
+    }
+
+    /** An object is the place it is: {@code this}. See {@link ESTarget}. */
+    @Override
+    public ESObject targetObject() {
+        return this;
     }
 
     // ---- switches ----

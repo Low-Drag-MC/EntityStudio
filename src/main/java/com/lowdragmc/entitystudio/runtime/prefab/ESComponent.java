@@ -31,7 +31,7 @@ import java.util.UUID;
  * mandatory: anything genuinely awkward to express — dynamic row counts, reference remapping,
  * the replication payload — stays an ordinary method.
  */
-public abstract class ESComponent implements IConfigurable, IPersistedSerializable {
+public abstract class ESComponent implements IConfigurable, IPersistedSerializable, ESTarget {
 
     /** {@link #updates} bit: this class overrides {@link #updateTick}. */
     static final int TICKS = 1;
@@ -168,6 +168,13 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     @Nullable
     public ESObject owner() {
+        return owner;
+    }
+
+    /** A component names the place it sits at: its {@link #owner()}. See {@link ESTarget}. */
+    @Override
+    @Nullable
+    public final ESObject targetObject() {
         return owner;
     }
 

@@ -1,7 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -39,11 +40,14 @@ public final class EsMorphNodes {
      * that belongs to a mesh the renderer is about to be pointed at is an ordinary thing for a
      * script to set ahead of time.
      */
-    private static java.util.List<MeshRendererBase> renderersOf(ESObject target) {
-        if (target == null) {
-            return java.util.List.of();
-        }
-        return target.getComponentsInChildren(MeshRendererBase.class, new ArrayList<>());
+    private static java.util.List<MeshRendererBase> renderersOf(ExecContext ctx,
+                                                                @Nullable ScriptContext context, String what) {
+        return ScriptTargets.components(ctx, context, what, MeshRendererBase.class, new ArrayList<>());
+    }
+
+    private static java.util.List<MeshRendererBase> renderersOf(EvalContext ctx,
+                                                                @Nullable ScriptContext context, String what) {
+        return ScriptTargets.components(ctx, context, what, MeshRendererBase.class, new ArrayList<>());
     }
 
     /** {@code SetMorphTarget}: how far this character is deformed towards a named shape. */
@@ -55,22 +59,31 @@ public final class EsMorphNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree, or one of its renderers; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @InputPort
         public float weight;
+        /** Whether any renderer took it: false for an empty name, or a target with none under it. */
+        @OutputPort
+        public boolean ok;
 
         @Override
         public void execute(ExecContext ctx) {
             String name = ctx.getOption("morph", String.class, "");
+            boolean set = false;
             if (!name.isEmpty()) {
                 ScriptContext context = EsScriptEnv.contextOf(ctx);
                 Float value = ctx.getInput("weight", Float.class, 0f);
-                for (MeshRendererBase renderer : renderersOf(ScriptTargets.of(ctx, context, "Set Morph Weight"))) {
+                for (MeshRendererBase renderer : renderersOf(ctx, context, "Set Morph Weight")) {
                     renderer.setMorphWeight(name, value == null ? 0f : value);
+                    set = true;
                 }
             }
+            ctx.setOutput("ok", set);
             ctx.flow("next");
         }
     }
@@ -80,9 +93,9 @@ public final class EsMorphNodes {
     public static class GetMorphWeight extends AnnotatedNode {
         @Option
         public String morph = "";
-        /** What to ask about: an object of the tree; unwired, the script's owner. */
+        /** What to ask about: an object of the tree, or one of its renderers; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @OutputPort
         public float out;
 
@@ -92,7 +105,7 @@ public final class EsMorphNodes {
             float weight = 0f;
             if (!name.isEmpty()) {
                 ScriptContext context = EsScriptEnv.contextOf(ctx);
-                for (MeshRendererBase renderer : renderersOf(ScriptTargets.of(ctx, context, "Get Morph Weight"))) {
+                for (MeshRendererBase renderer : renderersOf(ctx, context, "Get Morph Weight")) {
                     // the first renderer that has anything to say about this name
                     if (renderer.morphTargetsInUse().contains(name)) {
                         weight = renderer.morphWeight(name);
@@ -111,16 +124,22 @@ public final class EsMorphNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        /** What to act on: an object of the tree; unwired, the script's owner. */
+        /** What to act on: an object of the tree, or one of its renderers; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
+        /** Whether any renderer was cleared. */
+        @OutputPort
+        public boolean ok;
 
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            for (MeshRendererBase renderer : renderersOf(ScriptTargets.of(ctx, context, "Clear Morph Weights"))) {
+            boolean cleared = false;
+            for (MeshRendererBase renderer : renderersOf(ctx, context, "Clear Morph Weights")) {
                 renderer.clearMorphWeights();
+                cleared = true;
             }
+            ctx.setOutput("ok", cleared);
             ctx.flow("next");
         }
     }

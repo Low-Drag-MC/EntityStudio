@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -192,8 +193,12 @@ public final class EsLatentNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
+        /**
+         * Whose event: an object — every script component on it — or one exact script component.
+         * Unwired, the script's owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
@@ -227,15 +232,26 @@ public final class EsLatentNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ESObject object = ScriptTargets.of(ctx, context, "Call Custom Event");
+            ESTarget aimed = ScriptTargets.aimedAt(ctx, context, "Call Custom Event");
             String name = ctx.getOption(EVENT_OPTION, String.class, "");
             Map<String, Object> args = readParameterInputs(ctx, paramsFor(ctx.getOption(SCRIPT_OPTION, String.class, ""),
                     graphOf(this), name, ctx.getOption(MIRROR_OPTION, String.class, "")));
             boolean any = false;
-            if (object != null && !name.isEmpty()) {
-                for (ESComponent component : object.components()) {
-                    if (component instanceof ScriptComponent script) {
-                        any |= script.callEvent(name, args);
+            if (aimed instanceof ScriptComponent one) {
+                // aimed at one exact script: only that one, which is what naming it means. The pin
+                // could not carry a component before ESTarget, so an object with three scripts was
+                // the finest aim an author had.
+                any = !name.isEmpty() && one.callEvent(name, args);
+            } else {
+                // ⚠️ The object's OWN scripts, not the subtree's: a component an object may have
+                // several of is not the same question as "the one blueprint under here", and fanning
+                // an event down into a child prefab's scripts is not what naming the parent means.
+                ESObject object = aimed == null ? null : aimed.targetObject();
+                if (object != null && !name.isEmpty()) {
+                    for (ESComponent component : object.components()) {
+                        if (component instanceof ScriptComponent script) {
+                            any |= script.callEvent(name, args);
+                        }
                     }
                 }
             }

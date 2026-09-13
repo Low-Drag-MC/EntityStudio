@@ -31,7 +31,10 @@ import java.util.Map;
  *       server too; a kind registered only on the client makes a reference the server cannot type.</li>
  *   <li>{@code AssetPickers.register(kind, resource, valueClass, preview)} — <b>client only</b>, so
  *       the Inspector row and the graph pin get a picker instead of a text box.</li>
- *   <li>An {@code es.asset.kind.<id>} lang key, which is what the row and the pin are labelled with.</li>
+ *   <li>An {@code es.asset.kind.<id>} lang key ({@link ESAssetKind#nameKey()}) — the kind's own name,
+ *       for wherever a kind is named rather than a value of it. ⚠️ <b>Not</b> the label of a pin or an
+ *       Inspector row: those are named by the port and by the variable, and the inline picker is
+ *       deliberately unlabelled (see {@code EsAssetTypeHandles#of}).</li>
  *   <li>A {@code <KIND>_ID} constant is <b>optional</b>: it is only needed to put
  *       {@code @}{@link ESAssetRef} on one of the add-on's own fields, because an annotation takes a
  *       compile-time constant.</li>

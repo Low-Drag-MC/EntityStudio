@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -81,6 +82,31 @@ public final class EsMontageNodes {
         // getComponentInChildren looks at the object's own components before its children's
         AnimationBlueprintComponent component = object.getComponentInChildren(AnimationBlueprintComponent.class);
         return component == null ? null : component.montages();
+    }
+
+    /**
+     * The montages a node's {@code target} pin names — the blueprint component it resolves to, and
+     * that component's player. Null when there is none, which {@link ScriptTargets} has already
+     * reported by the time this returns: <b>every</b> montage node gets that report, where before
+     * only {@code Play Montage} said anything and the other seven quietly did nothing.
+     */
+    @Nullable
+    private static MontagePlayer playerFor(ExecContext ctx, @Nullable ScriptContext context, String what) {
+        AnimationBlueprintComponent blueprint =
+                ScriptTargets.component(ctx, context, what, AnimationBlueprintComponent.class);
+        return blueprint == null ? null : blueprint.montages();
+    }
+
+    @Nullable
+    private static MontagePlayer playerFor(EvalContext ctx, @Nullable ScriptContext context, String what) {
+        AnimationBlueprintComponent blueprint =
+                ScriptTargets.component(ctx, context, what, AnimationBlueprintComponent.class);
+        return blueprint == null ? null : blueprint.montages();
+    }
+
+    /** The name to blame in a warning, without assuming a context has an owner. */
+    private static String ownerName(@Nullable ScriptContext context) {
+        return context == null || context.owner() == null ? "?" : context.owner().name();
     }
 
     /** The montage a reference names through the tree's library, or null (an empty ref too). */
@@ -219,9 +245,12 @@ public final class EsMontageNodes {
         /** A notify window of this play closed; {@code notifyName} says which. */
         @ExecOutputPort
         public ExecutionFlow onNotifyEnd;
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @InputPort
         public float playRate = 1f;
         @InputPort
@@ -264,8 +293,7 @@ public final class EsMontageNodes {
                 return;
             }
             String ref = montageRef(ctx);
-            ESObject target = ScriptTargets.of(ctx, context, "Play Montage");
-            MontagePlayer player = playerOn(target);
+            MontagePlayer player = playerFor(ctx, context, "Play Montage");
             Montage montage = montageOf(context, ref);
             int id = -1;
             float length = 0f;
@@ -300,22 +328,20 @@ public final class EsMontageNodes {
                 if (id > 0 && context != null && context.component() instanceof ScriptComponent script) {
                     script.trackPlay(player, id, ctx.getNode());
                 }
-            } else if (ref.isEmpty() && (player != null || target != null)) {
-                // an unwired, unchosen pin — or a script saved when the montage was still an
-                // option, which this build reads as nothing chosen: quietly playing nothing is
-                // exactly how that migration would go unnoticed
-                ESRpc.warnOnce("play-montage-empty:" + (context == null ? "?" : context.owner().name()),
-                        "Play Montage on '{}' has no montage chosen — pick one on the node or wire the pin",
-                        context == null ? "?" : context.owner().name());
-            } else if (!ref.isEmpty() && (player != null || target != null)) {
-                // ⚠️ The key carries which failure it is. Keyed on the reference alone, one
-                // entity missing a blueprint component burns the key and the next entity's
-                // genuinely unresolvable reference says nothing at all. A null target is not a
-                // failure of this node's — ScriptTargets already said so, once, in its own words.
-                ESRpc.warnOnce((player == null ? "play-montage-no-component:" : "play-montage-missing:") + ref,
-                        player == null
-                                ? "Play Montage '{}' was aimed at an object with no animation blueprint component under it"
-                                : "Play Montage found no montage at '{}'", ref);
+            } else if (player != null) {
+                // Only once there IS a player: without one, ScriptTargets has already said which of
+                // "nothing to aim at" and "nothing with a blueprint on it" happened, in its own
+                // words, and a second line about the montage would bury it.
+                if (ref.isEmpty()) {
+                    // an unwired, unchosen pin — or a script saved when the montage was still an
+                    // option, which this build reads as nothing chosen: quietly playing nothing is
+                    // exactly how that migration would go unnoticed
+                    String owner = ownerName(context);
+                    ESRpc.warnOnce("play-montage-empty:" + owner,
+                            "Play Montage on '{}' has no montage chosen — pick one on the node or wire the pin", owner);
+                } else {
+                    ESRpc.warnOnce("play-montage-missing:" + ref, "Play Montage found no montage at '{}'", ref);
+                }
             }
             ctx.setOutput("instanceId", id);
             ctx.setOutput("length", length);
@@ -340,16 +366,19 @@ public final class EsMontageNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @InputPort
         public float blendOut = -1f;
 
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Stop Montage"));
+            MontagePlayer player = playerFor(ctx, context, "Stop Montage");
             Selection which = selectionOf(context, montageRef(ctx), "Stop Montage");
             if (player != null && which.valid()) {
                 Float time = ctx.getInput("blendOut", Float.class, -1f);
@@ -371,9 +400,12 @@ public final class EsMontageNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @InputPort
         public String section = "";
         @OutputPort
@@ -382,7 +414,7 @@ public final class EsMontageNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage Jump To Section"));
+            MontagePlayer player = playerFor(ctx, context, "Montage Jump To Section");
             Selection which = selectionOf(context, montageRef(ctx), "Montage Jump To Section");
             String section = ctx.getInput("section", String.class, "");
             // the owning client jumps ahead of the server it is about to ask, exactly as it plays
@@ -408,9 +440,12 @@ public final class EsMontageNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @InputPort
         public String from = "";
         @InputPort
@@ -421,7 +456,7 @@ public final class EsMontageNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage Set Next Section"));
+            MontagePlayer player = playerFor(ctx, context, "Montage Set Next Section");
             Selection which = selectionOf(context, montageRef(ctx), "Montage Set Next Section");
             String from = ctx.getInput("from", String.class, "");
             String to = ctx.getInput("to", String.class, "");
@@ -444,9 +479,12 @@ public final class EsMontageNodes {
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             defineMontagePin(ctx);
         }
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
 
         @OutputPort
         public boolean playing;
@@ -454,7 +492,7 @@ public final class EsMontageNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage Is Playing"));
+            MontagePlayer player = playerFor(ctx, context, "Montage Is Playing");
             Selection which = selectionOf(context, montageRef(ctx), "Montage Is Playing");
             ctx.setOutput("playing", player != null && which.valid() && player.isPlaying(which.montage()));
         }
@@ -484,9 +522,12 @@ public final class EsMontageNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         /** 1 is normal speed; negative plays backwards, as {@code Montage_SetPlayRate} allows. */
         @InputPort
         public float playRate = 1f;
@@ -497,7 +538,7 @@ public final class EsMontageNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Set Montage Play Rate"));
+            MontagePlayer player = playerFor(ctx, context, "Set Montage Play Rate");
             Selection which = selectionOf(context, montageRef(ctx), "Set Montage Play Rate");
             Float rate = ctx.getInput("playRate", Float.class, 1f);
             boolean ok = player != null && which.valid()
@@ -517,9 +558,12 @@ public final class EsMontageNodes {
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             defineMontagePin(ctx);
         }
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
 
         @OutputPort
         public float playRate;
@@ -527,7 +571,7 @@ public final class EsMontageNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Get Montage Play Rate"));
+            MontagePlayer player = playerFor(ctx, context, "Get Montage Play Rate");
             Selection which = selectionOf(context, montageRef(ctx), "Get Montage Play Rate");
             ctx.setOutput("playRate", player != null && which.valid() ? player.playRate(which.montage()) : 0f);
         }
@@ -540,9 +584,12 @@ public final class EsMontageNodes {
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             defineMontagePin(ctx);
         }
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
 
         @OutputPort
         public float position;
@@ -552,7 +599,7 @@ public final class EsMontageNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Get Montage Position"));
+            MontagePlayer player = playerFor(ctx, context, "Get Montage Position");
             Selection which = selectionOf(context, montageRef(ctx), "Get Montage Position");
             boolean answerable = player != null && which.valid();
             ctx.setOutput("position", answerable ? player.position(which.montage()) : 0f);

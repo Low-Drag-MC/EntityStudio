@@ -112,6 +112,18 @@ public class ScriptEventParamsScenario implements UIScenario {
                     ctx.log("pins of the selected node: " + pickerPins + " with the asset picker, " + textPins + " with a text box");
                     return pickerPins >= 1;
                 })
+                // ⚠️ Reported from a real session: the name was drawn twice — once by the port and
+                // once by the picker, which took kind.nameKey() as its row label. A pin's inline
+                // editor is unlabelled by construction on LDLib2's own path, and has to be here too.
+                .check("and the picker on the pin carries no label of its own", ctx -> {
+                    GraphView view = scriptView(ctx).getCurrentView();
+                    List<com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator<?>> pickers = new ArrayList<>();
+                    collect(view, com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator.class, pickers);
+                    List<String> labels = pickers.stream().filter(p -> onAPin(ctx, p))
+                            .map(p -> p.getLabel().getString()).toList();
+                    ctx.log("pin picker labels = " + labels);
+                    return !labels.isEmpty() && labels.stream().allMatch(String::isEmpty);
+                })
                 .step("select the event node again", ctx -> {
                     GraphView view = scriptView(ctx).getCurrentView();
                     view.clearAllSelected();

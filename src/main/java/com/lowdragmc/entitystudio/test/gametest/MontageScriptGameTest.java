@@ -282,6 +282,92 @@ public final class MontageScriptGameTest {
     }
 
     /**
+     * A <b>component</b> in the target pin, which is what {@code ESTarget} bought. Two plays, one for
+     * each half of {@code ScriptTargets.component}:
+     *
+     * <ul>
+     *   <li>Aimed at the weapon's <b>blueprint component</b> ({@code Get ESComponent}): that exact
+     *       player, with no search at all. Before this the finest aim available was the object, and a
+     *       tree with two blueprints could only be reached through whichever one a walk found first.</li>
+     *   <li>Aimed at the owner's <b>script component</b> — not a blueprint at all: the object it sits
+     *       on, searched as usual, so it lands on the character's own player. A component names a
+     *       place as well as a behaviour (Unity's rule); it is not an error to name the wrong one.</li>
+     * </ul>
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComponentWiredIntoATargetPinIsTheOneActedOn(GameTestHelper helper) {
+        CompoundTag script = componentAimedScript();
+        Montage montage = attack();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, slotBlueprint(),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? montage : null),
+                root -> {
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(SCRIPT_REF);
+                    root.addComponent(scripted);
+                    ESObject weapon = new ESObject("weapon");
+                    AnimationBlueprintComponent fresh = new AnimationBlueprintComponent();
+                    fresh.setSkeletonRef("s");
+                    weapon.addComponent(fresh);
+                    root.addChild(weapon);
+                });
+        component.setUpdateRateOptimization(false);
+        ESObject weapon = component.owner().findByName("weapon");
+        AnimationBlueprintComponent weaponBlueprint = resolveLive(weapon.getComponent(AnimationBlueprintComponent.class));
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        frames = 0;
+        until(helper, pig, "Begin Play ran both plays",
+                () -> scripted.runner() != null && scripted.runner().variable("viaScript") != null, 3);
+        EsScriptRunner runner = scripted.runner();
+        assertTrue(helper, "the play aimed at the weapon's blueprint component happened: "
+                        + runner.variable("viaComponent"),
+                runner.variable("viaComponent") instanceof Integer id && id > 0);
+        assertTrue(helper, "it landed on the weapon's player", weaponBlueprint.montages().isPlaying(montage));
+        assertTrue(helper, "the play aimed at a script component happened: " + runner.variable("viaScript"),
+                runner.variable("viaScript") instanceof Integer id && id > 0);
+        assertTrue(helper, "and landed on the object that component sits on — the character's player",
+                component.montages().isPlaying(montage));
+        helper.succeed();
+    }
+
+    /**
+     * Begin Play → Play Montage(target = Get ESComponent(Get Object("weapon"), animation_blueprint))
+     * → viaComponent, then Play Montage(target = Get ESComponent(unwired owner, script)) → viaScript.
+     */
+    private static CompoundTag componentAimedScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel owner = addNode(model, EsScriptNodes.GetOwner.class, new Vector2f(-300, 150));
+        NodeModel weapon = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 150));
+        setInputConstant(weapon, "path", "weapon");
+        wire(model, owner, "object", weapon, "from");
+        NodeModel weaponBlueprint = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 150));
+        setOption(weaponBlueprint, EsScriptNodes.GetComponent.TYPE_OPTION, "animation_blueprint");
+        wire(model, weapon, "object", weaponBlueprint, ScriptTargets.PORT);
+        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(600, 0));
+        setInputConstant(play, "montage", MONTAGE_REF);
+        wire(model, weaponBlueprint, "component", play, ScriptTargets.PORT);
+        wire(model, begin, "next", play, "trigger");
+        NodeModel setVia = setFrom(model, "viaComponent", play, "instanceId", 900, 0);
+        wire(model, play, "next", setVia, "trigger");
+        // the owner's own script component: not a blueprint, so the object it is on answers
+        NodeModel ownScript = addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(900, 150));
+        setOption(ownScript, EsScriptNodes.GetComponent.TYPE_OPTION, ScriptComponent.TYPE);
+        NodeModel viaScript = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(1200, 0));
+        setInputConstant(viaScript, "montage", MONTAGE_REF);
+        wire(model, ownScript, "component", viaScript, ScriptTargets.PORT);
+        wire(model, setVia, "next", viaScript, "trigger");
+        NodeModel setViaScript = setFrom(model, "viaScript", viaScript, "instanceId", 1500, 0);
+        wire(model, viaScript, "next", setViaScript, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
      * The fallback in {@code playerOn}: a script on the root, whose object has <b>no</b> blueprint
      * component; the mesh and its blueprint sit on a child. Play Montage with the target unwired
      * lands on the child's blueprint — the first below the owner — rather than on nothing.

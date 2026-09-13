@@ -2,19 +2,20 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 
 /**
- * The two reference types a script graph passes around: an object of a prefab tree and one of its
- * components. Unreal's {@code Actor} and {@code ActorComponent} pins.
+ * The reference types a script graph passes around: an object of a prefab tree, one of its
+ * components, and the supertype of the two that a {@code target} pin is typed as. Unreal's
+ * {@code Actor} and {@code ActorComponent} pins, plus the one Unreal does not need because it casts.
  *
- * <p>These are what a {@code target} pin is typed as. A node acting on something — playing a montage,
- * pushing a flag — takes the object it acts on through such a pin; left unwired, the pin means the
- * script's own owner ({@code self}), see {@link ScriptTargets}. Made with {@code fromType}, the same
- * way KilaGraph makes its {@code Entity} handle, so a node declaring a field of the class gets this
- * handle without naming it.
+ * <p>A node acting on something — playing a montage, pushing a flag — takes the place it acts on
+ * through a {@link #TARGET} pin; left unwired, the pin means the script's own owner ({@code self}),
+ * see {@link ScriptTargets}. Made with {@code fromType}, the same way KilaGraph makes its
+ * {@code Entity} handle, so a node declaring a field of the class gets this handle without naming it.
  *
  * <p>Shown as {@code ESObject} / {@code ESComponent}, with the prefix: the blueprint library already
  * has an {@code Object} (anything at all), and a pin that reads "Object" beside it would be taken
@@ -24,6 +25,14 @@ public final class EsScriptTypeHandles {
 
     public static final TypeHandle OBJECT = TypeHandleHelpers.fromType(ESObject.class, "ESObject");
     public static final TypeHandle COMPONENT = TypeHandleHelpers.fromType(ESComponent.class, "ESComponent");
+    /**
+     * What a {@code target} pin is: an object of a tree, or a component on one — see
+     * {@link ESTarget}. Both of the two above are assignable to it, which is the whole point: the
+     * connection rule is Java's ({@code CustomGraphModelImpl.canAssignTo} → {@code isAssignableFrom}),
+     * so a pin typed as the supertype takes either without a cast node, while an {@code Entity} — which
+     * is neither — is still refused.
+     */
+    public static final TypeHandle TARGET = TypeHandleHelpers.fromType(ESTarget.class, "ES Target");
     /** A timer on the tree, by handle — what {@code Set Timer by Event} returns and {@code Clear Timer} takes. */
     public static final TypeHandle TIMER = TypeHandleHelpers.fromType(ESTimers.Handle.class, "Timer Handle");
     /** One playing FX — what {@code Spawn FX} returns and {@code Stop FX Instance} takes; null on a server. */
@@ -33,6 +42,8 @@ public final class EsScriptTypeHandles {
     static {
         TypeHandleHelpers.setCustomColor(OBJECT, 0xFF6FB3E8);
         TypeHandleHelpers.setCustomColor(COMPONENT, 0xFF8FD18F);
+        // between the two it accepts, so a target pin reads as the family it belongs to
+        TypeHandleHelpers.setCustomColor(TARGET, 0xFF7FC2BE);
         TypeHandleHelpers.setCustomColor(TIMER, 0xFFD9B36F);
         TypeHandleHelpers.setCustomColor(FX, 0xFFC79BFF);
     }

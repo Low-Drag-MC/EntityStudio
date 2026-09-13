@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -115,31 +115,22 @@ public final class EsInputNodes {
      */
     @Nullable
     private static Aim aimOf(ExecContext ctx, String node) {
-        return aim(hostOf(ctx), ScriptTargets.wired(ctx.getNode()),
-                ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), node), node);
+        ScriptInputHost running = hostOf(ctx);
+        if (!ScriptTargets.wired(ctx.getNode()) && running != null) {
+            return new Aim(running, true);
+        }
+        ScriptInputHost host = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx), node, ScriptInputHost.class);
+        return host == null ? null : new Aim(host, host == running);
     }
 
     @Nullable
     private static Aim aimOf(EvalContext ctx, String node) {
-        return aim(hostOf(ctx), ScriptTargets.wired(ctx.getNode()),
-                ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), node), node);
-    }
-
-    @Nullable
-    private static Aim aim(@Nullable ScriptInputHost running, boolean wired, @Nullable ESObject target, String node) {
-        if (!wired && running != null) {
+        ScriptInputHost running = hostOf(ctx);
+        if (!ScriptTargets.wired(ctx.getNode()) && running != null) {
             return new Aim(running, true);
         }
-        if (target == null) {
-            return null;   // ScriptTargets already said why, if there was anything to say
-        }
-        ScriptInputHost host = target.getComponentInChildren(ScriptInputHost.class);
-        if (host == null) {
-            ESRpc.warnOnce("input-target-no-host:" + node + ":" + target.name(),
-                    "{} was aimed at '{}', which has no input component under it — nothing was written", node, target.name());
-            return null;
-        }
-        return new Aim(host, host == running);
+        ScriptInputHost host = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx), node, ScriptInputHost.class);
+        return host == null ? null : new Aim(host, host == running);
     }
 
     // ---- the entry: one node per action, five events ----
@@ -358,7 +349,7 @@ public final class EsInputNodes {
 
         /** Whose input: an object with an input component under it; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @OutputPort
         public float magnitude;
 
@@ -394,7 +385,7 @@ public final class EsInputNodes {
     public static class GetActionTime extends AnnotatedNode {
 
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         /** Ongoing plus triggered — the whole attempt. */
         @OutputPort
         public float elapsed;
@@ -430,7 +421,7 @@ public final class EsInputNodes {
     public static class GetControlRotation extends AnnotatedNode {
 
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @OutputPort
         public float yaw;
         @OutputPort
@@ -463,7 +454,7 @@ public final class EsInputNodes {
 
         /** Whose request: an object with an input component under it; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
 
         /**
          * X is forward, Y is strafe — <b>one pin, so a 2D Move action wires straight in</b>.
@@ -535,7 +526,7 @@ public final class EsInputNodes {
         public ExecutionFlow next;
 
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @InputPort
         public float yaw;
         @InputPort
@@ -586,7 +577,7 @@ public final class EsInputNodes {
 
         /** Whose view: an object with an input component under it; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
 
         /**
          * X turns left and right, Y up and down — <b>one pin, so a Look action wires straight in</b>.
@@ -629,7 +620,7 @@ public final class EsInputNodes {
         public ExecutionFlow next;
 
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @InputPort
         public float yaw;
 
@@ -676,7 +667,7 @@ public final class EsInputNodes {
 
         /** Whose request: an object with an input component under it; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
 
         /**
          * ⚠️ Defaults to <b>true</b>, because reaching this node at all means the event fired.
@@ -727,7 +718,7 @@ public final class EsInputNodes {
         public ExecutionFlow next;
 
         @InputPort
-        public ESObject target;
+        public ESTarget target;
 
         /** True by default — see {@link SetFlag#value}. */
         @InputPort

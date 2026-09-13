@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -181,8 +182,9 @@ public final class EsScriptNodes {
     @NodeAttribute(name = "es_get_object", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetObject extends AnnotatedNode {
 
+        /** Where to search from: an object, or one whose component arrived. Unwired, the owner. */
         @InputPort
-        public ESObject from;
+        public ESTarget from;
         @InputPort
         public String path = "";
         @OutputPort
@@ -208,8 +210,9 @@ public final class EsScriptNodes {
     @NodeAttribute(name = "es_get_objects", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetObjects extends AnnotatedNode {
 
+        /** Where to search from: an object, or one whose component arrived. Unwired, the owner. */
         @InputPort
-        public ESObject from;
+        public ESTarget from;
         @InputPort
         public String name = "";
         @OutputPort
@@ -236,11 +239,15 @@ public final class EsScriptNodes {
         }
     }
 
-    /** The {@code from} pin: wired, the object that arrived (null included); unwired, the owner. */
+    /**
+     * The {@code from} pin: wired, where what arrived is — an object, or the object a component sits
+     * on (null included); unwired, the owner.
+     */
     @Nullable
     private static ESObject fromOf(EvalContext ctx) {
         if (ScriptTargets.wired(ctx.getNode(), "from")) {
-            return ctx.getInput("from", ESObject.class, null);
+            ESTarget arrived = ctx.getInput("from", ESTarget.class, null);
+            return arrived == null ? null : arrived.targetObject();
         }
         ScriptContext context = EsScriptEnv.contextOf(ctx);
         return context == null ? null : context.owner();
@@ -331,8 +338,9 @@ public final class EsScriptNodes {
         /** Kept for the graphs and tests that name it here. */
         public static final String TYPE_OPTION = EsScriptNodes.TYPE_OPTION;
 
+        /** What to ask: an object, or a component of one; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         /** Which one, when the object has several of the type — 0 is the first. */
         @InputPort
         public int index = 0;
@@ -368,8 +376,9 @@ public final class EsScriptNodes {
     @NodeAttribute(name = "es_get_components", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetComponents extends AnnotatedNode {
 
+        /** What to ask: an object, or a component of one; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @OutputPort
         public List<ESComponent> components;
         @OutputPort
@@ -513,8 +522,9 @@ public final class EsScriptNodes {
     @NodeAttribute(name = "es_get_script_variable", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetScriptVariable extends AnnotatedNode {
 
+        /** What to ask: an object, or a component of one; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @OutputPort
         public boolean ok;
 
@@ -534,7 +544,7 @@ public final class EsScriptNodes {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             String name = ctx.getOption(VARIABLE_OPTION, String.class, "");
             String scriptRef = ctx.getOption(SCRIPT_OPTION, String.class, "");
-            ScriptComponent script = scriptExposing(ScriptTargets.of(ctx, context, "Get Script Variable"),
+            ScriptComponent script = scriptExposing(ScriptTargets.aimedAt(ctx, context, "Get Script Variable"),
                     scriptRef, name, context);
             ctx.setOutput("value", script == null ? null : script.readVariable(name));
             ctx.setOutput("ok", script != null);
@@ -556,8 +566,9 @@ public final class EsScriptNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
+        /** What to ask: an object, or a component of one; unwired, the script's owner. */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
         @OutputPort
         public boolean ok;
 
@@ -579,7 +590,7 @@ public final class EsScriptNodes {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             String name = ctx.getOption(VARIABLE_OPTION, String.class, "");
             String scriptRef = ctx.getOption(SCRIPT_OPTION, String.class, "");
-            ScriptComponent script = scriptExposing(ScriptTargets.of(ctx, context, "Set Script Variable"),
+            ScriptComponent script = scriptExposing(ScriptTargets.aimedAt(ctx, context, "Set Script Variable"),
                     scriptRef, name, context);
             boolean ok = script != null && script.writeVariable(name, ctx.getInputRaw("value"));
             ctx.setOutput("ok", ok);
@@ -588,16 +599,25 @@ public final class EsScriptNodes {
     }
 
     /**
-     * The script component on {@code object} (its own, else the first below it) that exposes the
-     * variable <b>and runs the chosen script</b> when one is chosen — the cast. The running
-     * script's own component first when the object is its owner, so a script with a sibling
+     * The script component the target names that exposes the variable <b>and runs the chosen
+     * script</b> when one is chosen — the cast. Aimed straight at a script component, that one and no
+     * other; aimed at an object, its own components first and then below it, with the <i>running</i>
+     * script's component ahead of both when the object is its owner, so a script with a sibling
      * script on the same object reads its own {@code speed} and not the sibling's. Null when none
-     * matches, or when the object is null.
+     * matches.
      */
     @Nullable
-    static ScriptComponent scriptExposing(@Nullable ESObject object, String scriptRef, String name,
+    static ScriptComponent scriptExposing(@Nullable ESTarget aimed, String scriptRef, String name,
                                           @Nullable ScriptContext context) {
-        if (object == null || name.isEmpty()) {
+        if (aimed == null || name.isEmpty()) {
+            return null;
+        }
+        if (aimed instanceof ScriptComponent one) {
+            // naming one script means that script: a failed cast here is the author's mistake to see
+            return matches(one, scriptRef, name) ? one : null;
+        }
+        ESObject object = aimed.targetObject();
+        if (object == null) {
             return null;
         }
         if (context != null && context.component() instanceof ScriptComponent own

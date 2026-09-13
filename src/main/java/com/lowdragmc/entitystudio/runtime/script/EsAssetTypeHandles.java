@@ -53,9 +53,16 @@ public final class EsAssetTypeHandles {
                 kind.displayName());
         TypeHandleHelpers.setCustomColor(handle, 0xFFD9A55B);
         TypeHandleHelpers.setCustomDefaultValue(handle, () -> "");
-        // the library picker, on every pin and blackboard variable of this type
+        // The library picker, on every pin and blackboard variable of this type.
+        //
+        // ⚠️ Unlabelled, and that is not an omission. This configurable is only ever built as the
+        // inline editor of a port or an option, and the thing it edits is already named right beside
+        // it — the port draws its own id, an option its display name. LDLib2's own fallback path
+        // says the same thing by construction: it creates the row with accessor.create("", …)
+        // (IFieldConstantConfigurable#buildConfigurator), and NodeElement records the assumption in
+        // as many words. Passing kind.nameKey() here drew the name twice on every montage pin.
         TypeHandleHelpers.setCustomConfigurable(handle, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(InspectorFields.assetRef(kind.nameKey(), kind,
+                group.addConfigurator(InspectorFields.assetRef("", kind,
                         () -> value.getValue() instanceof String ref ? ref : "",
                         value::setValue))));
         HANDLES.put(kind, handle);
