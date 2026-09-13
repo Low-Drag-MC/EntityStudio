@@ -23,8 +23,14 @@ import com.mojang.serialization.Codec;
  * registered is <b>kept and shown</b> rather than silently rewritten — an asset that outlives the mod
  * whose channel it names should go quiet, not be edited by the editor that opened it.
  *
- * <p>Persists as the bare string, so a file written when the field was a {@code String} reads
- * unchanged and nothing has to be migrated.
+ * <p>Persists as the bare string, so <b>the change of type alone</b> costs no migration: a file written
+ * when {@code ColliderComponent.channel} was a {@code String} reads back unchanged, same key, same
+ * {@code StringTag}.
+ *
+ * <p>⚠️ Which is not a promise about the fields themselves. An attack window's two channels <i>moved</i>
+ * in the same round that introduced this type — into {@code volume/colliders/channel} and
+ * {@code rules/targetChannel} — and a key that moved is a setting lost whatever its type is. Attack
+ * windows authored before that round come back on their defaults and have to be set again.
  *
  * @param id the registered channel id, {@code namespace:path}; empty means "nothing in particular"
  */

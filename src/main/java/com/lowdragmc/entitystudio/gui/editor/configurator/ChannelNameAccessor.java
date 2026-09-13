@@ -34,9 +34,17 @@ public class ChannelNameAccessor extends TypesAccessor<ChannelName> {
         super(ChannelName.class);
     }
 
+    /**
+     * ⚠️ <b>Never {@link ChannelName#EMPTY}.</b> An unregistered name's bit is 0
+     * ({@code CollisionChannels.bit}), and a volume on channel 0 matches nothing and is matched by
+     * nothing — it is a volume that does not exist, and it looks exactly like one that does. This is
+     * asked when something needs a value and has none, so the answer has to be a real channel; the one
+     * the framework itself names is the least surprising, and "can be hit" is at least <i>visible</i>
+     * when it is wrong, where a dead volume never is.
+     */
     @Override
     public ChannelName defaultValue(@Nullable Field field, @Nullable Class<?> type) {
-        return ChannelName.EMPTY;
+        return ChannelName.of(CollisionChannels.HURT_ID);
     }
 
     @Override
@@ -45,16 +53,26 @@ public class ChannelNameAccessor extends TypesAccessor<ChannelName> {
         ChannelName current = supplier.get();
         String id = current == null ? "" : current.id();
         List<String> candidates = new ArrayList<>(CollisionChannels.ids());
-        if (!id.isEmpty() && !candidates.contains(id)) {
+        // ⚠️⚠️ An empty channel is offered as a row of its own for exactly as long as the field holds
+        // one, for the same reason an unregistered name is: the selector must have an entry matching the
+        // field. The earlier version answered with the first registered channel instead, so the row read
+        // "es:attack" over a field that was EMPTY — the class's own warning inverted. A dead volume that
+        // the Inspector describes as a live one is the worst of the three states, because the author's
+        // next move is to go looking at the sweep.
+        if (!candidates.contains(id)) {
             candidates.add(id);
         }
-        String fallback = candidates.isEmpty() ? "" : candidates.getFirst();
         return new SelectorConfigurator<>(name,
                 () -> {
                     ChannelName value = supplier.get();
-                    return value == null || value.id().isEmpty() ? fallback : value.id();
+                    return value == null ? id : value.id();
                 },
                 chosen -> consumer.accept(ChannelName.of(chosen)),
-                fallback, forceUpdate, candidates, channel -> channel);
+                id, forceUpdate, candidates, ChannelNameAccessor::label);
+    }
+
+    /** An empty id has no name to draw, and a blank row would read as a missing control. */
+    private static String label(String channel) {
+        return channel.isEmpty() ? "<none>" : channel;
     }
 }
