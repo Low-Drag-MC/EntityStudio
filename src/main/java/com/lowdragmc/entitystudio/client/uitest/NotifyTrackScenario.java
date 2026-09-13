@@ -24,11 +24,15 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyOffsetHandle;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotify;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -251,10 +255,11 @@ public class NotifyTrackScenario implements UIScenario {
                 });
         EsUiTest.hoverMenuBranch(s, "open Add Notify State...", "Add Notify State...");
         s.settleMs(300)
-                .check("Add Notify State... lists New Notify State and Script State, and no Montage Notify Window", ctx -> {
+                .check("Add Notify State... lists New Notify State, Script State and Attack Window, and no Montage Notify Window", ctx -> {
                     List<String> leaves = EsUiTest.menuLeaves(ctx);
                     ctx.log("leaves " + leaves);
                     return leaves.contains("New Notify State...") && leaves.contains("Script State")
+                            && leaves.contains(Component.translatable(AttackNotify.TYPE.langKey()).getString())
                             && leaves.stream().noneMatch(t -> t.contains("Montage"));
                 });
         EsUiTest.clickMenuLeaf(s, "pick New Notify State...", "New Notify State...");
@@ -1474,6 +1479,169 @@ public class NotifyTrackScenario implements UIScenario {
                     .check("both are back as they were", ctx -> !view(ctx).state().clearFxOnLoop()
                             && doc(ctx).notifyById(ctx.get(SCRUB_WINDOW_ID)) == null);
         });
+
+        // ---- the Attack Window's own rows (doc 32 §3.2). What is asserted here is the thing an
+        // author cannot work around: that the panel says what each setting is for, and that
+        // choosing where the volume comes from changes which settings are on it at all.
+        attackWindowRows(s);
+    }
+
+    /**
+     * <b>An Attack Window as the author meets it</b>: placed from the same menu as every other
+     * window, three folds that say what they are, and a volume fold that is <i>rebuilt</i> when the
+     * source mode changes — Colliders needs a channel, Shape needs a shape and a bone, and a row
+     * for the mode you are not in is a row that does nothing.
+     */
+    private static void attackWindowRows(ScenarioBuilder s) {
+        String attackWindow = Component.translatable(AttackNotify.TYPE.langKey()).getString();
+        s.group("an Attack Window says what swings, what it hits and what it carries", g -> {
+            EsUiTest.rightClickPoint(g, "right-click empty space for an attack window",
+                    ctx -> lanePoint(ctx, 0, freeTimeOn(ctx, 0, PLACE_AT + 5f, 0.6f)));
+            g.settleMs(300);
+            EsUiTest.hoverMenuBranch(g, "open Add Notify State... for an attack", "Add Notify State...");
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "pick Attack Window", attackWindow);
+            g.settleMs(400)
+                    .check("an Attack Window landed, and it is a window", ctx -> {
+                        ClipDocument.NotifyItem item = attackNotifyItem(ctx);
+                        ctx.log(item == null ? "no attack window" : "attack window at " + item.time()
+                                + " for " + item.duration());
+                        return item != null && item.isState() && item.type() == AttackNotify.TYPE;
+                    })
+                    // ⚠️⚠️ The complaint that started the Anim Dynamics round, asked of this panel
+                    // before anybody has to make it: a fold with no title is a wall of anonymous
+                    // rows, and a row with no tooltip is a number nobody can set on purpose.
+                    .check("its three folds are titled, and everything under them says what it does", ctx -> {
+                        List<String> expected = List.of(
+                                Component.translatable("es.notify.attack.volume").getString(),
+                                Component.translatable("es.notify.attack.targets").getString(),
+                                Component.translatable("es.notify.attack.payload").getString());
+                        List<String> found = new ArrayList<>();
+                        List<String> silent = new ArrayList<>();
+                        int fields = 0;
+                        for (ConfiguratorGroup group : detailGroups(ctx)) {
+                            String title = group.getLabel().getString();
+                            if (!expected.contains(title)) {
+                                continue;
+                            }
+                            found.add(title);
+                            if (!group.tip.isDisplayed()) {
+                                silent.add(title);
+                            }
+                            fields += silentRows(group, silent);
+                        }
+                        ctx.log("folds " + found + ", " + fields + " rows under them, "
+                                + silent.size() + " without a tooltip: " + silent);
+                        return found.equals(expected) && fields >= 7 && silent.isEmpty();
+                    })
+                    .check("in Colliders mode it asks for a channel and not for a shape", ctx -> {
+                        List<String> labels = detailLabels(ctx);
+                        ctx.log("rows: " + labels);
+                        return labels.contains(Component.translatable("es.notify.attack.source_channel").getString())
+                                && !labels.contains(Component.translatable("es.notify.bone").getString())
+                                && attackNotify(ctx).sourceMode() == AttackNotify.SourceMode.COLLIDERS;
+                    })
+                    // ⚠️ Through the widget's own setter, which is what a click on the dropdown
+                    // does; setting the field would leave the row's writer alone and test nothing.
+                    .step("choose a shape on a bone instead", ctx -> {
+                        String label = Component.translatable("es.notify.attack.source_mode").getString();
+                        for (SelectorConfigurator<?> row : rows(ctx, SelectorConfigurator.class)) {
+                            if (label.equals(row.getLabel().getString())) {
+                                @SuppressWarnings("unchecked")
+                                SelectorConfigurator<Object> selector = (SelectorConfigurator<Object>) row;
+                                selector.selector.setSelected(AttackNotify.SourceMode.SHAPE);
+                                return;
+                            }
+                        }
+                        ctx.require("the source mode row is on screen", false);
+                    })
+                    .settleMs(400)
+                    .check("the fold rebuilt itself onto the shape, its bone and its offsets", ctx -> {
+                        List<String> labels = detailLabels(ctx);
+                        ctx.log("rows now: " + labels);
+                        return attackNotify(ctx).sourceMode() == AttackNotify.SourceMode.SHAPE
+                                && labels.contains(Component.translatable("es.notify.bone").getString())
+                                && labels.contains(Component.translatable("es.collider.offset").getString())
+                                && labels.contains(Component.translatable("es.collider.rotation").getString());
+                    })
+                    .step("give the hit something to carry", ctx ->
+                            EsUiTest.pressIn(ctx, view(ctx).details(), "es_attack_payload_add"))
+                    .settleMs(400)
+                    .check("the window carries a payload row, and it is two fields", ctx -> {
+                        int rows = attackNotify(ctx).payload().size();
+                        List<String> labels = detailLabels(ctx);
+                        ctx.log("payload rows " + rows + ", labels " + labels);
+                        return rows == 1
+                                && labels.contains(Component.translatable("es.notify.attack.payload_key").getString())
+                                && labels.contains(Component.translatable("es.notify.attack.payload_value").getString());
+                    })
+                    .step("take it off the clip again", ctx -> {
+                        ClipDocument.NotifyItem item = attackNotifyItem(ctx);
+                        if (item != null) {
+                            doc(ctx).removeNotify(item);
+                        }
+                    })
+                    .settleMs(200)
+                    .check("and it is gone", ctx -> attackNotifyItem(ctx) == null);
+        });
+    }
+
+    /** The one Attack Window in the document, or null. */
+    @Nullable
+    private static ClipDocument.NotifyItem attackNotifyItem(TestContext ctx) {
+        for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
+            if (item.instance() instanceof AttackNotify) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    private static AttackNotify attackNotify(TestContext ctx) {
+        ClipDocument.NotifyItem item = attackNotifyItem(ctx);
+        ctx.require("the attack window is in the document", item != null);
+        return (AttackNotify) item.instance();
+    }
+
+    /** Every configurator group the Details panel has on screen, at any depth. */
+    private static List<ConfiguratorGroup> detailGroups(TestContext ctx) {
+        List<ConfiguratorGroup> groups = new ArrayList<>();
+        collectRows(view(ctx).details(), ConfiguratorGroup.class, groups);
+        return groups;
+    }
+
+    /** The label of every row the Details panel is drawing. */
+    private static List<String> detailLabels(TestContext ctx) {
+        List<String> labels = new ArrayList<>();
+        for (Configurator row : rows(ctx, Configurator.class)) {
+            labels.add(row.getLabel().getString());
+        }
+        return labels;
+    }
+
+    /**
+     * Walks a fold's rows, adding the ones with no tooltip to {@code silent}, and answers how many
+     * it looked at. A row's own inline widgets are not rows — the three boxes of a vector share the
+     * vector's tooltip — so this follows configurators and array items and stops there.
+     */
+    private static int silentRows(ConfiguratorGroup group, List<String> silent) {
+        int rows = 0;
+        for (Configurator configurator : group.getConfigurators()) {
+            rows++;
+            if (configurator instanceof com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup.ItemConfigurator item) {
+                if (item.inner instanceof ConfiguratorGroup inner) {
+                    rows += silentRows(inner, silent);
+                }
+                continue;
+            }
+            if (!configurator.tip.isDisplayed()) {
+                silent.add(configurator.getLabel().getString());
+            }
+            if (configurator instanceof ConfiguratorGroup nested) {
+                rows += silentRows(nested, silent);
+            }
+        }
+        return rows;
     }
 
     // ---- gestures ------------------------------------------------------------------------------
