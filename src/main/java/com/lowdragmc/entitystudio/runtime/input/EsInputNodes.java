@@ -63,8 +63,11 @@ public final class EsInputNodes {
      *
      * <p>⚠️ <b>Minted here, in the class whose nodes declare it</b>, and that is not decoration: a
      * port of a custom type resolves its handle from the class the first time a node is <i>defined</i>,
-     * so the registration has to have happened by then. Loading any of the nested node classes loads
-     * this one, which is what makes "before" true without an init order to remember.
+     * so the registration has to have happened by then. What makes "before" true is {@link #init()} —
+     * a <i>call into this class</i>, which is what runs the static block below, made by
+     * {@code EsScriptGraph}'s constructor before the graph it is building can define a node. Loading one
+     * of the nested node classes would not do it: initialising a member class does not initialise the
+     * class enclosing it, so the trigger has to be a call rather than a mention.
      *
      * <p>Unreal's equivalent is an enum pin with a Switch on it, which is exactly the pair here:
      * {@link SwitchOnViewPerspective} is what an author wires this into.

@@ -114,7 +114,9 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *              [Armed]─────true──┘
  *
  *   Sheathed:  Entry → SheathedIdle ⇄ SheathedWalk (play rate = WalkRate)
- *   Armed:     Entry → ArmedGround ── !Grounded ──► ArmedInAir ── Grounded ──► ArmedLand ── exit time ──► ArmedGround
+ *   Armed:     Entry → ArmedGround ── !Grounded ──► ArmedInAir ── VerticalSpeed &lt; -0.05 ──► ArmedFall
+ *                           ▲                  │                                              │
+ *                           └───── Grounded ───┴──────────────────────────────────────────────┘
  *
  * Montages     &lt;name&gt;Draw, &lt;name&gt;Sheathe            one clip each, on the default slot
  *              &lt;name&gt;Light   sections 1..n           the light chain; ComboWindow + DamageWindow notifies
@@ -688,10 +690,11 @@ public final class SwordCharacterExample {
         // walk sample's speed, crawled to match.
         //
         // So SPEED is the larger of what the body HAS and what it is being ASKED for (a 0…1 stick
-        // deflection scaled to the walk sample's speed). Unreal's locomotion graphs draw on exactly
-        // this difference — ALS decides idle-versus-moving from acceleration, not from velocity —
-        // because the alternative is a pose that starts an acceleration ramp late. It also makes an
-        // ordinary standing start read as walking on the frame the key goes down.
+        // deflection scaled to the walk sample's speed). The request exists before the acceleration it
+        // scales into and the acceleration before the velocity it produces — which is why it is the
+        // earlier signal to pose from, and why the alternative is a pose that starts an acceleration
+        // ramp late. It also makes an ordinary standing start read as walking on the frame the key
+        // goes down.
         NodeModel speed = CharacterExample.read(event, mover, EsMovementNodes.GetSpeed.class, -1100, -240);
         NodeModel asked = CharacterExample.read(event, mover, EsMovementNodes.GetRequestedMove.class,
                 -1100, -300);

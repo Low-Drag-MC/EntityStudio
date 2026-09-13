@@ -264,7 +264,6 @@ public final class AttackWindow {
         }
     }
 
-    /** How many hits so far. */
     /** What a drawing is handed for each volume this window is swinging. */
     public interface VolumeView {
 
@@ -293,6 +292,7 @@ public final class AttackWindow {
         }
     }
 
+    /** How many hits so far. */
     public int hits() {
         return ledger.hits();
     }

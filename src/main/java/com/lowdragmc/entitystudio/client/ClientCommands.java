@@ -76,9 +76,14 @@ public class ClientCommands {
                 // live in third person only (SwordInputExample.combat), so in first person the mouse is
                 // vanilla's — which is the point, and which looks exactly like the example being broken
                 // to somebody who was not told.
+                // ⚠️⚠️ And the other half of it, which is the half a player hits first: that context
+                // takes BOTH mouse buttons away from vanilla while it is live, so behind the shoulder
+                // there is no mining, placing, chest opening or eating. Discovering that by trying to
+                // open a door reads as the mod having broken the game.
                 next = "press F5 first — in third person left click attacks (chain it), right click is "
-                        + "the heavy, R draws and sheathes, V dodges; in first person the mouse is "
-                        + "vanilla's again";
+                        + "the heavy, R draws and sheathes, V dodges; the mouse belongs to the character "
+                        + "there, so mining, placing and using items are off until you press F5 back to "
+                        + "first person";
                 if (!built.missingClips().isEmpty()) {
                     source.sendSystemMessage(Component.literal(
                             "[es] built without " + built.missingClips() + " — whatever wanted them was left out"));

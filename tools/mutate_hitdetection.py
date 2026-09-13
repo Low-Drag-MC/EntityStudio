@@ -55,7 +55,7 @@ INTERACTION = "src/main/java/com/lowdragmc/entitystudio/runtime/input/VanillaInt
 PERSPECTIVE = "src/main/java/com/lowdragmc/entitystudio/runtime/input/ViewPerspective.java"
 RUNTIME = "src/main/java/com/lowdragmc/entitystudio/client/input/ESInputRuntime.java"
 PLAYER = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePlayer.java"
-WINDOWS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/OpenAttackWindows.java"
+MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 POSE_SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PoseSourceComponent.java"
 
 COMBAT = ["*HitLedgerTest*", "*AttackWindowTest*", "*AttackNotifyTest*"]
@@ -249,6 +249,27 @@ MUTATIONS = [
      PLAYER,
      "                openWindows.compute(name, (key, count) -> count == null || count <= 1 ? null : count - 1);",
      "                openWindows.remove(name);"),
+
+    ("*MontagePlayerTest*",
+     "an instant Montage Notify opens a window nothing can ever close, so a name stays open for life",
+     PLAYER,
+     "            if (fire.phase() == NotifyPhase.BEGIN) {",
+     "            if (begin) {"),
+
+    # ---- the two contracts a gizmo and a pin promise, which nothing but a clamp keeps ----
+
+    ("*AttackNotifyTest*",
+     "the scale gizmo may drag a volume to nothing, so a swing sweeps a point",
+     NOTIFY,
+     "                shape.radius = EsShape.clampRadius((Math.abs(scale.x) + Math.abs(scale.z)) / 2f);",
+     "                shape.radius = (Math.abs(scale.x) + Math.abs(scale.z)) / 2f;"),
+
+    ("*RequestedMoveTest*",
+     "the requested move is handed out unclamped, so W+D asks for 1.41 of a stick",
+     MOVER,
+     "        com.lowdragmc.entitystudio.core.movement.MovementUtils.clampIntent(pending.intent, dest);\n"
+     "        return dest;",
+     "        return dest.set(pending.intent);"),
 ]
 
 # (label, path, old, new) — the ones that need real bodies in a real level
@@ -288,7 +309,7 @@ GAMETEST_MUTATIONS = [
      "        if (window != null) {\n            OpenAttackWindows.closed(window);\n        }",
      "        if (false && window != null) {\n            OpenAttackWindows.closed(window);\n        }"),
 
-    ("a volume is reported where it was PRIMED rather than where it is, so the outline lags a swing",
+    ("a volume is drawn three blocks above where it was sampled, so the outline is not the volume",
      WINDOW,
      "                out.volume(at.shape, at.x, at.y, at.z, at.rotation);",
      "                out.volume(at.shape, at.x, at.y + 3.0, at.z, at.rotation);"),
