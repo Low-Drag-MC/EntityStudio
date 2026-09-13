@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -45,25 +46,45 @@ public final class OpenAttackWindows {
     }
 
     /**
-     * The open windows, with the dead ones dropped on the way past.
+     * The open windows, to be walked by index — live, not a copy.
      *
-     * <p>⚠️ The prune is not tidiness. A window is closed when its notify ends, and a notify ends on
-     * every path a montage can leave a window by — but an entity that is simply unloaded mid-swing
-     * takes its dispatcher with it, and nothing will ever mention that window again. Bounding the leak
-     * where the list is read costs one liveness check per entry per frame and cannot be forgotten.
+     * <p>⚠️ <b>An entry is not a promise that the attacker is still there.</b> Nothing is pruned here:
+     * a reader has to tolerate a window whose attacker has gone (the drawing skips a null one and one
+     * on another level), because a prune on the read path would run only where somebody happens to be
+     * reading — client side, and only with F3+B on — which bounds nothing at all. What actually closes
+     * a window is {@link #closed}, and the path that guarantees it is below.
      */
     public static List<AttackWindow> view() {
-        if (!OPEN.isEmpty()) {
-            OPEN.removeIf(window -> {
-                Entity attacker = window.context().attacker();
-                return attacker == null || !attacker.isAlive();
-            });
-        }
         return OPEN;
     }
 
-    /** Leaving a world, or a test tidying up. */
-    public static void clear() {
-        OPEN.clear();
+    /**
+     * <b>Forgets every window of a level that has gone</b> — the backstop, not the mechanism.
+     *
+     * <p>The mechanism is the tree's own teardown: releasing a prefab instance disables its animation
+     * blueprint, which ends every open notify state ({@code AnimationBlueprintComponent.onDisable} →
+     * {@code endNotifyStates}), and an {@code Attack Window}'s end is what calls {@link #closed}. A
+     * level unload releases every tree on it first ({@code ESLevelRuntime.unload}, called one line
+     * earlier in {@code ESEntityTicker.onLevelUnload}), so by the time this runs the list is normally
+     * already clear of that level.
+     *
+     * <p>⚠️ Written anyway because this is <b>static</b> and outlives every level: one entry left by a
+     * future path that drops a tree without disabling it would hold the window, the window its tree, and
+     * the tree its level, for as long as the game ran, and a heap dump would name this list rather than
+     * whatever skipped the teardown. Bounded here where the level is known to be gone, which is the one
+     * moment the answer is certain.
+     *
+     * <p>⚠️ Per level and not a {@code clear()}, because one JVM runs both sides: wiping the list when
+     * a client leaves a world would also drop the windows of the integrated server that is still
+     * shutting down, and wiping it on the server's unload would drop the client's. It was a
+     * caller-less {@code clear()} for one round, which is the same as not having written it.
+     */
+    public static void unload(Level level) {
+        if (!OPEN.isEmpty()) {
+            OPEN.removeIf(window -> {
+                Entity attacker = window.context().attacker();
+                return attacker == null || attacker.level() == level;
+            });
+        }
     }
 }

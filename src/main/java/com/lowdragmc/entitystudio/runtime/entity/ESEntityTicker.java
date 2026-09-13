@@ -133,6 +133,10 @@ public final class ESEntityTicker {
             // because this one owns NATIVE memory: a level whose collision world is not released
             // leaks off-heap, where no heap dump will name this mod.
             com.lowdragmc.entitystudio.runtime.collision.CollisionWorld.unload(level);
+            // ⚠️ And the attack windows of that level, AFTER the trees: releasing them is what closes
+            // a window properly, and this is the backstop for one that somehow was not — see
+            // OpenAttackWindows.unload, which is where the reasoning lives.
+            com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.unload(level);
         }
     }
 }
