@@ -25,10 +25,14 @@ import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import java.util.List;
 import org.joml.Vector3f;
+import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
+import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -528,6 +532,67 @@ public final class RpcGameTest {
         GraphAuthoring.wire(model, begin, "next", call, "trigger");
         NodeModel sent = setFrom(model, "sent", call, "sent", 600, 0);
         GraphAuthoring.wire(model, call, "next", sent, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>An object crosses the wire as an address and arrives as the receiver's own object.</b>
+     *
+     * <p>The three reference types ({@code entity}, {@code object_ref}, {@code component_ref}) are
+     * the ones whose pin is not what travels: an author wires an {@code ESObject}, the wire carries
+     * a uuid, and the entry hands the graph the object <b>that uuid names on this side</b>. Both
+     * conversions are asserted through the real path — {@code ESRpc.encode} coerces on the way out,
+     * {@code receiveOnClient} decodes, and the entry's own pin feeds Get ESObject Info.
+     *
+     * <p>⚠️ Encoded and received rather than called locally. A local call hands the handler the
+     * arguments it was given, so an {@code ESObject} in would be an {@code ESObject} out and the
+     * codec — the whole subject here — would never run.
+     *
+     * <p>⚠️⚠️ The object sent is a <b>child</b>, not the owner. Resolving against the receiver's tree
+     * would look right for the owner whether or not the uuid survived the trip, because a target pin
+     * that resolves to nothing falls back to the owner ({@code ScriptTargets}). A child has no such
+     * second way of being found.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anObjectArgumentArrivesAsTheReceiversOwnObject(GameTestHelper helper) {
+        StudioEntity entity = mounted(helper, objectArgumentScript());
+        ScriptComponent script = ESEntityRuntime.find(entity, ScriptComponent.class);
+        assertTrue(helper, "the tree built the script component", script != null);
+        EsScriptRunner runner = script.runner();
+        assertTrue(helper, "and its script resolved", runner != null);
+
+        ESRpcSchema.Definition<ESComponent> definition = script.rpcSchema().byName("aim");
+        assertTrue(helper, "the entry is declared", definition != null);
+        assertEq(helper, "as one object reference", 1, definition.args().size());
+        assertEq(helper, "which is the registered object_ref", EsRpcArgTypes.OBJECT_REF,
+                definition.args().types().get(0));
+
+        ESObject root = script.owner().root();
+        ESObject child = new ESObject("Elbow");
+        root.addChild(child);
+
+        byte[] message = ESRpc.encode(script, script.rpcSchema().indexOf("aim"), new Object[]{child});
+        assertTrue(helper, "the call encodes with an object in it", message != null);
+        ESRpc.receiveOnClient(message, helper.getLevel());
+
+        assertEq(helper, "the entry was handed this tree's own object, by name", "Elbow",
+                runner.variable("aimedAt"));
+        helper.succeed();
+    }
+
+    /** {@code Multicast RPC "aim"(who: ESObject) -> aimedAt = Get ESObject Info(who).name}. */
+    private static CompoundTag objectArgumentScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.MulticastRpc.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(entry, "name", "aim");
+        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(List.of(
+                new EventParams.Param("who", EsScriptTypeHandles.OBJECT))));
+        NodeModel info = GraphAuthoring.addNode(model, EsPrefabNodes.GetObjectInfo.class, new Vector2f(300, 150));
+        GraphAuthoring.wire(model, entry, EventParams.portId(0), info, ScriptTargets.PORT);
+        NodeModel aimedAt = setFrom(model, "aimedAt", info, "name", 600, 0);
+        GraphAuthoring.wire(model, entry, "next", aimedAt, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

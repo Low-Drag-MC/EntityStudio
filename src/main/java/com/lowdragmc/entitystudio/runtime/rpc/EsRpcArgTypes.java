@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.runtime.rpc;
 
 import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -44,13 +46,13 @@ public final class EsRpcArgTypes {
      */
     public static final RpcArgType OBJECT_REF = RpcArgTypes.register("object_ref", ESObjectRef.class,
             new ESObjectRef(), value -> new ESObjectRef(),
-            value -> value instanceof String s ? ESObjectRef.deserialize(s) : null,
+            EsRpcArgTypes::asObjectRef,
             (out, value) -> out.utf(((ESObjectRef) value).serialize().getAsString()),
             in -> ESObjectRef.deserialize(in.utf()));
 
     /** One component of one object, by the same rule: the object's uuid, the type, and which of it. */
     public static final RpcArgType COMPONENT_REF = RpcArgTypes.register("component_ref", ESComponentRef.class,
-            new ESComponentRef(), value -> new ESComponentRef(), null,
+            new ESComponentRef(), value -> new ESComponentRef(), EsRpcArgTypes::asComponentRef,
             (out, value) -> {
                 ESComponentRef ref = (ESComponentRef) value;
                 UUID uuid = ref.object();
@@ -88,6 +90,34 @@ public final class EsRpcArgTypes {
 
     /** Registers them. Called from common setup — see {@link RpcArgTypes} for why not from a class load. */
     public static void bootstrap() {
+    }
+
+    /**
+     * <b>What an author has in hand becomes what travels.</b> A blueprint pin of this type is an
+     * {@link ESObject} — the thing Get Owner and Get Object hand out — and the reference is how it
+     * crosses; a script never sees an {@code ESObjectRef} at either end (see
+     * {@code EsScriptNodes.publishRpc} for the arrival side).
+     *
+     * <p>⚠️ Done as the type's own {@code coerce} rather than in the call node, so that <b>every</b>
+     * way of making the call converts the same way: the three call nodes, a Java {@code callRpc},
+     * and whatever calls one next. A conversion that lives in one caller is a conversion the next
+     * caller does not do.
+     *
+     * <p>The string arm is the saved form — an {@code ESObjectRef} that arrived as text, which is
+     * how a constant on the pin is stored.
+     */
+    @org.jetbrains.annotations.Nullable
+    private static Object asObjectRef(Object value) {
+        if (value instanceof ESObject object) {
+            return new ESObjectRef(object);
+        }
+        return value instanceof String s ? ESObjectRef.deserialize(s) : null;
+    }
+
+    /** The same for a component pin; see {@link #asObjectRef}. */
+    @org.jetbrains.annotations.Nullable
+    private static Object asComponentRef(Object value) {
+        return value instanceof ESComponent component ? new ESComponentRef(component) : null;
     }
 
     /**

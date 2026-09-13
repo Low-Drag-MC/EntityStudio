@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.rpc;
 
 import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import org.jetbrains.annotations.Nullable;
@@ -19,12 +20,17 @@ import java.util.List;
  * rule rather than a second list to keep in step — the same shape as the pose graph's
  * "{@code width() > 0} may enter an expression".
  *
- * <p>⚠️ Not every registered type is offered here. {@code entity}, {@code object_ref} and
- * {@code component_ref} cross the wire perfectly well and a Java {@code defineRpcs} declares them
- * today; what they do not have <i>yet</i> is a pin an author can wire — an author holds an
- * {@code ESObject}, not an {@code ESObjectRef}, and turning one into the other belongs to the node
- * rather than to the codec. They are absent from the picker and present in the registry, which is
- * the honest state of it.
+ * <h2>⚠️ A type's pin is not always its carrier</h2>
+ *
+ * <p>{@code entity}, {@code object_ref} and {@code component_ref} travel as an id, a uuid and a slot
+ * — and no author has one of those in hand. What they have is an {@code Entity}, an {@code ESObject}
+ * and an {@code ESComponent}, which is what these pins are; the carrier is produced on the way out
+ * (the type's own {@code coerce}, {@code EsRpcArgTypes}) and resolved on the way in
+ * ({@code EsScriptNodes.publishRpc}), so a graph sees the live thing at both ends and the wire still
+ * carries an address rather than one side's object.
+ *
+ * <p>So the pin is asked for here rather than taken from {@code boxed()}, and {@link #typeOf} reads
+ * the same table backwards — one mapping, not two lists.
  */
 public final class RpcArgHandles {
 
@@ -38,11 +44,15 @@ public final class RpcArgHandles {
             return null;
         }
         Class<?> boxed = type.boxed();
-        // The reference types travel as their own carrier, which is not what an author has in hand.
-        if (boxed == EsRpcArgTypes.EntityRef.class
-                || boxed == com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef.class
-                || boxed == com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef.class) {
-            return null;
+        // the three that travel as an address: the pin is the live thing the address names
+        if (boxed == EsRpcArgTypes.EntityRef.class) {
+            return KGTypeHandles.ENTITY;
+        }
+        if (boxed == com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef.class) {
+            return EsScriptTypeHandles.OBJECT;
+        }
+        if (boxed == com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef.class) {
+            return EsScriptTypeHandles.COMPONENT;
         }
         // ⚠️ KilaGraph's lookup, not fromType: a vector's handle is an OVERRIDE it registered
         // (KGTypeHandles.registerOverride), so fromType(Vector3f.class) is a different handle from

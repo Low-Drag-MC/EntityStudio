@@ -6,15 +6,18 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
+import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -1014,10 +1017,48 @@ public final class EsScriptNodes {
             ctx.setOutput("args", call == null ? new CompoundTag() : call.args());
         } else {
             for (int i = 0; i < params.size(); i++) {
-                ctx.setOutput(EventParams.portId(i), call == null ? null : call.value(i));
+                ctx.setOutput(EventParams.portId(i), call == null ? null : arrived(ctx, call.value(i)));
             }
         }
         ctx.setOutput("local", call != null && call.local());
+    }
+
+    /**
+     * <b>An address that crossed the wire becomes the thing it names, here.</b> The counterpart of
+     * the conversion {@code EsRpcArgTypes} does on the way out: the pin is an {@code Entity}, an
+     * {@code ESObject} or an {@code ESComponent}, so that is what the entry hands the graph.
+     *
+     * <p>⚠️ <b>Against the receiver's own tree</b>, which is the whole reason these travel as
+     * references at all — the same uuid on two entities is two different objects, and after a
+     * {@code deepCopy} it is not even the same uuid ({@code EsRpcArgTypes}). Resolving against the
+     * sender's would be resolving against a tree this side does not have.
+     *
+     * <p>Null is a legitimate answer and always was: the entity may have died or never have been
+     * sent to this client, and a reference may name a part of the tree this copy does not have. A
+     * handler reads an unwired-looking pin, which is what every other reference in this codebase
+     * does on the same question.
+     */
+    @Nullable
+    private static Object arrived(ExecContext ctx, @Nullable Object value) {
+        if (value instanceof EsRpcArgTypes.EntityRef ref) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            return ref.resolve(context == null ? null : context.level());
+        }
+        if (value instanceof ESObjectRef ref) {
+            return ref.resolve(receiverRoot(ctx));
+        }
+        if (value instanceof ESComponentRef ref) {
+            return ref.resolve(receiverRoot(ctx));
+        }
+        return value;
+    }
+
+    /** The root of the tree a reference argument is looked up in — this script's own. */
+    @Nullable
+    private static ESObject receiverRoot(ExecContext ctx) {
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
+        ESObject owner = context == null ? null : context.owner();
+        return owner == null ? null : owner.root();
     }
 
     /**

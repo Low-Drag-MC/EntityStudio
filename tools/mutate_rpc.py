@@ -97,6 +97,21 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntityRuntime.java",
      "            if (components.get(i).hasRpcs()) {\n                into.add(components.get(i));",
      "            if (false) {\n                into.add(components.get(i));"),
+
+    # the two halves of "an object argument is an address on the wire and the live thing at both ends"
+    ("an arrived object reference is handed to the graph unresolved",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptNodes.java",
+     "        if (value instanceof ESObjectRef ref) {\n"
+     "            return ref.resolve(receiverRoot(ctx));\n"
+     "        }\n",
+     ""),
+
+    ("an object reference has no pin, so the declaration falls back to a compound",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/RpcArgHandles.java",
+     "        if (boxed == com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef.class) {\n"
+     "            return EsScriptTypeHandles.OBJECT;\n"
+     "        }\n",
+     ""),
 ]
 
 
