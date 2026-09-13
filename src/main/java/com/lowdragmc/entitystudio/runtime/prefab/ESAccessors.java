@@ -55,6 +55,17 @@ public final class ESAccessors {
                         com.lowdragmc.entitystudio.core.skeleton.BoneName::name))
                 .build(), 100);
 
+        // A collision channel's name, likewise the bare string a String field wrote — the type exists
+        // so that every field naming a channel is drawn as a choice among the registered ones
+        // (ChannelName), rather than one of them being a free text box.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.collision.ChannelName.class)
+                .codec(com.lowdragmc.entitystudio.core.collision.ChannelName.CODEC)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.collision.ChannelName::of,
+                        com.lowdragmc.entitystudio.core.collision.ChannelName::id))
+                .build(), 100);
+
         // A collider's response row. Registered for the ELEMENT, not for the list: LDLib2's
         // CollectionAccessor composes a List<X> out of X's accessor, and without this one a
         // component holding List<ChannelRule> throws "No payload found" the first time anything

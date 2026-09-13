@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
+import com.lowdragmc.entitystudio.core.collision.ChannelName;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.ChannelRule;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
@@ -72,7 +73,7 @@ public class ColliderComponent extends ESComponent {
      * the other only wants telling.
      */
     @Configurable(name = "es.collider.channel", tips = "es.collider.channel.tips")
-    protected String channel = CollisionChannels.HURT_ID;
+    protected ChannelName channel = ChannelName.of(CollisionChannels.HURT_ID);
 
     /**
      * What this volume does about a channel nothing below mentions.
@@ -184,7 +185,7 @@ public class ColliderComponent extends ESComponent {
 
     /** The bit this volume occupies — what a query is looking for when it wants this kind of thing. */
     public long channelBit() {
-        return CollisionChannels.bit(channel);
+        return channel.bit();
     }
 
     /** This volume's response to one channel: its own row, or the default. */
@@ -265,12 +266,18 @@ public class ColliderComponent extends ESComponent {
         offset.mul(factor);
     }
 
+    /**
+     * The channel's id. ⚠️ A {@code String} on purpose, though the field is a {@link ChannelName}:
+     * the type exists so the <b>Inspector</b> draws a dropdown, and every reader here — a query, a
+     * mask, an attack window picking which volumes to swing — means the id. One conversion, at the
+     * edge, rather than a type nobody downstream asked for.
+     */
     public String channel() {
-        return channel;
+        return channel.id();
     }
 
     public void setChannel(String channel) {
-        this.channel = channel;
+        this.channel = ChannelName.of(channel);
     }
 
     /** See {@link #exposePartEntity} — off is the right answer for almost every volume. */

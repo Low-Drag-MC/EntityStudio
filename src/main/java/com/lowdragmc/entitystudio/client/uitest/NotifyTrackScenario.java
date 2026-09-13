@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyOffsetHandle;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
@@ -1534,10 +1535,13 @@ public class NotifyTrackScenario implements UIScenario {
                                 + silent.size() + " without a tooltip: " + silent);
                         return found.equals(expected) && fields >= 7 && silent.isEmpty();
                     })
-                    .check("in Colliders mode it asks for a channel and not for a shape", ctx -> {
+                    .check("in Colliders mode it asks which channel and which part of the body, not for a shape", ctx -> {
                         List<String> labels = detailLabels(ctx);
                         ctx.log("rows: " + labels);
                         return labels.contains(Component.translatable("es.notify.attack.source_channel").getString())
+                                // ⚠️ "Under": the volumes it swings are the ones below one object, so a
+                                // blade in one hand is not the shield volume on the other arm
+                                && labels.contains(Component.translatable("es.notify.attack.source_under").getString())
                                 && !labels.contains(Component.translatable("es.notify.bone").getString())
                                 && attackNotify(ctx).sourceMode() == AttackNotify.SourceMode.COLLIDERS;
                     })
@@ -1562,7 +1566,52 @@ public class NotifyTrackScenario implements UIScenario {
                         return attackNotify(ctx).sourceMode() == AttackNotify.SourceMode.SHAPE
                                 && labels.contains(Component.translatable("es.notify.bone").getString())
                                 && labels.contains(Component.translatable("es.collider.offset").getString())
-                                && labels.contains(Component.translatable("es.collider.rotation").getString());
+                                && labels.contains(Component.translatable("es.collider.rotation").getString())
+                                && !labels.contains(Component.translatable("es.notify.attack.source_under").getString());
+                    })
+                    // ⚠️⚠️ The other report of this round, as an assertion: <i>"用 sphere,有 half extents
+                    // 和 half height,调了感觉不知道会发生什么?只有调 radius 才会真的感受到 collider 的形状
+                    // 有变化"</i>. A shape offers the numbers its kind has and no others — and because
+                    // EsShape draws its own rows, this holds for a collider component too.
+                    .step("make the window's volume a sphere", ctx -> {
+                        String label = Component.translatable("es.collider.kind").getString();
+                        for (SelectorConfigurator<?> row : rows(ctx, SelectorConfigurator.class)) {
+                            if (label.equals(row.getLabel().getString())) {
+                                @SuppressWarnings("unchecked")
+                                SelectorConfigurator<Object> selector = (SelectorConfigurator<Object>) row;
+                                selector.selector.setSelected(EsShape.Kind.SPHERE);
+                                return;
+                            }
+                        }
+                        ctx.require("the shape's kind row is on screen", false);
+                    })
+                    .settleMs(400)
+                    .check("a sphere asks for a radius, and for nothing a sphere does not have", ctx -> {
+                        List<String> labels = detailLabels(ctx);
+                        ctx.log("shape rows: " + labels);
+                        return attackNotify(ctx).shape().shape.kind == EsShape.Kind.SPHERE
+                                && labels.contains(Component.translatable("es.collider.radius").getString())
+                                && !labels.contains(Component.translatable("es.collider.half_extents").getString())
+                                && !labels.contains(Component.translatable("es.collider.half_height").getString());
+                    })
+                    .step("and a capsule adds the one it does", ctx -> {
+                        String label = Component.translatable("es.collider.kind").getString();
+                        for (SelectorConfigurator<?> row : rows(ctx, SelectorConfigurator.class)) {
+                            if (label.equals(row.getLabel().getString())) {
+                                @SuppressWarnings("unchecked")
+                                SelectorConfigurator<Object> selector = (SelectorConfigurator<Object>) row;
+                                selector.selector.setSelected(EsShape.Kind.CAPSULE);
+                                return;
+                            }
+                        }
+                    })
+                    .settleMs(400)
+                    .check("a capsule asks for a radius and a half height, and still no box extents", ctx -> {
+                        List<String> labels = detailLabels(ctx);
+                        ctx.log("shape rows: " + labels);
+                        return labels.contains(Component.translatable("es.collider.radius").getString())
+                                && labels.contains(Component.translatable("es.collider.half_height").getString())
+                                && !labels.contains(Component.translatable("es.collider.half_extents").getString());
                     })
                     .step("give the hit something to carry", ctx ->
                             EsUiTest.pressIn(ctx, view(ctx).details(), "es_attack_payload_add"))

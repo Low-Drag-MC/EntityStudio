@@ -1,7 +1,17 @@
 package com.lowdragmc.entitystudio.core.collision;
 
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
+import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
+
+import java.lang.reflect.Field;
+import java.util.List;
 
 /**
  * The geometry of one collider, in blocks, in its own local space.
@@ -19,7 +29,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * layer exists: Minecraft can only express an axis-aligned box, so a rotated sword edge or a bent
  * tail is unrepresentable to it. Nothing here is limited that way (doc 28 §2.2).
  */
-public final class EsShape {
+public final class EsShape implements IConfigurable {
 
     public enum Kind {
         /** Half-extents on each axis; rotated by the owner's transform. */
@@ -48,6 +58,89 @@ public final class EsShape {
     public float halfHeight = 0.5f;
 
     public EsShape() {
+    }
+
+    // ---- the inspector ----
+
+    /**
+     * <b>Only the numbers this kind of shape has.</b>
+     *
+     * <p>⚠️⚠️ Built by hand rather than from the annotations, and the report that caused it is the
+     * whole justification: <i>"用 sphere,有 half extents 和 half height,调了感觉不知道会发生什么?只有
+     * 调 radius 才会真的感受到 collider 的形状有变化"</i>. The annotation walk draws every
+     * {@code @Configurable} field of this object, so a sphere offered Half Extents and Half Height —
+     * two rows that do nothing, with no way to tell them from the one that does. A field that cannot
+     * affect the thing being edited must not be on screen.
+     *
+     * <p>The fields keep their annotations: they are still what persists this shape, and the name and
+     * tooltip a row is drawn with are still read off them ({@link #row}). What changed is who decides
+     * <i>which</i> of them appear — which is the kind, and nothing else.
+     *
+     * <p>⚠️ One place, every editor. LDLib2 hands a {@code subConfigurable} field's own
+     * {@code buildConfigurator} the group instead of walking its fields
+     * ({@code ConfiguratorParser}), so the collider component, an attack window's inline volume and
+     * whatever holds a shape next all get this without a line of their own.
+     */
+    @Override
+    public void buildConfigurator(ConfiguratorGroup father) {
+        // ⚠️ The label mapping is LDLib2's own (EnumAccessor.getEnumName), which is what every other
+        // enum row in this project reads as. A private prettifier here would make this one dropdown
+        // look unlike the rest of the Inspector.
+        Configurator kinds = new ConfiguratorSelectorConfigurator<>("es.collider.kind",
+                () -> kind, chosen -> kind = chosen == null ? Kind.BOX : chosen, Kind.BOX, true,
+                List.of(Kind.values()), EnumAccessor::getEnumName, this::kindRows);
+        kinds.setTips("es.collider.kind.tips");
+        father.addConfigurator(kinds);
+    }
+
+    /** The rows one kind of shape is made of — see {@link #buildConfigurator}. */
+    private void kindRows(Kind chosen, ConfiguratorGroup rows) {
+        switch (chosen) {
+            case BOX -> row(rows, "halfExtents");
+            case SPHERE -> row(rows, "radius");
+            case CAPSULE -> {
+                row(rows, "radius");
+                row(rows, "halfHeight");
+            }
+        }
+    }
+
+    /**
+     * One field's own row, exactly as the annotation walk would have drawn it — same accessor, same
+     * {@code @ConfigNumber} range, same name and tooltip. Reflection because the alternative is
+     * writing the accessor's choice out again per field and having the two drift.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void row(ConfiguratorGroup rows, String fieldName) {
+        Field field;
+        try {
+            field = EsShape.class.getDeclaredField(fieldName);
+        } catch (NoSuchFieldException e) {
+            throw new IllegalStateException("no shape field called '" + fieldName + "'", e);
+        }
+        field.setAccessible(true);
+        Configurable configurable = field.getAnnotation(Configurable.class);
+        IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
+        Configurator row = accessor.create(configurable.name(), () -> read(field), value -> write(field, value),
+                configurable.forceUpdate(), field, this);
+        row.setTips(configurable.tips());
+        rows.addConfigurator(row);
+    }
+
+    private Object read(Field field) {
+        try {
+            return field.get(this);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(field.getName(), e);
+        }
+    }
+
+    private void write(Field field, Object value) {
+        try {
+            field.set(this, value);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(field.getName(), e);
+        }
     }
 
     public static EsShape box(float x, float y, float z) {
