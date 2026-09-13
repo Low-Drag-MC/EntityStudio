@@ -274,6 +274,13 @@ public final class SwordInputExample {
      *
      * <p>⚠️ <b>Movement is deliberately in the other context</b>, which is live in both. Walking works
      * in first person; only the fighting needs a camera that can see the character.
+     *
+     * <p>⚠️⚠️ <b>What it costs, stated because an example should state it:</b> both mouse buttons belong
+     * to the character behind the shoulder, so mining, placing, opening a chest, eating, drinking,
+     * throwing, mounting and leashing are all off while this context is live. That is the whole point —
+     * a light attack cannot share the left button with breaking a block — but it is the first thing a
+     * player runs into, so the command that installs this says it too ({@code ClientCommands}). A
+     * character that wants the world back keeps fewer of these, or leaves the empty swing alone.
      */
     private static InputContextDef combat(String draw, String attack, @Nullable String heavy, String dodge) {
         InputContextDef context = new InputContextDef()
@@ -507,23 +514,42 @@ public final class SwordInputExample {
                                    NodeModel anyPlaying, NodeModel armed, LightState light,
                                    VariableDeclarationModelBase window, float y) {
         NodeModel pressed = InputExample.event(model, action, y);
-        // ⚠️⚠️ The heavy's gate is the shared one with ONE exception: while the HEAVY ITSELF is what is
-        // recovering, a second right click must go down the queue-the-finisher path below rather than
-        // start a new heavy. Its cancel window and its combo window overlap on purpose (the recovery is
-        // both "I may be cut" and "the finisher may be linked"), so without the exception the finisher
-        // would be unreachable — the press would relaunch the heavy every time.
+        // ⚠️⚠️ The heavy's gate is the shared one with ONE exception, and the exception has to be exactly
+        // as narrow as the path it protects: while the HEAVY ITSELF is playing AND its combo window is
+        // open, a second right click must go down the queue-the-finisher path below rather than start a
+        // new heavy. Any wider and the heavy key goes dead where the finisher cannot be queued anyway.
         //
-        //   blocked = playing AND (NOT cancelable OR the heavy is the one playing)
+        //   blocked = playing AND (NOT cancelable OR (the heavy is playing AND its window is open))
+        //
+        // ⚠️⚠️⚠️ It WAS just "the heavy is playing" for one round, and that left a dead band: the heavy's
+        // cancel window runs to the end of the montage while its combo window closes a blend-out plus a
+        // queue guard earlier (SwordCharacterExample), so for the last quarter-second of every heavy the
+        // press was blocked, could not queue, and did nothing at all — while the light, the dodge and the
+        // draw all cut in there. A set with no finisher had no queue path at all, so its heavy key was
+        // inert for the whole window. Found in review, not in play, because "nothing happened" is what a
+        // recovery looks like anyway.
         NodeModel heavyRecovering = InputExample.montageNode(model,
                 EsMontageNodes.MontageIsPlaying.class, montages.heavy(), 0, y + 320);
         NodeModel notCancelable = addNode(model, NotNode.class, new Vector2f(160, y + 240));
         wire(model, cancelable(model, 0, y + 240), "open", notCancelable, "in");
-        NodeModel mineOrLocked = addNode(model, OrNode.class, new Vector2f(320, y + 280));
-        wire(model, notCancelable, "out", mineOrLocked, "in1");
-        wire(model, heavyRecovering, "playing", mineOrLocked, "in2");
         NodeModel blocked = addNode(model, AndNode.class, new Vector2f(480, y + 220));
         wire(model, anyPlaying, "playing", blocked, "in1");
-        wire(model, mineOrLocked, "out", blocked, "in2");
+        if (montages.finisher()) {
+            // the queue path exists, so the press is kept for it — but only while it is REACHABLE,
+            // which is the heavy playing and its combo window still open
+            var heavyWindowOpen = model.createVariableNode(window, new Vector2f(0, y + 400), null, null);
+            NodeModel queueable = addNode(model, AndNode.class, new Vector2f(160, y + 360));
+            wire(model, heavyRecovering, "playing", queueable, "in1");
+            model.createWire(port(queueable, "in2", true), heavyWindowOpen.getOutputPort());
+            NodeModel mineOrLocked = addNode(model, OrNode.class, new Vector2f(320, y + 280));
+            wire(model, notCancelable, "out", mineOrLocked, "in1");
+            wire(model, queueable, "out", mineOrLocked, "in2");
+            wire(model, mineOrLocked, "out", blocked, "in2");
+        } else {
+            // no finisher, so there is nothing to keep the press for: the heavy cuts into its own
+            // recovery exactly as every other key does, and the queue half below is never built
+            wire(model, notCancelable, "out", blocked, "in2");
+        }
         NodeModel busy = branch(model, pressed, "started", blocked, "out", 320, y);
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
         NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.heavy(), 820, y);

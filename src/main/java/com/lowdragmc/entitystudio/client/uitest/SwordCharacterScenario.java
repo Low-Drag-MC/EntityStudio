@@ -141,6 +141,9 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String TEST_BLOCK = "es.sword.vanilla_block";
     /** Whether the attack key is currently held, while a poll makes press edges. */
     private static final String ATTACK_DOWN = "es.sword.attack_down";
+    /** Where the dodge was the last time a poll saw it, and where its section would have ended. */
+    private static final String DODGE_LAST_AT = "es.sword.dodge.last_at";
+    private static final String DODGE_ENDS_AT = "es.sword.dodge.ends_at";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -887,9 +890,35 @@ public class SwordCharacterScenario implements UIScenario {
             g.timeoutMs(8_000).waitUntil("the dodge reaches the part of itself it will be cut short in",
                     ctx -> cancelable(ctx) && active(playerBlueprint(ctx),
                             NAME + SwordCharacterExample.DODGE) != null);
-            g.step("ask to walk", ctx -> hold(ctx));
-            g.timeoutMs(5_000).waitUntil("the dodge is dropped rather than played out", ctx ->
-                    active(playerBlueprint(ctx), NAME + SwordCharacterExample.DODGE) == null);
+            /*
+             * ⚠️⚠️⚠️ The dodge's position is remembered on every poll, and the check below is on WHERE it
+             * was when it went — not merely that it went. Review caught this: hf's dodge sections are
+             * well under a second and the window opens four tenths in, so "it is gone within five
+             * seconds" is satisfied by the dodge simply finishing. Delete the whole Stop Montage chain
+             * from the example and that version of this group stayed green.
+             */
+            g.step("ask to walk", ctx -> {
+                hold(ctx);
+                ctx.put(DODGE_LAST_AT, -1f);
+                ctx.put(DODGE_ENDS_AT, -1f);
+            });
+            g.timeoutMs(5_000).waitUntil("the dodge goes away while the player asks to walk", ctx -> {
+                MontageInstance dodging = active(playerBlueprint(ctx), NAME + SwordCharacterExample.DODGE);
+                if (dodging == null) {
+                    return ctx.<Float>get(DODGE_LAST_AT) >= 0f;   // we saw it before it went
+                }
+                ctx.put(DODGE_LAST_AT, dodging.position());
+                ctx.put(DODGE_ENDS_AT, sectionEndOf(dodging));
+                return false;
+            });
+            g.check("and it was cut short rather than allowed to finish", ctx -> {
+                float lastAt = ctx.get(DODGE_LAST_AT);
+                float endsAt = ctx.get(DODGE_ENDS_AT);
+                ctx.log("last seen at " + lastAt + ", its section ends at " + endsAt);
+                // a whole blend-out's worth of margin: the cut takes CANCEL_BLEND_OUT (0.08 s) and a
+                // natural end would have been reached within a frame of endsAt
+                return lastAt >= 0f && endsAt > 0f && lastAt < endsAt - 0.2f;
+            });
             g.step("stop walking", ctx -> release(ctx));
         });
 
@@ -1285,6 +1314,17 @@ public class SwordCharacterScenario implements UIScenario {
      * <p>The same question the graph's {@code Montage In Window} node asks, through the same method on
      * the same player — so a scenario waiting for it cannot be waiting for something else.
      */
+    /** Where the section the instance is playing ends, in montage time — {@code -1} when unknown. */
+    private static float sectionEndOf(MontageInstance instance) {
+        Montage montage = instance.montage();
+        for (int i = 0; i < montage.sectionCount(); i++) {
+            if (montage.sectionName(i).equals(instance.currentSection())) {
+                return montage.sectionEnd(i);
+            }
+        }
+        return -1f;
+    }
+
     /** Every window the playing montage carries, as {@code name[start,end)} — for a timing failure's log. */
     private static String windowsOf(MontageInstance instance) {
         Montage montage = instance.montage();
