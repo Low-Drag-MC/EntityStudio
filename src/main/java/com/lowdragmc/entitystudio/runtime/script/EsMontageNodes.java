@@ -537,6 +537,53 @@ public final class EsMontageNodes {
     }
 
     /**
+     * <b>Whether a named montage window is open right now</b> — the pull beside
+     * {@code On Montage Notify Begin}'s push.
+     *
+     * <p><b>What it is for: interrupting a montage part-way.</b> An author marks the stretch of a
+     * montage that may be cut short with a window notify — the recovery after a heavy swing, the tail
+     * of a roll — and then asks this before letting the next action start. A light attack pressed there
+     * plays over the roll (a play stops what is in its group, as Unreal's {@code bStopAllMontages}
+     * does); movement there stops it with {@code Stop Montage}.
+     *
+     * <p>⚠️ <b>Unreal has no such window and neither does GAS</b> — the engine has
+     * {@code Montage_Stop} and a {@code bInterrupted} flag on the way out, and nothing that says when a
+     * montage is <i>willing</i> to be stopped. GAS's equivalent is an ability holding a blocking tag
+     * until it is prepared to be cancelled. So the window is ours, and the decision it feeds stays in
+     * the graph: the montage says "this part is interruptible", not "anybody may interrupt me".
+     *
+     * <p>⚠️ <b>Asked of the whole tree, not of one play.</b> "Am I inside a cancel window" is the
+     * question, and which play opened it is not part of it — see {@link MontagePlayer#isWindowOpen}.
+     *
+     * <p>⚠️ <b>A variable fed by the Begin and End entries is not the same thing.</b> That is what this
+     * replaces, and it has to be closed on every path a montage can leave a window by — its end, a
+     * section jump, a stop, an interruption, the entity going away — which is bookkeeping an author
+     * gets right four times out of five. This is closed by the montage runtime itself.
+     */
+    @NodeAttribute(name = "es_montage_in_window", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class MontageInWindow extends AnnotatedNode {
+
+        /** The notify's name, as {@code On Montage Notify Begin}'s filter spells it. */
+        @Option
+        public String window = "";
+
+        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        @InputPort
+        public ESObject target;
+
+        @OutputPort
+        public boolean open;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage In Window"));
+            ctx.setOutput("open", player != null
+                    && player.isWindowOpen(ctx.getOption("window", String.class, "")));
+        }
+    }
+
+    /**
      * {@code Montage_SetPlayRate}: changes the speed of a montage that is <b>already playing</b>,
      * which {@code Play Montage}'s own rate pin can only do at the start.
      *

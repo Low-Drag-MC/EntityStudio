@@ -295,9 +295,20 @@ public final class SwordInputExample {
 
         // the built-in controls, wired as InputExample wires them
         NodeModel move = InputExample.event(model, BuiltinInputs.MOVE, 0);
-        NodeModel setMove = addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(320, 0));
-        wire(model, move, "triggered", setMove, "trigger");
+        NodeModel setMove = addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(880, 0));
         wire(model, move, "value", setMove, "move");
+        // ⚠️⚠️ Walking out of a recovery: inside a CancelWindow, asking to move stops what is playing.
+        // This is the other half of "the recovery is too long" — the light attack cuts in through
+        // attackBlock's gate, and a direction cuts in here. Both read the same window and neither
+        // needs the montage's permission for anything else.
+        NodeModel cancelable = cancelable(model, 320, 260);
+        NodeModel recovering = branch(model, move, "triggered", cancelable, "open", 560, 0);
+        NodeModel cut = InputExample.montageNode(model, EsMontageNodes.StopMontage.class, "", 560, 120);
+        wire(model, recovering, "trueExec", cut, "trigger");
+        // both ways lead to the same statement: a request to move is made either way, and the cut is
+        // only about what was playing while it was made
+        wire(model, cut, "next", setMove, "trigger");
+        wire(model, recovering, "falseExec", setMove, "trigger");
         InputExample.flagEvent(model, BuiltinInputs.JUMP, "JUMP", 180);
         InputExample.flagEvent(model, BuiltinInputs.SPRINT, "SPRINT", 360);
         NodeModel sneak = InputExample.event(model, BuiltinInputs.SNEAK, 540);
@@ -357,8 +368,22 @@ public final class SwordInputExample {
                                     VariableDeclarationModelBase window,
                                     VariableDeclarationModelBase buffer, float y) {
         NodeModel pressed = InputExample.event(model, action, y);
-        NodeModel busy = branch(model, pressed, "started", anyPlaying, "playing", 320, y);
-        // nothing playing: the first stage, or the draw
+        // ⚠️⚠️ "Busy" is not "something is playing" any more: it is "something is playing that is not
+        // willing to be cut short". A heavy past its swing, or a dodge past its travel, opens a
+        // CancelWindow and a light attack goes straight in over it — which is what makes a long
+        // recovery something a player can play out of instead of waiting through.
+        //
+        // ⚠️ The light chain's stages deliberately have no such window (SwordCharacterExample), so a
+        // press inside a stage still falls through to the combo path below rather than restarting the
+        // chain — that distinction is the whole reason the window is named rather than a flag.
+        NodeModel cancelable = cancelable(model, 0, y + 320);
+        NodeModel free = addNode(model, NotNode.class, new Vector2f(240, y + 320));
+        wire(model, cancelable, "open", free, "in");
+        NodeModel blocked = addNode(model, AndNode.class, new Vector2f(240, y + 220));
+        wire(model, anyPlaying, "playing", blocked, "in1");
+        wire(model, free, "out", blocked, "in2");
+        NodeModel busy = branch(model, pressed, "started", blocked, "out", 320, y);
+        // nothing in the way: the first stage, or the draw
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
         NodeModel first = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.light(), 820, y);
         setInputConstant(first, "startingSection", "1");
@@ -696,6 +721,21 @@ public final class SwordInputExample {
         NodeModel node = addNode(model, BranchNode.class, new Vector2f(x, y));
         wire(model, from, port, node, "in");
         wire(model, cond, condPort, node, "cond");
+        return node;
+    }
+
+    /**
+     * <b>{@code Montage In Window(CancelWindow)}</b> — whether whatever is playing has reached the
+     * part of itself it is willing to be cut short in.
+     *
+     * <p>Two readers, and they are two <i>nodes</i> rather than one shared one on purpose: a pure node
+     * is pulled by whoever reads it, so the movement handler and the attack handler each get the answer
+     * for their own frame. Sharing one would be the same answer read twice, which is fine — and
+     * indistinguishable on screen from a wire drawn across the whole graph, which is not.
+     */
+    private static NodeModel cancelable(CustomGraphModelImpl model, float x, float y) {
+        NodeModel node = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(x, y));
+        setOption(node, "window", SwordCharacterExample.CANCEL_WINDOW);
         return node;
     }
 

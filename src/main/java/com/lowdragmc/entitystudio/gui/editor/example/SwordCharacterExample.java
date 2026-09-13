@@ -166,8 +166,16 @@ public final class SwordCharacterExample {
     public static final String SHEATHED_IDLE = "SheathedIdle";
     public static final String SHEATHED_WALK = "SheathedWalk";
     public static final String ARMED_GROUND = "ArmedGround";
+    /** Going up: the take-off clip, which clamps on its last frame. */
     public static final String ARMED_IN_AIR = "ArmedInAir";
-    public static final String ARMED_LAND = "ArmedLand";
+    /**
+     * Coming down.
+     *
+     * <p>⚠️ <b>Called {@code ArmedLand} for one round, and played after touchdown</b>, which is what
+     * put a descending body on the ground: the set's two jump clips are "up" and "down", and neither
+     * is a landing. See {@link #buildArmedMachine}.
+     */
+    public static final String ARMED_FALL = "ArmedFall";
     /** Below this speed the sheathed body idles; above it, walks. */
     static final float SHEATHED_WALK_SPEED = 0.25f;
 
@@ -190,6 +198,21 @@ public final class SwordCharacterExample {
     public static final String LOCOMOTION_CACHE = "Locomotion";
     /** The notify state during which the next light stage (or the finisher) may be started. */
     public static final String COMBO_WINDOW = "ComboWindow";
+    /**
+     * <b>The notify state during which this montage may be cut short by something else</b> — the
+     * recovery of a heavy swing, the tail of a dodge.
+     *
+     * <p>The answer to "the recovery is too long and I have to wait to stand still before I can do
+     * anything". Nothing here decides <i>what</i> may cut in; the script reads the window
+     * ({@code Montage In Window}) and decides — a light attack plays over it, movement stops it. See
+     * {@code SwordInputExample.cancelable}.
+     *
+     * <p>⚠️ Deliberately <b>not</b> on the light chain's stages: their continuation is
+     * {@value #COMBO_WINDOW}, which hands over to the next stage rather than starting a new montage,
+     * and a stage that was cancelable as well would answer a press with the first stage again instead
+     * of the next one.
+     */
+    public static final String CANCEL_WINDOW = "CancelWindow";
     public static final String HEAVY_SECTION = "Heavy";
     public static final String FINISHER_SECTION = "Finisher";
     public static final String DODGE_F = "F";
@@ -390,6 +413,29 @@ public final class SwordCharacterExample {
         return NotifyEvent.state(0, start, length, 0, new MontageNotifyWindow(name));
     }
 
+    /**
+     * {@value #CANCEL_WINDOW} from {@code from} until {@code until}, less the blend-out.
+     *
+     * <p>⚠️ It stops at the automatic blend-out rather than running to the end: past that point the
+     * montage is already on its way out, so "it may be cancelled" has nothing left to mean — and a
+     * window that was still open there would invite the same revival {@link #QUEUE_GUARD} exists for.
+     */
+    private static NotifyEvent cancelWindow(float from, float until, float blendOut) {
+        float start = Math.max(0f, from);
+        float end = Math.max(start + 0.05f, until - blendOut);
+        return window(start, end - start, CANCEL_WINDOW);
+    }
+
+    /**
+     * How much of a dodge has to have played before it may be cut short.
+     *
+     * <p>⚠️ A fraction, unlike everything else in this example, and the reason is honesty: the sets
+     * publish measured <b>hit</b> times ({@link SwordSet#HF_MAN}) and nothing about where a dodge's
+     * travel ends. Past halfway the body has gone where it was going and the rest is the character
+     * standing back up, which is the part a player resents waiting for.
+     */
+    static final float DODGE_CANCEL_AFTER = 0.55f;
+
     /** Ids 1..n in list order: unique within the montage, which is all a {@code NotifyEvent.id} promises. */
     private static NotifyEvent[] numbered(List<NotifyEvent> notifies) {
         NotifyEvent[] out = new NotifyEvent[notifies.size()];
@@ -529,7 +575,13 @@ public final class SwordCharacterExample {
             segments.add(new MontageSegment(finisherRef, heavyDuration, finisherDuration));
             sections.add(new MontageSection(FINISHER_SECTION, heavyDuration));
             notifies.add(hitWindow(heavyDuration, finisherDuration, set.finisherHit(), FINISHER_DAMAGE));
+            notifies.add(cancelWindow(heavyDuration + set.finisherHit(),
+                    heavyDuration + finisherDuration, HEAVY_BLEND_OUT));
         }
+        // the heavy's own recovery: from the moment the blade has passed to the end of whatever this
+        // montage turned out to be. ⚠️ The heavy's section alone when there is a finisher — a window
+        // spanning the boundary would still be open on a finisher that has its own.
+        notifies.add(cancelWindow(set.heavyHit(), heavyDuration, HEAVY_BLEND_OUT));
         Montage montage = new Montage(name + HEAVY, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 sections,
@@ -553,14 +605,22 @@ public final class SwordCharacterExample {
                 AssetLookup.findByRef(ClipResource.INSTANCE, forward));
         back = CharacterExample.offeringRootMotion(name + DODGE + DODGE_B, back,
                 AssetLookup.findByRef(ClipResource.INSTANCE, back));
+        // ⚠️ One window per section, not one across both: only one of the two sections ever plays (a
+        // dodge starts at the one the script picked), and a window spanning the boundary would be open
+        // through the whole of the other direction's clip.
+        float blendOut = 0.15f;
+        List<NotifyEvent> notifies = List.of(
+                cancelWindow(forwardDuration * DODGE_CANCEL_AFTER, forwardDuration, blendOut),
+                cancelWindow(forwardDuration + backDuration * DODGE_CANCEL_AFTER,
+                        forwardDuration + backDuration, blendOut));
         Montage montage = new Montage(name + DODGE, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, List.of(
                         new MontageSegment(forward, 0f, forwardDuration),
                         new MontageSegment(back, forwardDuration, backDuration)))),
                 List.of(new MontageSection(DODGE_F, 0f), new MontageSection(DODGE_B, forwardDuration)),
                 new MontageBlend(0.05f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0.15f, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, new NotifyEvent[0]);
+                new MontageBlend(blendOut, AlphaBlendOption.LINEAR, ""),
+                -1f, true, "", 0, numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + DODGE, montage);
     }
 
@@ -730,9 +790,23 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * The blend space on the ground, and — when the set has the two halves of a jump — the air and
-     * the landing. No take-off state: the up clip <i>is</i> the take-off and holds its last frame
-     * (a non-looping player clamps), so it serves a fall as well.
+     * The blend space on the ground, and — when the set has both halves of a jump — going up and
+     * coming down.
+     *
+     * <p><b>Two air states, and no landing state at all</b>, because that is what the clips are: the
+     * set's pair is "up" and "down" ({@link SwordSet#HF_MAN}), a rise and a descent. Neither of them
+     * is a recovery, so the moment the feet touch, the ground blend space takes over.
+     *
+     * <p>⚠️⚠️ <b>It used to play the descent <i>after</i> touchdown</b> — the "down" clip was wired
+     * into a state called {@code ArmedLand} that the machine entered on {@code Grounded} and held for
+     * 70% of the clip. So the body stood on the floor for the better part of a second still falling
+     * through the air, and could not walk out of it: exactly the "it landed and the jump is still
+     * playing" this is here to stop. A landing recovery is a real thing to have, but it needs a clip
+     * that <i>is</i> one; inventing it out of the descent is worse than not having one.
+     *
+     * <p>⚠️ <b>Order is priority</b> (the first rule whose condition holds wins), and each state has
+     * its "I am back on the ground" rule <b>first</b>: a one-block hop that touches down during the
+     * rise must not have to finish rising, and a descent must not wait for anything at all.
      */
     private static void buildArmedMachine(AnimStateMachineGraphModel sm, Clips clips, String armedSpaceRef,
                                           boolean jumpStates) {
@@ -741,16 +815,28 @@ public final class SwordCharacterExample {
         if (!jumpStates) {
             return;
         }
-        NodeModel inAir = CharacterExample.clipState(sm, ARMED_IN_AIR,
+        NodeModel rising = CharacterExample.clipState(sm, ARMED_IN_AIR,
                 clips.get(clips.set.jumpUp(), ARMED_IN_AIR), false, 240, -200);
-        NodeModel land = CharacterExample.clipState(sm, ARMED_LAND,
-                clips.get(clips.set.jumpDown(), ARMED_LAND), false, 240, 200);
-        CharacterExample.boolRule(sm, ground, inAir, GROUNDED, false, 0.15f);
-        CharacterExample.boolRule(sm, inAir, land, GROUNDED, true, 0.1f);
-        // ⚠️ ORDER IS PRIORITY: stepping off an edge during the landing goes back up before the
-        // landing's exit time can hand over to the ground
-        CharacterExample.boolRule(sm, land, inAir, GROUNDED, false, 0.15f);
-        CharacterExample.exitTimeRule(sm, land, ground, 0.7f, 0.15f);
+        NodeModel falling = CharacterExample.clipState(sm, ARMED_FALL,
+                clips.get(clips.set.jumpDown(), ARMED_FALL), false, 240, 200);
+
+        CharacterExample.boolRule(sm, ground, rising, GROUNDED, false, 0.15f);
+
+        // ⚠️ Back on the ground FIRST: a one-block hop touches down before the rise is over, and this
+        // rule has to beat every reason to stay in the air.
+        CharacterExample.boolRule(sm, rising, ground, GROUNDED, true, 0.12f);
+        // ⚠️⚠️ The <b>vertical speed</b>, not {@code Falling}: our {@code Falling} is Unreal's
+        // {@code MOVE_Falling} — the whole airborne mode, true on the way up as well — so a rule on it
+        // would hand over to the descent on the frame the jump started. A little below zero rather
+        // than at it, so the apex does not flicker between the two.
+        floatRule(sm, rising, falling, VERTICAL_SPEED, false, -0.05f, 0.15f);
+        // and if the rise runs out while the body is still going up, hand over anyway rather than
+        // holding the last frame of a take-off for the rest of the flight
+        CharacterExample.exitTimeRule(sm, rising, falling, 0.9f, 0.15f);
+
+        // ⚠️ 0.12 s, not the 0.15 everything else uses: this is the one blend the player is looking
+        // straight at when they ask why the character is still in the air.
+        CharacterExample.boolRule(sm, falling, ground, GROUNDED, true, 0.12f);
     }
 
     /** {@code from → to} when {@code variable} is above (or below) {@code threshold}. */

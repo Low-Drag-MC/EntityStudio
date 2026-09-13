@@ -10,6 +10,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +57,22 @@ public final class MontagePlayer {
     private final Map<String, Boolean> slotRelevance = new ConcurrentHashMap<>();
     /** What {@link #clipMissing} has already logged, so that it says each montage-and-clip once. */
     private final Set<String> loggedMissingClips = new HashSet<>();
+
+    /**
+     * <b>Which named montage windows are open right now, and how many plays have each open.</b>
+     *
+     * <p>What {@link #isWindowOpen} answers. Kept here rather than in the graph that cares because
+     * <b>this</b> is where the single funnel is: every named window a montage has opens and closes
+     * through {@link #broadcastMontageNotify}, including when a montage is stopped <i>inside</i> one —
+     * the dispatcher ends its open windows on the way out. So "every way a montage can stop closes it"
+     * is true by construction, which is exactly the invariant a graph keeping the same bookkeeping in
+     * a variable has to remember by hand and gets wrong once ({@code SwordInputExample}'s combo
+     * variable carries the warning).
+     *
+     * <p>Counted, not a set: two plays may have a window of the same name open at once — the light
+     * chain's stages do — and the first one to close must not answer for the other.
+     */
+    private final Map<String, Integer> openWindows = new HashMap<>();
 
     /**
      * Bumped by everything that changes what a replicated record would say — a play, a stop, a
@@ -685,6 +702,15 @@ public final class MontagePlayer {
      */
     public void broadcastMontageNotify(NotifyFire fire, String name, boolean begin) {
         int instanceId = fire.ref().montageInstanceId();
+        // ⚠️ Before the listeners, not after: a handler may ask whether it is inside the window it was
+        // just told about — which is the obvious thing for one to do — and the answer has to be yes.
+        if (!name.isEmpty()) {
+            if (begin) {
+                openWindows.merge(name, 1, Integer::sum);
+            } else {
+                openWindows.compute(name, (key, count) -> count == null || count <= 1 ? null : count - 1);
+            }
+        }
         for (MontageListener listener : listeners.toArray(new MontageListener[0])) {
             if (begin) {
                 listener.onMontageNotifyBegin(instanceId, name, fire);
@@ -692,6 +718,24 @@ public final class MontagePlayer {
                 listener.onMontageNotifyEnd(instanceId, name, fire);
             }
         }
+    }
+
+    /**
+     * <b>Whether a named window of any montage playing here is open.</b>
+     *
+     * <p>The question "may this be interrupted now" is asked with: a montage marks the part of itself
+     * that can be cut short with a named window, and whatever reads it decides what may cut in. That
+     * split is deliberate and is the one Unreal makes too — the engine has {@code Montage_Stop} and a
+     * {@code bInterrupted} flag on the way out, and <b>no</b> notion of when a montage is willing to be
+     * stopped (grep the whole engine: there is no interrupt or cancel window anywhere in it). In GAS
+     * the ability decides, by holding a blocking tag for as long as it will not be cancelled. Here the
+     * graph decides, and this is what it reads.
+     *
+     * <p>Empty name answers false: "is a window with no name open" has no useful answer, and a graph
+     * that lost its window's name should do nothing rather than everything.
+     */
+    public boolean isWindowOpen(String name) {
+        return !name.isEmpty() && openWindows.containsKey(name);
     }
 
     /**

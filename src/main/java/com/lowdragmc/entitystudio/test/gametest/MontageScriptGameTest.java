@@ -94,6 +94,18 @@ public final class MontageScriptGameTest {
         wire(model, setPlaying, "next", setPosition, "trigger");
         NodeModel setCurrent = setFrom(model, "current", position, "section", 800, 1500);
         wire(model, setPosition, "next", setCurrent, "trigger");
+
+        // ⚠️ The pull beside the Begin/End entries above: "am I inside that window right now", which is
+        // what an interruptible recovery is read with. Both a name that exists and one that does not,
+        // because a node that answered yes to everything would satisfy the first on its own.
+        NodeModel inWindow = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(1000, 1650));
+        setOption(inWindow, "window", "DamageWindow");
+        NodeModel setInWindow = setFrom(model, "inWindow", inWindow, "open", 1000, 1500);
+        wire(model, setCurrent, "next", setInWindow, "trigger");
+        NodeModel inNothing = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(1200, 1650));
+        setOption(inNothing, "window", "NotAWindow");
+        NodeModel setNothing = setFrom(model, "inNothing", inNothing, "open", 1200, 1500);
+        wire(model, setInWindow, "next", setNothing, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -180,8 +192,13 @@ public final class MontageScriptGameTest {
                 runner.variable("position") instanceof Float p && p >= 0.15f && p < 0.3f
                         && "A".equals(runner.variable("current")));
 
+        until(helper, pig, "Montage In Window says so too", () -> Boolean.TRUE.equals(runner.variable("inWindow")), 4);
+        assertEq(helper, "and a window nothing opened is not open", false, runner.variable("inNothing"));
+
         until(helper, pig, "the window closed at 0.4 s", () -> runner.variable("windowEnd") != null, 10);
         assertTrue(helper, "with the id the begin carried", runner.variable("windowEnd").equals(runner.variable("played")));
+        until(helper, pig, "and Montage In Window closes with it",
+                () -> Boolean.FALSE.equals(runner.variable("inWindow")), 4);
         until(helper, pig, "section B was entered at 0.5 s", () -> "B".equals(runner.variable("section")), 12);
         until(helper, pig, "B has no next, so the montage blends out from 0.75 s",
                 () -> runner.variable("blendingOut") != null, 18);
@@ -190,6 +207,71 @@ public final class MontageScriptGameTest {
         assertEq(helper, "not interrupted either", false, runner.variable("ended"));
         frameThenTick(pig);
         assertEq(helper, "Tick now reads it as not playing", false, runner.variable("playing"));
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A montage stopped from inside a window closes that window</b>, and that is the whole
+     * reason the runtime answers this question rather than a graph variable.
+     *
+     * <p>Interrupting a montage part-way is the feature ({@code Montage In Window}): a recovery marks
+     * itself interruptible, something cuts in, and the montage goes away <i>while its window is
+     * open</i>. A graph keeping the same state in a boolean has to clear it on every path out — the
+     * end, a section jump, a stop, an interruption, the entity unloading — and the one it forgets
+     * leaves the character permanently interruptible, with nothing to see and nothing logged. Here the
+     * close is the same code that ends the notify.
+     *
+     * <p>⚠️ Asserted on <b>both</b> the runtime's own answer and the graph's variable: the player could
+     * be right while the node read the wrong tree, and the node could be right while the player leaked
+     * the count.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageCutShortInsideAWindowClosesIt(GameTestHelper helper) {
+        CompoundTag script = attackScript();
+        // ⚠️ A long window — 0.2 s to 0.8 s — and not {@link #attack}'s 0.2 s one, so that the close
+        // asserted below cannot be the window simply running out on its own: the montage is stopped
+        // around 0.25 s and the check is given four ticks, while this window's own end is eleven away.
+        Montage montage = ESGameTestHelpers.montageOf("attack", "swing", 1f,
+                List.of(new MontageSection("A", 0f)),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), true,
+                NotifyEvent.state(1, 0.2f, 0.6f, 0, new MontageNotifyWindow("DamageWindow")));
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, slotBlueprint(),
+                clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+                                : constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? montage : null),
+                root -> {
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(SCRIPT_REF);
+                    root.addComponent(scripted);
+                });
+        component.setUpdateRateOptimization(false);
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        if (scripted == null) {
+            helper.fail("the script rides beside the blueprint");
+            return;
+        }
+        frames = 0;
+        until(helper, pig, "Begin Play played the montage", () -> scripted.runner() != null
+                && scripted.runner().variable("played") instanceof Integer id && id > 0, 3);
+        EsScriptRunner runner = scripted.runner();
+        until(helper, pig, "the window is open", () -> component.montages().isWindowOpen("DamageWindow"), 8);
+        until(helper, pig, "and the graph can see it", () -> Boolean.TRUE.equals(runner.variable("inWindow")), 4);
+
+        // cut it short where it stands, which is what a light attack over a recovery does
+        component.montages().stop(0f, montage);
+        // ⚠️ Given a few ticks rather than asserted on the spot: a stop asks for a blend-out, and the
+        // instance — and with it its windows — goes on the advance after the blend finishes.
+        until(helper, pig, "the window closed with the montage that owned it",
+                () -> !component.montages().isWindowOpen("DamageWindow"), 4);
+        assertEq(helper, "and the montage really is gone rather than still running", false,
+                component.montages().isPlaying(montage));
+        until(helper, pig, "and the graph stopped seeing it as well",
+                () -> Boolean.FALSE.equals(runner.variable("inWindow")), 4);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
     }

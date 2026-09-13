@@ -1137,4 +1137,52 @@ class MontagePlayerTest {
         assertTrue(player.version() > version, "and the copies must hear that everything ended");
         assertTrue(player.instances().isEmpty());
     }
+
+    // ---- named windows: what "may this be interrupted now" is read from ----
+
+    /**
+     * ⚠️⚠️ <b>A named window is open until every play that opened it has closed it.</b>
+     *
+     * <p>Counted rather than a flag, because two plays may be inside a window of the same name at once
+     * — the light chain's stages are — and the first one to finish must not answer for the other. The
+     * failure that shape produces is a character that stops being interruptible while it still is, or
+     * stays interruptible for ever; neither throws and neither is visible in a log.
+     *
+     * <p>The <b>wiring</b> (a montage really closing its windows when it is cut short) is
+     * {@code MontageScriptGameTest}'s; this is the arithmetic underneath it, including the two ways it
+     * can go wrong that no montage can produce on purpose: a close with no open, and a window with no
+     * name.
+     */
+    @Test
+    void aNamedWindowIsOpenUntilEveryPlayThatOpenedItHasClosedIt() {
+        MontagePlayer player = new MontagePlayer(new Library());
+        assertFalse(player.isWindowOpen("Window"), "nothing has opened anything");
+
+        player.broadcastMontageNotify(windowFire(1), "Window", true);
+        assertTrue(player.isWindowOpen("Window"));
+        assertFalse(player.isWindowOpen("Other"), "and only the name that was opened");
+
+        player.broadcastMontageNotify(windowFire(2), "Window", true);
+        player.broadcastMontageNotify(windowFire(1), "Window", false);
+        assertTrue(player.isWindowOpen("Window"), "the second play still has it open");
+        player.broadcastMontageNotify(windowFire(2), "Window", false);
+        assertFalse(player.isWindowOpen("Window"));
+
+        // ⚠️ A close nothing opened must not push the count below zero, or the next open would answer
+        // "closed" — which is the state an abandoned dispatcher's end can arrive in
+        player.broadcastMontageNotify(windowFire(1), "Window", false);
+        player.broadcastMontageNotify(windowFire(1), "Window", true);
+        assertTrue(player.isWindowOpen("Window"), "and the open after it still counts");
+
+        player.broadcastMontageNotify(windowFire(3), "", true);
+        assertFalse(player.isWindowOpen(""), "a window with no name is not a window");
+    }
+
+    /** The least a broadcast needs: which play it came from. */
+    private static NotifyFire windowFire(int montageInstanceId) {
+        NotifyEvent event = TestNotifies.state(0f, 1f, "Window");
+        return new NotifyFire(new com.lowdragmc.entitystudio.core.notify.NotifyRef(
+                event, null, "montage", 1f, 0f, false, montageInstanceId),
+                NotifyPhase.BEGIN, 1f, 0f, false, montageInstanceId);
+    }
 }

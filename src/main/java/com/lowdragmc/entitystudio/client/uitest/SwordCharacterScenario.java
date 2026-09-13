@@ -863,6 +863,51 @@ public class SwordCharacterScenario implements UIScenario {
             g.check("served under this copy's key", ctx -> Boolean.TRUE.equals(ctx.get(DODGE_SERVED)));
         });
 
+        // ---- playing out of a recovery instead of waiting through it ----
+
+        /*
+         * ⚠️⚠️ The complaint: "the recovery is far too long — I have to wait until it stands still".
+         * A dodge marks its tail with a CancelWindow and the graph reads it (Montage In Window): a
+         * direction stops what is playing, a light attack goes in over it. Both halves are asserted
+         * here because both are wiring the GameTest cannot reach — it can prove the window opens and
+         * closes, not that this character's graph reads it.
+         *
+         * ⚠️ A STANDING dodge each time (V with nothing held), so that what cuts the montage short is
+         * the one key this step presses. The moving dodge above holds W the whole way through, which
+         * would cancel it for the other reason before this could tell them apart.
+         */
+        s.group("a dodge's recovery can be walked out of", g -> {
+            g.timeoutMs(10_000).waitUntil("the forward dodge is over, blend-out included",
+                    ctx -> idle(playerBlueprint(ctx)));
+            g.step("let go of everything", ctx -> release(ctx));
+            g.settleMs(400).step("tap V, standing still", ctx -> HeldKeys.raw(SwordInputExample.DODGE_KEY));
+            g.settleMs(150).step("and let go of V", ctx -> release(ctx));
+            g.timeoutMs(8_000).waitUntil("the dodge reaches the part of itself it will be cut short in",
+                    ctx -> cancelable(ctx) && active(playerBlueprint(ctx),
+                            NAME + SwordCharacterExample.DODGE) != null);
+            g.step("ask to walk", ctx -> hold(ctx));
+            g.timeoutMs(5_000).waitUntil("the dodge is dropped rather than played out", ctx ->
+                    active(playerBlueprint(ctx), NAME + SwordCharacterExample.DODGE) == null);
+            g.step("stop walking", ctx -> release(ctx));
+        });
+
+        s.group("and a light attack cuts straight into one", g -> {
+            g.timeoutMs(10_000).waitUntil("everything has settled", ctx -> idle(playerBlueprint(ctx)));
+            g.settleMs(400).step("tap V again, standing still",
+                    ctx -> HeldKeys.raw(SwordInputExample.DODGE_KEY));
+            g.settleMs(150).step("and let go of V", ctx -> release(ctx));
+            g.timeoutMs(8_000).waitUntil("the dodge is cancelable again",
+                    ctx -> cancelable(ctx) && active(playerBlueprint(ctx),
+                            NAME + SwordCharacterExample.DODGE) != null);
+            g.step("click", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
+            g.timeoutMs(5_000).waitUntil("the first light stage starts over the dodge", ctx ->
+                    active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT) != null);
+            g.check("and the dodge gave way to it", ctx ->
+                    active(playerBlueprint(ctx), NAME + SwordCharacterExample.DODGE) == null);
+            g.step("let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("the attack finishes", ctx -> idle(playerBlueprint(ctx)));
+        });
+
         s.group("R again sheathes, and the sheathed set takes over", g -> {
             g.timeoutMs(10_000).waitUntil("the forward dodge is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
             // walking again: the sheathe is the other upper-body montage
@@ -1160,6 +1205,18 @@ public class SwordCharacterScenario implements UIScenario {
     /** A bool parameter read as false — and read at all: the readers answer −1 when there is nothing to read. */
     private static boolean away(float value) {
         return value >= 0f && value < 0.5f;
+    }
+
+    /**
+     * Whether whatever this copy is playing has reached the part of itself it may be cut short in.
+     *
+     * <p>The same question the graph's {@code Montage In Window} node asks, through the same method on
+     * the same player — so a scenario waiting for it cannot be waiting for something else.
+     */
+    private static boolean cancelable(TestContext ctx) {
+        AnimationBlueprintComponent blueprint = playerBlueprint(ctx);
+        return blueprint != null
+                && blueprint.montages().isWindowOpen(SwordCharacterExample.CANCEL_WINDOW);
     }
 
     // ---- vanilla's own click ----
