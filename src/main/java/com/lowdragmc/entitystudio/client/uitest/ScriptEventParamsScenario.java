@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.blackboard.BlackboardVariableProperty;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -53,6 +54,8 @@ public class ScriptEventParamsScenario implements UIScenario {
     /** The name this scenario writes its script under — removed again in teardown. */
     private static final String ASSET = "UiTestEvents";
     private static final String EVENT = "hit";
+    /** The declared variable the Get/Set drag uses. */
+    private static final String VARIABLE = "combo";
     /** How many wires the graph had once the event's pin was wired to the caller's. */
     private static final String WIRES = "es.events.wires";
 
@@ -298,6 +301,57 @@ public class ScriptEventParamsScenario implements UIScenario {
                 .screenshot("61_montage_pin_picker")
                 .step("close it", ctx -> dialogs(ctx).forEach(com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog::close));
 
+        // ---- dragging a variable in asks which was meant, as Unreal's blueprint editor does.
+        //
+        // ⚠️ Only a gesture can show this one. The two arms are ordinary create-node commands and a
+        // unit test could dispatch either; what is under test is that the DROP opens the choice at
+        // all (a graph with no setter must go on dropping a getter silently), that the entry maps to
+        // the arm it names, and that the node the Set arm spawns arrives pointed at the declaration
+        // that was dragged — the whole reason it is a library item and not a bare node.
+        s.group("dropping a variable on the canvas offers Get or Set", g -> {
+            g.check("the fixture's variable has a row on the blackboard", ctx -> {
+                ctx.log("blackboard rows: " + variableRows(ctx).size());
+                return variableRow(ctx) != null;
+            });
+            EsUiTest.drag(s, "drag the variable onto empty canvas",
+                    ScriptEventParamsScenario::variableRowPoint, ScriptEventParamsScenario::emptyCanvasPoint);
+            g.settleMs(400)
+                    .check("the choice opened, with both arms", ctx -> {
+                        List<String> entries = menuEntries(ctx);
+                        ctx.log("menu entries: " + entries);
+                        return entries.contains(getLabel()) && entries.contains(setLabel());
+                    })
+                    .screenshot("70_variable_get_set_menu")
+                    .check("and nothing was spawned by the drop itself", ctx -> setVarNodes(ctx).isEmpty())
+                    .step("choose Set", ctx -> clickMenuEntry(ctx, setLabel()))
+                    .settleMs(400)
+                    // ⚠️ Pointed at the declaration, not merely named after it: a Set Var that only
+                    // carried the name typed its value pin UNKNOWN, which is the bug the declaration
+                    // reference was written to end.
+                    .check("a Set Var arrived, pointed at that declaration", ctx -> {
+                        List<NodeModel> spawned = setVarNodes(ctx);
+                        ctx.log("Set Var nodes: " + spawned.size() + ", value pin type = "
+                                + (spawned.isEmpty() ? "-" : valuePinType(spawned.getFirst())));
+                        return spawned.size() == 1
+                                && TypeHandles.INT.equals(valuePinType(spawned.getFirst()));
+                    })
+                    // ⚠️ The graph's own stack, not the editor's: a graph editor's commands go
+                    // through GraphView's history and the shell's Ctrl+Z asks that one too
+                    .step("undo it", ctx -> scriptView(ctx).getCurrentView().getHistoryStack().undo())
+                    .settleMs(400)
+                    .check("one undo takes it back out — both arms are ordinary commands", ctx ->
+                            setVarNodes(ctx).isEmpty());
+            EsUiTest.drag(s, "drag the same variable in again",
+                    ScriptEventParamsScenario::variableRowPoint, ScriptEventParamsScenario::emptyCanvasPoint);
+            g.settleMs(400)
+                    .step("choose Get this time", ctx -> clickMenuEntry(ctx, getLabel()))
+                    .settleMs(400)
+                    .check("a getter arrived instead, and no setter", ctx -> {
+                        ctx.log("getters = " + getterNodes(ctx).size() + ", setters = " + setVarNodes(ctx).size());
+                        return getterNodes(ctx).size() == 1 && setVarNodes(ctx).isEmpty();
+                    });
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the script this scenario wrote back out of the library", ctx -> {
             var provider = EsUiTest.fileProvider(ScriptResource.INSTANCE);
@@ -336,6 +390,9 @@ public class ScriptEventParamsScenario implements UIScenario {
         ESGameTestHelpers.setInputConstant(play, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MONTAGE_PIN,
                 "file(./ldlib2/assets/entitystudio/montages/attack.es_montage.nbt)");
         play.setPosition(new Vector2f(0, 500));
+        // a declared variable, for the drag that asks Get or Set. Typed, because what the Set arm
+        // has to prove is that the node it spawns arrives pointed at THIS declaration.
+        model.createVariable(VARIABLE, TypeHandles.INT, 0, null);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -499,6 +556,144 @@ public class ScriptEventParamsScenario implements UIScenario {
             }
         }
         return open;
+    }
+
+    // ---- the blackboard's Get/Set drag ----
+
+    private static String getLabel() {
+        return net.minecraft.network.chat.Component.translatable("graph.commands.get_variable").getString();
+    }
+
+    private static String setLabel() {
+        return net.minecraft.network.chat.Component.translatable("graph.commands.set_variable").getString();
+    }
+
+    private static List<BlackboardVariableProperty> variableRows(TestContext ctx) {
+        List<BlackboardVariableProperty> rows = new ArrayList<>();
+        for (UIElement element : ctx.requireUI().getAllElements()) {
+            if (element instanceof BlackboardVariableProperty row) {
+                rows.add(row);
+            }
+        }
+        return rows;
+    }
+
+    @Nullable
+    private static BlackboardVariableProperty variableRow(TestContext ctx) {
+        for (BlackboardVariableProperty row : variableRows(ctx)) {
+            if (VARIABLE.equals(row.getModel().getName())) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    private static float[] variableRowPoint(TestContext ctx) {
+        BlackboardVariableProperty row = variableRow(ctx);
+        ctx.require("the blackboard has a row for '" + VARIABLE + "'", row != null);
+        return new float[]{row.getPositionX() + row.getSizeWidth() / 2f,
+                row.getPositionY() + row.getSizeHeight() / 2f};
+    }
+
+    /**
+     * A point in the canvas with nothing under it.
+     *
+     * <p>⚠️ Hit-tested rather than written down. Whether the choice is offered at all depends on the
+     * drop landing on open canvas — onto a port it takes the getter, which is what a drop always did
+     * — and where the nodes are depends on where this scenario put them and where the canvas is
+     * panned. A fixed point that drifted onto a node would report "the menu never opened", which is
+     * a true sentence about the wrong thing.
+     */
+    private static float[] emptyCanvasPoint(TestContext ctx) {
+        GraphView view = scriptView(ctx).getCurrentView();
+        for (float fy = 0.85f; fy >= 0.25f; fy -= 0.1f) {
+            for (float fx = 0.3f; fx <= 0.85f; fx += 0.1f) {
+                float x = view.getPositionX() + view.getSizeWidth() * fx;
+                float y = view.getPositionY() + view.getSizeHeight() * fy;
+                if (onOpenCanvas(ctx.requireUI().hitTestAtScreen(x, y))) {
+                    return new float[]{x, y};
+                }
+            }
+        }
+        ctx.require("the canvas has somewhere empty to drop on", false);
+        return new float[]{0, 0};
+    }
+
+    private static boolean onOpenCanvas(@Nullable UIElement hit) {
+        for (UIElement up = hit; up != null; up = up.getParent()) {
+            if (up instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.NodeElement
+                    || up instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.PortElement
+                    || up instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.gui.blackboard.Blackboard
+                    || up instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphInspector) {
+                return false;
+            }
+        }
+        return hit != null;
+    }
+
+    /** What the open Get/Set menu is offering, in the order it offers it. */
+    private static List<String> menuEntries(TestContext ctx) {
+        List<String> entries = new ArrayList<>();
+        for (var menu : ctx.query(".__blackboard_context-menu__").list()) {
+            List<com.lowdragmc.lowdraglib2.gui.ui.elements.Label> labels = new ArrayList<>();
+            collect(menu.element(), com.lowdragmc.lowdraglib2.gui.ui.elements.Label.class, labels);
+            for (var label : labels) {
+                entries.add(label.getValue() == null ? "" : label.getValue().getString());
+            }
+        }
+        return entries;
+    }
+
+    private static void clickMenuEntry(TestContext ctx, String text) {
+        for (var menu : ctx.query(".__blackboard_context-menu__").list()) {
+            List<com.lowdragmc.lowdraglib2.gui.ui.elements.Label> labels = new ArrayList<>();
+            collect(menu.element(), com.lowdragmc.lowdraglib2.gui.ui.elements.Label.class, labels);
+            for (var label : labels) {
+                if (label.getValue() != null && text.equals(label.getValue().getString())) {
+                    float x = label.getPositionX() + label.getSizeWidth() / 2f;
+                    float y = label.getPositionY() + label.getSizeHeight() / 2f;
+                    ctx.input().moveTo(x, y);
+                    ctx.input().mouseDown(x, y, 0);
+                    ctx.input().mouseUp(x, y, 0);
+                    return;
+                }
+            }
+        }
+        ctx.require("the menu is offering '" + text + "'", false);
+    }
+
+    /** Every {@code Set Var} in the graph — the Set arm's whole observable. */
+    private static List<NodeModel> setVarNodes(TestContext ctx) {
+        List<NodeModel> found = new ArrayList<>();
+        for (var model : graphModel(ctx).getNodeModels()) {
+            if (model instanceof NodeModel node && node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode) {
+                found.add(node);
+            }
+        }
+        return found;
+    }
+
+    /** Every variable getter — the arm a drop always had. */
+    private static List<Object> getterNodes(TestContext ctx) {
+        List<Object> found = new ArrayList<>();
+        for (var model : graphModel(ctx).getNodeModels()) {
+            if (model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.VariableNodeModel) {
+                found.add(model);
+            }
+        }
+        return found;
+    }
+
+    /** The type the spawned setter's value pin came up as — {@code UNKNOWN} if it took no declaration. */
+    @Nullable
+    private static TypeHandle valuePinType(NodeModel node) {
+        for (var port : node.getInputPorts()) {
+            if ("value".equals(port.getPortId())) {
+                return port.getDataTypeHandle();
+            }
+        }
+        return null;
     }
 
     @SuppressWarnings("unchecked")
