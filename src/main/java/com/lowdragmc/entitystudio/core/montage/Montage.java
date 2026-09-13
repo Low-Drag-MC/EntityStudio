@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -68,6 +69,21 @@ public final class Montage {
      * inherits {@code UAnimSequenceBase}'s, and the Combine is the caller's doing.
      */
     private final ClipCurve[] curves;
+    /**
+     * What kind of montage this is, for anything that wants a <b>class</b> of them rather than one:
+     * a script hearing "any attack ended", not "HfManLight ended". Author-chosen, lower-cased, and
+     * carried by the asset so the answer does not depend on who is asking.
+     *
+     * <p>⚠️ Not the {@link #group}. That one is load-bearing — one montage at a time per group is
+     * what {@code stopAllInGroup} enforces (Unreal's {@code GetGroupName}) — so a second meaning on
+     * it would make "tag these three alike" silently stop them cancelling each other.
+     *
+     * <p>Unreal's nearest is {@code UAnimMontage::MetaData}, an array of instanced
+     * {@code UAnimMetaData} objects ({@code AnimMontage.h:57-75}); montages carry no
+     * {@code FGameplayTag}. A set of names is the ninety percent of that with none of the object
+     * model, and it is the vocabulary this game already has.
+     */
+    private final String[] tags;
     private final float length;
     private final BranchingPoint[] branchingPoints;
     private final int[] branchingStateNotifyIndices;
@@ -96,6 +112,16 @@ public final class Montage {
                    MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
                    boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
                    NotifyTrack[] notifyTracks, ClipCurve[] curves) {
+        this(name, group, slotTracks, sections, blendIn, blendOut, blendOutTriggerTime, enableAutoBlendOut,
+                syncGroup, syncSlotIndex, notifies, notifyTracks, curves, List.of());
+    }
+
+    /** And its {@link #tags}. */
+    public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
+                   MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
+                   boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
+                   NotifyTrack[] notifyTracks, ClipCurve[] curves, List<String> tags) {
+        this.tags = normalizeTags(tags);
         this.curves = curves == null ? new ClipCurve[0] : curves.clone();
         this.name = name == null ? "" : name;
         this.group = group == null || group.isEmpty() ? DEFAULT_GROUP : group;
@@ -268,6 +294,47 @@ public final class Montage {
 
     public String group() {
         return group;
+    }
+
+    /** This montage's {@link #tags}, lower-cased and deduplicated, in the order they were written. */
+    public List<String> tags() {
+        return List.of(tags);
+    }
+
+    /** Whether it carries a tag. Case-insensitive, because the tags themselves are folded on the way in. */
+    public boolean hasTag(String tag) {
+        if (tag == null || tag.isEmpty()) {
+            return false;
+        }
+        String wanted = tag.toLowerCase(Locale.ROOT);
+        for (String candidate : tags) {
+            if (candidate.equals(wanted)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Lower-cased, blanks dropped, duplicates dropped, order kept — so a tag typed {@code Attack} in
+     * one montage and {@code attack} in another is one tag, which is the only way "every attack"
+     * means anything.
+     */
+    private static String[] normalizeTags(@Nullable List<String> authored) {
+        if (authored == null || authored.isEmpty()) {
+            return new String[0];
+        }
+        List<String> folded = new ArrayList<>(authored.size());
+        for (String tag : authored) {
+            if (tag == null) {
+                continue;
+            }
+            String trimmed = tag.trim().toLowerCase(Locale.ROOT);
+            if (!trimmed.isEmpty() && !folded.contains(trimmed)) {
+                folded.add(trimmed);
+            }
+        }
+        return folded.toArray(new String[0]);
     }
 
     /** Derived: the furthest segment end. 0 for a montage with no segments, which cannot be played. */

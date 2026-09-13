@@ -246,6 +246,21 @@ public final class ESGameTestHelpers {
                 sections, noBlend(), blendOut, -1f, autoBlendOut, "", 0, notifies);
     }
 
+    /** {@link #montageOf} with tags on it — what a script entry can filter a whole class of montages by. */
+    public static com.lowdragmc.entitystudio.core.montage.Montage taggedMontageOf(
+            String name, String clipRef, float length, java.util.List<String> tags,
+            com.lowdragmc.entitystudio.core.notify.NotifyEvent... notifies) {
+        return new com.lowdragmc.entitystudio.core.montage.Montage(name,
+                com.lowdragmc.entitystudio.core.montage.Montage.DEFAULT_GROUP,
+                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSlotTrack(
+                        com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT,
+                        java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSegment(
+                                clipRef, 0f, length)))),
+                com.lowdragmc.entitystudio.core.montage.Montage.defaultSections(), noBlend(), noBlend(), -1f, true,
+                "", 0, notifies, new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0], tags);
+    }
+
     /** {@link #montageOf(String, String, float, java.util.List, com.lowdragmc.entitystudio.core.montage.MontageBlend, boolean, com.lowdragmc.entitystudio.core.notify.NotifyEvent...)} over a whole clip. */
     public static com.lowdragmc.entitystudio.core.montage.Montage montageOf(
             String name, Clip clip,

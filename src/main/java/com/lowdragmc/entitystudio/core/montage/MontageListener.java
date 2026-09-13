@@ -29,8 +29,13 @@ public interface MontageListener {
     /**
      * The instance is gone. Carries the id rather than the instance because by the time this is
      * delivered the instance has been terminated and removed.
+     *
+     * <p>⚠️ And carries {@code assetRef} for the same reason: it is the montage's identity everywhere
+     * else — it is what replication sends and what a Play Montage pin holds — and a listener that
+     * wanted to know <i>which</i> montage ended could otherwise only compare the display name, which
+     * two montages in different folders can share.
      */
-    default void onMontageEnded(Montage montage, int instanceId, boolean interrupted) {
+    default void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
     }
 
     /** A section boundary was crossed or jumped to; {@code looped} when it re-entered itself. */

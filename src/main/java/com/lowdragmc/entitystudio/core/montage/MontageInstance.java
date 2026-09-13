@@ -388,7 +388,7 @@ public final class MontageInstance {
         }
         terminated = true;
         activeBlendProfile = "";   // AnimMontage.cpp:1810
-        player.queueEnded(montage, instanceId, interrupted);
+        player.queueEnded(montage, assetRef, instanceId, interrupted);
     }
 
     /**

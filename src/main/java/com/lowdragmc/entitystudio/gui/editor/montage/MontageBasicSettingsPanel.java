@@ -105,6 +105,15 @@ public class MontageBasicSettingsPanel extends UIElement {
             groupRow.setTips(Component.translatable("es.montage.group.tips"));
             group.addConfigurator(groupRow);
 
+            StringConfigurator tagsRow = new StringConfigurator("es.montage.tags", document::tagsText,
+                    value -> {
+                        if (readOnly) return;
+                        view.editRow("es.montage.edit.tags", () -> document.setTagsText(value));
+                    },
+                    document.tagsText(), false);
+            tagsRow.setTips(Component.translatable("es.montage.tags.tips"));
+            group.addConfigurator(tagsRow);
+
             group.addConfigurator(blendRows("es.montage.blend_in", document::blendIn, document::setBlendIn, readOnly));
             group.addConfigurator(blendRows("es.montage.blend_out", document::blendOut, document::setBlendOut, readOnly));
 

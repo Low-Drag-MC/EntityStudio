@@ -637,8 +637,8 @@ public final class MontagePlayer {
         sectionChanged.add(new Object[]{instance, section, looped});
     }
 
-    void queueEnded(Montage montage, int instanceId, boolean interrupted) {
-        ended.add(new Object[]{montage, instanceId, interrupted});
+    void queueEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
+        ended.add(new Object[]{montage, assetRef, instanceId, interrupted});
     }
 
     /** {@code TriggerQueuedMontageEvents}: from copies, in order, each queue emptied first. */
@@ -672,7 +672,7 @@ public final class MontagePlayer {
         ended.clear();
         for (Object[] event : ends) {
             for (MontageListener listener : targets) {
-                listener.onMontageEnded((Montage) event[0], (Integer) event[1], (Boolean) event[2]);
+                listener.onMontageEnded((Montage) event[0], (String) event[1], (Integer) event[2], (Boolean) event[3]);
             }
         }
     }

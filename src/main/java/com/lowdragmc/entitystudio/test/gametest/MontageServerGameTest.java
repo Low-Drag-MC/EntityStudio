@@ -117,7 +117,7 @@ public class MontageServerGameTest {
             }
 
             @Override
-            public void onMontageEnded(Montage ended, int instanceId, boolean interrupted) {
+            public void onMontageEnded(Montage ended, String assetRef, int instanceId, boolean interrupted) {
                 heard.add("ended:" + interrupted);
             }
         });

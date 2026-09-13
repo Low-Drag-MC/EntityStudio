@@ -143,6 +143,8 @@ public class ScriptComponent extends ESComponent
     /** The player this component listens to, once it found one on its tree. */
     @Nullable
     private MontagePlayer montagesListenedTo;
+    /** The tree shape {@link #listenForMontages} last searched; {@code -1} means "not yet". */
+    private int listenEpoch = -1;
 
     /**
      * The remote calls this script declares — one per rpc entry node, by name, sorted so both ends
@@ -586,6 +588,16 @@ public class ScriptComponent extends ESComponent
      * the blueprint component may resolve after this one, or be added later.
      */
     private void listenForMontages() {
+        // ⚠️ The search below is a subtree walk, and this runs every tick of every script component
+        // that has a montage entry. What it looks for only moves when the tree's shape does, so ask
+        // the tree's own counter first: a component added or removed anywhere bumps it, which is
+        // exactly when a different blueprint could become the answer. (Not a latch — see below for
+        // why the answer has to be re-checked at all.)
+        int epoch = owner == null ? -1 : owner.root().structureEpoch();
+        if (epoch == listenEpoch && montagesListenedTo != null) {
+            return;
+        }
+        listenEpoch = epoch;
         // no entry wants to hear (any more — the script may have changed): off whatever player
         // the previous script was on, not left registered there for nothing
         MontagePlayer player = montageEntries.isEmpty() ? null : EsMontageNodes.playerOn(owner);
@@ -607,44 +619,60 @@ public class ScriptComponent extends ESComponent
 
     @Override
     public void onMontageStarted(MontageInstance instance) {
-        fireMontage(EsMontageNodes.Kind.STARTED, instance.montage().name(), instance.instanceId(), false, "", false, "");
+        fireMontage(EsMontageNodes.Kind.STARTED, instance.montage(), instance.assetRef(), instance.instanceId(),
+                false, "", false, "");
     }
 
     @Override
     public void onMontageBlendingOut(MontageInstance instance,
                                      boolean interrupted) {
-        fireMontage(EsMontageNodes.Kind.BLENDING_OUT, instance.montage().name(), instance.instanceId(), interrupted,
-                "", false, "");
+        fireMontage(EsMontageNodes.Kind.BLENDING_OUT, instance.montage(), instance.assetRef(), instance.instanceId(),
+                interrupted, "", false, "");
     }
 
     @Override
     public void onMontageBlendedIn(MontageInstance instance) {
-        fireMontage(EsMontageNodes.Kind.BLENDED_IN, instance.montage().name(), instance.instanceId(), false, "", false, "");
+        fireMontage(EsMontageNodes.Kind.BLENDED_IN, instance.montage(), instance.assetRef(), instance.instanceId(),
+                false, "", false, "");
     }
 
     @Override
-    public void onMontageEnded(Montage montage, int instanceId,
+    public void onMontageEnded(Montage montage, String assetRef, int instanceId,
                                boolean interrupted) {
-        fireMontage(EsMontageNodes.Kind.ENDED, montage.name(), instanceId, interrupted, "", false, "");
+        fireMontage(EsMontageNodes.Kind.ENDED, montage, assetRef, instanceId, interrupted, "", false, "");
     }
 
     @Override
     public void onMontageSectionChanged(MontageInstance instance,
                                         String section, boolean looped) {
-        fireMontage(EsMontageNodes.Kind.SECTION_CHANGED, instance.montage().name(), instance.instanceId(), false,
-                section, looped, "");
+        fireMontage(EsMontageNodes.Kind.SECTION_CHANGED, instance.montage(), instance.assetRef(),
+                instance.instanceId(), false, section, looped, "");
     }
 
     @Override
     public void onMontageNotifyBegin(int instanceId, String notifyName,
                                      NotifyFire fire) {
-        fireMontage(EsMontageNodes.Kind.NOTIFY_BEGIN, montageNameOf(fire), instanceId, false, "", false, notifyName);
+        MontageInstance instance = playingInstance(instanceId);
+        fireMontage(EsMontageNodes.Kind.NOTIFY_BEGIN, instance == null ? null : instance.montage(),
+                instance == null ? "" : instance.assetRef(), instanceId, false, "", false, notifyName);
     }
 
     @Override
     public void onMontageNotifyEnd(int instanceId, String notifyName,
                                    NotifyFire fire) {
-        fireMontage(EsMontageNodes.Kind.NOTIFY_END, montageNameOf(fire), instanceId, false, "", false, notifyName);
+        MontageInstance instance = playingInstance(instanceId);
+        fireMontage(EsMontageNodes.Kind.NOTIFY_END, instance == null ? null : instance.montage(),
+                instance == null ? "" : instance.assetRef(), instanceId, false, "", false, notifyName);
+    }
+
+    /**
+     * The instance a notify came from, so an entry can be limited to one montage as well as to one
+     * notify name. Null once it has ended, which a notify's own END can outlive by a step.
+     */
+    @Nullable
+    private MontageInstance playingInstance(int instanceId) {
+        MontagePlayer player = montagesListenedTo;
+        return player == null ? null : player.instance(instanceId);
     }
 
     // ---- the Play Montage node's latent pins (doc 24 §12.8): Unreal's PlayMontageCallbackProxy ----
@@ -681,7 +709,7 @@ public class ScriptComponent extends ESComponent
             }
 
             @Override
-            public void onMontageEnded(Montage montage, int instanceId, boolean interrupted) {
+            public void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
                 // OnMontageEnded → OnCompleted only when it was not interrupted (that pin already fired)
                 resumePlay(player, instanceId, interrupted ? null : "onCompleted", "", true);
             }
@@ -868,25 +896,39 @@ public class ScriptComponent extends ESComponent
      * notify's for the two notify kinds. A fresh list per event rather than {@link #live}: a
      * {@code Play Montage} inside a run fires {@code started} at once, from inside that run.
      */
-    private void fireMontage(EsMontageNodes.Kind kind, String montage, int instanceId, boolean interrupted,
-                             String section, boolean looped, String notify) {
+    private void fireMontage(EsMontageNodes.Kind kind, @Nullable Montage montage, String assetRef, int instanceId,
+                             boolean interrupted, String section, boolean looped, String notify) {
         List<NodeModel> entries = montageEntries.get(kind);
         EsScriptRunner active = runner;
         if (entries == null || entries.isEmpty() || active == null) {
             return;
         }
-        String subject = kind == EsMontageNodes.Kind.NOTIFY_BEGIN || kind == EsMontageNodes.Kind.NOTIFY_END
-                ? notify : montage;
-        List<NodeModel> wanted = new ArrayList<>(entries.size());
+        boolean isNotify = kind == EsMontageNodes.Kind.NOTIFY_BEGIN || kind == EsMontageNodes.Kind.NOTIFY_END;
+        List<NodeModel> wanted = null;
         for (NodeModel node : entries) {
-            String filter = node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsMontageNodes.MontageEntry entry ? entry.filter() : "";
-            if (filter.isEmpty() || filter.equals(subject)) {
+            EsMontageNodes.MontageEntry entry = node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsMontageNodes.MontageEntry found ? found : null;
+            if (entry == null) {
+                continue;
+            }
+            // A notify entry's own filter is the notify's NAME — the one thing it is limited to that
+            // is not a montage — and its montage option narrows that to one montage or one tag. Every
+            // other kind has only the montage filter.
+            boolean matches = isNotify
+                    ? (entry.filter().isEmpty() || entry.filter().equals(notify))
+                            && MontageFilter.accepts(entry.montageFilter(), montage, assetRef)
+                    : MontageFilter.accepts(entry.filter(), montage, assetRef);
+            if (matches) {
+                // allocated only for an event something is actually listening for
+                if (wanted == null) {
+                    wanted = new ArrayList<>(2);
+                }
                 wanted.add(node);
             }
         }
-        if (!wanted.isEmpty()) {
-            active.execute(context(0f, new EsMontageNodes.MontageEvent(kind, montage, instanceId, interrupted,
+        if (wanted != null) {
+            active.execute(context(0f, new EsMontageNodes.MontageEvent(kind,
+                    montage == null ? "" : montage.name(), assetRef, instanceId, interrupted,
                     section, looped, notify)), wanted);
         }
     }

@@ -582,7 +582,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         }
 
         @Override
-        public void onMontageEnded(Montage montage, int instanceId,
+        public void onMontageEnded(Montage montage, String assetRef, int instanceId,
                                    boolean interrupted) {
             if (instanceId != carried) {
                 return;

@@ -582,10 +582,12 @@ public final class SwordInputExample {
         setWindow(model, closed, "next", window, false, 320, y + 200);
 
         // a jump leaves the window it was made in; the next stage opens its own.
-        // ⚠️ The filter is the montage's NAME, not its asset reference: the entry compares against
-        // what the playing instance is called. With the reference here this chain never ran.
+        // The filter is the montage's asset reference — the identity replication and the Play
+        // Montage pin already use. It used to have to be the montage's NAME, and putting the
+        // reference here made the chain never run; MontageFilter reads both now, and this is the
+        // one that cannot be broken by renaming the montage or by a second one called the same.
         NodeModel changed = addNode(model, EsMontageNodes.OnMontageSectionChanged.class, new Vector2f(0, y + 400));
-        setOption(changed, "filter", montages.lightName());
+        setOption(changed, "filter", montages.light());
         setWindow(model, changed, "next", window, false, 320, y + 400);
 
         NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, y + 600));

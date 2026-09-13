@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 import java.util.ArrayList;
@@ -35,6 +36,13 @@ public final class MontageCodec {
         tag.putString("name", montage.name());
         if (!Montage.DEFAULT_GROUP.equals(montage.group())) {
             tag.putString("group", montage.group());
+        }
+        if (!montage.tags().isEmpty()) {
+            ListTag tags = new ListTag();
+            for (String each : montage.tags()) {
+                tags.add(StringTag.valueOf(each));
+            }
+            tag.put("tags", tags);
         }
 
         ListTag slots = new ListTag();
@@ -139,8 +147,13 @@ public final class MontageCodec {
         for (int i = 0; i < curves.length; i++) {
             curves[i] = ClipCodec.readCurve(curvesTag.getCompound(i));
         }
+        ListTag tagsTag = tag.getList("tags", Tag.TAG_STRING);
+        List<String> tags = new ArrayList<>(tagsTag.size());
+        for (int i = 0; i < tagsTag.size(); i++) {
+            tags.add(tagsTag.getString(i));
+        }
         return new Montage(name, group, slots, sections, blendIn, blendOut, blendOutTriggerTime,
-                autoBlendOut, syncGroup, syncSlotIndex, notifies, notifyTracks, curves);
+                autoBlendOut, syncGroup, syncSlotIndex, notifies, notifyTracks, curves, tags);
     }
 
     private static CompoundTag writeSlot(MontageSlotTrack track) {

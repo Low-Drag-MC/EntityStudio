@@ -334,6 +334,107 @@ public final class MontageScriptGameTest {
         helper.succeed();
     }
 
+    private static final String OTHER_MONTAGE_REF = "file(./ldlib2/assets/entitystudio/montages/other.es_montage.nbt)";
+
+    /**
+     * <b>Which montages an entry hears.</b> Two montages that share a name and a notify — the case
+     * the old filter could not tell apart, because it compared the montage's free-text {@code name}
+     * field and nothing else. Each of the three ways of naming a set is asserted on both:
+     *
+     * <ul>
+     *   <li>by <b>reference</b>: the one asset, and not the other one called the same;</li>
+     *   <li>by <b>tag</b>: every montage carrying it, whatever it is called;</li>
+     *   <li>by <b>name</b>: what every saved graph does, still both of them — which is the reason
+     *       the other two exist.</li>
+     * </ul>
+     *
+     * <p>And the notify entry's new montage restriction: a {@code DamageWindow} on one montage only.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEntryHearsTheMontagesItsFilterNames(GameTestHelper helper) {
+        // same name, same notify, different assets: one tagged, one not
+        Montage attack = taggedMontageOf("twin", "swing", 1f, List.of("Attack"),
+                NotifyEvent.state(1, 0.2f, 0.4f, 0, new MontageNotifyWindow("DamageWindow")));
+        Montage other = taggedMontageOf("twin", "swing", 1f, List.of(),
+                NotifyEvent.state(1, 0.2f, 0.4f, 0, new MontageNotifyWindow("DamageWindow")));
+        CompoundTag script = filteringScript();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, slotBlueprint(),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? attack : OTHER_MONTAGE_REF.equals(ref) ? other : null),
+                root -> {
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(SCRIPT_REF);
+                    root.addComponent(scripted);
+                });
+        component.setUpdateRateOptimization(false);
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        frames = 0;
+        until(helper, pig, "the script is running", () -> scripted.runner() != null, 3);
+        EsScriptRunner runner = scripted.runner();
+        // ⚠️ And that it is LISTENING. A montage event is raised synchronously inside play(), so a
+        // play made before the component has subscribed is not late — it is never heard at all.
+        // Subscribing happens on the component's tick, one after the runner appears.
+        int subscribed = frames + 2;
+        until(helper, pig, "the component subscribed to the player", () -> frames >= subscribed, 3);
+
+        component.montages().play(attack, MONTAGE_REF, 1f, 0f, true, 0);
+        until(helper, pig, "the tagged montage was heard", () -> runner.variable("byTag") != null, 3);
+        assertEq(helper, "the reference filter heard its own asset", MONTAGE_REF, runner.variable("byRef"));
+        assertEq(helper, "the tag filter heard it", MONTAGE_REF, runner.variable("byTag"));
+        assertEq(helper, "the name filter heard it", MONTAGE_REF, runner.variable("byName"));
+        until(helper, pig, "its damage window opened", () -> runner.variable("window") != null, 8);
+        assertEq(helper, "the notify entry restricted to this montage heard it", "DamageWindow",
+                runner.variable("window"));
+
+        // the other asset: same name, no tag, different reference
+        runner.clearVariable("byRef");
+        runner.clearVariable("byTag");
+        runner.clearVariable("byName");
+        runner.clearVariable("window");
+        component.montages().play(other, OTHER_MONTAGE_REF, 1f, 0f, true, 0);
+        until(helper, pig, "the other montage was heard by name", () -> runner.variable("byName") != null, 3);
+        assertEq(helper, "the name filter hears the twin too — names are not identities",
+                OTHER_MONTAGE_REF, runner.variable("byName"));
+        assertTrue(helper, "the reference filter did not: " + runner.variable("byRef"),
+                runner.variable("byRef") == null);
+        assertTrue(helper, "and neither did the tag filter: " + runner.variable("byTag"),
+                runner.variable("byTag") == null);
+        // the twin's DamageWindow opens too, and the entry restricted to the other asset stays quiet
+        int windowDeadline = frames + 8;
+        until(helper, pig, "the twin played past its window", () -> frames >= windowDeadline, 8);
+        assertTrue(helper, "the notify entry did not hear the twin's window: " + runner.variable("window"),
+                runner.variable("window") == null);
+        helper.succeed();
+    }
+
+    /**
+     * Three Started entries — by reference, by {@code #attack}, by the name {@code twin} — each
+     * writing the reference it heard into a variable of its own.
+     */
+    private static CompoundTag filteringScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        entryWriting(model, "byRef", MONTAGE_REF, 0);
+        entryWriting(model, "byTag", com.lowdragmc.entitystudio.runtime.script.MontageFilter.forTag("attack"), 200);
+        entryWriting(model, "byName", "twin", 400);
+        // a notify entry: the name of the window, AND the one montage it is allowed to be on
+        NodeModel window = addNode(model, EsMontageNodes.OnMontageNotifyBegin.class, new Vector2f(0, 600));
+        setOption(window, EsMontageNodes.FILTER_OPTION, "DamageWindow");
+        setOption(window, EsMontageNodes.MONTAGE_FILTER_OPTION, MONTAGE_REF);
+        wire(model, window, "next", setFrom(model, "window", window, "name", 300, 600), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static void entryWriting(CustomGraphModelImpl model, String variable, String filter, int y) {
+        NodeModel started = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, y));
+        setOption(started, EsMontageNodes.FILTER_OPTION, filter);
+        wire(model, started, "next", setFrom(model, variable, started, "montageRef", 300, y), "trigger");
+    }
+
     /**
      * Begin Play → Play Montage(target = Get ESComponent(Get Object("weapon"), animation_blueprint))
      * → viaComponent, then Play Montage(target = Get ESComponent(unwired owner, script)) → viaScript.

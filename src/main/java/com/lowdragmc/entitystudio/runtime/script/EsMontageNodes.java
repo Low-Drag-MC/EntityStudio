@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -54,19 +55,38 @@ public final class EsMontageNodes {
     /**
      * What a montage entry's run carries — the {@code extra} on its {@link ScriptContext}.
      *
-     * @param montage the montage's own name (the asset's {@code name}, what the entries filter on)
+     * @param montage the montage's own name (the asset's {@code name} field)
+     * @param montageRef the library reference it was played from — the identity replication and a
+     *                   {@code Play Montage} pin use, and the one two montages cannot share
      * @param notifyName the notify's name for the two notify kinds, else empty
      */
-    public record MontageEvent(Kind kind, String montage, int instanceId, boolean interrupted, String section,
-                               boolean looped, String notifyName) {
+    public record MontageEvent(Kind kind, String montage, String montageRef, int instanceId, boolean interrupted,
+                               String section, boolean looped, String notifyName) {
     }
+
+    /** The option every entry filters on: a {@link MontageFilter}, or a notify name on the two notify kinds. */
+    public static final String FILTER_OPTION = "filter";
+    /** The extra option the two notify entries carry: which montages their notify has to be on. */
+    public static final String MONTAGE_FILTER_OPTION = "montage";
 
     /** What every montage entry node answers, so a component can index and filter them. */
     public interface MontageEntry {
         Kind kind();
 
-        /** The montage name (or notify name) this entry is limited to; empty for any. */
+        /**
+         * What this entry is limited to: a {@link MontageFilter} for the five lifecycle kinds, and
+         * the notify's <b>name</b> for the two notify kinds. Empty for any.
+         */
         String filter();
+
+        /**
+         * Which montages a <b>notify</b> entry accepts, on top of the notify name — a
+         * {@link MontageFilter}. Empty for any, and empty on the kinds whose {@link #filter()} is
+         * already the montage.
+         */
+        default String montageFilter() {
+            return "";
+        }
     }
 
     /**
@@ -195,7 +215,25 @@ public final class EsMontageNodes {
 
     private static void publish(ExecContext ctx, @Nullable MontageEvent event) {
         ctx.setOutput("montage", event == null ? "" : event.montage());
+        ctx.setOutput("montageRef", event == null ? "" : event.montageRef());
         ctx.setOutput("instanceId", event == null ? -1 : event.instanceId());
+    }
+
+    /**
+     * The five lifecycle entries' filter: which montages they want to hear about — one asset, one
+     * tag, one name, or every one. See {@link MontageFilterOption}.
+     */
+    private static void defineMontageFilter(IOptionDefinitionContext ctx, AnnotatedNode node) {
+        MontageFilterOption.define(ctx, node, FILTER_OPTION, "es.node.option.montage_filter");
+    }
+
+    /**
+     * The two notify entries' extra filter. Their own {@code filter} is the notify's <b>name</b>, so
+     * this is what limits them to a montage — before it existed, an entry waiting on
+     * {@code DamageWindow} heard every montage that had a notify by that name.
+     */
+    private static void defineNotifyMontageFilter(IOptionDefinitionContext ctx, AnnotatedNode node) {
+        MontageFilterOption.define(ctx, node, MONTAGE_FILTER_OPTION, "es.node.option.montage_filter");
     }
 
     // ---- steering: Montage_* on the component's player ----
@@ -612,14 +650,20 @@ public final class EsMontageNodes {
     /** {@code OnMontageStarted}. {@code filter} limits it to a montage by name; empty is any. */
     @NodeAttribute(name = "es_on_montage_started", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnMontageStarted extends AnnotatedNode implements MontageEntry {
-        @Option
-        public String filter = "";
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
         public String montage = "";
+        /** The library reference it was played from — what a Play Montage pin and replication use. */
+        @OutputPort
+        public String montageRef = "";
         @OutputPort
         public int instanceId = -1;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineMontageFilter(ctx, this);
+        }
 
         @Override
         public Kind kind() {
@@ -628,7 +672,7 @@ public final class EsMontageNodes {
 
         @Override
         public String filter() {
-            return optionValue("filter", String.class, "");
+            return optionValue(FILTER_OPTION, String.class, "");
         }
 
         @Override
@@ -641,16 +685,22 @@ public final class EsMontageNodes {
     /** {@code OnMontageBlendingOut}: the montage began to leave; {@code interrupted} says whether something stopped it. */
     @NodeAttribute(name = "es_on_montage_blending_out", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnMontageBlendingOut extends AnnotatedNode implements MontageEntry {
-        @Option
-        public String filter = "";
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
         public String montage = "";
+        /** The library reference it was played from — what a Play Montage pin and replication use. */
+        @OutputPort
+        public String montageRef = "";
         @OutputPort
         public int instanceId = -1;
         @OutputPort
         public boolean interrupted;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineMontageFilter(ctx, this);
+        }
 
         @Override
         public Kind kind() {
@@ -659,7 +709,7 @@ public final class EsMontageNodes {
 
         @Override
         public String filter() {
-            return optionValue("filter", String.class, "");
+            return optionValue(FILTER_OPTION, String.class, "");
         }
 
         @Override
@@ -674,14 +724,20 @@ public final class EsMontageNodes {
     /** {@code OnMontageBlendedIn}: the blend-in reached full weight. */
     @NodeAttribute(name = "es_on_montage_blended_in", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnMontageBlendedIn extends AnnotatedNode implements MontageEntry {
-        @Option
-        public String filter = "";
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
         public String montage = "";
+        /** The library reference it was played from — what a Play Montage pin and replication use. */
+        @OutputPort
+        public String montageRef = "";
         @OutputPort
         public int instanceId = -1;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineMontageFilter(ctx, this);
+        }
 
         @Override
         public Kind kind() {
@@ -690,7 +746,7 @@ public final class EsMontageNodes {
 
         @Override
         public String filter() {
-            return optionValue("filter", String.class, "");
+            return optionValue(FILTER_OPTION, String.class, "");
         }
 
         @Override
@@ -703,16 +759,22 @@ public final class EsMontageNodes {
     /** {@code OnMontageEnded}: the instance is gone, blended out or cut. */
     @NodeAttribute(name = "es_on_montage_ended", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnMontageEnded extends AnnotatedNode implements MontageEntry {
-        @Option
-        public String filter = "";
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
         public String montage = "";
+        /** The library reference it was played from — what a Play Montage pin and replication use. */
+        @OutputPort
+        public String montageRef = "";
         @OutputPort
         public int instanceId = -1;
         @OutputPort
         public boolean interrupted;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineMontageFilter(ctx, this);
+        }
 
         @Override
         public Kind kind() {
@@ -721,7 +783,7 @@ public final class EsMontageNodes {
 
         @Override
         public String filter() {
-            return optionValue("filter", String.class, "");
+            return optionValue(FILTER_OPTION, String.class, "");
         }
 
         @Override
@@ -736,12 +798,13 @@ public final class EsMontageNodes {
     /** {@code OnMontageSectionChanged}: a boundary crossed or a jump; {@code looped} when it re-entered itself. */
     @NodeAttribute(name = "es_on_montage_section_changed", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnMontageSectionChanged extends AnnotatedNode implements MontageEntry {
-        @Option
-        public String filter = "";
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
         public String montage = "";
+        /** The library reference it was played from — what a Play Montage pin and replication use. */
+        @OutputPort
+        public String montageRef = "";
         @OutputPort
         public int instanceId = -1;
         @OutputPort
@@ -750,13 +813,18 @@ public final class EsMontageNodes {
         public boolean looped;
 
         @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineMontageFilter(ctx, this);
+        }
+
+        @Override
         public Kind kind() {
             return Kind.SECTION_CHANGED;
         }
 
         @Override
         public String filter() {
-            return optionValue("filter", String.class, "");
+            return optionValue(FILTER_OPTION, String.class, "");
         }
 
         @Override
@@ -775,6 +843,7 @@ public final class EsMontageNodes {
      */
     @NodeAttribute(name = "es_on_montage_notify_begin", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnMontageNotifyBegin extends AnnotatedNode implements MontageEntry {
+        /** The notify's name. Not a montage filter — {@link #MONTAGE_FILTER_OPTION} is. */
         @Option
         public String filter = "";
         @ExecOutputPort
@@ -783,8 +852,16 @@ public final class EsMontageNodes {
         public String name = "";
         @OutputPort
         public String montage = "";
+        /** The library reference the montage was played from — how to tell two of the same name apart. */
+        @OutputPort
+        public String montageRef = "";
         @OutputPort
         public int instanceId = -1;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineNotifyMontageFilter(ctx, this);
+        }
 
         @Override
         public Kind kind() {
@@ -792,8 +869,13 @@ public final class EsMontageNodes {
         }
 
         @Override
+        public String montageFilter() {
+            return optionValue(MONTAGE_FILTER_OPTION, String.class, "");
+        }
+
+        @Override
         public String filter() {
-            return optionValue("filter", String.class, "");
+            return optionValue(FILTER_OPTION, String.class, "");
         }
 
         @Override
@@ -808,6 +890,7 @@ public final class EsMontageNodes {
     /** {@code OnPlayMontageNotifyEnd}: the window closed — reached its end, or the montage ended inside it. */
     @NodeAttribute(name = "es_on_montage_notify_end", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnMontageNotifyEnd extends AnnotatedNode implements MontageEntry {
+        /** The notify's name. Not a montage filter — {@link #MONTAGE_FILTER_OPTION} is. */
         @Option
         public String filter = "";
         @ExecOutputPort
@@ -816,8 +899,16 @@ public final class EsMontageNodes {
         public String name = "";
         @OutputPort
         public String montage = "";
+        /** The library reference the montage was played from — how to tell two of the same name apart. */
+        @OutputPort
+        public String montageRef = "";
         @OutputPort
         public int instanceId = -1;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineNotifyMontageFilter(ctx, this);
+        }
 
         @Override
         public Kind kind() {
@@ -825,8 +916,13 @@ public final class EsMontageNodes {
         }
 
         @Override
+        public String montageFilter() {
+            return optionValue(MONTAGE_FILTER_OPTION, String.class, "");
+        }
+
+        @Override
         public String filter() {
-            return optionValue("filter", String.class, "");
+            return optionValue(FILTER_OPTION, String.class, "");
         }
 
         @Override
