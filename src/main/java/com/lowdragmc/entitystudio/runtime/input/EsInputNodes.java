@@ -119,8 +119,7 @@ public final class EsInputNodes {
         if (!ScriptTargets.wired(ctx.getNode()) && running != null) {
             return new Aim(running, true);
         }
-        ScriptInputHost host = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx), node, ScriptInputHost.class);
-        return host == null ? null : new Aim(host, host == running);
+        return aim(running, ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx), node, ScriptInputHost.class));
     }
 
     @Nullable
@@ -129,7 +128,19 @@ public final class EsInputNodes {
         if (!ScriptTargets.wired(ctx.getNode()) && running != null) {
             return new Aim(running, true);
         }
-        ScriptInputHost host = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx), node, ScriptInputHost.class);
+        return aim(running, ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx), node, ScriptInputHost.class));
+    }
+
+    /**
+     * The host a wired pin arrived at, and whether it is the one whose handlers are running.
+     *
+     * <p>⚠️ One line, shared, because the two overloads above differ only in the context type they
+     * resolve through — and the answer to "is this our own host" is the whole meaning of the second
+     * field. Written out twice it is two places for that answer to drift, and one of them would go
+     * on being right while the other stopped.
+     */
+    @Nullable
+    private static Aim aim(@Nullable ScriptInputHost running, @Nullable ScriptInputHost host) {
         return host == null ? null : new Aim(host, host == running);
     }
 

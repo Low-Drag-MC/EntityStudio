@@ -404,8 +404,8 @@ MUTATIONS = [
     ("*MontageDocumentTest*",
      "the document's curves never reach the asset",
      DOCUMENT,
-     "                buildCurves().toArray(new com.lowdragmc.entitystudio.core.clip.ClipCurve[0]));\n",
-     "                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0]);\n"),
+     "                buildCurves().toArray(new com.lowdragmc.entitystudio.core.clip.ClipCurve[0]), tags);\n",
+     "                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0], tags);\n"),
 
     ("*MontageCodecTest*",
      "a montage's curves are written but never read back",
@@ -541,11 +541,13 @@ GAMETEST_MUTATIONS = [
      "        return arrived;\n"
      "    }\n"
      "\n"
-     "    /** Whether the node's target pin has a wire into it.",
+     "    @Nullable\n"
+     "    private static ESObject objectOf(",
      "        return arrived == null ? (context == null ? null : context.owner()) : arrived;\n"
      "    }\n"
      "\n"
-     "    /** Whether the node's target pin has a wire into it."),
+     "    @Nullable\n"
+     "    private static ESObject objectOf("),
 
     ("a wired target is never noticed",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptTargets.java",
@@ -605,8 +607,8 @@ GAMETEST_MUTATIONS = [
 
     ("a write from outside a host's own handlers goes to the frame cache anyway",
      "src/main/java/com/lowdragmc/entitystudio/runtime/input/EsInputNodes.java",
-     "        return new Aim(host, host == running);\n",
-     "        return new Aim(host, true);\n"),
+     "        return host == null ? null : new Aim(host, host == running);\n",
+     "        return host == null ? null : new Aim(host, true);\n"),
 
     ("a switched-off script still claims the body",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",

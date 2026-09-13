@@ -21,14 +21,14 @@ _notify.loader.exec_module(_mod)
 MUTATIONS = [
     ("*RpcArgsTest*",
      "a float argument is written as its int part",
-     "src/main/java/com/lowdragmc/entitystudio/core/rpc/RpcArgType.java",
-     "            out.f32((Float) value);",
-     "            out.f32((int) (float) (Float) value);"),
+     "src/main/java/com/lowdragmc/entitystudio/core/rpc/RpcArgTypes.java",
+     "            (out, value) -> out.f32((Float) value), ESStateBytesIn::f32);",
+     "            (out, value) -> out.f32((int) (float) (Float) value), ESStateBytesIn::f32);"),
 
     ("*RpcArgsTest*",
      "a mistyped value throws instead of falling back",
      "src/main/java/com/lowdragmc/entitystudio/core/rpc/RpcArgType.java",
-     "        return fallback();\n    }",
+     "        return boxed.isInstance(coerced) ? coerced : fallback();\n    }",
      "        return boxed.cast(value);\n    }"),
 
     ("*ESRpcSchemaTest*",
@@ -85,8 +85,8 @@ GAMETEST_MUTATIONS = [
 
     ("a script's rpc table forgets the entry's kind (everything is a server call)",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "                case MULTICAST -> builder.multicast(name, RpcArgs.of(RpcArgType.NBT), handler);",
-     "                case MULTICAST -> builder.server(name, RpcArgs.of(RpcArgType.NBT), handler);"),
+     "                case MULTICAST -> builder.multicast(name, args, handler);",
+     "                case MULTICAST -> builder.server(name, args, handler);"),
 
     ("a call node ignores the kind it promised",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
