@@ -40,6 +40,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
+import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -106,6 +107,8 @@ public class MontageEditorScenario implements UIScenario {
     private static final String LENGTH_BEFORE = "length_before";
     private static final String BLOCK_WIDTH = "block_width";
     private static final String RENAMED_FROM = "renamed_from";
+    /** What the warp window is aimed at in §5b — typed a character at a time into its Warp Target field. */
+    private static final String WARP_TARGET_TYPED = "target";
     private static final String LOOP_TARGET = "loop_target";
     private static final String NAME_ROW = "name_row";
     private static final String LOOP_ROW = "loop_row";
@@ -384,6 +387,78 @@ public class MontageEditorScenario implements UIScenario {
                         ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .settleMs(300)
                 .check("one notify again", ctx -> doc(ctx).notifies().size() == 1);
+
+        // ---- 5b. a Motion Warping window (doc 34): a window whose name is the warp target it lunges
+        // onto — typed into its Details, and worn by its bar on the lane, so an author reads which
+        // target a window is aimed at without opening it
+        EsUiTest.rightClickPoint(s, "right-click empty notify-lane space for a warp window", ctx -> notifyLanePoint(ctx, 0.55f));
+        s.settleMs(300);
+        EsUiTest.hoverMenuBranch(s, "open Add Notify State... for it", "Add Notify State...");
+        s.settleMs(300)
+                .check("Add Notify State... lists Motion Warping", ctx -> {
+                    List<String> said = EsUiTest.menuLeaves(ctx);
+                    ctx.log("entries " + said);
+                    return said.contains("Motion Warping");
+                });
+        EsUiTest.clickMenuLeaf(s, "pick Motion Warping", "Motion Warping");
+        s.settleMs(400)
+                .check("it landed as a warp window, aimed at nothing yet", ctx -> {
+                    var notifies = doc(ctx).notifies();
+                    var placed = notifies.size() == 2 ? notifies.get(1) : null;
+                    ctx.log("notifies " + notifies.size()
+                            + (placed == null ? "" : ", placed " + placed.type() + " at " + placed.time()));
+                    return placed != null && placed.instance() instanceof MotionWarpNotify warp && placed.isState()
+                            && warp.warpTargetName().isEmpty() && Math.abs(placed.time() - 0.55f) < 0.1f;
+                })
+                .check("and its Details lead with the Warp Target field, the window's identity", ctx -> {
+                    List<StringConfigurator> rows = stringRows(ctx);
+                    ctx.log("string rows " + rows.size());
+                    return !rows.isEmpty();
+                })
+                .step("click into the Warp Target field", ctx -> {
+                    StringConfigurator row = stringRows(ctx).get(0);
+                    UIElement field = row.textField;
+                    float x = field.getPositionX() + field.getSizeWidth() - 3f;
+                    float y = field.getPositionY() + field.getSizeHeight() / 2f;
+                    ctx.input().moveTo(x, y);
+                    ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+                });
+        for (int i = 0; i < WARP_TARGET_TYPED.length(); i++) {
+            char typed = WARP_TARGET_TYPED.charAt(i);
+            s.step("type " + typed, ctx -> ctx.input().charTyped(typed, 0));
+        }
+        s.step("commit with Enter", ctx -> {
+                    ctx.input().keyDown(GLFW.GLFW_KEY_ENTER, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_ENTER, 0);
+                })
+                .settleMs(300)
+                .check("the window is aimed at '" + WARP_TARGET_TYPED + "', and that is the label its bar wears", ctx -> {
+                    var notifies = doc(ctx).notifies();
+                    var placed = notifies.size() == 2 ? notifies.get(1) : null;
+                    String label = placed == null ? null : placed.label();
+                    ctx.log("target " + (placed != null && placed.instance() instanceof MotionWarpNotify warp
+                            ? warp.warpTargetName() : "?") + ", label " + label);
+                    return placed != null && placed.instance() instanceof MotionWarpNotify warp
+                            && WARP_TARGET_TYPED.equals(warp.warpTargetName()) && WARP_TARGET_TYPED.equals(label);
+                })
+                .screenshot("60b_montage_warp_window")
+                // ⚠️ Undone until the window is gone, not a counted number of times: the name was
+                // typed a character at a time and the row may have committed each one as its own
+                // history entry, and the play below needs the one notify it expects
+                .step("undo it all, so the play below meets the one notify it expects", ctx -> {
+                    var history = EsUiTest.editor(ctx).historyView;
+                    int undone = 0;
+                    while (doc(ctx).notifies().size() > 1 && undone++ < 12) {
+                        history.undo();
+                    }
+                    ctx.log("undone " + undone + " times");
+                })
+                .settleMs(300)
+                .check("one notify again", ctx -> {
+                    ctx.log("notifies " + doc(ctx).notifies().size());
+                    return doc(ctx).notifies().size() == 1;
+                });
         // a notify with a transform of its own borrows the viewport's gizmo — which a montage's
         // viewport otherwise has not got at all — and a click on anything else hands it back
         EsUiTest.rightClickPoint(s, "right-click empty notify-lane space for an effect", ctx -> notifyLanePoint(ctx, 0.7f));

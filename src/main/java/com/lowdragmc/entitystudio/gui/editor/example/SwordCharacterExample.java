@@ -54,6 +54,9 @@ import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -125,7 +128,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *                           └───── Grounded ───┴──────────────────────────────────────────────┘
  *
  * Montages     &lt;name&gt;Draw, &lt;name&gt;Sheathe            one clip each, on the default slot
- *              &lt;name&gt;Light   sections 1..n           the light chain; ComboWindow + DamageWindow notifies
+ *              &lt;name&gt;Light   sections 1..n           the light chain; MotionWarp + ComboWindow + DamageWindow notifies
  *              &lt;name&gt;Heavy   sections Heavy, Finisher
  *              &lt;name&gt;Dodge   sections F, B
  * Input        see {@link SwordInputExample}
@@ -475,6 +478,38 @@ public final class SwordCharacterExample {
      */
     static final float DODGE_CANCEL_AFTER = 0.4f;
 
+    /**
+     * The warp target a light stage lunges onto — the name the script sets before it plays the
+     * chain ({@code SwordInputExample.aim}) and the name every {@link #warpWindow} asks for.
+     */
+    public static final String WARP_TARGET = "target";
+
+    /**
+     * How far a warped lunge may stretch, as a multiple of the animation's own travel — Unreal's
+     * {@code MaxSpeedClampRatio}. Three: a short stab may reach a target three times as far as it
+     * was animated to, and no further; past that the body would slide rather than lunge.
+     */
+    public static final float WARP_MAX_SPEED_RATIO = 3f;
+
+    /**
+     * <b>A Motion Warping window from the stage's first frame to the moment its blade is fastest</b>:
+     * the part of a stage that is the lunge, which the warp bends onto {@link #WARP_TARGET} — the
+     * travel skewed so the body arrives at the target as the swing lands, the body turned to
+     * <b>face</b> it ({@link WarpRotationType#FACING}) rather than to the target's own facing.
+     * After the window the stage's travel is the animation's, as it should be: the recovery is not
+     * aimed at anything.
+     *
+     * <p>Every stage carries one; the window does nothing on a body with no target of that name
+     * (the stage travels as animated), so the montage does not have to know whether the script
+     * found anything to lunge at.
+     */
+    private static NotifyEvent warpWindow(float sectionStart, float hit) {
+        MotionWarpNotify warp = new MotionWarpNotify(WARP_TARGET)
+                .setRotationType(WarpRotationType.FACING)
+                .setMaxSpeedClampRatio(WARP_MAX_SPEED_RATIO);
+        return NotifyEvent.state(0, sectionStart, Math.max(0.05f, hit), 0, warp);
+    }
+
     /** Ids 1..n in list order: unique within the montage, which is all a {@code NotifyEvent.id} promises. */
     private static NotifyEvent[] numbered(List<NotifyEvent> notifies) {
         NotifyEvent[] out = new NotifyEvent[notifies.size()];
@@ -509,8 +544,9 @@ public final class SwordCharacterExample {
      *
      * <p>Each stage but the last carries a {@link #COMBO_WINDOW} tag window from its cancel point to
      * its end, which is when the next stage's first frame matches the pose; every stage carries a
-     * {@value #DAMAGE_WINDOW} around its blade's fastest moment. Each clip is an editable copy with
-     * root motion offered, because a stage lunges.
+     * {@value #DAMAGE_WINDOW} around its blade's fastest moment, and a {@link #warpWindow Motion
+     * Warping window} from its start to that moment, so the lunge lands on whatever the script aimed
+     * it at. Each clip is an editable copy with root motion offered, because a stage lunges.
      */
     private static String writeLightMontage(String name, SwordSet set, Clips clips) {
         List<MontageSegment> segments = new ArrayList<>();
@@ -535,6 +571,7 @@ public final class SwordCharacterExample {
                 float open = Math.max(0f, Math.min(set.comboWindows().get(i), duration - LIGHT_BLEND_OUT - 0.05f));
                 notifies.add(tagWindow(at + open, duration - LIGHT_BLEND_OUT - open, COMBO_WINDOW));
             }
+            notifies.add(warpWindow(at, set.lightHits().get(i)));
             notifies.add(hitWindow(at, duration, set.lightHits().get(i), LIGHT_DAMAGE, 0f));
             at += duration;
         }
@@ -1019,6 +1056,9 @@ public final class SwordCharacterExample {
         // The gameplay funnel: what the tag windows on the montages hold, and what the script's
         // Has Tag reads. Without it every window opens on nothing and the script is never blocked.
         root.addComponent(new AbilitySystemComponent());
+        // Where the light chain's lunges are aimed: the script sets the target here before it plays
+        // the chain, and the montage's Motion Warping windows bend each stage's travel onto it.
+        root.addComponent(new MotionWarpingComponent());
         ScriptComponent script = new ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);

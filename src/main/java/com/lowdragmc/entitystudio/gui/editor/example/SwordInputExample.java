@@ -21,6 +21,11 @@ import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsMotionWarpingNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
+import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
+import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
+import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
 import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -35,7 +40,12 @@ import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToIntNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToStringNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
@@ -53,6 +63,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarat
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DAMAGE_WINDOW;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
@@ -62,6 +73,8 @@ import static com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExampl
 import static com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.DODGE_F;
 import static com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.FINISHER_SECTION;
 import static com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.HEAVY_SECTION;
+import static com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.WARP_TARGET;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBlock;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
@@ -105,8 +118,15 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *        no  ─► Play Montage(Draw)    ─► Set Anim Variable(Armed = true)  ─► Call Server RPC "draw"{key}
  *
  * [LMB].Started ─► Branch(any montage playing?)
- *        no  ─► Branch(Armed?) ─yes─► Play Montage(Light, section 1) ─► RPC "light"{key, section:"1", jump:false}
+ *        no  ─► Branch(Armed?) ─yes─► [aim] ─► Play Montage(Light, section 1) ─► RPC "light"{key, section:"1", jump:false}
  *                              ─no──► (draw, as above)
+ *
+ * [aim] = Sequence ─1─► Remove Warp Target("target")
+ *                  ─2─► Branch(Nearest Entity(me, 4 blocks).found)
+ *                        ─yes─► Add Or Update Warp Target From Entity("target", follow, 1.2 short of it)
+ *                               ─► Add Switch Off Condition("target", Distance &gt; 6 → cancel warping)
+ *                  ─3─► (the play)
+ *         the light stages' Motion Warping windows lunge onto "target" and turn the body to face it
  *        yes ─► Branch(Light playing AND Has Tag(state.combo_window) AND stage &lt; last)
  *               ─yes─► [advance the chain]
  *               ─no──► attackBuffer = 0.2      (the press was too early, or something else is playing)
@@ -119,7 +139,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * [V].Started   ─► the same, with Dodge and the section picked by whether Move is held: "F" or "B"
  *
  * Server RPC "draw"/"sheathe" ─► Play Montage(…, predictionKey = key) ─► Set Anim Variable(Armed)
- * Server RPC "light"{jump?}   ─► jump ? Montage Jump To Section : Play Montage(section, key)
+ * Server RPC "light"{jump?}   ─► jump ? Montage Jump To Section : [aim] ─► Play Montage(section, key)
  * Server RPC "heavy"/"dodge"  ─► Play Montage(section, key)
  * Server RPC "heavy_next"     ─► Montage Set Next Section(Heavy → section)   (no key: nothing was started)
  *
@@ -246,6 +266,22 @@ public final class SwordInputExample {
     public static final float CANCEL_BLEND_OUT = 0.15f;
     /** Move's magnitude above which a dodge is forward rather than a back-flip. */
     static final float MOVING_THRESHOLD = 0.1f;
+
+    /** How far a light attack looks for something to lunge at, in blocks — see {@link #aim}. */
+    public static final double LUNGE_REACH = 4.0;
+    /**
+     * Where a lunge stops: this far from the target, on the line from the target back to the body,
+     * in blocks — the warp target's offset, in Unreal's {@code VectorFromTargetToOwner} direction.
+     * A blade's reach and a body's half-width; the swing lands, the bodies do not overlap.
+     */
+    public static final float LUNGE_STOP_SHORT = 1.2f;
+    /**
+     * A target that gets further than this, flat, is let go of <b>mid-lunge</b> — a switch-off
+     * condition on the target: it was knocked away or teleported, and a lunge that still chased it
+     * would drag the body across the room. Cancel Warping drops the target, so the rest of the
+     * stage travels as animated.
+     */
+    public static final float LUNGE_GIVE_UP = 6f;
 
     public static Built build(String name, Montages montages) {
         String draw = action(name + "Draw");
@@ -431,19 +467,21 @@ public final class SwordInputExample {
         // chain — that distinction is the whole reason the window is named rather than a flag.
         NodeModel busy = branch(model, pressed, "started",
                 blockedGate(model, anyPlaying, 0, y + 220), "out", 320, y);
-        // nothing in the way: the first stage, or the draw
+        // nothing in the way: the first stage — aimed at whatever is near — or the draw
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
-        NodeModel first = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.light(), 820, y);
+        NodeModel aimed = aim(model, isArmed, "trueExec", 820, y);
+        NodeModel first = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.light(), 2040, y);
         setInputConstant(first, "startingSection", "1");
-        wire(model, isArmed, "trueExec", first, "trigger");
-        NodeModel askFirst = callServer(model, first, "next", RPC_LIGHT, 1360, y);
+        wire(model, aimed, PortIds.out(3), first, "trigger");
+        NodeModel askFirst = callServer(model, first, "next", RPC_LIGHT, 2580, y);
         key(model, askFirst, first);
         setInputConstant(askFirst, EventParams.portId(1), "1");
         setInputConstant(askFirst, EventParams.portId(2), false);
-        drawChain(model, isArmed, "falseExec", montages, 820, y + 380);
+        drawChain(model, isArmed, "falseExec", montages, 820, y + 520);
 
-        // something playing: the next stage, when this is a light stage inside its window
-        float cy = y + 640;
+        // something playing: the next stage, when this is a light stage inside its window — the
+        // target the chain was aimed at stays, so the later stages lunge onto the same thing
+        float cy = y + 780;
         NodeModel chainable = addNode(model, AndNode.class, new Vector2f(0, cy + 80));
         wire(model, light.playing(), "playing", chainable, "in1");
         wire(model, comboWindowOpen(model, -320, cy + 80), "has", chainable, "in2");
@@ -461,6 +499,74 @@ public final class SwordInputExample {
         // window, or during the dodge that led into this. The window's own Begin spends it — see
         // notifyBlock. This is the whole of the input buffer (doc 24 §4.17).
         setBuffer(model, advance, "falseExec", ATTACK_BUFFER_SECONDS, 820, cy + 500);
+    }
+
+    /**
+     * <b>Aim the lunge</b>: the nearest living thing but the body itself, within {@link #LUNGE_REACH}
+     * blocks, becomes the warp target the light stages' Motion Warping windows bend their travel
+     * onto — followed while it moves, the lunge stopping {@link #LUNGE_STOP_SHORT} short of it on the
+     * line back to the body, the body turned to face it (the window's own setting) — and is let go of
+     * mid-lunge if it gets more than {@link #LUNGE_GIVE_UP} blocks away. With nothing near, the target
+     * is dropped and the stage travels as animated. Unreal's own idiom: the ability sets the target
+     * before {@code Montage_Play}, and the windows on the montage do the rest.
+     *
+     * <p>Run on <b>both</b> sides, each picking its own — see the server's light handler for why.
+     *
+     * <p>Laid out as a {@code Sequence}: 1 drops the last swing's target (conditions and all), 2
+     * branches on whether anything was found and adds the target and its switch-off condition, 3 is
+     * the play. A sequence rather than the branch leading into the play, because an exec pin takes
+     * one wire — the branch's two outcomes could not both lead into the same play — and because
+     * "do these, then that" is what Unreal's Sequence node is for.
+     *
+     * <p>The query is pure: {@code Get Host Entity → Entity Info.Position} is where the body stands,
+     * {@code Nearest Entity} the one thing near it, pulled by the branch and by the add as they
+     * need them.
+     *
+     * @return the sequence; the play goes on its third pin ({@code PortIds.out(3)})
+     */
+    private static NodeModel aim(CustomGraphModelImpl model, NodeModel from, String port, float x, float y) {
+        NodeModel sequence = addNode(model, SequenceNode.class, new Vector2f(x, y));
+        setOption(sequence, "outputs", 3);
+        wire(model, from, port, sequence, "in");
+
+        // the query: my position, and the nearest living thing but me within reach
+        NodeModel me = addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(x - 60, y + 300));
+        NodeModel world = addNode(model, EsPrefabNodes.GetLevel.class, new Vector2f(x - 60, y + 400));
+        NodeModel about = addNode(model, EntityInfoNode.class, new Vector2f(x + 180, y + 300));
+        wire(model, me, "entity", about, "target");
+        NodeModel where = addBlock(model, about, EntityInfoBlocks.Position.class);
+        NodeModel nearest = addNode(model, NearestEntityNode.class, new Vector2f(x + 460, y + 300));
+        wire(model, world, "level", nearest, "level");
+        wire(model, where, "value", nearest, "center");
+        wire(model, me, "entity", nearest, "exclude");
+        setInputConstant(nearest, "radius", LUNGE_REACH);
+        setInputConstant(nearest, "livingOnly", true);
+
+        // 1: whatever the last swing was aimed at is let go of, its conditions with it
+        NodeModel drop = addNode(model, EsMotionWarpingNodes.RemoveWarpTarget.class, new Vector2f(x + 260, y));
+        setInputConstant(drop, EsMotionWarpingNodes.NAME_PIN, WARP_TARGET);
+        wire(model, sequence, PortIds.out(1), drop, "trigger");
+
+        // 2: something is near — it is the target, followed, the lunge stopping short of it; and
+        // let go of if it gets away
+        NodeModel near = branch(model, sequence, PortIds.out(2), nearest, "found", x + 260, y + 130);
+        NodeModel add = addNode(model, EsMotionWarpingNodes.AddWarpTargetFromEntity.class, new Vector2f(x + 520, y + 130));
+        setInputConstant(add, EsMotionWarpingNodes.NAME_PIN, WARP_TARGET);
+        setInputConstant(add, "follow", true);
+        setInputConstant(add, "direction", OffsetDirection.TARGET_TO_OWNER.name());
+        setInputConstant(add, "offset", new Vector3f(LUNGE_STOP_SHORT, 0f, 0f));
+        wire(model, nearest, "out", add, "entity");
+        wire(model, near, "trueExec", add, "trigger");
+        NodeModel tooFar = addNode(model, EsMotionWarpingNodes.DistanceConditionNode.class, new Vector2f(x + 520, y + 420));
+        setInputConstant(tooFar, "effect", SwitchOffEffect.CANCEL_WARPING.name());
+        setInputConstant(tooFar, "op", DistanceCondition.Op.GREATER_THAN.name());
+        setInputConstant(tooFar, "axes", DistanceCondition.Axes.IGNORE_VERTICAL.name());
+        setInputConstant(tooFar, "distance", LUNGE_GIVE_UP);
+        NodeModel giveUp = addNode(model, EsMotionWarpingNodes.AddSwitchOffCondition.class, new Vector2f(x + 860, y + 130));
+        setInputConstant(giveUp, EsMotionWarpingNodes.NAME_PIN, WARP_TARGET);
+        wire(model, tooFar, "condition", giveUp, "condition");
+        wire(model, add, "next", giveUp, "trigger");
+        return sequence;
     }
 
     /**
@@ -696,13 +802,17 @@ public final class SwordInputExample {
         NodeModel jump = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class, montages.light(), 760, y);
         wire(model, lightRequest, EventParams.portId(1), jump, "section");
         wire(model, which, "trueExec", jump, "trigger");
-        NodeModel serveLight = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.light(), 760, y + 200);
+        // ⚠️ Aimed here too, by the server's own search: the client's target was its prediction, and
+        // the one the component replicates back — to every client, the predicting one included — is
+        // this one. A client cannot lunge onto anything the server did not find near it.
+        NodeModel aimed = aim(model, which, "falseExec", 760, y + 200);
+        NodeModel serveLight = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.light(), 1980, y + 200);
         wire(model, lightRequest, EventParams.portId(1), serveLight, "startingSection");
         wire(model, lightRequest, EventParams.portId(0), serveLight, "predictionKey");
-        wire(model, which, "falseExec", serveLight, "trigger");
+        wire(model, aimed, PortIds.out(3), serveLight, "trigger");
 
         if (montages.heavy() != null) {
-            y += 500;
+            y += 800;
             NodeModel heavyRequest = place(entries.get(RPC_HEAVY), 0, y);
             NodeModel serveHeavy = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.heavy(), 620, y);
             wire(model, heavyRequest, "next", serveHeavy, "trigger");

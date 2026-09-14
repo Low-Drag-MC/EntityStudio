@@ -100,6 +100,20 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String TARGET_PUSHED = "es.sword.target.pushed";
     private static final String TARGET_LENT = "es.sword.target.lent";
     /**
+     * The lunge group's pig: ahead and off to the right, past what one stage's animation travels —
+     * so "closed on it" can only be the warp, and "turned to it" cannot be the animation's own line.
+     */
+    private static final float WARP_PIG_AHEAD = 2.5f;
+    private static final float WARP_PIG_ASIDE = 1.2f;
+    private static final String WARP_PIG = "es.sword.warp.pig";
+    private static final String WARP_BEFORE = "es.sword.warp.before";
+    private static final String WARP_NEAREST = "es.sword.warp.nearest";
+    private static final String WARP_BEST_OFF = "es.sword.warp.best_off";
+    private static final String WARP_CLIENT_SAW = "es.sword.warp.client_saw";
+    private static final String WARP_SERVER_SAW = "es.sword.warp.server_saw";
+    private static final String WARP_PLAYED = "es.sword.warp.played";
+    private static final String WARP_SERVER_AT = "es.sword.warp.server_at";
+    /**
      * What a light stage's window carries as its {@code damage} payload — the same number
      * {@code SwordCharacterExample} writes onto the notify. Spelled here rather than imported,
      * deliberately: if somebody retunes the example the assertion should fail and be re-read, not
@@ -549,6 +563,141 @@ public class SwordCharacterScenario implements UIScenario {
                 return moved > 1.0;
             });
             g.check("and the blade is still out", ctx -> paramOf(playerBlueprint(ctx), SwordCharacterExample.ARMED) > 0.5f);
+        });
+
+        // ---- ⭐⭐⭐ doc 34: the lunge is aimed ----
+        //
+        // A light attack with something near lunges ONTO it. The script's aim block (client and
+        // server, each by its own search) makes the pig the warp target before the play, and the
+        // stage's Motion Warping window bends the stage's travel to stop 1.2 blocks short of it and
+        // turns the body to face it. The pig stands off to the side on purpose: dead ahead, "closed
+        // on the pig" and "travelled as animated" are the same reading, and "faces it" is free.
+        s.group("a light attack lunges onto a pig standing off to the side, and turns to face it", g -> {
+            g.timeoutMs(10_000).waitUntil("idle first", ctx -> idle(playerBlueprint(ctx)));
+            g.server("stand still and put a pig ahead and to the right, past one stage's own reach", sc -> {
+                ServerPlayer player = sc.player();
+                player.setDeltaMovement(Vec3.ZERO);
+                double yaw = Math.toRadians(player.getYRot());
+                Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+                Vec3 right = new Vec3(-ahead.z, 0, ahead.x);
+                Vec3 at = player.position().add(ahead.scale(WARP_PIG_AHEAD)).add(right.scale(WARP_PIG_ASIDE));
+                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                if (pig == null) {
+                    throw new IllegalStateException("no pig");
+                }
+                pig.goalSelector.removeAllGoals(goal -> true);
+                // ⚠️ Invulnerable: the lunge brings the blade within reach and the stage's damage
+                // window WOULD hit it, and a hit knocks a pig a block away — which reads, measured
+                // afterwards, as a body that never closed on it. The hit is the next group's claim;
+                // this one is the lunge, so the pig has to stay where it was put.
+                pig.setInvulnerable(true);
+                pig.moveTo(at.x, player.getY(), at.z, player.getYRot() + 180f, 0f);
+                sc.level().addFreshEntity(pig);
+                sc.put(WARP_PIG, pig.getId());
+                sc.log("a pig at " + at + ", " + at.subtract(player.position()).horizontalDistance()
+                        + " from the player at " + player.position() + " facing " + player.getYRot());
+            });
+            g.timeoutMs(10_000).waitUntil("the pig reaches this client", ctx -> warpPig(ctx) != null);
+            g.step("remember how far it is", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                LivingEntity pig = warpPig(ctx);
+                ctx.require("a player and the pig", player != null && pig != null);
+                double before = player.position().subtract(pig.position()).horizontalDistance();
+                ctx.put(WARP_BEFORE, before);
+                ctx.put(WARP_NEAREST, before);
+                ctx.put(WARP_BEST_OFF, 999f);
+            });
+            g.settleMs(200).step("swing once", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            // ⚠️ One poll for the whole stage, sampling as it goes, because the two things this
+            // group claims are over before the stage is: the body is nearest the pig at the end of
+            // the window, and faces it only until the montage ends and the look takes the facing
+            // back (the turn is the montage's, and a montage that is over owns nothing). Asserting
+            // either afterwards measured a body that had already stepped back and turned away.
+            g.timeoutMs(10_000).waitUntil("the stage plays out, watched tick by tick — which target each side holds, how near and how square the body gets", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                LivingEntity pig = warpPig(ctx);
+                var mover = EsUiTest.playerMover(ctx);
+                if (player == null || pig == null || mover == null) {
+                    return false;
+                }
+                // the script's own doing, on this client, before the server has heard of the press:
+                // the target is the pig, followed, offset back toward the body
+                var clientWarping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(player);
+                var clientTarget = clientWarping == null ? null : clientWarping.findWarpTarget(SwordCharacterExample.WARP_TARGET);
+                if (clientTarget != null && clientTarget.entityId() == pig.getId() && clientTarget.isFollowing()) {
+                    ctx.put(WARP_CLIENT_SAW, true);
+                }
+                // and the server's copy: its own search, not the client's word
+                var serverWarping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(serverPlayer(ctx));
+                var serverTarget = serverWarping == null ? null : serverWarping.findWarpTarget(SwordCharacterExample.WARP_TARGET);
+                if (serverTarget != null && serverTarget.entityId() == pig.getId()) {
+                    ctx.put(WARP_SERVER_SAW, true);
+                }
+                double distance = player.position().subtract(pig.position()).horizontalDistance();
+                ctx.put(WARP_NEAREST, Math.min(ctx.<Double>get(WARP_NEAREST), distance));
+                float toPig = com.lowdragmc.entitystudio.core.warp.WarpMath.facingYaw(
+                        player.getX(), player.getZ(), pig.getX(), pig.getZ());
+                float off = Math.abs(com.lowdragmc.entitystudio.core.warp.WarpMath.deltaAngleDeg(mover.state().yaw, toPig));
+                ctx.put(WARP_BEST_OFF, Math.min(ctx.<Float>get(WARP_BEST_OFF), off));
+                MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                if (light != null) {
+                    ctx.put(WARP_PLAYED, true);
+                }
+                String warp = "no move";
+                for (var move : mover.state().layered.moves()) {
+                    if (move instanceof MontageRootMotionMove montage) {
+                        var state = montage.warping().stateOf(0);
+                        warp = montage.warping().windows().size() + " windows, window 0 "
+                                + (state == null ? "inactive" : state.phase + " from " + state.actualStartTime);
+                    }
+                }
+                ctx.log(String.format("at %.2f/%.2f yaw %.1f (pig at %.1f) %.2f away | montage %s | client %s | server %s | %s",
+                        player.getX(), player.getZ(), mover.state().yaw, toPig, distance,
+                        light == null ? "-" : String.format("%.3f", light.position()),
+                        clientTarget, serverTarget, warp));
+                return ctx.get(WARP_PLAYED, null) != null && idle(playerBlueprint(ctx));
+            });
+            g.check("this client's copy of the body held the pig as 'target', following it", ctx -> ctx.get(WARP_CLIENT_SAW, null) != null);
+            g.check("and so did the server's copy, by its own search", ctx -> ctx.get(WARP_SERVER_SAW, null) != null);
+            g.server("read where the server has the body", sc -> {
+                ServerPlayer player = sc.player();
+                sc.put(WARP_SERVER_AT, player.position());
+            });
+            g.check("the body closed on the pig, stopping short of it rather than on top of it", ctx -> {
+                double before = ctx.get(WARP_BEFORE);
+                double nearest = ctx.get(WARP_NEAREST);
+                ctx.log("the pig was " + before + " away; the body came within " + nearest);
+                // ⚠️ Not "arrived": the window is one stage's lunge, clamped at three times the
+                // animation's own travel — what is pinned is the direction, most of the gap, and
+                // that the bodies do not overlap
+                return nearest < before - 0.8 && nearest > 0.5;
+            });
+            g.check("and the body faced the pig — the window turned it, the animation never would have", ctx -> {
+                float off = ctx.get(WARP_BEST_OFF);
+                ctx.log("at best " + off + " off the pig");
+                return off < 20f;
+            });
+            g.check("and the server put the body where this client did — the same warp on both sides, no correction fight", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                Vec3 serverAt = ctx.get(WARP_SERVER_AT);
+                double apart = player == null || serverAt == null ? Double.NaN : player.position().distanceTo(serverAt);
+                ctx.log("client " + (player == null ? null : player.position()) + ", server " + serverAt + ": " + apart + " apart");
+                return apart < 0.35;
+            });
+            g.screenshot("96b_sword_lunge");
+            g.server("take the pig away", sc -> {
+                var entity = sc.level().getEntity(sc.<Integer>get(WARP_PIG));
+                if (entity != null) {
+                    entity.discard();
+                }
+            });
+            g.timeoutMs(10_000).waitUntil("and the target is gone with it, on this client", ctx -> {
+                var warping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(ctx.mc().player);
+                // ⚠️ The target itself stays until the next swing drops it — a component does not
+                // watch entities die; what goes is the entity it followed
+                return warpPig(ctx) == null && warping != null;
+            });
         });
 
         // ---- ⭐⭐⭐ doc 32: the swing actually hurts something ----
@@ -1639,6 +1788,25 @@ public class SwordCharacterScenario implements UIScenario {
         if (player != null) {
             HeldKeys.release(player);
         }
+    }
+
+    /** The lunge group's pig, as this client sees it; null until it arrives or after it is gone. */
+    @Nullable
+    private static LivingEntity warpPig(TestContext ctx) {
+        Integer id = ctx.get(WARP_PIG);
+        var level = ctx.level();
+        if (id == null || level == null) {
+            return null;
+        }
+        return level.getEntity(id) instanceof LivingEntity living ? living : null;
+    }
+
+    /** The integrated server's copy of this client's player, or null. */
+    @Nullable
+    private static ServerPlayer serverPlayer(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        var server = ctx.mc().getSingleplayerServer();
+        return player == null || server == null ? null : server.getPlayerList().getPlayer(player.getUUID());
     }
 
     /** The montage plays on the upper-body slot and nowhere else. */
