@@ -106,7 +106,7 @@ public final class ESClientRuntime {
             // than on the component's own teardown, because those buffers are client-side and the
             // renderer component is not — "whose side is this" is decided by the tree, not by a
             // class reaching across it.
-            com.lowdragmc.entitystudio.client.render.MorphedMeshBuffers.endFrame();
+            com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes.endFrame();
             // and the per-frame render-path tallies roll over here, beside the other upkeep, so
             // there is one definition of "the frame ended" in the render package rather than two
             com.lowdragmc.entitystudio.client.render.RenderPaths.endFrame();

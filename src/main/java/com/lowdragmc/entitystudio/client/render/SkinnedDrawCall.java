@@ -44,7 +44,9 @@ public final class SkinnedDrawCall {
      *
      * @return false when the GPU path is unavailable and the caller must fall back
      */
-    public static boolean draw(GpuSkinnedMesh mesh, SkinPalette palette, PoseStack.Pose pose,
+    public static boolean draw(com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData mesh,
+                               com.lowdragmc.entitystudio.client.render.mesh.MeshSection section,
+                               SkinPalette palette, PoseStack.Pose pose,
                                ResourceLocation texture, float r, float g, float b, float a,
                                int packedLight, int packedOverlay) {
         ShaderInstance shader = ESShaders.skinned();
@@ -100,7 +102,7 @@ public final class SkinnedDrawCall {
 
         shader.apply();
         uploadPalette(shader, palette);
-        mesh.draw();
+        mesh.draw(section, com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData.Binding.SKINNED, 1);
         shader.clear();
 
         // symmetric teardown: leaving these on is what corrupted the terrain behind the entities

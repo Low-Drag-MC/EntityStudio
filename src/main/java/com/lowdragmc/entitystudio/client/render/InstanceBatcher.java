@@ -2,7 +2,8 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
-import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -48,7 +49,16 @@ public final class InstanceBatcher {
     /** Texture unit for the instance buffer; vanilla owns 0, 1 and 2. */
     private static final int INSTANCE_TEXTURE_UNIT = 3;
 
-    private record GroupKey(SubMesh submesh, ResourceLocation texture, boolean translucent) {
+    /**
+     * What can go out in one call: one section of one mesh's buffers, with one texture and one
+     * blend state.
+     *
+     * <p>⚠️ The <b>mesh</b> is part of the key and not just the section, because a morphed renderer
+     * draws a private copy of the same section — same geometry by value, different buffers — and
+     * merging those two would draw the crowd with one entity's face.
+     */
+    private record GroupKey(MeshRenderData mesh, int section, ResourceLocation texture,
+                            boolean translucent) {
     }
 
     private static final class Group {
@@ -79,11 +89,11 @@ public final class InstanceBatcher {
      *
      * @param modelMatrix the model transform for this instance, camera-relative
      */
-    public static void enqueue(SubMesh submesh, ResourceLocation texture, boolean translucent,
-                               Matrix4f modelMatrix, SkinPalette palette,
+    public static void enqueue(MeshRenderData mesh, MeshSection section, ResourceLocation texture,
+                               boolean translucent, Matrix4f modelMatrix, SkinPalette palette,
                                float r, float g, float b, float a, int packedLight, int packedOverlay) {
-        Group group = GROUPS.computeIfAbsent(new GroupKey(submesh, texture, translucent),
-                key -> new Group());
+        Group group = GROUPS.computeIfAbsent(
+                new GroupKey(mesh, section.index(), texture, translucent), key -> new Group());
         int paletteTexels = palette.size() * 3;
         if (group.paletteTexels < 0) {
             group.paletteTexels = paletteTexels;
@@ -155,8 +165,8 @@ public final class InstanceBatcher {
     }
 
     private static void drawGroup(ShaderInstance shader, GroupKey key, Group group, Minecraft minecraft) {
-        GpuSkinnedMesh mesh = SkinnedMeshBuffers.get(key.submesh());
-        if (mesh == null || group.instances.isEmpty()) {
+        MeshRenderData mesh = key.mesh();
+        if (group.instances.isEmpty()) {
             return;
         }
         int strideTexels = HEADER_TEXELS + group.paletteTexels;
@@ -197,7 +207,8 @@ public final class InstanceBatcher {
         shader.apply();
 
         bindInstanceData(shader, strideTexels);
-        mesh.drawInstanced(group.instances.size());
+        mesh.draw(mesh.streams().section(key.section()), MeshRenderData.Binding.SKINNED,
+                group.instances.size());
         StudioProfiler.countDraw();   // ONE draw call for the whole group — that is the point
         // and the always-on counter says the same thing, so a scenario can prove the batching
         // happened by comparing this against the submeshes that queued (RenderPaths.count)

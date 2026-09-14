@@ -6,11 +6,11 @@ import com.mojang.blaze3d.systems.RenderSystem;
 /**
  * <b>Everything the render path caches, and the one call that lets go of it.</b>
  *
- * <p>Three caches keyed on asset identity — GPU buffers per submesh, a skinning palette per mesh, an
+ * <p>Three caches keyed on asset identity — GPU buffers per mesh, a skinning palette per mesh, an
  * uploaded texture per name — each of which had a {@code clear()} method whose javadoc named a caller.
- * <b>Two of those callers did not exist.</b> {@code SkinnedMeshBuffers.releaseAll()} said "called on
+ * <b>Two of those callers did not exist.</b> {@code MeshRenderCache.releaseAll()} said "called on
  * resource reload and world unload" and was called by nothing at all, so a VAO and two GL buffers
- * were allocated for every submesh ever drawn and freed for none of them, for the life of the
+ * were allocated for every mesh ever drawn and freed for none of them, for the life of the
  * process. That is native memory: it does not appear in a heap dump, it does not make a test fail,
  * and re-importing a model adds another set rather than replacing one.
  *
@@ -47,9 +47,9 @@ public final class ESRenderCaches {
             RenderSystem.recordRenderCall(ESRenderCaches::releaseAll);
             return;
         }
-        SkinnedMeshBuffers.releaseAll();
+        com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache.releaseAll();
         // the per-renderer deformed copies too — they are the ones nothing else owns (doc 31 §3.3)
-        MorphedMeshBuffers.releaseAll();
+        com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes.releaseAll();
         SkinPalettePool.clear();
         ESTextureCache.clear();
     }

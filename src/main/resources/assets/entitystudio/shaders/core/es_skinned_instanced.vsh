@@ -6,8 +6,12 @@
 in vec3 Position;
 in vec3 Normal;
 in vec2 UV0;
+// per-vertex colour — see es_skinned.vsh; both paths have to agree about it or the batched crowd
+// and the single editor subject would not look the same
+in vec4 Color;
 in uvec4 Joints;
-in vec4 Weights;
+// integer weights, scaled below — see es_skinned.vsh
+in uvec4 Weights;
 
 uniform sampler2D Sampler1;
 uniform sampler2D Sampler2;
@@ -53,12 +57,13 @@ void main() {
     int b2 = base + PALETTE_OFFSET + int(Joints.z) * 3;
     int b3 = base + PALETTE_OFFSET + int(Joints.w) * 3;
 
-    vec4 r0 = texelFetch(InstanceData, b0) * Weights.x + texelFetch(InstanceData, b1) * Weights.y
-            + texelFetch(InstanceData, b2) * Weights.z + texelFetch(InstanceData, b3) * Weights.w;
-    vec4 r1 = texelFetch(InstanceData, b0 + 1) * Weights.x + texelFetch(InstanceData, b1 + 1) * Weights.y
-            + texelFetch(InstanceData, b2 + 1) * Weights.z + texelFetch(InstanceData, b3 + 1) * Weights.w;
-    vec4 r2 = texelFetch(InstanceData, b0 + 2) * Weights.x + texelFetch(InstanceData, b1 + 2) * Weights.y
-            + texelFetch(InstanceData, b2 + 2) * Weights.z + texelFetch(InstanceData, b3 + 2) * Weights.w;
+    vec4 w = vec4(Weights) * (1.0 / 255.0);
+    vec4 r0 = texelFetch(InstanceData, b0) * w.x + texelFetch(InstanceData, b1) * w.y
+            + texelFetch(InstanceData, b2) * w.z + texelFetch(InstanceData, b3) * w.w;
+    vec4 r1 = texelFetch(InstanceData, b0 + 1) * w.x + texelFetch(InstanceData, b1 + 1) * w.y
+            + texelFetch(InstanceData, b2 + 1) * w.z + texelFetch(InstanceData, b3 + 1) * w.w;
+    vec4 r2 = texelFetch(InstanceData, b0 + 2) * w.x + texelFetch(InstanceData, b1 + 2) * w.y
+            + texelFetch(InstanceData, b2 + 2) * w.z + texelFetch(InstanceData, b3 + 2) * w.w;
 
     vec4 bind = vec4(Position, 1.0);
     vec4 skinned = vec4(dot(r0, bind), dot(r1, bind), dot(r2, bind), 1.0);
@@ -72,7 +77,7 @@ void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(position, 1.0);
 
     vertexDistance = fog_distance(position, FogShape);
-    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal, tint);
+    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal, tint * Color);
     lightMapColor = texelFetch(Sampler2, ivec2(lightOverlay.xy) / 16, 0);
     overlayColor = texelFetch(Sampler1, ivec2(lightOverlay.zw), 0);
     texCoord0 = UV0;

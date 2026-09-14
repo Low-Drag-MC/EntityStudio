@@ -1118,7 +1118,7 @@ public final class EsUiTest {
      * <p>Every other assertion this file offers asks the model: the overlay is wired, the lines are
      * queued, the colour is right. The skeleton editor's bones passed all of those while not a
      * single pixel of them reached the screen (a stale vertex-array binding, see
-     * {@code GpuSkinnedMesh.unbind}), which is what happens when a test about drawing never looks
+     * {@code MeshRenderData.unbind}), which is what happens when a test about drawing never looks
      * at what was drawn. Reads the frame back, so call it sparingly.
      */
     public static int countPixels(UIElement element, int argb, int tolerance) {

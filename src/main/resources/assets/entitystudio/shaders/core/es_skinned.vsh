@@ -16,8 +16,15 @@ const int MAX_BONES = 256;
 in vec3 Position;
 in vec3 Normal;
 in vec2 UV0;
+// per-vertex colour, multiplied into the per-draw tint. It was missing from the format this shader
+// used to read, so a model with COLOR_0 looked one way through the CPU submission path and another
+// here — and here is where everybody is.
+in vec4 Color;
 in uvec4 Joints;
-in vec4 Weights;
+// ⚠️ Integer, not a normalised float. Weights are four bytes summing to 255, and the only vertex
+// usage vanilla normalises four components through is COLOR, of which a format may declare one.
+// Declaring them honestly and scaling here beats a declaration that lies about its own type.
+in uvec4 Weights;
 
 uniform sampler2D Sampler1;
 uniform sampler2D Sampler2;
@@ -45,13 +52,14 @@ out vec4 overlayColor;
 out vec2 texCoord0;
 
 void main() {
+    vec4 w = vec4(Weights) * (1.0 / 255.0);
     // rows blend just as well as matrices do, and a row applied to a point is one dot product
-    vec4 r0 = Palette[Joints.x * 3u] * Weights.x + Palette[Joints.y * 3u] * Weights.y
-            + Palette[Joints.z * 3u] * Weights.z + Palette[Joints.w * 3u] * Weights.w;
-    vec4 r1 = Palette[Joints.x * 3u + 1u] * Weights.x + Palette[Joints.y * 3u + 1u] * Weights.y
-            + Palette[Joints.z * 3u + 1u] * Weights.z + Palette[Joints.w * 3u + 1u] * Weights.w;
-    vec4 r2 = Palette[Joints.x * 3u + 2u] * Weights.x + Palette[Joints.y * 3u + 2u] * Weights.y
-            + Palette[Joints.z * 3u + 2u] * Weights.z + Palette[Joints.w * 3u + 2u] * Weights.w;
+    vec4 r0 = Palette[Joints.x * 3u] * w.x + Palette[Joints.y * 3u] * w.y
+            + Palette[Joints.z * 3u] * w.z + Palette[Joints.w * 3u] * w.w;
+    vec4 r1 = Palette[Joints.x * 3u + 1u] * w.x + Palette[Joints.y * 3u + 1u] * w.y
+            + Palette[Joints.z * 3u + 1u] * w.z + Palette[Joints.w * 3u + 1u] * w.w;
+    vec4 r2 = Palette[Joints.x * 3u + 2u] * w.x + Palette[Joints.y * 3u + 2u] * w.y
+            + Palette[Joints.z * 3u + 2u] * w.z + Palette[Joints.w * 3u + 2u] * w.w;
 
     vec4 p = vec4(Position, 1.0);
     vec3 position = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
@@ -62,7 +70,7 @@ void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(position, 1.0);
 
     vertexDistance = fog_distance(position, FogShape);
-    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal, VertexColor);
+    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal, VertexColor * Color);
     lightMapColor = texelFetch(Sampler2, LightCoord / 16, 0);
     overlayColor = texelFetch(Sampler1, OverlayCoord, 0);
     texCoord0 = UV0;

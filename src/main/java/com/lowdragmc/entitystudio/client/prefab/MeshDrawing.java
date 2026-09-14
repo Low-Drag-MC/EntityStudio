@@ -2,11 +2,13 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawHelper;
-import com.lowdragmc.entitystudio.client.render.MorphedMeshBuffers;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
+import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.SkinnedDrawCall;
-import com.lowdragmc.entitystudio.client.render.SkinnedMeshBuffers;
 import com.lowdragmc.entitystudio.client.render.TextureSources;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
@@ -99,8 +101,15 @@ public final class MeshDrawing {
         poseStack.pushPose();
         poseStack.mulPose(matrix);
         PoseStack.Pose pose = poseStack.last();
+        // ⚠️ A renderer with morph weights draws its OWN copy of the geometry, and therefore cannot
+        // join the instanced batch — geometry shared by a crowd is exactly what it is not (doc 31
+        // §3.3). Everything whose weights are all zero takes the shared buffers and is unaffected,
+        // which is why this asks the renderer rather than the mesh.
+        boolean morphed = MorphedMeshes.isMorphed(renderer, mesh);
+        MeshRenderData gpuMesh = morphed ? MorphedMeshes.get(renderer, mesh) : MeshRenderCache.get(mesh);
         for (int s = 0; s < mesh.submeshCount(); s++) {
             SubMesh submesh = mesh.submesh(s);
+            MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
             MaterialData material = renderer.materialForSlot(submesh.materialSlot());
 
             ResourceLocation texture = MissingTextureAtlasSprite.getLocation();
@@ -128,21 +137,12 @@ public final class MeshDrawing {
             }
 
             boolean skinned = palette != null && submesh.isSkinned();
-            // ⚠️ A renderer with morph weights draws its OWN deformed copy, and therefore cannot
-            // join the instanced batch — geometry shared by a crowd is exactly what it is not
-            // (doc 31 §3.3). Everything whose weights are all zero takes the shared buffer below
-            // and is unaffected, which is why this asks the renderer rather than the mesh.
-            float[] morphWeights = renderer.morphWeightsFor(submesh);
-            var gpuMesh = morphWeights != null
-                    ? MorphedMeshBuffers.get(System.identityHashCode(renderer), submesh, morphWeights,
-                            renderer.morphVersion())
-                    : SkinnedMeshBuffers.get(submesh);
-            if (skinned && gpuMesh != null && morphWeights == null
+            if (skinned && gpuMesh != null && !morphed
                     && context.allowInstancing() && InstanceBatcher.isAvailable()) {
                 // instanced path: queue it, and the whole crowd goes out in one call per mesh at
                 // the end of the entity pass
                 StudioProfiler.beginSubmit();
-                InstanceBatcher.enqueue(submesh, texture, translucent, pose.pose(), palette,
+                InstanceBatcher.enqueue(gpuMesh, section, texture, translucent, pose.pose(), palette,
                         r, g, b, a, context.packedLight(), SkinnedDrawCall.defaultOverlay());
                 StudioProfiler.endSubmit();
                 // the path is decided here even though the draw happens at the frame's flush: what
@@ -153,8 +153,8 @@ public final class MeshDrawing {
             }
             if (skinned && gpuMesh != null) {
                 StudioProfiler.beginSubmit();
-                boolean drawn = SkinnedDrawCall.draw(gpuMesh, palette, pose, texture, r, g, b, a,
-                        context.packedLight(), SkinnedDrawCall.defaultOverlay());
+                boolean drawn = SkinnedDrawCall.draw(gpuMesh, section, palette, pose, texture,
+                        r, g, b, a, context.packedLight(), SkinnedDrawCall.defaultOverlay());
                 StudioProfiler.endSubmit();
                 if (drawn) {
                     StudioProfiler.countDraw();
