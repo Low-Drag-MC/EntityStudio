@@ -273,40 +273,31 @@ public final class EsMpFixtures {
                 com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class, new org.joml.Vector2f(400, 0));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(play, "montage", montageRef);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, branch, "trueExec", play, "trigger");
-        var create = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtCreateNode.class, new org.joml.Vector2f(400, 200));
-        var put = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtSetNode.class, new org.joml.Vector2f(600, 200));
-        // ⚠️ The enum constant, not its name: setOption writes whatever object it is handed
-        // straight into the constant, so a String here leaves the option at its default and the
-        // int written below goes into a String slot — silently, and the key arrives as 0
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(put, "valueType",
-                com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtValueType.INT);
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(put, "key", "key");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, create, "out", put, "tag");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, play, "key", put, "value");
+        // ⚠️ The entry first: a call node's argument pins are the entry's declaration, mirrored, so
+        // one built after its caller would leave it with nothing to wire.
+        var attack = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.ServerRpc.class, new org.joml.Vector2f(0, 400));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(attack, "name", "attack");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(attack,
+                com.lowdragmc.entitystudio.runtime.script.EventParams.OPTION,
+                com.lowdragmc.entitystudio.runtime.script.EventParams.write(java.util.List.of(
+                        new com.lowdragmc.entitystudio.runtime.script.EventParams.Param("key",
+                                com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.INT))));
+        String keyPin = com.lowdragmc.entitystudio.runtime.script.EventParams.portId(0);
+
         var call = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallServerRpc.class, new org.joml.Vector2f(800, 0));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(call, "name", "attack");
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, play, "next", call, "trigger");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, put, "out", call, "args");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, play, "key", call, keyPin);
         var setSent = setVar(model, "sent", call, "sent", 1000, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, call, "next", setSent, "trigger");
 
-        var attack = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.ServerRpc.class, new org.joml.Vector2f(0, 400));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(attack, "name", "attack");
-        var read = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtGetNode.class, new org.joml.Vector2f(200, 520));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(read, "valueType",
-                com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtValueType.INT);
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(read, "key", "key");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, attack, "args", read, "tag");
         var serve = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class, new org.joml.Vector2f(400, 400));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(serve, "montage", montageRef);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, attack, "next", serve, "trigger");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, read, "out", serve, "predictionKey");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, attack, keyPin, serve, "predictionKey");
         var setServed = setVar(model, "served", serve, "instanceId", 700, 400);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, serve, "next", setServed, "trigger");
 

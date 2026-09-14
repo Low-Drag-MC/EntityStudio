@@ -17,6 +17,9 @@ import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
@@ -266,6 +269,9 @@ public final class SwordInputExample {
         var buffer = (VariableDeclarationModelBase) model.createVariable(ATTACK_BUFFER_VAR, Float.class, 0f,
                 VariableKind.LOCAL);
 
+        // ⚠️ Before any block that calls one — see declareRpcs
+        Map<String, NodeModel> rpcs = declareRpcs(model);
+
         NodeModel anyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", -320, 1000);
         NodeModel armed = animVar(model, -320, 1080);
         LightState light = lightState(model, montages, -320, 1160);
@@ -281,7 +287,7 @@ public final class SwordInputExample {
         }
         dodgeBlock(model, dodge, montages, anyPlaying, armed, y);
         y += 700;
-        serverBlock(model, montages, y);
+        serverBlock(model, rpcs, montages, y);
         y += 1400;
         notifyBlock(model, montages, light, window, buffer, y);
         y += 1400;
@@ -311,8 +317,10 @@ public final class SwordInputExample {
         NodeModel first = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.light(), 820, y);
         setInputConstant(first, "startingSection", "1");
         wire(model, isArmed, "trueExec", first, "trigger");
-        NodeModel args = lightArgs(model, first, null, "1", false, 820, y + 180);
-        callServer(model, first, "next", RPC_LIGHT, args, 1360, y);
+        NodeModel askFirst = callServer(model, first, "next", RPC_LIGHT, 1360, y);
+        key(model, askFirst, first);
+        setInputConstant(askFirst, EventParams.portId(1), "1");
+        setInputConstant(askFirst, EventParams.portId(2), false);
         drawChain(model, isArmed, "falseExec", montages, 820, y + 380);
 
         // something playing: the next stage, when this is a light stage inside its window
@@ -362,8 +370,11 @@ public final class SwordInputExample {
         wire(model, nextName, "out", jump, "section");
         wire(model, from, port, jump, "trigger");
         NodeModel closed = setWindow(model, jump, "next", window, false, x + 280, y);
-        NodeModel jumpArgs = lightArgs(model, null, nextName, null, true, x + 280, y + 180);
-        callServer(model, closed, "next", RPC_LIGHT, jumpArgs, x + 780, y);
+        NodeModel askJump = callServer(model, closed, "next", RPC_LIGHT, x + 780, y);
+        // no key: nothing was predicted here, the chain it jumps is already playing
+        key(model, askJump, null);
+        wire(model, nextName, "out", askJump, EventParams.portId(1));
+        setInputConstant(askJump, EventParams.portId(2), true);
     }
 
     /**
@@ -416,7 +427,9 @@ public final class SwordInputExample {
         NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.heavy(), 820, y);
         setInputConstant(play, "startingSection", HEAVY_SECTION);
         wire(model, isArmed, "trueExec", play, "trigger");
-        callServer(model, play, "next", RPC_HEAVY, sectionArgs(model, play, null, HEAVY_SECTION, 820, y + 180), 1360, y);
+        NodeModel askHeavy = callServer(model, play, "next", RPC_HEAVY, 1360, y);
+        key(model, askHeavy, play);
+        setInputConstant(askHeavy, EventParams.portId(1), HEAVY_SECTION);
         drawChain(model, isArmed, "falseExec", montages, 820, y + 380);
         if (!montages.finisher()) {
             return;
@@ -447,8 +460,9 @@ public final class SwordInputExample {
         setInputConstant(finisher, "startingSection", FINISHER_SECTION);
         wire(model, finish, "trueExec", finisher, "trigger");
         NodeModel closed = setWindow(model, finisher, "next", window, false, 1100, cy);
-        callServer(model, closed, "next", RPC_HEAVY,
-                sectionArgs(model, finisher, null, FINISHER_SECTION, 1100, cy + 180), 1600, cy);
+        NodeModel askFinisher = callServer(model, closed, "next", RPC_HEAVY, 1600, cy);
+        key(model, askFinisher, finisher);
+        setInputConstant(askFinisher, EventParams.portId(1), FINISHER_SECTION);
 
         // ---- and out of the HEAVY itself, by queueing the link rather than jumping (doc 24 §4.16)
         //
@@ -470,8 +484,10 @@ public final class SwordInputExample {
         setInputConstant(link, "to", FINISHER_SECTION);
         wire(model, queue, "trueExec", link, "trigger");
         NodeModel shut = setWindow(model, link, "next", window, false, 1100, qy);
-        callServer(model, shut, "next", RPC_HEAVY_NEXT,
-                sectionArgs(model, null, null, FINISHER_SECTION, 1100, qy + 180), 1600, qy);
+        // no key: this relinks a montage that is already running, so nothing new was predicted —
+        // which is why this entry declares the section and nothing else
+        NodeModel askLink = callServer(model, shut, "next", RPC_HEAVY_NEXT, 1600, qy);
+        setInputConstant(askLink, EventParams.portId(0), FINISHER_SECTION);
     }
 
     private static void dodgeBlock(CustomGraphModelImpl model, String action, Montages montages,
@@ -493,78 +509,79 @@ public final class SwordInputExample {
         NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.dodge(), 820, y);
         wire(model, section, "out", play, "startingSection");
         wire(model, isArmed, "trueExec", play, "trigger");
-        callServer(model, play, "next", RPC_DODGE, sectionArgs(model, play, section, null, 820, y + 180), 1360, y);
+        NodeModel askDodge = callServer(model, play, "next", RPC_DODGE, 1360, y);
+        key(model, askDodge, play);
+        wire(model, section, "out", askDodge, EventParams.portId(1));
         drawChain(model, isArmed, "falseExec", montages, 820, y + 400);
     }
 
     // ---- the server ----
 
-    private static void serverBlock(CustomGraphModelImpl model, Montages montages, float y) {
+    private static void serverBlock(CustomGraphModelImpl model, Map<String, NodeModel> entries, Montages montages,
+                                    float y) {
+        // ⚠️ The entries were made by declareRpcs, before anything called them; this lays them out
+        // and reads their declared pins — p0 the key, p1 the section, p2 (light only) the jump flag.
         // draw / sheathe: play under the client's key, and record the state the client predicted
-        NodeModel drawRequest = serverRpc(model, RPC_DRAW, 0, y);
-        NodeModel drawKey = InputExample.readKey(model, drawRequest, 240, y + 150);
+        NodeModel drawRequest = place(entries.get(RPC_DRAW), 0, y);
         NodeModel serveDraw = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.draw(), 620, y);
         wire(model, drawRequest, "next", serveDraw, "trigger");
-        wire(model, drawKey, "out", serveDraw, "predictionKey");
+        wire(model, drawRequest, EventParams.portId(0), serveDraw, "predictionKey");
         setArmed(model, whenPlayed(model, serveDraw, 920, y), "trueExec", true, 1160, y);
 
         y += 360;
-        NodeModel sheatheRequest = serverRpc(model, RPC_SHEATHE, 0, y);
-        NodeModel sheatheKey = InputExample.readKey(model, sheatheRequest, 240, y + 150);
+        NodeModel sheatheRequest = place(entries.get(RPC_SHEATHE), 0, y);
         NodeModel serveSheathe = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.sheathe(), 620, y);
         wire(model, sheatheRequest, "next", serveSheathe, "trigger");
-        wire(model, sheatheKey, "out", serveSheathe, "predictionKey");
+        wire(model, sheatheRequest, EventParams.portId(0), serveSheathe, "predictionKey");
         setArmed(model, whenPlayed(model, serveSheathe, 920, y), "trueExec", false, 1160, y);
 
         // light: a jump on the playing chain, or a fresh play from the named stage
         y += 300;
-        NodeModel lightRequest = serverRpc(model, RPC_LIGHT, 0, y);
-        NodeModel lightKey = InputExample.readKey(model, lightRequest, 240, y + 150);
-        NodeModel lightSection = readArg(model, lightRequest, SECTION, NbtValueType.STRING, 240, y + 250);
-        NodeModel lightJump = readArg(model, lightRequest, JUMP, NbtValueType.BOOL, 240, y + 350);
+        NodeModel lightRequest = place(entries.get(RPC_LIGHT), 0, y);
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(500, y));
         wire(model, lightRequest, "next", which, "in");
-        wire(model, lightJump, "out", which, "cond");
+        wire(model, lightRequest, EventParams.portId(2), which, "cond");
         NodeModel jump = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class, montages.light(), 760, y);
-        wire(model, lightSection, "out", jump, "section");
+        wire(model, lightRequest, EventParams.portId(1), jump, "section");
         wire(model, which, "trueExec", jump, "trigger");
         NodeModel serveLight = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.light(), 760, y + 200);
-        wire(model, lightSection, "out", serveLight, "startingSection");
-        wire(model, lightKey, "out", serveLight, "predictionKey");
+        wire(model, lightRequest, EventParams.portId(1), serveLight, "startingSection");
+        wire(model, lightRequest, EventParams.portId(0), serveLight, "predictionKey");
         wire(model, which, "falseExec", serveLight, "trigger");
 
         if (montages.heavy() != null) {
             y += 500;
-            NodeModel heavyRequest = serverRpc(model, RPC_HEAVY, 0, y);
-            NodeModel heavyKey = InputExample.readKey(model, heavyRequest, 240, y + 150);
-            NodeModel heavySection = readArg(model, heavyRequest, SECTION, NbtValueType.STRING, 240, y + 250);
+            NodeModel heavyRequest = place(entries.get(RPC_HEAVY), 0, y);
             NodeModel serveHeavy = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.heavy(), 620, y);
             wire(model, heavyRequest, "next", serveHeavy, "trigger");
-            wire(model, heavyKey, "out", serveHeavy, "predictionKey");
-            wire(model, heavySection, "out", serveHeavy, "startingSection");
+            wire(model, heavyRequest, EventParams.portId(0), serveHeavy, "predictionKey");
+            wire(model, heavyRequest, EventParams.portId(1), serveHeavy, "startingSection");
             if (montages.finisher()) {
                 // ⚠️ A queued link is not a play: the server relinks its own copy of the montage
                 // that is already running, and the copy carries on into the finisher by itself —
-                // there is no prediction key here because nothing new was started.
+                // there is no prediction key here because nothing new was started, which is why
+                // this entry declares the section alone.
                 y += 300;
-                NodeModel nextRequest = serverRpc(model, RPC_HEAVY_NEXT, 0, y);
-                NodeModel nextSection = readArg(model, nextRequest, SECTION, NbtValueType.STRING, 240, y + 250);
+                NodeModel nextRequest = place(entries.get(RPC_HEAVY_NEXT), 0, y);
                 NodeModel serveLink = InputExample.montageNode(model,
                         EsMontageNodes.MontageSetNextSection.class, montages.heavy(), 620, y);
                 setInputConstant(serveLink, "from", HEAVY_SECTION);
-                wire(model, nextSection, "out", serveLink, "to");
+                wire(model, nextRequest, EventParams.portId(0), serveLink, "to");
                 wire(model, nextRequest, "next", serveLink, "trigger");
             }
         }
 
         y += 400;
-        NodeModel dodgeRequest = serverRpc(model, RPC_DODGE, 0, y);
-        NodeModel dodgeKey = InputExample.readKey(model, dodgeRequest, 240, y + 150);
-        NodeModel dodgeSection = readArg(model, dodgeRequest, SECTION, NbtValueType.STRING, 240, y + 250);
+        NodeModel dodgeRequest = place(entries.get(RPC_DODGE), 0, y);
         NodeModel serveDodge = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.dodge(), 620, y);
         wire(model, dodgeRequest, "next", serveDodge, "trigger");
-        wire(model, dodgeKey, "out", serveDodge, "predictionKey");
-        wire(model, dodgeSection, "out", serveDodge, "startingSection");
+        wire(model, dodgeRequest, EventParams.portId(0), serveDodge, "predictionKey");
+        wire(model, dodgeRequest, EventParams.portId(1), serveDodge, "startingSection");
+    }
+
+    private static NodeModel place(NodeModel node, float x, float y) {
+        node.setPosition(new Vector2f(x, y));
+        return node;
     }
 
     // ---- what the montages say back, on every copy ----
@@ -663,7 +680,7 @@ public final class SwordInputExample {
         wire(model, from, port, play, "trigger");
         NodeModel played = whenPlayed(model, play, x + 300, y);
         NodeModel noted = setArmed(model, played, "trueExec", true, x + 540, y);
-        callServer(model, noted, "next", RPC_DRAW, InputExample.keyTag(model, play, "key", x, y + 300), x + 800, y);
+        key(model, callServer(model, noted, "next", RPC_DRAW, x + 800, y), play);
     }
 
     private static void sheatheChain(CustomGraphModelImpl model, NodeModel from, String port, Montages montages,
@@ -672,70 +689,68 @@ public final class SwordInputExample {
         wire(model, from, port, play, "trigger");
         NodeModel played = whenPlayed(model, play, x + 300, y);
         NodeModel noted = setArmed(model, played, "trueExec", false, x + 540, y);
-        callServer(model, noted, "next", RPC_SHEATHE, InputExample.keyTag(model, play, "key", x, y + 300), x + 800, y);
+        key(model, callServer(model, noted, "next", RPC_SHEATHE, x + 800, y), play);
     }
 
+    /**
+     * A call to one of the entries {@link #declareRpcs} made. Its argument pins are the entry's
+     * declaration, mirrored, so the caller fills them in by position — {@link #key} for the
+     * prediction key, a constant or a wire for the rest.
+     */
     private static NodeModel callServer(CustomGraphModelImpl model, NodeModel from, String port, String rpc,
-                                        NodeModel args, float x, float y) {
+                                        float x, float y) {
         NodeModel ask = addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(x, y));
         setOption(ask, "name", rpc);
         wire(model, from, port, ask, "trigger");
-        wire(model, args, "out", ask, "args");
         return ask;
     }
 
-    private static NodeModel serverRpc(CustomGraphModelImpl model, String rpc, float x, float y) {
-        NodeModel request = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(x, y));
-        setOption(request, "name", rpc);
-        return request;
-    }
-
-    private static NodeModel readArg(CustomGraphModelImpl model, NodeModel rpc, String key, NbtValueType type,
-                                     float x, float y) {
-        NodeModel get = addNode(model, NbtGetNode.class, new Vector2f(x, y));
-        setOption(get, "valueType", type);
-        setInputConstant(get, "key", key);
-        wire(model, rpc, "args", get, "tag");
-        return get;
-    }
-
-    /** {@code {key, section}}: the key from the play (0 when there is none), the section from a wire or a constant. */
-    private static NodeModel sectionArgs(CustomGraphModelImpl model, @Nullable NodeModel keyFrom,
-                                         @Nullable NodeModel sectionFrom, @Nullable String section,
-                                         float x, float y) {
-        NodeModel create = addNode(model, NbtCreateNode.class, new Vector2f(x, y));
-        NodeModel key = addNode(model, NbtSetNode.class, new Vector2f(x + 200, y));
-        setOption(key, "valueType", NbtValueType.INT);
-        setInputConstant(key, "key", KEY);
-        wire(model, create, "out", key, "tag");
+    /** The prediction key: from the play that made it, or zero when nothing was predicted here. */
+    private static void key(CustomGraphModelImpl model, NodeModel ask, @Nullable NodeModel keyFrom) {
         if (keyFrom != null) {
-            wire(model, keyFrom, "key", key, "value");
+            wire(model, keyFrom, "key", ask, EventParams.portId(0));
         } else {
-            setInputConstant(key, "value", 0);
+            setInputConstant(ask, EventParams.portId(0), 0);
         }
-        NodeModel put = addNode(model, NbtSetNode.class, new Vector2f(x + 400, y));
-        setOption(put, "valueType", NbtValueType.STRING);
-        setInputConstant(put, "key", SECTION);
-        wire(model, key, "out", put, "tag");
-        if (sectionFrom != null) {
-            wire(model, sectionFrom, "out", put, "value");
-        } else {
-            setInputConstant(put, "value", section == null ? "" : section);
-        }
-        return put;
     }
 
-    /** {@link #sectionArgs} plus {@code jump}: whether the server should jump the playing chain rather than start one. */
-    private static NodeModel lightArgs(CustomGraphModelImpl model, @Nullable NodeModel keyFrom,
-                                       @Nullable NodeModel sectionFrom, @Nullable String section, boolean jump,
-                                       float x, float y) {
-        NodeModel withSection = sectionArgs(model, keyFrom, sectionFrom, section, x, y);
-        NodeModel put = addNode(model, NbtSetNode.class, new Vector2f(x + 600, y));
-        setOption(put, "valueType", NbtValueType.BOOL);
-        setInputConstant(put, "key", JUMP);
-        setInputConstant(put, "value", jump);
-        wire(model, withSection, "out", put, "tag");
-        return put;
+    /**
+     * <b>Every rpc this script has, declared before anything calls one.</b>
+     *
+     * <p>⚠️ Up front, and that is not tidiness: a call node's argument pins <i>are</i> the entry's
+     * declaration ({@code EsScriptNodes.defineRpcInputs} reads it out of the graph), so an entry
+     * built after its callers would leave them with no pins to wire. {@link #serverBlock} takes
+     * these same nodes and lays them out where the server side reads.
+     *
+     * <p>What each one carries is what it used to pack into a compound with the {@code mc/nbt}
+     * nodes: the key the client predicted under, which section it asked for, and — for the light
+     * chain — whether the server should jump the montage that is already playing.
+     */
+    private static Map<String, NodeModel> declareRpcs(CustomGraphModelImpl model) {
+        Map<String, NodeModel> entries = new LinkedHashMap<>();
+        entries.put(RPC_DRAW, entry(model, RPC_DRAW, key()));
+        entries.put(RPC_SHEATHE, entry(model, RPC_SHEATHE, key()));
+        entries.put(RPC_LIGHT, entry(model, RPC_LIGHT, key(), section(),
+                new EventParams.Param(JUMP, TypeHandles.BOOL)));
+        entries.put(RPC_HEAVY, entry(model, RPC_HEAVY, key(), section()));
+        entries.put(RPC_HEAVY_NEXT, entry(model, RPC_HEAVY_NEXT, section()));
+        entries.put(RPC_DODGE, entry(model, RPC_DODGE, key(), section()));
+        return entries;
+    }
+
+    private static EventParams.Param key() {
+        return new EventParams.Param(KEY, TypeHandles.INT);
+    }
+
+    private static EventParams.Param section() {
+        return new EventParams.Param(SECTION, TypeHandles.STRING);
+    }
+
+    private static NodeModel entry(CustomGraphModelImpl model, String rpc, EventParams.Param... params) {
+        NodeModel request = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 0));
+        setOption(request, "name", rpc);
+        InputExample.declare(request, params);
+        return request;
     }
 
     /**

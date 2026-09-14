@@ -495,8 +495,12 @@ public final class RpcGameTest {
     // ---- tests: the script side ----
 
     /**
-     * {@code Begin Play -> Call Server RPC "hello"}; {@code Server RPC "hello" -> got = args, local = local}.
+     * {@code Begin Play -> Call Server RPC "hello"}; {@code Server RPC "hello" -> local = local}.
      * The call node feeds the entry through the component's own table.
+     *
+     * <p>{@code hello} declares nothing and so carries nothing, which is a real shape and not a
+     * fallback: an entry's arguments are exactly what it declares. {@code shout} declares one, to
+     * show a value arriving on a Java {@code callRpc}.
      */
     private static CompoundTag rpcScript() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -515,14 +519,14 @@ public final class RpcGameTest {
 
         NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(entry, "name", "hello");
-        NodeModel got = setFrom(model, "got", entry, "args", 300, 300);
-        GraphAuthoring.wire(model, entry, "next", got, "trigger");
         NodeModel local = setFrom(model, "local", entry, "local", 600, 300);
-        GraphAuthoring.wire(model, got, "next", local, "trigger");
+        GraphAuthoring.wire(model, entry, "next", local, "trigger");
 
         NodeModel shout = GraphAuthoring.addNode(model, EsScriptNodes.MulticastRpc.class, new Vector2f(0, 600));
         GraphAuthoring.setOption(shout, "name", "shout");
-        NodeModel shouted = setFrom(model, "shouted", shout, "args", 300, 600);
+        GraphAuthoring.setOption(shout, EventParams.OPTION, EventParams.write(List.of(
+                new EventParams.Param("who", TypeHandles.STRING))));
+        NodeModel shouted = setFrom(model, "shouted", shout, EventParams.portId(0), 300, 600);
         GraphAuthoring.wire(model, shout, "next", shouted, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -681,33 +685,25 @@ public final class RpcGameTest {
         // Begin Play ran on enable, called "hello" on the server — which runs at once — and the
         // entry recorded what it was given
         assertEq(helper, "the call node reported it ran", true, runner.variable("sent"));
-        assertTrue(helper, "the entry got a compound", runner.variable("got") instanceof CompoundTag);
         assertEq(helper, "as a local call", true, runner.variable("local"));
         assertEq(helper, "and the nodes after the call node still saw the run's context",
                 true, runner.variable("after"));
 
-        CompoundTag args = new CompoundTag();
-        args.putString("who", "test");
         assertTrue(helper, "a multicast from Java on the script's table runs its entry",
-                script.callRpc("shout", RpcKind.MULTICAST, args));
-        assertTrue(helper, "with the arguments",
-                runner.variable("shouted") instanceof CompoundTag t && "test".equals(t.getString("who")));
+                script.callRpc("shout", RpcKind.MULTICAST, "test"));
+        assertEq(helper, "with the argument it declared", "test", runner.variable("shouted"));
         assertTrue(helper, "and a call of the wrong kind is refused",
-                !script.callRpc("shout", RpcKind.SERVER, args));
+                !script.callRpc("shout", RpcKind.SERVER, "test"));
         assertTrue(helper, "as is a name the script does not declare",
-                !script.callRpc("nope", RpcKind.SERVER, args));
+                !script.callRpc("nope", RpcKind.SERVER, "test"));
 
         // a switched-off script keeps its slot (the table is the graph's) but its entries are silent
         script.setEnabled(false);
-        CompoundTag later = new CompoundTag();
-        later.putString("who", "nobody home");
-        script.callRpc("shout", RpcKind.MULTICAST, later);
-        assertTrue(helper, "a switched-off script's entry did not run",
-                runner.variable("shouted") instanceof CompoundTag t && "test".equals(t.getString("who")));
+        script.callRpc("shout", RpcKind.MULTICAST, "nobody home");
+        assertEq(helper, "a switched-off script's entry did not run", "test", runner.variable("shouted"));
         script.setEnabled(true);
-        script.callRpc("shout", RpcKind.MULTICAST, later);
-        assertTrue(helper, "switched back on, it runs again",
-                runner.variable("shouted") instanceof CompoundTag t && "nobody home".equals(t.getString("who")));
+        script.callRpc("shout", RpcKind.MULTICAST, "nobody home");
+        assertEq(helper, "switched back on, it runs again", "nobody home", runner.variable("shouted"));
         helper.succeed();
     }
 }

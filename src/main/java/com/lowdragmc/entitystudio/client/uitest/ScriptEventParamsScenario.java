@@ -383,10 +383,18 @@ public class ScriptEventParamsScenario implements UIScenario {
         }).settleMs(500);
 
         s.group("before the rpc declares anything", g -> g
-                .check("the entry carries the one compound rpcs always did", ctx ->
-                        rpcEntryModel(ctx).getOutputsById().containsKey("args"))
-                .check("and the call node takes it", ctx ->
-                        rpcCallModel(ctx).getInputsById().containsKey("args"))
+                // ⚠️ NOTHING, not one untyped compound. An rpc's arguments are exactly what its
+                // entry declares; there is no fallback shape to fall into.
+                .check("the entry carries no argument", ctx -> {
+                    var outputs = rpcEntryModel(ctx).getOutputsById();
+                    ctx.log("entry outputs = " + outputs.keySet());
+                    return !outputs.containsKey("args") && !outputs.containsKey("p0");
+                })
+                .check("and neither does the call node", ctx -> {
+                    var inputs = rpcCallModel(ctx).getInputsById();
+                    ctx.log("call inputs = " + inputs.keySet());
+                    return !inputs.containsKey("args") && !inputs.containsKey("p0");
+                })
                 // the list is drawn on an rpc entry at all — and it is the only one left
                 .check("the list's + button is on the entry's body", ctx -> bodyCount(ctx, "#es_param_add") == 1));
 

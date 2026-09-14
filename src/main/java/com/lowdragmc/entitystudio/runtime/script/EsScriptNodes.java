@@ -1023,14 +1023,21 @@ public final class EsScriptNodes {
     }
 
     /**
-     * The wire types an rpc entry's declaration comes to — and, for an entry that declares nothing,
-     * the single compound every rpc carried before declarations existed. That fallback is what keeps
-     * a saved graph working untouched: its {@code args} pin is still one compound, in and out.
+     * <b>The wire types an rpc entry's declaration comes to.</b> An entry that declares nothing
+     * carries nothing — {@link RpcArgs#NONE} — exactly as an Unreal event with no inputs does.
+     *
+     * <p>⚠️ There is deliberately <b>no untyped fallback</b>. Every rpc used to carry one
+     * {@code CompoundTag} that the caller built with the {@code mc/nbt} nodes and the receiver took
+     * apart with them; the keys agreed only because one author typed both, and the types agreed with
+     * nothing at all. Keeping that as the shape of an <i>undeclared</i> entry would have left it as
+     * the default an author meets first — the very thing declarations replaced — so a compound is
+     * now something you <b>declare</b> ({@code nbt} is a registered argument type like any other)
+     * rather than something you get for not declaring.
      */
     public static RpcArgs rpcArgsOf(NodeModel node) {
         List<EventParams.Param> params = rpcParamsOf(node);
         if (params.isEmpty()) {
-            return RpcArgs.of(RpcArgTypes.NBT);
+            return RpcArgs.NONE;
         }
         RpcArgType[] types = new RpcArgType[params.size()];
         for (int i = 0; i < types.length; i++) {
@@ -1048,12 +1055,8 @@ public final class EsScriptNodes {
         return RpcArgs.of(types);
     }
 
-    /** An entry's outputs: its declared parameters, or the one compound of an entry with none. */
+    /** An entry's outputs: one per declared parameter, and none at all for an entry that declares none. */
     private static void defineRpcOutputs(IPortDefinitionContext ctx, List<EventParams.Param> params) {
-        if (params.isEmpty()) {
-            ctx.addOutputPort("args", KGTypeHandles.NBT_COMPOUND).build();
-            return;
-        }
         for (int i = 0; i < params.size(); i++) {
             ctx.addOutputPort(EventParams.portId(i), params.get(i).type())
                     .withDisplayName(Component.literal(params.get(i).name())).build();
@@ -1061,12 +1064,8 @@ public final class EsScriptNodes {
     }
 
     private static void publishRpc(ExecContext ctx, @Nullable RpcContext call, List<EventParams.Param> params) {
-        if (params.isEmpty()) {
-            ctx.setOutput("args", call == null ? new CompoundTag() : call.args());
-        } else {
-            for (int i = 0; i < params.size(); i++) {
-                ctx.setOutput(EventParams.portId(i), call == null ? null : arrived(ctx, call.value(i)));
-            }
+        for (int i = 0; i < params.size(); i++) {
+            ctx.setOutput(EventParams.portId(i), call == null ? null : arrived(ctx, call.value(i)));
         }
         ctx.setOutput("local", call != null && call.local());
     }
@@ -1267,10 +1266,6 @@ public final class EsScriptNodes {
      */
     private static void defineRpcInputs(IPortDefinitionContext ctx, AnnotatedNode node, RpcKind kind, String name) {
         List<EventParams.Param> params = rpcEntryParams(node, kind, name);
-        if (params.isEmpty()) {
-            ctx.addInputPort("args", KGTypeHandles.NBT_COMPOUND).build();
-            return;
-        }
         for (int i = 0; i < params.size(); i++) {
             ctx.addInputPort(EventParams.portId(i), params.get(i).type())
                     .withDisplayName(Component.literal(params.get(i).name())).build();
@@ -1301,15 +1296,9 @@ public final class EsScriptNodes {
         boolean sent = false;
         if (context != null && context.component() instanceof ScriptComponent script && !name.isEmpty()) {
             List<EventParams.Param> params = rpcEntryParams(node, kind, name);
-            Object[] args;
-            if (params.isEmpty()) {
-                CompoundTag tag = ctx.getInput("args", CompoundTag.class, null);
-                args = new Object[]{tag == null ? new CompoundTag() : tag};
-            } else {
-                args = new Object[params.size()];
-                for (int i = 0; i < args.length; i++) {
-                    args[i] = ctx.getInputRaw(EventParams.portId(i));
-                }
+            Object[] args = new Object[params.size()];
+            for (int i = 0; i < args.length; i++) {
+                args[i] = ctx.getInputRaw(EventParams.portId(i));
             }
             sent = script.callRpc(name, kind, args);
         } else if (context != null && !name.isEmpty()) {

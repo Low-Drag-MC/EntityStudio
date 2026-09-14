@@ -28,7 +28,9 @@ import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -314,20 +316,20 @@ public final class InputExample {
         GraphAuthoring.wire(model, busyHere, "playing", gateHere, "cond");
         NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 560, 1100);
         GraphAuthoring.wire(model, gateHere, "falseExec", predict, "trigger");
-        NodeModel keyTag = keyTag(model, predict, "key", 560, 1260);
+        // 2. the server: serves it under the client's key — the client owns the decision, see the javadoc.
+        // Declared FIRST: a call node's pins are the entry's, so the entry has to exist to mirror.
+        NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class,
+                new Vector2f(0, 1450));
+        GraphAuthoring.setOption(request, "name", RPC_ATTACK);
+        declare(request, new EventParams.Param(KEY, TypeHandles.INT));
         NodeModel ask = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class,
                 new Vector2f(1000, 1100));
         GraphAuthoring.setOption(ask, "name", RPC_ATTACK);
         GraphAuthoring.wire(model, predict, "next", ask, "trigger");
-        GraphAuthoring.wire(model, keyTag, "out", ask, "args");
-        // 2. the server: serves it under the client's key — the client owns the decision, see the javadoc
-        NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class,
-                new Vector2f(0, 1450));
-        GraphAuthoring.setOption(request, "name", RPC_ATTACK);
-        NodeModel key = readKey(model, request, 240, 1600);
+        GraphAuthoring.wire(model, predict, "key", ask, EventParams.portId(0));
         NodeModel serve = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 620, 1450);
         GraphAuthoring.wire(model, request, "next", serve, "trigger");
-        GraphAuthoring.wire(model, key, "out", serve, "predictionKey");
+        GraphAuthoring.wire(model, request, EventParams.portId(0), serve, "predictionKey");
         // 3. the window: every copy hears it; the server is where a hit would be judged
         NodeModel window = GraphAuthoring.addNode(model, EsMontageNodes.OnMontageNotifyBegin.class,
                 new Vector2f(0, 2200));
@@ -370,30 +372,30 @@ public final class InputExample {
         NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 560, y);
         GraphAuthoring.setInputConstant(predict, "startAt", starts[0]);
         GraphAuthoring.wire(model, gateHere, "falseExec", predict, "trigger");
-        NodeModel keyTag = keyTag(model, predict, "key", 560, y + 160);
-        NodeModel startTag = GraphAuthoring.addNode(model, NbtSetNode.class, new Vector2f(960, y + 160));
-        GraphAuthoring.setOption(startTag, "valueType", NbtValueType.FLOAT);
-        GraphAuthoring.setInputConstant(startTag, "key", START);
-        GraphAuthoring.setInputConstant(startTag, "value", starts[0]);
-        GraphAuthoring.wire(model, keyTag, "out", startTag, "tag");
+        // the server: serves it under the client's key, from the section the client asked for.
+        // Two declared parameters — the key it was predicted under and where it started — where this
+        // used to build a compound with four nbt nodes and take it apart with two more.
+        NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class,
+                new Vector2f(0, y + 350));
+        GraphAuthoring.setOption(request, "name", RPC_DODGE);
+        declare(request, new EventParams.Param(KEY, TypeHandles.INT),
+                new EventParams.Param(START, TypeHandles.FLOAT));
         NodeModel ask = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class,
                 new Vector2f(1200, y));
         GraphAuthoring.setOption(ask, "name", RPC_DODGE);
         GraphAuthoring.wire(model, predict, "next", ask, "trigger");
-        GraphAuthoring.wire(model, startTag, "out", ask, "args");
+        GraphAuthoring.wire(model, predict, "key", ask, EventParams.portId(0));
+        GraphAuthoring.setInputConstant(ask, EventParams.portId(1), starts[0]);
         y += 350;
-        // the server: serves it under the client's key, from the section the client asked for
-        NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, y));
-        GraphAuthoring.setOption(request, "name", RPC_DODGE);
-        NodeModel key = readKey(model, request, 240, y + 150);
-        NodeModel start = GraphAuthoring.addNode(model, NbtGetNode.class, new Vector2f(240, y + 250));
-        GraphAuthoring.setOption(start, "valueType", NbtValueType.FLOAT);
-        GraphAuthoring.setInputConstant(start, "key", START);
-        GraphAuthoring.wire(model, request, "args", start, "tag");
         NodeModel serve = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 620, y);
         GraphAuthoring.wire(model, request, "next", serve, "trigger");
-        GraphAuthoring.wire(model, key, "out", serve, "predictionKey");
-        GraphAuthoring.wire(model, start, "out", serve, "startAt");
+        GraphAuthoring.wire(model, request, EventParams.portId(0), serve, "predictionKey");
+        GraphAuthoring.wire(model, request, EventParams.portId(1), serve, "startAt");
+    }
+
+    /** Declares an rpc entry's parameters, the way the list on the node writes them. */
+    static void declare(NodeModel entry, EventParams.Param... params) {
+        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(java.util.List.of(params)));
     }
 
     /** A montage node with its montage pin's constant set; an empty one means "any montage". */
@@ -403,27 +405,6 @@ public final class InputExample {
         NodeModel node = GraphAuthoring.addNode(model, type, new Vector2f(x, y));
         GraphAuthoring.setInputConstant(node, EsMontageNodes.MONTAGE_PIN, montage);
         return node;
-    }
-
-    /** {@code {key: <from.port>}} — the one argument the attack RPCs carry. */
-    static NodeModel keyTag(CustomGraphModelImpl model, NodeModel from, String port, float x, float y) {
-        NodeModel create = GraphAuthoring.addNode(model, NbtCreateNode.class, new Vector2f(x, y));
-        NodeModel put = GraphAuthoring.addNode(model, NbtSetNode.class, new Vector2f(x + 200, y));
-        // ⚠️ the enum constant, not its name — a String here leaves the option at its default
-        GraphAuthoring.setOption(put, "valueType", NbtValueType.INT);
-        GraphAuthoring.setInputConstant(put, "key", KEY);
-        GraphAuthoring.wire(model, create, "out", put, "tag");
-        GraphAuthoring.wire(model, from, port, put, "value");
-        return put;
-    }
-
-    /** The key out of an RPC's arguments. */
-    static NodeModel readKey(CustomGraphModelImpl model, NodeModel rpc, float x, float y) {
-        NodeModel get = GraphAuthoring.addNode(model, NbtGetNode.class, new Vector2f(x, y));
-        GraphAuthoring.setOption(get, "valueType", NbtValueType.INT);
-        GraphAuthoring.setInputConstant(get, "key", KEY);
-        GraphAuthoring.wire(model, rpc, "args", get, "tag");
-        return get;
     }
 
     /**
