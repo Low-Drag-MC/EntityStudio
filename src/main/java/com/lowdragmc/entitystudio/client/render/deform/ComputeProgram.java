@@ -1,0 +1,151 @@
+package com.lowdragmc.entitystudio.client.render.deform;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.lowdraglib2.client.shader.management.Shader;
+import com.lowdragmc.lowdraglib2.client.shader.management.ShaderProgram;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL43;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * One compute program, and the two calls nobody else has.
+ *
+ * <p>LDLib2 supplies almost all of this: {@code Shader} knows a {@code COMPUTE} stage,
+ * {@code ShaderProgram} links and binds one, and {@code ShaderSSBO} does storage buffers including
+ * read-back. What it does <b>not</b> have — and neither does Minecraft, nor NeoForge, in any of
+ * their six thousand source files — is {@code glDispatchCompute} and {@code glMemoryBarrier}. So
+ * this is a thin thing on purpose: the wrapper is two LWJGL calls and a uniform cache, and
+ * everything underneath it is somebody else's tested code.
+ *
+ * <p>⚠️ <b>Loading is allowed to fail and the caller is expected to cope.</b> A client on GL 3.2 has
+ * no compute stage at all — and macOS is capped at 4.1 for ever, so that is not a transitional
+ * state. {@link #load} returns null there rather than throwing, and every caller has a path that
+ * does not need it. Unreal builds the same expectation into its deformer API, where enqueuing work
+ * carries a fallback delegate for exactly this.
+ */
+public final class ComputeProgram implements AutoCloseable {
+
+    /** Threads per group, matching {@code layout(local_size_x = 64)} in every one of our kernels. */
+    public static final int GROUP_SIZE = 64;
+
+    private final ResourceLocation source;
+    private final ShaderProgram program;
+    private final Map<String, Integer> uniforms = new HashMap<>();
+    private boolean closed;
+
+    private ComputeProgram(ResourceLocation source, ShaderProgram program) {
+        this.source = source;
+        this.program = program;
+    }
+
+    /**
+     * Compiles and links the GLSL at {@code source}, or returns null when this context cannot run a
+     * compute stage.
+     *
+     * <p>⚠️ The location is used <b>verbatim</b> against the resource manager — no {@code shaders/}
+     * prefix and no extension are added, whatever the shader type's own extension says. So the
+     * argument is the whole path: {@code entitystudio:shaders/es_skin.comp}.
+     */
+    @Nullable
+    public static ComputeProgram load(ResourceLocation source) {
+        RenderSystem.assertOnRenderThread();
+        if (!GlCaps.canDeformOnGpu()) {
+            return null;
+        }
+        try {
+            Shader shader = Shader.loadShader(Shader.ShaderType.COMPUTE, source);
+            ShaderProgram program = new ShaderProgram();
+            program.attach(shader);
+            program.linkProgram();
+            // ⚠️ Asking GL rather than trusting the absence of an exception. A driver hands back a
+            // program whose link it refused, and every dispatch with it then fails silently with
+            // GL_INVALID_OPERATION — which for a deformation means a character frozen in its bind
+            // pose, not an error. This project has already been caught by exactly this once, with
+            // ShaderInstance.
+            if (GL20.glGetProgrami(program.programId, GL20.GL_LINK_STATUS) != GL20.GL_TRUE) {
+                EntityStudio.LOGGER.warn("[studio] compute shader '{}' did not link: {}", source,
+                        GL20.glGetProgramInfoLog(program.programId));
+                program.delete();
+                return null;
+            }
+            EntityStudio.LOGGER.info("[studio] compute shader '{}' ready", source);
+            return new ComputeProgram(source, program);
+        } catch (Exception e) {
+            EntityStudio.LOGGER.warn("[studio] compute shader '{}' unavailable", source, e);
+            return null;
+        }
+    }
+
+    /** Makes this the current program. Uniforms and buffer bindings apply to whatever is current. */
+    public void use() {
+        program.use();
+    }
+
+    public void release() {
+        program.release();
+    }
+
+    /** Sets an int uniform, caching its location — a dispatch sets four of these. */
+    public void setInt(String name, int value) {
+        int location = uniforms.computeIfAbsent(name,
+                key -> GL20.glGetUniformLocation(program.programId, key));
+        if (location >= 0) {
+            GL20.glUniform1i(location, value);
+        }
+    }
+
+    /**
+     * Runs the kernel over {@code items}, rounded up to whole groups.
+     *
+     * <p>The kernel has to check its own index against the real count — the rounding means the last
+     * group runs with up to 63 invocations past the end, and a kernel that wrote anyway would walk
+     * off the end of the output buffer. Every one of ours opens with that check.
+     */
+    public void dispatch(int items) {
+        if (items <= 0) {
+            return;
+        }
+        GL43.glDispatchCompute((items + GROUP_SIZE - 1) / GROUP_SIZE, 1, 1);
+    }
+
+    /**
+     * Waits for every dispatch since the last barrier to become visible to <b>vertex attribute
+     * reads and further buffer reads</b>.
+     *
+     * <p>⚠️ This is the one call that makes the whole scheme correct and the one whose absence
+     * looks like nothing at all: without it a draw may read the buffer while the compute pass is
+     * still writing it, which on a fast GPU with a small mesh usually produces the right picture
+     * anyway. The failure is a character that flickers on somebody else's machine.
+     *
+     * <p>Once per frame for all of them, not once per dispatch — a barrier is a pipeline-wide
+     * ordering constraint, so issuing one per entity would serialise work that has no reason to be
+     * serialised. Unreal goes further and brackets its whole batch in UAV-overlap markers for the
+     * same reason.
+     */
+    public static void barrierBeforeDrawing() {
+        GL43.glMemoryBarrier(GL43.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT
+                | GL43.GL_SHADER_STORAGE_BARRIER_BIT
+                | GL43.GL_ELEMENT_ARRAY_BARRIER_BIT);
+    }
+
+    /** What it was loaded from — for a log line and for a failure message. */
+    public ResourceLocation source() {
+        return source;
+    }
+
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        program.delete();
+        uniforms.clear();
+    }
+}

@@ -1,0 +1,86 @@
+#version 430
+
+// Skinning, once per frame, into a buffer — the deformation the vertex shader used to redo on every
+// vertex of every pass.
+//
+// It reads exactly the two streams MeshStreams writes and produces exactly the one a draw binds, so
+// what comes out is a geometry stream like any other: a draw that consumes it is the RIGID draw,
+// unchanged. That is the whole architecture. Unreal states it the same way — its GPU skin cache
+// writes position and tangent buffers and hands them to a vertex factory that inherits from the
+// STATIC mesh factory, not the skinned one.
+
+layout(local_size_x = 64) in;
+
+// ---- input: the mesh's own geometry stream, 16 bytes a vertex --------------------------------
+//   x,y,z  position, as float bits
+//   w      normal, four signed bytes (packSnorm4x8's exact convention: round(clamp(v,-1,1) * 127))
+layout(std430, binding = 0) readonly buffer GeometryIn {
+    uvec4 bindPose[];
+};
+
+// ---- input: the skin stream, 8 bytes a vertex -------------------------------------------------
+//   x      four joint indices, one byte each
+//   y      four weights, one byte each, summing to 255 (unpackUnorm4x8's exact convention)
+layout(std430, binding = 1) readonly buffer SkinIn {
+    uvec2 skin[];
+};
+
+// ---- input: bone palettes, three vec4 rows per bone -------------------------------------------
+// A bone transform is affine, so its fourth row is always (0,0,0,1) and is not shipped. Applying a
+// row to a point is one dot product, which is why the draw shaders store them this way too.
+layout(std430, binding = 2) readonly buffer PaletteIn {
+    vec4 palette[];
+};
+
+// ---- output: a geometry stream, same 16-byte layout as the input -------------------------------
+layout(std430, binding = 3) writeonly buffer GeometryOut {
+    uvec4 deformed[];
+};
+
+uniform int VertexCount;
+/** Where this mesh's vertices start in the input streams. */
+uniform int InputBase;
+/** Where this instance's vertices start in the pool. */
+uniform int OutputBase;
+/** Where this instance's palette starts, counted in vec4 rows. */
+uniform int PaletteBase;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= uint(VertexCount)) {
+        // the dispatch is rounded up to whole groups of 64, so the tail runs and must do nothing
+        return;
+    }
+
+    uvec4 src = bindPose[uint(InputBase) + i];
+    vec4 position = vec4(uintBitsToFloat(src.x), uintBitsToFloat(src.y), uintBitsToFloat(src.z), 1.0);
+    vec3 normal = unpackSnorm4x8(src.w).xyz;
+
+    uvec2 influence = skin[uint(InputBase) + i];
+    uvec4 joints = uvec4(influence.x & 0xFFu, (influence.x >> 8) & 0xFFu,
+                         (influence.x >> 16) & 0xFFu, (influence.x >> 24) & 0xFFu);
+    vec4 weights = unpackUnorm4x8(influence.y);
+
+    uint b0 = uint(PaletteBase) + joints.x * 3u;
+    uint b1 = uint(PaletteBase) + joints.y * 3u;
+    uint b2 = uint(PaletteBase) + joints.z * 3u;
+    uint b3 = uint(PaletteBase) + joints.w * 3u;
+
+    vec4 r0 = palette[b0] * weights.x + palette[b1] * weights.y
+            + palette[b2] * weights.z + palette[b3] * weights.w;
+    vec4 r1 = palette[b0 + 1u] * weights.x + palette[b1 + 1u] * weights.y
+            + palette[b2 + 1u] * weights.z + palette[b3 + 1u] * weights.w;
+    vec4 r2 = palette[b0 + 2u] * weights.x + palette[b1 + 2u] * weights.y
+            + palette[b2 + 2u] * weights.z + palette[b3 + 2u] * weights.w;
+
+    vec3 skinnedPosition = vec3(dot(r0, position), dot(r1, position), dot(r2, position));
+    // the palette is affine but not orthonormal — bones may be scaled — so the normal is
+    // renormalised here rather than in every draw that later reads this buffer
+    vec3 skinnedNormal = normalize(vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)));
+
+    deformed[uint(OutputBase) + i] = uvec4(
+            floatBitsToUint(skinnedPosition.x),
+            floatBitsToUint(skinnedPosition.y),
+            floatBitsToUint(skinnedPosition.z),
+            packSnorm4x8(vec4(skinnedNormal, 0.0)));
+}

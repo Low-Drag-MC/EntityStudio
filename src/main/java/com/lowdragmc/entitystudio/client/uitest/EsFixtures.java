@@ -1542,6 +1542,46 @@ public final class EsFixtures {
         return writePrefab("Prop", root);
     }
 
+    /**
+     * <b>A skinned mesh with deliberately awkward weights</b> — for verifying a deformation against
+     * an independent implementation of the same arithmetic.
+     *
+     * <p>Two joints, identity inverse binds (so a palette <i>is</i> the bone matrices and a test can
+     * set them directly), and vertices covering the cases that separate a correct skinning kernel
+     * from a plausible one: held entirely by joint 0, entirely by joint 1, split evenly — which is
+     * the split that quantises to 64/64/64/63 rather than to four equal bytes — and split unevenly
+     * across all four influence slots with two of them naming the same joint.
+     */
+    public static com.lowdragmc.entitystudio.core.mesh.Mesh skinnedTestMesh() {
+        int vertices = 6;
+        float[] positions = {
+                0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0.5f, 0.5f, 1, -1, 0.25f, 0.5f};
+        float[] normals = {
+                0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, -1, 0.577f, 0.577f, 0.577f, -1, 0, 0};
+        float[] uv0 = {0, 0, 1, 0, 0, 1, 1, 1, 0.5f, 0.5f, 0.25f, 0.75f};
+        byte[] joints = {
+                0, 0, 0, 0,      // entirely joint 0
+                1, 0, 0, 0,      // entirely joint 1
+                0, 1, 0, 0,      // an even split between two joints
+                1, 0, 1, 0,      // four slots, two of them naming the same joint
+                0, 1, 0, 1,      // an uneven four-way split
+                1, 1, 1, 1};     // every slot on one joint, which must still sum to one
+        float[] weights = {
+                1, 0, 0, 0,
+                1, 0, 0, 0,
+                0.5f, 0.5f, 0, 0,
+                0.25f, 0.25f, 0.25f, 0.25f,
+                0.1f, 0.2f, 0.3f, 0.4f,
+                0.25f, 0.25f, 0.25f, 0.25f};
+        int[] indices = {0, 1, 2, 1, 3, 2, 2, 4, 5};
+        org.joml.Matrix4f[] inverseBind = {new org.joml.Matrix4f(), new org.joml.Matrix4f()};
+        return new com.lowdragmc.entitystudio.core.mesh.Mesh("DeformTest",
+                new String[]{"joint_a", "joint_b"}, inverseBind,
+                new com.lowdragmc.entitystudio.core.mesh.SubMesh[]{
+                        new com.lowdragmc.entitystudio.core.mesh.SubMesh(
+                                0, positions, normals, uv0, null, joints, weights, indices)});
+    }
+
     /** A unit cube at the origin, one material slot, no joints and no weights. */
     private static com.lowdragmc.entitystudio.core.mesh.Mesh propCube() {
         float[][] faces = {

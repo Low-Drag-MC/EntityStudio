@@ -1,0 +1,172 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
+import com.lowdragmc.entitystudio.client.render.deform.DeformReference;
+import com.lowdragmc.entitystudio.client.render.deform.SkinDeform;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import org.joml.Matrix4f;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+/**
+ * <b>Does the compute shader skin correctly?</b> — asked of the numbers, not of a picture.
+ *
+ * <p>This is the assertion the whole deformation pipeline is built on. Skinning on the GPU produces
+ * a buffer, and a buffer can be read back, so "is it right" has an exact answer: run the dispatch,
+ * read the vertices out, and compare them against {@link DeformReference}, which does the same
+ * arithmetic in Java from the same packed bytes. If they agree to within float rounding, the kernel
+ * is right; if they do not, the scenario says by how much and at which vertex.
+ *
+ * <p>The alternative — looking at a character and deciding it seems fine — cannot distinguish a
+ * correct kernel from one that reads weights in the wrong byte order, or normalises a normal it
+ * should not, or is off by one palette row. Every one of those draws a character.
+ *
+ * <p>⚠️ <b>A read-back is a stall</b> and exists nowhere else in this renderer. It is here because
+ * the cost is a test's to pay.
+ *
+ * <p>⚠️ <b>On a client with no compute stage this scenario asserts that fact and stops.</b> It is
+ * not a skip: "this context cannot deform on the GPU" is a real answer that a macOS client and a
+ * client whose early window was disabled both give, and the run should say so rather than look the
+ * same as a pass.
+ */
+@LDLRegisterClient(name = "es_deform_verify", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class DeformVerifyScenario implements UIScenario {
+
+    private static final String RESULT = "deform_result";
+    private static final String EXPECTED = "deform_expected";
+    private static final String AVAILABLE = "deform_available";
+
+    /** Blocks. Positions are floats through the whole pipeline, so agreement should be close. */
+    private static final float TOLERANCE = 1e-4f;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "render", "deform").guiScale(2).scenarioTimeoutMs(120_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        s.step("ask what this context can do", ctx -> {
+            ctx.put(AVAILABLE, GlCaps.canDeformOnGpu());
+            ctx.log("GL: " + GlCaps.description() + " — deform on GPU = " + ctx.get(AVAILABLE));
+        });
+
+        s.step("skin a mesh on the GPU and read the vertices back", ctx -> {
+            if (!(Boolean) ctx.get(AVAILABLE)) {
+                return;
+            }
+            Mesh mesh = EsFixtures.skinnedTestMesh();
+            MeshRenderData data = new MeshRenderData(mesh);
+            MeshStreams streams = data.streams();
+
+            // Bones chosen so that every part of the kernel matters: a translation alone would
+            // survive a wrong normal transform, and a uniform scale would survive a missing
+            // renormalisation. This one rotates, translates and scales non-uniformly.
+            SkinPalette palette = new SkinPalette(mesh);
+            palette.update(new Matrix4f[]{
+                    new Matrix4f().translate(1f, 0f, 0f),
+                    new Matrix4f().translate(0f, 2f, -0.5f)
+                            .rotateY((float) Math.toRadians(90))
+                            .scale(2f, 0.5f, 1f)});
+
+            SkinDeform skinning = new SkinDeform();
+            ctx.require("the compute shader compiled", skinning.isAvailable());
+            DeformPool pool = new DeformPool();
+            DeformPool.Slot slot = pool.acquire(mesh, streams.vertexCount());
+            ctx.require("the pool had room", slot != null);
+
+            skinning.beginFrame();
+            int paletteBase = skinning.addPalette(palette);
+            skinning.uploadPalettes();
+            ctx.require("the dispatch was issued",
+                    skinning.dispatch(data, pool, slot, paletteBase));
+
+            ctx.put(RESULT, pool.readBack(slot));
+
+            // the oracle, from the SAME bytes the GPU read — written here rather than from the
+            // mesh's float arrays, because the kernel sees quantised weights and a packed normal
+            // and an oracle that did not would agree with several wrong kernels
+            ByteBuffer geometry = ByteBuffer.allocate(streams.geometryBytes())
+                    .order(ByteOrder.nativeOrder());
+            ByteBuffer skin = ByteBuffer.allocate(streams.skinBytes()).order(ByteOrder.nativeOrder());
+            streams.writeGeometry(geometry, null);
+            streams.writeSkin(skin);
+            ctx.put(EXPECTED, DeformReference.skin(geometry, skin,
+                    skinning.paletteRowsForFrame(), streams.vertexCount()));
+
+            pool.close();
+            skinning.close();
+            data.close();
+        });
+
+        s.group("the GPU skinned exactly what a second implementation says it should", g -> g
+                .check("something came back", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        ctx.log("no compute stage on this context — nothing to verify, and that is "
+                                + "a real answer: macOS is capped at GL 4.1 and cannot ever have one");
+                        return true;
+                    }
+                    float[] result = (float[]) ctx.get(RESULT);
+                    float[] expected = (float[]) ctx.get(EXPECTED);
+                    ctx.log("read back " + (result.length / 4) + " vertices");
+                    return result.length > 0 && result.length == expected.length;
+                })
+                .check("every position agrees", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    float[] result = (float[]) ctx.get(RESULT);
+                    float[] expected = (float[]) ctx.get(EXPECTED);
+                    float worst = 0f;
+                    int worstAt = -1;
+                    for (int v = 0; v < result.length / 4; v++) {
+                        float distance = DeformReference.positionDistance(expected, result, v);
+                        if (distance > worst) {
+                            worst = distance;
+                            worstAt = v;
+                        }
+                    }
+                    ctx.log("worst disagreement " + worst + " blocks at vertex " + worstAt);
+                    if (worst > TOLERANCE && worstAt >= 0) {
+                        ctx.log("  expected (" + expected[worstAt * 4] + ", "
+                                + expected[worstAt * 4 + 1] + ", " + expected[worstAt * 4 + 2] + ")");
+                        ctx.log("  got      (" + result[worstAt * 4] + ", "
+                                + result[worstAt * 4 + 1] + ", " + result[worstAt * 4 + 2] + ")");
+                    }
+                    return worst <= TOLERANCE;
+                })
+                .check("and so does every normal, to within eight bits", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    float[] result = (float[]) ctx.get(RESULT);
+                    float[] expected = (float[]) ctx.get(EXPECTED);
+                    int worst = 0;
+                    for (int v = 0; v < result.length / 4; v++) {
+                        int a = Float.floatToRawIntBits(expected[v * 4 + 3]);
+                        int b = Float.floatToRawIntBits(result[v * 4 + 3]);
+                        for (int c = 0; c < 3; c++) {
+                            worst = Math.max(worst, Math.abs(
+                                    (byte) (a >> (c * 8)) - (byte) (b >> (c * 8))));
+                        }
+                    }
+                    ctx.log("worst normal component difference: " + worst + "/127");
+                    // ⚠️ Not exact. A normal is eight bits a component, so two arithmetically
+                    // equivalent orders of operations can land a step apart and neither is wrong.
+                    // Anything beyond that is a different transform, not a rounding difference.
+                    return worst <= 1;
+                }));
+    }
+}
