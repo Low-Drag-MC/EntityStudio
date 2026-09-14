@@ -60,6 +60,11 @@ public class WitheredScenario implements UIScenario {
     private static final String HAD_ROOT_MOTION = "es.withered.dodge_had_root_motion";
     /** The furthest the dodge ever got the body, which is not where it left it. */
     private static final String PEAK_DODGE = "es.withered.peak_dodge";
+    /** {@code (Speed, Direction, WalkRate)} per poll across a dodge and the hand-back after it. */
+    private static final String DIRECTION_TRACE = "es.withered.direction_trace";
+    private static final String GROUND_Y = "es.withered.ground_y";
+    /** Where the dodge's playhead was the last poll it still existed — how it ended, in its own clock. */
+    private static final String LAST_DODGE_POSITION = "es.withered.last_dodge_position";
 
     /**
      * How far {@code Direction} may be from the cardinal the key names.
@@ -70,6 +75,7 @@ public class WitheredScenario implements UIScenario {
      * this has to do.
      */
     private static final float DIRECTION_TOLERANCE = 35f;
+
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -343,6 +349,121 @@ public class WitheredScenario implements UIScenario {
             });
         });
 
+        // ⚠️⚠️ The other half of the user's report: "和移动的衔接动画似乎不太smooth有点那种快速插值
+        // 动画到移动的闪烁感". The blend space is two-dimensional, so the pose does not only depend on
+        // how fast the body is going but on WHICH WAY relative to its facing — and Direction is
+        // derived from the velocity, which is exactly the quantity a dodge seizes and then hands back.
+        // If it swings while the body is still moving, the space walks across unrelated samples on
+        // its way back and that is what a flicker is.
+        s.group("Direction does not swing while a dodge hands back to walking", g -> {
+            g.timeoutMs(10_000).waitUntil("the previous dodge is over", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances == null || instances.isEmpty();
+            });
+            g.step("walk left and keep holding it", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, 0f, 1f, false);
+                }
+            });
+            g.timeoutMs(20_000).waitUntil("it is walking left",
+                    ctx -> near(graphFloat(ctx, CharacterExample.DIRECTION), -90f)
+                            && graphFloat(ctx, CharacterExample.SPEED) > 2f);
+            g.step("start the trace", ctx -> {
+                ctx.put(DIRECTION_TRACE, new java.util.ArrayList<float[]>());
+                ctx.put(LAST_DODGE_POSITION, 0f);
+            });
+            g.step("dodge left without letting go of A", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, 0f, 1f, true);
+                }
+            });
+            g.step("release shift, keep walking left", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, 0f, 1f, false);
+                }
+            });
+            // sample for a fixed span that covers the dodge AND the hand-back after it
+            g.timeoutMs(4_000).waitUntil("trace the dodge and the second after it", ctx -> {
+                java.util.List<float[]> trace = ctx.get(DIRECTION_TRACE);
+                trace.add(new float[]{graphFloat(ctx, CharacterExample.SPEED),
+                        graphFloat(ctx, CharacterExample.DIRECTION),
+                        graphFloat(ctx, WitheredExample.WALK_RATE)});
+                // where the playhead was the last time there was one — the montage's own clock, so
+                // this does not depend on how fast the machine polled
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                if (instances != null && !instances.isEmpty()) {
+                    ctx.put(LAST_DODGE_POSITION, instances.get(0).position());
+                }
+                return trace.size() > 90;
+            });
+            // ⚠️⚠️ The first half of the user's report — "闪避完后会有个很短暂的停顿感才能继续移动" —
+            // measured rather than assumed. A held direction inside the CancelWindow has to CUT the
+            // dodge, so the playhead must stop well before the L section's end; without the window
+            // it runs to the end and then fades, and those last 0.65 s are the pause.
+            g.check("and the held direction cut the dodge short instead of waiting it out", ctx -> {
+                float last = ctx.get(LAST_DODGE_POSITION);
+                var clip = dodgeClip(ctx, 2);
+                // F + B are the two sections before L, so L ends at their lengths plus its own
+                float lEnd = dodgeClip(ctx, 0).duration() + dodgeClip(ctx, 1).duration()
+                        + (clip == null ? 0f : clip.duration());
+                float opens = lEnd - (clip == null ? 0f : clip.duration())
+                        + (clip == null ? 0f : clip.duration()) * WitheredExample.DODGE_CANCEL_AFTER;
+                ctx.log("the dodge's playhead stopped at " + last + "; its section ends at " + lEnd
+                        + " and its cancel window opens at " + opens);
+                return last > opens - 0.1f && last < lEnd - 0.2f;
+            });
+            // ⚠️⚠️ <b>The locomotion underneath a montage must not be whirring.</b> Speed is the
+            // body's measured speed, and a dodge's root motion IS body speed — so while the dodge
+            // plays, the blend space below it is being told the character is sprinting, and its Play
+            // Rate goes with it. Nobody sees that until the montage blends out, and then a walk cycle
+            // running at several times speed is revealed and decays back to 1: "快速插值动画到移动的
+            // 闪烁感". The rate is what makes it a flicker rather than merely a cut.
+            g.check("and the walk underneath never ran away", ctx -> {
+                java.util.List<float[]> trace = ctx.get(DIRECTION_TRACE);
+                float fastestRate = 0f;
+                float fastestSpeed = 0f;
+                for (float[] sample : trace) {
+                    fastestSpeed = Math.max(fastestSpeed, sample[0]);
+                    fastestRate = Math.max(fastestRate, sample[2]);
+                }
+                // ⚠️ The bound is DERIVED, not a number tuned until it passed: Speed is capped at the
+                // mode's ceiling, so the rate cannot exceed ceiling ÷ the speed the walk ring is laid
+                // out at. Measured, that is 5.6 ÷ 4.317 ≈ 1.3 — the ratio between "as fast as this
+                // mode can go" and "as fast as the walk cycle is". Before the cap it hit the rate's
+                // own clamp of 3, which is what the flicker was.
+                var mover = EsUiTest.playerMover(ctx);
+                float ceiling = mover == null ? 0f : mover.maxSpeed();
+                float bound = ceiling / WitheredExample.WALK_SPEED + 0.05f;
+                ctx.log("across the dodge, Speed peaked at " + fastestSpeed
+                        + " and the blend space's Play Rate at " + fastestRate
+                        + "; the mode's ceiling is " + ceiling + " so the rate cannot pass " + bound);
+                return ceiling > 0f && fastestRate <= bound
+                        && fastestRate < WitheredExample.MAX_WALK_RATE;
+            });
+            g.check("Direction stayed in the left quadrant for every sample the body was moving", ctx -> {
+                java.util.List<float[]> trace = ctx.get(DIRECTION_TRACE);
+                float worst = 0f;
+                int moving = 0;
+                for (float[] sample : trace) {
+                    if (sample[0] < 1f) {
+                        continue;   // standing still: the idle sits on every column, so it cannot show
+                    }
+                    moving++;
+                    worst = Math.max(worst,
+                            Math.abs(net.minecraft.util.Mth.wrapDegrees(sample[1] - (-90f))));
+                }
+                ctx.log("traced " + trace.size() + " samples, " + moving + " of them moving; the "
+                        + "furthest Direction got from -90 while moving was " + worst + "°");
+                return moving > 10 && worst < DIRECTION_TOLERANCE;
+            });
+            g.step("let go", ctx -> release(ctx));
+        });
+
         s.group("standing still it hops backwards", g -> {
             g.timeoutMs(10_000).waitUntil("the previous dodge is over", ctx -> {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
@@ -373,6 +494,48 @@ public class WitheredScenario implements UIScenario {
                 return player != null && !player.isShiftKeyDown();
             });
             g.step("let go", ctx -> release(ctx));
+        });
+
+        // Jump: a flag and no animation at all. The interesting half is the second assertion — that
+        // the character does NOT acquire an airborne state it has no clip for, which is what
+        // "跳跃不需要特殊动画" means and what a state fed a stand-in would quietly undo.
+        s.group("space jumps, and nothing about the animation changes", g -> {
+            g.timeoutMs(10_000).waitUntil("whatever was playing is over", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances == null || instances.isEmpty();
+            });
+            g.settleMs(500).step("stand still", ctx -> release(ctx));
+            g.step("remember the ground", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(GROUND_Y, player == null ? Double.NaN : player.getY());
+            });
+            g.step("hold space", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.jump(player);
+                }
+            });
+            g.timeoutMs(10_000).waitUntil("the body leaves the ground", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                return player != null && player.getY() - ctx.<Double>get(GROUND_Y) > 0.6;
+            });
+            g.check("how high it got", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                double up = player == null ? 0 : player.getY() - ctx.<Double>get(GROUND_Y);
+                ctx.log("jumped " + up + " blocks");
+                return up > 0.6;
+            });
+            g.check("and the graph is still in the one state this character has", ctx -> {
+                ctx.log("state in the air: " + activeState(ctx));
+                return WitheredExample.GROUND.equals(activeState(ctx));
+            });
+            g.screenshot("76_withered_jump");
+            g.step("let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("and it comes back down", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                return player != null && player.onGround();
+            });
         });
 
         s.teardown("give the keyboard back", ctx -> release(ctx));
