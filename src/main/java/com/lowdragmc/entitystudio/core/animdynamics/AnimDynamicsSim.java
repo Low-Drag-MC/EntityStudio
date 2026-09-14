@@ -94,6 +94,7 @@ public final class AnimDynamicsSim {
     private int posesApplied;
     private int substepsRun;
     private int framesMeasured;
+    private int builds;
 
     /** Asks for the bodies to be rebuilt — the chain changed, or the rig did. */
     public void rebuild() {
@@ -127,9 +128,13 @@ public final class AnimDynamicsSim {
         // distance eighty times too short, and the chain decides it has been teleported every frame.
         float scale = uniformScale(rigToWorld);
         modelUnitsPerBlock = scale > 1.0E-4f ? 1f / scale : 1f;
-        if (modelUnitsPerBlock != builtScale) {
-            needsRebuild = true;
-        }
+        // ⚠️⚠️⚠️ Whether that scale is a reason to rebuild is decided in ONE place, and it is not this
+        // one — {@link #apply} makes the same comparison against the same field, on the quantity it
+        // actually recorded. There were two, and they did not agree: this one compared the RIG's units
+        // per block, while apply records the SPACE's, which World space pins to 1 however the rig is
+        // scaled. A World-space chain on a rig that was not exactly one unit to the block therefore
+        // asked to be rebuilt every frame for ever — and a rebuild puts every body back on the
+        // animation, so that chain simply never hung.
         // the space's own place in the world, from the pose the previous frame stepped in
         spaceToWorld(rigToWorld, modelToActor, settings, simToWorld);
         simToWorld.getUnnormalizedRotation(scratchQ);
@@ -348,11 +353,12 @@ public final class AnimDynamicsSim {
         spaceUnitsPerBlock = unitsPerBlock;
         settings.copyScaledInto(inModelUnits, unitsPerBlock);
         ModelPose pose = intoSimulationSpace(skeleton, model, settings);
-        if (definitions != builtFrom || settings.chain != builtChain || unitsPerBlock != builtScale) {
+        if (definitions != builtFrom || settings.chain != builtChain || scaleChanged(unitsPerBlock)) {
             needsRebuild = true;
         }
         if (needsRebuild || !chain.isBuilt()) {
             needsRebuild = false;
+            builds++;
             builtScale = unitsPerBlock;
             builtFrom = definitions;
             builtChain = settings.chain;
@@ -510,7 +516,43 @@ public final class AnimDynamicsSim {
         return framesMeasured;
     }
 
+    /**
+     * <b>How many times the chain has been built from scratch.</b>
+     *
+     * <p>⚠️ One, for the life of a chain whose rows nobody is editing — and that is an <i>invariant</i>,
+     * not a statistic. Building puts every body back exactly where the animation has it
+     * ({@link AnimDynamicsChain#build}), so a rebuild is a visible snap: whatever the chain had swung
+     * out to is gone that frame. A build per frame therefore looks like a chain that will not hang at
+     * all, flickering between the pose and the animation, and it reads as the solver being broken
+     * rather than as something rebuilding it.
+     */
+    public int builds() {
+        return builds;
+    }
+
     // ---- arithmetic ----
+
+    /**
+     * <b>Whether the rig has really been resized</b>, as opposed to having been turned.
+     *
+     * <p>⚠️⚠️⚠️ Compared with a tolerance, and the tolerance is the whole of it. This number is
+     * {@code 1 / |first row of the rig's matrix|}, which is <i>mathematically</i> constant for anything
+     * that is not being scaled — and in floats it is 1.0 ± an ULP or two, because a rotation matrix's
+     * row is built from a sine and a cosine. Compared with {@code !=} it therefore held while the body
+     * faced one way and broke on the frames it turned, and every break rebuilt the chain, which puts
+     * every body back exactly where the animation has it.
+     *
+     * <p>What that looked like, from the session that found it: a ribbon that would not stay on the
+     * body while the mouse moved, that flickered and jumped, that sometimes began to trail and then
+     * <i>reset to vertical</i>, and that behaved perfectly as long as the player walked with the keys
+     * and did not turn. One in about seven frames of turning was enough to produce all of it.
+     *
+     * <p>A thousandth is far below anything an author can mean — a rig resized by that much is the same
+     * rig — and far above the noise.
+     */
+    private boolean scaleChanged(float unitsPerBlock) {
+        return Math.abs(unitsPerBlock - builtScale) > Math.max(1.0E-4f, Math.abs(builtScale) * 1.0E-3f);
+    }
 
     private static float uniformScale(Matrix4f matrix) {
         float x = matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01() + matrix.m02() * matrix.m02();

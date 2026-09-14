@@ -429,4 +429,69 @@ class AnimDynamicsSimTest {
         assertEquals(0.02f, world.chain().definition(0).sphereCollisionRadius, 1.0E-6f, "as authored, in blocks");
         assertEquals(0.02f, world.chain().body(0).collisionRadius, 1.0E-6f);
     }
+
+    // ---- the chain is built once, and a body that turns is not a reason to build it again ----
+
+    /**
+     * ⚠️⚠️⚠️ <b>Turning the body must not throw the chain away.</b>
+     *
+     * <p>Reported from a real session, wearing the ribbon: <i>"我原地转相机朝向…这个东西一点都不贴身会有闪烁
+     * 瞬移感"</i>, and <i>"当我停止按住 A 键的瞬间…它会瞬间重置回垂直状态"</i>. Both are this: a rebuild puts
+     * every body back exactly where the animation has it ({@code AnimDynamicsChain.build}), so one per
+     * frame is a chain that can never hang — it snaps to the pose, swings for a sixtieth of a second,
+     * and snaps again.
+     *
+     * <p><b>What triggered it</b> is the thing worth keeping a test for: the rebuild was gated on
+     * {@code modelUnitsPerBlock != builtScale}, an <b>exact</b> float comparison against a quantity
+     * that is only <i>mathematically</i> constant. It is {@code 1 / |first row of the rig matrix|},
+     * and a rotation matrix's row is 1.0 ± an ULP or two — so it held while the body faced one way and
+     * broke on every frame the body turned, which is exactly the pattern that was reported: fine on
+     * the arrow keys, broken the moment the mouse moved.
+     */
+    @Test
+    void turningTheBodyDoesNotRebuildTheChain() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        AnimDynamicsSim sim = new AnimDynamicsSim();
+        Matrix4f rigToWorld = new Matrix4f();
+        sim.measure(rigToWorld, IDENTITY, 32f, settings);
+        frames(sim, settings, 120);
+        float sagged = tip().y;
+        assertTrue(sagged < -0.3f, "the chain should have left the animation by now, tip at " + tip());
+        assertEquals(1, sim.builds(), "built once and then left alone");
+
+        // a player turning the mouse: a couple of degrees of yaw per frame, and nothing else changes
+        for (int i = 1; i <= 60; i++) {
+            rigToWorld.identity().rotateY(i * 0.03f);
+            sim.measure(rigToWorld, IDENTITY, 32f, settings);
+            frame(sim, settings, null);
+        }
+        assertEquals(1, sim.builds(),
+                "turning rebuilt the chain " + (sim.builds() - 1) + " times, and every one of those"
+                        + " snapped it back to the animated pose");
+        assertTrue(tip().y < sagged * 0.8f,
+                "the chain was thrown back towards the animation by turning: tip at " + tip()
+                        + ", it had sagged to " + sagged);
+    }
+
+    /**
+     * ⚠️⚠️ And the same comparison read a <b>different quantity</b> in World space.
+     *
+     * <p>{@code apply} records {@code builtScale} as the space's units per block, which World space
+     * pins to 1 whatever the rig is scaled by — while the frame-side check compared it against the
+     * <i>rig's</i> units per block. A World-space chain on any rig that is not exactly one unit to the
+     * block therefore asked to be rebuilt on <b>every frame</b>, for ever, with no way to notice: the
+     * chain simply never hung.
+     */
+    @Test
+    void aWorldSpaceChainOnAScaledRigIsNotRebuiltEveryFrame() {
+        Matrix4f halfSize = new Matrix4f().scale(0.5f);
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.simulationSpace = AnimPhysSimSpaceType.World;
+        AnimDynamicsSim sim = new AnimDynamicsSim();
+        for (int i = 0; i < 30; i++) {
+            sim.measure(halfSize, halfSize, 32f, settings);
+            frame(sim, settings, null);
+        }
+        assertEquals(1, sim.builds(), "a rig scale that never changed rebuilt the chain every frame");
+    }
 }

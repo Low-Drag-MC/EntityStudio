@@ -343,8 +343,17 @@ MUTATIONS = [
     ("*AnimDynamicsSimTest*",
      "the chain is never rebuilt when its rows change",
      CORE + "AnimDynamicsSim.java",
-     "        if (definitions != builtFrom || settings.chain != builtChain || unitsPerBlock != builtScale) {",
+     "        if (definitions != builtFrom || settings.chain != builtChain || scaleChanged(unitsPerBlock)) {",
      "        if (false) {"),
+
+    # ⚠️ The other way round, and the one that shipped: a rig that is TURNING is not a rig that has been
+    # resized, but an exact float comparison cannot tell them apart — 1/|row of a rotation matrix| is
+    # 1.0 ± an ULP. Every disagreement rebuilt the chain, which puts it back on the animation.
+    ("*AnimDynamicsSimTest*",
+     "the rig's scale is compared exactly, so turning the body rebuilds the chain under it",
+     CORE + "AnimDynamicsSim.java",
+     "        return Math.abs(unitsPerBlock - builtScale) > Math.max(1.0E-4f, Math.abs(builtScale) * 1.0E-3f);",
+     "        return unitsPerBlock != builtScale;"),
 ]
 
 # The trip from an author's typed number to the solver, which no JUnit can make because it starts

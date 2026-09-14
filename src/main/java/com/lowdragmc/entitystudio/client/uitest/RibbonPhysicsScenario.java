@@ -81,6 +81,7 @@ public class RibbonPhysicsScenario implements UIScenario {
     private static final String WALKING = "es.ribbon.walking";
     private static final String LAST_SPEED = "es.ribbon.last_speed";
     private static final String TRAVEL_FROM = "es.ribbon.travel_from";
+    private static final String BUILDS = "es.ribbon.builds";
     private static final String SAMPLES = "es.ribbon.samples";
     private static final String LEAN_SUM = "es.ribbon.lean_sum";
     private static final String LAG_SUM = "es.ribbon.lag_sum";
@@ -295,6 +296,63 @@ public class RibbonPhysicsScenario implements UIScenario {
                 return meanLag > mean * 0.7f;
             });
             g.screenshot("11_ribbon_walking");
+        });
+
+        // ⚠️⚠️⚠️ The reported bug, end to end. From a real session, wearing this ribbon: <i>"我原地转相机
+        // 朝向…这个东西一点都不贴身会有闪烁瞬移感"</i>, <i>"前几秒还会感觉要被牵着移动了一点，马上又重置回垂直
+        // 状态（注意我全程鼠标都没旋转哦，如果像 1 一样旋转就直接开始不停的闪烁瞬移了）"</i>, and <i>"如果我
+        // 全程只用方向键的话（且不切换方向），就感觉还好"</i>.
+        //
+        // All of it was one line: the rebuild was gated on an EXACT float comparison of the rig's scale,
+        // which is 1.0 ± an ULP for anything that is being turned rather than resized. A rebuild puts
+        // every body back where the animation has it, so a turning body threw its own chain away about
+        // one frame in seven. The unit test that pins the cause is
+        // {@code AnimDynamicsSimTest.turningTheBodyDoesNotRebuildTheChain}; this is the same thing with
+        // a real player, a real mouse turn and a real rig matrix behind it.
+        s.group("turning the body while it is swung out does not throw the chain away", g -> {
+            g.step("note how many times the chain has been built so far", ctx -> {
+                AnimDynamicsSim sim = sim(ctx);
+                ctx.put(BUILDS, sim == null ? -1 : sim.builds());
+                ctx.put(SAMPLES, 0);
+                ctx.put(LEAN_SUM, 0f);
+                ctx.put(LAG_SUM, 0f);
+                ctx.put(LEAN_MIN, Float.MAX_VALUE);
+                ctx.put(LEAN_MAX, 0f);
+            });
+            g.timeoutMs(30_000).waitUntil("keep strafing, and turn the mouse the whole time", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                Vector3f offset = trail(ctx);
+                if (player == null || offset == null) {
+                    return false;
+                }
+                // about seventy degrees a second, which is an ordinary look-around
+                player.setYRot(player.getYRot() + 0.6f);
+                float lean = horizontal(offset);
+                int count = ctx.<Integer>get(SAMPLES) + 1;
+                ctx.put(SAMPLES, count);
+                ctx.put(LEAN_SUM, ctx.<Float>get(LEAN_SUM) + lean);
+                ctx.put(LEAN_MIN, Math.min(ctx.<Float>get(LEAN_MIN), lean));
+                ctx.put(LEAN_MAX, Math.max(ctx.<Float>get(LEAN_MAX), lean));
+                return count >= 400;
+            });
+            g.check("the chain was never rebuilt, so it never snapped back to the pose", ctx -> {
+                AnimDynamicsSim sim = sim(ctx);
+                int now = sim == null ? -1 : sim.builds();
+                ctx.log("built " + now + " times, was " + ctx.get(BUILDS) + " before the turn");
+                return now >= 0 && now == ctx.<Integer>get(BUILDS);
+            });
+            g.check("and it stayed swung out the whole way round", ctx -> {
+                int count = ctx.get(SAMPLES);
+                float mean = ctx.<Float>get(LEAN_SUM) / Math.max(1, count);
+                ctx.log("while turning the lean averaged " + mean + " (walking straight it was "
+                        + ctx.get(WALKING) + "), between " + ctx.get(LEAN_MIN) + " and "
+                        + ctx.get(LEAN_MAX));
+                // ⚠️ Against the straight-line average, not against zero. A chain being rebuilt sits at
+                // the animated pose — which is straight down — so this is the assertion that fails on
+                // the old code, and it fails by a factor of several rather than by a hair.
+                return mean > ctx.<Float>get(WALKING) * 0.5f;
+            });
+            g.screenshot("15_ribbon_turning");
         });
 
         // ⚠️⚠️ THE control, and the reason this file is worth its runtime. Everything above would also
