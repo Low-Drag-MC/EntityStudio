@@ -20,7 +20,9 @@ import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 
@@ -228,11 +230,19 @@ public final class EsMontageNodes {
     }
 
     /**
-     * The two notify entries' extra filter. Their own {@code filter} is the notify's <b>name</b>, so
-     * this is what limits them to a montage — before it existed, an entry waiting on
-     * {@code DamageWindow} heard every montage that had a notify by that name.
+     * The two notify entries' pair of options: <b>which notify</b> and <b>which montage</b>.
+     *
+     * <p>⚠️ The notify's name is declared here rather than as a plain {@code @Option} field, because
+     * a field's option takes its <b>id</b> as its row label — and the id has to stay {@code filter}
+     * for every graph on disk to keep its value, while "Filter" is exactly the wrong word for a box
+     * you type a notify's name into. It is the only row on these two nodes that is not a filter at
+     * all, and it sat next to one called "Which montage".
      */
-    private static void defineNotifyMontageFilter(IOptionDefinitionContext ctx, AnnotatedNode node) {
+    private static void defineNotifyOptions(IOptionDefinitionContext ctx, AnnotatedNode node) {
+        ctx.addOption(FILTER_OPTION, TypeHandles.STRING)
+                .withDisplayName(Component.translatable("es.node.option.notify_name"))
+                .withDefaultValue("")
+                .build();
         MontageFilterOption.define(ctx, node, MONTAGE_FILTER_OPTION, "es.node.option.montage_filter");
     }
 
@@ -889,13 +899,12 @@ public final class EsMontageNodes {
 
     /**
      * {@code OnPlayMontageNotifyBegin}: a notify with the {@code es:montage_notify_window} handler
-     * opened on a montage — an attack's damage window. {@code filter} is the notify's name.
+     * opened on a montage — an attack's damage window. It is limited by two rows: <b>Notify</b>, the
+     * name of the notify to wait for, and <b>Which montage</b>. Both empty is "every notify window
+     * on every montage".
      */
     @NodeAttribute(name = "es_on_montage_notify_begin", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnMontageNotifyBegin extends AnnotatedNode implements MontageEntry {
-        /** The notify's name. Not a montage filter — {@link #MONTAGE_FILTER_OPTION} is. */
-        @Option
-        public String filter = "";
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
@@ -910,7 +919,7 @@ public final class EsMontageNodes {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineNotifyMontageFilter(ctx, this);
+            defineNotifyOptions(ctx, this);
         }
 
         @Override
@@ -937,12 +946,12 @@ public final class EsMontageNodes {
         }
     }
 
-    /** {@code OnPlayMontageNotifyEnd}: the window closed — reached its end, or the montage ended inside it. */
+    /**
+     * {@code OnPlayMontageNotifyEnd}: the window closed — reached its end, or the montage ended
+     * inside it. Limited by the same two rows as {@link OnMontageNotifyBegin}.
+     */
     @NodeAttribute(name = "es_on_montage_notify_end", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OnMontageNotifyEnd extends AnnotatedNode implements MontageEntry {
-        /** The notify's name. Not a montage filter — {@link #MONTAGE_FILTER_OPTION} is. */
-        @Option
-        public String filter = "";
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
@@ -957,7 +966,7 @@ public final class EsMontageNodes {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineNotifyMontageFilter(ctx, this);
+            defineNotifyOptions(ctx, this);
         }
 
         @Override

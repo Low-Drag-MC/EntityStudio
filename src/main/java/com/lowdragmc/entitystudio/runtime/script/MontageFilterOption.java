@@ -71,10 +71,18 @@ public final class MontageFilterOption {
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
                 .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                    String current = value.getValue() instanceof String s ? s : "";
-                    MontageFilter.Kind kind = modeOf(node, modeOptionId).kind(current);
+                    // ⚠️⚠️⚠️ A LIVE supplier, not the kind read once while this group was built.
+                    // ConfiguratorSelectorConfigurator is constructed with forceUpdate, so it calls
+                    // the supplier every screen tick and passively resets itself to whatever it
+                    // answers. A captured local therefore un-picks the author's choice on the very
+                    // next frame: the dropdown was stuck on "Any montage" forever, and no amount of
+                    // clicking moved it — the write below really did happen and was then overwritten
+                    // by a value from before the click.
+                    java.util.function.Supplier<MontageFilter.Kind> live =
+                            () -> modeOf(node, modeOptionId).kind(valueOf(value));
                     group.addConfigurator(new ConfiguratorSelectorConfigurator<>(labelKey,
-                            () -> kind, chosen -> {
+                            live, chosen -> {
+                                String current = valueOf(value);
                                 writeMode(node, modeOptionId, chosen);
                                 // Only when the shape changes: switching Tag → Name on "#attack"
                                 // would otherwise keep a value the new mode reads as a name of "#attack"
@@ -112,6 +120,11 @@ public final class MontageFilterOption {
 
     private static String nameOf(MontageFilter.Kind kind) {
         return "es.node.montage_filter." + kind.name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** The filter's authored string right now — read every time, never captured. */
+    private static String valueOf(com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable value) {
+        return value.getValue() instanceof String s ? s : "";
     }
 
     private static Mode modeOf(AnnotatedNode node, String modeOptionId) {

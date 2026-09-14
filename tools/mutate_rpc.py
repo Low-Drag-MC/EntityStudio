@@ -177,6 +177,16 @@ UITEST_MUTATIONS = [
      "        return handles;\n",
      "        handles.add(com.lowdragmc.kilagraph.graph.type.KGTypeHandles.LEVEL);\n"
      "        return handles;\n"),
+
+    # the shipped bug: the dropdown could not be moved off "Any montage". The selector is built with
+    # forceUpdate, so it re-reads its supplier every screen tick and undoes the pick a frame later —
+    # which is why the check that kills this is the one asked AFTER a settle, not the pick itself.
+    ("the which-montage dropdown answers with the kind it was built with, not the current one",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/MontageFilterOption.java",
+     "                    java.util.function.Supplier<MontageFilter.Kind> live =\n"
+     "                            () -> modeOf(node, modeOptionId).kind(valueOf(value));\n",
+     "                    MontageFilter.Kind frozen = modeOf(node, modeOptionId).kind(valueOf(value));\n"
+     "                    java.util.function.Supplier<MontageFilter.Kind> live = () -> frozen;\n"),
 ]
 
 

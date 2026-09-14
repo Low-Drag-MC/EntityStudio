@@ -894,6 +894,7 @@
   "kg.node.es_find_component_on_entity.tooltip": "A component of a kind anywhere on an entity, across every prefab mounted on it, a driving mount first. Unwired, this script's own host.",
   "kg.node.es_find_components_on_entity.tooltip": "Every component of a kind on an entity, across its mounts.",
   "es.node.option.montage_filter": "Which montage",
+  "es.node.option.notify_name": "Notify",
   "es.node.montage_filter.any": "Any montage",
   "es.node.montage_filter.montage": "This montage",
   "es.node.montage_filter.tag": "By tag",

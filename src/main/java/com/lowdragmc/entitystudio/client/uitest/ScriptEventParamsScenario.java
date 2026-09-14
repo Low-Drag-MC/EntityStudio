@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.MontageFilter;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
@@ -145,6 +146,42 @@ public class ScriptEventParamsScenario implements UIScenario {
                     ownerHints[0] = ownerHintsOnPins(ctx);
                     ctx.log("Owner (Self) hints on pins = " + ownerHints[0]);
                     return ownerHints[0] > 0;
+                })
+                .step("select the notify entry, whose Which montage row is a dropdown", ctx -> {
+                    GraphView view = scriptView(ctx).getCurrentView();
+                    view.clearAllSelected();
+                    view.addSelected(nodeOf(ctx,
+                            com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageNotifyBegin.class));
+                })
+                .settleMs(400)
+                .check("it offers all four ways of naming a set of montages", ctx -> {
+                    var row = montageFilterRow(ctx);
+                    ctx.require("the Which montage dropdown is drawn", row != null);
+                    ctx.log("candidates = " + row.selector.getCandidates());
+                    return row.selector.getCandidates().size() == MontageFilter.Kind.values().length;
+                })
+                // ⚠️⚠️⚠️ THE bug this group exists for, reported from a real session: the dropdown
+                // could not be moved off "Any montage". The pick really happened — the mode option
+                // was written — and was undone on the very next frame, because the selector is built
+                // with forceUpdate and re-reads its supplier every screen tick, and that supplier
+                // answered with a kind captured when the row was built. So the assertion has to come
+                // AFTER frames have passed: asked on the same frame as the pick it passes against
+                // the broken build, which is exactly why nothing caught this.
+                .step("pick By tag", ctx -> pickMontageFilter(ctx, MontageFilter.Kind.TAG))
+                .settleMs(600)
+                .check("and it is still By tag a moment later, not back on Any montage", ctx -> {
+                    var row = montageFilterRow(ctx);
+                    ctx.require("the dropdown is still drawn", row != null);
+                    ctx.log("the row reads " + row.getValue());
+                    return row.getValue() == MontageFilter.Kind.TAG;
+                })
+                .step("and pick This montage", ctx -> pickMontageFilter(ctx, MontageFilter.Kind.MONTAGE))
+                .settleMs(600)
+                .check("which sticks too — a second kind, so this is not one lucky default", ctx -> {
+                    var row = montageFilterRow(ctx);
+                    ctx.require("the dropdown is still drawn", row != null);
+                    ctx.log("the row reads " + row.getValue());
+                    return row.getValue() == MontageFilter.Kind.MONTAGE;
                 })
                 .step("select the event node again", ctx -> {
                     GraphView view = scriptView(ctx).getCurrentView();
@@ -466,6 +503,10 @@ public class ScriptEventParamsScenario implements UIScenario {
         ESGameTestHelpers.setInputConstant(play, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MONTAGE_PIN,
                 "file(./ldlib2/assets/entitystudio/montages/attack.es_montage.nbt)");
         play.setPosition(new Vector2f(0, 500));
+        // a notify entry, for the two rows only it has: "Notify" and "Which montage"
+        NodeModel notify = ESGameTestHelpers.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageNotifyBegin.class);
+        notify.setPosition(new Vector2f(0, 800));
         // a declared variable, for the drag that asks Get or Set. Typed, because what the Set arm
         // has to prove is that the node it spawns arrives pointed at THIS declaration.
         model.createVariable(VARIABLE, TypeHandles.INT, 0, null);
@@ -475,6 +516,29 @@ public class ScriptEventParamsScenario implements UIScenario {
     // ---- the live graph ----
 
     /** LDLib2's stock graph editor, open on a script — the only graph editor a script gets. */
+    /** The "Which montage" dropdown, found by what it offers rather than by a label. */
+    @SuppressWarnings("unchecked")
+    @Nullable
+    private static SelectorConfigurator<MontageFilter.Kind> montageFilterRow(TestContext ctx) {
+        List<SelectorConfigurator<?>> found = new ArrayList<>();
+        collect(scriptView(ctx), SelectorConfigurator.class, found);
+        for (SelectorConfigurator<?> row : found) {
+            if (row.selector.getCandidates().contains(MontageFilter.Kind.ANY)) {
+                return (SelectorConfigurator<MontageFilter.Kind>) row;
+            }
+        }
+        return null;
+    }
+
+    /** Picks a kind the way the dropdown's own click path does. */
+    private static void pickMontageFilter(TestContext ctx, MontageFilter.Kind kind) {
+        SelectorConfigurator<MontageFilter.Kind> row = montageFilterRow(ctx);
+        ctx.require("the Which montage dropdown is drawn", row != null);
+        ctx.require("it offers " + kind + ", not " + row.selector.getCandidates(),
+                row.selector.getCandidates().contains(kind));
+        row.selector.setSelected(kind);
+    }
+
     @Nullable
     private static GraphEditorView scriptView(TestContext ctx) {
         for (var view : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
