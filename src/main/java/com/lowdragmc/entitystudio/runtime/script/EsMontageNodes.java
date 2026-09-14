@@ -567,9 +567,12 @@ public final class EsMontageNodes {
         @Option
         public String window = "";
 
-        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        /**
+         * What to act on: an object of the tree, or its blueprint component; unwired, the script's
+         * owner. See {@link ScriptTargets}.
+         */
         @InputPort
-        public ESObject target;
+        public ESTarget target;
 
         @OutputPort
         public boolean open;

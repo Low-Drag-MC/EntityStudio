@@ -3,8 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionQueries;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -57,26 +56,20 @@ public final class EsCollisionNodes {
     }
 
     /**
-     * The collider a node acts on: the wired component when it is one, else the first on the target
-     * object (unwired: the owner).
+     * The collider a node acts on — {@link ScriptTargets#component}, like every other node that acts
+     * through one.
+     *
+     * <p>⚠️⚠️ This used to walk {@code target.components()} by hand, which looks at the target object
+     * and <b>nothing below it</b>. Every rig in this repository mounts its volumes on bone children —
+     * {@code SwordCharacterExample.addBladeVolume} puts the blade's collider on the blade joint — so
+     * aimed at a prefab root, which is what an unwired pin means, it found nothing, answered "hit
+     * nothing", and said so nowhere. {@code ScriptTargets.component} searches at or below the target
+     * and warns once per node when there is none; the hand-rolled version predates it.
      */
     @Nullable
     private static ColliderComponent colliderOf(ExecContext ctx, @Nullable ScriptContext context,
                                                 String node) {
-        ESComponent given = ctx.getInput("collider", ESComponent.class, null);
-        if (given != null) {
-            return given instanceof ColliderComponent collider ? collider : null;
-        }
-        ESObject target = ScriptTargets.of(ctx, context, node);
-        if (target == null) {
-            return null;
-        }
-        for (ESComponent component : target.components()) {
-            if (component instanceof ColliderComponent collider) {
-                return collider;
-            }
-        }
-        return null;
+        return ScriptTargets.component(ctx, context, node, ColliderComponent.class);
     }
 
     private static String channel(ExecContext ctx, String port, String fallback) {
@@ -116,11 +109,17 @@ public final class EsCollisionNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
-        /** The volume to ask with; unwired, the first collider on the target (unwired: the owner). */
+        /**
+         * The volume to ask with: a collider, or an object to find one at or below; unwired, the
+         * script's owner.
+         *
+         * <p>⚠️ <b>One pin, not two.</b> There was a second {@code collider} pin beside this one,
+         * from before {@link ESTarget} existed — and a pin that takes a component as readily as an
+         * object is exactly what it was introduced to remove ("without a second pin, a cast node, or
+         * a node that quietly ignores half of what it is given").
+         */
         @InputPort
-        public ESComponent collider;
-        @InputPort
-        public ESObject target;
+        public ESTarget target;
         /** What kind of volume to look for. The other body's hurt boxes, ordinarily. */
         @InputPort
         public String targetChannel = CollisionChannels.HURT_ID;
