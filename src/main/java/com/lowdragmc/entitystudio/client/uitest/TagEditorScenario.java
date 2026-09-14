@@ -37,7 +37,7 @@ import java.util.List;
  * the key row: the search box is a text field with an async candidate list, and a scenario typing
  * into it would be testing the candidate list's timing, not the picker's answer.
  */
-@LDLRegisterClient(name = "es_tag_editor", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_tag_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class TagEditorScenario implements UIScenario {
 
@@ -53,7 +53,8 @@ public class TagEditorScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "tags").guiScale(2).scenarioTimeoutMs(120_000);
+        options.tags("entitystudio", "editor", "tags").guiScale(2).scenarioTimeoutMs(120_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
