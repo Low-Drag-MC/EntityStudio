@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
+import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -45,8 +46,8 @@ public class ClientCommands {
     }
 
     /**
-     * <b>{@code /entitystudio_example <character|sword>} — builds an example into the open project</b>,
-     * and says what to do with it.
+     * <b>{@code /entitystudio_example <character|sword|ribbon>} — builds an example into the open
+     * project</b>, and says what to do with it.
      *
      * <p>Why a command exists at all: {@code CharacterExample.install} and its sword counterpart are
      * what the two example characters <i>are</i> — a recipe over the imported model rather than a
@@ -61,15 +62,34 @@ public class ClientCommands {
      */
     private static LiteralArgumentBuilder<CommandSourceStack> exampleCommand() {
         return createLiteral("entitystudio_example")
-                .then(createLiteral("character").executes(context -> install(context.getSource(), false)))
-                .then(createLiteral("sword").executes(context -> install(context.getSource(), true)));
+                .then(createLiteral("character").executes(context -> install(context.getSource(), Which.CHARACTER)))
+                .then(createLiteral("sword").executes(context -> install(context.getSource(), Which.SWORD)))
+                .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)));
     }
 
-    private static int install(CommandSourceStack source, boolean sword) {
+    /**
+     * Which example to build. A name rather than the {@code boolean} this was when there were two of
+     * them — the third one is what makes "the other one" stop meaning anything.
+     */
+    private enum Which {
+        CHARACTER, SWORD,
+        /**
+         * The physics ribbon. ⚠️ The only one that needs <b>no imported source</b>: its rig and its mesh
+         * are built from code, so it works in an empty project (see {@link RibbonExample}).
+         */
+        RIBBON
+    }
+
+    private static int install(CommandSourceStack source, Which which) {
         try {
             String prefab;
             String next;
-            if (sword) {
+            if (which == Which.RIBBON) {
+                prefab = RibbonExample.install("Ribbon").toString();
+                next = "spawn it and send it somewhere: /es spawn " + prefab + "  then  /es walk 4 — "
+                        + "the ribbon has no animation at all, so everything it does is the solver "
+                        + "reacting to the body being carried";
+            } else if (which == Which.SWORD) {
                 var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", 180f);
                 prefab = built.prefabRef().toString();
                 // ⚠️ The perspective is part of the instructions, not a footnote: the combat context is
