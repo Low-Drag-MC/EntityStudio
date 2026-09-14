@@ -407,11 +407,23 @@ public final class EventParams {
         return group;
     }
 
+    /**
+     * One parameter: a foldable group titled with the parameter's own name, holding its name and
+     * type.
+     *
+     * <p>⚠️ The title is re-set when the name is committed, and not only built from it. The array
+     * group only rebuilds a row when the value it holds stops matching the list
+     * ({@code ArrayConfiguratorGroup.screenTick}), and typing goes through the row's own setter,
+     * which updates that value in place — deliberately, so the field is not replaced under the
+     * cursor. So nothing would relabel the group on a rename unless this does.
+     */
     private static Configurator row(Supplier<Param> get, Consumer<Param> set, Supplier<Collection<TypeHandle>> types) {
-        ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.setCanCollapse(false);
+        ConfiguratorGroup row = new ConfiguratorGroup(get.get().name(), false);
         StringConfigurator name = new StringConfigurator("es.node.option.param_name",
-                () -> get.get().name(), value -> set.accept(get.get().withName(value)), "", false);
+                () -> get.get().name(), value -> {
+                    set.accept(get.get().withName(value));
+                    row.setLabel(value);
+                }, "", false);
         SearchComponentConfigurator<TypeHandle> type = new SearchComponentConfigurator<>("es.node.option.param_type",
                 () -> get.get().type(), picked -> set.accept(get.get().withType(picked)),
                 KGSearchConfigurators.typeHandleSearch(types), false);
