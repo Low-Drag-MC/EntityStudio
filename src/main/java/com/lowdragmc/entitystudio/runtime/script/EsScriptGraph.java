@@ -19,6 +19,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -138,6 +140,12 @@ public class EsScriptGraph extends BlueprintGraph {
                 EsScriptNodes.mirrorRpcCallers(this);
                 return super.serializeNBT(provider);
             }
+
+            @Override
+            public void deserializeNBT(HolderLookup.Provider provider, CompoundTag tag) {
+                warnAboutRetiredPins(tag);
+                super.deserializeNBT(provider, tag);
+            }
         };
     }
 
@@ -226,5 +234,70 @@ public class EsScriptGraph extends BlueprintGraph {
     @Override
     public boolean acceptsSubgraphGraph(Graph other) {
         return other instanceof EsScriptGraph;
+    }
+
+    // ---- what a build that deleted a pin owes the author who saved one ----
+
+    /**
+     * A pin this build no longer has, on a node that used to carry it.
+     *
+     * @param nodeClass the saved {@code nodeClass}, which is what a graph stores as a node's identity
+     * @param portId    the pin's id in the saved constants
+     * @param advice    what to do instead, in the author's terms
+     */
+    private record RetiredPin(String nodeClass, String portId, String advice) {
+    }
+
+    private static final String NODES = "com.lowdragmc.entitystudio.runtime.script.EsScriptNodes$";
+    private static final String FX = "com.lowdragmc.entitystudio.runtime.script.EsFxNodes$";
+    private static final String RPC_ADVICE =
+            "declare the call's parameters on its entry and wire them one per pin — an rpc no longer "
+                    + "carries an untyped compound";
+    private static final String FX_ADVICE =
+            "wire the player straight into 'target', which takes a component now";
+
+    private static final List<RetiredPin> RETIRED = List.of(
+            new RetiredPin(NODES + "CallServerRpc", "args", RPC_ADVICE),
+            new RetiredPin(NODES + "CallClientRpc", "args", RPC_ADVICE),
+            new RetiredPin(NODES + "CallMulticastRpc", "args", RPC_ADVICE),
+            new RetiredPin(FX + "PlayFx", "component", FX_ADVICE),
+            new RetiredPin(FX + "StopFx", "component", FX_ADVICE));
+
+    /**
+     * <b>Says once, per script, that a saved pin is about to be dropped.</b>
+     *
+     * <p>⚠️ Read off the <b>tag</b>, before the load, because afterwards there is nothing left to
+     * read. LDLib2 keeps a vanished port that still has a <i>wire</i> as a visible placeholder, so
+     * that half announces itself on the canvas; a pin that only had a <b>constant</b> on it is
+     * removed outright and its value goes with it, silently — the author's "attack" string or their
+     * built compound simply is not there any more, on a node that otherwise looks fine.
+     *
+     * <p>Deliberately a small explicit table and not a general "compare the tag to the definition"
+     * scan: the general form would fire for every legitimate node change in every build, and a
+     * warning that cries wolf is one nobody reads. Each entry is a pin this project actually deleted,
+     * and each says what to do instead.
+     */
+    private static void warnAboutRetiredPins(CompoundTag tag) {
+        if (!tag.contains("nodes")) {
+            return;
+        }
+        var nodes = tag.getList("nodes", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < nodes.size(); i++) {
+            CompoundTag node = nodes.getCompound(i);
+            String nodeClass = node.getString("nodeClass");
+            if (nodeClass.isEmpty() || !node.contains("inputConstants")) {
+                continue;
+            }
+            CompoundTag constants = node.getCompound("inputConstants");
+            for (RetiredPin retired : RETIRED) {
+                if (retired.nodeClass().equals(nodeClass) && constants.contains(retired.portId())) {
+                    ESRpc.warnOnce("retired-pin:" + nodeClass + ":" + retired.portId(),
+                            "a saved script sets '{}' on {}, a pin this build no longer has — the value "
+                                    + "is dropped on load; {}",
+                            retired.portId(), nodeClass.substring(nodeClass.indexOf('$') + 1),
+                            retired.advice());
+                }
+            }
+        }
     }
 }

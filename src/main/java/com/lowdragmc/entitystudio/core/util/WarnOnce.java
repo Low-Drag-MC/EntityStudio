@@ -42,4 +42,17 @@ public final class WarnOnce {
     public static void forget() {
         WARNED.clear();
     }
+
+    /**
+     * Whether this key has been warned about — so that "it said so" can be asserted.
+     *
+     * <p>⚠️ Without it, a warning is only observable by reading the log, and a test that greps a log
+     * is a test that passes when the message is reworded. Several of the things this project warns
+     * about are <b>otherwise silent</b> (a value dropped on load, a call absorbed, a target that
+     * resolved to nothing): the warning is the entire user-visible behaviour, so it is the thing
+     * worth asserting.
+     */
+    public static boolean said(String key) {
+        return WARNED.contains(key);
+    }
 }

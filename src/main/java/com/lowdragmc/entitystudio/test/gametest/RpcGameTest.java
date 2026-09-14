@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -594,6 +595,40 @@ public final class RpcGameTest {
         NodeModel sent = setFrom(model, "sent", call, "sent", 600, 0);
         GraphAuthoring.wire(model, call, "next", sent, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>A script saved against a pin this build deleted says so on load.</b>
+     *
+     * <p>⚠️ The half nothing else reports. LDLib2 keeps a vanished port that still has a <b>wire</b>
+     * as a placeholder on the node, so that case announces itself on the canvas — but a pin that
+     * only carried a <b>constant</b> is removed outright and the value goes with it, silently. An
+     * author who had typed a compound into an old {@code Call Server RPC} would open the script, see
+     * a node that looks fine, and find the call sending nothing.
+     *
+     * <p>The saved shape is built by hand rather than by loading an old asset: the point is a graph
+     * this build can no longer produce, and the tag is the only place that shape still exists.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aScriptSavedAgainstADeletedPinSaysSoOnLoad(GameTestHelper helper) {
+        ESRpc.forgetWarnings();
+        // one node, saved the way a build with an `args` pin saved it
+        CompoundTag constants = new CompoundTag();
+        constants.put("args", new CompoundTag());
+        CompoundTag node = new CompoundTag();
+        node.putString("nodeClass", EsScriptNodes.CallServerRpc.class.getName());
+        node.put("inputConstants", constants);
+        net.minecraft.nbt.ListTag nodes = new net.minecraft.nbt.ListTag();
+        nodes.add(node);
+        CompoundTag saved = new CompoundTag();
+        saved.put("nodes", nodes);
+
+        String key = "retired-pin:" + EsScriptNodes.CallServerRpc.class.getName() + ":args";
+        assertTrue(helper, "nothing said yet", !WarnOnce.said(key));
+        new EsScriptGraph().graphModel.deserializeNBT(Platform.getFrozenRegistry(), saved);
+        assertTrue(helper, "loading a script with a retired pin's value said so", WarnOnce.said(key));
+        helper.succeed();
     }
 
     /**

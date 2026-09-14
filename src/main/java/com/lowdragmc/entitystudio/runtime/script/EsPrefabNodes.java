@@ -19,6 +19,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDe
 import net.minecraft.world.entity.Entity;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 import org.jetbrains.annotations.Nullable;
 
@@ -232,6 +233,16 @@ public final class EsPrefabNodes {
         public Vector3f localPosition = new Vector3f();
         @OutputPort
         public Vector3f localScale = new Vector3f(1f, 1f, 1f);
+        /**
+         * Yaw, pitch and roll in degrees — <b>the same three {@code Set Local Rotation} takes</b>, so
+         * "turn another five degrees" is a read, an add and a write rather than a trip through
+         * another representation.
+         */
+        @OutputPort
+        public Vector3f localRotation = new Vector3f();
+        /** The same, after every parent — what the object is actually facing. */
+        @OutputPort
+        public Vector3f worldRotation = new Vector3f();
 
         @Override
         public void evaluate(EvalContext ctx) {
@@ -240,6 +251,8 @@ public final class EsPrefabNodes {
                 ctx.setOutput("worldPosition", new Vector3f());
                 ctx.setOutput("localPosition", new Vector3f());
                 ctx.setOutput("localScale", new Vector3f(1f, 1f, 1f));
+                ctx.setOutput("localRotation", new Vector3f());
+                ctx.setOutput("worldRotation", new Vector3f());
                 return;
             }
             ESTransform transform = from.transform();
@@ -249,7 +262,27 @@ public final class EsPrefabNodes {
             ctx.setOutput("localPosition", new Vector3f(transform.localPosition()));
             ctx.setOutput("localScale", new Vector3f(transform.localScale()));
             ctx.setOutput("worldPosition", worldPositionOf(from));
+            ctx.setOutput("localRotation", degreesOf(transform.localRotation()));
+            ctx.setOutput("worldRotation", degreesOf(transform.rotation()));
         }
+    }
+
+    /**
+     * A rotation as the yaw/pitch/roll degrees the Inspector and {@code Set Local Rotation} use.
+     *
+     * <p>⚠️ <b>YXZ, and it has to match the writer exactly.</b> {@code Set Local Rotation} builds its
+     * quaternion with {@code rotationYXZ(yaw, pitch, roll)}, so the only decomposition that round
+     * trips is that order's own — any other gives back three numbers that rebuild a different
+     * rotation, and "read it, add five degrees, write it back" then drifts a little every time it
+     * runs. {@code EsPrefabNodesTest} holds the round trip.
+     *
+     * <p>The vector is laid out as the writer reads it: {@code x} pitch, {@code y} yaw, {@code z}
+     * roll, which is also JOML's own order for {@code getEulerAnglesYXZ}.
+     */
+    private static Vector3f degreesOf(Quaternionfc rotation) {
+        Vector3f radians = new Quaternionf(rotation).normalize().getEulerAnglesYXZ(new Vector3f());
+        return new Vector3f((float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y),
+                (float) Math.toDegrees(radians.z));
     }
 
     /**
@@ -315,6 +348,39 @@ public final class EsPrefabNodes {
                 from.transform().localRotation(new Quaternionf().rotationYXZ(
                         (float) Math.toRadians(value.y), (float) Math.toRadians(value.x),
                         (float) Math.toRadians(value.z)));
+            }
+            ctx.setOutput("ok", from != null);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Scales an object — the third of the transform's three, so that what {@code Get Transform}
+     * reads can also be written.
+     *
+     * <p>⚠️ Local only, like its two neighbours. A world scale is not a property an object has: it
+     * is the product of every parent's, and "set it to 2" would have to divide that product out and
+     * would stop meaning anything the moment the object is re-parented.
+     */
+    @NodeAttribute(name = "es_set_local_scale", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetLocalScale extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public Vector3f scale = new Vector3f(1f, 1f, 1f);
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ESObject from = ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), "Set Local Scale");
+            Vector3f value = ctx.getInput("scale", Vector3f.class, null);
+            if (from != null && value != null) {
+                from.transform().localScale(new Vector3f(value));
             }
             ctx.setOutput("ok", from != null);
             ctx.flow("next");
