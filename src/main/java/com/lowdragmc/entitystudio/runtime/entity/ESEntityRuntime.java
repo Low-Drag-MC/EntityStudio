@@ -115,10 +115,25 @@ public final class ESEntityRuntime {
      */
     @Nullable
     public <T> T find(Class<T> type) {
+        return find(type, found -> true);
+    }
+
+    /**
+     * The same ranking, over the components {@code wanted} accepts.
+     *
+     * <p>⚠️ Here rather than at the call site, because the ranking is the whole content of
+     * {@link #find} and a caller that filters afterwards silently loses it. A script node picking a
+     * component by its <b>type id</b> is not asking a different question — it is asking this one
+     * with a different test — and the first version of that node did the walk itself with
+     * {@link #findAll}, whose contract is explicitly "no ranking".
+     */
+    @Nullable
+    public <T> T find(Class<T> type, java.util.function.Predicate<? super T> wanted) {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         T observer = null;
         for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
-            T found = entry.getValue().root().getComponentInChildren(type, RUNNING);
+            T found = entry.getValue().root().getComponentInChildren(type,
+                    candidate -> RUNNING.test(candidate) && wanted.test(candidate));
             if (found == null) {
                 continue;
             }

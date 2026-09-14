@@ -123,15 +123,17 @@ public class EsScriptGraph extends BlueprintGraph {
             }
 
             /**
-             * Before the graph is written out, every caller of a {@code Custom Event} writes down
-             * the declaration it mirrors, so a load that builds the caller before its event — or
-             * before the other script it names can be read — still gives it its parameter pins,
-             * and the wires and constants on them survive the round trip. See
-             * {@link EventParams#mirrorCallers}.
+             * Before the graph is written out, every node whose pins mirror a declaration on
+             * <b>another</b> node writes that declaration down — a caller of a {@code Custom Event}
+             * and a caller of an rpc entry alike. A load builds one node at a time and each defines
+             * itself as it arrives, so without this a caller saved before what it names comes back
+             * with no parameter pins and drops every wire and constant on them. See
+             * {@link EventParams#mirrorCallers} and {@link EsScriptNodes#mirrorRpcCallers}.
              */
             @Override
             public CompoundTag serializeNBT(HolderLookup.Provider provider) {
                 EventParams.mirrorCallers(this);
+                EsScriptNodes.mirrorRpcCallers(this);
                 return super.serializeNBT(provider);
             }
         };

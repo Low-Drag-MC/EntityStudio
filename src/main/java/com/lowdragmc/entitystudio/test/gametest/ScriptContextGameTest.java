@@ -1077,6 +1077,56 @@ public final class ScriptContextGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>A component search across an entity answers from the driving mount, whichever mount was
+     * attached first.</b>
+     *
+     * <p>⚠️ The observing mount is attached <b>first</b> here, and that is the whole test: with the
+     * driving one first, "ranked by who drives" and "the first one found" give the same answer, and
+     * the test above — which attaches them that way — cannot tell them apart. {@code Find ESComponent
+     * On Entity} promised the ranking in its javadoc and its tooltip while walking
+     * {@link ESEntityRuntime#findAll}, whose contract is the opposite ("mount then document order,
+     * deliberately not ranked"), so a body's own prefab lost to a decoration attached before it.
+     *
+     * <p>Both ways in are asserted, because the node picks by <b>type id</b> rather than by Java
+     * type and that is the one that had its own copy of the walk.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComponentSearchAcrossAnEntityPrefersTheDrivingMount(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(bridgeScript(), null, null, null));
+        IESEntity.of(entity).addESMount(new ESMount("held", PREFAB, ESMountFlags.NONE));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
+        assertTrue(helper, "the entity carries both trees",
+                runtime != null && runtime.mountIds().size() == 2);
+
+        ScriptComponent byType = runtime.find(ScriptComponent.class);
+        assertTrue(helper, "a script component was found", byType != null);
+        assertEq(helper, "from the driving mount, not the one attached first", MOUNT,
+                runtime.mountIdOf(byType.owner().tree()));
+
+        var byId = runtime.find(com.lowdragmc.entitystudio.runtime.prefab.ESComponent.class,
+                candidate -> ScriptComponent.TYPE.equals(candidate.type()));
+        assertTrue(helper, "and by type id too", byId != null);
+        assertEq(helper, "with the same ranking", MOUNT, runtime.mountIdOf(byId.owner().tree()));
+
+        // ⚠️ And through the NODE, which is where the ranking was lost: it walked findAll and took
+        // the first. Both scripts on this entity run this graph, so both answers are checked.
+        ESLevelRuntime.tick(entity);
+        for (String mount : runtime.mountIds()) {
+            ScriptComponent scripted = runtime.instance(mount).root().getComponentInChildren(ScriptComponent.class);
+            EsScriptRunner running = scripted == null ? null : scripted.runner();
+            assertTrue(helper, "the script on '" + mount + "' is running", running != null);
+            assertEq(helper, "Find ESComponent On Entity, run on '" + mount + "', answered from the driving mount",
+                    MOUNT, running.variable("foundMount"));
+        }
+        helper.succeed();
+    }
+
     /** Tick → the entity bridge, unwired and wired, plus Get Prefab on the script's own object. */
     private static CompoundTag bridgeScript() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -1110,6 +1160,12 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, e, "next", f, "trigger");
         NodeModel g = setFrom(model, "scriptCount", findAll, "count", 2200, 0);
         GraphAuthoring.wire(model, f, "next", g, "trigger");
+        // which mount the found one is on — the observable that tells "ranked by who drives" apart
+        // from "whichever mount came first". See aComponentSearchAcrossAnEntityPrefersTheDrivingMount.
+        NodeModel whose = GraphAuthoring.addNode(model, EsPrefabNodes.GetPrefab.class, new Vector2f(0, 850));
+        GraphAuthoring.wire(model, find, "component", whose, ScriptTargets.PORT);
+        NodeModel h = setFrom(model, "foundMount", whose, "mount", 2500, 0);
+        GraphAuthoring.wire(model, g, "next", h, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

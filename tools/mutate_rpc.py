@@ -98,6 +98,11 @@ GAMETEST_MUTATIONS = [
      "            if (components.get(i).hasRpcs()) {\n                into.add(components.get(i));",
      "            if (false) {\n                into.add(components.get(i));"),
 
+    ("a call node stops writing down the declaration its pins mirror",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptGraph.java",
+     "                EsScriptNodes.mirrorRpcCallers(this);\n",
+     ""),
+
     # the owner chain (Unreal's GetNetOwningPlayer): the gate, and the hop that makes it a walk
     ("the server gate is back to 'the entity IS the sender'",
      "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",

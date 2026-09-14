@@ -426,7 +426,63 @@ public final class MontageScriptGameTest {
         setOption(window, EsMontageNodes.FILTER_OPTION, "DamageWindow");
         setOption(window, EsMontageNodes.MONTAGE_FILTER_OPTION, MONTAGE_REF);
         wire(model, window, "next", setFrom(model, "window", window, "name", 300, 600), "trigger");
+        // the same window's END, restricted by TAG — so it can only run if the delivery still knows
+        // which montage it came from. Writes the ref pin, which is the other half of that.
+        NodeModel closed = addNode(model, EsMontageNodes.OnMontageNotifyEnd.class, new Vector2f(0, 800));
+        setOption(closed, EsMontageNodes.FILTER_OPTION, "DamageWindow");
+        setOption(closed, EsMontageNodes.MONTAGE_FILTER_OPTION,
+                com.lowdragmc.entitystudio.runtime.script.MontageFilter.forTag("attack"));
+        wire(model, closed, "next", setFrom(model, "closed", closed, "montageRef", 300, 800), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>A window closed by its montage <i>ending</i> still reaches the entry that filtered for it.</b>
+     *
+     * <p>The case the filtering test above does not reach: its window closes in the middle of the
+     * play. This one is still open when the play ends, so its END is the leftover kind — and a
+     * review round argued those arrive after {@code MontagePlayer.advance} has dropped the instance
+     * the delivery is filtered against, which would make every montage filter refuse and the entry
+     * never run. This says it does run; the ordering is safe. Written down as a test rather than as
+     * a reply, because "it happens to be safe" is the kind of thing a later change quietly breaks.
+     *
+     * <p>⚠️ The filter is a <b>tag</b> on purpose: a tag can only be tested against the montage
+     * object itself, so this fails if the delivery loses it — an assertion on the notify's name
+     * alone would pass either way.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWindowClosedByTheMontageEndingStillReachesItsEntry(GameTestHelper helper) {
+        // the window OUTLASTS the montage, so its END is the leftover kind — closed because the play
+        // ended under it rather than because the playhead reached its end
+        Montage attack = taggedMontageOf("twin", "swing", 1f, List.of("Attack"),
+                NotifyEvent.state(1, 0.5f, 5f, 0, new MontageNotifyWindow("DamageWindow")));
+        CompoundTag script = filteringScript();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, slotBlueprint(),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? attack : null),
+                root -> {
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(SCRIPT_REF);
+                    root.addComponent(scripted);
+                });
+        component.setUpdateRateOptimization(false);
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        frames = 0;
+        until(helper, pig, "the script is running", () -> scripted.runner() != null, 3);
+        EsScriptRunner runner = scripted.runner();
+        int subscribed = frames + 2;
+        until(helper, pig, "the component subscribed to the player", () -> frames >= subscribed, 3);
+
+        component.montages().play(attack, MONTAGE_REF, 1f, 0f, true, 0);
+        until(helper, pig, "the damage window opened", () -> runner.variable("window") != null, 12);
+        until(helper, pig, "and closed, on the entry filtered by the montage's tag",
+                () -> runner.variable("closed") != null, 30);
+        assertEq(helper, "the END knew which montage it came from", MONTAGE_REF, runner.variable("closed"));
+        helper.succeed();
     }
 
     private static void entryWriting(CustomGraphModelImpl model, String variable, String filter, int y) {

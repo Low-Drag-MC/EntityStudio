@@ -667,7 +667,16 @@ public class ScriptComponent extends ESComponent
 
     /**
      * The instance a notify came from, so an entry can be limited to one montage as well as to one
-     * notify name. Null once it has ended, which a notify's own END can outlive by a step.
+     * notify name.
+     *
+     * <p>⚠️ Null would mean the delivery does not know its montage, under which every filter but
+     * "any" refuses and the entry does not run — the shape of a damage window that opens and never
+     * closes. A review round argued that a window closed <i>by its montage ending</i> lands there,
+     * since {@code advance} drops the instance before the queue it filled is drained. It does not:
+     * every delivery reachable from a test still finds its instance, including a window left open
+     * when the play ended (asserted in {@code aWindowClosedByTheMontageEndingStillReachesItsEntry}).
+     * A one-frame retention was written for it and reverted — it could not have helped anyway, since
+     * the deliveries that would arrive after removal arrive a frame later still.
      */
     @Nullable
     private MontageInstance playingInstance(int instanceId) {

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.RandomIntNode;
@@ -20,6 +21,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+
+import java.util.List;
 
 /**
  * <b>A script graph accepts the wires KilaGraph's own nodes are built to accept.</b>
@@ -211,6 +214,51 @@ public final class ScriptGraphWiringGameTest {
             }
         }
         return "";
+    }
+
+    /**
+     * <b>A node's declared pins come before the ones it defines dynamically</b> — {@code trigger} and
+     * {@code next} at the top, an rpc's declared parameters under them.
+     *
+     * <p>⚠️ Asserted here because the order is <b>not</b> the order the code reads in.
+     * {@code NodeMetadata.applyPorts} emits exec ports first and data ports second, but it left every
+     * builder for {@code PortDefinitionContext.finish()} to close — and that runs <i>after</i>
+     * {@code onDefineDynamicPorts}. A port takes its place when it is <b>built</b>, so every dynamic
+     * pin landed above every declared one and the loop's whole purpose was thrown away. Fixed in
+     * KilaGraph by building each one as it is applied; nothing in this repository can keep it fixed,
+     * which is exactly why the assertion lives here.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void execPinsComeBeforeTheParametersAnEntryDeclares(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(entry, "name", "hit");
+        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(List.of(
+                new EventParams.Param("damage", TypeHandles.INT))));
+        NodeModel call = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(300, 0));
+        GraphAuthoring.setOption(call, "name", "hit");
+
+        assertBefore(helper, entry.getOutputsByDisplayOrder(), "next", EventParams.portId(0),
+                "the entry's exec output");
+        assertBefore(helper, call.getInputsByDisplayOrder(), "trigger", EventParams.portId(0),
+                "the call node's exec input");
+        helper.succeed();
+    }
+
+    private static void assertBefore(GameTestHelper helper, List<PortModel> ports,
+                                     String first, String second, String what) {
+        List<String> ids = ports.stream().map(PortModel::getPortId).toList();
+        int a = ids.indexOf(first);
+        int b = ids.indexOf(second);
+        if (a < 0 || b < 0) {
+            helper.fail(what + ": expected both '" + first + "' and '" + second + "' among " + ids);
+        }
+        if (a > b) {
+            helper.fail(what + " '" + first + "' is drawn below '" + second + "' — " + ids);
+        }
     }
 
     private static void assertRefuses(GameTestHelper helper, CustomGraphModelImpl model,

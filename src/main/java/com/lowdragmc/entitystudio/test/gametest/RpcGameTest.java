@@ -23,8 +23,6 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import java.util.List;
-import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -34,6 +32,8 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.RandomIntNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -591,6 +591,59 @@ public final class RpcGameTest {
         NodeModel sent = setFrom(model, "sent", call, "sent", 600, 0);
         GraphAuthoring.wire(model, call, "next", sent, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>A Call node saved before its entry keeps its pins, its wires and its constants.</b>
+     *
+     * <p>⚠️ The load builds one node at a time and each defines itself as it arrives, so a call node
+     * whose pins are read off <i>another</i> node has none of them when it is built first — and the
+     * wires and embedded constants on those pins are dropped, silently, on every load. Which node
+     * comes first is the order they were saved in, which is the order the author happened to make
+     * them: dropping a Call and then writing the entry is the way round an author follows the
+     * execution flow.
+     *
+     * <p>The custom event answered this with a mirror the caller writes down before the save
+     * ({@code EventParams.mirrorCallers}) and its own test; the rpc entries inherited the mechanism
+     * but not the mirror. Three built-in blueprints work around it by declaring every entry before
+     * anything calls one, which is the workaround this makes unnecessary.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallSavedBeforeItsEntryKeepsItsPinsWiresAndConstantsThroughALoad(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        // ⚠️ the CALL first: that is the order this is about
+        NodeModel call = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(0, 0));
+        NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(entry, "name", "hit");
+        GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(List.of(
+                new EventParams.Param("damage", TypeHandles.INT),
+                new EventParams.Param("label", TypeHandles.STRING))));
+        GraphAuthoring.setOption(call, "name", "hit");
+        NodeModel source = GraphAuthoring.addNode(model, RandomIntNode.class, new Vector2f(-200, 0));
+        GraphAuthoring.wire(model, source, "out", call, EventParams.portId(0));
+        GraphAuthoring.setInputConstant(call, EventParams.portId(1), "x");
+        int wires = model.getWireModels().size();
+        CompoundTag saved = model.serializeNBT(Platform.getFrozenRegistry());
+
+        EsScriptGraph loaded = new EsScriptGraph();
+        loaded.graphModel.deserializeNBT(Platform.getFrozenRegistry(), saved);
+        NodeModel callAgain = null;
+        for (var node : loaded.graphModel.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && node instanceof NodeModel nodeModel
+                    && custom.getNode() instanceof EsScriptNodes.CallServerRpc) {
+                callAgain = nodeModel;
+            }
+        }
+        assertTrue(helper, "the call loaded", callAgain != null);
+        assertTrue(helper, "its pins are back: " + callAgain.getInputsById().keySet(),
+                callAgain.getInputsById().containsKey(EventParams.portId(0))
+                        && callAgain.getInputsById().containsKey(EventParams.portId(1)));
+        assertEq(helper, "no wire was lost on the way", wires, loaded.graphModel.getWireModels().size());
+        var constant = callAgain.getInputsById().get(EventParams.portId(1)).getEmbeddedValue();
+        assertEq(helper, "and the constant is back", "x", constant == null ? null : constant.getValue());
+        helper.succeed();
     }
 
     /**

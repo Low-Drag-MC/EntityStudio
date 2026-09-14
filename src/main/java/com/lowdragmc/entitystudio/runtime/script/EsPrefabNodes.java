@@ -204,15 +204,9 @@ public final class EsPrefabNodes {
         public void evaluate(EvalContext ctx) {
             ESObject from = ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), "Get ESComponent In Parent");
             String id = ctx.getOption(EsScriptNodes.TYPE_OPTION, String.class, "");
-            ESComponent found = null;
-            for (ESObject at = from; at != null && found == null; at = at.isPrefabBoundary() ? null : at.parent()) {
-                for (ESComponent candidate : at.components()) {
-                    if (id == null || id.isEmpty() || id.equals(candidate.type())) {
-                        found = candidate;
-                        break;
-                    }
-                }
-            }
+            ESComponent found = from == null ? null
+                    : from.getComponentInParent(ESComponent.class,
+                            candidate -> EsScriptNodes.matchesType(candidate, id));
             ctx.setOutput("component", found);
             ctx.setOutput("ok", found != null);
         }
@@ -470,15 +464,11 @@ public final class EsPrefabNodes {
         public void evaluate(EvalContext ctx) {
             ESEntityRuntime runtime = runtimeOf(ctx, "Find ESComponent On Entity");
             String id = ctx.getOption(EsScriptNodes.TYPE_OPTION, String.class, "");
-            ESComponent found = null;
-            if (runtime != null) {
-                for (ESComponent candidate : runtime.findAll(ESComponent.class, new ArrayList<>())) {
-                    if (id == null || id.isEmpty() || id.equals(candidate.type())) {
-                        found = candidate;
-                        break;
-                    }
-                }
-            }
+            // ⚠️ find, not findAll: the ranking this node's whole point is ("a driving mount first")
+            // lives in find. Walking findAll and taking the first took mount order instead, so an
+            // observing prefab attached before the driving one answered for the entity.
+            ESComponent found = runtime == null ? null
+                    : runtime.find(ESComponent.class, candidate -> EsScriptNodes.matchesType(candidate, id));
             ctx.setOutput("component", found);
             ctx.setOutput("ok", found != null);
         }
@@ -506,7 +496,7 @@ public final class EsPrefabNodes {
             List<ESComponent> found = new ArrayList<>();
             if (runtime != null) {
                 for (ESComponent candidate : runtime.findAll(ESComponent.class, new ArrayList<>())) {
-                    if (id == null || id.isEmpty() || id.equals(candidate.type())) {
+                    if (EsScriptNodes.matchesType(candidate, id)) {
                         found.add(candidate);
                     }
                 }

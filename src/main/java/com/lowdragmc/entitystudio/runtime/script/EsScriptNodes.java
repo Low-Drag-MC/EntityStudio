@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
-import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
@@ -46,7 +45,6 @@ import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -323,13 +321,21 @@ public final class EsScriptNodes {
     public static final String TYPE_OPTION = "type";
 
     /** The object's own components of that type, in the order they sit on it — empty type: all of them. */
+    /**
+     * Whether a component is of the chosen kind — <b>the</b> definition of the type option's empty
+     * value meaning "any", which four nodes ask and none of them should spell out again.
+     */
+    static boolean matchesType(@Nullable ESComponent candidate, @Nullable String type) {
+        return candidate != null && (type == null || type.isEmpty() || type.equals(candidate.type()));
+    }
+
     static List<ESComponent> componentsOf(@Nullable ESObject object, @Nullable String type) {
         List<ESComponent> found = new ArrayList<>();
         if (object == null) {
             return found;
         }
         for (ESComponent candidate : object.components()) {
-            if (type == null || type.isEmpty() || type.equals(candidate.type())) {
+            if (matchesType(candidate, type)) {
                 found.add(candidate);
             }
         }
@@ -951,6 +957,74 @@ public final class EsScriptNodes {
         String rpcName();
 
         RpcKind rpcKind();
+
+        /** The declaration this caller last wrote down. See {@link #MIRROR_OPTION}. */
+        String rpcMirror();
+    }
+
+    /**
+     * Storage only, never shown: the declaration a call node's pins mirror, written before the save.
+     *
+     * <p>⚠️ Without it the pins depend on <b>load order</b>. A load builds one node at a time and
+     * each defines itself as it arrives, so a call node saved before its entry reads a declaration
+     * that is not there yet, comes back with no argument pins, and the wires and embedded constants
+     * on them are dropped — silently, every load. Which node is first is the order the author made
+     * them in, and dropping the Call and then writing the entry is the order that follows the
+     * execution flow. Custom events answered this the same way ({@code EventParams.mirrorCallers});
+     * rpc inherited the parameter list from them but not the mirror, and three built-in blueprints
+     * had a "declare the entry first" comment standing in for it.
+     */
+    public static final String MIRROR_OPTION = "mirror";
+
+    /** The mirror option every call node carries. */
+    private static void defineRpcMirror(IOptionDefinitionContext ctx) {
+        ctx.addOption(MIRROR_OPTION, TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withoutConfigurator()
+                .build();
+    }
+
+    /**
+     * Writes onto every call node in {@code model} the declaration it mirrors, before the graph is
+     * written out. A caller whose entry cannot be found keeps what it last wrote.
+     */
+    public static void mirrorRpcCallers(@Nullable com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model) {
+        if (model == null) {
+            return;
+        }
+        for (var node : new ArrayList<>(model.getNodeModels())) {
+            if (!(node instanceof NodeModel nodeModel) || !(node instanceof ICustomNodeModel custom)
+                    || !(custom.getNode() instanceof RpcCaller caller)) {
+                continue;
+            }
+            List<EventParams.Param> declared = declaredRpc(model, caller.rpcKind(), caller.rpcName());
+            if (declared == null) {
+                continue;
+            }
+            String packed = EventParams.write(declared);
+            if (!packed.equals(caller.rpcMirror())) {
+                GraphAuthoring.setOption(nodeModel, MIRROR_OPTION, packed);
+            }
+        }
+    }
+
+    /** The declaration of the entry {@code kind}/{@code name} in {@code model}, or null when there is none. */
+    @Nullable
+    private static List<EventParams.Param> declaredRpc(
+            @Nullable com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
+            RpcKind kind, String name) {
+        if (model == null || name.isEmpty()) {
+            return null;
+        }
+        for (var candidate : model.getNodeModels()) {
+            if (candidate instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof RpcEntry entry
+                    && entry.rpcKind() == kind && name.equals(entry.rpcName())) {
+                return entry.rpcParams();
+            }
+        }
+        return null;
     }
 
     /** Every node in {@code model} that calls the entry {@code kind}/{@code name}. */
@@ -1272,21 +1346,19 @@ public final class EsScriptNodes {
         }
     }
 
-    /** The declaration of the entry a call node names, in its own graph. Empty when there is none. */
+    /**
+     * The declaration a call node's pins mirror: the entry's where it can be found in this graph,
+     * and otherwise what the caller last wrote down ({@link #MIRROR_OPTION}) — so a load that builds
+     * the caller before its entry costs no pins and nothing wired to them.
+     */
     private static List<EventParams.Param> rpcEntryParams(AnnotatedNode node, RpcKind kind, String name) {
         var model = node.getNodeModel();
         var graph = model == null ? null : model.getGraphModel();
-        if (name == null || name.isEmpty() || graph == null) {
-            return List.of();
+        List<EventParams.Param> declared = declaredRpc(graph, kind, name == null ? "" : name);
+        if (declared != null) {
+            return declared;
         }
-        for (var candidate : graph.getNodeModels()) {
-            if (candidate instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof RpcEntry entry
-                    && entry.rpcKind() == kind && name.equals(entry.rpcName())) {
-                return entry.rpcParams();
-            }
-        }
-        return List.of();
+        return node instanceof RpcCaller caller ? EventParams.parse(caller.rpcMirror()) : List.of();
     }
 
     /** The one body of the three call nodes: hand the arguments to the component's call of that kind. */
@@ -1342,6 +1414,16 @@ public final class EsScriptNodes {
         }
 
         @Override
+        public String rpcMirror() {
+            return optionValue(MIRROR_OPTION, String.class, "");
+        }
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineRpcMirror(ctx);
+        }
+
+        @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             defineRpcInputs(ctx, this, RpcKind.SERVER, rpcName());
         }
@@ -1377,6 +1459,16 @@ public final class EsScriptNodes {
         }
 
         @Override
+        public String rpcMirror() {
+            return optionValue(MIRROR_OPTION, String.class, "");
+        }
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineRpcMirror(ctx);
+        }
+
+        @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             defineRpcInputs(ctx, this, RpcKind.CLIENT, rpcName());
         }
@@ -1409,6 +1501,16 @@ public final class EsScriptNodes {
         @Override
         public RpcKind rpcKind() {
             return RpcKind.MULTICAST;
+        }
+
+        @Override
+        public String rpcMirror() {
+            return optionValue(MIRROR_OPTION, String.class, "");
+        }
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineRpcMirror(ctx);
         }
 
         @Override

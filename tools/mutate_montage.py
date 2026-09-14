@@ -116,7 +116,7 @@ MUTATIONS = [
      "        ended.clear();\n"
      "        for (Object[] event : endsFirst) {\n"
      "            for (MontageListener listener : targets) {\n"
-     "                listener.onMontageEnded((Montage) event[0], (Integer) event[1], (Boolean) event[2]);\n"
+     "                listener.onMontageEnded((Montage) event[0], (String) event[1], (Integer) event[2], (Boolean) event[3]);\n"
      "            }\n"
      "        }\n"
      "        Object[][] outs = blendingOut.toArray(new Object[0][]);\n"),
@@ -604,6 +604,13 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/control/PlayerInputComponent.java",
      "        boolean external = externalCache.touched();\n",
      "        boolean external = false;\n"),
+
+    ("a component search across an entity takes mount order instead of the driving mount",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsPrefabNodes.java",
+     "                    : runtime.find(ESComponent.class, candidate -> EsScriptNodes.matchesType(candidate, id));\n",
+     "                    : runtime.findAll(ESComponent.class, new ArrayList<>()).stream()\n"
+     "                            .filter(candidate -> EsScriptNodes.matchesType(candidate, id))\n"
+     "                            .findFirst().orElse(null);\n"),
 
     ("a write from outside a host's own handlers goes to the frame cache anyway",
      "src/main/java/com/lowdragmc/entitystudio/runtime/input/EsInputNodes.java",

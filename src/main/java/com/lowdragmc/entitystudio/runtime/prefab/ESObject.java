@@ -856,10 +856,28 @@ public class ESObject implements ESTarget {
      */
     @Nullable
     public <T> T getComponentInParent(Class<T> type) {
+        return getComponentInParent(type, ANYTHING);
+    }
+
+    /**
+     * The same, of the ones {@code accept} wants — the upward twin of
+     * {@link #getComponentInChildren(Class, Predicate)}.
+     *
+     * <p>⚠️ The boundary rule is the reason this is a method and not a loop at the call site: a
+     * caller picking by something other than the Java type (a component's type id, say) wrote the
+     * walk out again, and a second copy of "stop at a prefab boundary" is a second thing to keep
+     * right.
+     */
+    @Nullable
+    public <T> T getComponentInParent(Class<T> type, Predicate<? super T> accept) {
         for (ESObject object = this; object != null; object = object.parent) {
-            T found = object.getComponent(type);
-            if (found != null) {
-                return found;
+            for (ESComponent candidate : object.components()) {
+                if (type.isInstance(candidate)) {
+                    T typed = type.cast(candidate);
+                    if (accept.test(typed)) {
+                        return typed;
+                    }
+                }
             }
             if (object.prefabBoundary) {
                 return null;   // another asset: what it needs, it brings (isPrefabBoundary)
