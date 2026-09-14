@@ -58,14 +58,14 @@ public final class MeshDrawCall {
      * @return false when the GPU path is unavailable and the caller must fall back
      */
     public static boolean draw(MeshRenderData mesh, MeshSection section, @Nullable SkinPalette palette,
-                               PoseStack.Pose pose, ResourceLocation texture,
-                               float r, float g, float b, float a,
+                               PoseStack.Pose pose, DrawMaterial material,
                                int packedLight, int packedOverlay) {
         boolean deformInShader = palette != null;
         ShaderInstance shader = deformInShader ? ESShaders.skinned() : ESShaders.mesh();
         if (shader == null) {
             return false;
         }
+        ResourceLocation texture = material.texture();
         Minecraft minecraft = Minecraft.getInstance();
         // The light map and overlay have to be switched ON, not merely read: they are textures
         // vanilla binds around a render pass, and outside that pass unit 2 holds whatever was
@@ -74,11 +74,12 @@ public final class MeshDrawCall {
         minecraft.gameRenderer.lightTexture().turnOnLightLayer();
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
 
-        // entityCutoutNoCull's state, set explicitly because we are not going through a RenderType
+        // Set explicitly because we are not going through a RenderType — which is also what lets
+        // the material's own blend mode and two-sidedness be honoured at all: a RenderType is a
+        // fixed bundle, and those two are exactly what it fixes.
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(true);
-        RenderSystem.disableBlend();
-        RenderSystem.disableCull();
+        material.applyState();
 
         RenderSystem.setShaderTexture(0, texture);
         RenderSystem.setShader(() -> shader);
@@ -104,7 +105,11 @@ public final class MeshDrawCall {
 
         var vertexColor = shader.getUniform("VertexColor");
         if (vertexColor != null) {
-            vertexColor.set(r, g, b, a);
+            vertexColor.set(material.r(), material.g(), material.b(), material.a());
+        }
+        var alphaCutoff = shader.getUniform("AlphaCutoff");
+        if (alphaCutoff != null) {
+            alphaCutoff.set(material.cutoff());
         }
         var lightCoord = shader.getUniform("LightCoord");
         if (lightCoord != null) {
@@ -127,6 +132,7 @@ public final class MeshDrawCall {
         minecraft.gameRenderer.overlayTexture().teardownOverlayColor();
         minecraft.gameRenderer.lightTexture().turnOffLightLayer();
         RenderSystem.enableCull();
+        RenderSystem.disableBlend();
         return true;
     }
 

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawHelper;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
@@ -111,28 +112,15 @@ public final class MeshDrawing {
             SubMesh submesh = mesh.submesh(s);
             MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
             MaterialData material = renderer.materialForSlot(submesh.materialSlot());
-
-            ResourceLocation texture = MissingTextureAtlasSprite.getLocation();
-            float r = 1, g = 1, b = 1, a = 1;
-            boolean translucent = false;
-            if (material != null) {
-                // the base color by whatever its binding means — a texture by name, or a source the
-                // game supplies for this wearer, asked per draw and never cached by name
-                texture = TextureSources.resolve(material.baseColor(), renderer.hostEntity());
-                float[] tint = material.tint();
-                r = tint[0];
-                g = tint[1];
-                b = tint[2];
-                a = tint[3];
-                translucent = material.blend() == BlendMode.TRANSLUCENT;
-            }
+            DrawMaterial drawMaterial = DrawMaterial.of(material, renderer.hostEntity());
 
             if (recording != null) {
                 String key = material == null ? "" : material.name();
-                recording.put(key, texture);
+                recording.put(key, drawMaterial.texture());
                 var host = renderer.hostEntity();
                 if (host != null) {
-                    recordingByEntity.computeIfAbsent(host.getId(), id -> new LinkedHashMap<>()).put(key, texture);
+                    recordingByEntity.computeIfAbsent(host.getId(), id -> new LinkedHashMap<>())
+                            .put(key, drawMaterial.texture());
                 }
             }
 
@@ -147,9 +135,8 @@ public final class MeshDrawing {
                 // instanced path: queue it, and the whole crowd goes out in one call per group at
                 // the end of the entity pass
                 StudioProfiler.beginSubmit();
-                InstanceBatcher.enqueue(gpuMesh, section, texture, translucent, pose.pose(),
-                        sectionPalette, r, g, b, a, context.packedLight(),
-                        MeshDrawCall.defaultOverlay());
+                InstanceBatcher.enqueue(gpuMesh, section, drawMaterial, pose.pose(),
+                        sectionPalette, context.packedLight(), MeshDrawCall.defaultOverlay());
                 StudioProfiler.endSubmit();
                 // the path is decided here even though the draw happens at the frame's flush: what
                 // this section got is a fact about this queueing, and the batcher's own count is of
@@ -159,8 +146,8 @@ public final class MeshDrawing {
             }
             if (gpuMesh != null) {
                 StudioProfiler.beginSubmit();
-                boolean drawn = MeshDrawCall.draw(gpuMesh, section, sectionPalette, pose, texture,
-                        r, g, b, a, context.packedLight(), MeshDrawCall.defaultOverlay());
+                boolean drawn = MeshDrawCall.draw(gpuMesh, section, sectionPalette, pose,
+                        drawMaterial, context.packedLight(), MeshDrawCall.defaultOverlay());
                 StudioProfiler.endSubmit();
                 if (drawn) {
                     StudioProfiler.countDraw();
@@ -170,9 +157,17 @@ public final class MeshDrawing {
                 }
             }
 
-            VertexConsumer consumer = context.bufferSource().getBuffer(translucent
-                    ? RenderType.entityTranslucentCull(texture)
-                    : RenderType.entityCutoutNoCull(texture));
+            // ⚠️ The CPU fallback honours the blend mode and nothing else a material says. A vanilla
+            // RenderType is a fixed bundle of state — its cull mode and its 0.1 cutoff are baked
+            // into the type, not settable — so this path cannot be made to agree with the two above.
+            // That is one more reason it is a fallback and one more thing the counter exists to say.
+            VertexConsumer consumer = context.bufferSource().getBuffer(drawMaterial.blends()
+                    ? RenderType.entityTranslucentCull(drawMaterial.texture())
+                    : RenderType.entityCutoutNoCull(drawMaterial.texture()));
+            float r = drawMaterial.r();
+            float g = drawMaterial.g();
+            float b = drawMaterial.b();
+            float a = drawMaterial.a();
             // the two halves are separated because they are fixed by different work: skinning moves
             // to the vertex shader, re-submission is fixed by uploading the mesh once
             if (skinned) {

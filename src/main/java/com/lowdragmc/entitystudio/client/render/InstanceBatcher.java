@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
@@ -26,8 +27,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Collects every skinned draw of a frame and issues one call per (mesh, texture) group
+ * Collects every draw of a frame and issues one call per (mesh section, material) group
  * (design doc 08 §4).
+ *
+ * <p>Rigid and deformed geometry both come through here and are grouped the same way — a crowd of
+ * props and a crowd of characters differ only in whether a bone palette rides along in the
+ * per-instance data and which program reads it.
  *
  * <p>The non-instanced path already got the per-entity cost down to ~3µs, all of it per-draw
  * overhead rather than geometry: binding a shader, re-uploading its whole uniform set, and issuing
@@ -50,15 +55,24 @@ public final class InstanceBatcher {
     private static final int INSTANCE_TEXTURE_UNIT = 3;
 
     /**
-     * What can go out in one call: one section of one mesh's buffers, with one texture and one
-     * blend state.
+     * What can go out in one call: one section of one mesh's buffers, under one material's state.
      *
      * <p>⚠️ The <b>mesh</b> is part of the key and not just the section, because a morphed renderer
      * draws a private copy of the same section — same geometry by value, different buffers — and
      * merging those two would draw the crowd with one entity's face.
+     *
+     * <p>⚠️ And the material's <b>state</b> is in the key, not only its texture. Blending, culling
+     * and the alpha cutoff are set once per call, so two instances that disagree about any of them
+     * cannot share one — batching them would silently give the whole group the first one's answer.
      */
     private record GroupKey(MeshRenderData mesh, int section, ResourceLocation texture,
-                            boolean translucent, boolean deformed) {
+                            BlendMode blend, boolean twoSided, float cutoff, boolean deformed) {
+
+        static GroupKey of(MeshRenderData mesh, MeshSection section, DrawMaterial material,
+                           boolean deformed) {
+            return new GroupKey(mesh, section.index(), material.texture(), material.blend(),
+                    material.twoSided(), material.cutoff(), deformed);
+        }
     }
 
     private static final class Group {
@@ -91,13 +105,16 @@ public final class InstanceBatcher {
      * @param palette     the bone matrices, or null for rigid geometry — which is what a static prop
      *                    is, and what every section of a rigged model that carries no weights is
      */
-    public static void enqueue(MeshRenderData mesh, MeshSection section, ResourceLocation texture,
-                               boolean translucent, Matrix4f modelMatrix,
+    public static void enqueue(MeshRenderData mesh, MeshSection section, DrawMaterial material,
+                               Matrix4f modelMatrix,
                                @org.jetbrains.annotations.Nullable SkinPalette palette,
-                               float r, float g, float b, float a, int packedLight, int packedOverlay) {
-        Group group = GROUPS.computeIfAbsent(
-                new GroupKey(mesh, section.index(), texture, translucent, palette != null),
+                               int packedLight, int packedOverlay) {
+        Group group = GROUPS.computeIfAbsent(GroupKey.of(mesh, section, material, palette != null),
                 key -> new Group());
+        float r = material.r();
+        float g = material.g();
+        float b = material.b();
+        float a = material.a();
         int paletteTexels = palette == null ? 0 : palette.size() * 3;
         if (group.paletteTexels < 0) {
             group.paletteTexels = paletteTexels;
@@ -197,12 +214,10 @@ public final class InstanceBatcher {
         GL15.glBufferData(GL31.GL_TEXTURE_BUFFER, (long) floats * Float.BYTES, GL15.GL_STREAM_DRAW);
         GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, 0, uploadBuffer);
 
-        if (key.translucent()) {
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-        } else {
-            RenderSystem.disableBlend();
-        }
+        // the group's state, from the material every instance in it shares — the key made sure of
+        // that, because this is set once and applies to all of them
+        new DrawMaterial(key.texture(), 1f, 1f, 1f, 1f, key.blend(), key.twoSided(), key.cutoff())
+                .applyState();
 
         RenderSystem.setShaderTexture(0, key.texture());
         RenderSystem.setShader(() -> shader);
@@ -211,6 +226,10 @@ public final class InstanceBatcher {
                 minecraft.getWindow());
         RenderSystem.setupShaderLights(shader);
         shader.setSampler("Sampler0", minecraft.getTextureManager().getTexture(key.texture()).getId());
+        var alphaCutoff = shader.getUniform("AlphaCutoff");
+        if (alphaCutoff != null) {
+            alphaCutoff.set(key.cutoff());
+        }
         shader.apply();
 
         bindInstanceData(shader, strideTexels);
