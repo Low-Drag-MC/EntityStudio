@@ -1,0 +1,231 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+
+import java.util.List;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
+/**
+ * <b>Tags on a body, end to end</b>: a montage's {@code Tag Window} holds a tag on the entity's
+ * ability system component while it is open, a script reads it with the tag nodes every tick,
+ * hears it move with {@code On Tag Changed}, and puts a replicated tag of its own there — all on
+ * an entity, through the components that listen, with nothing hand-fired.
+ *
+ * <p>The window is {@code state.uncancelable} over 0.2–0.6 s of a 1 s montage; the script's own
+ * tag is {@code boss.phase}. What the nodes are asked is hierarchical throughout: the entry is on
+ * {@code state}, the count is of {@code state}, the query names {@code state}.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class TagNodesGameTest {
+
+    private static final String SCRIPT_REF = "file(./ldlib2/assets/entitystudio/scripts/tags.es_script.nbt)";
+    private static final String MONTAGE_REF = "file(./ldlib2/assets/entitystudio/montages/tagged.es_montage.nbt)";
+    private static final GameplayTag UNCANCELABLE = GameplayTag.of("state.uncancelable");
+    private static final GameplayTag PHASE = GameplayTag.of("boss.phase");
+
+    private TagNodesGameTest() {
+    }
+
+    // ---- the script ----
+
+    private static CompoundTag tagScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        // Begin Play -> Add Loose Tag(boss.phase, replicated) -> added = ok -> Play Montage -> played = instanceId
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel addPhase = addNode(model, EsTagNodes.AddLooseTag.class, new Vector2f(200, 0));
+        setInputConstant(addPhase, EsTagNodes.TAG_PIN, PHASE.name());
+        setInputConstant(addPhase, "replicated", true);
+        wire(model, begin, "next", addPhase, "trigger");
+        NodeModel setAdded = setFrom(model, "added", addPhase, "ok", 400, 0);
+        wire(model, addPhase, "next", setAdded, "trigger");
+        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(600, 0));
+        setInputConstant(play, "montage", MONTAGE_REF);
+        wire(model, setAdded, "next", play, "trigger");
+        NodeModel setPlayed = setFrom(model, "played", play, "instanceId", 800, 0);
+        wire(model, play, "next", setPlayed, "trigger");
+
+        // Tick -> has = Has Tag(state.uncancelable); stateCount = Get Tag Count(state);
+        //         owned = Get Owned Tags; queryOk = Tag Query(allOf(any(state), any(boss.phase)));
+        //         matches = Tag Matches(state.uncancelable, state); hasAll = Has All Tags(state, boss)
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
+        NodeModel has = addNode(model, EsTagNodes.HasTag.class, new Vector2f(200, 450));
+        setInputConstant(has, EsTagNodes.TAG_PIN, UNCANCELABLE.name());
+        NodeModel setHas = setFrom(model, "has", has, "has", 300, 300);
+        wire(model, tick, "next", setHas, "trigger");
+        NodeModel count = addNode(model, EsTagNodes.GetTagCount.class, new Vector2f(400, 450));
+        setInputConstant(count, EsTagNodes.TAG_PIN, "state");
+        NodeModel setCount = setFrom(model, "stateCount", count, "count", 500, 300);
+        wire(model, setHas, "next", setCount, "trigger");
+        NodeModel owned = addNode(model, EsTagNodes.GetOwnedTags.class, new Vector2f(600, 450));
+        NodeModel setOwned = setFrom(model, "owned", owned, EsTagNodes.TAGS_PIN, 700, 300);
+        wire(model, setCount, "next", setOwned, "trigger");
+        NodeModel query = addNode(model, EsTagNodes.TagQuery.class, new Vector2f(800, 450));
+        setInputConstant(query, EsTagNodes.QUERY_PIN, "allOf(any(state), any(boss.phase))");
+        NodeModel setQuery = setFrom(model, "queryOk", query, "matches", 900, 300);
+        wire(model, setOwned, "next", setQuery, "trigger");
+        NodeModel matches = addNode(model, EsTagNodes.TagMatches.class, new Vector2f(1000, 450));
+        setInputConstant(matches, EsTagNodes.TAG_PIN, UNCANCELABLE.name());
+        setInputConstant(matches, EsTagNodes.OTHER_PIN, "state");
+        NodeModel setMatches = setFrom(model, "matches", matches, "matches", 1100, 300);
+        wire(model, setQuery, "next", setMatches, "trigger");
+        NodeModel hasAll = addNode(model, EsTagNodes.HasAllTags.class, new Vector2f(1200, 450));
+        setInputConstant(hasAll, EsTagNodes.TAGS_PIN, "state, boss");
+        NodeModel setHasAll = setFrom(model, "hasAll", hasAll, "has", 1300, 300);
+        wire(model, setMatches, "next", setHasAll, "trigger");
+
+        // On Tag Changed(state) -> changedTag, changedCount, changedHeld
+        NodeModel changed = addNode(model, EsTagNodes.OnTagChanged.class, new Vector2f(0, 700));
+        setOption(changed, EsTagNodes.OnTagChanged.FILTER_OPTION, "state");
+        NodeModel setTag = setFrom(model, "changedTag", changed, EsTagNodes.TAG_PIN, 300, 700);
+        wire(model, changed, "next", setTag, "trigger");
+        NodeModel setChangedCount = setFrom(model, "changedCount", changed, "count", 500, 700);
+        wire(model, setTag, "next", setChangedCount, "trigger");
+        NodeModel setHeld = setFrom(model, "changedHeld", changed, "held", 700, 700);
+        wire(model, setChangedCount, "next", setHeld, "trigger");
+        // and one on a tag that never moves
+        NodeModel quiet = addNode(model, EsTagNodes.OnTagChanged.class, new Vector2f(0, 900));
+        setOption(quiet, EsTagNodes.OnTagChanged.FILTER_OPTION, "somebody.else");
+        wire(model, quiet, "next", setFrom(model, "wrong", quiet, "count", 300, 900), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** A 1 s montage with a tag window over 0.2–0.6 s. */
+    private static Montage tagged() {
+        return ESGameTestHelpers.montageOf("tagged", "swing", 1f,
+                List.of(new MontageSection("A", 0f)),
+                new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""), true,
+                NotifyEvent.state(1, 0.2f, 0.4f, 0, new TagWindowNotify(UNCANCELABLE)));
+    }
+
+    private static int frames;
+
+    private static void until(GameTestHelper helper, net.minecraft.world.entity.Entity pig, String what,
+                              java.util.function.BooleanSupplier done, int limit) {
+        int deadline = frames + limit;
+        while (!done.getAsBoolean() && frames < deadline) {
+            frameThenTick(pig);
+            frames++;
+        }
+        assertTrue(helper, what + " (by frame " + frames + ", limit " + deadline + ")", done.getAsBoolean());
+    }
+
+    private record Fixture(net.minecraft.world.entity.Entity pig, AnimationBlueprintComponent blueprint,
+                           ScriptComponent script, AbilitySystemComponent system) {
+    }
+
+    private static Fixture fixture(GameTestHelper helper, Montage montage) {
+        CompoundTag script = tagScript();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, montageSlotBlueprint("idle"),
+                clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+                                : constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? montage : null),
+                root -> {
+                    root.addComponent(new AbilitySystemComponent());
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(SCRIPT_REF);
+                    root.addComponent(scripted);
+                });
+        component.setUpdateRateOptimization(false);
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        AbilitySystemComponent system = AbilitySystems.of(pig);
+        assertTrue(helper, "the script rides beside the blueprint", scripted != null);
+        assertTrue(helper, "the entity's ability system is found from the entity", system != null);
+        assertTrue(helper, "and from the animated object",
+                AbilitySystems.of(component.owner()) == system);
+        frames = 0;
+        return new Fixture(pig, component, scripted, system);
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTagWindowIsReadHeardAndCountedByTheScript(GameTestHelper helper) {
+        Fixture f = fixture(helper, tagged());
+        until(helper, f.pig, "Begin Play played the montage", () -> f.script.runner() != null
+                && f.script.runner().variable("played") instanceof Integer id && id > 0, 3);
+        EsScriptRunner runner = f.script.runner();
+        assertEq(helper, "the server is the authority, so the replicated add was taken", true, runner.variable("added"));
+        assertTrue(helper, "and it is in the replicated layer", f.system.replicatedTags().hasTagExact(PHASE));
+        assertTrue(helper, "Tag Matches: state.uncancelable is under state", Boolean.TRUE.equals(runner.variable("matches")));
+        assertTrue(helper, "an entry on a tag that never moves stayed quiet", runner.variable("wrong") == null);
+
+        // a server entity: the montage advances a twentieth of a second per tick, so 0.2 s is four ticks
+        until(helper, f.pig, "the window opened and Has Tag says so", () -> Boolean.TRUE.equals(runner.variable("has")), 8);
+        assertTrue(helper, "not before its instant: " + frames, frames >= 4);
+        assertTrue(helper, "the component holds it, locally", f.system.hasTag(UNCANCELABLE)
+                && f.system.localTags().hasTagExact(UNCANCELABLE));
+        assertEq(helper, "Get Tag Count(state) counts the window", 1, runner.variable("stateCount"));
+        assertTrue(helper, "Get Owned Tags lists both: " + runner.variable("owned"),
+                runner.variable("owned") instanceof String owned
+                        && owned.contains(UNCANCELABLE.name()) && owned.contains(PHASE.name()));
+        assertEq(helper, "the query over both layers holds", true, runner.variable("queryOk"));
+        assertEq(helper, "Has All Tags(state, boss), hierarchically", true, runner.variable("hasAll"));
+        assertEq(helper, "On Tag Changed(state) heard the child open, as state", "state", runner.variable("changedTag"));
+        assertEq(helper, "with state's count", 1, runner.variable("changedCount"));
+        assertEq(helper, "held", true, runner.variable("changedHeld"));
+
+        until(helper, f.pig, "the window closed at 0.6 s and Has Tag says so",
+                () -> Boolean.FALSE.equals(runner.variable("has")), 12);
+        assertTrue(helper, "the component let go", !f.system.hasTag(UNCANCELABLE));
+        assertEq(helper, "On Tag Changed heard the close", false, runner.variable("changedHeld"));
+        assertEq(helper, "with a count of zero", 0, runner.variable("changedCount"));
+        assertEq(helper, "the query no longer holds", false, runner.variable("queryOk"));
+        assertTrue(helper, "the replicated tag is untouched by the window", f.system.hasTag(PHASE));
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A montage cut short inside a tag window lets go of the tag</b> — the reason a window
+     * is the notify runtime's and not a script variable set on Begin and cleared on End.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageCutShortInsideATagWindowLetsGoOfTheTag(GameTestHelper helper) {
+        Montage montage = ESGameTestHelpers.montageOf("tagged", "swing", 1f,
+                List.of(new MontageSection("A", 0f)),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), true,
+                NotifyEvent.state(1, 0.2f, 0.6f, 0, new TagWindowNotify(UNCANCELABLE)));
+        Fixture f = fixture(helper, montage);
+        until(helper, f.pig, "Begin Play played the montage", () -> f.script.runner() != null
+                && f.script.runner().variable("played") instanceof Integer id && id > 0, 3);
+        until(helper, f.pig, "the window is open", () -> f.system.hasTag(UNCANCELABLE), 8);
+        f.blueprint.montages().stop(0f, montage);
+        until(helper, f.pig, "the tag went with the montage that held it",
+                () -> !f.system.hasTag(UNCANCELABLE), 4);
+        // the script's Tick reads on the next tick, after the frame that ended the window
+        until(helper, f.pig, "and the graph saw it go",
+                () -> Boolean.FALSE.equals(f.script.runner().variable("has")), 2);
+        helper.succeed();
+    }
+}

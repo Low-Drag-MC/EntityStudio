@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.notify.TestNotifies;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
@@ -76,9 +77,10 @@ class MontageCodecTest {
      * left every test green while every tag an author typed was lost on save — and a {@code #tag}
      * montage filter that matches nothing does not complain, it just never fires.
      *
-     * <p>What comes back is the <b>normalised</b> form ({@code Montage.normalizeTags}: trimmed,
-     * lower-cased, de-duplicated, blanks dropped), which is the same list the filter compares
-     * against, so this asserts the pair rather than the writer alone.
+     * <p>What comes back is the <b>normalised</b> form (a {@code GameplayTagContainer}: trimmed,
+     * lower-cased, de-duplicated, blanks dropped), which is the same set the filter asks, so this
+     * asserts the pair rather than the writer alone. A name that is not a tag is dropped, not kept
+     * as junk and not fatal.
      */
     @Test
     void tagsSurviveTheRoundTripInTheFormAFilterCompares() {
@@ -87,15 +89,17 @@ class MontageCodecTest {
                 Montage.defaultSections(), MontageBlend.DEFAULT, MontageBlend.DEFAULT, -1f, true, "", 0,
                 new NotifyEvent[0], new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
                 new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
-                List.of(" Attack ", "combo", "ATTACK", ""));
+                List.of(" Ability.Attack.Light ", "combo", "ABILITY.ATTACK.LIGHT", "", "not a tag"));
 
         Montage back = MontageCodec.read(MontageCodec.write(tagged));
 
-        assertEquals(List.of("attack", "combo"), back.tags(),
-                "trimmed, folded and de-duplicated, as the filter compares them");
-        assertTrue(back.hasTag("attack"));
-        assertTrue(back.hasTag("combo"));
-        assertFalse(back.hasTag("parry"));
+        assertEquals(List.of(GameplayTag.of("ability.attack.light"), GameplayTag.of("combo")),
+                back.tags().explicit(), "trimmed, folded and de-duplicated, as the filter compares them");
+        assertTrue(back.hasTag(GameplayTag.of("ability.attack.light")));
+        assertTrue(back.hasTag(GameplayTag.of("ability.attack")), "hierarchical: the parent is carried");
+        assertTrue(back.hasTag(GameplayTag.of("combo")));
+        assertFalse(back.hasTag(GameplayTag.of("parry")));
+        assertFalse(back.hasTag(null));
     }
 
     /** A montage with no tags writes no tag key at all — the default costs nothing on disk. */

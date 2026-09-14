@@ -102,12 +102,14 @@ public class MontageBasicSettingsPanel extends UIElement {
             groupRow.setTips(Component.translatable("es.montage.group.tips"));
             group.addConfigurator(groupRow);
 
-            StringConfigurator tagsRow = new StringConfigurator("es.montage.tags", document::tagsText,
+            // rows of tag pickers, not a text box: the vocabulary is the registry's, and a picker is
+            // how an author finds out what is in it
+            var tagsRow = new com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator(
+                    "es.montage.tags", document::tagsText,
                     value -> {
                         if (readOnly) return;
                         view.editRow("es.montage.edit.tags", () -> document.setTagsText(value));
-                    },
-                    document.tagsText(), false);
+                    }, false);
             tagsRow.setTips(Component.translatable("es.montage.tags.tips"));
             group.addConfigurator(tagsRow);
 

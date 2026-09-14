@@ -136,12 +136,9 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
 
     private String name;
     private String group = Montage.DEFAULT_GROUP;
-    /**
-     * What kind of montage this is — see {@link Montage#tags()}. Authored as one comma-separated
-     * row, because a set of short words is what it is and a list widget would be three clicks for
-     * two of them.
-     */
-    private final List<String> tags = new ArrayList<>();
+    /** What kind of montage this is — see {@link Montage#tags()}. Edited in place by the tags row. */
+    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags =
+            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
     private final List<Slot> slots = new ArrayList<>();
     private final List<Section> sections = new ArrayList<>();
     private MontageBlend blendIn = MontageBlend.DEFAULT;
@@ -174,7 +171,7 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
     public static MontageDocument fromAsset(Montage montage) {
         MontageDocument doc = new MontageDocument(montage.name());
         doc.group = montage.group();
-        doc.tags.addAll(montage.tags());
+        doc.tags.set(montage.tags());
         for (int s = 0; s < montage.slotTrackCount(); s++) {
             MontageSlotTrack track = montage.slotTrack(s);
             Slot slot = new Slot(track.slot());
@@ -275,26 +272,22 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         touch();
     }
 
-    /** The tags, as the row shows them: comma separated, in order. */
+    /** The tags, as the row shows them: comma separated names, in order. */
     public String tagsText() {
-        return String.join(", ", tags);
+        return tags.write();
     }
 
-    /** Takes the row's text. {@link Montage} folds and deduplicates them; this only splits. */
+    /** Takes the row's text; a name that is not a tag is dropped by the parse. */
     public void setTagsText(@Nullable String value) {
-        List<String> next = new ArrayList<>();
-        if (value != null) {
-            for (String part : value.split(",")) {
-                String trimmed = part.trim();
-                if (!trimmed.isEmpty()) {
-                    next.add(trimmed);
-                }
-            }
-        }
-        if (next.equals(tags)) return;
-        tags.clear();
-        tags.addAll(next);
+        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer next =
+                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(value);
+        if (next.equals(tags) && next.explicit().equals(tags.explicit())) return;
+        tags.set(next);
         touch();
+    }
+
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags() {
+        return tags;
     }
 
     public MontageBlend blendIn() { return blendIn; }

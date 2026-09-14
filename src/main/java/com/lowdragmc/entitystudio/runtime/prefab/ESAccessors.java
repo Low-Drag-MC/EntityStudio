@@ -102,6 +102,36 @@ public final class ESAccessors {
                 .copyMark(generator -> generator == null ? null : generator.copy())
                 .build(), 100);
 
+        // A gameplay tag persists as its bare name — the same StringTag a montage's tag list wrote
+        // before the type existed — and is interned, so a copy is the same object.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTag.class)
+                .codec(com.lowdragmc.entitystudio.core.tags.GameplayTag.CODEC)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTag::of,
+                        com.lowdragmc.entitystudio.core.tags.GameplayTag::name))
+                .build(), 100);
+
+        // A set of tags: a list of names on disk, and MUTABLE — the Inspector edits it in place —
+        // so a copy has to be a new container, exactly as ESObjectRef above.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.class)
+                .codec(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.CODEC)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer::parse,
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer::write))
+                .copyMark(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer::copy)
+                .build(), 100);
+
+        // A query is its text, immutable.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.class)
+                .codec(com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.CODEC)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagQuery::parse,
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagQuery::write))
+                .build(), 100);
+
         // An Anim Dynamics sphere limit — same shape, same reason, same mutability.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
                         com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit.class)

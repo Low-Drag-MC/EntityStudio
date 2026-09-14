@@ -256,6 +256,24 @@ public final class EditorAssetBridge {
                                          Consumer<ESComponent> setter, Supplier<ESObject> root) {
             return new ComponentRefConfigurator(name, () -> getter.get().resolve(root.get()), setter, "None");
         }
+
+        @Override
+        public Configurator gameplayTag(String name, Supplier<String> getter, Consumer<String> setter) {
+            return new com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator(
+                    name, getter, setter, false);
+        }
+
+        @Override
+        public Configurator tagContainer(String name, Supplier<String> getter, Consumer<String> setter) {
+            return new com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator(
+                    name, getter, setter, false);
+        }
+
+        @Override
+        public Configurator tagQuery(String name, Supplier<String> getter, Consumer<String> setter) {
+            return new com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator(
+                    name, getter, setter, false);
+        }
     }
 
     /**

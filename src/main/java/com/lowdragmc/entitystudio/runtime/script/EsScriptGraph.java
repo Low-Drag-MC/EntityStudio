@@ -97,7 +97,9 @@ public class EsScriptGraph extends BlueprintGraph {
         EsCombatNodes.init();
         EsMovementNodes.init();
         EsControllerNodes.init();
+        EsTagNodes.init();
         EsScriptTypeHandles.init();
+        EsTagTypeHandles.init();
     }
 
     /**
@@ -119,6 +121,10 @@ public class EsScriptGraph extends BlueprintGraph {
                 addOnce(types, EsScriptTypeHandles.COMPONENT);
                 for (TypeHandle asset : EsAssetTypeHandles.all()) {
                     addOnce(types, asset);
+                }
+                // a tag, a set of tags, a query — each editable on the variable and exposable
+                for (TypeHandle tag : EsTagTypeHandles.all()) {
+                    addOnce(types, tag);
                 }
                 return types;
             }

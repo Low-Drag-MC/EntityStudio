@@ -712,11 +712,13 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
      "        EsScriptRunner active = runner();\n"
      "        listenForMontages();\n"
+     "        listenForTags();\n"
      "        if (active != null) {\n"
      "            followTreeChanges(active);\n"
      "        }\n"
      "        beginIfDue();\n",
      "        EsScriptRunner active = runner();\n"
+     "        listenForTags();\n"
      "        if (active != null) {\n"
      "            followTreeChanges(active);\n"
      "        }\n"

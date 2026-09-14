@@ -1,0 +1,376 @@
+package com.lowdragmc.entitystudio.runtime.ability;
+
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.tags.TagWire;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * <b>The one place gameplay state lives on a body</b> — Unreal's {@code UAbilitySystemComponent}.
+ *
+ * <p>Deliberately one component and not four services, for the reason Unreal's README gives
+ * ({@code GameplayAbilities/README.md:27}): "by funneling all of the functionality through the ASC,
+ * we are able to better encapsulate and enforce the rules about activation, replication, prediction,
+ * and side-effects". Tags, attributes, effects and abilities each have their own layer beneath this
+ * class; what they share is the owner, the wire and the rules, and those are here.
+ *
+ * <h2>This round: the tag layer</h2>
+ *
+ * <p>Two counted tag sets, and the questions every gate asks of their union:
+ *
+ * <ul>
+ *   <li><b>Local</b> tags — {@link #addLooseTag}. Held by <i>this copy</i> of the body because
+ *       something on this side put them there: a montage window that opened, a predicted ability
+ *       that started. Every side that plays the montage opens the window itself, so the tag is never
+ *       sent; sending it would add a round trip's lag and a second copy on the side that already has
+ *       it. Unreal's loose tags are local for the same reason.</li>
+ *   <li><b>Replicated</b> tags — {@link #addReplicatedTag}. Decided by the authority and told to every
+ *       watcher: a phase a boss entered, a status a server-side script set. A client cannot add one;
+ *       it sees the server's.</li>
+ * </ul>
+ *
+ * <p>{@link #hasTag} is true when either holds it, {@link #tagCount} is the sum, and a listener
+ * hears the combined count — so nothing above this class knows there are two, which is the point:
+ * an ability blocked by {@code state.stunned} does not care whether the stun came over the wire.
+ *
+ * <p>⚠️ Unreal's 5.7 answer is per-tag replication <i>state</i> on one container
+ * ({@code EGameplayTagReplicationState}); the two-container form is the same idea with the state
+ * decided at the call rather than carried on every entry, and it fits a wire that is one
+ * {@code custom} field per component.
+ */
+public class AbilitySystemComponent extends ESComponent {
+
+    public static final String TYPE = "ability_system";
+
+    /** A registration on {@link #addTagListener}, for removal. */
+    public record TagRegistration(GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {
+    }
+
+    private final GameplayTagCountContainer localTags = new GameplayTagCountContainer();
+    private final GameplayTagCountContainer replicatedTags = new GameplayTagCountContainer();
+
+    /** Outer listeners, per tag; only tags something listens on have an entry. */
+    private final Map<GameplayTag, List<TagRegistration>> tagListeners = new HashMap<>(0);
+    private final List<TagRegistration> anyTagListeners = new ArrayList<>(0);
+    /** The hooks on the two containers, made when the first outer listener arrives. */
+    @Nullable
+    private GameplayTagCountContainer.Registration localHook;
+    @Nullable
+    private GameplayTagCountContainer.Registration replicatedHook;
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    // ---- reading: the union of both layers ----
+
+    /** <b>Hierarchical</b>: the body holds {@code tag} or anything under it, from either layer. */
+    public boolean hasTag(@Nullable GameplayTag tag) {
+        return localTags.hasTag(tag) || replicatedTags.hasTag(tag);
+    }
+
+    public boolean hasTagExact(@Nullable GameplayTag tag) {
+        return localTags.hasTagExact(tag) || replicatedTags.hasTagExact(tag);
+    }
+
+    /** Hierarchical; false for an empty argument. */
+    public boolean hasAny(@Nullable GameplayTagContainer tags) {
+        return localTags.hasAny(tags) || replicatedTags.hasAny(tags);
+    }
+
+    /** Hierarchical; true for an empty argument. */
+    public boolean hasAll(@Nullable GameplayTagContainer tags) {
+        if (tags == null) {
+            return true;
+        }
+        for (GameplayTag tag : tags.explicit()) {
+            if (!hasTag(tag)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public boolean hasAnyExact(@Nullable GameplayTagContainer tags) {
+        return localTags.hasAnyExact(tags) || replicatedTags.hasAnyExact(tags);
+    }
+
+    public boolean hasAllExact(@Nullable GameplayTagContainer tags) {
+        if (tags == null) {
+            return true;
+        }
+        for (GameplayTag tag : tags.explicit()) {
+            if (!hasTagExact(tag)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The count of {@code tag} and everything under it, both layers together. */
+    public int tagCount(@Nullable GameplayTag tag) {
+        return localTags.count(tag) + replicatedTags.count(tag);
+    }
+
+    /**
+     * Every tag held, as one container — what a {@link GameplayTagQuery} is asked about.
+     * Built on request: a query is rare next to a {@link #hasTag}.
+     */
+    public GameplayTagContainer ownedTags() {
+        GameplayTagContainer owned = new GameplayTagContainer();
+        owned.addAll(localTags.explicitTags());
+        owned.addAll(replicatedTags.explicitTags());
+        return owned;
+    }
+
+    public boolean matches(GameplayTagQuery query) {
+        return query.matches(ownedTags());
+    }
+
+    public boolean meets(GameplayTagRequirements requirements) {
+        if (requirements.isEmpty()) {
+            return true;
+        }
+        return requirements.met(ownedTags());
+    }
+
+    /** The local layer — for tests and debug views; write through {@link #addLooseTag}. */
+    public GameplayTagCountContainer localTags() {
+        return localTags;
+    }
+
+    /** The replicated layer — for tests and debug views; write through {@link #addReplicatedTag}. */
+    public GameplayTagCountContainer replicatedTags() {
+        return replicatedTags;
+    }
+
+    // ---- writing ----
+
+    /** Holds {@code tag} on this copy, {@code count} more times. Unreal's {@code AddLooseGameplayTag}. */
+    public void addLooseTag(@Nullable GameplayTag tag, int count) {
+        localTags.updateCount(tag, Math.max(0, count));
+    }
+
+    public void addLooseTag(@Nullable GameplayTag tag) {
+        addLooseTag(tag, 1);
+    }
+
+    /** Lets go of {@code tag} on this copy, {@code count} times; never below zero. */
+    public void removeLooseTag(@Nullable GameplayTag tag, int count) {
+        localTags.updateCount(tag, -Math.max(0, count));
+    }
+
+    public void removeLooseTag(@Nullable GameplayTag tag) {
+        removeLooseTag(tag, 1);
+    }
+
+    /** Sets the local count outright — Unreal's {@code SetLooseGameplayTagCount}. */
+    public void setLooseTagCount(@Nullable GameplayTag tag, int count) {
+        localTags.setCount(tag, count);
+    }
+
+    /**
+     * Holds {@code tag} for every watcher — the authority's decision, replicated.
+     *
+     * @return false on a client, where the call is refused: the server's copy is what this side
+     *         will be shown, and a local change here would be overwritten by the next update
+     */
+    public boolean addReplicatedTag(@Nullable GameplayTag tag, int count) {
+        if (!isAuthority()) {
+            refuse("add");
+            return false;
+        }
+        replicatedTags.updateCount(tag, Math.max(0, count));
+        markStateDirty();
+        return true;
+    }
+
+    public boolean addReplicatedTag(@Nullable GameplayTag tag) {
+        return addReplicatedTag(tag, 1);
+    }
+
+    public boolean removeReplicatedTag(@Nullable GameplayTag tag, int count) {
+        if (!isAuthority()) {
+            refuse("remove");
+            return false;
+        }
+        replicatedTags.updateCount(tag, -Math.max(0, count));
+        markStateDirty();
+        return true;
+    }
+
+    public boolean removeReplicatedTag(@Nullable GameplayTag tag) {
+        return removeReplicatedTag(tag, 1);
+    }
+
+    public boolean setReplicatedTagCount(@Nullable GameplayTag tag, int count) {
+        if (!isAuthority()) {
+            refuse("set");
+            return false;
+        }
+        replicatedTags.setCount(tag, count);
+        markStateDirty();
+        return true;
+    }
+
+    private void refuse(String what) {
+        ESRpc.warnOnce("asc-replicated-tag-client:" + what,
+                "a client asked to {} a replicated tag; only the server holds those — use a loose tag "
+                        + "for this copy, or make the change on the authority", what);
+    }
+
+    /**
+     * Whether this copy decides. A tree on no entity — the editor, a fixture — is its own
+     * authority, the same answer {@code ScriptContext} gives a tree with no host.
+     */
+    public boolean isAuthority() {
+        PrefabInstance tree = owner() == null ? null : owner().tree();
+        Entity host = tree == null ? null : tree.host();
+        return host == null || !host.level().isClientSide();
+    }
+
+    // ---- listening: the combined count ----
+
+    /**
+     * Hears changes to a tag's combined count. Unreal's {@code RegisterGameplayTagEvent}; the
+     * two flavours are {@link EventType}'s.
+     */
+    public TagRegistration addTagListener(GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {
+        ensureHooks();
+        TagRegistration registration = new TagRegistration(tag, type, listener);
+        tagListeners.computeIfAbsent(tag, t -> new ArrayList<>(2)).add(registration);
+        return registration;
+    }
+
+    /** Hears every tag — Unreal's {@code RegisterGenericGameplayTagEvent}. */
+    public TagRegistration addTagListener(EventType type, GameplayTagCountContainer.Listener listener) {
+        ensureHooks();
+        TagRegistration registration = new TagRegistration(GameplayTag.NONE, type, listener);
+        anyTagListeners.add(registration);
+        return registration;
+    }
+
+    public void removeTagListener(@Nullable TagRegistration registration) {
+        if (registration == null) {
+            return;
+        }
+        if (registration.tag.isNone()) {
+            anyTagListeners.remove(registration);
+            return;
+        }
+        List<TagRegistration> on = tagListeners.get(registration.tag);
+        if (on != null && on.remove(registration) && on.isEmpty()) {
+            tagListeners.remove(registration.tag);
+        }
+    }
+
+    private void ensureHooks() {
+        if (localHook != null) {
+            return;
+        }
+        localHook = localTags.addListener(EventType.ANY_COUNT_CHANGE,
+                (tag, now, was) -> onLayerChanged(tag, now, was, replicatedTags));
+        replicatedHook = replicatedTags.addListener(EventType.ANY_COUNT_CHANGE,
+                (tag, now, was) -> onLayerChanged(tag, now, was, localTags));
+    }
+
+    /** One layer moved; the count the outside sees is that plus the other layer, before and after. */
+    private void onLayerChanged(GameplayTag tag, int now, int was, GameplayTagCountContainer other) {
+        int otherCount = other.count(tag);
+        int newCombined = now + otherCount;
+        int oldCombined = was + otherCount;
+        boolean significant = (oldCombined == 0) != (newCombined == 0);
+        List<TagRegistration> on = tagListeners.get(tag);
+        if (on != null) {
+            for (TagRegistration registration : on.toArray(new TagRegistration[0])) {
+                if (registration.type == EventType.ANY_COUNT_CHANGE || significant) {
+                    registration.listener.onTagCountChanged(tag, newCombined, oldCombined);
+                }
+            }
+        }
+        if (!anyTagListeners.isEmpty()) {
+            for (TagRegistration registration : anyTagListeners.toArray(new TagRegistration[0])) {
+                if (registration.type == EventType.ANY_COUNT_CHANGE || significant) {
+                    registration.listener.onTagCountChanged(tag, newCombined, oldCombined);
+                }
+            }
+        }
+    }
+
+    // ---- replication: the replicated layer, as one field ----
+
+    /**
+     * The replicated tags travel as one {@code custom} field: {@code count}, then per tag its wire
+     * form ({@link TagWire}) and its explicit count. NET only — a tag is a decision the world made
+     * <i>now</i>, not one it reloads; Unreal saves none of this either.
+     */
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(AbilitySystemComponent.class)
+                .custom("tags", ESStateField.NET, AbilitySystemComponent::writeTags,
+                        AbilitySystemComponent::readTags);
+    }
+
+    private void writeTags(ESStateOut out) {
+        out.varInt(replicatedTags.size());
+        replicatedTags.forEachExplicit((tag, count) -> {
+            TagWire.write(out, tag);
+            out.varInt(count);
+        });
+    }
+
+    /**
+     * Takes the authority's set as this copy's replicated layer: what it holds that we do not is
+     * added, what we hold that it does not is dropped, and every difference goes through the
+     * container so a listener hears it as the change it is.
+     */
+    private void readTags(ESStateIn in) {
+        int count = in.varInt();
+        Object2IntOpenHashMap<GameplayTag> incoming = new Object2IntOpenHashMap<>(Math.max(1, count));
+        incoming.defaultReturnValue(0);
+        for (int i = 0; i < count; i++) {
+            GameplayTag tag = TagWire.read(in);
+            int held = in.varInt();
+            if (!tag.isNone() && held > 0) {
+                incoming.put(tag, held);
+            }
+        }
+        List<GameplayTag> gone = new ArrayList<>(0);
+        replicatedTags.forEachExplicit((tag, held) -> {
+            if (!incoming.containsKey(tag)) {
+                gone.add(tag);
+            }
+        });
+        for (GameplayTag tag : gone) {
+            replicatedTags.setCount(tag, 0);
+        }
+        for (var entry : incoming.object2IntEntrySet()) {
+            replicatedTags.setCount(entry.getKey(), entry.getIntValue());
+        }
+    }
+
+    @Override
+    public String toString() {
+        return "AbilitySystemComponent{local=" + localTags + ", replicated=" + replicatedTags + "}";
+    }
+}

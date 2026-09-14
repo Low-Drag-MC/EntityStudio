@@ -82,6 +82,12 @@ public class EntityStudio {
                     // type that is not registered when a clip is read loads as an unknown notify
                     // that never fires. The client adds its sound and effect types on its own side.
                     com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes.bootstrap();
+                    // The tag vocabulary: the framework's own roots, then every table in the
+                    // library. Both sides, so an asset read on either names tags that exist; the
+                    // wire's index table is built separately, by the server, when it starts
+                    // (GameplayTagNetwork) and handed to each client on login.
+                    com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.bootstrap();
+                    com.lowdragmc.entitystudio.runtime.tags.TagTables.load();
                     // Before any level tracks anybody: ServerEntity copies the answer into a final
                     // field in its constructor, so a player tracked before this ran would keep the
                     // vanilla answer for the whole session.

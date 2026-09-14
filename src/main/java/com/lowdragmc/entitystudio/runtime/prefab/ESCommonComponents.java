@@ -201,5 +201,13 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.input.InputContextComponent::new)
                 .category(ESComponentType.CONTROL)
                 .allowMultiple());
+        // The gameplay funnel — tags this round, attributes and effects and abilities after it.
+        // One per body, both sides: the server decides, every copy holds what it is told plus what
+        // its own animation windows put there (doc 33 §4.6). Does not tick yet; the effect layer
+        // will give it a tick for durations and periods.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent::new)
+                .category(ESComponentType.GAMEPLAY));
     }
 }

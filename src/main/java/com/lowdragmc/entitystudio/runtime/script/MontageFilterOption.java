@@ -107,10 +107,11 @@ public final class MontageFilterOption {
             case MONTAGE -> rows.addConfigurator(InspectorFields.assetRef("", ESAssetKinds.MONTAGE,
                     () -> value.getValue() instanceof String ref ? ref : "",
                     ref -> value.setValue(ref == null ? "" : ref)));
-            case TAG -> rows.addConfigurator(new StringConfigurator("",
+            // the tag picker: the filter is hierarchical now, so "#ability.attack" is a choice of
+            // the parent, and the picker offers parents
+            case TAG -> rows.addConfigurator(InspectorFields.gameplayTag("",
                     () -> MontageFilter.tagOf(value.getValue() instanceof String s ? s : ""),
-                    tag -> value.setValue(tag == null || tag.isBlank() ? "" : MontageFilter.forTag(tag)),
-                    "", false));
+                    tag -> value.setValue(tag == null || tag.isBlank() ? "" : MontageFilter.forTag(tag))));
             case NAME -> rows.addConfigurator(new StringConfigurator("",
                     () -> value.getValue() instanceof String s ? s : "",
                     name -> value.setValue(name == null ? "" : name),

@@ -29,5 +29,6 @@ public final class RuntimeNotifyTypes {
         NotifyTypes.register(ScriptNotify.TYPE);
         NotifyTypes.register(ScriptNotifyState.TYPE);
         NotifyTypes.register(AttackNotify.TYPE);
+        NotifyTypes.register(TagWindowNotify.TYPE);
     }
 }

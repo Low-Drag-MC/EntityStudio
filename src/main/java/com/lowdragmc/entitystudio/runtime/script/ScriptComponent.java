@@ -151,6 +151,15 @@ public class ScriptComponent extends ESComponent
     private MontagePlayer montagesListenedTo;
     /** The tree shape {@link #listenForMontages} last searched; {@code -1} means "not yet". */
     private int listenEpoch = -1;
+    /** The script's {@code On Tag Changed} entries — run when the owner's ability system's tags move. */
+    private List<NodeModel> onTagChanged = List.of();
+    /** The ability system component this listens to for those, once it found one; see {@link #listenForTags}. */
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent tagsListenedTo;
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TagRegistration tagRegistration;
+    /** The tree shape {@link #listenForTags} last searched. */
+    private int tagListenEpoch = -1;
 
     /**
      * The remote calls this script declares — one per rpc entry node, by name, sorted so both ends
@@ -525,6 +534,7 @@ public class ScriptComponent extends ESComponent
             montagesListenedTo.removeListener(this);
             montagesListenedTo = null;
         }
+        stopListeningForTags();
         retireRunner();
     }
 
@@ -578,6 +588,7 @@ public class ScriptComponent extends ESComponent
         // Begin Play fires started on the spot, and a listener attached afterwards misses it
         EsScriptRunner active = runner();
         listenForMontages();
+        listenForTags();
         if (active != null) {
             followTreeChanges(active);
         }
@@ -629,6 +640,76 @@ public class ScriptComponent extends ESComponent
         montagesListenedTo = player;
         if (player != null) {
             player.addListener(this);
+        }
+    }
+
+    // ---- tag events: the same shape, on the owner's ability system component ----
+
+    /**
+     * Subscribes to the owner's ability system component ({@link
+     * com.lowdragmc.entitystudio.runtime.ability.AbilitySystems#of}) once there is one and the
+     * script has an {@code On Tag Changed} entry; memoised on the tree's shape and compared, not
+     * latched, for the reasons {@link #listenForMontages} gives.
+     */
+    private void listenForTags() {
+        int epoch = owner == null ? -1 : owner.root().structureEpoch();
+        if (epoch == tagListenEpoch) {
+            return;
+        }
+        tagListenEpoch = epoch;
+        com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent system = onTagChanged.isEmpty()
+                ? null : com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(owner);
+        if (system == tagsListenedTo) {
+            return;
+        }
+        stopListeningForTags();
+        tagsListenedTo = system;
+        if (system != null) {
+            tagRegistration = system.addTagListener(
+                    com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
+                    this::fireTagChanged);
+        }
+    }
+
+    private void stopListeningForTags() {
+        if (tagsListenedTo != null) {
+            tagsListenedTo.removeTagListener(tagRegistration);
+            tagsListenedTo = null;
+            tagRegistration = null;
+        }
+    }
+
+    /**
+     * Runs the {@code On Tag Changed} entries whose filter the moved tag is under — an entry on
+     * {@code state} hears {@code state.stunned}. A fresh list per event, as {@link #fireMontage}.
+     */
+    private void fireTagChanged(com.lowdragmc.entitystudio.core.tags.GameplayTag tag, int count, int previous) {
+        EsScriptRunner active = runner;
+        if (active == null || onTagChanged.isEmpty() || !isActive()) {
+            return;
+        }
+        List<NodeModel> wanted = null;
+        for (NodeModel node : onTagChanged) {
+            EsTagNodes.TagEntry entry = node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsTagNodes.TagEntry found ? found : null;
+            if (entry == null) {
+                continue;
+            }
+            String filter = entry.filter();
+            com.lowdragmc.entitystudio.core.tags.GameplayTag wantedTag = filter.isEmpty()
+                    ? null : com.lowdragmc.entitystudio.core.tags.GameplayTag.tryOf(filter);
+            // ⚠️ The event arrives once per tag in the chain (the tag, then each ancestor), so an
+            // entry filtered to `state` must take the `state` event and NOT also the `state.stunned`
+            // one — exact here, hierarchical by virtue of the ancestor events themselves.
+            if (wantedTag == null ? filter.isEmpty() : tag == wantedTag) {
+                if (wanted == null) {
+                    wanted = new ArrayList<>(2);
+                }
+                wanted.add(node);
+            }
+        }
+        if (wanted != null) {
+            active.execute(context(0f, new EsTagNodes.TagEvent(tag, count, previous)), wanted);
         }
     }
 
@@ -1219,6 +1300,8 @@ public class ScriptComponent extends ESComponent
             customEvents = Map.of();
             onHit = List.of();
             onImpact = List.of();
+            onTagChanged = List.of();
+            tagListenEpoch = -1;
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
             return;
@@ -1240,6 +1323,9 @@ public class ScriptComponent extends ESComponent
         customEvents = events.isEmpty() ? Map.of() : events;
         onHit = graph.entriesOf(EsCombatNodes.OnHit.class);
         onImpact = graph.entriesOf(EsMovementNodes.OnMovementImpact.class);
+        onTagChanged = graph.entriesOf(EsTagNodes.OnTagChanged.class);
+        // same memo, same reason as listenEpoch below: re-indexing is not a shape change
+        tagListenEpoch = -1;
         Map<EsMontageNodes.Kind, List<NodeModel>> montage = new EnumMap<>(EsMontageNodes.Kind.class);
         putEntries(montage, graph, EsMontageNodes.Kind.STARTED, EsMontageNodes.OnMontageStarted.class);
         putEntries(montage, graph, EsMontageNodes.Kind.BLENDING_OUT, EsMontageNodes.OnMontageBlendingOut.class);

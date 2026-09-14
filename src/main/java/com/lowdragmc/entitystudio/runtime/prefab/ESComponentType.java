@@ -52,6 +52,12 @@ public final class ESComponentType {
      * is answer questions (doc 28 §2).
      */
     public static final String COLLISION = "es.category.collision";
+    /**
+     * The gameplay layer — the ability system component and what will sit beside it. Its own
+     * category because it is neither control (who steers) nor animation (what it looks like): it
+     * is what the body <i>is</i> and <i>can do</i>, which every other category asks it about.
+     */
+    public static final String GAMEPLAY = "es.category.gameplay";
 
     /**
      * Where a kind of component sits in a tick, lower first — Unreal's {@code ETickingGroup} with the

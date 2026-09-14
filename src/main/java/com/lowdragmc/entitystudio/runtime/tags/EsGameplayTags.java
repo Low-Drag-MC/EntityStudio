@@ -1,0 +1,57 @@
+package com.lowdragmc.entitystudio.runtime.tags;
+
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+
+/**
+ * <b>The tags the framework itself names</b>, declared at mod construction on both sides —
+ * Unreal's {@code UE_DEFINE_GAMEPLAY_TAG} for the engine's own.
+ *
+ * <p>Few, on purpose. What is here is the roots a picker opens on, so the convention is visible
+ * before an author has written a table — {@code ability.*} for what a thing can do, {@code state.*}
+ * for what it is, {@code cooldown.*}, {@code event.*}, {@code cue.*}, {@code data.*} for numbers
+ * passed by name, {@code input.*} for the bindings — and the handful of tags framework code reads
+ * or writes itself. Everything a game names is a table's business ({@code es_tags} assets), not
+ * this class's; an add-on declares its own the same way from its own constructor.
+ *
+ * <p>⚠️ The convention is Unreal's community one (Lyra, the Action RPG sample), not an engine
+ * rule; it is the shape every tutorial assumes, which is why it is the default here. Nothing in
+ * the framework matches on a root.
+ */
+public final class EsGameplayTags {
+
+    private static final String SOURCE = "entitystudio";
+
+    public static final GameplayTag ABILITY = GameplayTag.of("ability");
+    public static final GameplayTag STATE = GameplayTag.of("state");
+    public static final GameplayTag COOLDOWN = GameplayTag.of("cooldown");
+    public static final GameplayTag EVENT = GameplayTag.of("event");
+    public static final GameplayTag CUE = GameplayTag.of("cue");
+    public static final GameplayTag DATA = GameplayTag.of("data");
+    public static final GameplayTag INPUT = GameplayTag.of("input");
+    public static final GameplayTag EFFECT = GameplayTag.of("effect");
+
+    /** Held by a body whose health reached zero; what a death ability is triggered by. */
+    public static final GameplayTag STATE_DEAD = GameplayTag.of("state.dead");
+
+    private static boolean bootstrapped;
+
+    private EsGameplayTags() {
+    }
+
+    public static synchronized void bootstrap() {
+        if (bootstrapped) {
+            return;
+        }
+        bootstrapped = true;
+        GameplayTags.define(ABILITY.name(), "What a thing can do — one child per ability, matched by Cancel/Block", SOURCE);
+        GameplayTags.define(STATE.name(), "What a thing is right now — stunned, armed, dead; granted by effects and windows", SOURCE);
+        GameplayTags.define(COOLDOWN.name(), "An ability is on cooldown while its cooldown tag is held", SOURCE);
+        GameplayTags.define(EVENT.name(), "Something that happened — sent to an ability system, may trigger abilities", SOURCE);
+        GameplayTags.define(CUE.name(), "A cosmetic response — sound, effect, shake — addressed by tag", SOURCE);
+        GameplayTags.define(DATA.name(), "A number passed by name into an effect (SetByCaller)", SOURCE);
+        GameplayTags.define(INPUT.name(), "An input binding an ability activates from", SOURCE);
+        GameplayTags.define(EFFECT.name(), "What an effect is — for immunity, removal and stacking queries", SOURCE);
+        GameplayTags.define(STATE_DEAD.name(), "Health reached zero", SOURCE);
+    }
+}

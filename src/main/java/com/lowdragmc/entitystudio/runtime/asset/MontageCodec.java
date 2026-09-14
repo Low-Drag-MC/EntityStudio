@@ -39,8 +39,8 @@ public final class MontageCodec {
         }
         if (!montage.tags().isEmpty()) {
             ListTag tags = new ListTag();
-            for (String each : montage.tags()) {
-                tags.add(StringTag.valueOf(each));
+            for (com.lowdragmc.entitystudio.core.tags.GameplayTag each : montage.tags()) {
+                tags.add(StringTag.valueOf(each.name()));
             }
             tag.put("tags", tags);
         }

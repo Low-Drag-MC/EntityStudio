@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor;
 
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
@@ -84,6 +85,7 @@ public class ESPrefabProject implements IProject {
                 InputActionResource.INSTANCE,
                 InputContextResource.INSTANCE,
                 ScriptResource.INSTANCE,
+                TagTableResource.INSTANCE,
                 // ⚠️ LDLib2's own, like ColorsResource below it — not an EntityStudio asset type.
                 // A UITemplate is already browsable, serialisable and network-coded, and LDLib2
                 // ships the designer that authors one; wrapping it would have bought a second name

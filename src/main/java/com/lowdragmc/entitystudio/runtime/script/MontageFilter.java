@@ -108,7 +108,9 @@ public final class MontageFilter {
         return switch (kindOf(filter)) {
             case ANY -> true;
             case MONTAGE -> filter.equals(assetRef);
-            case TAG -> montage != null && montage.hasTag(tagOf(filter));
+            // hierarchical, as every tag question is: "#ability.attack" hears the light and the heavy
+            case TAG -> montage != null && montage.hasTag(
+                    com.lowdragmc.entitystudio.core.tags.GameplayTag.tryOf(tagOf(filter)));
             case NAME -> montage != null && filter.equals(montage.name());
         };
     }

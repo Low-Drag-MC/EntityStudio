@@ -80,6 +80,7 @@ public final class EsMpFixtures {
         writeScriptRpc();
         writeScriptMontage();
         writeSuggestFlight();
+        writeTags();
     }
 
     // ---- a client asking to be put in a mode ----
@@ -485,6 +486,80 @@ public final class EsMpFixtures {
         var yes = literal(model, "yes", 200, 800);
         var setShouted = setVar(model, "shouted", yes, "out", 400, 700);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, shoutEntry, "next", setShouted, "trigger");
+        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+    }
+
+    /** A mover, an ability system component, and a script that reads its tags — see {@link #tagsScript}. */
+    public static final ResourceLocation TAGS = PrefabLoader.defaultId("mp_tags");
+
+    private static java.io.File tagsScriptFile() {
+        return new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpTagsScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+    }
+
+    private static void writeTags() {
+        java.io.File file = tagsScriptFile();
+        if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(file, tagsScript())) {
+            throw new IllegalStateException("could not write the tags script into " + file);
+        }
+        String ref = com.lowdragmc.entitystudio.runtime.script.ScriptFile.refFor(file);
+        if (ref == null) {
+            throw new IllegalStateException(file + " is not under the assets directory");
+        }
+        ESObject root = new ESObject("Tags");
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new PlayerInputComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent());
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(ref);
+        root.addComponent(script);
+        if (!PrefabLoader.write(TAGS, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + TAGS);
+        }
+        EntityStudio.LOGGER.info("[mptest] wrote {} with script {} ({})", TAGS, ref, file);
+    }
+
+    /**
+     * {@code Tick -> dead = Has Tag(state.dead); phase = Has Tag(boss.phase2); stateCount = Get Tag
+     * Count(state); phaseCount = Get Tag Count(boss.phase2)}; {@code On Tag Changed -> last = tag;
+     * lastHeld = held}. Every tick, so a copy that receives the tags late still reads them.
+     */
+    private static net.minecraft.nbt.CompoundTag tagsScript() {
+        var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+        var model = graph.graphModel;
+        var tick = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new org.joml.Vector2f(0, 0));
+        var dead = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.HasTag.class, new org.joml.Vector2f(200, 150));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(dead,
+                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, "state.dead");
+        var setDead = setVar(model, "dead", dead, "has", 300, 0);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, tick, "next", setDead, "trigger");
+        var phase = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.HasTag.class, new org.joml.Vector2f(400, 150));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(phase,
+                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, "boss.phase2");
+        var setPhase = setVar(model, "phase", phase, "has", 500, 0);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setDead, "next", setPhase, "trigger");
+        var stateCount = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.GetTagCount.class, new org.joml.Vector2f(600, 150));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(stateCount,
+                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, "state");
+        var setStateCount = setVar(model, "stateCount", stateCount, "count", 700, 0);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setPhase, "next", setStateCount, "trigger");
+        var phaseCount = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.GetTagCount.class, new org.joml.Vector2f(800, 150));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(phaseCount,
+                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, "boss.phase2");
+        var setPhaseCount = setVar(model, "phaseCount", phaseCount, "count", 900, 0);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setStateCount, "next", setPhaseCount, "trigger");
+
+        var changed = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsTagNodes.OnTagChanged.class, new org.joml.Vector2f(0, 400));
+        var setLast = setVar(model, "last", changed, com.lowdragmc.entitystudio.runtime.script.EsTagNodes.TAG_PIN, 300, 400);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, changed, "next", setLast, "trigger");
+        var setLastHeld = setVar(model, "lastHeld", changed, "held", 500, 400);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setLast, "next", setLastHeld, "trigger");
         return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }
 

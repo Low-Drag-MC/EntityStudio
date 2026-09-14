@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.core.montage;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -80,10 +82,12 @@ public final class Montage {
      *
      * <p>Unreal's nearest is {@code UAnimMontage::MetaData}, an array of instanced
      * {@code UAnimMetaData} objects ({@code AnimMontage.h:57-75}); montages carry no
-     * {@code FGameplayTag}. A set of names is the ninety percent of that with none of the object
-     * model, and it is the vocabulary this game already has.
+     * {@code FGameplayTag}. Here they do — a {@link GameplayTagContainer}, the one vocabulary the
+     * whole gameplay layer is addressed by, so "every montage under {@code ability.attack}" is the
+     * same question an ability's block list asks. A second, flat kind of tag would have been a
+     * second vocabulary. Persists as the list of names it always was.
      */
-    private final String[] tags;
+    private final GameplayTagContainer tags;
     private final float length;
     private final BranchingPoint[] branchingPoints;
     private final int[] branchingStateNotifyIndices;
@@ -116,12 +120,21 @@ public final class Montage {
                 syncGroup, syncSlotIndex, notifies, notifyTracks, curves, List.of());
     }
 
+    /** And its {@link #tags}, by name — a name that is not a tag is dropped with a warning. */
+    public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
+                   MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
+                   boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
+                   NotifyTrack[] notifyTracks, ClipCurve[] curves, @Nullable List<String> tags) {
+        this(name, group, slotTracks, sections, blendIn, blendOut, blendOutTriggerTime, enableAutoBlendOut,
+                syncGroup, syncSlotIndex, notifies, notifyTracks, curves, tagsOf(name, tags));
+    }
+
     /** And its {@link #tags}. */
     public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
                    MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
                    boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
-                   NotifyTrack[] notifyTracks, ClipCurve[] curves, List<String> tags) {
-        this.tags = normalizeTags(tags);
+                   NotifyTrack[] notifyTracks, ClipCurve[] curves, @Nullable GameplayTagContainer tags) {
+        this.tags = tags == null ? GameplayTagContainer.EMPTY : tags.copy().immutable();
         this.curves = curves == null ? new ClipCurve[0] : curves.clone();
         this.name = name == null ? "" : name;
         this.group = group == null || group.isEmpty() ? DEFAULT_GROUP : group;
@@ -296,45 +309,43 @@ public final class Montage {
         return group;
     }
 
-    /** This montage's {@link #tags}, lower-cased and deduplicated, in the order they were written. */
-    public List<String> tags() {
-        return List.of(tags);
-    }
-
-    /** Whether it carries a tag. Case-insensitive, because the tags themselves are folded on the way in. */
-    public boolean hasTag(String tag) {
-        if (tag == null || tag.isEmpty()) {
-            return false;
-        }
-        String wanted = tag.toLowerCase(Locale.ROOT);
-        for (String candidate : tags) {
-            if (candidate.equals(wanted)) {
-                return true;
-            }
-        }
-        return false;
+    /** This montage's {@link #tags}, in the order they were written; an immutable view. */
+    public GameplayTagContainer tags() {
+        return tags;
     }
 
     /**
-     * Lower-cased, blanks dropped, duplicates dropped, order kept — so a tag typed {@code Attack} in
-     * one montage and {@code attack} in another is one tag, which is the only way "every attack"
-     * means anything.
+     * <b>Hierarchical</b>: whether it carries {@code tag} or anything under it — a montage tagged
+     * {@code ability.attack.light} has {@code ability.attack}.
      */
-    private static String[] normalizeTags(@Nullable List<String> authored) {
+    public boolean hasTag(@Nullable GameplayTag tag) {
+        return tags.hasTag(tag);
+    }
+
+    /**
+     * Names → tags, blanks dropped, duplicates dropped, order kept. A name that is not a tag —
+     * a montage file written by hand — is dropped with a warning rather than failing the montage:
+     * the rest of the asset is still good, and a filter that never matches is a quieter failure
+     * than an animation that never plays.
+     */
+    private static GameplayTagContainer tagsOf(String montage, @Nullable List<String> authored) {
         if (authored == null || authored.isEmpty()) {
-            return new String[0];
+            return GameplayTagContainer.EMPTY;
         }
-        List<String> folded = new ArrayList<>(authored.size());
-        for (String tag : authored) {
-            if (tag == null) {
+        GameplayTagContainer tags = new GameplayTagContainer();
+        for (String name : authored) {
+            if (name == null || name.isBlank()) {
                 continue;
             }
-            String trimmed = tag.trim().toLowerCase(Locale.ROOT);
-            if (!trimmed.isEmpty() && !folded.contains(trimmed)) {
-                folded.add(trimmed);
+            GameplayTag tag = GameplayTag.tryOf(name);
+            if (tag == null) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("montage-tag:" + montage + ":" + name,
+                        "montage '{}' names a tag that is not one: '{}' — dropped", montage, name);
+                continue;
             }
+            tags.add(tag);
         }
-        return folded.toArray(new String[0]);
+        return tags;
     }
 
     /** Derived: the furthest segment end. 0 for a montage with no segments, which cannot be played. */

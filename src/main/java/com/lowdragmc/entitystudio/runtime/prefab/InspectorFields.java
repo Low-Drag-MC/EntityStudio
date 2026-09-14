@@ -35,6 +35,25 @@ public final class InspectorFields {
         /** A reference to a component of an object of the same prefab, set by dragging its bar out of the Inspector. */
         Configurator componentRef(String name, Supplier<ESComponentRef> getter,
                                   Consumer<ESComponent> setter, Supplier<ESObject> root);
+
+        /**
+         * One gameplay tag by name — the picker over the registered tags. The value is the
+         * name, which is what a pin holds; a component field of type {@code GameplayTag} gets
+         * the same picker through its accessor.
+         */
+        default Configurator gameplayTag(String name, Supplier<String> getter, Consumer<String> setter) {
+            return PLAIN.gameplayTag(name, getter, setter);
+        }
+
+        /** A set of tags in their text form — comma-separated names. */
+        default Configurator tagContainer(String name, Supplier<String> getter, Consumer<String> setter) {
+            return PLAIN.tagContainer(name, getter, setter);
+        }
+
+        /** A tag query in its text form, validated as it is typed. */
+        default Configurator tagQuery(String name, Supplier<String> getter, Consumer<String> setter) {
+            return PLAIN.tagQuery(name, getter, setter);
+        }
     }
 
     /** No editor installed: enough to see what a reference points at, not to change it. */
@@ -65,6 +84,30 @@ public final class InspectorFields {
             }, value -> {
             }, "", false);
         }
+
+        // The three tag rows without an editor: text, kept well-formed. What an author sees on a
+        // dedicated server's log is the name anyway; what matters is that a malformed one cannot
+        // be written into the field.
+        @Override
+        public Configurator gameplayTag(String name, Supplier<String> getter, Consumer<String> setter) {
+            StringConfigurator row = new StringConfigurator(name, getter, setter, "", false);
+            row.setTextValidator(com.lowdragmc.entitystudio.core.tags.GameplayTag::isWellFormed);
+            return row;
+        }
+
+        @Override
+        public Configurator tagContainer(String name, Supplier<String> getter, Consumer<String> setter) {
+            return new StringConfigurator(name, getter,
+                    text -> setter.accept(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(text).write()),
+                    "", false);
+        }
+
+        @Override
+        public Configurator tagQuery(String name, Supplier<String> getter, Consumer<String> setter) {
+            StringConfigurator row = new StringConfigurator(name, getter, setter, "", false);
+            row.setTextValidator(text -> com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.problemWith(text) == null);
+            return row;
+        }
     };
 
     private static Factory factory = PLAIN;
@@ -89,5 +132,17 @@ public final class InspectorFields {
     public static Configurator componentRef(String name, Supplier<ESComponentRef> getter,
                                             Consumer<ESComponent> setter, Supplier<ESObject> root) {
         return factory.componentRef(name, getter, setter, root);
+    }
+
+    public static Configurator gameplayTag(String name, Supplier<String> getter, Consumer<String> setter) {
+        return factory.gameplayTag(name, getter, setter);
+    }
+
+    public static Configurator tagContainer(String name, Supplier<String> getter, Consumer<String> setter) {
+        return factory.tagContainer(name, getter, setter);
+    }
+
+    public static Configurator tagQuery(String name, Supplier<String> getter, Consumer<String> setter) {
+        return factory.tagQuery(name, getter, setter);
     }
 }
