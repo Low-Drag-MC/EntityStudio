@@ -231,8 +231,10 @@ public final class ESAnimParallel {
      * rather than clever: one null check. The alternative — remembering which call sites can see a
      * half-written pose — is the sort of thing that is right until somebody adds a call site.
      *
-     * <p>In practice there are two: {@code ESMountRenderer.drawMounts}, which covers every draw of
-     * every tree including {@code StudioEntity}'s own renderer, and the backstop in
+     * <p>In practice there are three: {@code ESMountRenderer.drawMounts}, which covers every draw of
+     * every tree including {@code StudioEntity}'s own renderer; {@code ColliderOutlines.render}, the
+     * F3+B pass, which runs at {@code AFTER_ENTITIES} and reads collider placements and physics chains
+     * on a frame that may have drawn no mount at all; and the backstop in
      * {@code ESFrameDriver} for the frame where nothing drew anything. Which gives the invariant
      * anything else can rely on: <b>whenever the render thread is not inside
      * {@code gameRenderer.render}, no work is outstanding</b> — so a test step or an editor panel

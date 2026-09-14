@@ -96,6 +96,13 @@ public final class ColliderOutlines {
         if (minecraft.level == null || !minecraft.getEntityRenderDispatcher().shouldRenderHitBoxes()) {
             return;
         }
+        // ⚠️⚠️ Joined before anything here reads a pose. This pass runs at AFTER_ENTITIES, which is
+        // BEFORE the RenderFrameEvent.Post backstop, so on a frame where nothing with a mount was drawn
+        // the workers can still be inside their evaluation — and everything below reads their output: a
+        // bone-mounted collider's world position, and every body of a physics chain. A half-written pose
+        // is the mild case; {@code AnimDynamicsChain.build} publishes its new bodyCount before the array
+        // that goes with it, so a chain that grows while this is on can hand out an index past the end.
+        com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
         bufferSource.endBatch(RenderType.lines());
         drawOutlines(poseStack, bufferSource, camera, minecraft);
         RenderSystem.disableDepthTest();
