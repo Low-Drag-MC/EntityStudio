@@ -26,7 +26,6 @@ import org.joml.Vector3f;
  */
 public interface CollisionBackend {
 
-    /** Whether this backend can actually answer anything — false for the degraded one. */
     /**
      * <b>Every call into a backend holds this.</b>
      *
@@ -46,6 +45,7 @@ public interface CollisionBackend {
      */
     Object NATIVE = new Object();
 
+    /** Whether this backend can actually answer anything — false for the degraded one. */
     boolean isAvailable();
 
     /**

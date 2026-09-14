@@ -347,8 +347,11 @@ public class AnimationComponent extends PoseSourceComponent {
         dispatchNotifies(seconds);
     }
 
-    /** The worker-safe half of {@link #advance}: move the playhead, record what it crossed, pose. */
-    /** @return whether the pose was recomposed — false for a clip that is stopped or finished */
+    /**
+     * The worker-safe half of {@link #advance}: move the playhead, record what it crossed, pose.
+     *
+     * @return whether the pose was recomposed — false for a clip that is stopped or finished
+     */
     private boolean step(float seconds) {
         if (!playing || seconds <= 0f) {
             return false;

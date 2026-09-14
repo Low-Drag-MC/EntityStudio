@@ -499,25 +499,6 @@ public final class EsMpFixtures {
         return node;
     }
 
-    /**
-     * The tree: a mover, a script that says what the keys mean, and which key set is live.
-     *
-     * <p>Three components is the whole of "this player is EntityStudio's now" — there is no player
-     * class, no possession record and no special case anywhere in the movement code. It is the same
-     * trio {@code EsFixtures.createPlayerPrefab} writes for the solo suite, and it is kept a
-     * separate asset rather than shared with it because that one is authored by a client-only
-     * fixture class the dedicated server cannot load.
-     *
-     * <p>⚠️ <b>The script reference is filled in on a client and left empty on the server</b>, and
-     * that asymmetry is correct rather than a hole: a script runs on the machine producing input and
-     * nowhere else, and the server simulates from the request it is sent. The component set is
-     * identical on both, which is what the replication slots are keyed by.
-     *
-     * <p>⚠️ It is also the thing that broke first. An input component with no script contributes
-     * nothing at all, so a fixture missing it mounts fine, predicts fine, reports a mover — and
-     * never moves. Two multi-client scenarios went red on the <i>watcher</i> with "the driver is not
-     * strafing", which reads as a replication fault and was an authoring one.
-     */
     /** A body whose only content is one hurt volume, eight blocks over its head. */
     public static final ResourceLocation HIGH_COLLIDER = PrefabLoader.defaultId("mp_high_collider");
 
@@ -545,6 +526,25 @@ public final class EsMpFixtures {
         }
     }
 
+    /**
+     * The tree: a mover, a script that says what the keys mean, and which key set is live.
+     *
+     * <p>Three components is the whole of "this player is EntityStudio's now" — there is no player
+     * class, no possession record and no special case anywhere in the movement code. It is the same
+     * trio {@code EsFixtures.createPlayerPrefab} writes for the solo suite, and it is kept a
+     * separate asset rather than shared with it because that one is authored by a client-only
+     * fixture class the dedicated server cannot load.
+     *
+     * <p>⚠️ <b>The script reference is filled in on a client and left empty on the server</b>, and
+     * that asymmetry is correct rather than a hole: a script runs on the machine producing input and
+     * nowhere else, and the server simulates from the request it is sent. The component set is
+     * identical on both, which is what the replication slots are keyed by.
+     *
+     * <p>⚠️ It is also the thing that broke first. An input component with no script contributes
+     * nothing at all, so a fixture missing it mounts fine, predicts fine, reports a mover — and
+     * never moves. Two multi-client scenarios went red on the <i>watcher</i> with "the driver is not
+     * strafing", which reads as a replication fault and was an authoring one.
+     */
     private static void write(ResourceLocation id, float bodyLookLeash) {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();

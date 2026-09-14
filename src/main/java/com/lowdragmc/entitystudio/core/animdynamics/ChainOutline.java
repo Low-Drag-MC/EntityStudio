@@ -15,9 +15,11 @@ import java.util.List;
  * ({@code ColliderGizmo} against {@code ColliderOutlines}) disagreed about how many segments a circle
  * has before anyone noticed.
  *
- * <p><b>What is drawn</b> — Unreal's live preview draws exactly these two things
- * ({@code FAnimDynamicsEditMode::Render}): each body's own box as wireframe, and a line from the body
- * to the joint it hangs off ({@code LocalPinOffset}).
+ * <p><b>What is drawn</b> — the two things Unreal's live preview leads with
+ * ({@code FAnimDynamicsEditMode::Render}): each body's own box as wireframe, and a line from the body to
+ * the joint it hangs off ({@code LocalPinOffset}). ⚠️ Unreal draws two more that this does not: a
+ * three-axis basis at every body, and the box as its <i>triangle</i> edges, so each face shows a
+ * diagonal. Twelve edges is the same box with a quarter of the lines.
  *
  * <p>⚠️ The box is the body's <b>own</b> — {@code Box Extents}, or what was fitted to the bone when
  * they are left at zero. A fixed little cross would draw the chain's shape while saying nothing about

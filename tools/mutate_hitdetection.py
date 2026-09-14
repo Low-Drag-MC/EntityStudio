@@ -141,8 +141,12 @@ MUTATIONS = [
     ("*AttackWindowTest*",
      "the cap does not stop the remaining sources, only their hits",
      WINDOW,
-     "            if (capped()) {\n                return;\n            }\n",
-     ""),
+     # ⚠️ The next line is part of the anchor on purpose: `if (capped()) { return; }` appears TWICE
+     # in this file — once in the overlap pass and once in the sweep — and `replace(old, new, 1)`
+     # would silently mutate whichever came first, so the label could not say which one it was about.
+     # This one is the overlap pass.
+     "            if (capped()) {\n                return;\n            }\n            if (!tracked.primed) {",
+     "            if (!tracked.primed) {"),
 
     ("*AttackWindowTest*",
      "every hit calls itself the first on its target",

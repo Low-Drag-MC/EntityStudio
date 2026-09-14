@@ -93,10 +93,6 @@ public final class CollisionNodesGameTest {
         return set;
     }
 
-    /**
-     * An attacker carrying a script and one {@code es:attack} volume, and — when {@code withVictim}
-     * — a second body two blocks away carrying an ordinary hurt volume.
-     */
     /** The running script and the body it rides, which one test has to move. */
     private record Running(EsScriptRunner runner, Pig attacker) {
     }
@@ -105,6 +101,10 @@ public final class CollisionNodesGameTest {
         return running(helper, withVictim).runner();
     }
 
+    /**
+     * An attacker carrying a script and one {@code es:attack} volume, and — when {@code withVictim}
+     * — a second body two blocks away carrying an ordinary hurt volume.
+     */
     private static Running running(GameTestHelper helper, boolean withVictim) {
         CollisionChannels.bootstrap();
         buildFloor(helper);

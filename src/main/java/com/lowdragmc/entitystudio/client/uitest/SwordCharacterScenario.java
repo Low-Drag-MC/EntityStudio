@@ -1308,12 +1308,6 @@ public class SwordCharacterScenario implements UIScenario {
         return value >= 0f && value < 0.5f;
     }
 
-    /**
-     * Whether whatever this copy is playing has reached the part of itself it may be cut short in.
-     *
-     * <p>The same question the graph's {@code Montage In Window} node asks, through the same method on
-     * the same player — so a scenario waiting for it cannot be waiting for something else.
-     */
     /** Where the section the instance is playing ends, in montage time — {@code -1} when unknown. */
     private static float sectionEndOf(MontageInstance instance) {
         Montage montage = instance.montage();
@@ -1340,6 +1334,12 @@ public class SwordCharacterScenario implements UIScenario {
         return out.toString();
     }
 
+    /**
+     * Whether whatever this copy is playing has reached the part of itself it may be cut short in.
+     *
+     * <p>The same question the graph's {@code Montage In Window} node asks, through the same method on
+     * the same player — so a scenario waiting for it cannot be waiting for something else.
+     */
     private static boolean cancelable(TestContext ctx) {
         AnimationBlueprintComponent blueprint = playerBlueprint(ctx);
         return blueprint != null
