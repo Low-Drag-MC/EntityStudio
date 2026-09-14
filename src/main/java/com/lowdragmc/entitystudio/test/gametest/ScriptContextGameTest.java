@@ -46,7 +46,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -1124,6 +1126,112 @@ public final class ScriptContextGameTest {
             assertEq(helper, "Find ESComponent On Entity, run on '" + mount + "', answered from the driving mount",
                     MOUNT, running.variable("foundMount"));
         }
+        helper.succeed();
+    }
+
+    /**
+     * Reads every world answer off {@code Get Transform}, then writes one back through
+     * {@code Set World Position} and reads it again through a <b>second</b> Get Transform — a second
+     * node, because one pure node evaluated twice in a pass may answer from its cache.
+     */
+    private static CompoundTag worldTransformScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel get = GraphAuthoring.addNode(model, EsPrefabNodes.GetTransform.class, new Vector2f(0, 150));
+
+        NodeModel a = setFrom(model, "worldRot", get, "worldRotation", 400, 0);
+        GraphAuthoring.wire(model, tick, "next", a, "trigger");
+        NodeModel b = setFrom(model, "fwd", get, "forward", 700, 0);
+        GraphAuthoring.wire(model, a, "next", b, "trigger");
+        NodeModel c = setFrom(model, "up", get, "up", 1000, 0);
+        GraphAuthoring.wire(model, b, "next", c, "trigger");
+        NodeModel d = setFrom(model, "right", get, "right", 1300, 0);
+        GraphAuthoring.wire(model, c, "next", d, "trigger");
+        NodeModel e = setFrom(model, "worldScale", get, "worldScale", 1600, 0);
+        GraphAuthoring.wire(model, d, "next", e, "trigger");
+
+        NodeModel put = GraphAuthoring.addNode(model, EsPrefabNodes.SetWorldPosition.class, new Vector2f(1900, 0));
+        GraphAuthoring.setInputConstant(put, "position", new Vector3f(WRITE_TO));
+        GraphAuthoring.wire(model, e, "next", put, "trigger");
+        NodeModel f = setFrom(model, "moveOk", put, "ok", 2200, 0);
+        GraphAuthoring.wire(model, put, "next", f, "trigger");
+        NodeModel again = GraphAuthoring.addNode(model, EsPrefabNodes.GetTransform.class, new Vector2f(1900, 300));
+        NodeModel g = setFrom(model, "worldPos", again, "worldPosition", 2500, 0);
+        GraphAuthoring.wire(model, f, "next", g, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** Where {@code Set World Position} is told to put the object, in the level. */
+    private static final Vector3f WRITE_TO = new Vector3f(7.5f, 3.25f, 11.5f);
+
+    /**
+     * <b>Every world answer is in the same space, and a world write lands where it was aimed.</b>
+     *
+     * <p>⚠️ The defect this exists for: World Position came from the level matrix and World Rotation
+     * from {@code ESTransform.rotation()}, which stops at the tree's root. On a body that had turned,
+     * "spawn something at World Position facing World Rotation" then mixed two spaces and pointed the
+     * wrong way — and nothing went red, because on an unturned body the two agree. So the assertion
+     * is <b>turn the host and watch the rotation follow</b>, which only the level-space answer does.
+     *
+     * <p>The axes are asserted against the rotation rather than against fixed numbers: a prefab's
+     * space is the host's turned by {@code MODEL_HALF_TURN}, so a hardcoded direction would be
+     * asserting that constant rather than that these six outputs agree with each other.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyWorldAnswerIsInTheSameSpaceAndAWorldWriteLandsThere(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(worldTransformScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        EsScriptRunner runner = scriptOf(helper, entity).runner();
+
+        Vector3f forward = (Vector3f) runner.variable("fwd");
+        Vector3f up = (Vector3f) runner.variable("up");
+        Vector3f right = (Vector3f) runner.variable("right");
+        assertEq(helper, "forward is a unit vector", 1f, forward.length(), 1e-3f);
+        assertEq(helper, "up is a unit vector", 1f, up.length(), 1e-3f);
+        assertEq(helper, "right is a unit vector", 1f, right.length(), 1e-3f);
+        assertEq(helper, "and forward is square to up", 0f, forward.dot(up), 1e-3f);
+        assertEq(helper, "and right is square to both", 0f, right.dot(forward) + right.dot(up), 1e-3f);
+
+        // the rotation and the axes are two readings of one matrix: rebuilding the rotation the way
+        // Set World Rotation would and turning +Z by it has to give back the forward axis
+        Vector3f angles = (Vector3f) runner.variable("worldRot");
+        Vector3f rebuilt = new Quaternionf().rotationYXZ((float) Math.toRadians(angles.y),
+                        (float) Math.toRadians(angles.x), (float) Math.toRadians(angles.z))
+                .transform(new Vector3f(0f, 0f, 1f));
+        assertEq(helper, "World Rotation and Forward describe the same facing", 0f,
+                rebuilt.distance(forward), 1e-3f);
+
+        assertTrue(helper, "the world write was accepted", Boolean.TRUE.equals(runner.variable("moveOk")));
+        // ⚠️ The tolerance is a float's own resolution AT THIS DISTANCE, not a fixed epsilon. A game
+        // test's structures live seven million blocks out, where the gap between two representable
+        // floats is half a block — and a world position on a pin is a float. So what can be asserted
+        // is that the write lands within what the representation can express, which is also exactly
+        // what the node promises; a fixed 0.01 here would be asserting that this test runs near
+        // spawn. See PrefabInstance.hostToWorld for the same problem and its origin-relative answer.
+        float grain = 4f * Math.ulp((float) Math.max(Math.abs(entity.getX()), Math.abs(entity.getZ())));
+        Vector3f landed = (Vector3f) runner.variable("worldPos");
+        assertEq(helper, "and it landed where it was aimed: " + landed + ", within " + grain
+                        + " of a float at " + entity.position(), 0f,
+                landed.distance(WRITE_TO), Math.max(1e-2f, grain));
+
+        // ⚠️ The regression itself. Nothing about the object changed; the body under it turned.
+        // ⚠️ Through the MOVER, not setYRot: a driven body's facing is its mover's, and
+        // IESEntity.esOrientation asks the mover first — vanilla's yRot is only the fallback for a
+        // body nothing is driving, so turning it here would have turned nothing and passed.
+        float before = angles.y;
+        var mover = ESEntityRuntime.drivingMover(entity);
+        assertTrue(helper, "the fixture's body has a mover to turn", mover != null);
+        mover.state().yaw = 90f;
+        ESLevelRuntime.tick(entity);
+        float after = ((Vector3f) runner.variable("worldRot")).y;
+        float turned = Math.abs(org.joml.Math.abs((after - before + 540f) % 360f - 180f));
+        assertEq(helper, "turning the body turns what World Rotation answers ("
+                + before + " -> " + after + ")", 90f, turned, 2f);
         helper.succeed();
     }
 

@@ -240,9 +240,26 @@ public final class EsPrefabNodes {
          */
         @OutputPort
         public Vector3f localRotation = new Vector3f();
-        /** The same, after every parent — what the object is actually facing. */
+        /** The same, after every parent <b>and the entity</b> — what the object is actually facing. */
         @OutputPort
         public Vector3f worldRotation = new Vector3f();
+        /**
+         * Unity's {@code lossyScale} and Unreal's {@code GetWorldScale3D}: every parent's scale
+         * multiplied together, including the import scale the prefab's host carries.
+         *
+         * <p>⚠️ Read-only, and "lossy" is why — see {@link SetLocalScale}.
+         */
+        @OutputPort
+        public Vector3f worldScale = new Vector3f(1f, 1f, 1f);
+        /** Unit vector, in the level: where the object's own +Z points after every parent. */
+        @OutputPort
+        public Vector3f forward = new Vector3f(0f, 0f, 1f);
+        /** Unit vector: the object's own +Y. */
+        @OutputPort
+        public Vector3f up = new Vector3f(0f, 1f, 0f);
+        /** Unit vector: {@code forward × up}, which is the side a body turns towards as its yaw grows. */
+        @OutputPort
+        public Vector3f right = new Vector3f(-1f, 0f, 0f);
 
         @Override
         public void evaluate(EvalContext ctx) {
@@ -253,6 +270,10 @@ public final class EsPrefabNodes {
                 ctx.setOutput("localScale", new Vector3f(1f, 1f, 1f));
                 ctx.setOutput("localRotation", new Vector3f());
                 ctx.setOutput("worldRotation", new Vector3f());
+                ctx.setOutput("worldScale", new Vector3f(1f, 1f, 1f));
+                ctx.setOutput("forward", new Vector3f(0f, 0f, 1f));
+                ctx.setOutput("up", new Vector3f(0f, 1f, 0f));
+                ctx.setOutput("right", new Vector3f(-1f, 0f, 0f));
                 return;
             }
             ESTransform transform = from.transform();
@@ -261,9 +282,21 @@ public final class EsPrefabNodes {
             // publishing something that changes underneath whoever reads it.
             ctx.setOutput("localPosition", new Vector3f(transform.localPosition()));
             ctx.setOutput("localScale", new Vector3f(transform.localScale()));
-            ctx.setOutput("worldPosition", worldPositionOf(from));
             ctx.setOutput("localRotation", degreesOf(transform.localRotation()));
-            ctx.setOutput("worldRotation", degreesOf(transform.rotation()));
+            // ⚠️ Every world answer off ONE matrix. Position used to come from the level matrix and
+            // rotation from ESTransform.rotation(), which stops at the tree's root and so left out
+            // the entity's own yaw — "spawn something at World Position facing World Rotation" then
+            // mixed two spaces and pointed the wrong way on any body that had turned.
+            Matrix4f world = worldMatrixOf(from);
+            ctx.setOutput("worldPosition", world.getTranslation(new Vector3f()));
+            ctx.setOutput("worldRotation",
+                    degreesOf(world.getUnnormalizedRotation(new Quaternionf()).normalize()));
+            ctx.setOutput("worldScale", world.getScale(new Vector3f()));
+            Vector3f forward = world.transformDirection(new Vector3f(0f, 0f, 1f)).normalize();
+            Vector3f up = world.transformDirection(new Vector3f(0f, 1f, 0f)).normalize();
+            ctx.setOutput("forward", forward);
+            ctx.setOutput("up", up);
+            ctx.setOutput("right", forward.cross(up, new Vector3f()).normalize());
         }
     }
 
@@ -286,17 +319,22 @@ public final class EsPrefabNodes {
     }
 
     /**
-     * The object's position in level space: its place in the tree, then the tree's on its host.
+     * The object's place in level space: its place in the tree, then the tree's on its host.
      * {@code localToWorld()} alone stops at the tree's root — it does not know the entity.
+     *
+     * <p>Every world-space answer in this file comes through here, so position, rotation, scale and
+     * the three axes cannot end up describing different spaces from each other.
      */
-    private static Vector3f worldPositionOf(ESObject object) {
-        Vector3f local = object.transform().localToWorld().transformPosition(new Vector3f());
+    private static Matrix4f worldMatrixOf(ESObject object) {
+        Matrix4f local = new Matrix4f(object.transform().localToWorld());
         PrefabInstance tree = object.tree();
-        if (tree == null) {
-            return local;
-        }
-        Matrix4f hostToWorld = tree.hostToWorld(new Matrix4f(), 1f);
-        return hostToWorld.transformPosition(local);
+        return tree == null ? local : tree.hostToWorld(new Matrix4f(), 1f).mul(local);
+    }
+
+    /** The inverse of {@link #worldMatrixOf}'s host half — what a world-space write is undone by. */
+    private static Matrix4f worldToHostOf(ESObject object) {
+        PrefabInstance tree = object.tree();
+        return tree == null ? new Matrix4f() : tree.hostToWorld(new Matrix4f(), 1f).invert();
     }
 
     /** Moves an object within its parent — the Inspector's Position row, from a script. */
@@ -383,6 +421,97 @@ public final class EsPrefabNodes {
                 from.transform().localScale(new Vector3f(value));
             }
             ctx.setOutput("ok", from != null);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Places an object at a point in the <b>level</b>, leaving its children where they are relative
+     * to it — Unreal's {@code SetWorldLocation}, Unity's {@code transform.position}.
+     *
+     * <p>The point is in the same space {@code Get Transform}'s World Position answers in, so a read,
+     * an offset and a write land where the arithmetic says. It is undone through the entity and then
+     * through every parent, which is what makes "put the sword tip here" work on a body that has
+     * turned.
+     *
+     * <p>⚠️ <b>A bone an animation is driving cannot be moved</b>, and says so through {@code ok}
+     * rather than by appearing to work: the next pose overwrites whatever was written, so accepting
+     * it would show the object snapping back and explain nothing. Same rule as the editor's gizmo.
+     *
+     * <p>⚠️ <b>A world position on a pin is a float, and a float's resolution follows its
+     * magnitude.</b> Near spawn the gap between two representable values is a ten-thousandth of a
+     * block; at a million blocks out it is 6 cm, and at eleven million a whole block. That is the
+     * same limit {@code PrefabInstance.hostToWorld} documents, and it is why an offset from
+     * {@code Get Transform}'s own reading — "two blocks in front of me" — keeps its precision where
+     * an absolute coordinate typed into the pin does not.
+     */
+    @NodeAttribute(name = "es_set_world_position", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetWorldPosition extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public Vector3f position = new Vector3f();
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ESObject from = ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), "Set World Position");
+            Vector3f value = ctx.getInput("position", Vector3f.class, null);
+            boolean done = false;
+            if (from != null && value != null && !from.transform().isDrivenByPose()) {
+                Vector3f inTree = worldToHostOf(from).transformPosition(new Vector3f(value));
+                from.transform().setWorldPosition(inTree.x, inTree.y, inTree.z);
+                done = true;
+            }
+            ctx.setOutput("ok", done);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Turns an object to face a direction in the <b>level</b> — Unreal's {@code SetWorldRotation}.
+     *
+     * <p>Yaw, pitch and roll in degrees, the same three {@code Get Transform}'s World Rotation
+     * answers and {@code Set Local Rotation} takes, so the three read the same way round.
+     *
+     * <p>⚠️ Refused on a bone an animation is driving, and reports it — see {@link SetWorldPosition}.
+     */
+    @NodeAttribute(name = "es_set_world_rotation", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetWorldRotation extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        /** Yaw, pitch, roll in degrees, in the level. */
+        @InputPort
+        public Vector3f rotation = new Vector3f();
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ESObject from = ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), "Set World Rotation");
+            Vector3f value = ctx.getInput("rotation", Vector3f.class, null);
+            boolean done = false;
+            if (from != null && value != null && !from.transform().isDrivenByPose()) {
+                // built the way degreesOf takes it apart, so a read and a write round trip
+                Quaternionf inLevel = new Quaternionf().rotationYXZ(
+                        (float) Math.toRadians(value.y), (float) Math.toRadians(value.x),
+                        (float) Math.toRadians(value.z));
+                // out of the level and into the tree, which is the space ESTransform.rotation writes
+                Quaternionf inTree = worldToHostOf(from)
+                        .getUnnormalizedRotation(new Quaternionf()).normalize().mul(inLevel);
+                from.transform().rotation(inTree);
+                done = true;
+            }
+            ctx.setOutput("ok", done);
             ctx.flow("next");
         }
     }
