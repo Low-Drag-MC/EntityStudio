@@ -45,18 +45,26 @@ public class TagTableResource extends Resource<TagTableDocument> {
         return new InputAssetContainer<>(provider, getIcon(), TagTableDocument::new, TagTableDocument::copy);
     }
 
+    /**
+     * Written = declared. Every way a table enters the library goes through here — the Add button,
+     * a Save, a fixture's {@code addResource} — and the provider keeps the object it was handed
+     * rather than re-reading the file, so the read side alone would leave a table saved in this
+     * session undeclared until the next start.
+     */
     @Override
     public Tag serializeResource(TagTableDocument value, HolderLookup.Provider provider) {
-        return TagTableCodec.write(value.toTable());
+        GameplayTagTable table = value.toTable();
+        table.applyTo("library");
+        return TagTableCodec.write(table);
     }
 
+    /** Read = declared: the library lists a table by reading it, which is how a start sees the vocabulary. */
     @Override
     public TagTableDocument deserializeResource(Tag nbt, HolderLookup.Provider provider) {
         if (!(nbt instanceof CompoundTag tag)) {
             return new TagTableDocument();
         }
         GameplayTagTable table = TagTableCodec.read(tag);
-        // read = declared: the library lists a table by reading it, and a saved table is re-read
         table.applyTo("library");
         return TagTableDocument.of(table);
     }

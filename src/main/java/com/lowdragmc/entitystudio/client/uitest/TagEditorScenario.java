@@ -1,0 +1,243 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>The tag vocabulary is edited in a tab and picked in a row.</b>
+ *
+ * <p>A tag table asset opens in its own editor (the same document shape the input assets use), a
+ * tag added to it and saved is registered — pickable — the moment the library re-reads the file,
+ * and the picker offers what is registered plus whatever well-formed name the author types, so a
+ * tag can be used before it is declared. Then a montage's Tags row: rows of pickers, one added
+ * through the row's own button and set through the picker, landing in the document as a tag.
+ *
+ * <p>What is driven through the widgets' own API rather than the mouse — the picker's
+ * {@code search} and {@code setSelected} — is the same thing {@code InputAssetScenario} does for
+ * the key row: the search box is a text field with an async candidate list, and a scenario typing
+ * into it would be testing the candidate list's timing, not the picker's answer.
+ */
+@LDLRegisterClient(name = "es_tag_editor", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class TagEditorScenario implements UIScenario {
+
+    private static final String TABLE_NAME = "ScenarioTags";
+    private static final String MONTAGE_NAME = "ScenarioTagged";
+    private static final String TABLE_PATH = "es.tags.table_path";
+    /** Declared by the table the scenario writes. */
+    private static final GameplayTag DECLARED = GameplayTag.of("scenario.window");
+    /** Added through the tab and saved. */
+    private static final GameplayTag ADDED = GameplayTag.of("scenario.added");
+    /** Never declared anywhere: the picker still offers it once typed. */
+    private static final GameplayTag TYPED = GameplayTag.of("scenario.typed.later");
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "editor", "tags").guiScale(2).scenarioTimeoutMs(120_000);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+
+        s.settleMs(400).step("write a tag table into the project", ctx -> {
+            GameplayTags.resetForTests();
+            com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.bootstrap();
+            IResourceProvider<TagTableDocument> tables = EsUiTest.fileProvider(TagTableResource.INSTANCE);
+            ctx.require("the project has a writable tag table library", tables != null);
+            IResourcePath path = tables.createSubPath(TABLE_NAME);
+            tables.addResource(path, TagTableDocument.of(new GameplayTagTable(
+                    List.of(new GameplayTagTable.Entry(DECLARED.name(), "the scenario's window")), List.of())));
+            ctx.put(TABLE_PATH, path);
+        });
+
+        // ---- 1. the table opens in a tab and its tags are registered ----
+        s.group("a tag table opens in its own editor and declares its tags", g -> {
+            g.step("open it through the container's edit flow", ctx ->
+                            EsUiTest.openByRef(ctx, TagTableResource.INSTANCE,
+                                    ctx.<IResourcePath>get(TABLE_PATH).getPathWithType()))
+                    .settleMs(500)
+                    .check("an editor tab opened for it", ctx -> view(ctx) != null)
+                    .check("editing a copy, not the library's object", ctx -> {
+                        Object stored = EsUiTest.fileProvider(TagTableResource.INSTANCE)
+                                .getResource(ctx.<IResourcePath>get(TABLE_PATH));
+                        return view(ctx).working() != stored;
+                    })
+                    .check("with the declared row in it", ctx -> working(ctx).rows().size() == 1
+                            && working(ctx).rows().get(0).tag == DECLARED)
+                    // ⚠️ Reading the file into the library is what declares its tags — the same
+                    // path the runtime takes at startup, so an author opening the project sees the
+                    // vocabulary without restarting anything.
+                    .check("and the library's read of it registered the tag", ctx -> DECLARED.isRegistered())
+                    .check("whose comment the picker can show", ctx ->
+                            "the scenario's window".equals(DECLARED.comment()))
+                    .screenshot("99_tag_table_editor");
+        });
+
+        // ---- 2. the picker offers registered tags, their parents, and what is typed ----
+        s.group("the picker answers a search with registered tags and the typed name", g -> {
+            g.check("'scenario' finds the declared tag and its root", ctx -> {
+                        List<String> hits = pickerSearch(ctx, "scenario");
+                        ctx.log("searching 'scenario' found " + hits);
+                        return hits.contains(DECLARED.name()) && hits.contains("scenario");
+                    })
+                    .check("the framework's own roots are there too", ctx ->
+                            pickerSearch(ctx, "state").contains("state"))
+                    .check("a well-formed name nobody declared is offered as itself", ctx -> {
+                        List<String> hits = pickerSearch(ctx, TYPED.name());
+                        ctx.log("searching '" + TYPED + "' found " + hits);
+                        return hits.contains(TYPED.name()) && !TYPED.isRegistered();
+                    })
+                    .check("and a malformed one is not", ctx -> pickerSearch(ctx, "bad..name").isEmpty());
+        });
+
+        // ---- 3. add a row, pick a tag, save: registered ----
+        s.group("a tag added through the tab is registered on save", g -> {
+            EsUiTest.clickPoint(g, "press the table's +", EsUiTest.at("#es_tag_table_add"));
+            g.settleMs(400)
+                    .check("a second row appeared", ctx -> working(ctx).rows().size() == 2)
+                    .step("pick the new tag in the new row's picker", ctx -> {
+                        List<GameplayTagConfigurator> pickers = pickers(view(ctx));
+                        ctx.require("two tag pickers, one per row", pickers.size() >= 2);
+                        pickers.get(pickers.size() - 1).searchComponent.setSelected(ADDED.name());
+                    })
+                    .settleMs(300)
+                    .check("the row holds it", ctx -> working(ctx).rows().get(1).tag == ADDED)
+                    .check("and the tab is dirty", ctx -> view(ctx).isDirty())
+                    .check("while the library still has one entry", ctx ->
+                            EsUiTest.fileProvider(TagTableResource.INSTANCE)
+                                    .getResource(ctx.<IResourcePath>get(TABLE_PATH)).rows().size() == 1)
+                    .check("and the tag is not registered yet", ctx -> !ADDED.isRegistered());
+            EsUiTest.clickPoint(g, "press Save", EsUiTest.at("#es_input_save"));
+            g.settleMs(600)
+                    .check("the tab is clean", ctx -> !view(ctx).isDirty())
+                    .check("the library has both entries", ctx ->
+                            EsUiTest.fileProvider(TagTableResource.INSTANCE)
+                                    .getResource(ctx.<IResourcePath>get(TABLE_PATH)).rows().size() == 2)
+                    .check("and the saved tag is registered now", ctx -> ADDED.isRegistered())
+                    .step("close the tab", ctx -> view(ctx).removeSelf());
+        });
+
+        // ---- 4. a montage's Tags row is rows of pickers ----
+        s.group("a montage's Tags row adds a tag through a picker", g -> {
+            g.step("create and open a montage", ctx -> EsUiTest.addAndOpen(ctx, MontageResource.INSTANCE,
+                            MONTAGE_NAME, MontageResource.empty(MONTAGE_NAME)))
+                    .settleMs(800)
+                    .check("the montage editor opened", ctx -> EsUiTest.montageView(ctx) != null)
+                    .check("with a Tags row that is a container of pickers", ctx ->
+                            containerRow(ctx) != null)
+                    .check("and no tags yet", ctx -> document(ctx).tags().isEmpty());
+            EsUiTest.clickPoint(g, "press the Tags row's +", EsUiTest.at("#es_tag_container_add"));
+            g.settleMs(400)
+                    .step("pick the declared tag in the new picker", ctx -> {
+                        List<GameplayTagConfigurator> pickers = pickers(containerRow(ctx));
+                        ctx.require("the row grew a picker", !pickers.isEmpty());
+                        pickers.get(pickers.size() - 1).searchComponent.setSelected(DECLARED.name());
+                    })
+                    .settleMs(400)
+                    .check("the document carries the tag", ctx -> {
+                        ctx.log("montage tags: " + document(ctx).tags());
+                        return document(ctx).tags().hasTagExact(DECLARED);
+                    })
+                    .check("hierarchically", ctx -> document(ctx).tags().hasTag(GameplayTag.of("scenario")))
+                    .screenshot("99_montage_tags_row");
+        });
+
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.teardown("take the scenario's table and montage back out", ctx -> {
+            var tables = EsUiTest.fileProvider(TagTableResource.INSTANCE);
+            if (tables != null && ctx.get(TABLE_PATH) != null) {
+                tables.removeResource(ctx.get(TABLE_PATH));
+            }
+            var montages = EsUiTest.fileProvider(MontageResource.INSTANCE);
+            if (montages != null) {
+                List<IResourcePath> doomed = new ArrayList<>();
+                for (var entry : montages) {
+                    if (MONTAGE_NAME.equals(montages.getResourceName(entry.getKey()))) {
+                        doomed.add(entry.getKey());
+                    }
+                }
+                doomed.forEach(montages::removeResource);
+            }
+        });
+    }
+
+    // ---- reading ----
+
+    @Nullable
+    private static InputAssetEditorView<?> view(TestContext ctx) {
+        for (var open : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
+            if (open instanceof InputAssetEditorView<?> tab && tab.working() instanceof TagTableDocument) {
+                return tab;
+            }
+        }
+        return null;
+    }
+
+    private static TagTableDocument working(TestContext ctx) {
+        return (TagTableDocument) view(ctx).working();
+    }
+
+    private static com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument document(TestContext ctx) {
+        return EsUiTest.montageView(ctx).state().document;
+    }
+
+    @Nullable
+    private static GameplayTagContainerConfigurator containerRow(TestContext ctx) {
+        var view = EsUiTest.montageView(ctx);
+        if (view == null) {
+            return null;
+        }
+        List<GameplayTagContainerConfigurator> found = new ArrayList<>();
+        collect(view, GameplayTagContainerConfigurator.class, found);
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    /** What the first picker in the tab answers for a word. */
+    private static List<String> pickerSearch(TestContext ctx, String word) {
+        List<GameplayTagConfigurator> pickers = pickers(view(ctx));
+        List<String> hits = new ArrayList<>();
+        if (!pickers.isEmpty()) {
+            pickers.get(0).search(word, hits::add);
+        }
+        return hits;
+    }
+
+    private static List<GameplayTagConfigurator> pickers(@Nullable UIElement root) {
+        List<GameplayTagConfigurator> found = new ArrayList<>();
+        if (root != null) {
+            collect(root, GameplayTagConfigurator.class, found);
+        }
+        return found;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> void collect(UIElement element, Class<?> type, List<T> into) {
+        for (UIElement child : element.getChildren()) {
+            if (type.isInstance(child)) {
+                into.add((T) child);
+            }
+            collect(child, type, into);
+        }
+    }
+}

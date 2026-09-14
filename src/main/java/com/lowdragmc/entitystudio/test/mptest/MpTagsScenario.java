@@ -110,9 +110,17 @@ public class MpTagsScenario implements MPScenario {
                             ctx -> Boolean.FALSE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "dead")))
                     .check("boss.phase2 is still held",
                             ctx -> Boolean.TRUE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "phase")))
-                    .check("and the last change heard was state.dead going",
-                            ctx -> "state.dead".equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "last"))
-                                    && Boolean.FALSE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "lastHeld"))));
+                    // ⚠️ `state`, not `state.dead`: letting go of state.dead moves state.dead's count
+                    // and then its parent's, and an entry with no filter hears both, in that order —
+                    // the child first, the ancestors after (GameplayTagCountContainer). The last thing
+                    // heard is therefore the ROOT going to zero, which is the count boss.phase2 does
+                    // not contribute to.
+                    .check("and the last change heard was state going, after state.dead", ctx -> {
+                        Object last = EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "last");
+                        ctx.log("the last tag heard here was " + last);
+                        return "state".equals(last)
+                                && Boolean.FALSE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "lastHeld"));
+                    }));
         }
 
         s.teardownServer("unmount", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));

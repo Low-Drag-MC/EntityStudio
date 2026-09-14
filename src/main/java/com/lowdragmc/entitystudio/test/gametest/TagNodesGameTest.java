@@ -206,6 +206,54 @@ public final class TagNodesGameTest {
     }
 
     /**
+     * A script variable declared as a tag, a tag set or a query is the {@code TAG} kind: stored as
+     * its text, saved as a string, read back under the same declaration and refused under another
+     * — what lets a prefab expose "which tag this instance blocks on" as an Inspector row.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTagVariableIsItsOwnKind(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var tag = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
+                model.createVariable("blockedBy", com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles.TAG,
+                        "", com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var tags = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
+                model.createVariable("blockedByAny", com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles.TAG_CONTAINER,
+                        "", com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var query = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
+                model.createVariable("gate", com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles.TAG_QUERY,
+                        "", com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var number = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
+                model.createVariable("count", Float.class, 0f,
+                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var kinds = com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.class;
+        var tagKind = com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.TAG;
+        assertTrue(helper, "a tag variable is the tag kind",
+                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.forDeclaration(tag) == tagKind);
+        assertTrue(helper, "a tag set variable too",
+                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.forDeclaration(tags) == tagKind);
+        assertTrue(helper, "and a query",
+                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.forDeclaration(query) == tagKind);
+        assertTrue(helper, "a number is not",
+                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.forDeclaration(number) != tagKind);
+        // stored as text, saved as a string, read back under the same declaration
+        Object stored = tagKind.stored(UNCANCELABLE.name(), null, tag);
+        assertEq(helper, "stored as the name", UNCANCELABLE.name(), stored);
+        assertTrue(helper, "an empty value is cleared", tagKind.stored("", null, tag) == null);
+        CompoundTag saved = com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.wrap(tagKind, stored, tag);
+        assertEq(helper, "read back under the tag declaration", UNCANCELABLE.name(),
+                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.unwrap(saved, tag));
+        assertTrue(helper, "and refused under a number's",
+                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.unwrap(saved, number) == null);
+        assertEq(helper, "what the script reads is the text", UNCANCELABLE.name(), tagKind.resolve(stored, null));
+        assertTrue(helper, "not a reference into the tree", !tagKind.isReference());
+        assertTrue(helper, kinds.getSimpleName() + " knows the kind by id",
+                com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.byId("tag") == tagKind);
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ <b>A montage cut short inside a tag window lets go of the tag</b> — the reason a window
      * is the notify runtime's and not a script variable set on Begin and cleared on End.
      */

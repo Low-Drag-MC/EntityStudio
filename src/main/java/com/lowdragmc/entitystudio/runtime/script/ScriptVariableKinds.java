@@ -324,6 +324,53 @@ public final class ScriptVariableKinds {
         }
     };
 
+    /**
+     * A gameplay tag, a set of them or a query — the name, the names, the text — under one of
+     * {@link EsTagTypeHandles}' handles. A string, like an asset reference, and edited like one:
+     * the Details row is the picker, the rows of pickers, or the validated text
+     * (see {@link #row(Kind, String, Supplier, Consumer, Supplier, Object, VariableDeclarationModelBase)}).
+     */
+    public static final Kind TAG = new Kind() {
+        @Override
+        public String id() {
+            return "tag";
+        }
+
+        @Override
+        public boolean handles(VariableDeclarationModelBase declaration) {
+            var handle = declaration.getDataTypeHandle();
+            return handle == EsTagTypeHandles.TAG || handle == EsTagTypeHandles.TAG_CONTAINER
+                    || handle == EsTagTypeHandles.TAG_QUERY;
+        }
+
+        @Override
+        public Object stored(@Nullable Object value, @Nullable ESObject root, VariableDeclarationModelBase declaration) {
+            String text = value == null ? "" : value.toString();
+            return text.isEmpty() ? null : text;
+        }
+
+        @Override
+        public Tag save(Object stored) {
+            return StringTag.valueOf((String) stored);
+        }
+
+        @Override
+        public Object load(Tag tag, VariableDeclarationModelBase declaration) {
+            return tag instanceof StringTag ? tag.getAsString() : null;
+        }
+
+        @Override
+        public Object resolve(Object stored, @Nullable ESObject root) {
+            return stored;
+        }
+
+        @Override
+        public Configurator row(String name, Supplier<Object> stored, Consumer<Object> set,
+                                Supplier<ESObject> root, @Nullable Object fallback) {
+            return null;   // which of the three is the declaration's handle: see ScriptVariableKinds.row
+        }
+    };
+
     /** Everything else: LDLib2's typed constant, edited by the accessor registered for the type. */
     public static final Kind DEFAULT = new Kind() {
         @Override
@@ -375,6 +422,7 @@ public final class ScriptVariableKinds {
         KINDS.add(OBJECT);
         KINDS.add(COMPONENT);
         KINDS.add(ASSET);
+        KINDS.add(TAG);
     }
 
     // ---- the two operations that need the declaration beside the stored form ----
@@ -422,6 +470,18 @@ public final class ScriptVariableKinds {
             return InspectorFields.assetRef(name, assetKind,
                     () -> stored.get() instanceof String ref ? ref : fallback instanceof String d ? d : "",
                     ref -> set.accept(ref == null || ref.isEmpty() ? null : ref));
+        }
+        if (kind == TAG) {
+            Supplier<String> text = () -> stored.get() instanceof String s ? s : fallback instanceof String d ? d : "";
+            Consumer<String> take = value -> set.accept(value == null || value.isEmpty() ? null : value);
+            var handle = declaration.getDataTypeHandle();
+            if (handle == EsTagTypeHandles.TAG_CONTAINER) {
+                return InspectorFields.tagContainer(name, text, take);
+            }
+            if (handle == EsTagTypeHandles.TAG_QUERY) {
+                return InspectorFields.tagQuery(name, text, take);
+            }
+            return InspectorFields.gameplayTag(name, text, take);
         }
         if (kind != DEFAULT) {
             return kind.row(name, stored, set, root, fallback);

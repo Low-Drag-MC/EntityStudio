@@ -151,6 +151,31 @@ public final class ESCommands {
         return 1;
     }
 
+    /**
+     * <b>What tags a body holds</b> — Unreal's {@code showdebug abilitysystem}, the half of it that
+     * exists so far. Both layers, with counts, so "why is this ability blocked" can be answered at
+     * the console rather than in a debugger: a window that is open shows up here as a local tag, a
+     * decision the server made as a replicated one.
+     */
+    private static int tags(CommandContext<CommandSourceStack> context)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        int shown = 0;
+        for (net.minecraft.world.entity.Entity target
+                : net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
+            var system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(target);
+            if (system == null) {
+                context.getSource().sendSuccess(() -> Component.literal(
+                        "#" + target.getId() + " " + target.getName().getString() + ": no ability system"), false);
+                continue;
+            }
+            String line = "#" + target.getId() + " " + target.getName().getString()
+                    + " local " + system.localTags() + " replicated " + system.replicatedTags();
+            context.getSource().sendSuccess(() -> Component.literal(line), false);
+            shown++;
+        }
+        return shown;
+    }
+
     /** One jump. Edge-triggered by the solver, so this is a press and a release. */
     private static int jump(CommandContext<CommandSourceStack> context) {
         StudioEntity entity = nearest(context.getSource());
@@ -236,6 +261,9 @@ public final class ESCommands {
                                         .executes(ESCommands::unmount))))
                 .then(Commands.literal("jump")
                         .executes(ESCommands::jump))
+                .then(Commands.literal("tags")
+                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
+                                .executes(ESCommands::tags)))
                 .then(Commands.literal("walk")
                         .then(Commands.argument("speed", FloatArgumentType.floatArg(0f, 20f))
                                 .executes(ESCommands::walk)))
