@@ -1,0 +1,546 @@
+package com.lowdragmc.entitystudio.gui.editor.example;
+
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Vector2f;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIRECTION;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_B;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_F;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_L;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_R;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.FACING;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.SPEED;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.VELOCITY;
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
+/**
+ * <b>The third example: a character that moves in four directions and dodges, and does nothing
+ * else.</b> {@link CharacterExample}'s recipe pared back to the two verbs it has clips for, and
+ * opened out on the one axis the other two examples could never use.
+ *
+ * <h2>What it builds</h2>
+ *
+ * <pre>
+ * Blend space  &lt;name&gt;Locomotion    Speed × Direction — the 2D set, idle in the middle column
+ *
+ * Event Graph  mover ─┬─ Velocity, Speed, Facing
+ *                     ├─ Speed / WALK_SPEED, clamped → WalkRate   (the blend space's Play Rate)
+ *                     └─ Facing vs Velocity → Direction
+ *
+ * Main Graph   [Locomotion machine] → Slot → Output Pose
+ *                 Entry → Ground (the blend space, Play Rate = WalkRate)
+ *
+ * Montage      &lt;name&gt;Dodge   sections F, B, L, R — one clip each, all carrying root motion
+ * Input        see {@link WitheredInputExample}
+ * Prefab       blueprint + mover (leash 0) + player input + script + context + follow camera
+ * </pre>
+ *
+ * <h2>Why there is one state and no run</h2>
+ *
+ * <p>A state machine with a single state looks like a machine that should not be there. It is here
+ * because the <b>slot</b> below it is not optional — a montage plays through one — and because the
+ * next state this character gets (a stagger, a spawn) is a state, not a rewrite. What is <i>not</i>
+ * here is the run: the source has {@code run} and {@code run_start} clips and this set does not name
+ * them, because "faster" on a character with no stride is a play rate rather than a second clip. See
+ * {@link WitheredSet#WITHERED} for the measurement that makes that true.
+ *
+ * <h2>⚠️ The body is locked to the camera, and that is what the second axis is for</h2>
+ *
+ * <p>{@code bodyLookLeash = 0} — Unreal's {@code bUseControllerRotationYaw}. The body faces exactly
+ * where the view faces, so the angle between facing and travel becomes a full strafe axis, and
+ * {@code Direction} sweeps the whole −180…180 of the blend space. Every other example in this
+ * project passes 180 (face where you are going) because none of them had sideways clips; this one
+ * does, so it can hold the camera and step sideways instead of pirouetting.
+ *
+ * <p>⚠️ It is still an <b>authoring</b> decision rather than one derived from the clip list — see
+ * {@link CharacterExample#install}, which says why at length — so it is a parameter here too.
+ */
+public final class WitheredExample {
+
+    private WitheredExample() {
+    }
+
+    // ---- the numbers ----
+
+    /**
+     * <b>Where the walk ring sits, and what the body's top speed is</b> — one number, deliberately,
+     * in blocks per second.
+     *
+     * <p>{@link CharacterExample#WALK_SPEED} puts its ring <i>below</i> the speed the body travels
+     * at, so that ordinary walking is already past it and does not spend its life cross-fading the
+     * walk with the run. That reasoning is about having two rings. With one, the opposite is right:
+     * the ring belongs exactly at the top speed, so that moving normally is the pure walk pose and
+     * the blend below it is the acceleration ramp out of the idle.
+     *
+     * <p>Vanilla's own walk, because this is a character a player wears and a player expects to
+     * travel at the speed they always have. It is not a stride match — there is no stride
+     * ({@link WitheredSet#WITHERED}) — so nothing but feel argues for any particular number, and
+     * "the same as walking" is the least surprising feel there is.
+     */
+    public static final float WALK_SPEED = 4.317f;
+
+    /** The blend space's Play Rate, written by the event graph and read by the Ground state. */
+    public static final String WALK_RATE = "WalkRate";
+
+    /**
+     * Where the walk stops speeding up.
+     *
+     * <p>Only reachable when something pushes the body past {@link #WALK_SPEED} — a speed potion, or
+     * an author raising {@code maxWalkSpeed} — because the input alone cannot. Past 3× the cycle
+     * reads as a flicker rather than as hurrying.
+     */
+    static final float MAX_WALK_RATE = 3f;
+
+    // ---- names ----
+
+    public static final String MACHINE = "Locomotion";
+    /** The one state: the blend space, on the ground, for ever. */
+    public static final String GROUND = "Ground";
+
+    /** The camera: over the right shoulder, close, with a little weight behind the body. */
+    public static final float CAMERA_DISTANCE = 3.4f;
+    static final float CAMERA_SIDE = 0.55f;
+    /**
+     * ⚠️ <b>Zero, and it was 0.45 for one round — which cut the character off at the bottom of the
+     * screen.</b>
+     *
+     * <p>{@code heightOffset} raises the camera <b>without tilting it down</b>, so every block it
+     * goes up pushes the subject a block further toward the bottom edge. Minecraft puts the camera at
+     * the eyes (about 1.62) and a body 2 blocks tall therefore already hangs below the centre of the
+     * frame; at {@value #CAMERA_DISTANCE} blocks and the default 70° FOV the visible half-height is
+     * about {@code distance · tan 35°}, and 0.45 of lift was enough to put the feet outside it.
+     *
+     * <p>A modern over-the-shoulder camera really is above the shoulder <i>looking down</i>, and the
+     * second half of that is a pitch offset {@link FollowCameraComponent} does not have — it clamps
+     * pitch ({@code pitchMin}/{@code pitchMax}) rather than biasing it. Lifting without tilting is
+     * not an approximation of that shot, it is a different and worse one.
+     */
+    static final float CAMERA_HEIGHT = 0f;
+    /**
+     * ⚠️ Position lag only, and rotation lag deliberately left at zero. Lagging the <b>pivot</b> is
+     * what reads as weight when the body starts and stops; lagging the <b>rotation</b> puts the
+     * crosshair somewhere the camera is not, which on a character whose body is locked to the view
+     * would also mean the body is not where the view says it is.
+     */
+    static final float CAMERA_POSITION_LAG = 14f;
+
+    /**
+     * What {@link #install} produced.
+     *
+     * <p>⚠️ No {@code missingClips}, unlike the other two examples: theirs report a clip a state
+     * could fall back from, and every clip this one names is load-bearing — a set without
+     * {@code walk_l} has no second axis, which is the whole character. {@link #install} throws
+     * instead.
+     */
+    public record Installed(ResourceLocation prefabRef,
+                            String blueprintRef,
+                            String locomotionSpaceRef,
+                            String dodgeMontageRef,
+                            float bodyLookLeash,
+                            WitheredInputExample.Built input) {
+    }
+
+    /**
+     * Builds the whole example on {@code sourceName} and writes it into the project.
+     *
+     * @param sourceName    the source model's display name, as it appears in the Resources panel
+     * @param set           which clip plays which role — see {@link WitheredSet}
+     * @param name          what to call the assets; {@code "Withered"} gives {@code withered.esprefab}
+     * @param bodyLookLeash how far the body may lag the camera, in degrees. <b>0 for this character</b>
+     *                      — see the class javadoc
+     * @throws IllegalStateException when the source is not in the library, or lacks one of the nine
+     *                               clips: this example <i>is</i> the four-way set, so a missing
+     *                               {@code walk_l} is a wrong model rather than a state to fall back
+     *                               from
+     */
+    public static Installed install(String sourceName, WitheredSet set, String name,
+                                    float bodyLookLeash) {
+        SourceModel source = CharacterExample.findSource(sourceName);
+        String sourceRef = CharacterExample.refOf(SourceModelResource.INSTANCE, sourceName);
+        Clips clips = new Clips(source.uuid());
+
+        String spaceRef = CharacterExample.writeBlendSpace(locomotionSpace(name, set, clips),
+                name + MACHINE);
+        AnimationBlueprint blueprint = buildBlueprint(sourceRef, spaceRef);
+        String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + MACHINE,
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+
+        String dodgeRef = writeDodgeMontage(name, set, clips);
+        WitheredInputExample.Built input = WitheredInputExample.build(name, dodgeRef);
+
+        ResourceLocation prefabRef = CharacterExample.writePrefab(name,
+                buildPrefab(name, source, blueprintRef, bodyLookLeash, input));
+
+        return new Installed(prefabRef, blueprintRef, spaceRef, dodgeRef, bodyLookLeash, input);
+    }
+
+    // ---- clips ----
+
+    /**
+     * Clip references for one source, by the name the animation has <b>in the file</b>, scoped to
+     * that source's cache folder.
+     *
+     * <p>⚠️⚠️ <b>Keyed off the reference's own file name, not off the library's display name</b>, and
+     * that is not a detail. The library <b>disambiguates</b>: when two sources both offer a clip
+     * called {@code idle} it shows one of them as {@code idle (withered)}, so a set that looks up
+     * {@code "idle"} finds it right up until somebody imports a second model with an {@code idle} —
+     * and then stops, with an error about a clip the source plainly has. Withered's names
+     * ({@code idle}, {@code walk}, {@code run}, {@code dodge_f}…) are exactly the ones every other
+     * export also uses.
+     *
+     * <p>The cache writes one file per animation named after it ({@code walk_f.es_animation.nbt}),
+     * inside a folder named after the source's uuid, so the stem of the reference is the animation's
+     * own name and is unique without any disambiguation. The display name is kept as a fallback for
+     * anything whose file name had to be sanitised.
+     *
+     * <p>⚠️ {@code CharacterExample.Clips} and {@code SwordCharacterExample.Clips} still match on the
+     * display name. They have not been bitten because their sources' clips are named in Chinese and
+     * collide with nothing; the same import would break them the same way.
+     */
+    static final class Clips {
+
+        final Map<String, String> byName = new LinkedHashMap<>();
+        private final String marker;
+
+        Clips(String sourceUuid) {
+            this.marker = "/" + sourceUuid + "/";
+            for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
+                if (entry.getKey().contains(marker)) {
+                    byName.putIfAbsent(stemOf(entry.getKey()), entry.getKey());
+                }
+            }
+            // second pass, so a real file-name match always wins over a display name
+            for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
+                if (entry.getKey().contains(marker)) {
+                    byName.putIfAbsent(entry.getValue(), entry.getKey());
+                }
+            }
+        }
+
+        /** {@code file(…/animation/walk_f.es_animation.nbt)} → {@code walk_f}. */
+        private static String stemOf(String ref) {
+            int slash = Math.max(ref.lastIndexOf('/'), ref.lastIndexOf('\\'));
+            String file = slash < 0 ? ref : ref.substring(slash + 1);
+            int dot = file.indexOf('.');
+            return dot < 0 ? file : file.substring(0, dot);
+        }
+
+        /**
+         * @throws IllegalStateException when the source has no such clip — every clip this example
+         *                               names is load-bearing, so there is nothing to fall back to
+         */
+        String require(String clip, String role) {
+            String ref = byName.get(clip);
+            if (ref == null) {
+                // ⚠️ What it DID find, not just what it wanted. "No clip 'idle'" is the same message
+                // whether the source is the wrong model, the cache was never written, or the library
+                // has not noticed a cache this session wrote — and those need different fixes.
+                throw new IllegalStateException("the source has no clip '" + clip + "' (" + role
+                        + "), which the four-way locomotion example cannot do without; its cache "
+                        + marker + " offers " + byName.keySet());
+            }
+            return ref;
+        }
+    }
+
+    private static float durationOf(String clipRef) {
+        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, clipRef);
+        return clip == null || clip.duration() <= 0f ? 1f : clip.duration();
+    }
+
+    // ---- the blend space ----
+
+    /**
+     * <b>Speed × Direction</b>, the layout Epic's {@code BS_MM_WalkRunStrafe} has and
+     * {@link CharacterExample#locomotionSpace} builds when a set has the clips — with one ring
+     * instead of two, because there is no run.
+     *
+     * <p>⚠️ The idle sits on <b>every</b> direction column at speed 0, and not just at direction 0.
+     * Without that the triangulation at speed 0 interpolates between two walk cycles and the
+     * character marches on the spot; with it, standing still is the same pose whichever way the stick
+     * was last pointing. {@code walk_b} appears at both −180 and +180 for the same reason on the
+     * other axis: the seam has to be the same pose from both sides or crossing it pops.
+     */
+    private static BlendSpace locomotionSpace(String name, WitheredSet set, Clips clips) {
+        var speed = new BlendSpace.Axis(SPEED, 0f, WALK_SPEED, 0.15f);
+        var direction = new BlendSpace.Axis(DIRECTION, -180f, 180f, 0.15f);
+        String idle = clips.require(set.idle(), "Idle");
+        String forward = clips.require(set.walkForward(), "WalkForward");
+        String back = clips.require(set.walkBack(), "WalkBack");
+        String left = clips.require(set.walkLeft(), "WalkLeft");
+        String right = clips.require(set.walkRight(), "WalkRight");
+        return new BlendSpace(name + MACHINE, speed, direction, List.of(
+                new BlendSpace.Sample(idle, 0f, -180f),
+                new BlendSpace.Sample(idle, 0f, -90f),
+                new BlendSpace.Sample(idle, 0f, 0f),
+                new BlendSpace.Sample(idle, 0f, 90f),
+                new BlendSpace.Sample(idle, 0f, 180f),
+
+                new BlendSpace.Sample(back, WALK_SPEED, -180f),
+                new BlendSpace.Sample(left, WALK_SPEED, -90f),
+                new BlendSpace.Sample(forward, WALK_SPEED, 0f),
+                new BlendSpace.Sample(right, WALK_SPEED, 90f),
+                new BlendSpace.Sample(back, WALK_SPEED, 180f)));
+    }
+
+    // ---- the dodge ----
+
+    /**
+     * Four directions, four sections, one montage — {@link CharacterExample#writeDodgeMontage}'s
+     * shape, and the script picks the section from the direction the player is already holding.
+     *
+     * <p>Each clip is written out as an editable copy with root motion <b>offered</b>: the importer
+     * lifts the travel into a track but whether a clip hands it to the mover is the author's call and
+     * starts off (Unreal's {@code bEnableRootMotion}, same default). Without this the dodge animates
+     * on the spot, which looks like the montage playing and the movement being broken.
+     *
+     * <p>⚠️ No notifies, and in particular no cancel window. The sword example has one because its
+     * recoveries are long enough to resent waiting through; these are 0.72–1.18 s and there is
+     * nothing yet to cancel <i>into</i>. Adding one is a montage edit.
+     */
+    private static String writeDodgeMontage(String name, WitheredSet set, Clips clips) {
+        String[] wanted = {set.dodgeForward(), set.dodgeBack(), set.dodgeLeft(), set.dodgeRight()};
+        String[] sections = {DODGE_F, DODGE_B, DODGE_L, DODGE_R};
+        List<MontageSegment> segments = new ArrayList<>();
+        List<MontageSection> starts = new ArrayList<>();
+        float at = 0f;
+        for (int i = 0; i < 4; i++) {
+            String ref = clips.require(wanted[i], DODGE + sections[i]);
+            float duration = durationOf(ref);
+            ref = CharacterExample.offeringRootMotion(name + DODGE + sections[i], ref,
+                    AssetLookup.findByRef(ClipResource.INSTANCE, ref));
+            segments.add(new MontageSegment(ref, at, duration));
+            starts.add(new MontageSection(sections[i], at));
+            at += duration;
+        }
+        Montage montage = new Montage(name + DODGE, Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
+                starts,
+                new MontageBlend(0.05f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.15f, AlphaBlendOption.LINEAR, ""),
+                -1f, true, "", 0, new NotifyEvent[0]);
+        return writeAsset(MontageResource.INSTANCE, name + DODGE, montage);
+    }
+
+    // ---- the blueprint ----
+
+    private static AnimationBlueprint buildBlueprint(String sourceRef, String spaceRef) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        blueprint.setPreviewSource(sourceRef);
+        // the dodge montage moves the body; the walk cycles are authored in place and have nothing
+        // to give, so the default mode is exactly right and says so
+        blueprint.setRootMotionMode(RootMotionMode.DEFAULT);
+
+        CharacterExample.declare(blueprint, VarType.FLOAT, SPEED);
+        CharacterExample.declare(blueprint, VarType.VECTOR, VELOCITY);
+        CharacterExample.declare(blueprint, VarType.FLOAT, FACING);
+        CharacterExample.declare(blueprint, VarType.FLOAT, DIRECTION);
+        // 1, not 0: the editor preview and an instance nobody is driving walk at the clip's own rate
+        // rather than standing frozen
+        CharacterExample.declare(blueprint, VarType.FLOAT, WALK_RATE).setDefaultValue(1f);
+        blueprint.refreshVariableTypedNodes();
+
+        buildEventGraph(blueprint);
+        buildMainGraph(main, spaceRef);
+        return blueprint;
+    }
+
+    /**
+     * Five variables, and every one of them is read by something — which is the whole list of what
+     * this character's pose depends on.
+     */
+    private static void buildEventGraph(AnimationBlueprint blueprint) {
+        CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
+        NodeModel entry = require(event, com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.Entry.class);
+        NodeModel mover = addNode(event, EsMovementNodes.GetOwningMovement.class, new Vector2f(-1600, 0));
+        // nothing is written when there is no mover to read: the preview has none, and a variable
+        // written from a missing reader would be a zero overwriting the default every frame
+        NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-1400, -420));
+        wire(event, mover, "found", guard, "cond");
+        wire(event, entry, "next", guard, "in");
+
+        NodeModel velocity = CharacterExample.read(event, mover, EsMovementNodes.GetVelocity.class, -1100, -320);
+        NodeModel last = CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, "out", -820, -320);
+
+        // ⚠️⚠️⚠️ Speed leads the body by one acceleration ramp, and it is not a refinement: the
+        // blend space's sample at speed 0 is the idle, so for the two or three ticks a standing
+        // start takes to accelerate, a body the player has already told to move is posed standing
+        // still. Taking the larger of what the body HAS and what it is being ASKED for makes the
+        // walk begin on the frame the key goes down. Lifted from SwordCharacterExample, which found
+        // it the hard way on a character coming out of a cancelled montage.
+        NodeModel speed = CharacterExample.read(event, mover, EsMovementNodes.GetSpeed.class, -1100, -240);
+        NodeModel asked = CharacterExample.read(event, mover, EsMovementNodes.GetRequestedMove.class,
+                -1100, -300);
+        NodeModel askedSpeed = addNode(event, MultiplyNode.class, new Vector2f(-960, -300));
+        wire(event, asked, "amount", askedSpeed, "in1");
+        setInputConstant(askedSpeed, "in2", WALK_SPEED);
+        NodeModel leading = addNode(event, MaxNode.class, new Vector2f(-900, -240));
+        wire(event, speed, "out", leading, "in1");
+        wire(event, askedSpeed, "out", leading, "in2");
+        last = CharacterExample.set(event, last, "next", SPEED, leading, "out", -820, -240);
+
+        last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.GetActorYaw.class, FACING,
+                -1100, -80);
+
+        // the blend space's Play Rate: never below 1 (under WALK_SPEED the idle blend is what covers
+        // the slowing down, and a cycle played slower than authored reads as wading), never above
+        // MAX_WALK_RATE. Only a body pushed past WALK_SPEED ever leaves 1.
+        NodeModel ratio = addNode(event, DivideNode.class, new Vector2f(-820, 60));
+        wire(event, leading, "out", ratio, "a");
+        setInputConstant(ratio, "b", WALK_SPEED);
+        NodeModel clamp = addNode(event, ClampNode.class, new Vector2f(-620, 60));
+        wire(event, ratio, "out", clamp, "in");
+        setInputConstant(clamp, "min", 1f);
+        setInputConstant(clamp, "max", MAX_WALK_RATE);
+        last = CharacterExample.set(event, last, "next", WALK_RATE, clamp, "out", -320, 60);
+
+        // Direction: the signed angle from where the body faces to where it is going, which with a
+        // leash of 0 is the angle from the CAMERA to the travel — the strafe axis, and the only
+        // reason the blend space has a second dimension. Written exactly as CharacterExample writes
+        // it, because the blend space's samples are laid out against that convention.
+        NodeModel facingSin = addNode(event, EsEventNodes.Sin.class, new Vector2f(-820, 260));
+        NodeModel facingCos = addNode(event, EsEventNodes.Cos.class, new Vector2f(-820, 320));
+        NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 290));
+        setOption(getFacing, "var", FACING);
+        wire(event, getFacing, "out", facingSin, "degrees");
+        wire(event, getFacing, "out", facingCos, "degrees");
+        NodeModel makeFacing = addNode(event, VectorNodes.Make.class, new Vector2f(-620, 260));
+        wire(event, facingSin, "out", makeFacing, "x");
+        wire(event, facingCos, "out", makeFacing, "z");
+        NodeModel flat = addNode(event, VectorNodes.Flatten.class, new Vector2f(-620, 400));
+        wire(event, velocity, "out", flat, "in");
+        NodeModel between = addNode(event, VectorNodes.YawBetween.class, new Vector2f(-420, 320));
+        wire(event, makeFacing, "out", between, "from");
+        wire(event, flat, "out", between, "to");
+        NodeModel wrapped = addNode(event, EsEventNodes.WrapDegrees.class, new Vector2f(-220, 320));
+        wire(event, between, "out", wrapped, "degrees");
+        CharacterExample.set(event, last, "next", DIRECTION, wrapped, "out", 60, 320);
+    }
+
+    /** The machine, then the slot the dodge plays through, then the output. */
+    private static void buildMainGraph(AnimGraph main, String spaceRef) {
+        CustomGraphModelImpl model = main.graphModel;
+        AnimStateMachineGraph machine = new AnimStateMachineGraph(true);
+        model.addLocalSubgraph(machine.graphModel);
+        NodeModel machineNode = model.createNodeWithType(StateMachineNodeModel.class, MACHINE,
+                new Vector2f(-360, 0), null, node -> node.setLocalSubgraph(machine.graphModel),
+                SpawnFlags.DEFAULT);
+        machineNode.defineNode();
+
+        AnimStateMachineGraphModel sm = (AnimStateMachineGraphModel) machine.graphModel;
+        NodeModel ground = CharacterExample.blendSpaceState(sm, GROUND, spaceRef, true, -120, 0,
+                WALK_RATE);
+        wire(sm, require(sm, EntryEditorNode.class), "out", ground, "in");
+
+        // ⚠️ The slot is not decoration: a montage plays through one, so without this node the dodge
+        // would be started, replicated, tick its playhead, move the body — and never be seen.
+        NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(40, 0));
+        wire(model, machineNode, "pose", slot, "source");
+        wire(model, slot, "pose", require(model, OutputPoseEditorNode.class), "result");
+    }
+
+    // ---- the prefab ----
+
+    private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
+                                        float bodyLookLeash, WitheredInputExample.Built input) {
+        ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
+        if (root == null) {
+            throw new IllegalStateException("the importer produced nothing for " + source.fileName());
+        }
+        root.setParent(null, false);
+
+        AnimationComponent imported = root.getComponent(AnimationComponent.class);
+        AnimationBlueprintComponent graph = new AnimationBlueprintComponent();
+        if (imported != null) {
+            graph.setSkeletonRef(imported.skeletonRef());
+            graph.copyRigFrom(imported);
+            root.removeComponent(imported);
+        }
+        graph.setBlueprintRef(blueprintRef);
+        root.addComponent(graph);
+
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.settings().bodyLookLeash = bodyLookLeash;
+        // The ring the blend space is laid out at IS the cap, so "moving" is the walk pose — see
+        // WALK_SPEED. It is vanilla's own number, so this line changes nothing today and is here
+        // because the two have to be the same number and one of them is in an asset.
+        mover.settings().maxWalkSpeed = WALK_SPEED;
+        root.addComponent(mover);
+
+        root.addComponent(new PlayerInputComponent());
+        ScriptComponent script = new ScriptComponent();
+        script.setScriptRef(input.scriptRef());
+        root.addComponent(script);
+        InputContextComponent controls = new InputContextComponent();
+        controls.setContextRef(input.contextRef());
+        root.addComponent(controls);
+
+        // ⚠️ The camera is a component on the prefab, like everything else — Unreal hangs its spring
+        // arm and camera on the character the same way. It is only consulted while somebody is
+        // looking through this body, so the same file spawned as an NPC carries it inertly.
+        FollowCameraComponent camera = new FollowCameraComponent();
+        camera.distance = CAMERA_DISTANCE;
+        camera.sideOffset = CAMERA_SIDE;
+        camera.heightOffset = CAMERA_HEIGHT;
+        camera.positionLagSpeed = CAMERA_POSITION_LAG;
+        root.addComponent(camera);
+        return root;
+    }
+}

@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
+import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
+import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
@@ -64,6 +66,7 @@ public class ClientCommands {
         return createLiteral("entitystudio_example")
                 .then(createLiteral("character").executes(context -> install(context.getSource(), Which.CHARACTER)))
                 .then(createLiteral("sword").executes(context -> install(context.getSource(), Which.SWORD)))
+                .then(createLiteral("withered").executes(context -> install(context.getSource(), Which.WITHERED)))
                 .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)));
     }
 
@@ -73,6 +76,8 @@ public class ClientCommands {
      */
     private enum Which {
         CHARACTER, SWORD,
+        /** The four-way locomotion set — see {@link WitheredExample}. */
+        WITHERED,
         /**
          * The physics ribbon. ⚠️ The only one that needs <b>no imported source</b>: its rig and its mesh
          * are built from code, so it works in an empty project (see {@link RibbonExample}).
@@ -108,6 +113,20 @@ public class ClientCommands {
                     source.sendSystemMessage(Component.literal(
                             "[es] built without " + built.missingClips() + " — whatever wanted them was left out"));
                 }
+            } else if (which == Which.WITHERED) {
+                // ⚠️ 0, and it is the whole reason this character exists: the body is locked to the
+                // camera, so the angle between where it faces and where it travels becomes a full
+                // strafe axis and the 2D blend space has something to blend. The other two examples
+                // pass 180 because neither has sideways clips.
+                var built = WitheredExample.install("withered", WitheredSet.WITHERED, "Withered", 0f);
+                prefab = built.prefabRef().toString();
+                // ⚠️ The perspective first, and not as a footnote: the whole context is third-person
+                // only (WitheredInputExample says why), so in first person WASD does nothing at all
+                // — which looks exactly like the prefab being broken to somebody who was not told.
+                next = "press F5 first — the controls are third person only. Then WASD walks in four "
+                        + "directions (the body holds the camera, so strafing plays the sideways "
+                        + "clips) and shift dodges whichever way you are holding; standing still it "
+                        + "hops backwards";
             } else {
                 var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", 180f);
                 prefab = built.prefabRef().toString();
