@@ -345,6 +345,40 @@ public final class MoveEnv {
      */
     public RollbackBlackboard rollbackBlackboard = CommonBlackboard.newRollbackBlackboard();
 
+    /**
+     * Where the body's feet are at the start of the tick, world blocks.
+     *
+     * <p>A fact about the world, sampled with the rest: the entity's position is the truth
+     * ({@code MoveState} says why it is not state), and a warp that has to know how far the
+     * target is reads it from here. On a replay it is the position the replay has reached, which
+     * is the right one — see {@code ReplayBackend}.
+     */
+    public final org.joml.Vector3f position = new org.joml.Vector3f();
+
+    /**
+     * The body's warp targets, resolved to world transforms for this tick — what a montage's root
+     * motion is warped toward (doc 34). Like {@link #assets}: not world state, set by the component
+     * that owns this env from its {@code MotionWarpingComponent}, carried across {@link #copyFrom},
+     * left alone by {@link #reset()}. Empty for a body with none.
+     */
+    public final com.lowdragmc.entitystudio.core.warp.WarpTargetSet warpTargets =
+            new com.lowdragmc.entitystudio.core.warp.WarpTargetSet();
+
+    /**
+     * The skeleton the body's montages play on, for a warp point that is a bone; null where the
+     * body has none, in which case such a window degrades to the root itself. Set with
+     * {@link #assets}.
+     */
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton;
+
+    /**
+     * What answers a script root motion window ({@code es:script_root_motion}); null where no
+     * script runs — a server with no graph, a test. Set with {@link #assets}.
+     */
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.core.warp.RootMotionProcessor rootMotionScripts;
+
     public void reset() {
         baseCarry.zero();
         baseVelocity.zero();
@@ -402,6 +436,10 @@ public final class MoveEnv {
         entities = other.entities;
         rollbackBlackboard = other.rollbackBlackboard;
         resimulating = other.resimulating;
+        position.set(other.position);
+        warpTargets.copyFrom(other.warpTargets);
+        skeleton = other.skeleton;
+        rootMotionScripts = other.rootMotionScripts;
         gravity = other.gravity;
         descentGravity = other.descentGravity;
         up.set(other.up);

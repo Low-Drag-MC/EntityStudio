@@ -10,8 +10,15 @@ import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.warp.MotionWarping;
+import com.lowdragmc.entitystudio.core.warp.RootMotionExtractor;
+import com.lowdragmc.entitystudio.core.warp.SkeletonWarpPoints;
+import com.lowdragmc.entitystudio.core.warp.WarpContext;
+import com.lowdragmc.entitystudio.core.warp.WarpMath;
+import com.lowdragmc.entitystudio.core.warp.WarpPointResolver;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -65,6 +72,22 @@ import java.util.List;
  *       tick on the only copy that simulates;</li>
  *   <li>and behind both, {@link #duration} — the asset's remaining length, below.</li>
  * </ol>
+ *
+ * <h2>Motion warping happens here</h2>
+ *
+ * <p>Between the extraction and the turn into the world, this tick's travel goes through the
+ * montage's warp windows ({@link MotionWarping}, doc 34): a window the playhead is inside scales
+ * and shears it so that the window ends on a named {@code WarpTarget} the body carries, and turns
+ * the body toward it. That is where Unreal hooks it too — {@code ProcessRootMotionPreConvertToWorld}
+ * on the character's movement, and the same lines in Mover's simulation-driven move
+ * ({@code AnimRootMotionLayeredMove.cpp:232-313}). The warping's own state (which windows are open,
+ * where the body was when each opened) is part of this move and travels with it, for the reason
+ * everything else here does.
+ *
+ * <p>A rotation warp's turn is the <b>warp's</b>, not the clip's: while one is steering the body it is
+ * proposed as an ordinary override turn ({@code angularIsRootMotion} false), so it replaces the
+ * mode's even on a body allowed to be turned during root motion — the warp is turning the body
+ * toward its target, and a stick composed on top would turn it away again.
  *
  * <p>Two things it does not know, on purpose:
  * <ul>
@@ -179,6 +202,20 @@ public final class MontageRootMotionMove extends LayeredMove {
     private final transient float[] travel = new float[4];
     private final transient Vector3f scratch = new Vector3f();
 
+    // the warping: its state is the move's, its scratch is not
+    private final MotionWarping warping = new MotionWarping();
+    private final transient WarpContext warpContext = new WarpContext();
+    @Nullable
+    private transient SkeletonWarpPoints warpPoints;
+    @Nullable
+    private transient Skeleton warpPointsSkeleton;
+    private final transient RootMotionExtractor extractor = (from, to, out) -> {
+        if (montage != null) {
+            // this.segmentClips: declared below, which a simple name may not reach from here
+            MontageRootMotion.accumulate(montage, this.segmentClips, from, to, out, scratch);
+        }
+    };
+
     public MontageRootMotionMove() {
         // ⚠️ Except the vertical. The importer leaves an animation's vertical motion in the pose
         // and lifts only the horizontal travel, so this move's dy is always zero — overriding with
@@ -238,6 +275,11 @@ public final class MontageRootMotionMove extends LayeredMove {
         return TYPE;
     }
 
+    /** The warping this move runs: its windows, its open ones, and where a listener is set. */
+    public MotionWarping warping() {
+        return warping;
+    }
+
     @Override
     public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
                                 SharedSettings settings, ProposedMove out) {
@@ -251,6 +293,36 @@ public final class MontageRootMotionMove extends LayeredMove {
         if (!MontageRootMotion.accumulate(montage, segmentClips, from, to, travel, scratch)) {
             return false;
         }
+
+        // the clip's own turn, in the body's degrees — what a rotation warp rewrites
+        float yawDeltaDeg = WarpMath.modelYawToBodyDeg(travel[3]);
+        boolean rotationWarped = false;
+
+        warping.bind(montage, segmentClips);
+        if (!warping.windows().isEmpty()) {
+            com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings character =
+                    settings.characterMovement();
+            WarpContext ctx = warpContext;
+            ctx.from = from;
+            ctx.to = to;
+            ctx.dt = dt;
+            ctx.playRate = playRate;
+            ctx.montageLength = montage.length();
+            ctx.extractor = extractor;
+            ctx.warpPoints = warpPointsFor(env.skeleton);
+            ctx.scriptProcessor = env.rootMotionScripts;
+            ctx.body.set(env.position);
+            ctx.bodyYaw = state.yaw;
+            ctx.modelScale = modelScale;
+            ctx.targets = env.warpTargets;
+            ctx.turningAllowed = character != null && character.allowTurnDuringRootMotion;
+            ctx.beginTick();
+            ctx.yawDeltaDeg = yawDeltaDeg;
+            warping.process(ctx, travel);
+            rotationWarped = ctx.rotationWarped;
+            yawDeltaDeg = ctx.yawDeltaDeg;
+        }
+
         // model space → the world: the model's half turn, then the body's facing (the same two
         // turns the renderer applies to the mesh — PrefabInstance.toHostSpace and the body yaw)
         out.velocity.set(travel[0], travel[1], travel[2])
@@ -296,13 +368,16 @@ public final class MontageRootMotionMove extends LayeredMove {
         // never asked for — the rotational twin of the "carried at full strength through the blend"
         // bug {@link #fadeFrom} records, and there is no reason the two halves of one transform
         // would want different weights.
-        out.angularYaw = (float) -Math.toDegrees(travel[3]) * fadeWeight(dt) / dt;
+        //
+        // The clip's turn is yawDeltaDeg — the same -toDegrees(dyaw), rewritten by a rotation warp.
+        out.angularYaw = yawDeltaDeg * fadeWeight(dt) / dt;
         out.hasAngularVelocity = true;
         // ⭐ And that this turn is an ANIMATION's, which is the one thing
         // allowTurnDuringRootMotion needs in order to be about root motion rather than
         // about every override — Unreal asks the same question as HasAnimRootMotion(). This move is
-        // the only thing that sets it.
-        out.angularIsRootMotion = true;
+        // the only thing that sets it. ⚠️ Not while a rotation warp is steering: that turn is the
+        // warp's, toward its target, and it replaces the mode's even where the stick may keep turning.
+        out.angularIsRootMotion = !rotationWarped;
         return true;
     }
 
@@ -391,6 +466,18 @@ public final class MontageRootMotionMove extends LayeredMove {
     /** Bound once: a method reference made per tick per moving entity is an allocation per tick. */
     private final MontageRootMotion.SegmentClips segmentClips = this::clipAt;
 
+    /** A warp point reader over this montage on the body's skeleton, made when the skeleton is known and kept. */
+    private WarpPointResolver warpPointsFor(@Nullable Skeleton skeleton) {
+        if (skeleton == null || montage == null) {
+            return WarpPointResolver.NONE;
+        }
+        if (warpPoints == null || warpPointsSkeleton != skeleton) {
+            warpPoints = new SkeletonWarpPoints(montage, segmentClips, skeleton);
+            warpPointsSkeleton = skeleton;
+        }
+        return warpPoints;
+    }
+
     /**
      * Resolves the montage and its first slot's clips, once per (library, reference). ⚠️ Not
      * re-asked every tick: a resolver that decodes per call would make every tick a re-bind, and a
@@ -409,8 +496,10 @@ public final class MontageRootMotionMove extends LayeredMove {
         boundRef = montageRef;
         montage = assets.montage(montageRef);
         clips = null;
+        warpPoints = null;
         if (montage == null || montage.slotTrackCount() == 0) {
             montage = null;
+            warping.unbind();
             return false;
         }
         List<MontageSegment> segments = montage.slotTrack(0).segments();
@@ -436,6 +525,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         out.f32(modelScale);
         out.f32(fadeFrom);
         out.f32(fadeSeconds);
+        warping.write(out);
     }
 
     @Override
@@ -447,6 +537,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         modelScale = in.f32();
         fadeFrom = in.f32();
         fadeSeconds = in.f32();
+        warping.read(in);
     }
 
     @Override
@@ -458,6 +549,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         copy.modelScale = modelScale;
         copy.fadeFrom = fadeFrom;
         copy.fadeSeconds = fadeSeconds;
+        copy.warping.copyFrom(warping);
         return copy;
     }
 
@@ -469,6 +561,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         return "MontageRootMotionMove[" + montageRef + " from " + startPosition + " x" + playRate
                 + ", elapsed " + elapsed + "/" + duration
                 + ", section " + sectionStart + ".." + sectionEnd
-                + (fadeFrom < 0f ? "" : ", fading from " + fadeFrom + " over " + fadeSeconds) + "]";
+                + (fadeFrom < 0f ? "" : ", fading from " + fadeFrom + " over " + fadeSeconds)
+                + (warping.activeCount() > 0 ? ", warping " + warping.activeCount() : "") + "]";
     }
 }

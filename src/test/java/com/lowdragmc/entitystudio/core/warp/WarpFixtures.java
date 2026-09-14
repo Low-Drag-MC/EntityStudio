@@ -24,17 +24,20 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Montages with travel, warp windows on them, and a body that runs the warp tick by tick. */
-final class WarpFixtures {
+/**
+ * Montages with travel, warp windows on them, and a body that runs the warp tick by tick. Public,
+ * because the move's own tests (another package) drive the same montages through the solver.
+ */
+public final class WarpFixtures {
 
-    static final MontageBlend INSTANT = new MontageBlend(0f, AlphaBlendOption.LINEAR, "");
-    static final float EPS = 1e-3f;
+    public static final MontageBlend INSTANT = new MontageBlend(0f, AlphaBlendOption.LINEAR, "");
+    public static final float EPS = 1e-3f;
 
     private WarpFixtures() {
     }
 
     /** A clip whose root travels {@code (dx, dy, dz)} over {@code duration} seconds, offering its travel. */
-    static Clip travel(String name, float duration, float dx, float dy, float dz, NotifyEvent... notifies) {
+    public static Clip travel(String name, float duration, float dx, float dy, float dz, NotifyEvent... notifies) {
         Track position = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, duration}, new float[]{0f, 0f, 0f, dx, dy, dz});
         return new Clip(name, duration, false, new Track[0], notifies, new RootMotionTrack(position, duration))
@@ -42,7 +45,7 @@ final class WarpFixtures {
     }
 
     /** The same, turning {@code turnRad} about {@code +Y} over the clip as well. */
-    static Clip turning(String name, float duration, float dx, float turnRad) {
+    public static Clip turning(String name, float duration, float dx, float turnRad) {
         Track position = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, duration}, new float[]{0f, 0f, 0f, dx, 0f, 0f});
         float half = turnRad / 2f;
@@ -54,7 +57,7 @@ final class WarpFixtures {
     }
 
     /** One slot, the clips end to end, the montage's own notifies as given. */
-    static Montage montage(NotifyEvent[] notifies, Clip... clips) {
+    public static Montage montage(NotifyEvent[] notifies, Clip... clips) {
         List<MontageSegment> segments = new ArrayList<>();
         float cursor = 0f;
         for (Clip clip : clips) {
@@ -65,29 +68,29 @@ final class WarpFixtures {
                 Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0, notifies);
     }
 
-    static MontageRootMotion.SegmentClips clipsOf(Clip... clips) {
+    public static MontageRootMotion.SegmentClips clipsOf(Clip... clips) {
         return index -> index >= 0 && index < clips.length ? clips[index] : null;
     }
 
-    static RootMotionExtractor extractor(Montage montage, MontageRootMotion.SegmentClips clips) {
+    public static RootMotionExtractor extractor(Montage montage, MontageRootMotion.SegmentClips clips) {
         Vector3f scratch = new Vector3f();
         return (from, to, out) -> MontageRootMotion.accumulate(montage, clips, from, to, out, scratch);
     }
 
     /** A warp window from {@code start} for {@code length} seconds carrying {@code modifier}. */
-    static NotifyEvent window(int id, float start, float length, RootMotionModifier modifier) {
+    public static NotifyEvent window(int id, float start, float length, RootMotionModifier modifier) {
         return NotifyEvent.state(id, start, length, 0, new WindowNotify(modifier));
     }
 
     /** A test notify that is a warp window and nothing else. */
-    static final class WindowNotify extends StateNotify<Void> implements WarpWindowSource {
-        static final NotifyType<WindowNotify> TYPE = NotifyTypes.register(
+    public static final class WindowNotify extends StateNotify<Void> implements WarpWindowSource {
+        public static final NotifyType<WindowNotify> TYPE = NotifyTypes.register(
                 NotifyType.builder("test:warp_window", NotifyKind.STATE, () -> new WindowNotify(null)).build());
 
         @Nullable
         private final RootMotionModifier modifier;
 
-        WindowNotify(@Nullable RootMotionModifier modifier) {
+        public WindowNotify(@Nullable RootMotionModifier modifier) {
             this.modifier = modifier;
         }
 
@@ -125,22 +128,22 @@ final class WarpFixtures {
      * plus the solver do, without either: the position advances by the tick's warped travel turned
      * into the world, the yaw by the tick's turn when the montage owns it.
      */
-    static final class Body {
-        final Vector3f position = new Vector3f();
-        float yaw;
-        float playRate = 1f;
-        float modelScale = 1f;
-        float trackPosition;
-        final Montage montage;
-        final MontageRootMotion.SegmentClips clips;
-        final WarpTargetSet targets = new WarpTargetSet();
-        final MotionWarping warping = new MotionWarping();
-        final WarpContext ctx = new WarpContext();
-        final float[] delta = new float[4];
+    public static final class Body {
+        public final Vector3f position = new Vector3f();
+        public float yaw;
+        public float playRate = 1f;
+        public float modelScale = 1f;
+        public float trackPosition;
+        public final Montage montage;
+        public final MontageRootMotion.SegmentClips clips;
+        public final WarpTargetSet targets = new WarpTargetSet();
+        public final MotionWarping warping = new MotionWarping();
+        public final WarpContext ctx = new WarpContext();
+        public final float[] delta = new float[4];
         /** The last tick's world step. */
-        final Vector3f lastStep = new Vector3f();
+        public final Vector3f lastStep = new Vector3f();
 
-        Body(Montage montage, Clip... clips) {
+        public Body(Montage montage, Clip... clips) {
             this.montage = montage;
             this.clips = clipsOf(clips);
             ctx.extractor = extractor(montage, this.clips);
@@ -148,7 +151,7 @@ final class WarpFixtures {
             ctx.montageLength = montage.length();
         }
 
-        void tick(float dt) {
+        public void tick(float dt) {
             float from = trackPosition;
             float to = from + dt * playRate;
             ctx.from = from;
@@ -172,7 +175,7 @@ final class WarpFixtures {
         }
 
         /** Ticks of {@code dt} until the track position reaches {@code until}. */
-        void run(float until, float dt) {
+        public void run(float until, float dt) {
             int guard = 0;
             while (trackPosition < until - 1e-6f && guard++ < 10_000) {
                 tick(Math.min(dt, until - trackPosition));

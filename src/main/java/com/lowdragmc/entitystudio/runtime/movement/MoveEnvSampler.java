@@ -237,6 +237,7 @@ public final class MoveEnvSampler {
      */
     public static void sample(Entity entity, MoveEnv env, SharedSettings settings, Vector3fc up) {
         env.reset();
+        env.position.set((float) entity.getX(), (float) entity.getY(), (float) entity.getZ());
 
         // vanilla's getBlockPosBelowThatAffectsMyMovement: half a block under the feet
         BlockPos below = MovementUtils.isWorldUp(up)
