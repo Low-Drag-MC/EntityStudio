@@ -36,7 +36,7 @@ import java.util.List;
  * rides that bone. That is the whole reason bones are objects rather than a private array inside the
  * animation.
  */
-@LDLRegisterClient(name = "es_prefab", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_prefab", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PrefabAssetScenario implements UIScenario {
 

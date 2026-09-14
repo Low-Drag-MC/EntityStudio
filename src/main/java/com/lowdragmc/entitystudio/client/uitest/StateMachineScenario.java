@@ -37,7 +37,7 @@ import java.util.List;
  * is under — a distinction that is invisible to every other kind of test and immediately obvious to
  * a user who tries to drag a state and gets a wire instead.
  */
-@LDLRegisterClient(name = "es_state_machine", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_state_machine", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class StateMachineScenario implements UIScenario {
 

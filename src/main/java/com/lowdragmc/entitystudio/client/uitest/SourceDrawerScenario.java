@@ -22,7 +22,7 @@ import java.util.List;
  * not "expanding lays them out wrong". The layout is the screenshot's job. The shared selection
  * has no assertion at all yet.
  */
-@LDLRegisterClient(name = "es_source_drawer", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_source_drawer", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class SourceDrawerScenario implements UIScenario {
 

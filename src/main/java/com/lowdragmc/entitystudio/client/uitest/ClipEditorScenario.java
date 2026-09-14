@@ -59,7 +59,7 @@ import java.io.File;
  * <p>The last one is checked by <b>reading the file back</b> rather than by asking the document,
  * which is the only version of the question that could have caught a save that never wrote.
  */
-@LDLRegisterClient(name = "es_clip_editor", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_clip_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ClipEditorScenario implements UIScenario {
 

@@ -30,7 +30,7 @@ import java.util.List;
  * <p>The effect is the user's {@code photon:test} (fifty ticks of particles), as the notify
  * scenario uses; the preview's particle manager is the one {@code PreviewSceneView} attaches.
  */
-@LDLRegisterClient(name = "es_fx_player", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_fx_player", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class FxPlayerScenario implements UIScenario {
 

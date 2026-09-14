@@ -23,7 +23,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
  * graph survives the asset round trip, that ES's nodes and KilaGraph's resolve in the same graph,
  * and that the value it produces is the value the preview instance reads on the same update.
  */
-@LDLRegisterClient(name = "es_event_graph", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_event_graph", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class EventGraphScenario implements UIScenario {
 

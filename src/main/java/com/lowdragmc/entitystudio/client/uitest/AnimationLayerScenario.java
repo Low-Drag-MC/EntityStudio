@@ -24,7 +24,7 @@ import java.util.List;
  * survives the asset round trip, and that pointing the running component at another blueprint
  * changes the pose on screen.
  */
-@LDLRegisterClient(name = "es_anim_layers", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_anim_layers", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class AnimationLayerScenario implements UIScenario {
 

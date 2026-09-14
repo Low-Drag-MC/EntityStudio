@@ -44,7 +44,7 @@ import java.util.List;
  * <b>this editor has no undo shortcut</b> — LDLib2 wires none, and the History panel's rows are the
  * only way in. That is what the panel's own control calls, so the action under test is still ours.
  */
-@LDLRegisterClient(name = "es_inspector", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_inspector", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class InspectorComponentScenario implements UIScenario {
 

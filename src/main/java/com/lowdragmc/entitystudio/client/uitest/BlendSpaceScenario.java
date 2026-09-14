@@ -39,7 +39,7 @@ import java.util.List;
  * the "no foot sliding" criterion (doc 06 §5.7) stated in a way that is observable, and it only
  * means anything because the three clips have genuinely different durations.
  */
-@LDLRegisterClient(name = "es_blend_space", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_blend_space", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class BlendSpaceScenario implements UIScenario {
 

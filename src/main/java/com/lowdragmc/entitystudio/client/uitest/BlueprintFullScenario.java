@@ -27,7 +27,7 @@ import org.joml.Vector3f;
  * then a perfect blend is computed that nothing on screen reads. Every other check in this file can
  * be green while the preview shows one frozen pose.
  */
-@LDLRegisterClient(name = "es_abp_full", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_abp_full", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class BlueprintFullScenario implements UIScenario {
 

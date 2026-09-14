@@ -66,7 +66,7 @@ import java.util.List;
  * <p>It also pins the answer to "where do I choose a key at all": the binding row offers the three
  * {@link KeyKind}s and, under them, this machine's real key mappings.
  */
-@LDLRegisterClient(name = "es_input_editor", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_input_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class InputAssetScenario implements UIScenario {
 

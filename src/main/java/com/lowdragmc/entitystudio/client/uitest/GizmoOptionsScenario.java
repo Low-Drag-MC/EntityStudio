@@ -28,7 +28,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
  * afterwards is the <b>pick shape</b> — which is the thing the viewport uses, not a flag this test
  * just wrote.
  */
-@LDLRegisterClient(name = "es_gizmo_options", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_gizmo_options", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class GizmoOptionsScenario implements UIScenario {
 

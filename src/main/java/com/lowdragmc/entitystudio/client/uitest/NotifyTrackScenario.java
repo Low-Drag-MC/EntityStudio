@@ -75,7 +75,7 @@ import java.util.List;
  *       file carries the tracks by name.</li>
  * </ul>
  */
-@LDLRegisterClient(name = "es_notify_tracks", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_notify_tracks", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class NotifyTrackScenario implements UIScenario {
 

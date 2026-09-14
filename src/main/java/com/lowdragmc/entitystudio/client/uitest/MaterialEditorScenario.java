@@ -46,7 +46,7 @@ import java.util.List;
  *   <li>the built-in {@code es_player} opens read-only, with its source already Player Skin.</li>
  * </ul>
  */
-@LDLRegisterClient(name = "es_material_editor", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_material_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MaterialEditorScenario implements UIScenario {
 

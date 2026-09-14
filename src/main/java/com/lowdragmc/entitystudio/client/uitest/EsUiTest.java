@@ -66,6 +66,26 @@ public final class EsUiTest {
     /** Outliner rows carry ids of their own ({@code AbpOutlinerPanel.rowId}) — see {@link #row}. */
     public static final String ROW = "#es_row_";
 
+    /**
+     * <b>The group the editor-UI scenarios are in, which is not the one a sweep runs.</b>
+     *
+     * <p>{@code -PldTest=group:entitystudio} is what is run to find out what broke, and these are
+     * not what breaks: they drive the editor's own chrome — a row is drawn, a dialog opens, a drop
+     * lands — and the author is sitting in front of that chrome and reports it long before a sweep
+     * would. Measured, they were 177 of the sweep's 547 seconds. So they are out of it, the same way
+     * {@code es_bench} and {@code es_spark} are: a deliberate run rather than a toll on every one.
+     *
+     * <p>Run them when the editor is what changed:
+     * {@code gradlew runParTest verifyParTest -PldTest=group:entitystudio_editor -PldTestJobs=4}.
+     *
+     * <p>⚠️ <b>Five editor scenarios are NOT here and must not be moved here</b> —
+     * {@code es_montage_editor}, {@code es_clip_authoring}, {@code es_skeleton_editor},
+     * {@code es_script_events}, {@code es_sword}. The mutation tables run those by name
+     * ({@code tools/mutate_notify.py --uitest} and friends), and a scenario a sweep no longer runs
+     * is a mutation entry with no observer, which reports as "killed" and proves nothing.
+     */
+    public static final String EDITOR_GROUP = "entitystudio_editor";
+
     // ⚠️ Why nearly every scenario here says `settleAfterAssertions(false)`, why three do not, and
     // why none of them lowers `defaultSettleMs`.
     //

@@ -36,7 +36,7 @@ import org.joml.Vector3f;
  * the drawing would be checking that a line buffer was handed some vertices, which the unit test
  * already covers better.
  */
-@LDLRegisterClient(name = "es_component_gizmo", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_component_gizmo", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ComponentGizmoScenario implements UIScenario {
 
