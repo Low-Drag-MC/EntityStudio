@@ -406,8 +406,11 @@ public final class AnimGraphCompiler {
                 // FAnimNode_RotationOffsetBlendSpace, which IS a blend space player with a base
                 // pose pin (AnimNode_RotationOffsetBlendSpace.cpp:40-68); building it out of the
                 // pieces we already have keeps one implementation of each half.
-                AnimNode samples = new BlendSpaceNode(asset, xPin, yPin, syncGroupOf(node),
-                        syncRoleOf(node), nextStateSlot());
+                // ⚠️ Rate 1 and no pin for it: an aim offset's samples are poses at angles rather
+                // than cycles, so "play it faster" has nothing to mean. Unreal's own node exposes
+                // no play rate either.
+                AnimNode samples = new BlendSpaceNode(asset, xPin, yPin, ValuePin.constant(1f),
+                        syncGroupOf(node), syncRoleOf(node), nextStateSlot());
                 yield new ApplyAdditiveNode(base, samples, alpha, true, nextStateSlot());
             }
             case NodeTypeIds.BLEND_SPACE -> {
@@ -421,8 +424,9 @@ public final class AnimGraphCompiler {
                 // all after an edit (design doc 06 Q5, decided 2026-08-09)
                 ValuePin xPin = valuePin(index, node, "x", 0f, visited);
                 ValuePin yPin = valuePin(index, node, "y", 0f, visited);
-                yield new BlendSpaceNode(asset, xPin, yPin, syncGroupOf(node), syncRoleOf(node),
-                        nextStateSlot());
+                ValuePin ratePin = valuePin(index, node, "playRate", 1f, visited);
+                yield new BlendSpaceNode(asset, xPin, yPin, ratePin, syncGroupOf(node),
+                        syncRoleOf(node), nextStateSlot());
             }
             case NodeTypeIds.SLOT -> {
                 AnimNode source = poseInput(index, node, "source", visited, building, true);

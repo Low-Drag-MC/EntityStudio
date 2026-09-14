@@ -188,6 +188,104 @@ public class BlendSpaceNodeTest {
         assertEquals(10f, spineX(instance), EPS, "first frame after a reset snaps to the input");
     }
 
+    // ---- play rate (FAnimNode_BlendSpacePlayer::PlayRate)
+
+    /** The same graph with the Play Rate pin driven by a variable of its own. */
+    private static IRGraph ratedGraph() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.var("Speed", VarType.FLOAT, 0f);
+        g.var("Rate", VarType.FLOAT, 1f);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode blendSpace = g.add(NodeTypeIds.BLEND_SPACE, opts("blendSpace", "locomotion"));
+        IRNode speed = g.add(NodeTypeIds.VAR_GET, opts("var", "Speed"));
+        IRNode rate = g.add(NodeTypeIds.VAR_GET, opts("var", "Rate"));
+        g.wire(speed, "out", blendSpace, "x");
+        g.wire(rate, "out", blendSpace, "playRate");
+        g.wire(blendSpace, "pose", out, "result");
+        return g.build();
+    }
+
+    private static AnimGraphInstance ratedInstance(BlendSpace space, Clip... clips) {
+        CompileResult result = AnimGraphCompiler.compile(ratedGraph());
+        assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
+        Map<String, Clip> byName = new java.util.HashMap<>();
+        for (Clip clip : clips) {
+            byName.put(clip.name(), clip);
+        }
+        AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton3(),
+                byName::get, name -> name.equals(space.name()) ? space : null);
+        assertTrue(binding.diagnostics().isEmpty(), () -> "binding: " + binding.diagnostics());
+        return binding.newInstance();
+    }
+
+    private static void setRate(AnimGraphInstance instance, float rate) {
+        instance.setFloat(instance.paramIndex("Rate"), rate);
+    }
+
+    /**
+     * A 1s cycle at rate 2 is a whole lap in half a second — the reason the pin exists, for a set
+     * whose cycles are authored in place and so have no stride to match a travel speed against.
+     */
+    @Test
+    void playRateScalesTheSharedPhase() {
+        AnimGraphInstance instance = ratedInstance(speedSpace(0f, 600f),
+                flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
+        var player = playerOf(instance);
+        setSpeed(instance, 0f);
+        setRate(instance, 2f);
+
+        instance.update(0f);
+        assertEquals(0f, player.playbackRatio(instance), EPS);
+        instance.update(0.25f);
+        assertEquals(0.5f, player.playbackRatio(instance), EPS,
+                "half a second at rate 2 is half of a one-second cycle... twice");
+        instance.update(0.25f);
+        assertEquals(0f, player.playbackRatio(instance), 1e-2, "and the lap wraps");
+    }
+
+    /** Rate 1 leaves the blended duration exactly as it was — every space authored before the pin. */
+    @Test
+    void playRateOfOneChangesNothing() {
+        AnimGraphInstance instance = ratedInstance(speedSpace(0f, 600f),
+                flat("clip0", 0f, 1f), flat("clip1", 10f, 1f));
+        var player = playerOf(instance);
+        setSpeed(instance, 0f);
+        setRate(instance, 1f);
+        instance.update(0f);
+        instance.update(0.5f);
+        assertEquals(0.5f, player.playbackRatio(instance), EPS);
+    }
+
+    /**
+     * ⚠️ And the cycle length the node <b>reports</b> is the rate-scaled one, because that is what a
+     * sync group would adopt from it: a leader playing at twice speed whose followers ran at the
+     * unscaled length would be the desynchronised set the group exists to prevent.
+     * {@code SequencePlayerNode.naturalDuration} divides by the rate for the same reason.
+     */
+    @Test
+    void playRateScalesTheCycleASyncGroupWouldAdopt() {
+        AnimGraphInstance instance = ratedInstance(speedSpace(0f, 600f),
+                flat("clip0", 0f, 2f), flat("clip1", 10f, 2f));
+        var player = playerOf(instance);
+        setSpeed(instance, 0f);
+
+        setRate(instance, 1f);
+        instance.update(0f);
+        assertEquals(2f, player.naturalDuration(instance), EPS, "unscaled, it is the blended length");
+
+        setRate(instance, 4f);
+        instance.update(0f);
+        assertEquals(0.5f, player.naturalDuration(instance), EPS, "at rate 4 the cycle is a quarter");
+
+        // ⚠️ Clamped rather than allowed to report a negative or an infinite cycle — a rate of zero
+        // means "frozen", and a group cannot adopt a cycle of no length.
+        setRate(instance, 0f);
+        instance.update(0f);
+        assertTrue(player.naturalDuration(instance) > 0f,
+                "a frozen rate must not report a zero or negative cycle, got "
+                        + player.naturalDuration(instance));
+    }
+
     private static com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer playerOf(AnimGraphInstance instance) {
         var found = new com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer[1];
         instance.binding().graph().mainRoot().visitSubtree(node -> {

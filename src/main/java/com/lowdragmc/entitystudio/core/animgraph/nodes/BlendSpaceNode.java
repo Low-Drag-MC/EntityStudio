@@ -29,19 +29,34 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     private final String blendSpaceName;
     private final ValuePin x;
     private final ValuePin y;
+    /**
+     * <b>How fast the shared phase advances</b>, 1 = the blended cycle length.
+     * {@code FAnimNode_BlendSpacePlayer::PlayRate}, and the twin of {@link SequencePlayerNode}'s.
+     *
+     * <p>⚠️ It scales the <b>phase</b>, not the samples' own times: everything downstream — sampling,
+     * notifies, root motion, curves — is already expressed against the shared phase, so playing the
+     * space faster speeds all of them up together and the foot-lock the shared phase exists for is
+     * untouched. Scaling per-sample times instead is the thing this node is built not to do.
+     *
+     * <p>Why a locomotion set needs it: in-place walk cycles carry no stride, so nothing relates the
+     * speed the body travels at to the speed its legs move at. Without this pin the only knob is how
+     * fast the character <i>travels</i>, which slides the feet rather than moving them.
+     */
+    private final ValuePin playRate;
     private final int syncGroup;
     private final SyncRole syncRole;
 
     public BlendSpaceNode(String blendSpaceName, ValuePin x, ValuePin y, int stateSlot) {
-        this(blendSpaceName, x, y, -1, SyncRole.DEFAULT, stateSlot);
+        this(blendSpaceName, x, y, ValuePin.constant(1f), -1, SyncRole.DEFAULT, stateSlot);
     }
 
-    public BlendSpaceNode(String blendSpaceName, ValuePin x, ValuePin y,
+    public BlendSpaceNode(String blendSpaceName, ValuePin x, ValuePin y, ValuePin playRate,
                           int syncGroup, SyncRole syncRole, int stateSlot) {
         super(stateSlot);
         this.blendSpaceName = blendSpaceName;
         this.x = x;
         this.y = y;
+        this.playRate = playRate;
         this.syncGroup = syncGroup;
         this.syncRole = syncRole;
     }
@@ -133,14 +148,19 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         s.justReset = false;
         float phase = s.phase;
         if (syncGroup >= 0 && syncRole == SyncRole.CAN_BE_LEADER) {
-            instance.reportSyncCandidate(syncGroup, weight, s.duration);
+            // ⚠️ The rate-scaled length, not the blended one: a group led by a blend space playing at
+            // twice speed has to run at twice speed, or the leader's own followers would contradict
+            // the leader. SequencePlayerNode reports naturalDuration for the same reason.
+            instance.reportSyncCandidate(syncGroup, weight, naturalDuration(instance));
         }
         float groupDelta = syncGroup < 0 ? -1f : instance.syncPhaseDelta(syncGroup);
         if (groupDelta >= 0f) {
-            // the group sets the rate; this node is already normalized, so it IS the phase delta
+            // the group sets the rate; this node is already normalized, so it IS the phase delta —
+            // and the play rate is deliberately NOT applied on top, because a follower that ran at
+            // its own rate would be exactly the unsynced node the group exists to prevent
             phase = wrap(s.phase + groupDelta);
         } else if (s.duration > 1e-6f) {
-            phase = wrap(s.phase + dt / s.duration);
+            phase = wrap(s.phase + dt * playRate.eval(instance) / s.duration);
         }
         s.prevPhase = prev;
         s.phase = phase;
@@ -353,10 +373,15 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         return syncRole;
     }
 
-    /** The blended cycle length — what the group adopts as its rate when this node leads. */
+    /**
+     * The blended cycle length as it is actually being played — what the group adopts as its rate
+     * when this node leads. {@link SequencePlayerNode#naturalDuration} divides by the rate the same
+     * way, and clamps the same way: a rate at or below zero would otherwise report a negative or
+     * infinite cycle to the group.
+     */
     @Override
     public float naturalDuration(AnimGraphInstance instance) {
-        return state(instance).duration;
+        return state(instance).duration / Math.max(1e-4f, playRate.eval(instance));
     }
 
     // ---- tooling

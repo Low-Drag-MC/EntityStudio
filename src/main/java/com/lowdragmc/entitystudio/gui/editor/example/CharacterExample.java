@@ -928,6 +928,20 @@ public final class CharacterExample {
     /** A state whose body plays a blend space driven by {@code Speed} (and {@code Direction}). */
     static NodeModel blendSpaceState(AnimStateMachineGraphModel sm, String name, String ref,
                                              boolean twoDimensional, float x, float y) {
+        return blendSpaceState(sm, name, ref, twoDimensional, x, y, null);
+    }
+
+    /**
+     * The same, with the blend space's Play Rate taken from a variable.
+     *
+     * <p>What it is for: a set whose cycles are authored <b>in place</b> has no stride, so the speed
+     * the body travels at and the speed its legs move at are unrelated numbers. A rate that follows
+     * the speed is what relates them, and it is the same trick {@link #clipState}'s {@code rateVar}
+     * plays for the climb — one animation covering a range of speeds instead of a clip per speed.
+     */
+    static NodeModel blendSpaceState(AnimStateMachineGraphModel sm, String name, String ref,
+                                     boolean twoDimensional, float x, float y,
+                                     @Nullable String rateVar) {
         AnimGraph body = new AnimGraph(true);
         sm.addLocalSubgraph(body.graphModel);
         NodeModel state = sm.createNodeWithType(StateNodeModel.class, name, new Vector2f(x, y), null,
@@ -945,6 +959,12 @@ public final class CharacterExample {
                     new Vector2f(-560, 60));
             setOption(direction, "var", DIRECTION);
             wire(inner, direction, "out", player, "y");
+        }
+        if (rateVar != null) {
+            NodeModel rate = addNode(inner, GetVariableEditorNodes.GetFloat.class,
+                    new Vector2f(-560, 160));
+            setOption(rate, "var", rateVar);
+            wire(inner, rate, "out", player, "playRate");
         }
         wire(inner, player, "pose", require(inner, OutputPoseEditorNode.class), "result");
         return state;

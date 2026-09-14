@@ -58,6 +58,13 @@ public class BlendSpacePlayerEditorNode extends AnimEditorNode {
                 .withDisplayName(Component.translatable("es.node.port.blend_y"))
                 .withDefaultValue(0f)
                 .build();
+        // ⚠️ Default 1, so every blend space authored before this pin existed keeps playing at the
+        // blended cycle length: an unconnected pin evaluates to its default, and the compiler asks
+        // for the same 1 when the pin is missing from an older saved graph.
+        context.addInputPort("playRate", TypeHandles.FLOAT)
+                .withDisplayName(Component.translatable("es.node.port.play_rate"))
+                .withDefaultValue(1f)
+                .build();
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.pose"))
                 .build();
