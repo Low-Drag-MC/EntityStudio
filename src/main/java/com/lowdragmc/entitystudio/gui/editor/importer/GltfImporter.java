@@ -65,12 +65,14 @@ public final class GltfImporter implements ModelImporter {
      * ({@code ImportSettings.fitHeight}) instead of leaving it in the exporter's units. 6: that scale
      * is <b>distributed</b> — into every joint's translation, the inverse binds and the vertices —
      * rather than left on the root joint, so the rig's own numbers are in blocks and a length typed
-     * anywhere in the editor means what it says.
+     * anywhere in the editor means what it says. 7: the root motion joint has to <b>travel</b> rather
+     * than merely carry a translation channel ({@link Conversion#travels}), so a fully sampled export
+     * no longer hands the travel-free armature object the job.
      *
      * <p>Every cache written before the current number holds geometry, bind poses and clips at the
      * wrong scale and has to be built again, which is exactly what bumping this does.
      */
-    public static final int FORMAT_VERSION = 6;
+    public static final int FORMAT_VERSION = 7;
     public static final int MAX_JOINTS = 256;
     private static final int GL_TRIANGLES = 4;
 
@@ -860,7 +862,7 @@ public final class GltfImporter implements ModelImporter {
                     }
                 }
                 animatedJoints.add(topoIndex);
-                if (path == TrackPath.TRANSLATION) {
+                if (path == TrackPath.TRANSLATION && travels(values)) {
                     translatedJoints.add(topoIndex);
                 }
                 tracks.add(new Track(jointNames[topoIndex], path, interp, times, values));
@@ -907,7 +909,12 @@ public final class GltfImporter implements ModelImporter {
          * root motion at all while their siblings had it. A root that only turns has nothing to
          * extract anyway.
          *
-         * @param translatedJoints the animated joints with a translation channel
+         * <p>⚠️⚠️ <b>"Moves" means the values change, not that the channel is there</b> — see
+         * {@link #travels}. Exported with <b>Always Sample Animations</b>, that same armature object
+         * gets a translation channel of constant zero in <i>every</i> clip, which satisfied the
+         * weaker test and put the travel-free node back in charge of every clip rather than some.
+         *
+         * @param translatedJoints the animated joints whose translation actually changes
          * @return the joint name, or null when no animated joint heads the deform hierarchy
          */
         @Nullable
@@ -1061,6 +1068,42 @@ public final class GltfImporter implements ModelImporter {
             model.computeFrom(skeleton, bind);
             return new Matrix4f(model.matrix(parent));
         }
+
+        /**
+         * <b>Whether a translation track actually goes anywhere</b>, rather than merely existing.
+         *
+         * <p>⚠️⚠️ <b>This is the difference between {@code rootMotionJoint}'s rule working and
+         * silently picking the wrong joint.</b> That method's "it has to be a joint the clip
+         * <i>moves</i>" was implemented as "it has a translation channel", and those are not the
+         * same test for a Blender export with <b>Always Sample Animations</b> on: that setting bakes
+         * translation, rotation and scale onto <i>every</i> node of <i>every</i> clip, so the
+         * armature object above the real root gets a translation channel that is constant zero. It
+         * heads the whole hierarchy and so satisfies every other condition, and it beat the real root
+         * one level below it — producing a root motion track containing no motion.
+         *
+         * <p>What that looks like downstream is worth writing down, because none of it points here:
+         * the clip has a track, {@code enableRootMotion} is true, the montage reports
+         * {@code hasRootMotion}, the mover queues a {@code MontageRootMotionMove} and the move
+         * advances — and the body does not move a millimetre. Every check but the last one passes.
+         *
+         * <p>The tolerance is in blocks (the bake has already been applied): a tenth of a millimetre
+         * of float noise across a baked constant is not travel, and any real displacement is orders
+         * of magnitude above it.
+         */
+        static boolean travels(float[] values) {
+            for (int axis = 0; axis < 3; axis++) {
+                float first = values[axis];
+                for (int i = axis; i < values.length; i += 3) {
+                    if (Math.abs(values[i] - first) > TRAVEL_EPSILON) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /** See {@link #travels} — a tenth of a millimetre, in blocks. */
+        static final float TRAVEL_EPSILON = 1e-4f;
 
         /** Drops keys with non-increasing times (some exporters emit duplicates). */
         float[][] ensureAscending(float[] times, float[] values, int valuesPerKey, String clipName) {
