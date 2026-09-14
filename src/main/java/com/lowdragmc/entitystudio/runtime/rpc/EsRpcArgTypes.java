@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 
@@ -93,6 +95,24 @@ public final class EsRpcArgTypes {
                 out.varInt(pos.getZ());
             },
             in -> new BlockPos(in.varInt(), in.varInt(), in.varInt()));
+
+    /**
+     * ⚠️ <b>The three whose pin is not what they travel as, declared beside the registration.</b>
+     *
+     * <p>An author wires an {@code Entity}, an {@link ESObject} and an {@link ESComponent}; the wire
+     * carries an id, a uuid and a slot. The outbound half of that pair is each type's own
+     * {@code coerce} above; this is the other two halves — what pin the parameter row offers, and
+     * what the address becomes when it lands. See {@link RpcArgPins} for why all three belong in one
+     * place.
+     */
+    static {
+        RpcArgPins.declare(ENTITY, KGTypeHandles.ENTITY,
+                (carrier, side) -> ((EntityRef) carrier).resolve(side.level()));
+        RpcArgPins.declare(OBJECT_REF, EsScriptTypeHandles.OBJECT,
+                (carrier, side) -> ((ESObjectRef) carrier).resolve(side.receiverRoot()));
+        RpcArgPins.declare(COMPONENT_REF, EsScriptTypeHandles.COMPONENT,
+                (carrier, side) -> ((ESComponentRef) carrier).resolve(side.receiverRoot()));
+    }
 
     private EsRpcArgTypes() {
     }

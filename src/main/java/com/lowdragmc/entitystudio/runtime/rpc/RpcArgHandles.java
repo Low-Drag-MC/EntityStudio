@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.rpc;
 
 import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import org.jetbrains.annotations.Nullable;
@@ -29,8 +28,11 @@ import java.util.List;
  * ({@code EsScriptNodes.publishRpc}), so a graph sees the live thing at both ends and the wire still
  * carries an address rather than one side's object.
  *
- * <p>So the pin is asked for here rather than taken from {@code boxed()}, and {@link #typeOf} reads
- * the same table backwards — one mapping, not two lists.
+ * <p>Which pin that is, is the type's own to say: it declares it through {@link RpcArgPins}, beside
+ * the registration that already carries the outbound half. This class only asks. Everything else
+ * has no pair to keep in step and takes the handle KilaGraph already has for its class.
+ *
+ * <p>{@link #typeOf} reads the same table backwards — one mapping, not two lists.
  */
 public final class RpcArgHandles {
 
@@ -43,21 +45,15 @@ public final class RpcArgHandles {
         if (type == null) {
             return null;
         }
-        Class<?> boxed = type.boxed();
-        // the three that travel as an address: the pin is the live thing the address names
-        if (boxed == EsRpcArgTypes.EntityRef.class) {
-            return KGTypeHandles.ENTITY;
-        }
-        if (boxed == com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef.class) {
-            return EsScriptTypeHandles.OBJECT;
-        }
-        if (boxed == com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef.class) {
-            return EsScriptTypeHandles.COMPONENT;
+        // the ones that travel as an address said so themselves: the pin is the live thing it names
+        TypeHandle declared = RpcArgPins.pinOf(type);
+        if (declared != null) {
+            return declared;
         }
         // ⚠️ KilaGraph's lookup, not fromType: a vector's handle is an OVERRIDE it registered
         // (KGTypeHandles.registerOverride), so fromType(Vector3f.class) is a different handle from
         // the one a Vector3f pin has — and a declaration would never match the type carrying it.
-        return KGTypeHandles.handleFor(boxed);
+        return KGTypeHandles.handleFor(type.boxed());
     }
 
     /** The type a pin's handle names, or null when nothing registered carries that shape. */

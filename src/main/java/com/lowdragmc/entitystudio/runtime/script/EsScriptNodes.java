@@ -8,15 +8,14 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
+import com.lowdragmc.entitystudio.runtime.rpc.RpcArgPins;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -1158,28 +1157,19 @@ public final class EsScriptNodes {
      * sent to this client, and a reference may name a part of the tree this copy does not have. A
      * handler reads an unwired-looking pin, which is what every other reference in this codebase
      * does on the same question.
+     *
+     * <p>Which types those are is the types' own to say — {@link RpcArgPins}, declared beside the
+     * registration that already says how they go the other way. A chain of {@code instanceof} here
+     * was the third of three places that had to agree about one pair, and the one whose omission is
+     * silent: the handler is simply handed the address and the graph does nothing with it.
      */
     @Nullable
     private static Object arrived(ExecContext ctx, @Nullable Object value) {
-        if (value instanceof EsRpcArgTypes.EntityRef ref) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            return ref.resolve(context == null ? null : context.level());
-        }
-        if (value instanceof ESObjectRef ref) {
-            return ref.resolve(receiverRoot(ctx));
-        }
-        if (value instanceof ESComponentRef ref) {
-            return ref.resolve(receiverRoot(ctx));
-        }
-        return value;
-    }
-
-    /** The root of the tree a reference argument is looked up in — this script's own. */
-    @Nullable
-    private static ESObject receiverRoot(ExecContext ctx) {
         ScriptContext context = EsScriptEnv.contextOf(ctx);
         ESObject owner = context == null ? null : context.owner();
-        return owner == null ? null : owner.root();
+        return RpcArgPins.arrive(value, new RpcArgPins.Side(
+                context == null ? null : context.level(),
+                owner == null ? null : owner.root()));
     }
 
     /**

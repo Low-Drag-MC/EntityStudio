@@ -27,6 +27,7 @@ import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
+import com.lowdragmc.entitystudio.runtime.rpc.RpcArgPins;
 import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -717,6 +718,19 @@ public final class RpcGameTest {
                         + (back == null ? "nothing" : back.id()));
             }
         }
+        // ⚠️ The half whose omission is SILENT. A type that says "my pin is the live thing" but
+        // never says how the address becomes one hands the handler the address: the graph reads an
+        // ESObjectRef off a pin declared as an ESObject and quietly does nothing. Nothing else in
+        // the suite would go red for it, so it is asserted structurally — a declared carrier that
+        // arrives as itself has no way back.
+        for (var declared : RpcArgPins.declared().entrySet()) {
+            RpcArgType type = declared.getKey();
+            Object carrier = type.fallback();
+            if (RpcArgPins.arrive(carrier, RpcArgPins.Side.NONE) == carrier) {
+                broken.add(type.id() + " declares the pin " + declared.getValue()
+                        + " but its carrier arrives unchanged, so a handler is handed the address");
+            }
+        }
         assertTrue(helper, "every type's pin maps back to it: " + broken, broken.isEmpty());
         assertEq(helper, "and the picker offers exactly one pin per type",
                 RpcArgTypes.count(), RpcArgHandles.pickable().size());
@@ -733,6 +747,10 @@ public final class RpcGameTest {
                 back instanceof EsRpcArgTypes.EntityRef);
         assertTrue(helper, "which resolves to the same entity in the receiver's level",
                 ((EsRpcArgTypes.EntityRef) back).resolve(helper.getLevel()) == pig);
+        // and back out through the table an entry actually uses, rather than by resolving it here:
+        // this is the step that hands the graph the live thing instead of the address
+        assertTrue(helper, "and arrives at the entry as the entity itself",
+                RpcArgPins.arrive(back, new RpcArgPins.Side(helper.getLevel(), null)) == pig);
         helper.succeed();
     }
 
