@@ -49,7 +49,7 @@ public class CharacterScenario implements UIScenario {
     private static final String MOUNT = "body";
 
     private static final String BUILT = "es.character_built";
-    private static final String START_Z = "es.character_start_z";
+    private static final String START_XZ = "es.character_start_xz";
     private static final String PLAYER_START = "es.character_player_start";
     private static final String BEFORE_ATTACK = "es.character.before_attack";
     private static final String ATTACK_PREDICTED = "es.character.attack.predicted";
@@ -86,7 +86,7 @@ public class CharacterScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "movement", "animation")
-                .guiScale(2).scenarioTimeoutMs(600_000);
+                .guiScale(2).scenarioTimeoutMs(600_000).settleAfterAssertions(false);
     }
 
     @Override
@@ -196,7 +196,9 @@ public class CharacterScenario implements UIScenario {
         s.group("walking blends up through the locomotion space", g -> {
             g.step("remember where it started", ctx -> {
                 StudioEntity entity = EsUiTest.studioEntity(ctx);
-                ctx.put(START_Z, entity == null ? Double.NaN : entity.getZ());
+                ctx.put(START_XZ, entity == null
+                        ? new double[]{Double.NaN, Double.NaN}
+                        : new double[]{entity.getX(), entity.getZ()});
             });
             EsUiTest.esCommand(g, "walk 4");
             g.timeoutMs(20_000).waitUntil("the graph reads a real speed",
@@ -227,7 +229,11 @@ public class CharacterScenario implements UIScenario {
             g.timeoutMs(20_000).waitUntil("it walks a real distance",
                     ctx -> travelled(ctx) > 3.0);
             g.check("and it actually travelled", ctx -> {
-                ctx.log("travelled " + travelled(ctx));
+                StudioEntity entity = EsUiTest.studioEntity(ctx);
+                double[] from = ctx.get(START_XZ);
+                ctx.log("travelled " + travelled(ctx) + " blocks, as ("
+                        + (entity == null ? "?" : entity.getX() - from[0]) + ", "
+                        + (entity == null ? "?" : entity.getZ() - from[1]) + ") from where it stood");
                 return travelled(ctx) > 3.0;
             });
             EsUiTest.frameSubject(g);
@@ -244,7 +250,11 @@ public class CharacterScenario implements UIScenario {
             g.timeoutMs(20_000).waitUntil("it enters the crouch state",
                     ctx -> CharacterExample.CROUCH.equals(activeState(ctx)));
             g.check("and the graph says so", ctx -> graphBool(ctx, CharacterExample.CROUCHING));
-            g.settleMs(600).check("crouched movement is slower than the walk was", ctx -> {
+            // ⚠️ An idle step of its own. The state flips the tick the flag arrives but the speed
+            // decays over the ticks after it, so this needs time to pass — and a settle written on
+            // the check below would idle once the answer was already in.
+            g.settleMs(600).step("let the crouch slow it down", ctx -> { });
+            g.check("crouched movement is slower than the walk was", ctx -> {
                 float speed = graphFloat(ctx, CharacterExample.SPEED);
                 ctx.log("crouched speed " + speed);
                 return speed > 0.05f && speed < 2.5f;
@@ -822,13 +832,20 @@ public class CharacterScenario implements UIScenario {
             // The clip's play rate, which is what makes one animation cover hauling up, hanging
             // still and sliding down. Hauling up is a rate near 1; a rate stuck at 0 is the shape
             // of "the variable never got written".
-            g.settleMs(1000).check("with the clip running forward at about walking pace", ctx -> {
+            g.check("with the clip running forward at about walking pace", ctx -> {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
                 float rate = graphFloatOf(blueprint, CharacterExample.CLIMB_RATE);
                 ctx.log("climb rate " + rate);
                 return rate > 0.4f;
             });
-            g.check("and it is actually going up", ctx -> {
+            // ⚠️ A WAIT, not an idle: a block of ladder at climbing pace is roughly a second, and a
+            // fixed sleep measures how busy the machine was rather than how far it climbed. This
+            // used to be `settleMs(1000)` written on the check above, which idled after the answer.
+            g.timeoutMs(20_000).waitUntil("and it is actually going up", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                return player.getY() - ctx.<Double>get(PLAYER_START_Y) > 1.0;
+            });
+            g.check("by more than a block", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 double climbed = player.getY() - ctx.<Double>get(PLAYER_START_Y);
                 ctx.log("climbed " + climbed);
@@ -946,10 +963,22 @@ public class CharacterScenario implements UIScenario {
         return instance == null ? "" : instance.activeStateName();
     }
 
-    /** How far the subject has moved along Z since {@code START_Z} was remembered. */
+    /**
+     * How far the subject has moved on the ground since {@code START_XZ} was remembered.
+     *
+     * <p>⚠️ <b>Horizontal, not along Z.</b> {@code /es walk} asks for "forward, this hard" and the
+     * intent builder arrives seeded with the body's own facing — see
+     * {@code WalkForwardComponent} — so which axis the distance appears on is whatever yaw the body
+     * spawned with. Measuring Z alone asserted the spawn faced north, and a body facing east walked
+     * the full four blocks a second while this read zero.
+     */
     private static double travelled(TestContext ctx) {
         StudioEntity entity = EsUiTest.studioEntity(ctx);
-        return entity == null ? 0 : Math.abs(entity.getZ() - ctx.<Double>get(START_Z));
+        if (entity == null) {
+            return 0;
+        }
+        double[] from = ctx.get(START_XZ);
+        return Math.hypot(entity.getX() - from[0], entity.getZ() - from[1]);
     }
 
     private static float graphFloat(TestContext ctx, String variable) {

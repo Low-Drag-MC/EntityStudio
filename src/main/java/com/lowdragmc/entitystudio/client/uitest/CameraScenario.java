@@ -90,7 +90,7 @@ public class CameraScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "camera")
-                .guiScale(2).scenarioTimeoutMs(180_000);
+                .guiScale(2).scenarioTimeoutMs(180_000).settleAfterAssertions(false);
     }
 
     @Override
@@ -199,9 +199,15 @@ public class CameraScenario implements UIScenario {
                 var player = sc.player();
                 player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
             });
-            g.settleMs(800).step("let the camera settle onto it", ctx ->
-                    ctx.log("camera at " + cameraYaw(ctx)));
-            g.check("it is looking where the body is", ctx -> Math.abs(cameraYaw(ctx)) < 2f);
+            // ⚠️ A WAIT, not a fixed settle. This is the arm catching up to a body that was just
+            // teleported, and how long that takes is a number of FRAMES — so 800 ms of wall clock
+            // is however many frames the machine had to spare. It passed alone and went red inside
+            // a four-way parallel sweep, from 111 degrees out. The wait asks the question the step
+            // is actually about and stops when the answer is yes.
+            g.timeoutMs(20_000).waitUntil("it is looking where the body is", ctx -> {
+                ctx.log("camera at " + cameraYaw(ctx));
+                return Math.abs(cameraYaw(ctx)) < 2f;
+            });
 
             // 90 degrees instantly. At speed 1 the camera covers 1 - e^-0.3 = 26% of that in the
             // settle below, so it must be a long way short of arriving.
@@ -543,6 +549,13 @@ public class CameraScenario implements UIScenario {
             });
 
             // ⭐ the half that makes this the right shape
+            // ⚠️ {@code hitResult} is recomputed once a frame from wherever the camera now is, so
+            // right after the cut it still holds the player's own pick — or nothing. Wait for it to
+            // mean something rather than reading it the same frame the view moved.
+            g.timeoutMs(10_000).waitUntil("the crosshair picks something through the new view", ctx -> {
+                var hit = ctx.mc().hitResult;
+                return hit != null && hit.getType() != HitResult.Type.MISS;
+            });
             g.check("and so did what a click would hit", ctx -> {
                 var hit = ctx.mc().hitResult;
                 if (hit == null || hit.getType() == HitResult.Type.MISS) {

@@ -135,7 +135,8 @@ public class MontageEditorScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "montage", "resource").guiScale(2).scenarioTimeoutMs(300_000);
+        options.tags("entitystudio", "montage", "resource").guiScale(2).scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -771,12 +772,22 @@ public class MontageEditorScenario implements UIScenario {
                     return sections.isEmpty() && block == null;
                 })
                 // and the one box selects across rows of different kinds: a notify and a block
+                // ⚠️ The whole empty run before the notify is the notify's own time, 0.1s — about 9px
+                // on a view fitted to this montage. This named a time (0.05s) and asked for 8px of
+                // clearance, which is most of the run: it passed by a fraction of a pixel and a window
+                // one pixel narrower turned it red. Start at the lane's left edge, which is as far from
+                // the notify as the row goes, and ask for what the step actually needs — that the press
+                // land outside the marker, which is POINT_WIDTH wide about its own time.
                 .step("start a box on empty notify-lane space, before the notify", ctx -> {
                     UIElement lane = lane(ctx, "es_clip_lane_notify");
-                    float x = view(ctx).timeline().timeToScreenX(0.05f);
+                    float x = Math.max(lane.getPositionX() + 2f, view(ctx).timeline().timeToScreenX(0f) + 1f);
                     float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
-                    ctx.require("no notify is drawn there", doc(ctx).notifies().stream()
-                            .noneMatch(n -> Math.abs(view(ctx).timeline().timeToScreenX(n.time()) - x) < 8f));
+                    float nearest = (float) doc(ctx).notifies().stream()
+                            .mapToDouble(n -> Math.abs(view(ctx).timeline().timeToScreenX(n.time()) - x))
+                            .min().orElse(Float.MAX_VALUE);
+                    ctx.log("the nearest notify is drawn " + nearest + "px from the box's corner");
+                    ctx.require("no notify is drawn there", nearest > 1f
+                            + com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor.POINT_WIDTH / 2f);
                     ctx.put(BOX_FROM, new float[]{x, y});
                     ctx.input().moveTo(x, y);
                     ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
@@ -1487,7 +1498,11 @@ public class MontageEditorScenario implements UIScenario {
             // ⚠️ {@code > 0} as well as "the same": an empty scene is trivially the same as an empty
             // scene, so without this the check would pass against a preview that shows no effect at
             // all — which is exactly what a scrub did before the switch existed.
-            g.settleMs(900).check("waiting a second at the same playhead changes nothing", ctx -> {
+            // ⚠️ The wait is an idle step of its own. A settle idles AFTER the step it is on, and the
+            // builder hands it to the NEXT step added — so `settleMs(900).check(..)` waited the
+            // second AFTER asserting, and "waiting a second changes nothing" was asked one frame in.
+            g.settleMs(900).step("stand still at the same playhead", ctx -> { });
+            g.check("waiting a second at the same playhead changes nothing", ctx -> {
                 int now = particles(ctx);
                 ctx.log("particles after a second of standing still: " + ctx.<Integer>get(FX_AT_EARLY) + " -> " + now);
                 return now > 0 && now == ctx.<Integer>get(FX_AT_EARLY);
