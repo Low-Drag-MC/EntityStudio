@@ -942,6 +942,35 @@ public final class EsScriptNodes {
         List<EventParams.Param> rpcParams();
     }
 
+    /**
+     * What the three call nodes have in common: which entry they name. A caller has to be findable
+     * from the entry, not only the other way round — when the declaration changes, every node
+     * drawing pins that mirror it has to be re-defined, or it goes on drawing the old ones.
+     */
+    public interface RpcCaller {
+        String rpcName();
+
+        RpcKind rpcKind();
+    }
+
+    /** Every node in {@code model} that calls the entry {@code kind}/{@code name}. */
+    static List<NodeModel> rpcCallersOf(
+            @Nullable com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
+            RpcKind kind, String name) {
+        List<NodeModel> callers = new ArrayList<>();
+        if (model == null || name.isEmpty()) {
+            return callers;
+        }
+        for (var node : model.getNodeModels()) {
+            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof RpcCaller caller
+                    && caller.rpcKind() == kind && name.equals(caller.rpcName())) {
+                callers.add(nodeModel);
+            }
+        }
+        return callers;
+    }
+
     @Nullable
     private static RpcContext rpcOf(ExecContext ctx) {
         ScriptContext context = EsScriptEnv.contextOf(ctx);
@@ -957,15 +986,34 @@ public final class EsScriptNodes {
      * and may pass anything, an rpc's arguments are bytes. {@link RpcArgHandles#pickable()} is that
      * subset, derived from the registry rather than listed a second time.
      */
-    static void defineRpcParams(IOptionDefinitionContext ctx) {
+    static void defineRpcParams(IOptionDefinitionContext ctx, AnnotatedNode node) {
         ctx.addOption(EventParams.OPTION, TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
                 .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
-                        EventParams.rows(() -> EventParams.parse(value.getValue() instanceof String s ? s : ""),
-                                params -> value.setValue(EventParams.write(params)),
+                        EventParams.rows(() -> node instanceof RpcEntry entry ? entry.rpcParams() : List.of(),
+                                after -> commitRpcParams(node, after),
                                 RpcArgHandles::pickable))))
                 .build();
+    }
+
+    /**
+     * An edit to an rpc entry's parameter list, through the same path a custom event's takes.
+     *
+     * <p>⚠️ <b>{@link EventParams#redeclare}, never {@code setOption} on its own.</b> Writing the
+     * option re-defines the entry and nothing else, so its own pins would follow while every
+     * {@code Call} node naming it went on drawing the pins of the old declaration — for an entry
+     * that had declared nothing, the single {@code args} compound. That is what this did for one
+     * commit, and it is invisible to any test that builds a graph and loads it, because a load
+     * defines both ends from the same declaration.
+     */
+    private static void commitRpcParams(AnnotatedNode node, List<EventParams.Param> after) {
+        if (!(node.getNodeModel() instanceof NodeModel model) || !(node instanceof RpcEntry entry)) {
+            return;
+        }
+        EventParams.redeclare(model.getGraphModel(), model,
+                rpcCallersOf(model.getGraphModel(), entry.rpcKind(), entry.rpcName()),
+                entry.rpcParams(), after);
     }
 
     /** What an entry declares; empty for one that never has. */
@@ -1098,7 +1146,7 @@ public final class EsScriptNodes {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineRpcParams(ctx);
+            defineRpcParams(ctx, this);
         }
 
         @Override
@@ -1144,7 +1192,7 @@ public final class EsScriptNodes {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineRpcParams(ctx);
+            defineRpcParams(ctx, this);
         }
 
         @Override
@@ -1192,7 +1240,7 @@ public final class EsScriptNodes {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            defineRpcParams(ctx);
+            defineRpcParams(ctx, this);
         }
 
         @Override
@@ -1282,7 +1330,7 @@ public final class EsScriptNodes {
      * says which of the three happened.
      */
     @NodeAttribute(name = "es_call_server_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CallServerRpc extends AnnotatedNode {
+    public static class CallServerRpc extends AnnotatedNode implements RpcCaller {
 
         @Option
         public String name = "";
@@ -1295,8 +1343,18 @@ public final class EsScriptNodes {
         public boolean sent;
 
         @Override
+        public String rpcName() {
+            return optionValue("name", String.class, "");
+        }
+
+        @Override
+        public RpcKind rpcKind() {
+            return RpcKind.SERVER;
+        }
+
+        @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineRpcInputs(ctx, this, RpcKind.SERVER, optionValue("name", String.class, ""));
+            defineRpcInputs(ctx, this, RpcKind.SERVER, rpcName());
         }
 
         @Override
@@ -1307,7 +1365,7 @@ public final class EsScriptNodes {
 
     /** Calls this script's {@code Client RPC} of that name — from the server, to the entity's own player. */
     @NodeAttribute(name = "es_call_client_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CallClientRpc extends AnnotatedNode {
+    public static class CallClientRpc extends AnnotatedNode implements RpcCaller {
 
         @Option
         public String name = "";
@@ -1320,8 +1378,18 @@ public final class EsScriptNodes {
         public boolean sent;
 
         @Override
+        public String rpcName() {
+            return optionValue("name", String.class, "");
+        }
+
+        @Override
+        public RpcKind rpcKind() {
+            return RpcKind.CLIENT;
+        }
+
+        @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineRpcInputs(ctx, this, RpcKind.CLIENT, optionValue("name", String.class, ""));
+            defineRpcInputs(ctx, this, RpcKind.CLIENT, rpcName());
         }
 
         @Override
@@ -1332,7 +1400,7 @@ public final class EsScriptNodes {
 
     /** Calls this script's {@code Multicast RPC} of that name — from the server, to itself and everyone watching. */
     @NodeAttribute(name = "es_call_multicast_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CallMulticastRpc extends AnnotatedNode {
+    public static class CallMulticastRpc extends AnnotatedNode implements RpcCaller {
 
         @Option
         public String name = "";
@@ -1345,8 +1413,18 @@ public final class EsScriptNodes {
         public boolean sent;
 
         @Override
+        public String rpcName() {
+            return optionValue("name", String.class, "");
+        }
+
+        @Override
+        public RpcKind rpcKind() {
+            return RpcKind.MULTICAST;
+        }
+
+        @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            defineRpcInputs(ctx, this, RpcKind.MULTICAST, optionValue("name", String.class, ""));
+            defineRpcInputs(ctx, this, RpcKind.MULTICAST, rpcName());
         }
 
         @Override

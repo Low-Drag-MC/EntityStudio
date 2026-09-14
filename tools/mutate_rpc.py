@@ -128,6 +128,26 @@ GAMETEST_MUTATIONS = [
      ""),
 ]
 
+# ---- what only a live edit can show; run with --uitest (es_script_events) --------------------
+#
+# ⚠️ These are here because a GameTest CANNOT see them: it builds a graph and loads it, and a load
+# defines every node once from the same declaration, so both ends agree however the edit path
+# behaves. The shipped bug this table exists for is the first entry.
+UITEST_MUTATIONS = [
+    ("an rpc parameter edit writes the option instead of redeclaring (the call node keeps its nbt pin)",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptNodes.java",
+     "        EventParams.redeclare(model.getGraphModel(), model,\n"
+     "                rpcCallersOf(model.getGraphModel(), entry.rpcKind(), entry.rpcName()),\n"
+     "                entry.rpcParams(), after);\n",
+     "        GraphAuthoring.setOption(model, EventParams.OPTION, EventParams.write(after));\n"),
+
+    ("an rpc row offers a type no argument can carry",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/RpcArgHandles.java",
+     "        return handles;\n",
+     "        handles.add(com.lowdragmc.kilagraph.graph.type.KGTypeHandles.LEVEL);\n"
+     "        return handles;\n"),
+]
+
 
 def main(only=None):
     table = _mod.select(MUTATIONS, only, 1)
@@ -156,6 +176,49 @@ def main_gametest(only=None):
     _mod.sweep(table, lambda entry: _mod.run_gametests(), lambda entry: entry)
 
 
+def run_uitest(_entry=None):
+    """One `es_script_events` through the parallel runner; None when it passed (SURVIVED).
+
+    ⚠️ Through runParTest and not a bare `runClient -PldTest=…`, for the reason mutate_notify.py
+    gives at its own run_uitest: the two runners disagree, and the one the suite is verified with
+    is the one a sweep has to use.
+    """
+    import pathlib
+    import subprocess
+    proc = subprocess.run(
+        _mod.launcher() + ["runParTest", "verifyParTest", "-PldTest=es_script_events",
+                           "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                           "--console=plain"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+    text = proc.stdout + proc.stderr
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    report = pathlib.Path("build/ldlib2-uitest-par/shard0/report.txt")
+    said = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+    if proc.returncode == 0 and "status    : PASS" in said:
+        return None
+    lines = [line.strip() for line in said.splitlines() if "[FAIL]" in line or "[ERR ]" in line]
+    return lines[:5] or ["(failed with no recognisable report)"]
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 0)
+    if not table:
+        print("no uitest mutation label contains", repr(only))
+        return
+    fails = run_uitest()
+    if fails:
+        print("ABORTED: es_script_events does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, run_uitest, lambda entry: entry)
+
+
 if __name__ == "__main__":
     only = _mod.argv_value("--only")
-    main_gametest(only) if "--gametest" in sys.argv else main(only)
+    if "--gametest" in sys.argv:
+        main_gametest(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
+    else:
+        main(only)

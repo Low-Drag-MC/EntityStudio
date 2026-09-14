@@ -210,6 +210,23 @@ public final class EventParams {
      */
     public static void redeclare(@Nullable GraphModel model, @Nullable NodeModel event, String eventName,
                                  List<Param> before, List<Param> after) {
+        redeclare(model, event, callersOf(model, eventName), before, after);
+    }
+
+    /**
+     * The same, for a declaration whose callers are found some other way — an rpc entry's, whose
+     * call nodes are matched by kind as well as by name ({@code EsScriptNodes.RpcCaller}).
+     *
+     * <p>⚠️ <b>Every list of parameters has to come through here, not through
+     * {@code setOption(OPTION, …)}.</b> Writing the option re-defines the node that owns it and
+     * <i>nothing else</i>, so an entry edited that way grows its pins while every caller of it goes
+     * on drawing the pins of the old declaration — the single {@code args} compound, for a
+     * declaration that had none — until something else happens to re-define them. That was the state
+     * of the rpc list for one commit, and no test that built a graph and loaded it could see it:
+     * a load defines every node once, from the declaration, so both ends agree.
+     */
+    public static void redeclare(@Nullable GraphModel model, @Nullable NodeModel event,
+                                 List<NodeModel> callers, List<Param> before, List<Param> after) {
         if (event == null) {
             return;
         }
@@ -223,10 +240,9 @@ public final class EventParams {
             // re-uses a port by id, and tearing every wire down to build it back on each commit
             // is churn the graph would show
             GraphAuthoring.setOption(event, OPTION, write(after));
-            refreshCallers(model, eventName);
+            callers.forEach(NodeModel::defineNode);
             return;
         }
-        List<NodeModel> callers = callersOf(model, eventName);
         List<List<PortModel>> outputs = new ArrayList<>();
         for (int i = 0; i < before.size(); i++) {
             outputs.add(targetsOf(model, event.getOutputsById().get(portId(i))));
@@ -244,7 +260,7 @@ public final class EventParams {
         }
 
         GraphAuthoring.setOption(event, OPTION, write(after));   // re-defines the event
-        refreshCallers(model, eventName);
+        callers.forEach(NodeModel::defineNode);
 
         for (int i = 0; i < before.size(); i++) {
             int to = moved[i];

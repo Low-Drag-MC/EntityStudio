@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
@@ -56,6 +57,8 @@ public class ScriptEventParamsScenario implements UIScenario {
     private static final String EVENT = "hit";
     /** The declared variable the Get/Set drag uses. */
     private static final String VARIABLE = "combo";
+    /** The rpc the last section declares a parameter on. */
+    private static final String RPC = "shove";
     /** How many wires the graph had once the event's pin was wired to the caller's. */
     private static final String WIRES = "es.events.wires";
 
@@ -352,6 +355,70 @@ public class ScriptEventParamsScenario implements UIScenario {
                     });
         });
 
+        // ---- an rpc entry's parameter list, and the CALL node following it.
+        //
+        // ⚠️⚠️ Reported from a real session as "the rpc node still forces an nbt input", and it was
+        // true: the list committed its rows with a plain option write, which re-defines the node
+        // that owns the option and nothing else. The entry grew its pins; every Call node naming it
+        // went on drawing the one `args` compound of the declaration it had last been defined from.
+        // No game test could see it — they build a graph and load it, and a load defines both ends
+        // from the same declaration. Only an edit made while both are on the canvas shows it.
+        //
+        // ⚠️ The event pair is deleted first, so that `#es_param_add` still names one list.
+        s.step("swap the event pair for an rpc entry and a call to it", ctx -> {
+            GraphView view = scriptView(ctx).getCurrentView();
+            var model = graphModel(ctx);
+            view.clearAllSelected();
+            model.deleteNodes(List.of(eventModel(ctx), callModel(ctx)), true, true);
+            NodeModel entry = ESGameTestHelpers.addNode(model, EsScriptNodes.ServerRpc.class);
+            ESGameTestHelpers.setOption(entry, "name", RPC);
+            NodeModel call = ESGameTestHelpers.addNode(model, EsScriptNodes.CallServerRpc.class);
+            ESGameTestHelpers.setOption(call, "name", RPC);
+            var container = view.getContentViewContainer();
+            entry.setPosition(container.worldToLocalLayoutOffset(new Vector2f(
+                    view.getPositionX() + 420f, view.getPositionY() + 300f)));
+            call.setPosition(container.worldToLocalLayoutOffset(new Vector2f(
+                    view.getPositionX() + view.getSizeWidth() - 720f, view.getPositionY() + 620f)));
+            view.addSelected(entry);
+        }).settleMs(500);
+
+        s.group("before the rpc declares anything", g -> g
+                .check("the entry carries the one compound rpcs always did", ctx ->
+                        rpcEntryModel(ctx).getOutputsById().containsKey("args"))
+                .check("and the call node takes it", ctx ->
+                        rpcCallModel(ctx).getInputsById().containsKey("args"))
+                // the list is drawn on an rpc entry at all — and it is the only one left
+                .check("the list's + button is on the entry's body", ctx -> bodyCount(ctx, "#es_param_add") == 1));
+
+        clickControl(s, "press + on the rpc's parameter list", "#es_param_add",
+                ScriptEventParamsScenario::rpcEntryModel);
+        s.settleMs(500)
+                .group("the declaration reached both nodes", g -> g
+                        .check("the entry declares one", ctx -> {
+                            List<EventParams.Param> params = rpcParams(ctx);
+                            ctx.log("rpc params = " + params);
+                            return params.size() == 1;
+                        })
+                        .check("the entry's compound gave way to a pin", ctx ->
+                                rpcEntryModel(ctx).getOutputsById().containsKey("p0")
+                                        && !rpcEntryModel(ctx).getOutputsById().containsKey("args"))
+                        // ⚠️ THE one. Nothing re-defines a call node unless the list does it.
+                        .check("and so did the call node's, across the graph", ctx -> {
+                            var inputs = rpcCallModel(ctx).getInputsById();
+                            ctx.log("call inputs = " + inputs.keySet());
+                            return inputs.containsKey("p0") && !inputs.containsKey("args");
+                        }))
+                .screenshot("71_rpc_params");
+
+        // ⚠️ And the types offered are the NARROWER set: an rpc's arguments are bytes, so the row
+        // offers what the registry can carry and not everything a blackboard variable may be.
+        s.group("the row offers what an rpc can carry, and not what it cannot", g -> g
+                .check("an object of the tree, which travels as a reference", ctx ->
+                        typeSearch(ctx, "esobject").contains(EsScriptTypeHandles.OBJECT))
+                .check("but not a Level, which a custom event would offer", ctx ->
+                        !typeSearch(ctx, "level").contains(
+                                com.lowdragmc.kilagraph.graph.type.KGTypeHandles.LEVEL)));
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the script this scenario wrote back out of the library", ctx -> {
             var provider = EsUiTest.fileProvider(ScriptResource.INSTANCE);
@@ -436,6 +503,20 @@ public class ScriptEventParamsScenario implements UIScenario {
 
     private static NodeModel callModel(TestContext ctx) {
         return nodeOf(ctx, EsLatentNodes.CallCustomEvent.class);
+    }
+
+    private static NodeModel rpcEntryModel(TestContext ctx) {
+        return nodeOf(ctx, EsScriptNodes.ServerRpc.class);
+    }
+
+    private static NodeModel rpcCallModel(TestContext ctx) {
+        return nodeOf(ctx, EsScriptNodes.CallServerRpc.class);
+    }
+
+    private static List<EventParams.Param> rpcParams(TestContext ctx) {
+        NodeModel model = rpcEntryModel(ctx);
+        ctx.require("the rpc entry is still there", model != null);
+        return ((EsScriptNodes.RpcEntry) ((ICustomNodeModel) model).getNode()).rpcParams();
     }
 
     private static EsLatentNodes.CustomEvent event(TestContext ctx) {
