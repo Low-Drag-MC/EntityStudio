@@ -125,7 +125,7 @@ public final class EsRpcArgTypes {
      * <b>What an author has in hand becomes what travels.</b> A blueprint pin of this type is an
      * {@link ESObject} — the thing Get Owner and Get Object hand out — and the reference is how it
      * crosses; a script never sees an {@code ESObjectRef} at either end (see
-     * {@code EsScriptNodes.publishRpc} for the arrival side).
+     * {@link RpcArgPins} for the arrival side, declared in this class's static block).
      *
      * <p>⚠️ Done as the type's own {@code coerce} rather than in the call node, so that <b>every</b>
      * way of making the call converts the same way: the three call nodes, a Java {@code callRpc},

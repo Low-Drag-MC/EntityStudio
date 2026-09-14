@@ -396,9 +396,11 @@ public final class EsPrefabNodes {
      * Scales an object — the third of the transform's three, so that what {@code Get Transform}
      * reads can also be written.
      *
-     * <p>⚠️ Local only, like its two neighbours. A world scale is not a property an object has: it
-     * is the product of every parent's, and "set it to 2" would have to divide that product out and
-     * would stop meaning anything the moment the object is re-parented.
+     * <p>⚠️ <b>Local only, and there is no world counterpart to write</b> — unlike Position and
+     * Rotation, which have one. {@code Get Transform} does report a World Scale, but it is Unity's
+     * <i>lossy</i> scale: the product of every parent's, which "set it to 2" could only honour by
+     * dividing that product out, and which stops meaning what it meant the moment the object is
+     * re-parented. Unity refuses the same write for the same reason.
      */
     @NodeAttribute(name = "es_set_local_scale", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetLocalScale extends AnnotatedNode {
@@ -437,6 +439,12 @@ public final class EsPrefabNodes {
      * <p>⚠️ <b>A bone an animation is driving cannot be moved</b>, and says so through {@code ok}
      * rather than by appearing to work: the next pose overwrites whatever was written, so accepting
      * it would show the object snapping back and explain nothing. Same rule as the editor's gizmo.
+     *
+     * <p>⚠️ So {@code ok} means <b>"it was written"</b> here and on {@code Set World Rotation},
+     * where {@code Set Local Position} and its two neighbours mean only "an object was found" — the
+     * local three write into the TRS whatever is driving it and say as much in their tooltips, while
+     * {@code ESTransform.rotation} refuses outright, which would leave a bare "found it" reporting
+     * success for a turn that never happened.
      *
      * <p>⚠️ <b>A world position on a pin is a float, and a float's resolution follows its
      * magnitude.</b> Near spawn the gap between two representable values is a ten-thousandth of a

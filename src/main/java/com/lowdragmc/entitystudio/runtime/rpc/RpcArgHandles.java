@@ -25,7 +25,7 @@ import java.util.List;
  * — and no author has one of those in hand. What they have is an {@code Entity}, an {@code ESObject}
  * and an {@code ESComponent}, which is what these pins are; the carrier is produced on the way out
  * (the type's own {@code coerce}, {@code EsRpcArgTypes}) and resolved on the way in
- * ({@code EsScriptNodes.publishRpc}), so a graph sees the live thing at both ends and the wire still
+ * ({@link RpcArgPins#arrive}), so a graph sees the live thing at both ends and the wire still
  * carries an address rather than one side's object.
  *
  * <p>Which pin that is, is the type's own to say: it declares it through {@link RpcArgPins}, beside

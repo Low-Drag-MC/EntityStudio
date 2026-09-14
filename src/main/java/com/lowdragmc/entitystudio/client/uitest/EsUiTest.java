@@ -66,8 +66,8 @@ public final class EsUiTest {
     /** Outliner rows carry ids of their own ({@code AbpOutlinerPanel.rowId}) — see {@link #row}. */
     public static final String ROW = "#es_row_";
 
-    // ⚠️ Why every scenario here says `settleAfterAssertions(false)`, and why none of them lowers
-    // `defaultSettleMs`.
+    // ⚠️ Why nearly every scenario here says `settleAfterAssertions(false)`, why three do not, and
+    // why none of them lowers `defaultSettleMs`.
     //
     // Measured over a full sweep: 70% of this suite's wall clock was settle and 18% was the steps
     // themselves — the four editor scenarios idled 207 seconds to do 14 seconds of work. Of that,
@@ -76,6 +76,13 @@ public final class EsUiTest {
     // assertion; they only delayed whatever came next. Dropping them cannot turn a red green —
     // every assertion keeps the timing it already had, which comes from the settle of the step
     // before it — so the option is a straight removal of dead time.
+    //
+    // It cannot turn a red green, but it can turn a green red, and did in eight places: those were
+    // scenarios leaning on the pause to let TIME PASS, which is a thing to ask for with an idle step
+    // of its own. Seven were rewritten that way; three scenarios keep the idle instead and say why
+    // on their own `configure` — es_anim_dynamics and es_anim_dynamics_ride measure a physics chain
+    // against a moving animation, and es_flight_toggle's double tap has to fit inside a window
+    // measured in REAL seconds, so making the other shards busier is what breaks it.
     //
     // The 60 ms default is a different thing and is load-bearing: it is one client tick plus a
     // margin, and `ModularUI#tick()` at 20 Hz is what refreshes data-bound labels. At 30 ms
