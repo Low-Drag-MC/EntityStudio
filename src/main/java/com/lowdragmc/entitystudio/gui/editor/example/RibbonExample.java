@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysTwistAxis;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
@@ -333,6 +335,25 @@ public final class RibbonExample {
         var body = new AnimPhysBodyDefinition();
         body.boundBone = BoneName.of(segment(1));
         body.coneAngle = CONE_ANGLE;
+        // ⚠️⚠️⚠️ <b>Angular rather than the default Cone, because a ribbon must not twist.</b> A cone
+        // limits where a bone POINTS and says nothing about its rotation about its own axis — Unreal's
+        // {@code ConstrainConeAngle} is the same, it is a swing limit and only that — so under a cone
+        // the twist is free and nothing pulls it back: the damping slows the spin, it does not undo it,
+        // and the angle wanders. On a brush-shaped tail that is invisible; on a flat strip every
+        // segment is seen to curl, which is what was reported here ("每个关节会自旋扭曲的严重").
+        //
+        // {@code Angular} is the type that has a twist axis, and its twist is driven back to zero every
+        // substep ({@code AnimPhysLimits.angularRange}: {@code targetTwist = bias·2·−twist/dt}, which is
+        // Unreal's unconditional line too). The two remaining axes keep the same forty degrees the cone
+        // had, so the shape of the motion is unchanged — only the curling is gone.
+        body.angularConstraintType = AnimPhysAngularConstraintType.Angular;
+        // ⚠️ Y because that is the axis the BONE runs along in its own frame: the rig's joints are
+        // unrotated and each child sits at −Y of its parent, so {@code AnimDynamicsChain} reads the
+        // bone direction as (0,−1,0). On an imported rig it is usually X, and it is per rig — the twist
+        // axis is the one thing here that cannot be copied between skeletons without looking.
+        body.twistAxis = AnimPhysTwistAxis.AxisY;
+        body.angularLimitsMin.set(-CONE_ANGLE, 0f, -CONE_ANGLE);
+        body.angularLimitsMax.set(CONE_ANGLE, 0f, CONE_ANGLE);
         setOption(ribbon, "bodies", AnimPhysBodyDefinition.write(body));
 
         wire(model, ribbon, "pose", require(model, OutputPoseEditorNode.class), "result");
