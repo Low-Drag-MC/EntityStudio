@@ -75,4 +75,17 @@ public record ImportSettings(
         return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
                 0f);
     }
+
+    /**
+     * The same brought to a different height — the inspector's Fit Height row, for a caller that has
+     * no inspector.
+     *
+     * <p>{@link #DEFAULT}'s 1.9 is {@code studio_entity}'s standing height, which is the right
+     * starting point for a model that is a person and the wrong one for anything else. A fixture that
+     * adopts a folder of files without a user has to say so somewhere, and so does a test.
+     */
+    public ImportSettings withFitHeight(float fitHeight) {
+        return new ImportSettings(scale, rotateY180, importAnimations, defaultLoop, extractRootMotion,
+                fitHeight);
+    }
 }

@@ -44,6 +44,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.File;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -168,7 +169,23 @@ public final class EsUiTest {
      * <p>Getting it wrong is quiet — the character simply faces backwards, which reads as a bug in
      * the renderer or the mover rather than as an import setting.
      */
-    private static final Set<String> AUTHORED_FACING_FORWARD = Set.of("mc_man.glb", "mc_man_fist.glb", "hf_man.glb");
+    private static final Set<String> AUTHORED_FACING_FORWARD =
+            Set.of("mc_man.glb", "mc_man_fist.glb", "hf_man.glb", "withered.glb");
+
+    /**
+     * Sources that are not brought to {@code ESObject.AUTHORED_HEIGHT}, and what they are brought to
+     * instead, in blocks.
+     *
+     * <p>The same shape as {@link #AUTHORED_FACING_FORWARD} and for the same reason: a per-file fact
+     * that a user answers in the Resources panel and a fixture with no user has to state. 1.9 is
+     * {@code studio_entity}'s standing height and the right default for a model of a person;
+     * {@code withered} is a boss the player wears, and 2 is what it was authored to.
+     *
+     * <p>⚠️ Measured against the <b>bind pose</b> ({@code PrefabBuilder.measureHeight}), which for
+     * this model is 4.166 units against a standing height of about 3.79 — so the character ends up a
+     * little under the number here. That is the importer's rule, not a slip.
+     */
+    private static final Map<String, Float> FIT_HEIGHTS = Map.of("withered.glb", 2f);
 
     /**
      * Registers any glb sitting in the managed {@code sources/} folder that the library does not
@@ -195,6 +212,11 @@ public final class EsUiTest {
             if (AUTHORED_FACING_FORWARD.contains(file.getName())) {
                 source = new SourceModel(source.fileName(), source.uuid(),
                         source.settings().facingAuthoredForward());
+            }
+            Float fitHeight = FIT_HEIGHTS.get(file.getName());
+            if (fitHeight != null) {
+                source = new SourceModel(source.fileName(), source.uuid(),
+                        source.settings().withFitHeight(fitHeight));
             }
             SourceCache.ensureParsed(source);
             provider.addResource(provider.createSubPath(file.getName().replaceAll("\\.(gltf|glb)$", "")), source);
