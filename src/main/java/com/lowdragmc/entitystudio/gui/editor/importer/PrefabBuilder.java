@@ -48,7 +48,7 @@ public final class PrefabBuilder {
         if (!dir.isDirectory()) {
             return null;
         }
-        String base = source.fileName().replaceAll("\\.(gltf|glb)$", "");
+        String base = ModelImporter.baseName(source.fileName());
         ESObject modelRoot = new ESObject(base);
 
         // one object per joint, in the skeleton's own hierarchy, holding the bind pose — which is

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettingsEditor;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImporter;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
@@ -552,7 +553,7 @@ public class SourceModelResource extends Resource<SourceModel> {
 
     private void showImportDialog(ResourceProviderContainer<SourceModel> container) {
         Dialog.showFileDialog("entitystudio.import_gltf", com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(), true,
-                Dialog.suffixFilter(".gltf", ".glb"),
+                Dialog.suffixFilter(ModelImporter.extensions()),
                 file -> {
                     if (file != null && file.isFile()) {
                         addSource(container, file);
@@ -575,7 +576,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         File target = new File(dir, managedName);
         int counter = 2;
         while (target.exists()) {
-            managedName = picked.getName().replaceAll("\\.(gltf|glb)$", "") + "_" + counter++
+            managedName = ModelImporter.baseName(picked.getName()) + "_" + counter++
                     + picked.getName().substring(picked.getName().lastIndexOf('.'));
             managedName = managedName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
             target = new File(dir, managedName);
@@ -588,7 +589,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         if (failed) {
             SourceCache.remove(source);   // roll back the managed copy + partial cache
         }
-        return new ImportOutcome(source, managedName.replaceAll("\\.(gltf|glb)$", ""), managedName, issues, failed);
+        return new ImportOutcome(source, ModelImporter.baseName(managedName), managedName, issues, failed);
     }
 
     // ---- external file drop (LDLib2 resource import API): drag a .glb onto the panel ----
@@ -596,7 +597,7 @@ public class SourceModelResource extends Resource<SourceModel> {
     @Override
     public boolean canImportFile(File file) {
         String name = file.getName().toLowerCase(Locale.ROOT);
-        return name.endsWith(".glb") || name.endsWith(".gltf");
+        return ModelImporter.isSupported(name);
     }
 
     @Override

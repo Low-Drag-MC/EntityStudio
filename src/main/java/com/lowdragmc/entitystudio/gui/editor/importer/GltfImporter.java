@@ -77,6 +77,11 @@ public final class GltfImporter implements ModelImporter {
     private static final int GL_TRIANGLES = 4;
 
     @Override
+    public int formatVersion() {
+        return FORMAT_VERSION;
+    }
+
+    @Override
     public boolean supports(File source) {
         String name = source.getName().toLowerCase(Locale.ROOT);
         return name.endsWith(".gltf") || name.endsWith(".glb");

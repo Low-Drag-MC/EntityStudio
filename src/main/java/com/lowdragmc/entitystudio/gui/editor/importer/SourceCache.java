@@ -94,7 +94,7 @@ public final class SourceCache {
      * reproduce exactly — see {@link PrefabFile#VERSION}.
      */
     private static void ensureDefaultPrefab(SourceModel source) {
-        String raw = source.fileName().replaceAll("\\.(gltf|glb)$", "");
+        String raw = ModelImporter.baseName(source.fileName());
         String base = PrefabLoader.nameFrom(raw);
         if (base == null) {
             // said once and skipped, rather than transliterated into a name the author would not
@@ -140,10 +140,16 @@ public final class SourceCache {
         // same importer would write the same files. Without it, a fix to what the importer lifts
         // (the root motion joint, say) leaves every already-imported source silently on the old
         // answer until somebody deletes its folder by hand.
-        int settingsHash = source.settings().hashCode() * 31 + GltfImporter.FORMAT_VERSION;
+        ModelImporter importer = ModelImporter.forFile(file);
+        if (importer == null) {
+            issues.add(ImportIssue.error("source_format",
+                    "Nothing can import " + file.getName() + "."));
+            return issues;
+        }
+        int settingsHash = source.settings().hashCode() * 31 + importer.formatVersion();
         if (!isValid(dir, sourceHash, settingsHash)) {
             deleteRecursively(dir);
-            issues.addAll(parse(source, file, dir, sourceHash, settingsHash));
+            issues.addAll(parse(importer, source, file, dir, sourceHash, settingsHash));
             // derived data changed: every render cache is keyed on the identity of a mesh or a
             // texture that has just been rebuilt, so all of them are stale — not only the textures,
             // which is all this dropped before ESRenderCaches gathered them into one call
@@ -177,15 +183,15 @@ public final class SourceCache {
         }
     }
 
-    private static List<ImportIssue> parse(SourceModel source, File file, File dir,
-                                           String sourceHash, int settingsHash) {
-        ImportResult result = new GltfImporter().importModel(file, source.settings());
+    private static List<ImportIssue> parse(ModelImporter importer, SourceModel source, File file,
+                                           File dir, String sourceHash, int settingsHash) {
+        ImportResult result = importer.importModel(file, source.settings());
         if (!result.success()) {
             return result.issues();
         }
         try {
             var provider = Platform.getFrozenRegistry();
-            String base = source.fileName().replaceAll("\\.(gltf|glb)$", "");
+            String base = ModelImporter.baseName(source.fileName());
             if (result.skeleton() != null) {
                 write(dir, "skeleton", base, SkeletonResource.INSTANCE,
                         SkeletonCodec.write(result.skeleton()), provider);

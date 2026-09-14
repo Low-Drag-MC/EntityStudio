@@ -44,10 +44,109 @@ public class StaticMeshScenario implements UIScenario {
                 .settleAfterAssertions(false);
     }
 
+    /** An obj with two materials, written into the source library by the scenario itself. */
+    private static final String PROP_OBJ = """
+            # written by es_static_mesh
+            mtllib es_prop.mtl
+            v -0.5 0 -0.5
+            v  0.5 0 -0.5
+            v  0.5 1 -0.5
+            v -0.5 1 -0.5
+            vt 0 0
+            vt 1 0
+            vt 1 1
+            vt 0 1
+            usemtl panel
+            f 1/1 2/2 3/3 4/4
+            usemtl edge
+            f 4/4 3/3 2/2 1/1
+            """;
+
+    private static final String PROP_MTL = """
+            newmtl panel
+            Kd 0.9 0.3 0.2
+
+            newmtl edge
+            Kd 0.2 0.3 0.9
+            """;
+
+    private static final String OBJ_SOURCE = "obj_source";
+
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        s.settleMs(600).step("author a prop with no skeleton", ctx ->
+
+        // ---------------------------------------------------------------- an obj, imported for real
+        //
+        // Through the same call the drag-and-drop and the file dialog both end at, because what is
+        // under test is not the parser (that has its own tests) but whether a model with no rig
+        // survives the whole path: library, cache, prefab, renderer.
+        s.settleMs(600).step("drop an obj into the source library", ctx -> {
+            var dir = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.sourcesDir();
+            try {
+                java.nio.file.Files.writeString(new java.io.File(dir, "es_prop.obj").toPath(), PROP_OBJ);
+                java.nio.file.Files.writeString(new java.io.File(dir, "es_prop.mtl").toPath(), PROP_MTL);
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("could not write the obj into " + dir, e);
+            }
+            var source = com.lowdragmc.entitystudio.gui.editor.importer.SourceModel.create("es_prop.obj");
+            var issues = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.ensureParsed(source);
+            ctx.log("import issues: " + issues);
+            ctx.put(OBJ_SOURCE, source);
+        }).settleMs(600);
+
+        s.group("an obj imports as static geometry, and the prefab says so", g -> g
+                .check("it imported without an error", ctx -> {
+                    var source = (com.lowdragmc.entitystudio.gui.editor.importer.SourceModel)
+                            ctx.get(OBJ_SOURCE);
+                    var dir = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache
+                            .cacheDir(source.uuid());
+                    var meshes = new java.io.File(dir, "mesh").list();
+                    ctx.log("cached meshes: " + java.util.Arrays.toString(meshes));
+                    return meshes != null && meshes.length == 1;
+                })
+                .check("the prefab it built carries a plain mesh renderer, not a skinned one", ctx -> {
+                    var source = (com.lowdragmc.entitystudio.gui.editor.importer.SourceModel)
+                            ctx.get(OBJ_SOURCE);
+                    var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("probe");
+                    var model = com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder
+                            .instantiate(root, source);
+                    ctx.require("the builder produced a tree", model != null);
+                    var rigid = model.getComponentInChildren(
+                            com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent.class);
+                    var skinned = model.getComponentInChildren(
+                            com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class);
+                    ctx.log("rigid renderer = " + (rigid != null) + ", skinned = " + (skinned != null));
+                    // ⚠️ Both halves. Before this, EVERY import produced a skinned renderer — a
+                    // static model then bound no bones, said so once in the log, and drew its bind
+                    // pose for ever, which for a model with no bones looks exactly like working.
+                    return rigid != null && skinned == null;
+                })
+                .check("with a material slot per usemtl", ctx -> {
+                    var source = (com.lowdragmc.entitystudio.gui.editor.importer.SourceModel)
+                            ctx.get(OBJ_SOURCE);
+                    var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("probe");
+                    var model = com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder
+                            .instantiate(root, source);
+                    var rigid = model == null ? null : model.getComponentInChildren(
+                            com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent.class);
+                    ctx.log("materials: " + (rigid == null ? null
+                            : java.util.Arrays.toString(rigid.materials())));
+                    return rigid != null && rigid.materials().length == 2;
+                }))
+                // ⚠️ And take it out again. This scenario writes into the shared source library, and
+                // a run leaves that library seeded into every later shard — a source nobody expected
+                // is the shape of failure this suite has already spent an evening on
+                // ({@code entitystudio-env-traps}: do not leave things in runs/client).
+                .step("take the obj back out of the library", ctx -> {
+                    var source = (com.lowdragmc.entitystudio.gui.editor.importer.SourceModel)
+                            ctx.get(OBJ_SOURCE);
+                    com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.remove(source);
+                    new java.io.File(com.lowdragmc.entitystudio.gui.editor.importer.SourceCache
+                            .sourcesDir(), "es_prop.mtl").delete();
+                });
+
+        s.settleMs(400).step("author a prop with no skeleton", ctx ->
                         ctx.log("prefab " + ctx.put(EsFixtures.PROP_PREFAB,
                                 EsFixtures.createPropPrefab())))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
