@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
+import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -53,6 +54,8 @@ public final class InstanceBatcher {
     private static final int FLOATS_PER_TEXEL = 4;
     /** Texture unit for the instance buffer; vanilla owns 0, 1 and 2. */
     private static final int INSTANCE_TEXTURE_UNIT = 3;
+    /** Storage buffer binding for the deformation pool, matching es_deformed_instanced.vsh. */
+    private static final int POOL_BINDING = 4;
 
     /**
      * What can go out in one call: one section of one mesh's buffers, under one material's state.
@@ -66,12 +69,13 @@ public final class InstanceBatcher {
      * cannot share one — batching them would silently give the whole group the first one's answer.
      */
     private record GroupKey(MeshRenderData mesh, int section, ResourceLocation texture,
-                            BlendMode blend, boolean twoSided, float cutoff, boolean deformed) {
+                            BlendMode blend, boolean twoSided, float cutoff,
+                            MeshRenderData.Binding binding) {
 
         static GroupKey of(MeshRenderData mesh, MeshSection section, DrawMaterial material,
-                           boolean deformed) {
+                           MeshRenderData.Binding binding) {
             return new GroupKey(mesh, section.index(), material.texture(), material.blend(),
-                    material.twoSided(), material.cutoff(), deformed);
+                    material.twoSided(), material.cutoff(), binding);
         }
     }
 
@@ -108,14 +112,22 @@ public final class InstanceBatcher {
     public static void enqueue(MeshRenderData mesh, MeshSection section, DrawMaterial material,
                                Matrix4f modelMatrix,
                                @org.jetbrains.annotations.Nullable SkinPalette palette,
+                               @org.jetbrains.annotations.Nullable DeformPool.Slot slot,
                                int packedLight, int packedOverlay) {
-        Group group = GROUPS.computeIfAbsent(GroupKey.of(mesh, section, material, palette != null),
+        // ⚠️ A subject already deformed into the pool carries NO palette here — the palette did its
+        // work in the compute pass. For a twenty-five bone rig that is six texels an instance rather
+        // than eighty, uploaded every frame, and it is the second saving of the deformation path
+        // after not skinning the same vertex once per pass.
+        MeshRenderData.Binding binding = slot != null ? MeshRenderData.Binding.DEFORMED
+                : palette != null ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID;
+        Group group = GROUPS.computeIfAbsent(GroupKey.of(mesh, section, material, binding),
                 key -> new Group());
         float r = material.r();
         float g = material.g();
         float b = material.b();
         float a = material.a();
-        int paletteTexels = palette == null ? 0 : palette.size() * 3;
+        int paletteTexels = binding == MeshRenderData.Binding.SKINNED ? palette.size() * 3
+                : binding == MeshRenderData.Binding.DEFORMED ? 1 : 0;
         if (group.paletteTexels < 0) {
             group.paletteTexels = paletteTexels;
         } else if (group.paletteTexels != paletteTexels) {
@@ -139,11 +151,15 @@ public final class InstanceBatcher {
         at = putRow(data, at, r, g, b, a);
         at = putRow(data, at, packedLight & 0xFFFF, packedLight >> 16 & 0xFFFF,
                 packedOverlay & 0xFFFF, packedOverlay >> 16 & 0xFFFF);
-        for (int i = 0; palette != null && i < palette.size(); i++) {
-            Matrix4f m = palette.matrix(i);
-            at = putRow(data, at, m.m00(), m.m10(), m.m20(), m.m30());
-            at = putRow(data, at, m.m01(), m.m11(), m.m21(), m.m31());
-            at = putRow(data, at, m.m02(), m.m12(), m.m22(), m.m32());
+        if (binding == MeshRenderData.Binding.DEFORMED) {
+            putRow(data, at, slot.offset(), 0f, 0f, 0f);
+        } else if (binding == MeshRenderData.Binding.SKINNED) {
+            for (int i = 0; i < palette.size(); i++) {
+                Matrix4f m = palette.matrix(i);
+                at = putRow(data, at, m.m00(), m.m10(), m.m20(), m.m30());
+                at = putRow(data, at, m.m01(), m.m11(), m.m21(), m.m31());
+                at = putRow(data, at, m.m02(), m.m12(), m.m22(), m.m32());
+            }
         }
         group.instances.add(data);
     }
@@ -175,9 +191,14 @@ public final class InstanceBatcher {
         for (var entry : GROUPS.entrySet()) {
             // the program follows the group, not the frame: a batch of static props and a batch of
             // characters are queued side by side and go out one after the other
-            ShaderInstance shader = entry.getKey().deformed()
-                    ? ESShaders.instanced() : ESShaders.meshInstanced();
-            drawGroup(shader, entry.getKey(), entry.getValue(), minecraft);
+            ShaderInstance shader = switch (entry.getKey().binding()) {
+                case SKINNED -> ESShaders.instanced();
+                case DEFORMED -> ESShaders.deformedInstanced();
+                case RIGID -> ESShaders.meshInstanced();
+            };
+            if (shader != null) {
+                drawGroup(shader, entry.getKey(), entry.getValue(), minecraft);
+            }
         }
 
         GROUPS.clear();
@@ -233,9 +254,13 @@ public final class InstanceBatcher {
         shader.apply();
 
         bindInstanceData(shader, strideTexels);
-        mesh.draw(mesh.streams().section(key.section()),
-                key.deformed() ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID,
-                group.instances.size());
+        if (key.binding() == MeshRenderData.Binding.DEFORMED) {
+            // the pool, bound as a storage buffer for the draw — the same buffer the compute pass
+            // wrote through, with no copy in between
+            GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING,
+                    com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.poolBufferId());
+        }
+        mesh.draw(mesh.streams().section(key.section()), key.binding(), group.instances.size());
         StudioProfiler.countDraw();   // ONE draw call for the whole group — that is the point
         // and the always-on counter says the same thing, so a scenario can prove the batching
         // happened by comparing this against the submeshes that queued (RenderPaths.count)

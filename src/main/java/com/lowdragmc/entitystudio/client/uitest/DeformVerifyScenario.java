@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.entitystudio.client.render.RenderPath;
+import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformReference;
 import com.lowdragmc.entitystudio.client.render.deform.SkinDeform;
@@ -13,6 +16,7 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.world.level.GameType;
 import org.joml.Matrix4f;
 
 import java.nio.ByteBuffer;
@@ -52,7 +56,7 @@ public class DeformVerifyScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "render", "deform").guiScale(2).scenarioTimeoutMs(120_000)
+        options.tags("entitystudio", "render", "deform").guiScale(2).scenarioTimeoutMs(300_000)
                 .settleAfterAssertions(false);
     }
 
@@ -168,5 +172,81 @@ public class DeformVerifyScenario implements UIScenario {
                     // Anything beyond that is a different transform, not a rounding difference.
                     return worst <= 1;
                 }));
+
+        // ------------------------------------------------------------------ and in the world
+        //
+        // The arithmetic being right is half of it. The other half is that a real entity actually
+        // takes this path — a pipeline that is correct and never reached is indistinguishable from
+        // one that does not exist, and nothing on screen would tell them apart.
+
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+        s.settleMs(1200).step("author the locomotion blueprint", ctx ->
+                        ctx.put(EsFixtures.LOCOMOTION_ABP, EsFixtures.createWalkRunBlueprint()))
+                .settleMs(1200).step("author a subject", ctx ->
+                        ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createSubjectPrefab()))
+                .step("close the editor", ctx -> ctx.mc().setScreen(null));
+
+        EsUiTest.clearSubjects(s);
+        s.setGameMode(GameType.SPECTATOR)
+                .server("lift the camera off the ground", sc -> {
+                    var player = sc.player();
+                    player.connection.teleport(player.getX(), player.getY() + 6, player.getZ(), 0f, 0f);
+                })
+                .server("spawn it and hold it up", sc -> {
+                    var source = sc.player().createCommandSourceStack()
+                            .withPermission(4).withSuppressedOutput();
+                    sc.server().getCommands().performPrefixedCommand(source, "es spawn "
+                            + sc.get(EsFixtures.SUBJECT_PREFAB) + " \"" + sc.get(EsFixtures.LOCOMOTION_ABP) + "\"");
+                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+                })
+                .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
+                .settleMs(1200);
+
+        s.group("a character in the world deforms in compute and draws from the pool", g -> g
+                .check("the deformed path was taken", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    int deformed = RenderPaths.lastFrame(RenderPath.COMPUTE_DEFORMED);
+                    ctx.log("last frame: " + deformed + " section(s) drawn from the pool, "
+                            + DeformScheduler.dispatchedLastFrame() + " dispatch(es), "
+                            + DeformScheduler.skippedLastFrame() + " skipped as unmoved");
+                    ctx.log("pool: " + DeformScheduler.pool().used() + " of "
+                            + DeformScheduler.pool().capacity() + " vertices, "
+                            + DeformScheduler.pool().slotCount() + " slot(s)");
+                    return deformed > 0;
+                })
+                .check("and it holds a slot in the pool", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    return DeformScheduler.pool().slotCount() > 0
+                            && DeformScheduler.pool().used() > 0;
+                })
+                .check("nothing fell back to the CPU", ctx ->
+                        RenderPaths.total(RenderPath.CPU) == 0))
+                .screenshot("90_deformed_in_world");
+
+        // ⚠️ And the path a client without compute takes, forced — otherwise it is exercised only on
+        // machines this one is not, which is how a fallback rots while still compiling.
+        s.step("pretend this driver has no compute stage", ctx -> {
+            com.lowdragmc.entitystudio.client.render.deform.DeformPolicy.forceDeform(false);
+            RenderPaths.resetTotals();
+        }).settleMs(600);
+
+        s.group("forced off, the same character deforms in the vertex shader instead", g -> g
+                .check("it still draws, on the other path", ctx -> {
+                    ctx.log("paths: " + RenderPaths.summary());
+                    return RenderPaths.total(RenderPath.VERTEX_SKINNED) > 0;
+                })
+                .check("and nothing came from the pool", ctx ->
+                        RenderPaths.total(RenderPath.COMPUTE_DEFORMED) == 0)
+                .check("and still nothing on the CPU", ctx ->
+                        RenderPaths.total(RenderPath.CPU) == 0))
+                .screenshot("91_vertex_skinned_in_world");
+
+        s.step("give the driver its compute stage back", ctx ->
+                com.lowdragmc.entitystudio.client.render.deform.DeformPolicy.forceDeform(null));
     }
 }

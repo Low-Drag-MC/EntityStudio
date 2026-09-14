@@ -87,6 +87,24 @@ public final class ESVertexFormats {
             .add("Weights", WEIGHTS)
             .build();
 
+    /**
+     * <b>Only the surface</b> — a draw whose geometry was already deformed into a buffer.
+     *
+     * <p>Position and normal are missing because they are not vertex attributes on this path at all:
+     * the shader fetches them from the deformation pool by {@code gl_VertexID}, which is the one way
+     * a crowd of separately-deformed subjects can still go out in one call. Every instance's
+     * vertices live at its own offset in one buffer, and an attribute pointer cannot be moved per
+     * instance; an index can.
+     *
+     * <p>So a deformed draw binds <b>twelve bytes a vertex</b> — the UVs and the colour — against the
+     * thirty-six a vertex-shader-skinned draw binds. That is the second saving of the split, after
+     * not skinning the same vertex once per pass.
+     */
+    public static final VertexFormat DEFORMED = VertexFormat.builder()
+            .add("UV0", VertexFormatElement.UV0)
+            .add("Color", VertexFormatElement.COLOR)
+            .build();
+
     private ESVertexFormats() {
     }
 

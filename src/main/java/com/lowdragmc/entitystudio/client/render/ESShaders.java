@@ -30,6 +30,10 @@ public final class ESShaders {
     private static ShaderInstance mesh;
     @Nullable
     private static ShaderInstance meshInstanced;
+    @Nullable
+    private static ShaderInstance deformed;
+    @Nullable
+    private static ShaderInstance deformedInstanced;
     private static boolean attempted;
 
     private ESShaders() {
@@ -51,6 +55,14 @@ public final class ESShaders {
         register(event, "es_mesh_instanced", ESVertexFormats.MESH, shader -> meshInstanced = shader);
         register(event, "es_skinned", ESVertexFormats.SKINNED, shader -> skinned = shader);
         register(event, "es_skinned_instanced", ESVertexFormats.SKINNED, shader -> instanced = shader);
+        // ⚠️ These two are GLSL 4.30 — they read the deformation pool as a storage buffer — so on a
+        // client without compute they simply fail to link and stay null, which is the same answer
+        // GlCaps gives and reaches the same fallback.
+        if (GlCaps.canDeformOnGpu()) {
+            register(event, "es_deformed", ESVertexFormats.DEFORMED, shader -> deformed = shader);
+            register(event, "es_deformed_instanced", ESVertexFormats.DEFORMED,
+                    shader -> deformedInstanced = shader);
+        }
     }
 
     /**
@@ -103,6 +115,23 @@ public final class ESShaders {
     @Nullable
     public static ShaderInstance meshInstanced() {
         return meshInstanced;
+    }
+
+    /** Already-deformed geometry from the pool, one subject per draw. */
+    @Nullable
+    public static ShaderInstance deformed() {
+        return deformed;
+    }
+
+    /** Already-deformed geometry from the pool, a crowd per draw. */
+    @Nullable
+    public static ShaderInstance deformedInstanced() {
+        return deformedInstanced;
+    }
+
+    /** Whether a draw can consume the deformation pool at all — both halves, or neither. */
+    public static boolean canDrawDeformed() {
+        return deformed != null && deformedInstanced != null;
     }
 
     /**

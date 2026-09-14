@@ -45,9 +45,8 @@ public final class MeshRenderData implements AutoCloseable {
     private final int skinBuffer;
     private final int indexBuffer;
 
-    /** Vertex arrays, built on first use: not every mesh is ever drawn both ways. */
-    private int rigidArray = -1;
-    private int skinnedArray = -1;
+    /** One vertex array per way of binding, built on first use: few meshes are drawn every way. */
+    private final int[] arrays = {-1, -1, -1};
 
     private boolean closed;
 
@@ -102,16 +101,24 @@ public final class MeshRenderData implements AutoCloseable {
 
     /** How a draw gets its vertices — which streams are bound, and therefore which shader fits. */
     public enum Binding {
-        /** Geometry and surface, straight from this mesh. A static prop, and nothing else yet. */
-        RIGID(ESVertexFormats.MESH, false),
+        /** Geometry and surface, straight from this mesh — a static prop. */
+        RIGID(ESVertexFormats.MESH, true, false),
         /** The above plus joints and weights: the vertex shader deforms as it draws. */
-        SKINNED(ESVertexFormats.SKINNED, true);
+        SKINNED(ESVertexFormats.SKINNED, true, true),
+        /**
+         * <b>The surface only.</b> Position and normal come from the deformation pool, fetched in
+         * the shader by vertex id — see {@link ESVertexFormats#DEFORMED}. Twelve bytes a vertex
+         * bound instead of thirty-six, and a crowd of separately-deformed subjects still batches.
+         */
+        DEFORMED(ESVertexFormats.DEFORMED, false, false);
 
         private final VertexFormat format;
+        private final boolean needsGeometry;
         private final boolean needsSkin;
 
-        Binding(VertexFormat format, boolean needsSkin) {
+        Binding(VertexFormat format, boolean needsGeometry, boolean needsSkin) {
             this.format = format;
+            this.needsGeometry = needsGeometry;
             this.needsSkin = needsSkin;
         }
 
@@ -143,16 +150,10 @@ public final class MeshRenderData implements AutoCloseable {
     }
 
     private int vertexArray(Binding binding) {
-        if (binding == Binding.SKINNED) {
-            if (skinnedArray < 0) {
-                skinnedArray = buildVertexArray(binding);
-            }
-            return skinnedArray;
+        if (arrays[binding.ordinal()] < 0) {
+            arrays[binding.ordinal()] = buildVertexArray(binding);
         }
-        if (rigidArray < 0) {
-            rigidArray = buildVertexArray(binding);
-        }
-        return rigidArray;
+        return arrays[binding.ordinal()];
     }
 
     /**
@@ -171,11 +172,13 @@ public final class MeshRenderData implements AutoCloseable {
         int array = GlStateManager._glGenVertexArrays();
         GlStateManager._glBindVertexArray(array);
 
-        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, geometryBuffer);
-        attribute(format, "Position", VertexFormatElement.POSITION,
-                MeshStreams.POSITION_OFFSET, MeshStreams.GEOMETRY_STRIDE);
-        attribute(format, "Normal", VertexFormatElement.NORMAL,
-                MeshStreams.NORMAL_OFFSET, MeshStreams.GEOMETRY_STRIDE);
+        if (binding.needsGeometry) {
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, geometryBuffer);
+            attribute(format, "Position", VertexFormatElement.POSITION,
+                    MeshStreams.POSITION_OFFSET, MeshStreams.GEOMETRY_STRIDE);
+            attribute(format, "Normal", VertexFormatElement.NORMAL,
+                    MeshStreams.NORMAL_OFFSET, MeshStreams.GEOMETRY_STRIDE);
+        }
 
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, staticBuffer);
         attribute(format, "UV0", VertexFormatElement.UV0,
@@ -303,11 +306,11 @@ public final class MeshRenderData implements AutoCloseable {
             GlStateManager._glDeleteBuffers(skinBuffer);
         }
         GlStateManager._glDeleteBuffers(indexBuffer);
-        if (rigidArray >= 0) {
-            GL30.glDeleteVertexArrays(rigidArray);
-        }
-        if (skinnedArray >= 0) {
-            GL30.glDeleteVertexArrays(skinnedArray);
+        for (int i = 0; i < arrays.length; i++) {
+            if (arrays[i] >= 0) {
+                GL30.glDeleteVertexArrays(arrays[i]);
+                arrays[i] = -1;
+            }
         }
     }
 

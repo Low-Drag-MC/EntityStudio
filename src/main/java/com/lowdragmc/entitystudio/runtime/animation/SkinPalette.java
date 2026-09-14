@@ -47,8 +47,40 @@ public final class SkinPalette {
             throw new IllegalArgumentException("expected " + palette.length
                     + " bone matrices, got " + boneWorldMatrices.length);
         }
+        boolean moved = false;
         for (int i = 0; i < palette.length; i++) {
-            palette[i].set(boneWorldMatrices[i]).mul(inverseBind[i]);
+            scratch.set(boneWorldMatrices[i]).mul(inverseBind[i]);
+            if (!moved && !scratch.equals(palette[i])) {
+                moved = true;
+            }
+            palette[i].set(scratch);
+        }
+        if (moved) {
+            version++;
         }
     }
+
+    /**
+     * A number that changes only when a bone actually moved.
+     *
+     * <p>⚠️ <b>Not a frame counter and not an evaluation counter.</b> A character standing still is
+     * re-evaluated every frame and produces the same matrices, so anything counting evaluations
+     * would say it moved. This says what a consumer needs to know: whether work done against the
+     * last value is still valid.
+     *
+     * <p>It exists for the deformation pool, and it is the largest single saving the compute path
+     * has — a subject whose bones have not moved already has its deformed vertices in the pool and
+     * needs no dispatch at all. Unreal's GPU skin cache gets its win the same way, from a revision
+     * number on the bone buffer ({@code GPUSkinCache.cpp} looks the current revision up and skips
+     * when it finds a match).
+     *
+     * <p>The comparison costs sixteen floats a bone, against a dispatch over every vertex the bone
+     * touches; for the mesh sizes this renderer is for, that is two orders of magnitude.
+     */
+    public int version() {
+        return version;
+    }
+
+    private final Matrix4f scratch = new Matrix4f();
+    private int version;
 }

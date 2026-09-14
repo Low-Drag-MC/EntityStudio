@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
+import com.lowdragmc.entitystudio.client.render.deform.DeformPolicy;
+import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
+import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawHelper;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
@@ -108,6 +111,12 @@ public final class MeshDrawing {
         // which is why this asks the renderer rather than the mesh.
         boolean morphed = MorphedMeshes.isMorphed(renderer, mesh);
         MeshRenderData gpuMesh = morphed ? MorphedMeshes.get(renderer, mesh) : MeshRenderCache.get(mesh);
+        // ⚠️ Asked once for the whole mesh, not once per section: a subject's stretch of the pool
+        // covers all of its vertices, and asking per section would hand the same subject several.
+        DeformPool.Slot deformSlot = gpuMesh != null && palette != null && mesh.isSkinned()
+                && DeformPolicy.wants(renderer)
+                ? DeformScheduler.request(renderer, gpuMesh, palette)
+                : null;
         for (int s = 0; s < mesh.submeshCount(); s++) {
             SubMesh submesh = mesh.submesh(s);
             MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
@@ -128,15 +137,22 @@ public final class MeshDrawing {
             // weights — a prop, a blade, a fixed eye — and that one is rigid geometry drawn at the
             // subject's transform even while the character around it deforms.
             boolean skinned = palette != null && submesh.isSkinned();
-            SkinPalette sectionPalette = skinned ? palette : null;
-            RenderPath path = skinned ? RenderPath.VERTEX_SKINNED : RenderPath.RIGID;
+            // ⚠️ A section with no weights keeps the rigid path even inside a deformed mesh. The
+            // compute pass did write vertices for it — the skin stream pins an unweighted vertex to
+            // joint 0 — but drawing it that way would move a prop by the root bone, which is not
+            // what it did before and not what anybody asked for.
+            DeformPool.Slot sectionSlot = skinned ? deformSlot : null;
+            SkinPalette sectionPalette = sectionSlot != null ? null : skinned ? palette : null;
+            RenderPath path = sectionSlot != null ? RenderPath.COMPUTE_DEFORMED
+                    : skinned ? RenderPath.VERTEX_SKINNED : RenderPath.RIGID;
             if (gpuMesh != null && !morphed
                     && context.allowInstancing() && InstanceBatcher.isAvailable()) {
                 // instanced path: queue it, and the whole crowd goes out in one call per group at
                 // the end of the entity pass
                 StudioProfiler.beginSubmit();
                 InstanceBatcher.enqueue(gpuMesh, section, drawMaterial, pose.pose(),
-                        sectionPalette, context.packedLight(), MeshDrawCall.defaultOverlay());
+                        sectionPalette, sectionSlot, context.packedLight(),
+                        MeshDrawCall.defaultOverlay());
                 StudioProfiler.endSubmit();
                 // the path is decided here even though the draw happens at the frame's flush: what
                 // this section got is a fact about this queueing, and the batcher's own count is of
@@ -146,7 +162,12 @@ public final class MeshDrawing {
             }
             if (gpuMesh != null) {
                 StudioProfiler.beginSubmit();
-                boolean drawn = MeshDrawCall.draw(gpuMesh, section, sectionPalette, pose,
+                if (sectionSlot != null) {
+                    // no batched flush here — the editor draws inside a GUI — so this subject's
+                    // deformation runs now, and the barrier with it
+                    DeformScheduler.runQueuedWork();
+                }
+                boolean drawn = MeshDrawCall.draw(gpuMesh, section, sectionPalette, sectionSlot, pose,
                         drawMaterial, context.packedLight(), MeshDrawCall.defaultOverlay());
                 StudioProfiler.endSubmit();
                 if (drawn) {

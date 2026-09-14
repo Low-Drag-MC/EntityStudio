@@ -40,6 +40,9 @@ import java.nio.FloatBuffer;
  */
 public final class MeshDrawCall {
 
+    /** Storage buffer binding for the deformation pool, matching es_deformed.vsh. */
+    private static final int POOL_BINDING = 4;
+
     private static final int MAX_BONES = 256;
     /** Three vec4 rows per bone — see the shader for why this is not a matrix type. */
     private static final int FLOATS_PER_BONE = 12;
@@ -58,13 +61,21 @@ public final class MeshDrawCall {
      * @return false when the GPU path is unavailable and the caller must fall back
      */
     public static boolean draw(MeshRenderData mesh, MeshSection section, @Nullable SkinPalette palette,
+                               @Nullable com.lowdragmc.entitystudio.client.render.deform.DeformPool.Slot slot,
                                PoseStack.Pose pose, DrawMaterial material,
                                int packedLight, int packedOverlay) {
-        boolean deformInShader = palette != null;
-        ShaderInstance shader = deformInShader ? ESShaders.skinned() : ESShaders.mesh();
+        // Three ways to get a vertex, in order of preference: already deformed into the pool, or
+        // deformed by the vertex shader as it draws, or not deformed at all. The first two produce
+        // the same picture; only the second and third differ in what they are for.
+        boolean fromPool = slot != null;
+        boolean deformInShader = !fromPool && palette != null;
+        ShaderInstance shader = fromPool ? ESShaders.deformed()
+                : deformInShader ? ESShaders.skinned() : ESShaders.mesh();
         if (shader == null) {
             return false;
         }
+        MeshRenderData.Binding binding = fromPool ? MeshRenderData.Binding.DEFORMED
+                : deformInShader ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID;
         ResourceLocation texture = material.texture();
         Minecraft minecraft = Minecraft.getInstance();
         // The light map and overlay have to be switched ON, not merely read: they are textures
@@ -120,12 +131,23 @@ public final class MeshDrawCall {
             overlayCoord.set(packedOverlay & 0xFFFF, packedOverlay >> 16 & 0xFFFF);
         }
 
+        var poolBase = shader.getUniform("PoolBase");
+        if (poolBase != null && fromPool) {
+            poolBase.set(slot.offset());
+        }
+
         shader.apply();
         if (deformInShader) {
             uploadPalette(shader, palette);
         }
-        mesh.draw(section, deformInShader ? MeshRenderData.Binding.SKINNED
-                : MeshRenderData.Binding.RIGID, 1);
+        if (fromPool) {
+            // the pool is bound as a storage buffer for the draw, the same buffer the compute pass
+            // wrote through — a buffer object is untyped, so no copy happens anywhere
+            org.lwjgl.opengl.GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER,
+                    POOL_BINDING, com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
+                            .poolBufferId());
+        }
+        mesh.draw(section, binding, 1);
         shader.clear();
 
         // symmetric teardown: leaving these on is what corrupted the terrain behind the entities

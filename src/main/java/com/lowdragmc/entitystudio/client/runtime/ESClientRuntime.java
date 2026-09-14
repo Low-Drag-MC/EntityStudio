@@ -101,6 +101,9 @@ public final class ESClientRuntime {
     @SubscribeEvent
     public static void onRenderLevelStage(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
         if (event.getStage() == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            // ⚠️ Before the flush, not after: everything the entity pass queued has to be deformed
+            // AND made visible by a memory barrier before a draw reads it. One batch, one barrier.
+            com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.runQueuedWork();
             com.lowdragmc.entitystudio.client.render.InstanceBatcher.flush();
             // and the deformed copies nobody drew this frame go back (doc 31 §3.3). Here rather
             // than on the component's own teardown, because those buffers are client-side and the
@@ -110,6 +113,7 @@ public final class ESClientRuntime {
             // and the per-frame render-path tallies roll over here, beside the other upkeep, so
             // there is one definition of "the frame ended" in the render package rather than two
             com.lowdragmc.entitystudio.client.render.RenderPaths.endFrame();
+            com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.endFrame();
             // and the collider outlines, on the same switch as vanilla's hitboxes — this stage is
             // where the camera offset is still the one the entities were queued against. It owns its
             // own flush and depth state, because it owns the switch they only make sense under.

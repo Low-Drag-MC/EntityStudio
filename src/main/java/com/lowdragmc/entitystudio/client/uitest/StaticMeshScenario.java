@@ -36,6 +36,7 @@ public class StaticMeshScenario implements UIScenario {
 
     private static final String RIGID_BEFORE = "rigid_before";
     private static final String CALLS_BEFORE = "calls_before";
+    private static final String BYTES_BEFORE = "bytes_before";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -96,6 +97,7 @@ public class StaticMeshScenario implements UIScenario {
                 .step("remember what one prop costs per frame", ctx -> {
                     ctx.put(RIGID_BEFORE, RenderPaths.lastFrame(RenderPath.RIGID));
                     ctx.put(CALLS_BEFORE, RenderPaths.drawCallsLastFrame());
+                    ctx.put(BYTES_BEFORE, MeshRenderCache.gpuBytes());
                     ctx.log("one prop: " + ctx.get(RIGID_BEFORE) + " rigid section(s) in "
                             + ctx.get(CALLS_BEFORE) + " call(s) that frame");
                 }))
@@ -130,11 +132,14 @@ public class StaticMeshScenario implements UIScenario {
                     return grew <= 2;
                 })
                 .check("and one copy of the geometry serves all of them", ctx -> {
-                    long bytes = MeshRenderCache.gpuBytes();
-                    ctx.log("meshes resident = " + MeshRenderCache.size() + ", " + bytes + " bytes");
-                    // the bench's 1744 foxes once held 132 MB of VRAM for 76 KB of geometry, each
-                    // with a private copy of the same vertices
-                    return bytes < 100_000L;
+                    long grew = MeshRenderCache.gpuBytes() - (long) ctx.get(BYTES_BEFORE);
+                    ctx.log("resident mesh bytes grew by " + grew + " for " + (CROWD - 1)
+                            + " more props (" + MeshRenderCache.size() + " meshes resident)");
+                    // ⚠️ A difference, not a total: whatever else the shard loaded is resident too,
+                    // and an absolute figure would be asserting something about the other scenarios.
+                    // The bench's 1744 foxes once held 132 MB of VRAM for 76 KB of geometry, each
+                    // with a private copy of the same vertices; this is that not happening.
+                    return grew == 0L;
                 }))
                 .screenshot("81_static_crowd");
     }

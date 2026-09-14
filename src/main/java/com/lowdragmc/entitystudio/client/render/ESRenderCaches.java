@@ -50,6 +50,8 @@ public final class ESRenderCaches {
         com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache.releaseAll();
         // the per-renderer deformed copies too — they are the ones nothing else owns (doc 31 §3.3)
         com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes.releaseAll();
+        // and the deformation pool, which is the largest single thing this mod holds on the GPU
+        com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.releaseAll();
         SkinPalettePool.clear();
         ESTextureCache.clear();
     }
