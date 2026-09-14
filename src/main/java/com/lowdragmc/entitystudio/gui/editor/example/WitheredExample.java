@@ -467,26 +467,31 @@ public final class WitheredExample {
             sections.add(new MontageSection(String.valueOf(i + 1), at));
             float end = at + stage.length();
             if (i + 1 < stages.size()) {
-                // ⚠️⚠️ <b>The close is fixed and the OPEN moves.</b> A section that nothing links to
-                // ends the montage, so every stage fades on its own and nothing can be jumped once
-                // that fade has started — which makes {@code end − blendOut − guard} a hard ceiling,
-                // not a preference.
+                // ⚠️⚠️ <b>The whole stage, from its first instant.</b> The chain <i>queues</i> rather
+                // than cuts ({@code WitheredInputExample.advanceChain}), so asking early costs
+                // nothing at all — the stage still plays out and the next one picks up at the
+                // boundary. There is therefore no reason to make a player wait for a window, and
+                // every reason not to: the stages are 0.58–1.55 s long and a window that opened
+                // after the blow left 0.12 s to be right about on stage 2 and <b>nothing</b> on
+                // stage 3, which measured as a chain that stopped where the player was still
+                // pressing.
                 //
-                // It was written the other way round for one round (open after the blow, and push
-                // the close out if that left nothing) and stage 3 is the stage that showed why: its
-                // blow lands 0.57 s into a 0.77 s slice, so the honest window was <b>−0.02 s</b> and
-                // the clamp produced a 0.05 s one reaching INTO the fade. Measured, the chain
-                // reached stage 3 and stopped there every time.
+                // ⚠️ It still has to close before the automatic fade starts. A section nothing links
+                // to ends the montage, so each stage begins fading {@value #LIGHT_BLEND_OUT}s before
+                // its end, and a link set on a montage that has already been asked to stop revives
+                // it from whatever weight it had reached. {@code WitheredInputExample}'s buffer is
+                // what carries a press made inside that tail into the next stage's window.
+                // ⚠️⚠️ A tick INTO the stage, not on its first instant. A section change <b>places</b>
+                // the playhead on the boundary rather than moving it there
+                // ({@code MontageInstance}: "two adjacent sections share their boundary and moved
+                // nothing"), and a notify fires over the range the playhead moved through — so a
+                // window whose Begin sits precisely on a boundary never opens.
                 //
-                // ⚠️ So on a stage whose recovery is too short to hold a window — stages 3 and 4 are
-                // 0.30 s apart, see {@link WitheredSet#WITHERED} — the window opens <b>before</b> the
-                // blow rather than not at all, and continuing there cuts the blow's follow-through
-                // short. That is the honest trade: the alternative is a chain that cannot be
-                // finished.
+                // ⚠️ Confirmed by putting this back to 0 with everything else held: stage 1 hands over
+                // correctly and stage 2's window never opens, so the chain stops at 2 with the player
+                // still clicking. It is the offset and not the timing of the click.
+                float opens = at + COMBO_OPEN_OFFSET;
                 float closes = end - LIGHT_BLEND_OUT - COMBO_GUARD;
-                float opens = Math.min(at + (stage.strike() - stage.from()) + COMBO_LEAD,
-                        closes - MIN_COMBO_WINDOW);
-                opens = Math.max(at, opens);
                 if (closes > opens) {
                     notifies.add(window(opens, closes - opens, COMBO_WINDOW));
                 }
@@ -500,7 +505,7 @@ public final class WitheredExample {
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 sections,
                 new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(LIGHT_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(LIGHT_BLEND_OUT, LIGHT_BLEND_CURVE, ""),
                 -1f, true, "", 0, numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + LIGHT, montage);
     }
@@ -509,27 +514,32 @@ public final class WitheredExample {
     public static final float COMBO_LEAD = 0.05f;
     /** ⚠️ How far before the automatic blend-out a window closes — one tick and a little. */
     static final float COMBO_GUARD = 0.06f;
+    /** ⚠️ How far into a stage its window opens, so its Begin is not on a section boundary. */
+    public static final float COMBO_OPEN_OFFSET = 0.05f;
+
 
     /**
-     * The shortest a combo window is allowed to be; a stage that cannot give this much after its blow
-     * opens the window early instead of being unreachable.
+     * <b>The light chain's blend-out — long, and that is the point.</b>
      *
-     * <p>Paired with {@link WitheredInputExample#ATTACK_BUFFER_SECONDS}: the buffer covers a press
-     * made <i>before</i> the window and this covers one made during it, so what a player actually has
-     * to hit is the sum.
+     * <p>⚠️⚠️ It was 0.12 for one round, shortened to buy room for the combo windows, and the
+     * complaint was immediate: <i>"平A完了回到原始的移动，idle动画超级僵硬，会直接闪现回去"</i>. This
+     * character's attacks are <b>planted on the ground</b> and its locomotion <b>floats</b> — the two
+     * poses are further apart than any two poses in the set — so the cross-fade between them is the
+     * one blend in this example that has real distance to cover. An eighth of a second across it is a
+     * cut, not a blend.
+     *
+     * <p>Buying window room with it was the wrong trade anyway: the windows are paid for by
+     * <b>queueing instead of cutting</b>, which lets them open at each stage's first instant. Nothing
+     * now competes with this number, so it is set by what it looks like.
      */
-    static final float MIN_COMBO_WINDOW = 0.2f;
+    static final float LIGHT_BLEND_OUT = 0.3f;
 
     /**
-     * The light chain's blend-out.
-     *
-     * <p>⚠️ <b>0.12 and not the 0.2 the sword example uses</b>, because these stages are short and the
-     * blend-out comes out of every one of their windows. Stage 2's slice is 0.58 s long with its blow
-     * 0.15 s in; at 0.2 the window left was <b>0.12 s</b>, which measured as a chain that reached
-     * stage 2 and stopped — the click landed 0.13 s after the window shut. A montage's sections are
-     * unlinked, so each one ends and fades on its own, and the fade is subtracted from every window.
+     * ⚠️ And an <b>ease</b> rather than a straight line. A linear cross-fade between two distant
+     * poses moves fastest exactly where the eye is on it — at the start, where the attack pose is
+     * still recognisable. Unreal's montages default to a cubic for the same reason.
      */
-    static final float LIGHT_BLEND_OUT = 0.12f;
+    static final AlphaBlendOption LIGHT_BLEND_CURVE = AlphaBlendOption.CUBIC;
 
     /** A Montage Notify Window; ids are handed out once the list is complete — see {@link #numbered}. */
     private static NotifyEvent window(float start, float length, String name) {

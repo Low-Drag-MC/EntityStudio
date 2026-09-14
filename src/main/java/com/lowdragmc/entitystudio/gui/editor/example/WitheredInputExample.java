@@ -112,7 +112,9 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * [Attack].Started  ─► Branch(something playing that will not be cut short?)
  *        no  ─► Play Montage(Light, "1") ─► Call Server "light"{key, "1", jump:false}
  *        yes ─► Branch(Light playing AND ComboWindow AND stage &lt; last)
- *               ─► Jump To Section(stage + 1) ─► window = false ─► "light"{0, next, jump:true}
+ *               ─► Set Next Section(current → stage + 1) ─► window = false ─► "light"{0, next, true}
+ *                  ⚠️ QUEUED, not jumped: the stage plays out and the next picks up at the
+ *                  boundary — see advanceChain
  * [Dodge].Started   ─► Branch(any montage playing?)
  *        no ─► Play Montage(Dodge, startingSection = pick) ─► Call Server RPC "dodge"{key, section}
  *
@@ -177,7 +179,15 @@ public final class WitheredInputExample {
      * no timestamp. A buffer is the game's to write, so it lives in the script.
      */
     public static final String ATTACK_BUFFER_VAR = "attackBuffer";
-    static final float ATTACK_BUFFER_SECONDS = 0.25f;
+
+    /**
+     * ⚠️ 0.4 s, and the number is not taste: it has to cover the gap between one stage's window
+     * closing and the next one's opening. A window closes {@code blendOut + guard} before its stage
+     * ends ({@code WitheredExample}), and the next opens the instant that stage does — so the gap
+     * <b>is</b> {@code blendOut + guard} = 0.36 s. Anything shorter and a press aimed at the end of a
+     * stage falls between two windows and is silently dropped.
+     */
+    static final float ATTACK_BUFFER_SECONDS = 0.4f;
 
     /**
      * How far the stick has to be pushed for the dodge to follow it rather than going backwards.
@@ -315,7 +325,7 @@ public final class WitheredInputExample {
 
         attackBlock(model, attack, lightMontage, lightStages, chain, window, 820);
         dodgeBlock(model, dodge, dodgeMontage, 2100);
-        serverBlock(model, dodgeRpc, lightRpc, dodgeMontage, lightMontage, 3000);
+        serverBlock(model, dodgeRpc, lightRpc, chain, dodgeMontage, lightMontage, 3000);
         notifyBlock(model, lightMontage, chain, lightStages, window, buffer, 4600);
         bufferBlock(model, buffer, 6000);
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -361,7 +371,7 @@ public final class WitheredInputExample {
         float cy = y + 560;
         NodeModel canAdvance = canAdvance(model, chain, window, stages, 180, cy + 80);
         NodeModel advance = branch(model, busy, "trueExec", canAdvance, "out", 560, cy);
-        advanceChain(model, montage, chain.stage(), advance, "trueExec", 820, cy);
+        advanceChain(model, montage, chain, advance, "trueExec", 820, cy);
 
         // ⚠️⚠️ And a press that could NOT be used is remembered rather than dropped — see
         // ATTACK_BUFFER_SECONDS. Without this the chain is unplayable here rather than merely
@@ -408,34 +418,52 @@ public final class WitheredInputExample {
     }
 
     /**
-     * <b>Into the next stage, now</b> — {@code Jump To Section} inside the window, this stage's
-     * recovery cut short, then the same request to the server.
+     * <b>Into the next stage when this one is done</b> — {@code Set Next Section}, not
+     * {@code Jump To Section}.
      *
-     * <p>Shared by the two ways the chain continues: a press that lands inside the window, and a
-     * window that opens on a press already buffered. One subgraph so the two cannot drift, and the
-     * second is the whole reason a press slightly early still reads as a combo.
+     * <p>⚠️⚠️ <b>It jumped for one round, and that is what "连招的动画更加糟糕了，感觉是进入了 combo
+     * 区间后，当前的动画直接不播了就跳到下个动画去了" is.</b> A jump cuts the stage that is playing and
+     * starts the next one on the spot; a queue leaves the link on the section and the montage follows
+     * it when it gets there. Unreal has both and documents both ({@code Montage_JumpToSection} vs
+     * {@code Montage_SetNextSection}); which one is right is a fact about the animation, not a
+     * preference.
+     *
+     * <p>⭐ For <b>this</b> set it is not even a trade. The four stages are contiguous slices of one
+     * take, so a queued continuation runs the playhead straight from one into the next — the montage
+     * player's own comment for that case reads "two adjacent sections share their boundary and moved
+     * nothing". The chain is then literally {@code skills5} played through, which is as smooth as it
+     * is possible to be.
+     *
+     * <p>⭐ And it is what lets the window cover the whole stage: queueing early takes nothing away,
+     * so there is no reason to make the player wait for a moment to press in.
+     *
+     * <p>Shared by the two ways the chain continues — a press inside the window, and a window opening
+     * on a press already buffered — so the two cannot drift.
      */
-    private static void advanceChain(CustomGraphModelImpl model, String montage, NodeModel stage,
+    private static void advanceChain(CustomGraphModelImpl model, String montage, Chain chain,
                                      NodeModel from, String port, float x, float y) {
         // the next stage's name is this section's number plus one
         NodeModel plusOne = addNode(model, AddNode.class, new Vector2f(x - 580, y + 320));
-        wire(model, stage, "out", plusOne, "in1");
+        wire(model, chain.stage(), "out", plusOne, "in1");
         setInputConstant(plusOne, "in2", 1f);
         NodeModel whole = addNode(model, ToIntNode.class, new Vector2f(x - 400, y + 320));
         wire(model, plusOne, "out", whole, "in");
         NodeModel nextName = addNode(model, ToStringNode.class, new Vector2f(x - 220, y + 320));
         wire(model, whole, "out", nextName, "in");
 
-        NodeModel jump = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class,
+        NodeModel link = InputExample.montageNode(model, EsMontageNodes.MontageSetNextSection.class,
                 montage, x, y);
-        wire(model, nextName, "out", jump, "section");
-        wire(model, from, port, jump, "trigger");
-        NodeModel closed = setWindow(model, jump, "next", false, x + 280, y);
-        NodeModel askJump = callServer(model, closed, "next", RPC_LIGHT, x + 780, y);
-        // no key: nothing was predicted here, the chain it jumps is already playing on both ends
-        setInputConstant(askJump, EventParams.portId(0), 0);
-        wire(model, nextName, "out", askJump, EventParams.portId(1));
-        setInputConstant(askJump, EventParams.portId(2), true);
+        // ⚠️ The section the playhead is actually in, read back rather than remembered: the link is
+        // stored against that section, and one set against the wrong section does nothing at all.
+        wire(model, chain.position(), "section", link, "from");
+        wire(model, nextName, "out", link, "to");
+        wire(model, from, port, link, "trigger");
+        NodeModel closed = setWindow(model, link, "next", false, x + 280, y);
+        NodeModel ask = callServer(model, closed, "next", RPC_LIGHT, x + 780, y);
+        // no key: nothing was predicted here, the chain being relinked is already playing on both ends
+        setInputConstant(ask, EventParams.portId(0), 0);
+        wire(model, nextName, "out", ask, EventParams.portId(1));
+        setInputConstant(ask, EventParams.portId(2), true);
     }
 
     /**
@@ -485,7 +513,7 @@ public final class WitheredInputExample {
      * declared.
      */
     private static void serverBlock(CustomGraphModelImpl model, NodeModel dodgeRpc, NodeModel lightRpc,
-                                    String dodgeMontage, String lightMontage, float y) {
+                                    Chain chain, String dodgeMontage, String lightMontage, float y) {
         NodeModel serveDodge = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
                 dodgeMontage, 620, y);
         dodgeRpc.setPosition(new Vector2f(0, y));
@@ -493,16 +521,22 @@ public final class WitheredInputExample {
         wire(model, dodgeRpc, EventParams.portId(0), serveDodge, "predictionKey");
         wire(model, dodgeRpc, EventParams.portId(1), serveDodge, "startingSection");
 
-        // the light chain: a jump on the chain already playing, or a fresh play from the named stage
+        // the light chain: a link queued on the chain already playing, or a fresh play from the
+        // named stage
         float ly = y + 400;
         lightRpc.setPosition(new Vector2f(0, ly));
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(500, ly));
         wire(model, lightRpc, "next", which, "in");
         wire(model, lightRpc, EventParams.portId(2), which, "cond");
-        NodeModel jump = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class,
+        NodeModel link = InputExample.montageNode(model, EsMontageNodes.MontageSetNextSection.class,
                 lightMontage, 760, ly);
-        wire(model, lightRpc, EventParams.portId(1), jump, "section");
-        wire(model, which, "trueExec", jump, "trigger");
+        // ⚠️ The section the SERVER's own copy is in, not one the client sent. A link is stored
+        // against a section, and the two copies are a round trip apart — but the stages are more
+        // than half a second long, so "which stage" is the same answer on both ends while "exactly
+        // where in it" is not.
+        wire(model, chain.position(), "section", link, "from");
+        wire(model, lightRpc, EventParams.portId(1), link, "to");
+        wire(model, which, "trueExec", link, "trigger");
         NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
                 lightMontage, 760, ly + 220);
         wire(model, lightRpc, EventParams.portId(1), play, "startingSection");
@@ -544,7 +578,7 @@ public final class WitheredInputExample {
         NodeModel able = branch(model, wanted, "trueExec",
                 canAdvance(model, chain, window, stages, 1040, by + 400), "out", 1400, by);
         NodeModel spent = setBuffer(model, able, "trueExec", 0f, 1640, by);
-        advanceChain(model, lightMontage, chain.stage(), spent, "next", 2200, by);
+        advanceChain(model, lightMontage, chain, spent, "next", 2200, by);
 
         NodeModel closed = addNode(model, EsMontageNodes.OnMontageNotifyEnd.class, new Vector2f(0, y + 200));
         setOption(closed, "filter", WitheredExample.COMBO_WINDOW);

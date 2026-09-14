@@ -65,8 +65,17 @@ public class WitheredScenario implements UIScenario {
     private static final String DIRECTION_TRACE = "es.withered.direction_trace";
     private static final String GROUND_Y = "es.withered.ground_y";
     private static final String PEAK_JUMP = "es.withered.peak_jump";
-    /** How far ahead of a blow the combo is clicked — inside the buffer, outside the window. */
-    private static final float CLICK_LEAD = 0.1f;
+    /** How far into a stage the combo is clicked — comfortably inside its window, far from its end. */
+    private static final float CLICK_INTO_STAGE = 0.15f;
+    private static final String REACHED_IN_STAGE = "es.withered.reached_in_stage";
+    /**
+     * How far short of a stage's end the playhead may be when the hand-over happens.
+     *
+     * <p>One poll's worth and a little: the section changes on the sub-step that crosses the
+     * boundary, and the assertion is only ever asking "did it get near the end" against a click made
+     * hundreds of milliseconds earlier.
+     */
+    private static final float HANDOVER_SLACK = 0.15f;
     /** Where the dodge's playhead was the last poll it still existed — how it ended, in its own clock. */
     private static final String LAST_DODGE_POSITION = "es.withered.last_dodge_position";
 
@@ -594,17 +603,36 @@ public class WitheredScenario implements UIScenario {
                     ctx -> "1".equals(lightSection(ctx)));
             for (int stage = 1; stage < 4; stage++) {
                 int next = stage + 1;
-                // ⚠️ Clicked a beat BEFORE the blow, which is how a player in rhythm plays and what
-                // the input buffer is for — a test that waited for the window to be provably open
-                // would be testing a reflex nobody has, and on the short stages it would also be
-                // racing the window's close.
-                float clickAt = strikeTrackTime(stage - 1) - CLICK_LEAD;
-                g.timeoutMs(10_000).waitUntil("stage " + stage + " is about to land (track " + clickAt + ")",
+                // ⚠️ Clicked EARLY in the stage, not near its end — which is what queueing invites and
+                // what makes the assertion below say something: the click happens hundreds of
+                // milliseconds before the hand-over, so "the stage played out" and "the stage was cut
+                // at the click" are far apart rather than a rounding difference.
+                float clickAt = stageStartTrackTime(stage - 1) + CLICK_INTO_STAGE;
+                g.timeoutMs(10_000).waitUntil("stage " + stage + " is under way (track " + clickAt + ")",
                         ctx -> lightPosition(ctx) > clickAt);
                 click(g, "click again for stage " + next);
+                final int current = stage;
+                g.step("watch how the hand-over happens", ctx -> ctx.put(REACHED_IN_STAGE, 0f));
                 g.timeoutMs(10_000).waitUntil("it is stage " + next, ctx -> {
+                    if (String.valueOf(current).equals(lightSection(ctx))) {
+                        ctx.put(REACHED_IN_STAGE,
+                                Math.max(ctx.<Float>get(REACHED_IN_STAGE), lightPosition(ctx)));
+                        return false;
+                    }
                     ctx.log("section now " + lightSection(ctx) + " at " + lightPosition(ctx));
                     return String.valueOf(next).equals(lightSection(ctx));
+                });
+                // ⚠️⚠️ The whole of "连招的动画…当前的动画直接不播了就跳到下个动画去了". A QUEUED
+                // continuation leaves the stage playing and follows the link at its end; a JUMPED one
+                // cuts it where the click landed. Both arrive at the same section, so only WHERE THE
+                // PLAYHEAD GOT TO before handing over tells them apart — and the click is deliberately
+                // made well before the stage's end so the two answers are far apart.
+                float ends = stageEndTrackTime(stage - 1);
+                g.check("stage " + stage + " played out before handing over, rather than being cut", ctx -> {
+                    float reached = ctx.get(REACHED_IN_STAGE);
+                    ctx.log("stage " + current + " reached " + reached + " of its " + ends
+                            + "; it was clicked at about " + clickAt);
+                    return reached > ends - HANDOVER_SLACK;
                 });
             }
             g.check("it reached the last stage", ctx -> "4".equals(lightSection(ctx)));
@@ -726,6 +754,21 @@ public class WitheredScenario implements UIScenario {
      *
      * <p>Derived from the same table the montage was built from, so a retimed stage moves both.
      */
+    /** Where stage {@code index} starts, in track seconds — the stages are laid end to end. */
+    private static float stageStartTrackTime(int index) {
+        var stages = WitheredSet.WITHERED.lightStages();
+        float at = 0f;
+        for (int i = 0; i < index; i++) {
+            at += stages.get(i).length();
+        }
+        return at;
+    }
+
+    /** Where stage {@code index} ends, in track seconds. */
+    private static float stageEndTrackTime(int index) {
+        return stageStartTrackTime(index) + WitheredSet.WITHERED.lightStages().get(index).length();
+    }
+
     private static float strikeTrackTime(int index) {
         var stages = WitheredSet.WITHERED.lightStages();
         float at = 0f;
