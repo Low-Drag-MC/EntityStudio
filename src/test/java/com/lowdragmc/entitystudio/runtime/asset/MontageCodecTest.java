@@ -68,6 +68,45 @@ class MontageCodecTest {
         assertEquals(montage.length(), back.length(), EPS);
     }
 
+    /**
+     * <b>Tags survive the file, and a {@code #tag} filter is only as good as that.</b>
+     *
+     * <p>⚠️ Its own test because the round trip above is built from a constructor that takes none,
+     * so "everything survives" did not include them: deleting the tags from {@code MontageCodec}
+     * left every test green while every tag an author typed was lost on save — and a {@code #tag}
+     * montage filter that matches nothing does not complain, it just never fires.
+     *
+     * <p>What comes back is the <b>normalised</b> form ({@code Montage.normalizeTags}: trimmed,
+     * lower-cased, de-duplicated, blanks dropped), which is the same list the filter compares
+     * against, so this asserts the pair rather than the writer alone.
+     */
+    @Test
+    void tagsSurviveTheRoundTripInTheFormAFilterCompares() {
+        Montage tagged = new Montage("Attack", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("swing", 0f, 1f)))),
+                Montage.defaultSections(), MontageBlend.DEFAULT, MontageBlend.DEFAULT, -1f, true, "", 0,
+                new NotifyEvent[0], new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
+                List.of(" Attack ", "combo", "ATTACK", ""));
+
+        Montage back = MontageCodec.read(MontageCodec.write(tagged));
+
+        assertEquals(List.of("attack", "combo"), back.tags(),
+                "trimmed, folded and de-duplicated, as the filter compares them");
+        assertTrue(back.hasTag("attack"));
+        assertTrue(back.hasTag("combo"));
+        assertFalse(back.hasTag("parry"));
+    }
+
+    /** A montage with no tags writes no tag key at all — the default costs nothing on disk. */
+    @Test
+    void aMontageWithNoTagsWritesNone() {
+        Montage plain = new Montage("Plain", Montage.DEFAULT_GROUP, List.of(), Montage.defaultSections(),
+                MontageBlend.DEFAULT, MontageBlend.DEFAULT, -1f, true, "", 0, new NotifyEvent[0]);
+        assertFalse(MontageCodec.write(plain).getAllKeys().contains("tags"));
+        assertTrue(MontageCodec.read(MontageCodec.write(plain)).tags().isEmpty());
+    }
+
     @Test
     void aDefaultMontageWritesOnlyWhatItMustAndReadsBackAsDefaults() {
         Montage montage = new Montage("Plain", Montage.DEFAULT_GROUP,

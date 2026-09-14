@@ -408,6 +408,12 @@ MUTATIONS = [
      "                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0], tags);\n"),
 
     ("*MontageCodecTest*",
+     "a montage's tags never reach the file",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/MontageCodec.java",
+     "        if (!montage.tags().isEmpty()) {\n",
+     "        if (false) {\n"),
+
+    ("*MontageCodecTest*",
      "a montage's curves are written but never read back",
      "src/main/java/com/lowdragmc/entitystudio/runtime/asset/MontageCodec.java",
      "            curves[i] = ClipCodec.readCurve(curvesTag.getCompound(i));\n",

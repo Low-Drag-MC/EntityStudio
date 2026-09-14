@@ -190,6 +190,10 @@ public final class ScriptGraphWiringGameTest {
         // ...so renaming the variable carries the write with it
         ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase) speed)
                 .setName("velocity");
+        // ⚠️ Something ON the pin before the save. The claim is that a typed pin keeps what was on
+        // it; with the pin coming back UNKNOWN the constant is dropped and the wire parked on a
+        // placeholder, and an assertion on the pin's type alone cannot see either.
+        GraphAuthoring.setInputConstant(set, "value", 2.5f);
         var saved = model.serializeNBT(provider);
         if (!"velocity".equals(optionOf(set, SetVarNode.NAME_OPTION))) {
             helper.fail("Set Var still writes '" + optionOf(set, SetVarNode.NAME_OPTION) + "' after the rename");
@@ -202,6 +206,15 @@ public final class ScriptGraphWiringGameTest {
         PortModel loadedValue = GraphAuthoring.port(loaded, "value", true);
         if (!TypeHandles.FLOAT.equals(loadedValue.getDataTypeHandle())) {
             helper.fail("a loaded Set Var's value pin is " + loadedValue.getDataTypeHandle() + ", not FLOAT");
+        }
+        var constant = loaded.getInputsById().get("value").getEmbeddedValue();
+        if (constant == null || !(constant.getValue() instanceof Float kept) || Math.abs(kept - 2.5f) > 1e-6f) {
+            helper.fail("a loaded Set Var lost the constant on its value pin: "
+                    + (constant == null ? "no constant" : constant.getValue()));
+        }
+        // the mirror itself, so "typed from the mirror" is asserted and not merely consistent with
+        if (!TypeHandles.FLOAT.getIdentification().equals(optionOf(loaded, SetVarNode.TYPE_OPTION))) {
+            helper.fail("the Set Var wrote no type mirror: '" + optionOf(loaded, SetVarNode.TYPE_OPTION) + "'");
         }
         helper.succeed();
     }

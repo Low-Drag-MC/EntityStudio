@@ -943,7 +943,7 @@ public final class EsScriptNodes {
         /**
          * The parameters this entry declares, by name and type — what its output pins are, what the
          * caller's input pins mirror, and what the wire's {@code RpcArgs} is built from. Empty for
-         * an entry that declares none, which carries the one compound rpcs always did.
+         * an entry that declares none, which carries nothing.
          */
         List<EventParams.Param> rpcParams();
     }

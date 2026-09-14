@@ -151,11 +151,25 @@ public final class RpcArgTypes {
      *                 then edit one; null for an immutable one
      * @param coerce   a second chance for a value of a near type (a {@code Number} of the wrong
      *                 width, a {@code String} that names one); null for none
+     * @throws IllegalArgumentException if the id is taken, or if {@code boxed} is — see below
      */
     public static synchronized RpcArgType register(String id, Class<?> boxed, Object fallback,
                                                    @Nullable UnaryOperator<Object> copy,
                                                    @Nullable UnaryOperator<Object> coerce,
                                                    RpcArgType.Writer writer, RpcArgType.Reader reader) {
+        // ⚠️ One type per Java class, and the refusal is here rather than at the point it would
+        // hurt. A declaration is stored as the PIN's type, and the pin is derived from this class
+        // (RpcArgHandles), so two types sharing one class make "which wire type is this declaration"
+        // depend on which mods are installed and in what order they registered — the two ends then
+        // compute different digests and every remote call on that entity is dropped, silently. The
+        // id is the identity of a type precisely so that a registration order cannot decide anything.
+        for (RpcArgType other : REGISTRY.values()) {
+            if (other.boxed() == boxed) {
+                throw new IllegalArgumentException("rpc argument type '" + id + "' carries "
+                        + boxed.getName() + ", which '" + other.id() + "' already carries — one type "
+                        + "per Java class, or a declaration cannot say which of them it means");
+            }
+        }
         RpcArgType type = new RpcArgType(id, boxed, fallback, copy, coerce, writer, reader);
         RpcArgType existing = REGISTRY.putIfAbsent(id, type);
         if (existing != null) {

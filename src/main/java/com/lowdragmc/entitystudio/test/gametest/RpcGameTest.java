@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
@@ -24,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
+import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsPrefabNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -79,14 +81,15 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
  *       the send — that the call runs here, that it reports itself sent, and that its message
  *       decodes back into the same call on a receiver. That the copies really get it is
  *       {@code es_mp_script_rpc}'s, on two real connections.</li>
- *   <li><b>The accepting side of the owner gate cannot be reached.</b> {@code receiveOnServer}
- *       accepts only when the entity the message names <i>is</i> the sender, which needs an rpc
- *       component on a tree mounted on a {@code ServerPlayer} — and mounting is a replicated data
- *       attachment, whose sync throws on a mock player's connection for the reason above. So the
- *       {@code CONTROL}-mount rule behind that gate has no negative test here either. Both are
- *       exercised by {@code es_mp_script_rpc}, where a real client's Server RPC is accepted and
- *       run. What this file pins is the two ways the gate <b>rejects</b>, which is what a mutation
- *       removing it would break.</li>
+ *   <li><b>The accepting side of the owner gate is reachable now, and reached.</b> It used to
+ *       accept only when the entity the message names <i>was</i> the sender, which needed a tree
+ *       mounted on a {@code ServerPlayer} — and mounting is a replicated data attachment, whose
+ *       sync throws on a mock player's connection for the reason above. Since the gate became
+ *       "the sender <b>owns</b> the entity" ({@code ESEntityRuntime.owningPlayer}) it can be
+ *       satisfied by a body a mock player merely rides, which
+ *       {@code aServerCallIsAcceptedFromThePlayerDrivingTheBody} does with a boat. Both ways the
+ *       gate <b>rejects</b> are pinned here too; what remains only in {@code es_mp_script_rpc} is
+ *       a real client's Server RPC on its own replicated body.</li>
  * </ol>
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -594,6 +597,111 @@ public final class RpcGameTest {
     }
 
     /**
+     * <b>The whole owner walk, not just the hop the rpc test happens to use.</b>
+     *
+     * <p>The gate above rides on {@code ESEntityRuntime.owningPlayer}, and only its
+     * {@code getControllingPassenger} step had a test — deleting the {@code OwnableEntity} step or
+     * the {@code Projectile} step, or the hop cap, changed nothing anywhere. They are three
+     * different ways for a client to acquire the right to call a server rpc on a body, so each is
+     * worth its own line.
+     *
+     * <p>⚠️ The cap is not a nicety. These are three fields any mod may set, and the walk runs
+     * <b>inside the packet handler</b>: a cycle is a hung server thread, not a refused call. Vanilla
+     * cannot make one — {@code startRiding} refuses a loop — so the cycle here is built by hand, by
+     * tying two projectiles' owners to each other, which is exactly what an unlucky mod would do.
+     */
+    @GameTest(template = "empty", batch = "esMockPlayer")
+    @PrefixGameTestTemplate(false)
+    public static void everyStepOfTheOwnerWalkFindsThePlayerAndACycleDoesNotHang(GameTestHelper helper) {
+        prepare(helper);
+        var owner = helper.makeMockServerPlayerInLevel();
+        try {
+            // 1. a tamed animal: vanilla's own "this belongs to that player"
+            var wolf = helper.spawn(EntityType.WOLF, new BlockPos(2, 2, 2));
+            wolf.setOwnerUUID(owner.getUUID());
+            wolf.setTame(true, false);
+            assertTrue(helper, "a tamed animal's owner is found: " + ESEntityRuntime.owningPlayer(wolf),
+                    ESEntityRuntime.owningPlayer(wolf) == owner);
+
+            // 2. a projectile, and one thrown by the animal — so the walk really is a walk
+            var thrown = helper.spawn(EntityType.SNOWBALL, new BlockPos(3, 2, 2));
+            thrown.setOwner(owner);
+            assertTrue(helper, "a projectile's thrower is found",
+                    ESEntityRuntime.owningPlayer(thrown) == owner);
+            var second = helper.spawn(EntityType.SNOWBALL, new BlockPos(4, 2, 2));
+            second.setOwner(wolf);
+            assertTrue(helper, "and one thrown by something the player owns, two hops up",
+                    ESEntityRuntime.owningPlayer(second) == owner);
+
+            // 3. nobody's: the answer is null, not the nearest entity
+            var stray = helper.spawn(EntityType.SNOWBALL, new BlockPos(5, 2, 2));
+            assertTrue(helper, "an unowned projectile belongs to no player",
+                    ESEntityRuntime.owningPlayer(stray) == null);
+
+            // 4. a cycle: answers, rather than spinning
+            var a = helper.spawn(EntityType.SNOWBALL, new BlockPos(6, 2, 2));
+            var b = helper.spawn(EntityType.SNOWBALL, new BlockPos(7, 2, 2));
+            a.setOwner(b);
+            b.setOwner(a);
+            assertTrue(helper, "a cycle gives up rather than hanging the packet thread",
+                    ESEntityRuntime.owningPlayer(a) == null);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(owner);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>Every registered argument type has a pin, and that pin resolves back to it.</b>
+     *
+     * <p>⚠️ This round trip is what the whole declaration path rests on and nothing asserted it. A
+     * declaration is stored as the <b>pin's</b> type; {@code rpcArgsOf} turns that back into a wire
+     * type with {@link RpcArgHandles#typeOf}, and when that answers null it substitutes a compound
+     * behind one log line — a float pin whose value crosses as an empty {@code CompoundTag} and
+     * arrives as null. A type registered with a handle nothing maps back is therefore not a
+     * compile error, not a crash, and not a red test: it is a pin that quietly carries nothing.
+     *
+     * <p>A GameTest because a type handle resolves through the registries, which exist once the
+     * game does.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyArgumentTypeHasAPinThatResolvesBackToIt(GameTestHelper helper) {
+        RpcArgTypes.bootstrap();
+        EsRpcArgTypes.bootstrap();
+        List<String> broken = new ArrayList<>();
+        for (RpcArgType type : RpcArgTypes.all()) {
+            var handle = RpcArgHandles.handleOf(type);
+            if (handle == null) {
+                broken.add(type.id() + " has no pin, so it cannot be declared in a blueprint at all");
+                continue;
+            }
+            RpcArgType back = RpcArgHandles.typeOf(handle);
+            if (back != type) {
+                broken.add(type.id() + "'s pin (" + handle + ") resolves back to "
+                        + (back == null ? "nothing" : back.id()));
+            }
+        }
+        assertTrue(helper, "every type's pin maps back to it: " + broken, broken.isEmpty());
+        assertEq(helper, "and the picker offers exactly one pin per type",
+                RpcArgTypes.count(), RpcArgHandles.pickable().size());
+
+        // ⚠️ And the conversion a unit test cannot make: a LIVE entity handed to the pin, coerced to
+        // the id it travels as. The unit test can only start from an EntityRef, which skips the
+        // very step "an author hands over the live thing" names.
+        var pig = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 2));
+        RpcArgs one = RpcArgs.of(EsRpcArgTypes.ENTITY);
+        ESStateBytes out = new ESStateBytes();
+        one.write(out, new Object[]{pig});
+        Object back = one.read(ESStateBytes.reading(out.toByteArray()))[0];
+        assertTrue(helper, "an entity travels as a reference: " + back,
+                back instanceof EsRpcArgTypes.EntityRef);
+        assertTrue(helper, "which resolves to the same entity in the receiver's level",
+                ((EsRpcArgTypes.EntityRef) back).resolve(helper.getLevel()) == pig);
+        helper.succeed();
+    }
+
+    /**
      * <b>A Call node saved before its entry keeps its pins, its wires and its constants.</b>
      *
      * <p>⚠️ The load builds one node at a time and each defines itself as it arrives, so a call node
@@ -655,9 +763,10 @@ public final class RpcGameTest {
      * conversions are asserted through the real path — {@code ESRpc.encode} coerces on the way out,
      * {@code receiveOnClient} decodes, and the entry's own pin feeds Get ESObject Info.
      *
-     * <p>⚠️ Encoded and received rather than called locally. A local call hands the handler the
-     * arguments it was given, so an {@code ESObject} in would be an {@code ESObject} out and the
-     * codec — the whole subject here — would never run.
+     * <p>⚠️ Encoded and received rather than called locally, so that the <b>message</b> is what the
+     * entry is fed. A local call is not a shortcut past the codec — {@code ESRpc.copy} puts even a
+     * local run's arguments through it on purpose — but it never builds the frame, and the frame is
+     * where a uuid either survives or does not.
      *
      * <p>⚠️⚠️ The object sent is a <b>child</b>, not the owner. Resolving against the receiver's tree
      * would look right for the owner whether or not the uuid survived the trip, because a target pin

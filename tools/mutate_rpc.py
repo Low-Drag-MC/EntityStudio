@@ -109,6 +109,22 @@ GAMETEST_MUTATIONS = [
      "        if (ESEntityRuntime.owningPlayer(entity) != sender) {",
      "        if (entity != sender) {"),
 
+    ("the owner walk does not step through what owns a tamed animal",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntityRuntime.java",
+     "        if (entity instanceof OwnableEntity ownable) {\n"
+     "            return ownable.getOwner();\n"
+     "        }\n",
+     ""),
+
+    ("the owner walk does not step through what threw a projectile",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntityRuntime.java",
+     "        return entity instanceof Projectile projectile ? projectile.getOwner() : null;\n",
+     "        return null;\n"),
+
+    # ⚠️ No entry for removing OWNER_CHAIN_HOPS on purpose: the cycle in
+    # everyStepOfTheOwnerWalkFindsThePlayerAndACycleDoesNotHang would then spin on the server thread,
+    # so the mutation is "killed" by a thirty-minute timeout instead of a failure. The test covers
+    # the cap; a sweep should not have to wait for it.
     ("the owner walk does not step through what a player is driving",
      "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntityRuntime.java",
      "        Entity driver = entity.getControllingPassenger();\n"

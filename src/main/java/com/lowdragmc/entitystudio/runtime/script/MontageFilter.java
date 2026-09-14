@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * <b>Which montages an entry node wants to hear about.</b> One authored string, three ways of
@@ -49,10 +50,30 @@ public final class MontageFilter {
 
     /** What a tag filter starts with — Minecraft's own mark for "a set of these, not one". */
     public static final String TAG_PREFIX = "#";
-    /** What a serialized library reference starts with ({@code AssetRef} / {@code IResourcePath}). */
-    private static final String REF_PREFIX = "file(";
+
+    /**
+     * What a serialized library reference looks like: {@code typeName(path)}.
+     *
+     * <p>⚠️ A <b>copy</b> of {@code IResourcePath.PATH_WITH_TYPE_PATTERN}, and it has to be one: that
+     * lives in LDLib2's <i>editor</i> package, which the runtime layer may not import
+     * ({@code ArchitectureGuardTest.runtimeDoesNotDependOnSceneEditorOrRendering} — these classes
+     * also run on a dedicated server). {@code MontageFilterPatternTest} asserts the two are the same
+     * string, so the copy cannot drift.
+     *
+     * <p>⚠️⚠️ A pattern rather than the literal {@code "file("} this used to look for. The provider
+     * types are an open registry — {@code builtin} ships with LDLib2, {@code pack} is read by its
+     * parser, a mod may add its own — so matching one name by hand read every other kind of
+     * reference as a montage <i>name</i>, compared the whole {@code builtin(...)} string against
+     * {@code montage.name()}, and never matched, with nothing said.
+     */
+    private static final Pattern REFERENCE = Pattern.compile("^([a-zA-Z0-9-_]+)\\((.+)\\)$");
 
     private MontageFilter() {
+    }
+
+    /** The shape a reference filter has; see {@link #REFERENCE}. */
+    public static String referencePattern() {
+        return REFERENCE.pattern();
     }
 
     /** Which of the four an authored value is. */
@@ -63,7 +84,7 @@ public final class MontageFilter {
         if (filter.startsWith(TAG_PREFIX)) {
             return Kind.TAG;
         }
-        return filter.startsWith(REF_PREFIX) ? Kind.MONTAGE : Kind.NAME;
+        return REFERENCE.matcher(filter).matches() ? Kind.MONTAGE : Kind.NAME;
     }
 
     /** The part after the {@code #}, for a tag filter; empty otherwise. */

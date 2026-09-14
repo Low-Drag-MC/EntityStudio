@@ -437,6 +437,27 @@ public final class MontageScriptGameTest {
     }
 
     /**
+     * <b>{@code MontageFilter}'s copy of LDLib2's resource-path pattern has not drifted.</b>
+     *
+     * <p>A filter has to tell a library <b>reference</b> from a montage <b>name</b>, and the answer
+     * is the serialisation contract {@code IResourcePath.getPathWithType()} writes. The runtime
+     * layer may not import that class — it lives in LDLib2's editor package and
+     * {@code ArchitectureGuardTest} forbids the dependency, because these classes also run on a
+     * dedicated server — so the pattern is copied, and this is what keeps the copy honest.
+     *
+     * <p>⚠️ A GameTest and not a unit test: {@code IResourcePath}'s own initialiser builds codecs
+     * against the game's registries, and loading it without a game throws.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theFilterRecognisesAReferenceTheWayLDLib2WritesOne(GameTestHelper helper) {
+        assertEq(helper, "MontageFilter's copy of the resource-path pattern has drifted from LDLib2's",
+                com.lowdragmc.lowdraglib2.editor.resource.IResourcePath.PATH_WITH_TYPE_PATTERN.pattern(),
+                com.lowdragmc.entitystudio.runtime.script.MontageFilter.referencePattern());
+        helper.succeed();
+    }
+
+    /**
      * <b>A window closed by its montage <i>ending</i> still reaches the entry that filtered for it.</b>
      *
      * <p>The case the filtering test above does not reach: its window closes in the middle of the

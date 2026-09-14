@@ -32,8 +32,8 @@ import java.util.Map;
  *   <tr><th>kind</th><th>called on</th><th>runs on</th></tr>
  *   <tr><td>{@code SERVER}</td><td>the client that <b>owns</b> the entity; on the server it runs
  *       locally; on any other client it is <b>absorbed</b></td><td>the server</td></tr>
- *   <tr><td>{@code CLIENT}</td><td>the server; sent to the entity's own player, dropped for an
- *       entity that is not a player</td><td>that client</td></tr>
+ *   <tr><td>{@code CLIENT}</td><td>the server; sent to the player who <b>owns</b> the entity,
+ *       dropped for one nobody owns</td><td>that client</td></tr>
  *   <tr><td>{@code MULTICAST}</td><td>the server; runs there too</td><td>every client told about
  *       the entity — the state channel's recipients</td></tr>
  * </table>
@@ -47,16 +47,24 @@ import java.util.Map;
  *
  * <h2>Authorisation is a property of the message</h2>
  *
- * <p>The server accepts a call only from the connection whose player <b>is</b> the entity, and only
- * for a component on a mount with {@code CONTROL} — the same rule the movement channel applies to
- * an input packet ({@code MoveNetwork.input}), stated once more here. Unreal's
- * {@code ShouldCallRemoteFunction} requires {@code bNetOwner}; this is what "owner" means for us.
- * A validator that says no drops the call with a log line and does not disconnect.
+ * <p>The server accepts a call only from the connection whose player <b>owns</b> the entity
+ * ({@link ESEntityRuntime#owningPlayer} — Unreal's {@code GetNetOwningPlayer}, walked over the
+ * relationships Minecraft has), and only for a component on a mount with {@code CONTROL} — the same
+ * rule the movement channel applies to an input packet ({@code MoveNetwork.input}), stated once
+ * more here. Unreal's {@code ShouldCallRemoteFunction} requires {@code bNetOwner}; this is what
+ * "owner" means for us. A validator that says no drops the call with a log line and does not
+ * disconnect.
+ *
+ * <p>⚠️ <b>Owning is not the same as being.</b> A player may act through the body they are driving
+ * and the entity they own, which is the point of the walk — and it means a rideable scripted entity
+ * hands its rider the right to make its server calls. Whether a given body should be ownable is the
+ * body's business, not this layer's.
  *
  * <h2>What is not here</h2>
  *
- * <p>No reliable/unreliable axis (TCP), no "call on somebody else's entity" (there is no owner
- * chain yet, §6.2), no blueprint-side validator (§9).
+ * <p>No reliable/unreliable axis (TCP), and no blueprint-side validator (§9) — so an argument a
+ * client chose (an {@code entity}, say) is a target a client chose, and a handler that acts on one
+ * is trusting it.
  */
 public final class ESRpc {
 
@@ -294,8 +302,9 @@ public final class ESRpc {
     }
 
     /**
-     * A call that came up from a client. Accepted only from the player the entity is, on a
-     * component whose mount controls the host; everything else is dropped with one warning.
+     * A call that came up from a client. Accepted only from the player who <b>owns</b> the entity
+     * ({@link ESEntityRuntime#owningPlayer}), on a component whose mount controls the host;
+     * everything else is dropped with one warning.
      */
     public static void receiveOnServer(byte[] message, ServerPlayer sender) {
         receiveOnServer(message, sender, PENDING_ATTEMPTS);

@@ -16,7 +16,15 @@ import org.jetbrains.annotations.Nullable;
  * component names a place as well as a behaviour. Unreal types a {@code Target} pin as the class
  * declaring the function and bridges with {@code Cast To}; we accept either end and resolve, because
  * the resolution is the same three lines every node would otherwise write for itself — see
- * {@code ScriptTargets}, which is the only thing that should ever call {@link #targetObject()}.
+ * {@code ScriptTargets}.
+ *
+ * <p>⚠️ <b>Resolving a {@code target} pin goes through {@code ScriptTargets}</b>, which is where the
+ * rules live (unwired means the owner; wired-to-nothing warns and drops; a component of the needed
+ * kind is itself). Calling {@link #targetObject()} directly is for the handful of places that are
+ * <i>not</i> resolving a target pin and say so: a {@code from} pin that names a subtree to search
+ * ({@code EsScriptNodes.fromOf}), the script list of one exact object rather than its subtree
+ * ({@code EsScriptNodes.scriptExposing}, {@code EsLatentNodes.CallCustomEvent}). A new caller
+ * without such a reason is almost certainly a rule being re-implemented.
  *
  * <p>⚠️ It costs nothing to be an interface here: neither implementor gains a field, and the one
  * call is on the resolve path, which already read the pin and tested its type.

@@ -593,8 +593,14 @@ public class ScriptComponent extends ESComponent
         // the tree's own counter first: a component added or removed anywhere bumps it, which is
         // exactly when a different blueprint could become the answer. (Not a latch — see below for
         // why the answer has to be re-checked at all.)
+        // ⚠️ The epoch ALONE. It used to also require that a player had been found, which inverted
+        // the memo in the case it was written for: a tree with montage entries and no animation
+        // blueprint never finds one, so the guard never held and the subtree walk ran every tick —
+        // the walk that cannot even stop early, because it is looking for something absent. The
+        // reason given for re-checking (the blueprint component being swapped) is a component being
+        // added or removed, which bumps the epoch anyway.
         int epoch = owner == null ? -1 : owner.root().structureEpoch();
-        if (epoch == listenEpoch && montagesListenedTo != null) {
+        if (epoch == listenEpoch) {
             return;
         }
         listenEpoch = epoch;
@@ -896,10 +902,6 @@ public class ScriptComponent extends ESComponent
         latentTimers.clear();
     }
 
-    private static String montageNameOf(NotifyFire fire) {
-        return fire.ref().source() instanceof Montage montage ? montage.name() : "";
-    }
-
     /**
      * Runs the entries of that kind whose filter accepts the subject — the montage's name, or the
      * notify's for the two notify kinds. A fresh list per event rather than {@link #live}: a
@@ -1021,7 +1023,7 @@ public class ScriptComponent extends ESComponent
 
     /**
      * What the three Call RPC nodes do: the named call, checked against the kind the node promised,
-     * with the compound as its one argument.
+     * with the values its entry declared, in order.
      *
      * @return whether the call ran or was sent — false when absorbed, dropped, or of another kind
      */
@@ -1074,9 +1076,9 @@ public class ScriptComponent extends ESComponent
             last = name;
             ESRpcSchema.RpcHandler<ESComponent> handler = (component, args, invocation) ->
                     ((ScriptComponent) component).runRpc(node, kind, args, invocation);
-            // What the entry declares — and, for an entry that declares nothing, the one compound
-            // every rpc used to carry. Both ends read the declaration out of the same asset, so the
-            // digest agrees without anything about it travelling.
+            // What the entry declares, and nothing at all for one that declares none. Both ends read
+            // the declaration out of the same asset, so the digest agrees without anything about it
+            // travelling.
             RpcArgs args = EsScriptNodes.rpcArgsOf(node);
             switch (kind) {
                 case SERVER -> builder.server(name, args, handler);
@@ -1155,6 +1157,7 @@ public class ScriptComponent extends ESComponent
             tick = List.of();
             input = List.of();
             montageEntries = Map.of();
+            listenEpoch = -1;
             customEvents = Map.of();
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
@@ -1184,6 +1187,11 @@ public class ScriptComponent extends ESComponent
         putEntries(montage, graph, EsMontageNodes.Kind.NOTIFY_BEGIN, EsMontageNodes.OnMontageNotifyBegin.class);
         putEntries(montage, graph, EsMontageNodes.Kind.NOTIFY_END, EsMontageNodes.OnMontageNotifyEnd.class);
         montageEntries = montage.isEmpty() ? Map.of() : montage;
+        // ⚠️ The subscription is memoised on the tree's shape, and re-indexing is not a shape change
+        // — the script asset was saved over, or the component was pointed at another one. Without
+        // this a script whose last montage entry has just been deleted stays registered on the
+        // player for good, which is the leak the compare below exists to avoid.
+        listenEpoch = -1;
         // An entry naming no action is kept out: it would be asked about the empty id every frame,
         // and a silent action never fires. An author who has dropped the node in and not yet picked
         // an action has exactly that node.

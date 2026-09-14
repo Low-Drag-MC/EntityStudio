@@ -576,13 +576,21 @@ public class ScriptEventParamsScenario implements UIScenario {
 
     /** Whether {@code element} is a pin's own constant editor on a node's body — LDLib2 draws those in a {@code PortConstantEditorElement}. */
     /** How many pins on the canvas currently draw the "means the owner" hint. */
+    /**
+     * ⚠️ Matched against the <b>translated key</b>, not against the English it happens to produce.
+     * A literal here turns "somebody reworded the hint" into "the hint is never drawn", which is a
+     * true-sounding failure about the wrong thing — and turns a real regression into a pass in any
+     * other language.
+     */
     private static int ownerHintsOnPins(TestContext ctx) {
+        String wanted = net.minecraft.network.chat.Component
+                .translatable("es.node.target.owner").getString();
         GraphView view = scriptView(ctx).getCurrentView();
         List<com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator> hints = new ArrayList<>();
         collect(view, com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator.class, hints);
         int found = 0;
         for (var hint : hints) {
-            if (onAPin(ctx, hint) && "Owner (Self)".equals(hint.getLabel().getString())) {
+            if (onAPin(ctx, hint) && wanted.equals(hint.getLabel().getString())) {
                 found++;
             }
         }

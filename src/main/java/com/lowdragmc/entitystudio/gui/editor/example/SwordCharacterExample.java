@@ -277,7 +277,7 @@ public final class SwordCharacterExample {
         String dodgeRef = writeDodgeMontage(name, set, clips);
 
         SwordInputExample.Built input = SwordInputExample.build(name, new SwordInputExample.Montages(
-                drawRef, sheatheRef, lightRef, name + LIGHT, set.lightCombo().size(), heavyRef, finisher,
+                drawRef, sheatheRef, lightRef, set.lightCombo().size(), heavyRef, finisher,
                 set.finisherWindow(), dodgeRef));
 
         ResourceLocation prefabRef = CharacterExample.writePrefab(name,

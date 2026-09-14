@@ -142,11 +142,13 @@ public final class SwordInputExample {
     /**
      * The montages the script plays, from {@link SwordCharacterExample#install}.
      *
-     * @param lightName      the light chain's montage <b>name</b> — what a montage entry node's
-     *                       filter compares against; the refs above are what the play nodes take
+     * <p>⚠️ No {@code lightName}: there was one, for a montage entry node's filter to compare
+     * against, and the filter now takes the <b>reference</b> ({@code light}) — which is what tells
+     * two montages of the same name apart, and was the bug that made this combo's window never fire.
+     *
      * @param finisherWindow seconds into the first light stage from which the finisher may start
      */
-    public record Montages(String draw, String sheathe, String light, String lightName, int lightStages,
+    public record Montages(String draw, String sheathe, String light, int lightStages,
                            @Nullable String heavy, boolean finisher, float finisherWindow, String dodge) {
     }
 
@@ -266,7 +268,7 @@ public final class SwordInputExample {
                 VariableKind.LOCAL);
 
         // ⚠️ Before any block that calls one — see declareRpcs
-        Map<String, NodeModel> rpcs = declareRpcs(model);
+        Map<String, NodeModel> rpcs = declareRpcs(model, montages);
 
         NodeModel anyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", -320, 1000);
         NodeModel armed = animVar(model, -320, 1080);
@@ -722,14 +724,21 @@ public final class SwordInputExample {
      * nodes: the key the client predicted under, which section it asked for, and — for the light
      * chain — whether the server should jump the montage that is already playing.
      */
-    private static Map<String, NodeModel> declareRpcs(CustomGraphModelImpl model) {
+    private static Map<String, NodeModel> declareRpcs(CustomGraphModelImpl model, Montages montages) {
         Map<String, NodeModel> entries = new LinkedHashMap<>();
         entries.put(RPC_DRAW, entry(model, RPC_DRAW, key()));
         entries.put(RPC_SHEATHE, entry(model, RPC_SHEATHE, key()));
         entries.put(RPC_LIGHT, entry(model, RPC_LIGHT, key(), section(),
                 new EventParams.Param(JUMP, TypeHandles.BOOL)));
-        entries.put(RPC_HEAVY, entry(model, RPC_HEAVY, key(), section()));
-        entries.put(RPC_HEAVY_NEXT, entry(model, RPC_HEAVY_NEXT, section()));
+        // ⚠️ Under the same conditions serverBlock lays them out under. Declared unconditionally,
+        // the two heavy entries were left at (0,0) on a character with no heavy montage — stacked on
+        // top of whatever is there, invisible, and still in the rpc table.
+        if (montages.heavy() != null) {
+            entries.put(RPC_HEAVY, entry(model, RPC_HEAVY, key(), section()));
+            if (montages.finisher()) {
+                entries.put(RPC_HEAVY_NEXT, entry(model, RPC_HEAVY_NEXT, section()));
+            }
+        }
         entries.put(RPC_DODGE, entry(model, RPC_DODGE, key(), section()));
         return entries;
     }

@@ -14,6 +14,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** {@link RpcArgs}: every type survives the wire, and a caller's slip becomes a default, not a throw. */
 class RpcArgsTest {
 
+    /** The stand-in add-on type; see {@link #polar()}. */
+    private static final String POLAR_ID = "estest:polar";
+
+    /** Registered on first use and reused after — the registry is process-wide and has no undo. */
+    private static synchronized RpcArgType polar() {
+        RpcArgType existing = RpcArgTypes.byId(POLAR_ID);
+        if (existing != null) {
+            return existing;
+        }
+        return RpcArgTypes.register(POLAR_ID, float[].class, new float[]{0f, 0f},
+                value -> ((float[]) value).clone(), null,
+                (out, value) -> {
+                    float[] v = (float[]) value;
+                    out.f32(v[0]);
+                    out.f32(v[1]);
+                },
+                in -> new float[]{in.f32(), in.f32()});
+    }
+
     private static Object[] roundTrip(RpcArgs args, Object... values) {
         ESStateBytes out = new ESStateBytes();
         args.write(out, values);
@@ -42,18 +61,15 @@ class RpcArgsTest {
     /**
      * The types are a registry, so an add-on's own crosses the wire like a built-in — the whole
      * point of the change. Registered here rather than mocked: the registry is the thing under test.
+     *
+     * <p>⚠️ Registered <b>once</b> for the whole JVM. The registry is process-wide and has no
+     * unregister — a fixture that added its own on every call threw the second time the class ran
+     * in one JVM, and left the count off for anything else that reads {@code all()}.
      */
     @Test
     void aTypeAnAddOnRegisteredCrossesLikeAnyOther() {
-        RpcArgType polar = RpcArgTypes.register("estest:polar", float[].class, new float[]{0f, 0f},
-                value -> ((float[]) value).clone(), null,
-                (out, value) -> {
-                    float[] v = (float[]) value;
-                    out.f32(v[0]);
-                    out.f32(v[1]);
-                },
-                in -> new float[]{in.f32(), in.f32()});
-        assertSame(polar, RpcArgTypes.byId("estest:polar"));
+        RpcArgType polar = polar();
+        assertSame(polar, RpcArgTypes.byId(POLAR_ID));
         Object[] back = roundTrip(RpcArgs.of(polar, RpcArgTypes.INT), new float[]{1.5f, -2.5f}, 7);
         assertArrayEquals(new float[]{1.5f, -2.5f}, (float[]) back[0]);
         assertEquals(7, back[1]);

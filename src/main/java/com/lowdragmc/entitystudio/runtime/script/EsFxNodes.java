@@ -54,9 +54,14 @@ public final class EsFxNodes {
      * a deliberate no-op ({@link ScriptTargets#componentIfAny}).
      *
      * <p>⚠️ There used to be a second pin here, {@code component}, because a {@code target} pin could
-     * only carry an object and there was no way to hand a node one exact player. Aiming it at the
-     * wrong kind of component answered null and said nothing. The pin takes either now
-     * ({@code ESTarget}), so the second one is gone and the wrong kind is a warning.
+     * only carry an object and there was no way to hand a node one exact player. The pin takes
+     * either now ({@code ESTarget}), so the second one is gone.
+     *
+     * <p>⚠️⚠️ Aiming it at the wrong kind of component is still <b>silent</b>, and deliberately:
+     * {@code componentIfAny} is the quiet resolver because these nodes run on a server where there
+     * is no FX player to find at all, and a warning there would fire once per script per world. The
+     * cost is that a genuine mis-aim in the editor says nothing either — which is the trade, not an
+     * oversight.
      */
     @Nullable
     private static FxPlayer playerOf(ExecContext ctx, @Nullable ScriptContext context, String node) {

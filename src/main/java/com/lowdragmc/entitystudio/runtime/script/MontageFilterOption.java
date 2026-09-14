@@ -52,7 +52,7 @@ public final class MontageFilterOption {
     }
 
     /** The mode option's id for the filter option {@code id}: {@code filterMode}, {@code montageMode}. */
-    public static String modeOptionOf(String filterOptionId) {
+    private static String modeOptionOf(String filterOptionId) {
         return filterOptionId + "Mode";
     }
 
