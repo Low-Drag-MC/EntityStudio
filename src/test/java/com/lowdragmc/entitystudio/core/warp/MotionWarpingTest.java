@@ -165,6 +165,47 @@ class MotionWarpingTest {
         assertEquals(4f, body.position.x, EPS, "the animation as authored; the late target changes nothing");
     }
 
+    /**
+     * Unreal drops a modifier whose position was moved by hand while it was active
+     * ({@code RootMotionModifier.cpp:319-323}) and lets the next update start it over — a section
+     * jump back into a window is a new pass, anchored where the jump landed, not a continuation of
+     * the old one from where the window first opened.
+     */
+    @Test
+    void aJumpOfThePlayheadStartsTheWindowOver() {
+        Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
+        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 1f, skew("t"))}, clip);
+        WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
+        body.yaw = 180f;
+        body.targets.addOrUpdate(WarpTarget.at("t", 8f, 0f, 0f));
+        List<String> heard = new ArrayList<>();
+        body.warping.setListener(new MotionWarping.Listener() {
+            @Override
+            public void onWarpBegin(WarpWindow window) {
+                heard.add("begin");
+            }
+
+            @Override
+            public void onWarpEnd(WarpWindow window) {
+                heard.add("end");
+            }
+        });
+        body.run(0.5f, 0.05f);
+        assertEquals(0f, body.warping.stateOf(0).actualStartTime, EPS);
+        assertEquals(List.of("begin"), heard);
+        // the montage was jumped back to 0.2: the same window, a new pass from there
+        body.trackPosition = 0.2f;
+        body.tick(0.05f);
+        assertEquals(List.of("begin", "end", "begin"), heard, "the old pass ended, a new one began");
+        assertEquals(0.2f, body.warping.stateOf(0).actualStartTime, EPS, "anchored where the jump landed");
+        assertEquals(1, body.warping.activeCount());
+        // and a jump forward past the window's end simply leaves it
+        body.trackPosition = 1.5f;
+        body.tick(0.05f);
+        assertEquals(0, body.warping.activeCount());
+        assertEquals("end", heard.get(heard.size() - 1));
+    }
+
     @Test
     void overlappingWindowsBothRunAndTheLaterOneWins() {
         Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);

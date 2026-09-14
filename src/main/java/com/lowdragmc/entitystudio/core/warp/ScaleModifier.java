@@ -26,9 +26,6 @@ public final class ScaleModifier extends RootMotionModifier {
 
     @Override
     public void process(WarpContext ctx, State state, float[] delta) {
-        if (state.phase != Phase.ACTIVE) {
-            return;
-        }
         delta[0] *= scale.x;
         delta[1] *= scale.y;
         delta[2] *= scale.z;

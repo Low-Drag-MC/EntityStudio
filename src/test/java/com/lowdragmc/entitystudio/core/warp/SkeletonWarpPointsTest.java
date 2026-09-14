@@ -28,7 +28,10 @@ class SkeletonWarpPointsTest {
         return new Skeleton(new Joint[]{new Joint("root", -1), new Joint("hand", 0)}, bind);
     }
 
-    /** The root travels 4 along +x and turns +90° over the second; the hand swings out to +x 2. */
+    /**
+     * The root travels 4 along +x and turns +90° over the second — on the root motion track, so
+     * neither is in the pose; the hand swings out to +x 2 and turns +90° about +y of its own.
+     */
     private static Clip clip() {
         Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 4f, 0f, 0f});
@@ -37,8 +40,10 @@ class SkeletonWarpPointsTest {
                 new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)});
         Track hand = new Track("hand", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, 1f}, new float[]{1f, 0f, 0f, 2f, 0f, 0f});
-        return new Clip("reach", 1f, false, new Track[]{hand}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, turn, 1f))
-                .withRootMotionEnabled(true);
+        Track handTurn = new Track("hand", TrackPath.ROTATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)});
+        return new Clip("reach", 1f, false, new Track[]{hand, handTurn}, Clip.NO_NOTIFIES,
+                new RootMotionTrack(travel, turn, 1f)).withRootMotionEnabled(true);
     }
 
     @Test
@@ -67,12 +72,14 @@ class SkeletonWarpPointsTest {
         assertEquals(-1f, out[0], EPS);
         assertEquals(0f, out[2], EPS);
         assertEquals(0f, out[3], EPS);
-        // at the end the hand is at +x 2 in the root's frame, and the root has turned 90° — the
-        // clip's root rotation is in the pose, so the hand turned with it: it is at (0, 0, −2) in
-        // model space, facing the same way as the root
+        // at the end the hand is at +x 2 and has turned +90° about +y of its own; the root's turn
+        // is root motion, not pose, so the root still faces −z. ⚠️ In the HAND's frame: the root is
+        // two units off to the hand's side — (0, 0, −2), not the (−2, 0, 0) that is the same
+        // difference left in model space, and what "two units away" was equally true of
         assertTrue(points.rootRelativeToBone("hand", 1f, out));
-        assertEquals(2f, Math.abs(out[0]) + Math.abs(out[2]), EPS, "two units away");
-        assertEquals(0f, out[3], EPS, "the hand faces the way the root does");
+        assertEquals(0f, out[0], EPS, "in the hand's own frame");
+        assertEquals(-2f, out[2], EPS);
+        assertEquals(-Math.PI / 2, out[3], EPS, "the root faces a quarter turn from the hand");
         assertFalse(points.rootRelativeToBone("foot", 0.5f, out), "no such bone");
         assertFalse(points.rootRelativeToBone("", 0.5f, out));
     }

@@ -63,9 +63,6 @@ public final class SkewWarpModifier extends WarpModifier {
     /** {@code ProcessRootMotion} ({@code RootMotionModifier_SkewWarp.cpp:137-274}). */
     @Override
     public void process(WarpContext ctx, State state, float[] delta) {
-        if (state.phase != Phase.ACTIVE) {
-            return;
-        }
         WarpWindow window = ctx.window;
         float[] total = ctx.scratch;
         float[] inWindow = ctx.scratch2;

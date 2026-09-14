@@ -25,9 +25,6 @@ public final class ScriptRootMotionModifier extends RootMotionModifier {
 
     @Override
     public void process(WarpContext ctx, State state, float[] delta) {
-        if (state.phase != Phase.ACTIVE) {
-            return;
-        }
         RootMotionProcessor processor = ctx.scriptProcessor;
         if (processor == null || !processor.process(event, ctx, delta)) {
             WarnOnce.warn("script-root-motion:" + ctx.window.source() + ":" + event,

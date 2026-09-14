@@ -128,6 +128,14 @@ class WarpRotationTest {
         flat.targets.addOrUpdate(WarpTarget.at("target", 4f, 0f, 0f, 90f));
         flat.run(1f, 0.05f);
         assertEquals(0f, flat.yaw, EPS);
+
+        // and the rate bounds the scaled turn per tick, as Unreal clamps it (RootMotionModifier.cpp:590)
+        WarpFixtures.Body capped = new WarpFixtures.Body(WarpFixtures.montage(new NotifyEvent[]{
+                WarpFixtures.window(1, 0f, 1f, rotation().rotationMethod(WarpRotationMethod.SCALE)
+                        .warpMaxRotationRate(10f).build())}, clip), clip);
+        capped.targets.addOrUpdate(WarpTarget.at("target", 0f, 0f, 4f, -180f));
+        capped.tick(0.05f);
+        assertEquals(0.5f, Math.abs(capped.yaw), EPS, "ten degrees a second is half a degree a tick");
     }
 
     @Test

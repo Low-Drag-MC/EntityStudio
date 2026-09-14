@@ -188,7 +188,9 @@ public abstract class RootMotionModifier {
 
     /**
      * Rewrites this tick's root motion in place — Unreal's {@code ProcessRootMotion}. Called only
-     * while {@link Phase#ACTIVE}.
+     * while {@link Phase#ACTIVE} — {@link MotionWarping#process} is the one caller and the one
+     * gate; a modifier does not check the phase again (a second gate is a check no test can
+     * reach, and it hid the first one from the mutation sweep).
      *
      * @param delta {@code [dx, dy, dz]} in model space, the whole tick's travel (inside the window
      *              and past its end); the rotation is {@link WarpContext#yawDeltaDeg}
