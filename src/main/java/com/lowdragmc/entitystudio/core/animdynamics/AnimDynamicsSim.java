@@ -264,7 +264,14 @@ public final class AnimDynamicsSim {
             scratchB.mul(-settings.componentLinearVelScale / scale);
             scratchQ.transformInverse(scratchB, scratchA);
             externalAcceleration.add(scratchA);
-            clamp(externalAcceleration, settings.componentAppliedLinearAccClamp);
+            // ⚠️⚠️ Into the SPACE's units, like everything else that crosses this boundary. The two
+            // lines above divide the world acceleration by `scale` to get there, so a ceiling written
+            // in blocks has to make the same trip — comparing a space-unit vector against an authored
+            // number in blocks means the clamp bites at a different physical acceleration on every rig
+            // that is not one unit to the block, which is the one thing an authored limit must not do.
+            // (`copyScaledInto` already scales this field for the worker's copy; the game-thread half
+            // never reached that copy, so it used the raw number.)
+            clamp(externalAcceleration, settings.componentAppliedLinearAccClamp / scale);
         }
 
         // ---- turn: the angular velocity of the space, and its derivative ----
@@ -358,7 +365,6 @@ public final class AnimDynamicsSim {
         }
         if (needsRebuild || !chain.isBuilt()) {
             needsRebuild = false;
-            builds++;
             builtScale = unitsPerBlock;
             builtFrom = definitions;
             builtChain = settings.chain;
@@ -369,6 +375,11 @@ public final class AnimDynamicsSim {
             if (!chain.build(skeleton, pose, rootBone, tipBone, settings.chain, inModelUnits, scaledDefinitions)) {
                 return false;   // said by the editor, not by a log every frame
             }
+            // ⚠️ Counted only when one was actually made. A build that fails — a bound bone the rig has
+            // not got, which is the commonest authoring mistake there is — leaves the chain unbuilt, so
+            // the block above is re-entered every frame; counting the attempts would make {@link #builds}
+            // climb for ever and turn "built once" from an invariant into a statistic.
+            builds++;
         }
         if (settings.doUpdate) {
             collectLimits(skeleton, pose, sphericalLimits, planarLimits);

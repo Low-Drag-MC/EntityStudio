@@ -234,6 +234,43 @@ class AnimDynamicsSimTest {
     }
 
     /**
+     * ⚠️⚠️ <b>The ceiling on that injection is in blocks, so it means the same on every rig.</b>
+     *
+     * <p>{@code ComponentAppliedLinearAccClamp} is authored in blocks per second squared, and the thing
+     * it clamps has already been divided into the <b>space's</b> units — so the limit has to make the
+     * same trip. It did not: the game-thread half compared a space-unit vector against the raw authored
+     * number, so on a rig that is two model units to the block the clamp bit at half the acceleration
+     * the author asked for, and on one at eighty units it bit at a eightieth.
+     *
+     * <p>Measured as "the same physical ceiling on two rigs", which is the property that matters and the
+     * only one a reader can check without knowing which side of the boundary the code is on.
+     */
+    @Test
+    void theInjectionCeilingIsInBlocksWhateverTheRigIsScaledBy() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.gravityScale = 0f;
+        settings.componentLinearAccScale = 0f;
+        settings.componentLinearVelScale = 1f;
+        // well under the two blocks a second the travel below injects, so the clamp is what decides
+        settings.componentAppliedLinearAccClamp = 0.5f;
+
+        AnimDynamicsSim oneToOne = new AnimDynamicsSim();
+        travel(oneToOne, settings, new Vector3f(1f, 0f, 0f), 25, IDENTITY, false);
+        assertEquals(0.5f, oneToOne.peakExternalAcceleration(), 1.0E-3f,
+                "a rig at one unit to the block clamps where it says: " + oneToOne.peakExternalAcceleration());
+
+        // the same rig drawn at half size: two model units to the block, so the same half a block per
+        // second squared is ONE unit per second squared in the space the solver works in
+        Matrix4f halfSize = new Matrix4f().scale(0.5f);
+        AnimDynamicsSim scaled = new AnimDynamicsSim();
+        travel(scaled, settings, new Vector3f(1f, 0f, 0f), 25, halfSize, false);
+        assertEquals(2f, scaled.modelUnitsPerBlock(), 1.0E-4f, "set up: two model units to the block");
+        assertEquals(1f, scaled.peakExternalAcceleration(), 1.0E-3f,
+                "and the same authored ceiling is the same acceleration there: "
+                        + scaled.peakExternalAcceleration());
+    }
+
+    /**
      * ⭐⭐⭐ <b>In World space nothing is injected and only the nailed root drags the chain</b> —
      * Unreal's {@code SimulationSpace = World}: the space is the level, so the rig's motion is not
      * a pseudo-force but a real displacement of the one point that is pinned. Dragged sideways, the
