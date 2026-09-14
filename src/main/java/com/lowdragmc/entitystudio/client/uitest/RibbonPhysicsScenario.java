@@ -320,7 +320,8 @@ public class RibbonPhysicsScenario implements UIScenario {
                 ctx.put(BUILDS, sim == null ? -1 : sim.builds());
                 ctx.put(SAMPLES, 0);
                 ctx.put(LEAN_SUM, 0f);
-                ctx.put(LAG_SUM, 0f);
+                // no LAG_SUM here: while the body is being turned there is no fixed direction to
+                // measure a lag along, so this group asks about the lean's size and nothing else
                 ctx.put(LEAN_MIN, Float.MAX_VALUE);
                 ctx.put(LEAN_MAX, 0f);
             });
@@ -400,16 +401,25 @@ public class RibbonPhysicsScenario implements UIScenario {
             // ⚠️ The lean has to be BACK first. The control group left the ribbon hanging nearly straight
             // down, and letting go from there has nothing to throw: the first attempt at this group
             // measured a chain that was still rebuilding its lean and never saw the kick at all.
+            // ⚠️⚠️ `lag(ctx)` is called for its SIDE EFFECT as well as its value: it records which way
+            // the body is going right now, and {@link #lastLag} — the only thing the check below can
+            // use, because a stopped body has no direction at all — reads that record. Without this the
+            // record was the one the WALKING group left, and the turning group has since spun the body
+            // 240°; projecting onto a direction two thirds of a turn out made "thrown ahead" come out
+            // positive for a tip that was still trailing, so the check could not fail.
             g.timeoutMs(30_000).waitUntil("the lean has rebuilt now the scale is back", ctx -> {
                 Vector3f offset = trail(ctx);
                 if (offset == null) {
                     return false;
                 }
                 float sideways = horizontal(offset);
-                ctx.log("rebuilding: " + sideways + " of " + ctx.get(WALKING));
-                return sideways > ctx.<Float>get(WALKING) * 0.8f;
+                float lag = lag(ctx);
+                ctx.log("rebuilding: lean " + sideways + " of " + ctx.get(WALKING) + ", lagging " + lag
+                        + " along " + travelDirection(ctx));
+                // and it has to be TRAILING when we let go, or there is nothing to be thrown forward
+                return sideways > ctx.<Float>get(WALKING) * 0.8f && lag > sideways * 0.7f;
             });
-            g.step("let go of W", ctx -> {
+            g.step("let go of A", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
                     HeldKeys.release(player);
