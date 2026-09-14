@@ -32,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -40,6 +41,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
@@ -86,7 +88,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * Main Graph   [Locomotion machine] → Slot → Output Pose
  *                 Entry → Ground (the blend space, Play Rate = WalkRate)
  *
- * Montage      &lt;name&gt;Dodge   sections F, B, L, R — one clip each, all carrying root motion
+ * Montage      &lt;name&gt;Dodge   sections F, B, L, R — one clip each, all carrying root motion,
+ *                             each with a CancelWindow over its tail so a held direction cuts it
  * Input        see {@link WitheredInputExample}
  * Prefab       blueprint + mover (leash 0) + player input + script + context + follow camera
  * </pre>
@@ -145,7 +148,7 @@ public final class WitheredExample {
      * an author raising {@code maxWalkSpeed} — because the input alone cannot. Past 3× the cycle
      * reads as a flicker rather than as hurrying.
      */
-    static final float MAX_WALK_RATE = 3f;
+    public static final float MAX_WALK_RATE = 3f;
 
     // ---- names ----
 
@@ -350,15 +353,24 @@ public final class WitheredExample {
      * starts off (Unreal's {@code bEnableRootMotion}, same default). Without this the dodge animates
      * on the spot, which looks like the montage playing and the movement being broken.
      *
-     * <p>⚠️ No notifies, and in particular no cancel window. The sword example has one because its
-     * recoveries are long enough to resent waiting through; these are 0.72–1.18 s and there is
-     * nothing yet to cancel <i>into</i>. Adding one is a montage edit.
+     * <p>⚠️⚠️ <b>Each section carries a {@value CharacterExample#CANCEL_WINDOW} over its tail</b>, and
+     * it was left out for one round — which produced exactly the complaint it exists to answer:
+     * <i>"闪避完后会有个很短暂的停顿感才能继续移动"</i>. A dodge is travel followed by the character
+     * standing back up, and the standing up is the part a player resents waiting through: the
+     * sideways clips are 1.183 s and their travel is spent well before that. Without a window,
+     * asking to move during the tail does nothing at all until the montage ends on its own and then
+     * fades for another {@value #DODGE_BLEND_OUT} s on top.
+     *
+     * <p>⚠️ One window per section, not one across the whole montage: only one section ever plays,
+     * and a window spanning a boundary would be open through the whole of a direction that is not
+     * being played.
      */
     private static String writeDodgeMontage(String name, WitheredSet set, Clips clips) {
         String[] wanted = {set.dodgeForward(), set.dodgeBack(), set.dodgeLeft(), set.dodgeRight()};
         String[] sections = {DODGE_F, DODGE_B, DODGE_L, DODGE_R};
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> starts = new ArrayList<>();
+        List<NotifyEvent> notifies = new ArrayList<>();
         float at = 0f;
         for (int i = 0; i < 4; i++) {
             String ref = clips.require(wanted[i], DODGE + sections[i]);
@@ -367,15 +379,58 @@ public final class WitheredExample {
                     AssetLookup.findByRef(ClipResource.INSTANCE, ref));
             segments.add(new MontageSegment(ref, at, duration));
             starts.add(new MontageSection(sections[i], at));
+            notifies.add(cancelWindow(at + duration * DODGE_CANCEL_AFTER, at + duration));
             at += duration;
+        }
+        NotifyEvent[] numbered = new NotifyEvent[notifies.size()];
+        for (int i = 0; i < numbered.length; i++) {
+            numbered[i] = notifies.get(i).withId(i + 1);   // unique within the montage, which is all an id promises
         }
         Montage montage = new Montage(name + DODGE, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 starts,
                 new MontageBlend(0.05f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0.15f, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, new NotifyEvent[0]);
+                new MontageBlend(DODGE_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
+                -1f, true, "", 0, numbered);
         return writeAsset(MontageResource.INSTANCE, name + DODGE, montage);
+    }
+
+    /**
+     * How much of a dodge has to have played before it may be cut short — a fraction, because what
+     * matters is "after the travel" and the travel is the first part of a dodge.
+     *
+     * <p>Measured off the root tracks rather than guessed. How much of each dodge's travel is spent
+     * by this point:
+     *
+     * <pre>
+     *            90% of the travel   95%     at 0.45
+     * dodge_f          31%           39%      ~97%
+     * dodge_b          42%           47%      ~94%
+     * dodge_l          48%           56%      ~88%
+     * dodge_r          38%           46%      ~94%
+     * </pre>
+     *
+     * <p>So the worst case is {@code dodge_l}: a player who cancels at the first possible instant
+     * gives up about half a block of a 4.8-block leap — and only by asking to go somewhere else. What
+     * it buys back is the 0.65 s of that clip which is purely the body standing up.
+     */
+    public static final float DODGE_CANCEL_AFTER = 0.45f;
+
+    /** The dodge's own blend-out, for when it is allowed to finish rather than being cut. */
+    static final float DODGE_BLEND_OUT = 0.15f;
+
+    /**
+     * {@value CharacterExample#CANCEL_WINDOW} from {@code from} to {@code until}.
+     *
+     * <p>⚠️ All the way to the end and <b>not</b> shortened by the blend-out: cancelling a montage
+     * that is already fading is either a no-op or exactly what was wanted, so closing the window
+     * early only narrows it for no gain.
+     */
+    private static NotifyEvent cancelWindow(float from, float until) {
+        float start = Math.max(0f, from);
+        float end = Math.max(start + 0.05f, until);
+        return NotifyEvent.state(0, start, end - start, 0,
+                new MontageNotifyWindow(CharacterExample.CANCEL_WINDOW));
     }
 
     // ---- the blueprint ----
@@ -434,16 +489,40 @@ public final class WitheredExample {
         NodeModel leading = addNode(event, MaxNode.class, new Vector2f(-900, -240));
         wire(event, speed, "out", leading, "in1");
         wire(event, askedSpeed, "out", leading, "in2");
-        last = CharacterExample.set(event, last, "next", SPEED, leading, "out", -820, -240);
+
+        // ⚠️⚠️⚠️ <b>Capped at the mode's own ceiling, which is what makes this LOCOMOTION speed
+        // rather than body speed</b> — and it is the fix for "和移动的衔接…有点那种快速插值动画到移动
+        // 的闪烁感".
+        //
+        // A dodge's root motion is body speed: measured, this character's sideways dodge peaks at
+        // about 14 blocks/s against a walk of 4.3. The blend space's X axis clamps, so the pose is
+        // unaffected — but WalkRate is Speed over the walk's speed, so the walk cycle UNDERNEATH the
+        // montage was being played at its 3× ceiling for the whole dodge. Nobody sees that while the
+        // montage covers it; the moment it blends out, a walk running at three times speed is
+        // revealed and then decays back to 1. That is the flicker, and it is not a blend-length
+        // problem, which is where anyone would look first.
+        //
+        // Locomotion cannot exceed the mode's ceiling by definition — anything above it is something
+        // else moving the body: a montage, a knockback, an explosion. So the cap is general rather
+        // than a special case for dodges, and {@code GetMaxSpeed} exists for exactly this (its own
+        // javadoc says "dividing speed by this is how a walk cycle keeps its feet planted at any max
+        // speed"). It also keeps "faster than walking plays the walk faster" working, because the
+        // ceiling rises with whatever raised it.
+        NodeModel ceiling = CharacterExample.read(event, mover, EsMovementNodes.GetMaxSpeed.class,
+                -1100, -180);
+        NodeModel locomotion = addNode(event, MinNode.class, new Vector2f(-900, -200));
+        wire(event, leading, "out", locomotion, "in1");
+        wire(event, ceiling, "out", locomotion, "in2");
+        last = CharacterExample.set(event, last, "next", SPEED, locomotion, "out", -820, -240);
 
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.GetActorYaw.class, FACING,
                 -1100, -80);
 
         // the blend space's Play Rate: never below 1 (under WALK_SPEED the idle blend is what covers
         // the slowing down, and a cycle played slower than authored reads as wading), never above
-        // MAX_WALK_RATE. Only a body pushed past WALK_SPEED ever leaves 1.
+        // MAX_WALK_RATE. ⚠️ Off the CAPPED speed, not the raw one — see above.
         NodeModel ratio = addNode(event, DivideNode.class, new Vector2f(-820, 60));
-        wire(event, leading, "out", ratio, "a");
+        wire(event, locomotion, "out", ratio, "a");
         setInputConstant(ratio, "b", WALK_SPEED);
         NodeModel clamp = addNode(event, ClampNode.class, new Vector2f(-620, 60));
         wire(event, ratio, "out", clamp, "in");

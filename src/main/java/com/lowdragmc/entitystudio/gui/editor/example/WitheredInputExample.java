@@ -42,11 +42,14 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
- * <b>WASD and shift, and nothing else.</b>
+ * <b>WASD, space and shift, and nothing else.</b>
  *
  * <pre>
- * W A S D      move, relative to the camera
+ * W A S D      move, relative to the camera — and, inside a CancelWindow, cut short whatever
+ *              montage is playing, which is how a dodge is walked out of
  * mouse        turn the camera — and with it the body, because the leash is 0
+ * space        jump. A flag and no animation: this character has no take-off clip, so the
+ *              locomotion blend space keeps playing while it is in the air
  * shift        dodge, in whichever of the four directions is being held; standing still, backwards
  * </pre>
  *
@@ -82,7 +85,10 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * <h2>The graph</h2>
  *
  * <pre>
- * [Move].Triggered  ─► Set Move Input(value)
+ * [Move].Triggered  ─► Branch(Montage In Window "CancelWindow"?)
+ *        yes ─► Stop Montage(blendOut 0.08) ─┐
+ *        no  ─────────────────────────────────┴─► Set Move Input(value)
+ * [Jump].Triggered  ─► Set Flag(JUMP)
  * [Look].Triggered  ─► Add Control Rotation(value)
  * [Dodge].Started   ─► Branch(any montage playing?)
  *        no ─► Play Montage(Dodge, startingSection = pick) ─► Call Server RPC "dodge"{key, section}
@@ -130,6 +136,17 @@ public final class WitheredInputExample {
      */
     static final float MOVING_THRESHOLD = 0.1f;
 
+    /**
+     * How long a <b>cancelled</b> montage takes to go away — not the montage's authored blend-out.
+     *
+     * <p>⚠️ Short on purpose, and it is half the answer to the pause at the end of a dodge: a
+     * montage's own blend-out is what it wears when it <i>finishes</i>, and it is still playing
+     * throughout — pose, root motion and all. Cancelling with it makes walking out of a dodge look
+     * like the dodge still happening for another three ticks. Unreal draws the same line:
+     * {@code Montage_Stop} takes the blend-out as an argument rather than reading the asset's.
+     */
+    static final float CANCEL_BLEND_OUT = 0.08f;
+
     public static Built build(String name, String dodgeMontageRef) {
         String dodge = writeAsset(InputActionResource.INSTANCE, name + "Dodge",
                 new InputActionDef().valueType(InputValueType.BOOL));
@@ -152,7 +169,11 @@ public final class WitheredInputExample {
         // a copy, because a built-in is shared and read-only — see BuiltinInputs
         InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
                 BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
-        context.bindings().removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId()));
+        // ⚠️ MOVE and JUMP, and deliberately not TOGGLE_FLY — which the built-in set also binds to
+        // the space bar, so keeping "everything on key.jump" would give this character creative
+        // flight on a double tap that nobody asked for.
+        context.bindings().removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId())
+                && !BuiltinInputs.JUMP.equals(binding.actionId()));
         context.perspective(PerspectiveFilter.THIRD_PERSON);
 
         // the mouse: what it ASKED FOR, before anything turned anybody — see InputExample.controls
@@ -172,17 +193,43 @@ public final class WitheredInputExample {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel move = InputExample.event(model, BuiltinInputs.MOVE, 0);
-        NodeModel setMove = addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(320, 0));
-        wire(model, move, "triggered", setMove, "trigger");
+        NodeModel setMove = addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(880, 0));
         // one wire: the action is Axis2D and the pin takes the pair — X forward, Y strafe
         wire(model, move, "value", setMove, "move");
 
-        NodeModel look = InputExample.event(model, BuiltinInputs.LOOK, 200);
-        NodeModel turn = addNode(model, EsInputNodes.AddControlRotation.class, new Vector2f(320, 200));
+        // ⚠️⚠️ <b>Asking to move inside a CancelWindow stops what is playing.</b> This is the whole
+        // of "the dodge has a pause at the end before I can move again": a dodge is travel and then
+        // the body standing back up, and without this the standing up has to finish and then fade
+        // before a held direction does anything. The montage says which part of itself it is willing
+        // to be cut out of (WitheredExample.writeDodgeMontage); this says what does the cutting.
+        NodeModel cancelable = addNode(model, EsMontageNodes.MontageInWindow.class,
+                new Vector2f(320, 260));
+        setOption(cancelable, "window", CharacterExample.CANCEL_WINDOW);
+        NodeModel recovering = addNode(model, BranchNode.class, new Vector2f(560, 0));
+        wire(model, move, "triggered", recovering, "in");
+        wire(model, cancelable, "open", recovering, "cond");
+        NodeModel cut = InputExample.montageNode(model, EsMontageNodes.StopMontage.class, "", 560, 120);
+        // ⚠️ An explicit SHORT blend-out, not the montage's own (−1). Fading over the dodge's
+        // authored 0.15 s keeps playing the dodge — pose and root motion — for three more ticks
+        // after the player asked to walk out of it, which is the same pause wearing a different hat.
+        setInputConstant(cut, "blendOut", CANCEL_BLEND_OUT);
+        wire(model, recovering, "trueExec", cut, "trigger");
+        // both ways reach the same statement: the request to move is made either way, and the cut is
+        // only about what happened to be playing while it was made
+        wire(model, cut, "next", setMove, "trigger");
+        wire(model, recovering, "falseExec", setMove, "trigger");
+
+        // Jump: a flag, and nothing else. This character has no jump clip and wants none — the
+        // locomotion blend space keeps playing while it is in the air, which is honest and is what
+        // a body with no take-off animation should look like.
+        InputExample.flagEvent(model, BuiltinInputs.JUMP, "JUMP", 420);
+
+        NodeModel look = InputExample.event(model, BuiltinInputs.LOOK, 600);
+        NodeModel turn = addNode(model, EsInputNodes.AddControlRotation.class, new Vector2f(320, 600));
         wire(model, look, "triggered", turn, "trigger");
         wire(model, look, "value", turn, "look");
 
-        dodgeBlock(model, dodge, dodgeMontage, 420);
+        dodgeBlock(model, dodge, dodgeMontage, 820);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

@@ -125,8 +125,9 @@ public class ClientCommands {
                 // — which looks exactly like the prefab being broken to somebody who was not told.
                 next = "press F5 first — the controls are third person only. Then WASD walks in four "
                         + "directions (the body holds the camera, so strafing plays the sideways "
-                        + "clips) and shift dodges whichever way you are holding; standing still it "
-                        + "hops backwards";
+                        + "clips), space jumps, and shift dodges whichever way you are holding — "
+                        + "standing still it hops backwards, and a direction held during the second "
+                        + "half of a dodge cuts it short rather than waiting it out";
             } else {
                 var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", 180f);
                 prefab = built.prefabRef().toString();
