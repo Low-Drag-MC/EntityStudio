@@ -94,9 +94,11 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *       no acceleration in it and injects <b>nothing at all</b>.</li>
  *   <li><b>{@code componentLinearAccScale} stays at its default 1</b>, which is what throws the ribbon
  *       on the step you start and the step you stop.</li>
- *   <li><b>{@link #CONE_ANGLE} = 40°</b> per segment, measured against where the <i>animation</i> puts
- *       that bone (see doc 29 §2.1 deviation 1), so the whole ribbon is bounded at 40° from vertical
- *       however hard it is thrown, and cannot fold up.</li>
+ *   <li><b>{@link #SWING_ANGLE} = 40°</b> on each of the two swing axes, measured against where the
+ *       <i>animation</i> puts that bone (doc 29 §2.1 deviation 1) — so every segment is bounded against
+ *       straight down rather than against the one above it, and the ribbon cannot fold up however hard
+ *       it is thrown. ⚠️ Being per axis it is a rounded box rather than a cone: 40° along either axis
+ *       and {@code 2·asin(sin(20°)·√2)} ≈ 58° on the diagonal.</li>
  *   <li><b>No angular spring.</b> The fox's tail has one — it is what makes a tail a tail rather than a
  *       rope — and a ribbon is exactly the thing that should not: it has no stiffness of its own, so
  *       stiffness is left at Unreal's zero.</li>
@@ -138,8 +140,13 @@ public final class RibbonExample {
 
     /** See the class note: the knob that makes a steady walk visible at all. */
     public static final float VEL_SCALE = 3f;
-    /** Per segment, against the animated direction of that segment. */
-    public static final float CONE_ANGLE = 40f;
+    /**
+     * How far a segment may swing from where the animation puts it, per swing axis, in degrees.
+     *
+     * <p>⚠️ Not a cone: the constraint is {@code Angular} (see {@link #blueprint}), which bounds the two
+     * swing axes separately — so this is the limit along either axis and about 58° on the diagonal.
+     */
+    public static final float SWING_ANGLE = 40f;
 
     private RibbonExample() {
     }
@@ -334,7 +341,6 @@ public final class RibbonExample {
 
         var body = new AnimPhysBodyDefinition();
         body.boundBone = BoneName.of(segment(1));
-        body.coneAngle = CONE_ANGLE;
         // ⚠️⚠️⚠️ <b>Angular rather than the default Cone, because a ribbon must not twist.</b> A cone
         // limits where a bone POINTS and says nothing about its rotation about its own axis — Unreal's
         // {@code ConstrainConeAngle} is the same, it is a swing limit and only that — so under a cone
@@ -352,8 +358,8 @@ public final class RibbonExample {
         // bone direction as (0,−1,0). On an imported rig it is usually X, and it is per rig — the twist
         // axis is the one thing here that cannot be copied between skeletons without looking.
         body.twistAxis = AnimPhysTwistAxis.AxisY;
-        body.angularLimitsMin.set(-CONE_ANGLE, 0f, -CONE_ANGLE);
-        body.angularLimitsMax.set(CONE_ANGLE, 0f, CONE_ANGLE);
+        body.angularLimitsMin.set(-SWING_ANGLE, 0f, -SWING_ANGLE);
+        body.angularLimitsMax.set(SWING_ANGLE, 0f, SWING_ANGLE);
         setOption(ribbon, "bodies", AnimPhysBodyDefinition.write(body));
 
         wire(model, ribbon, "pose", require(model, OutputPoseEditorNode.class), "result");
