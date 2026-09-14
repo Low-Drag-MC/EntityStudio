@@ -136,17 +136,27 @@ GAMETEST_MUTATIONS = [
     # the two halves of "an object argument is an address on the wire and the live thing at both ends"
     ("an arrived object reference is handed to the graph unresolved",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptNodes.java",
-     "        if (value instanceof ESObjectRef ref) {\n"
-     "            return ref.resolve(receiverRoot(ctx));\n"
-     "        }\n",
-     ""),
+     "        return RpcArgPins.arrive(value, new RpcArgPins.Side(\n"
+     "                context == null ? null : context.level(),\n"
+     "                owner == null ? null : owner.root()));\n",
+     "        return value;\n"),
 
     ("an object reference has no pin, so the declaration falls back to a compound",
      "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/RpcArgHandles.java",
-     "        if (boxed == com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef.class) {\n"
-     "            return EsScriptTypeHandles.OBJECT;\n"
+     "        TypeHandle declared = RpcArgPins.pinOf(type);\n"
+     "        if (declared != null) {\n"
+     "            return declared;\n"
      "        }\n",
      ""),
+
+    # the third place the pair lives, and the one the refactor made declarable: a type that says
+    # "my pin is the live thing" but never says how the address becomes one
+    ("an object reference declares its pin but no way back from the wire",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/EsRpcArgTypes.java",
+     "        RpcArgPins.declare(OBJECT_REF, EsScriptTypeHandles.OBJECT,\n"
+     "                (carrier, side) -> ((ESObjectRef) carrier).resolve(side.receiverRoot()));\n",
+     "        RpcArgPins.declare(OBJECT_REF, EsScriptTypeHandles.OBJECT,\n"
+     "                (carrier, side) -> carrier);\n"),
 ]
 
 # ---- what only a live edit can show; run with --uitest (es_script_events) --------------------
