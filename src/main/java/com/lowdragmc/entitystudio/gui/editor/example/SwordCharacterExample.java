@@ -46,7 +46,12 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
+import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -201,15 +206,31 @@ public final class SwordCharacterExample {
     public static final String UPPER_BODY_SLOT = "UpperBody";
     /** The cached locomotion pose both the base and the upper-body slot read — evaluated once. */
     public static final String LOCOMOTION_CACHE = "Locomotion";
-    /** The notify state during which the next light stage (or the finisher) may be started. */
-    public static final String COMBO_WINDOW = "ComboWindow";
     /**
-     * ⚠️ <b>Deliberately not on the light chain's stages</b>, unlike the heavy and the dodges: their
-     * continuation is {@value #COMBO_WINDOW}, which hands over to the next stage rather than starting
-     * a new montage, and a stage that was cancelable as well would answer a press with the first
-     * stage again instead of the next one. The window itself is
-     * {@link CharacterExample#CANCEL_WINDOW}, which two examples now write.
+     * <b>The tag the body holds while the next light stage (or the finisher) may be started</b> — a
+     * {@code Tag Window} on each stage, from its cancel point to its blend-out.
+     *
+     * <p>A tag, not a named montage window and a script variable: the window is dropped by the
+     * notify runtime whichever way the montage leaves it (a jump, a stop, its end), so the script
+     * keeps no boolean that has to be cleared on every path out — and the same tag is what an
+     * ability's activation rules will read once there are abilities (doc 33 §4.8).
      */
+    public static final GameplayTag COMBO_WINDOW = GameplayTag.of("state.combo_window");
+    /**
+     * <b>The tag the body holds while this montage may be cut short by something else</b> — the
+     * recovery of a heavy swing, the tail of a dodge.
+     *
+     * <p>The answer to "the recovery is too long and I have to wait to stand still before I can do
+     * anything". Nothing here decides <i>what</i> may cut in; the script reads the tag
+     * ({@code Has Tag}) and decides — a light attack plays over it, movement stops it. See
+     * {@code SwordInputExample.cancelable}.
+     *
+     * <p>⚠️ Deliberately <b>not</b> on the light chain's stages: their continuation is
+     * {@link #COMBO_WINDOW}, which hands over to the next stage rather than starting a new montage,
+     * and a stage that was cancelable as well would answer a press with the first stage again instead
+     * of the next one.
+     */
+    public static final GameplayTag CANCEL_WINDOW = GameplayTag.of("state.cancelable");
     public static final String HEAVY_SECTION = "Heavy";
     public static final String FINISHER_SECTION = "Finisher";
     public static final String DODGE_F = "F";
@@ -293,6 +314,17 @@ public final class SwordCharacterExample {
         AnimationBlueprint blueprint = buildBlueprint(sourceRef, clips, armedSpaceRef, jumpStates);
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+
+        // The example's vocabulary, as a table in the library: what the picker offers for these two
+        // tags, and what a pack shipping this character would carry. Declared here as well, so a
+        // library that lists the file later does not decide when the names become known.
+        GameplayTagTable tags = new GameplayTagTable(List.of(
+                new GameplayTagTable.Entry(COMBO_WINDOW.name(),
+                        "The next light stage or the finisher may be started"),
+                new GameplayTagTable.Entry(CANCEL_WINDOW.name(),
+                        "The playing montage is willing to be cut short")), List.of());
+        writeAsset(TagTableResource.INSTANCE, name + "Tags", TagTableDocument.of(tags));
+        tags.applyTo("example:" + name);
 
         String drawRef = writeSingleMontage(name + DRAW, clips.require(set.draw(), DRAW), UPPER_BODY_SLOT, 0.1f, 0.2f);
         String sheatheRef = writeSingleMontage(name + SHEATHE, clips.require(set.sheathe(), SHEATHE), UPPER_BODY_SLOT, 0.1f, 0.2f);
@@ -407,13 +439,13 @@ public final class SwordCharacterExample {
         return clip == null || clip.duration() <= 0f ? 1f : clip.duration();
     }
 
-    /** A Montage Notify Window — the id is given once the montage's list is complete, see {@link #numbered}. */
-    private static NotifyEvent window(float start, float length, String name) {
-        return NotifyEvent.state(0, start, length, 0, new MontageNotifyWindow(name));
+    /** A Tag Window — the id is given once the montage's list is complete, see {@link #numbered}. */
+    private static NotifyEvent tagWindow(float start, float length, GameplayTag tag) {
+        return NotifyEvent.state(0, start, length, 0, new TagWindowNotify(tag));
     }
 
     /**
-     * {@value CharacterExample#CANCEL_WINDOW} from {@code from} to {@code until}.
+     * {@link #CANCEL_WINDOW} from {@code from} to {@code until}.
      *
      * <p>⚠️⚠️ <b>All the way to the end, and NOT shortened by the blend-out</b> — which is the opposite
      * of what {@link #QUEUE_GUARD} does to the combo window, on purpose. Queueing a link onto a montage
@@ -426,7 +458,7 @@ public final class SwordCharacterExample {
     private static NotifyEvent cancelWindow(float from, float until) {
         float start = Math.max(0f, from);
         float end = Math.max(start + 0.05f, until);
-        return window(start, end - start, CANCEL_WINDOW);
+        return tagWindow(start, end - start, CANCEL_WINDOW);
     }
 
     /**
@@ -475,7 +507,7 @@ public final class SwordCharacterExample {
      * makes the chain one asset: the section in play <i>is</i> the stage, so the script keeps no
      * counter to drift.
      *
-     * <p>Each stage but the last carries a {@value #COMBO_WINDOW} state from its cancel point to
+     * <p>Each stage but the last carries a {@link #COMBO_WINDOW} tag window from its cancel point to
      * its end, which is when the next stage's first frame matches the pose; every stage carries a
      * {@value #DAMAGE_WINDOW} around its blade's fastest moment. Each clip is an editable copy with
      * root motion offered, because a stage lunges.
@@ -501,7 +533,7 @@ public final class SwordCharacterExample {
                 // "open" for those last tenths was a click swallowed. The finisher's own, later,
                 // moment is the script's to check against the playhead.
                 float open = Math.max(0f, Math.min(set.comboWindows().get(i), duration - LIGHT_BLEND_OUT - 0.05f));
-                notifies.add(window(at + open, duration - LIGHT_BLEND_OUT - open, COMBO_WINDOW));
+                notifies.add(tagWindow(at + open, duration - LIGHT_BLEND_OUT - open, COMBO_WINDOW));
             }
             notifies.add(hitWindow(at, duration, set.lightHits().get(i), LIGHT_DAMAGE, 0f));
             at += duration;
@@ -562,7 +594,7 @@ public final class SwordCharacterExample {
      *
      * <p>⚠️ The two sections are <b>not linked</b>, like the light chain's: a heavy on its own ends
      * after the heavy. What continues it is the script, and — unlike the light chain — it continues
-     * it by <b>queueing the link</b> rather than by jumping: see {@value #COMBO_WINDOW} below.
+     * it by <b>queueing the link</b> rather than by jumping: see {@link #COMBO_WINDOW} below.
      */
     private static String writeHeavyMontage(String name, SwordSet set, Clips clips, boolean finisher) {
         List<MontageSegment> segments = new ArrayList<>();
@@ -589,7 +621,7 @@ public final class SwordCharacterExample {
             // a press there revived a montage that was already fading.
             float deadline = Math.max(0f, heavyDuration - HEAVY_BLEND_OUT - QUEUE_GUARD);
             float open = Math.max(0f, Math.min(set.heavyHit(), deadline - 0.05f));
-            notifies.add(window(open, Math.max(0.05f, deadline - open), COMBO_WINDOW));
+            notifies.add(tagWindow(open, Math.max(0.05f, deadline - open), COMBO_WINDOW));
             String finisherRef = clips.get(set.finisher(), FINISHER_SECTION);
             float finisherDuration = durationOf(finisherRef);
             finisherRef = CharacterExample.offeringRootMotion(name + FINISHER_SECTION + "Clip", finisherRef,
@@ -984,6 +1016,9 @@ public final class SwordCharacterExample {
         // Unreal's AController: what a Look action turns, and what a cutscene locks.
         root.addComponent(
                 new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
+        // The gameplay funnel: what the tag windows on the montages hold, and what the script's
+        // Has Tag reads. Without it every window opens on nothing and the script is never blocked.
+        root.addComponent(new AbilitySystemComponent());
         ScriptComponent script = new ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);

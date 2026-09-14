@@ -99,6 +99,22 @@ public class MpSwordScenario implements MPScenario {
                     }
                 };
                 blueprint.montages().addListener(windowListener[0]);
+                // and the tag windows — the combo window is one — off the ability system component,
+                // with the playing montage's section at the moment the tag was taken
+                var system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(blueprint.owner());
+                sc.check("the server's copy has its ability system", system != null);
+                if (system != null) {
+                    system.addTagListener(
+                            com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
+                            (tag, now, was) -> {
+                                if (now > was) {
+                                    MontageInstance playing = blueprint.montages().instances().isEmpty()
+                                            ? null : blueprint.montages().instances().get(0);
+                                    serverWindows.add(tag.name() + "@"
+                                            + (playing == null ? "?" : playing.currentSection()));
+                                }
+                            });
+                }
             }
         });
         s.client(EsMpStage.DRIVER, "the driver wears it", b -> b
@@ -276,7 +292,7 @@ public class MpSwordScenario implements MPScenario {
                     return true;
                 }));
         s.serverWaitUntil("stage 1's combo window opened on the server", sc ->
-                serverWindows.contains(SwordCharacterExample.COMBO_WINDOW + "@1"));
+                serverWindows.contains(SwordCharacterExample.COMBO_WINDOW.name() + "@1"));
         s.allClients("the driver clicks again inside the window, and every copy moves to stage 2 in the same instance", b -> b
                 .timeoutMs(6_000)
                 .waitUntil("click, and see stage 2 arrive", ctx -> {

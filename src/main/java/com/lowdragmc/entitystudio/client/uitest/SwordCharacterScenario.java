@@ -424,6 +424,7 @@ public class SwordCharacterScenario implements UIScenario {
                             serverWindows.add(notifyName + "@" + sectionOf(blueprint, instanceId));
                         }
                     });
+                    listenForTagWindows(blueprint, serverWindows);
                 }
             });
             // ⚠️ And on THIS copy as well, because it is the one that decides. The client predicts,
@@ -441,6 +442,7 @@ public class SwordCharacterScenario implements UIScenario {
                             clientWindows.add(notifyName + "@" + sectionOf(blueprint, instanceId));
                         }
                     });
+                    listenForTagWindows(blueprint, clientWindows);
                 }
             });
             // ⚠️ WALKING. The draw is an upper-body montage: the legs go on with the walk under it
@@ -519,7 +521,7 @@ public class SwordCharacterScenario implements UIScenario {
             // the window opens 0.38 s into the stage; the server's copy says when, and it is the one
             // that has to accept the continuation
             g.timeoutMs(10_000).waitUntil("stage 1's combo window opened on the server", ctx ->
-                    serverWindows.contains(SwordCharacterExample.COMBO_WINDOW + "@1"));
+                    serverWindows.contains(SwordCharacterExample.COMBO_WINDOW.name() + "@1"));
             g.step("click again, inside the window", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
             g.settleMs(150).step("and let go", ctx -> release(ctx));
             g.timeoutMs(10_000).waitUntil("the SAME instance jumped to stage 2 here", ctx -> {
@@ -676,7 +678,7 @@ public class SwordCharacterScenario implements UIScenario {
                                 && !Boolean.TRUE.equals(ctx.get(BUFFER_CLICKED))) {
                             return false;
                         }
-                        String window = SwordCharacterExample.COMBO_WINDOW + "@1";
+                        String window = SwordCharacterExample.COMBO_WINDOW.name() + "@1";
                         if (Boolean.TRUE.equals(ctx.get(BUFFER_CLICKED))) {
                             // the frame after the click, still short of the window: whatever the
                             // chain says here is the press's own doing, so it is worth recording
@@ -687,7 +689,7 @@ public class SwordCharacterScenario implements UIScenario {
                                     + " at " + light.position() + " s");
                             return true;
                         }
-                        float opens = windowOpensAt(light, SwordCharacterExample.COMBO_WINDOW);
+                        float opens = windowOpensAt(light, SwordCharacterExample.COMBO_WINDOW.name());
                         ctx.require("the stage carries a combo window to be early for", opens > 0f);
                         if (light.position() < opens - CLICK_LEAD) {
                             return false;
@@ -778,7 +780,7 @@ public class SwordCharacterScenario implements UIScenario {
             // press does NOT do — the section does not change on the frame of the click.
             g.timeoutMs(10_000).waitUntil("the heavy's own combo window opened on the server", ctx -> {
                 ctx.log("server windows " + serverWindows);
-                return serverWindows.contains(SwordCharacterExample.COMBO_WINDOW + "@"
+                return serverWindows.contains(SwordCharacterExample.COMBO_WINDOW.name() + "@"
                         + SwordCharacterExample.HEAVY_SECTION);
             });
             g.step("click again, inside it", ctx -> HeldKeys.raw(SwordInputExample.HEAVY_KEY));
@@ -1430,13 +1432,14 @@ public class SwordCharacterScenario implements UIScenario {
     /**
      * Whether whatever this copy is playing has reached the part of itself it may be cut short in.
      *
-     * <p>The same question the graph's {@code Montage In Window} node asks, through the same method on
-     * the same player — so a scenario waiting for it cannot be waiting for something else.
+     * <p>The same question the graph's {@code Has Tag} node asks, of the same ability system
+     * component — so a scenario waiting for it cannot be waiting for something else.
      */
     private static boolean cancelable(TestContext ctx) {
         AnimationBlueprintComponent blueprint = playerBlueprint(ctx);
-        return blueprint != null
-                && blueprint.montages().isWindowOpen(CharacterExample.CANCEL_WINDOW);
+        var system = blueprint == null ? null
+                : com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(blueprint.owner());
+        return system != null && system.hasTag(SwordCharacterExample.CANCEL_WINDOW);
     }
 
     // ---- vanilla's own click ----
@@ -1496,6 +1499,28 @@ public class SwordCharacterScenario implements UIScenario {
     private static String sectionOf(AnimationBlueprintComponent blueprint, int instanceId) {
         MontageInstance instance = blueprint.montages().instance(instanceId);
         return instance == null ? "?" : instance.currentSection();
+    }
+
+    /**
+     * Records every tag window that opens on the body, as {@code tag@section}, beside the montage
+     * windows the montage listener records: the combo and cancel windows are {@code Tag Window}
+     * notifies now, held on the ability system component rather than counted by the player, so the
+     * component is what says when one opened. The section is the playing montage's at that moment —
+     * the notify fires from inside the montage's own advance, so it is the window's own section.
+     */
+    private static void listenForTagWindows(AnimationBlueprintComponent blueprint, List<String> into) {
+        var system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(blueprint.owner());
+        if (system == null) {
+            return;
+        }
+        system.addTagListener(com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE,
+                (tag, now, was) -> {
+                    if (now > was) {
+                        MontageInstance playing = blueprint.montages().instances().isEmpty()
+                                ? null : blueprint.montages().instances().get(0);
+                        into.add(tag.name() + "@" + (playing == null ? "?" : playing.currentSection()));
+                    }
+                });
     }
 
     /** The active instance of the named montage on a blueprint, or null. */
