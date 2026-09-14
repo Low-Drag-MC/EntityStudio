@@ -29,8 +29,10 @@ public final class TagWire {
             out.utf("");
             return;
         }
+        // An index is never stale: the one place that assigns indices clears the previous table's
+        // before numbering the next (GameplayTags.assign), so "has an index" is "is in the table".
         int index = tag.netIndex();
-        if (index >= 0 && GameplayTags.byNetIndex(index) == tag) {
+        if (index >= 0) {
             out.varInt(index + 1);
         } else {
             out.varInt(0);

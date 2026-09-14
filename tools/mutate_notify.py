@@ -705,6 +705,9 @@ def sweep(table, run, label_of):
     for entry in table:
         label, path, old, new = label_of(entry)
         target = pathlib.Path(path)
+        # Text mode on purpose: the checkout is autocrlf, so the file on disk is CRLF while every
+        # anchor in a table is written with \n. Universal newlines make the two meet; bytes would
+        # not, and every entry would read as "no longer applies".
         original = target.read_text(encoding="utf-8")
         if old not in original:
             print(f"SKIPPED    {label}  <- mutation no longer applies, update this script")

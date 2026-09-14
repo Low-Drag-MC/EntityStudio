@@ -177,6 +177,12 @@ class GameplayTagContainerTest {
         assertSame(view, view.immutable());
         assertTrue(view.hasTag(STUNNED));
         assertTrue(GameplayTagContainer.EMPTY.isEmpty());
+        // a view, not a copy: what is added to the original afterwards shows through it
+        tags.add(DEAD);
+        assertTrue(view.hasTag(DEAD), "the view follows the original");
+        assertEquals(2, view.size());
+        tags.remove(STUNNED);
+        assertFalse(view.hasTag(STUNNED));
     }
 
     @Test

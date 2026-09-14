@@ -228,6 +228,20 @@ class AbilitySystemComponentTagsTest {
         other.addChild(deep);
         AbilitySystemComponent below = deep.addComponent(new AbilitySystemComponent());
         assertSame(below, AbilitySystems.of(other), "down, for a tree whose component sits below the asker");
+
+        // up means the NEAREST ancestor's, not the first one a search from the root would meet:
+        // a body whose left arm and right arm each carry one answers a hand with its own arm's
+        ESObject body = new ESObject("body");
+        ESObject leftArm = new ESObject("arm.L");
+        ESObject rightArm = new ESObject("arm.R");
+        ESObject rightHand = new ESObject("hand.R");
+        body.addChild(leftArm);
+        body.addChild(rightArm);
+        rightArm.addChild(rightHand);
+        AbilitySystemComponent onLeft = leftArm.addComponent(new AbilitySystemComponent());
+        AbilitySystemComponent onRight = rightArm.addComponent(new AbilitySystemComponent());
+        assertSame(onRight, AbilitySystems.of(rightHand), "the ancestor's, not the first below the root");
+        assertSame(onLeft, AbilitySystems.of(body), "nothing above the root: the first below it");
     }
 
     @Test
