@@ -123,6 +123,10 @@ public final class ColliderOutlines {
             }
         }
         drawOpenWindows(poseStack, buffer, camera, minecraft);
+        // and the physics chains, on the same switch: they are the other thing about a body that is
+        // invisible under its own skin, and the one that only misbehaves once something is carrying it
+        AnimDynamicsOutlines.draw(poseStack, buffer, camera, minecraft,
+                com.lowdragmc.entitystudio.runtime.prefab.FrameTime.partialTicks());
     }
 
     /**
@@ -210,8 +214,9 @@ public final class ColliderOutlines {
         return point.add(at);
     }
 
-    private static void segment(VertexConsumer buffer, Matrix4f pose, Vector3f a, Vector3f b,
-                                int colour) {
+    /** One line, with the normal {@code RenderType.lines()} insists on. Shared with the chain view. */
+    static void segment(VertexConsumer buffer, Matrix4f pose, Vector3f a, Vector3f b,
+                        int colour) {
         Vector3f direction = new Vector3f(b).sub(a);
         if (direction.lengthSquared() > 1.0E-9f) {
             direction.normalize();

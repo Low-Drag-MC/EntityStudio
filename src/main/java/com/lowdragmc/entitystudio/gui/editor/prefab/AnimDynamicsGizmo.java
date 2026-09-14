@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
-import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBody;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
+import com.lowdragmc.entitystudio.core.animdynamics.ChainOutline;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -119,7 +119,7 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
     // ---- the outlines ----
 
     /** How many lines one body contributes: the twelve edges of its box, and the arm to its joint. */
-    public static final int EDGES_PER_BODY = 13;
+    public static final int EDGES_PER_BODY = ChainOutline.LINES_PER_BODY;
 
     /**
      * <b>Every body of the chain as its own box</b>, plus the arm from each body to the joint it
@@ -138,37 +138,17 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
      *                   why the corners go through it as POSITIONS rather than being rotated by hand
      */
     public static List<Pair<Vector3f, Vector3f>> chainEdges(AnimDynamicsChain chain, Matrix4f simToModel) {
-        List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
-        Vector3f joint = new Vector3f();
-        for (int i = 0; i < chain.bodyCount(); i++) {
-            AnimPhysBody body = chain.body(i);
-            box(lines, body, simToModel);
-            lines.add(new Pair<>(
-                    simToModel.transformPosition(new Vector3f(body.position)),
-                    simToModel.transformPosition(chain.jointAnchor(i, joint))));
+        // ⚠️ The geometry itself lives in core ({@link ChainOutline}) because the in-world debug view
+        // draws the same chain under F3+B, and two copies of forty lines is how ColliderGizmo and
+        // ColliderOutlines came to disagree about how many segments a circle has. This end keeps the
+        // pairs the editor's line drawer wants.
+        List<float[]> segments = ChainOutline.edges(chain, simToModel);
+        List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>(segments.size());
+        for (float[] segment : segments) {
+            lines.add(new Pair<>(new Vector3f(segment[0], segment[1], segment[2]),
+                    new Vector3f(segment[3], segment[4], segment[5])));
         }
         return lines;
-    }
-
-    /** The twelve edges of one body's box, in model space. */
-    private static void box(List<Pair<Vector3f, Vector3f>> lines, AnimPhysBody body, Matrix4f simToModel) {
-        Vector3f[] corners = new Vector3f[8];
-        for (int corner = 0; corner < corners.length; corner++) {
-            Vector3f at = new Vector3f(
-                    (corner & 1) == 0 ? -body.halfExtents.x : body.halfExtents.x,
-                    (corner & 2) == 0 ? -body.halfExtents.y : body.halfExtents.y,
-                    (corner & 4) == 0 ? -body.halfExtents.z : body.halfExtents.z);
-            body.orientation.transform(at).add(body.position);
-            corners[corner] = simToModel.transformPosition(at);
-        }
-        // one edge per axis per corner, taken only towards the higher corner, which is twelve
-        for (int corner = 0; corner < corners.length; corner++) {
-            for (int axis = 1; axis <= 4; axis <<= 1) {
-                if ((corner & axis) == 0) {
-                    lines.add(new Pair<>(new Vector3f(corners[corner]), new Vector3f(corners[corner | axis])));
-                }
-            }
-        }
     }
 
     /**

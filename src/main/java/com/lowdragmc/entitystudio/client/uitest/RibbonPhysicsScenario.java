@@ -82,6 +82,11 @@ public class RibbonPhysicsScenario implements UIScenario {
     private static final String LAST_SPEED = "es.ribbon.last_speed";
     private static final String TRAVEL_FROM = "es.ribbon.travel_from";
     private static final String BUILDS = "es.ribbon.builds";
+    private static final String CHAIN_OFF = "es.ribbon.chain_off";
+    private static final String CHAIN_ON = "es.ribbon.chain_on";
+    /** {@code AnimDynamicsOutlines.CHAIN} without its alpha — what the screen is searched for. */
+    private static final int CHAIN_COLOUR =
+            com.lowdragmc.entitystudio.client.render.AnimDynamicsOutlines.CHAIN & 0xFFFFFF;
     private static final String SAMPLES = "es.ribbon.samples";
     private static final String LEAN_SUM = "es.ribbon.lean_sum";
     private static final String LAG_SUM = "es.ribbon.lag_sum";
@@ -435,6 +440,36 @@ public class RibbonPhysicsScenario implements UIScenario {
                 return sideways < 0.06f;
             });
             g.screenshot("14_ribbon_settled");
+        });
+
+        // ⚠️ The same switch the collider outlines are on, and the same shape of assertion: a baseline
+        // with the drawing OFF, then the count with it on, then off again. "There are blue pixels" is
+        // not a measurement of anything on a screen that has a sky in it.
+        s.group("F3+B draws the chain that is under the skin", g -> {
+            g.step("hitboxes off to start", ctx ->
+                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+            g.settleMs(400).step("count the chain's colour with nothing drawn", ctx ->
+                    ctx.log("baseline = " + ctx.put(CHAIN_OFF,
+                            EsUiTest.countPixelsOnScreen(CHAIN_COLOUR, 12))));
+            g.step("turn hitboxes on, as F3+B does", ctx ->
+                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true));
+            g.settleMs(600).check("the bodies and their arms appear", ctx -> {
+                int on = EsUiTest.countPixelsOnScreen(CHAIN_COLOUR, 12);
+                int before = ctx.get(CHAIN_OFF);
+                ctx.put(CHAIN_ON, on);
+                ctx.log("chain pixels: " + before + " -> " + on);
+                return on > before + 40;
+            });
+            g.screenshot("16_chain_under_f3b");
+            g.step("and off again", ctx ->
+                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+            // ⚠️ Both ways, which is what stops "the ribbon happens to be bluish" from passing the check
+            // above — the same trap es_collider_outline was written around
+            g.settleMs(600).check("and go away with the switch", ctx -> {
+                int off = EsUiTest.countPixelsOnScreen(CHAIN_COLOUR, 12);
+                ctx.log("chain pixels back to " + off + " (was " + ctx.get(CHAIN_ON) + ")");
+                return off < ctx.<Integer>get(CHAIN_ON) - 40;
+            });
         });
     }
 
