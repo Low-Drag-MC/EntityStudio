@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawHelper;
 import com.lowdragmc.entitystudio.client.render.MorphedMeshBuffers;
+import com.lowdragmc.entitystudio.client.render.RenderPath;
+import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.SkinnedDrawCall;
 import com.lowdragmc.entitystudio.client.render.SkinnedMeshBuffers;
 import com.lowdragmc.entitystudio.client.render.TextureSources;
@@ -40,20 +42,7 @@ public final class MeshDrawing {
     /** Scratch for the CPU fallback. One buffer, because drawing is single-threaded. */
     private static final CpuSkinner SKINNER = new CpuSkinner();
 
-    /** How many submeshes have been skinned on the CPU because the GPU path was unavailable. */
-    private static int cpuSkinFallbacks;
-
     private MeshDrawing() {
-    }
-
-    /**
-     * The count of CPU-skinned submeshes.
-     *
-     * <p>Asserted to be zero by the editor scenarios: the fallback is correct but an order of
-     * magnitude slower, and otherwise entirely silent.
-     */
-    public static int cpuSkinFallbackCount() {
-        return cpuSkinFallbacks;
     }
 
     /**
@@ -156,6 +145,10 @@ public final class MeshDrawing {
                 InstanceBatcher.enqueue(submesh, texture, translucent, pose.pose(), palette,
                         r, g, b, a, context.packedLight(), SkinnedDrawCall.defaultOverlay());
                 StudioProfiler.endSubmit();
+                // the path is decided here even though the draw happens at the frame's flush: what
+                // this submesh got is a fact about this queueing, and the batcher's own count is of
+                // calls, not of submeshes
+                RenderPaths.count(RenderPath.VERTEX_SKINNED);
                 continue;
             }
             if (skinned && gpuMesh != null) {
@@ -165,6 +158,8 @@ public final class MeshDrawing {
                 StudioProfiler.endSubmit();
                 if (drawn) {
                     StudioProfiler.countDraw();
+                    RenderPaths.count(RenderPath.VERTEX_SKINNED);
+                    RenderPaths.countDrawCall();
                     continue;
                 }
             }
@@ -178,7 +173,6 @@ public final class MeshDrawing {
                 // the GPU path was expected and did not happen: either the shader failed to load or
                 // the mesh has no uploaded buffer. Correct, but an order of magnitude slower, and
                 // silent — so it is counted, and the editor scenarios assert the count stays zero.
-                cpuSkinFallbacks++;
                 StudioProfiler.beginSkin();
                 SKINNER.skin(submesh, palette);
                 StudioProfiler.endSkin();
@@ -192,6 +186,12 @@ public final class MeshDrawing {
                 StudioProfiler.endSubmit();
             }
             StudioProfiler.countDraw();
+            // ⚠️ Both branches, not just the skinned one. Re-submitting a rigid mesh's vertices
+            // every frame is the same fault as skinning them on the CPU — the same 22µs a submesh
+            // that doc 08 §6.2 measured — and it has been uncounted because nothing was looking at
+            // rigid geometry. Naming it is what makes it fixable.
+            RenderPaths.count(RenderPath.CPU);
+            RenderPaths.countDrawCall();
         }
         poseStack.popPose();
     }

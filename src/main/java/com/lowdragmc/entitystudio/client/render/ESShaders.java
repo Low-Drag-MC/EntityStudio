@@ -34,6 +34,11 @@ public final class ESShaders {
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
         ESVertexFormats.init();
+        // Ask — and so log — what this context can do, here because this is the first point on the
+        // render thread at which the answer is both knowable and about to matter. Which tier a
+        // client lands in is otherwise invisible: every one of them draws the same picture, and the
+        // only symptom of landing a tier low is a frame time nobody compares against anything.
+        GlCaps.description();
         attempted = true;
         register(event, "es_skinned", shader -> skinned = shader);
         register(event, "es_skinned_instanced", shader -> instanced = shader);

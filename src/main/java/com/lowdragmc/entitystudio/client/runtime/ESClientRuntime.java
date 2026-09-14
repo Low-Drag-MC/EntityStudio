@@ -107,6 +107,9 @@ public final class ESClientRuntime {
             // renderer component is not — "whose side is this" is decided by the tree, not by a
             // class reaching across it.
             com.lowdragmc.entitystudio.client.render.MorphedMeshBuffers.endFrame();
+            // and the per-frame render-path tallies roll over here, beside the other upkeep, so
+            // there is one definition of "the frame ended" in the render package rather than two
+            com.lowdragmc.entitystudio.client.render.RenderPaths.endFrame();
             // and the collider outlines, on the same switch as vanilla's hitboxes — this stage is
             // where the camera offset is still the one the entities were queued against. It owns its
             // own flush and depth state, because it owns the switch they only make sense under.

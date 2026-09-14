@@ -262,7 +262,9 @@ public class SwordCharacterScenario implements UIScenario {
                 ctx.log("on the NPC's body: " + onBody);
                 return skinAndBlade(drawn, me.getSkin().texture()) && me.getSkin().texture().equals(onBody);
             });
-            g.check("and nothing fell back to the CPU", ctx -> MeshDrawing.cpuSkinFallbackCount() == 0);
+            g.check("and nothing fell back to the CPU", ctx ->
+                    com.lowdragmc.entitystudio.client.render.RenderPaths
+                            .total(com.lowdragmc.entitystudio.client.render.RenderPath.CPU) == 0);
             // the body has one material slot and the weapon two — the file's, not a numbering across
             // the file that gave the weapon a third, empty one
             g.check("the body renderer has one material slot and the weapon two", ctx -> {

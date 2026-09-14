@@ -189,8 +189,8 @@ public class CharacterScenario implements UIScenario {
                 .waitUntil("and settles into the ground state",
                         ctx -> CharacterExample.GROUND.equals(activeState(ctx)))
                 .check("the mesh is skinned on the GPU", ctx ->
-                        com.lowdragmc.entitystudio.client.prefab.MeshDrawing
-                                .cpuSkinFallbackCount() == 0)
+                        com.lowdragmc.entitystudio.client.render.RenderPaths
+                                .total(com.lowdragmc.entitystudio.client.render.RenderPath.CPU) == 0)
                 .screenshot("60_character_idle"));
 
         s.group("walking blends up through the locomotion space", g -> {

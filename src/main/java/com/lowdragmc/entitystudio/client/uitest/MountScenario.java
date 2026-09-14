@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -110,7 +109,8 @@ public class MountScenario implements UIScenario {
                             && pig.getType() == net.minecraft.world.entity.EntityType.PIG;
                 })
                 .check("nothing fell back to CPU skinning", ctx ->
-                        MeshDrawing.cpuSkinFallbackCount() == 0));
+                        com.lowdragmc.entitystudio.client.render.RenderPaths
+                                .total(com.lowdragmc.entitystudio.client.render.RenderPath.CPU) == 0));
 
         assertTicksWhileOffScreen(s);
 

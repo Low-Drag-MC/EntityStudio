@@ -199,6 +199,9 @@ public final class InstanceBatcher {
         bindInstanceData(shader, strideTexels);
         mesh.drawInstanced(group.instances.size());
         StudioProfiler.countDraw();   // ONE draw call for the whole group — that is the point
+        // and the always-on counter says the same thing, so a scenario can prove the batching
+        // happened by comparing this against the submeshes that queued (RenderPaths.count)
+        RenderPaths.countDrawCall();
         shader.clear();
     }
 

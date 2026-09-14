@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
@@ -103,8 +102,10 @@ public class BlendSpaceScenario implements UIScenario {
                 .check("and the renderer resolves to the blueprint under edit",
                         ctx -> EsUiTest.renderedPoseSource(root(ctx)) == driver(ctx))
                 .check("the editor preview is GPU-skinned, not CPU-skinned", ctx -> {
-                    int fallbacks = MeshDrawing.cpuSkinFallbackCount();
-                    ctx.log("CPU skinning fallbacks so far = " + fallbacks);
+                    int fallbacks = com.lowdragmc.entitystudio.client.render.RenderPaths
+                            .total(com.lowdragmc.entitystudio.client.render.RenderPath.CPU);
+                    ctx.log("immediate-mode submissions so far = " + fallbacks + " ("
+                            + com.lowdragmc.entitystudio.client.render.RenderPaths.summary() + ")");
                     // the editor draws through the same GPU path the world does (doc 08 §2.2);
                     // falling back to CPU skinning is correct but an order of magnitude slower, and
                     // otherwise completely invisible
