@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -64,8 +66,31 @@ public final class PrefabBuilder {
                 String meshName = meshFile.getName().replaceAll("\\.es_mesh\\.nbt$", "");
                 String meshRef = refOf(meshFile);
                 ESObject meshObject = new ESObject(meshName);
-                var renderer = meshObject.addComponent(new SkinnedMeshRendererComponent());
-                renderer.setMeshName(meshRef);
+                // ⚠️ Which renderer follows from whether the MESH carries joint influences, and it
+                // has to: a static model given a skinned renderer binds no bones, reports it once to
+                // the log and then draws its bind pose for ever — which for a model with no bones is
+                // indistinguishable from working. That is what every import did before, so every
+                // prop in the library was a character with no skeleton.
+                Mesh imported = AssetLookup.findByRef(MeshResource.INSTANCE, meshRef);
+                MeshRendererBase renderer;
+                if (imported == null || imported.isSkinned()) {
+                    var skinnedRenderer = meshObject.addComponent(new SkinnedMeshRendererComponent());
+                    renderer = skinnedRenderer;
+                    skinnedRenderer.setMeshName(meshRef);
+                    // the importer holds both halves — the bones it just made and the mesh's own
+                    // joint name table — so it writes the array down instead of leaving the renderer
+                    // to work it out again at draw time
+                    height = Math.max(height, bindRenderer(skinnedRenderer, meshRef, skeleton, bones));
+                } else {
+                    renderer = meshObject.addComponent(new MeshRendererComponent());
+                    renderer.setMeshName(meshRef);
+                    // ⚠️ No rig scale here, unlike the skinned branch. An import's scale goes onto
+                    // the root joint's bind scale for a rigged model — so its vertices are raw and
+                    // have to be multiplied by it — but a static mesh has no joint to hang it on and
+                    // the importer bakes it into the vertices themselves, which is where Unreal and
+                    // Unity both put it. Applying it twice would report a prop 79 times its size.
+                    height = Math.max(height, measureHeight(imported));
+                }
                 ListTag slotNames = meshMaterials.getList(meshName, Tag.TAG_STRING);
                 String[] materials = new String[slotNames.size()];
                 for (int slot = 0; slot < materials.length; slot++) {
@@ -73,10 +98,6 @@ public final class PrefabBuilder {
                 }
                 renderer.setMaterials(materials);
                 modelRoot.addChild(meshObject);
-                // the importer holds both halves — the bones it just made and the mesh's own joint
-                // name table — so it writes the array down instead of leaving the renderer to work
-                // it out again at draw time
-                height = Math.max(height, bindRenderer(renderer, meshRef, skeleton, bones));
             }
         }
         if (meshFiles == null || meshFiles.length == 0) {

@@ -8,7 +8,7 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
-import com.lowdragmc.entitystudio.client.render.SkinnedDrawCall;
+import com.lowdragmc.entitystudio.client.render.MeshDrawCall;
 import com.lowdragmc.entitystudio.client.render.TextureSources;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
@@ -136,29 +136,35 @@ public final class MeshDrawing {
                 }
             }
 
+            // ⚠️ Per section, not per mesh. A rigged model routinely carries a submesh with no
+            // weights — a prop, a blade, a fixed eye — and that one is rigid geometry drawn at the
+            // subject's transform even while the character around it deforms.
             boolean skinned = palette != null && submesh.isSkinned();
-            if (skinned && gpuMesh != null && !morphed
+            SkinPalette sectionPalette = skinned ? palette : null;
+            RenderPath path = skinned ? RenderPath.VERTEX_SKINNED : RenderPath.RIGID;
+            if (gpuMesh != null && !morphed
                     && context.allowInstancing() && InstanceBatcher.isAvailable()) {
-                // instanced path: queue it, and the whole crowd goes out in one call per mesh at
+                // instanced path: queue it, and the whole crowd goes out in one call per group at
                 // the end of the entity pass
                 StudioProfiler.beginSubmit();
-                InstanceBatcher.enqueue(gpuMesh, section, texture, translucent, pose.pose(), palette,
-                        r, g, b, a, context.packedLight(), SkinnedDrawCall.defaultOverlay());
+                InstanceBatcher.enqueue(gpuMesh, section, texture, translucent, pose.pose(),
+                        sectionPalette, r, g, b, a, context.packedLight(),
+                        MeshDrawCall.defaultOverlay());
                 StudioProfiler.endSubmit();
                 // the path is decided here even though the draw happens at the frame's flush: what
-                // this submesh got is a fact about this queueing, and the batcher's own count is of
-                // calls, not of submeshes
-                RenderPaths.count(RenderPath.VERTEX_SKINNED);
+                // this section got is a fact about this queueing, and the batcher's own count is of
+                // calls, not of sections
+                RenderPaths.count(path);
                 continue;
             }
-            if (skinned && gpuMesh != null) {
+            if (gpuMesh != null) {
                 StudioProfiler.beginSubmit();
-                boolean drawn = SkinnedDrawCall.draw(gpuMesh, section, palette, pose, texture,
-                        r, g, b, a, context.packedLight(), SkinnedDrawCall.defaultOverlay());
+                boolean drawn = MeshDrawCall.draw(gpuMesh, section, sectionPalette, pose, texture,
+                        r, g, b, a, context.packedLight(), MeshDrawCall.defaultOverlay());
                 StudioProfiler.endSubmit();
                 if (drawn) {
                     StudioProfiler.countDraw();
-                    RenderPaths.count(RenderPath.VERTEX_SKINNED);
+                    RenderPaths.count(path);
                     RenderPaths.countDrawCall();
                     continue;
                 }

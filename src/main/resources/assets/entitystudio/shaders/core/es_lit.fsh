@@ -17,8 +17,12 @@ in vec2 texCoord0;
 
 out vec4 fragColor;
 
-// identical to rendertype_entity_cutout_no_cull: the point is that a skinned mesh sits in the
-// same light as every vanilla entity, so this must not be a bespoke lighting model
+// Identical to rendertype_entity_cutout_no_cull: the point is that our meshes sit in the same light
+// as every vanilla entity, so this must not be a bespoke lighting model.
+//
+// One fragment shader for all four of our programs — rigid and skinned, single and instanced. They
+// differ only in where a vertex position comes from, which is a vertex-stage question; there was
+// never a second version of this file that said anything different, only a second copy of it.
 void main() {
     vec4 color = texture(Sampler0, texCoord0);
     if (color.a < 0.1) {

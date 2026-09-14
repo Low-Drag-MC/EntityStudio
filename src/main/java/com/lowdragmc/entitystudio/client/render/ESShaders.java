@@ -26,6 +26,10 @@ public final class ESShaders {
     private static ShaderInstance skinned;
     @Nullable
     private static ShaderInstance instanced;
+    @Nullable
+    private static ShaderInstance mesh;
+    @Nullable
+    private static ShaderInstance meshInstanced;
     private static boolean attempted;
 
     private ESShaders() {
@@ -40,8 +44,13 @@ public final class ESShaders {
         // only symptom of landing a tier low is a frame time nobody compares against anything.
         GlCaps.description();
         attempted = true;
-        register(event, "es_skinned", shader -> skinned = shader);
-        register(event, "es_skinned_instanced", shader -> instanced = shader);
+        // Four programs, two axes: is the geometry deformed as it is drawn, and is this one subject
+        // or a crowd. They share one fragment shader, because what differs is entirely a question of
+        // where a vertex position comes from.
+        register(event, "es_mesh", ESVertexFormats.MESH, shader -> mesh = shader);
+        register(event, "es_mesh_instanced", ESVertexFormats.MESH, shader -> meshInstanced = shader);
+        register(event, "es_skinned", ESVertexFormats.SKINNED, shader -> skinned = shader);
+        register(event, "es_skinned_instanced", ESVertexFormats.SKINNED, shader -> instanced = shader);
     }
 
     /**
@@ -52,11 +61,12 @@ public final class ESShaders {
      * link status is what makes the fallback actually trigger.
      */
     private static void register(RegisterShadersEvent event, String name,
+                                 com.mojang.blaze3d.vertex.VertexFormat format,
                                  java.util.function.Consumer<ShaderInstance> sink) {
         try {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, name),
-                            ESVertexFormats.SKINNED),
+                            format),
                     instance -> {
                         int linked = org.lwjgl.opengl.GL20.glGetProgrami(instance.getId(),
                                 org.lwjgl.opengl.GL20.GL_LINK_STATUS);
@@ -83,9 +93,27 @@ public final class ESShaders {
         return skinned;
     }
 
-    /** True when the GPU path can be used for this client. */
+    /** Rigid geometry, one subject per draw. */
+    @Nullable
+    public static ShaderInstance mesh() {
+        return mesh;
+    }
+
+    /** Rigid geometry, a crowd per draw. */
+    @Nullable
+    public static ShaderInstance meshInstanced() {
+        return meshInstanced;
+    }
+
+    /**
+     * True when the GPU path can be used for this client.
+     *
+     * <p>Both of the single-subject programs, because both are needed before a mesh is worth
+     * uploading: a rig with an unweighted prop submesh takes the rigid path for that one section
+     * even though the character around it is skinned, and half a model is worse than a slow one.
+     */
     public static boolean isAvailable() {
-        return skinned != null;
+        return skinned != null && mesh != null;
     }
 
     /** True once registration has been attempted, so "not yet loaded" is not read as "unavailable". */

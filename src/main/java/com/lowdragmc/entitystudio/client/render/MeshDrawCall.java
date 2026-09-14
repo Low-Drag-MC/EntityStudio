@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -8,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.system.MemoryUtil;
@@ -15,18 +18,27 @@ import org.lwjgl.system.MemoryUtil;
 import java.nio.FloatBuffer;
 
 /**
- * Binds the skinning shader, uploads a bone palette, and draws (design doc 08 §2.2).
+ * Draws one section of one mesh, for one subject — rigid or deformed, the editor or the world.
+ *
+ * <p>One class for both, because the difference is two lines: which program is bound, and whether a
+ * bone palette goes up with it. Everything else — the light and overlay textures vanilla owns, the
+ * uniform set it populates, the state an entity render type would have set — is the same question
+ * with the same answer, and it was worth getting wrong twice in two files.
  *
  * <p>The palette goes up through a raw {@code glUniformMatrix4x3fv}. Vanilla's {@code Uniform}
  * covers scalars, vectors and a single matrix — an array of 256 of them is outside what its json
- * schema and upload path can express, and shoehorning it in would mean 256 separate uniform
- * lookups per entity per frame, which is the cost this whole exercise exists to remove.
+ * schema and upload path can express, and shoehorning it in would mean 256 separate uniform lookups
+ * per entity per frame, which is the cost this whole exercise exists to remove.
  *
- * <p>Matrices are packed as {@code mat4x3}: a bone transform is affine, so its fourth row is
- * always (0,0,0,1) and shipping it would waste a quarter of both the uniform budget and the
- * upload bandwidth.
+ * <p>Matrices are packed as three {@code vec4} rows: a bone transform is affine, so its fourth row
+ * is always (0,0,0,1) and shipping it would waste a quarter of both the uniform budget and the
+ * upload bandwidth. ⚠️ Declaring the array as {@code mat4x3} does <b>not</b> save anything — drivers
+ * pad each matrix column to a full vec4 register, so 256 of them occupy the same 1024 registers as
+ * 256 {@code mat4} and blow the limit outright ("Constant register limit exceeded ... more than 1024
+ * registers needed", measured). Packing the rows by hand is the only form that costs three
+ * registers per bone.
  */
-public final class SkinnedDrawCall {
+public final class MeshDrawCall {
 
     private static final int MAX_BONES = 256;
     /** Three vec4 rows per bone — see the shader for why this is not a matrix type. */
@@ -36,28 +48,29 @@ public final class SkinnedDrawCall {
     private static int paletteLocation = -1;
     private static int paletteProgram = -1;
 
-    private SkinnedDrawCall() {
+    private MeshDrawCall() {
     }
 
     /**
-     * Draws one submesh with the given palette and per-entity constants.
+     * Draws one section with the given per-subject constants.
      *
+     * @param palette the bone matrices, already refreshed for this frame, or null for rigid geometry
      * @return false when the GPU path is unavailable and the caller must fall back
      */
-    public static boolean draw(com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData mesh,
-                               com.lowdragmc.entitystudio.client.render.mesh.MeshSection section,
-                               SkinPalette palette, PoseStack.Pose pose,
-                               ResourceLocation texture, float r, float g, float b, float a,
+    public static boolean draw(MeshRenderData mesh, MeshSection section, @Nullable SkinPalette palette,
+                               PoseStack.Pose pose, ResourceLocation texture,
+                               float r, float g, float b, float a,
                                int packedLight, int packedOverlay) {
-        ShaderInstance shader = ESShaders.skinned();
+        boolean deformInShader = palette != null;
+        ShaderInstance shader = deformInShader ? ESShaders.skinned() : ESShaders.mesh();
         if (shader == null) {
             return false;
         }
         Minecraft minecraft = Minecraft.getInstance();
         // The light map and overlay have to be switched ON, not merely read: they are textures
         // vanilla binds around a render pass, and outside that pass unit 2 holds whatever was
-        // there last. Sampling it unbound returned black, which multiplied every skinned pixel to
-        // black AND left the wrong texture bound for everything drawn afterwards.
+        // there last. Sampling it unbound returned black, which multiplied every pixel to black AND
+        // left the wrong texture bound for everything drawn afterwards.
         minecraft.gameRenderer.lightTexture().turnOnLightLayer();
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
 
@@ -76,15 +89,17 @@ public final class SkinnedDrawCall {
         // as characters lit noticeably darker than everything around them.
         shader.setDefaultUniforms(VertexFormat.Mode.TRIANGLES,
                 RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(),
-                Minecraft.getInstance().getWindow());
+                minecraft.getWindow());
         RenderSystem.setupShaderLights(shader);
 
         shader.setSampler("Sampler0", minecraft.getTextureManager().getTexture(texture).getId());
-        if (shader.MODEL_VIEW_MATRIX != null) {
-            // the entity's own transform lives in the pose stack, and the shader only multiplies
-            // by ModelViewMat, so that one uniform has to carry both
-            shader.MODEL_VIEW_MATRIX.set(new Matrix4f(RenderSystem.getModelViewMatrix())
-                    .mul(pose.pose()));
+        // ⚠️ The subject's transform goes in its OWN uniform rather than being multiplied into
+        // ModelViewMat. Folded in, the draw lands in the right place but the shader's `Position` is
+        // still in the model's own space — and that is what the fog distance is computed from, so a
+        // character a hundred blocks away was told it was one block from the camera and never faded.
+        var modelMat = shader.getUniform("ModelMat");
+        if (modelMat != null) {
+            modelMat.set(new Matrix4f(pose.pose()));
         }
 
         var vertexColor = shader.getUniform("VertexColor");
@@ -101,8 +116,11 @@ public final class SkinnedDrawCall {
         }
 
         shader.apply();
-        uploadPalette(shader, palette);
-        mesh.draw(section, com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData.Binding.SKINNED, 1);
+        if (deformInShader) {
+            uploadPalette(shader, palette);
+        }
+        mesh.draw(section, deformInShader ? MeshRenderData.Binding.SKINNED
+                : MeshRenderData.Binding.RIGID, 1);
         shader.clear();
 
         // symmetric teardown: leaving these on is what corrupted the terrain behind the entities

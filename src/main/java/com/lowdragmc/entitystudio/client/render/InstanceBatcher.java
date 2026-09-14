@@ -35,7 +35,7 @@ import java.util.Map;
  * stop being uniforms — hence the buffer texture, which is the one place per-instance data can live
  * and still be reachable from a vertex shader on Minecraft's GL baseline.
  *
- * <p><b>Only the world path enqueues here.</b> The editor draws through {@link SkinnedDrawCall}
+ * <p><b>Only the world path enqueues here.</b> The editor draws through {@link MeshDrawCall}
  * one submesh at a time — the same GPU shader and the same palette, just not batched, because a GUI
  * scene never reaches the per-frame flush this needs (see {@code PrefabRenderContext}). Design doc
  * 17 left that alone deliberately: one subject does not need batching, and both hosts already share
@@ -58,7 +58,7 @@ public final class InstanceBatcher {
      * merging those two would draw the crowd with one entity's face.
      */
     private record GroupKey(MeshRenderData mesh, int section, ResourceLocation texture,
-                            boolean translucent) {
+                            boolean translucent, boolean deformed) {
     }
 
     private static final class Group {
@@ -81,20 +81,24 @@ public final class InstanceBatcher {
 
     /** True when instanced drawing is usable; callers fall back to the per-draw path otherwise. */
     public static boolean isAvailable() {
-        return ESShaders.instanced() != null;
+        return ESShaders.instanced() != null && ESShaders.meshInstanced() != null;
     }
 
     /**
      * Queues one instance. Nothing is drawn until {@link #flush()}.
      *
      * @param modelMatrix the model transform for this instance, camera-relative
+     * @param palette     the bone matrices, or null for rigid geometry — which is what a static prop
+     *                    is, and what every section of a rigged model that carries no weights is
      */
     public static void enqueue(MeshRenderData mesh, MeshSection section, ResourceLocation texture,
-                               boolean translucent, Matrix4f modelMatrix, SkinPalette palette,
+                               boolean translucent, Matrix4f modelMatrix,
+                               @org.jetbrains.annotations.Nullable SkinPalette palette,
                                float r, float g, float b, float a, int packedLight, int packedOverlay) {
         Group group = GROUPS.computeIfAbsent(
-                new GroupKey(mesh, section.index(), texture, translucent), key -> new Group());
-        int paletteTexels = palette.size() * 3;
+                new GroupKey(mesh, section.index(), texture, translucent, palette != null),
+                key -> new Group());
+        int paletteTexels = palette == null ? 0 : palette.size() * 3;
         if (group.paletteTexels < 0) {
             group.paletteTexels = paletteTexels;
         } else if (group.paletteTexels != paletteTexels) {
@@ -118,7 +122,7 @@ public final class InstanceBatcher {
         at = putRow(data, at, r, g, b, a);
         at = putRow(data, at, packedLight & 0xFFFF, packedLight >> 16 & 0xFFFF,
                 packedOverlay & 0xFFFF, packedOverlay >> 16 & 0xFFFF);
-        for (int i = 0; i < palette.size(); i++) {
+        for (int i = 0; palette != null && i < palette.size(); i++) {
             Matrix4f m = palette.matrix(i);
             at = putRow(data, at, m.m00(), m.m10(), m.m20(), m.m30());
             at = putRow(data, at, m.m01(), m.m11(), m.m21(), m.m31());
@@ -140,8 +144,7 @@ public final class InstanceBatcher {
         if (GROUPS.isEmpty()) {
             return;
         }
-        ShaderInstance shader = ESShaders.instanced();
-        if (shader == null) {
+        if (!isAvailable()) {
             GROUPS.clear();
             return;
         }
@@ -153,6 +156,10 @@ public final class InstanceBatcher {
         RenderSystem.disableCull();
 
         for (var entry : GROUPS.entrySet()) {
+            // the program follows the group, not the frame: a batch of static props and a batch of
+            // characters are queued side by side and go out one after the other
+            ShaderInstance shader = entry.getKey().deformed()
+                    ? ESShaders.instanced() : ESShaders.meshInstanced();
             drawGroup(shader, entry.getKey(), entry.getValue(), minecraft);
         }
 
@@ -207,7 +214,8 @@ public final class InstanceBatcher {
         shader.apply();
 
         bindInstanceData(shader, strideTexels);
-        mesh.draw(mesh.streams().section(key.section()), MeshRenderData.Binding.SKINNED,
+        mesh.draw(mesh.streams().section(key.section()),
+                key.deformed() ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID,
                 group.instances.size());
         StudioProfiler.countDraw();   // ONE draw call for the whole group — that is the point
         // and the always-on counter says the same thing, so a scenario can prove the batching

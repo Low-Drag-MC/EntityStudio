@@ -33,6 +33,11 @@ uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 uniform int FogShape;
 
+// ⚠️ The subject's own transform, SEPARATE from ModelViewMat — see es_mesh.vsh. Folded in, it drew
+// in the right place but left the fog distance measured in the rig's own space, so a character a
+// hundred blocks off was told it was one block away and never faded.
+uniform mat4 ModelMat;
+
 uniform vec3 Light0_Direction;
 uniform vec3 Light1_Direction;
 
@@ -62,10 +67,14 @@ void main() {
             + Palette[Joints.z * 3u + 2u] * w.z + Palette[Joints.w * 3u + 2u] * w.w;
 
     vec4 p = vec4(Position, 1.0);
-    vec3 position = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
-    // the palette is affine but not orthonormal (bones may be scaled), so the normal has to be
-    // renormalised after transform or the lighting drifts as the character moves
-    vec3 normal = normalize(vec3(dot(r0.xyz, Normal), dot(r1.xyz, Normal), dot(r2.xyz, Normal)));
+    vec4 skinned = vec4(dot(r0, p), dot(r1, p), dot(r2, p), 1.0);
+    vec3 skinnedNormal = vec3(dot(r0.xyz, Normal), dot(r1.xyz, Normal), dot(r2.xyz, Normal));
+
+    // then into camera-relative space, which is where fog and the lighting helpers want it
+    vec3 position = (ModelMat * skinned).xyz;
+    // the palette and the model matrix may both carry scale, so normalise once at the end — the
+    // instanced shader does exactly this, and the two agreeing is what stops a preview from lying
+    vec3 normal = normalize(mat3(ModelMat) * skinnedNormal);
 
     gl_Position = ProjMat * ModelViewMat * vec4(position, 1.0);
 

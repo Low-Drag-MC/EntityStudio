@@ -1507,4 +1507,81 @@ public final class EsFixtures {
         }
         return null;
     }
+
+    // ================================================================ static geometry
+
+    /** Where the scenario stashes the prop prefab it wrote. */
+    public static final String PROP_PREFAB = "es.prop_prefab";
+
+    /**
+     * <b>A prop: geometry with no skeleton at all.</b>
+     *
+     * <p>Built in code rather than imported because the asset library has no static model in it —
+     * every mesh in it carries joint influences, which is precisely how "a static mesh renders
+     * wrong" went unnoticed. A cube is enough: what is under test is which renderer draws it and how
+     * many calls a crowd of them costs, neither of which gets more true with more triangles.
+     *
+     * <p>Deliberately <b>not</b> a {@code SkinnedMeshRendererComponent} with nothing bound. That is
+     * what an import produced for a model like this, and it draws — the bind pose, for ever, through
+     * a path that quantises weights it does not have and pins every vertex to a joint that does not
+     * exist.
+     */
+    public static ResourceLocation createPropPrefab() {
+        ESObject root = new ESObject("Prop");
+        var renderer = root.addComponent(
+                new com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent());
+        renderer.setMeshName(com.lowdragmc.entitystudio.gui.editor.example.CharacterExample
+                .writeAsset(com.lowdragmc.entitystudio.gui.editor.resource.MeshResource.INSTANCE,
+                        "PropCube", propCube()));
+        renderer.setMaterials(new String[]{
+                com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
+                        com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource.INSTANCE,
+                        "PropMaterial",
+                        com.lowdragmc.entitystudio.core.material.MaterialData
+                                .defaultMaterial("PropMaterial"))});
+        return writePrefab("Prop", root);
+    }
+
+    /** A unit cube at the origin, one material slot, no joints and no weights. */
+    private static com.lowdragmc.entitystudio.core.mesh.Mesh propCube() {
+        float[][] faces = {
+                {0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+        float[] positions = new float[6 * 4 * 3];
+        float[] normals = new float[6 * 4 * 3];
+        float[] uv0 = new float[6 * 4 * 2];
+        int[] indices = new int[6 * 6];
+        for (int f = 0; f < 6; f++) {
+            float[] n = faces[f];
+            // two vectors spanning the face, picked so the quad is never degenerate
+            float[] u = Math.abs(n[1]) > 0.5f ? new float[]{1, 0, 0} : new float[]{0, 1, 0};
+            float[] v = {n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]};
+            for (int corner = 0; corner < 4; corner++) {
+                float su = (corner == 1 || corner == 2) ? 0.5f : -0.5f;
+                float sv = (corner >= 2) ? 0.5f : -0.5f;
+                int p = (f * 4 + corner) * 3;
+                positions[p] = n[0] * 0.5f + u[0] * su + v[0] * sv;
+                positions[p + 1] = n[1] * 0.5f + u[1] * su + v[1] * sv;
+                positions[p + 2] = n[2] * 0.5f + u[2] * su + v[2] * sv;
+                normals[p] = n[0];
+                normals[p + 1] = n[1];
+                normals[p + 2] = n[2];
+                int t = (f * 4 + corner) * 2;
+                uv0[t] = su + 0.5f;
+                uv0[t + 1] = sv + 0.5f;
+            }
+            int base = f * 4;
+            int i = f * 6;
+            indices[i] = base;
+            indices[i + 1] = base + 1;
+            indices[i + 2] = base + 2;
+            indices[i + 3] = base + 2;
+            indices[i + 4] = base + 3;
+            indices[i + 5] = base;
+        }
+        return new com.lowdragmc.entitystudio.core.mesh.Mesh("PropCube", new String[0],
+                new org.joml.Matrix4f[0],
+                new com.lowdragmc.entitystudio.core.mesh.SubMesh[]{
+                        new com.lowdragmc.entitystudio.core.mesh.SubMesh(
+                                0, positions, normals, uv0, null, null, null, indices)});
+    }
 }
