@@ -186,6 +186,21 @@ public final class CharacterExample {
      * "the watcher looked" cannot outrun it; a one-second stand-in was over before the watcher saw it.
      */
     static final float MIN_ATTACK_SECONDS = 3f;
+    /**
+     * <b>The notify state during which a montage may be cut short by something else</b> — the
+     * recovery of a swing, the tail of a dodge.
+     *
+     * <p>The answer to "the recovery is too long and I have to wait to stand still before I can do
+     * anything". Nothing here decides <i>what</i> may cut in; a script reads the window
+     * ({@code Montage In Window}) and decides — a light attack plays over it, a direction stops it.
+     *
+     * <p>⚠️ Here rather than on one example because two of them write it and a third reads it, and
+     * the name is the contract between the montage and the script. It moved here from
+     * {@code SwordCharacterExample} when the four-way character wanted the same window; a second
+     * constant with the same literal is how the two would drift apart.
+     */
+    public static final String CANCEL_WINDOW = "CancelWindow";
+
     /** Suffix of the dodge montage's asset and name, and its four section names. */
     public static final String DODGE = "Dodge";
     public static final String DODGE_F = "F";

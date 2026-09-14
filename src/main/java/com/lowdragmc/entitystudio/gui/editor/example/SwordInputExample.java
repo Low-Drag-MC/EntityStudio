@@ -739,7 +739,7 @@ public final class SwordInputExample {
         // advancing it.
         NodeModel cancelOpened = addNode(model, EsMontageNodes.OnMontageNotifyBegin.class,
                 new Vector2f(0, y + 1200));
-        setOption(cancelOpened, "filter", SwordCharacterExample.CANCEL_WINDOW);
+        setOption(cancelOpened, "filter", CharacterExample.CANCEL_WINDOW);
         // only on the driving copy: a notify fires on every copy, and the server replays what the
         // request below asks for — see spendBuffer's note
         NodeModel driving = addNode(model, EsScriptNodes.IsLocallyControlled.class,
@@ -828,7 +828,7 @@ public final class SwordInputExample {
      */
     private static NodeModel cancelable(CustomGraphModelImpl model, float x, float y) {
         NodeModel node = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(x, y));
-        setOption(node, "window", SwordCharacterExample.CANCEL_WINDOW);
+        setOption(node, "window", CharacterExample.CANCEL_WINDOW);
         return node;
     }
 

@@ -1347,7 +1347,7 @@ public class SwordCharacterScenario implements UIScenario {
     private static boolean cancelable(TestContext ctx) {
         AnimationBlueprintComponent blueprint = playerBlueprint(ctx);
         return blueprint != null
-                && blueprint.montages().isWindowOpen(SwordCharacterExample.CANCEL_WINDOW);
+                && blueprint.montages().isWindowOpen(CharacterExample.CANCEL_WINDOW);
     }
 
     // ---- vanilla's own click ----

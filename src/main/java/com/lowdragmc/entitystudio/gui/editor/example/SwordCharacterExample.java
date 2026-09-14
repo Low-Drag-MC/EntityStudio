@@ -72,6 +72,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.CANCEL_WINDOW;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.CROUCHING;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DAMAGE_WINDOW;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIRECTION;
@@ -203,20 +204,12 @@ public final class SwordCharacterExample {
     /** The notify state during which the next light stage (or the finisher) may be started. */
     public static final String COMBO_WINDOW = "ComboWindow";
     /**
-     * <b>The notify state during which this montage may be cut short by something else</b> — the
-     * recovery of a heavy swing, the tail of a dodge.
-     *
-     * <p>The answer to "the recovery is too long and I have to wait to stand still before I can do
-     * anything". Nothing here decides <i>what</i> may cut in; the script reads the window
-     * ({@code Montage In Window}) and decides — a light attack plays over it, movement stops it. See
-     * {@code SwordInputExample.cancelable}.
-     *
-     * <p>⚠️ Deliberately <b>not</b> on the light chain's stages: their continuation is
-     * {@value #COMBO_WINDOW}, which hands over to the next stage rather than starting a new montage,
-     * and a stage that was cancelable as well would answer a press with the first stage again instead
-     * of the next one.
+     * ⚠️ <b>Deliberately not on the light chain's stages</b>, unlike the heavy and the dodges: their
+     * continuation is {@value #COMBO_WINDOW}, which hands over to the next stage rather than starting
+     * a new montage, and a stage that was cancelable as well would answer a press with the first
+     * stage again instead of the next one. The window itself is
+     * {@link CharacterExample#CANCEL_WINDOW}, which two examples now write.
      */
-    public static final String CANCEL_WINDOW = "CancelWindow";
     public static final String HEAVY_SECTION = "Heavy";
     public static final String FINISHER_SECTION = "Finisher";
     public static final String DODGE_F = "F";
@@ -418,7 +411,7 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * {@value #CANCEL_WINDOW} from {@code from} to {@code until}.
+     * {@value CharacterExample#CANCEL_WINDOW} from {@code from} to {@code until}.
      *
      * <p>⚠️⚠️ <b>All the way to the end, and NOT shortened by the blend-out</b> — which is the opposite
      * of what {@link #QUEUE_GUARD} does to the combo window, on purpose. Queueing a link onto a montage
