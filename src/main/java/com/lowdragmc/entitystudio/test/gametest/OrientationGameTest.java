@@ -473,4 +473,44 @@ public final class OrientationGameTest {
                 64f, pig.getYRot(), 1e-3f);
         helper.succeed();
     }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A mover that is only watching does not get to say which way the body faces.</b>
+     *
+     * <p>An observing mover ({@code ESMountFlags} without {@code CONTROL}) never writes its facing to
+     * the host — {@code applyOrientation} returns early — and <b>nothing writes the host's facing back
+     * into it either</b>: {@code state.yaw} is seeded once when the prefab is attached and from then on
+     * is whatever our own solver made of it, which follows the direction of <i>travel</i>.
+     *
+     * <p>So asking it "which way is this body pointing" answered with where the thing was going while
+     * the body faced where its owner was looking, and everything drawn from that answer — every
+     * additive mount, and the camera — swam against the body it was attached to. Found by wearing a
+     * physics ribbon: <i>"我原地转相机朝向…这个东西一点都不贴身会有闪烁瞬移感"</i>, and it did not turn
+     * with the player at all until they started moving.
+     *
+     * <p>The rule, stated once: <b>when nothing is driving a body, the body is the authority on its own
+     * facing.</b> When something is driving it, that thing is — and the two agree, because a driving
+     * mover writes its yaw onto the host every tick.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWatchingMoverDoesNotDecideTheBodysFacing(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        LivingEntity pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
+
+        CharacterMovementComponent watching = MoverPrefabs.observe(pig);
+        assertTrue(helper, "the decoration brought a mover to watch with", watching != null);
+        watching.state().yaw = 90f;      // where our own solver drifted to
+        pig.yBodyRot = -30f;             // where the body actually faces
+        assertEq(helper, "the host decides while nothing is driving it",
+                -30f, IESEntity.of(pig).esBodyYaw(), 1e-3f);
+
+        // …and the moment something IS driving, that is the answer again — it is the replicated one,
+        // and it is what the host's own angle was written from
+        CharacterMovementComponent driving = MoverPrefabs.give(pig);
+        driving.state().yaw = 120f;
+        assertEq(helper, "and a driving mover takes it back",
+                120f, IESEntity.of(pig).esBodyYaw(), 1e-3f);
+        helper.succeed();
+    }
 }

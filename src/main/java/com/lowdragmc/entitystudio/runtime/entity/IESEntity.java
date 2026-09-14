@@ -126,21 +126,43 @@ public interface IESEntity {
      * direction, so the mount on a mob's back swung a quarter turn every time the mob glanced
      * sideways.
      *
-     * <p>The mover comes first because it is the one that is <i>replicated</i>. Vanilla broadcasts
-     * no body angle at all: every client re-derives {@code yBodyRot} locally from the direction it
-     * has watched the entity travel, which is a good guess for a cow and exactly the wrong answer
-     * for a body deliberately facing somewhere other than its travel direction. A driven entity's
-     * {@code yBodyRot} does agree with this — the mover writes it there every tick, and
+     * <p>A <b>driving</b> mover comes first because it is the one that is <i>replicated</i>. Vanilla
+     * broadcasts no body angle at all: every client re-derives {@code yBodyRot} locally from the
+     * direction it has watched the entity travel, which is a good guess for a cow and exactly the
+     * wrong answer for a body deliberately facing somewhere other than its travel direction. A driven
+     * entity's {@code yBodyRot} does agree with this — the mover writes it there every tick, and
      * {@code LivingEntityMixin} stops vanilla writing over it — so the two are consistent; this is
      * simply the one that is true first.
+     *
+     * <p>⚠️⚠️⚠️ <b>Driving, and that word is the whole of it.</b> A mover on a mount without
+     * {@code CONTROL} is <i>observing</i>: {@code applyOrientation} returns without writing, and
+     * nothing ever writes the host's facing back into its {@code state.yaw} either — it is seeded once
+     * when the prefab is attached and from then on it is whatever our own solver makes of it, which
+     * follows the direction of <b>travel</b>. Asking that mover which way the body faces therefore
+     * answered with the travel direction while the player's body faced the mouse, so anything worn
+     * additively swam against the body it was worn on: it did not turn when the player turned on the
+     * spot, and it turned when they strafed. Reported as <i>"一点都不贴身会有闪烁瞬移感"</i>. When
+     * nothing is driving, the host <b>is</b> the authority on its own facing.
      */
     default float esBodyYaw() {
-        MovementView mover = esMovement();
+        MovementView mover = esDrivingMovement();
         if (mover != null) {
             return mover.yaw();
         }
         Entity self = esSelf();
         return self instanceof LivingEntity living ? living.yBodyRot : self.getYRot();
+    }
+
+    /**
+     * The mover that is allowed to <b>write</b> to this entity, or null — see {@link #esBodyYaw}.
+     *
+     * <p>Not {@link #esMovement}, which answers "is there a mover here at all" and is what a script
+     * reading speed or a debug view wants. The difference only matters for the questions whose answer
+     * the host also holds, which is why it is two methods rather than one with a flag.
+     */
+    @Nullable
+    default MovementView esDrivingMovement() {
+        return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(esSelf());
     }
 
     /**
@@ -153,7 +175,7 @@ public interface IESEntity {
      *                     <i>now</i> rather than about a frame
      */
     default Quaternionf esOrientation(float partialTicks, Quaternionf dest) {
-        MovementView mover = esMovement();
+        MovementView mover = esDrivingMovement();
         if (mover != null) {
             return mover.renderOrientation(partialTicks, dest);
         }

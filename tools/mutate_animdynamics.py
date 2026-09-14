@@ -376,6 +376,14 @@ GAMETEST_MUTATIONS = [
      "                var spheres = rowsOption(node, \"sphericalLimits\",",
      "                var spheres = rowsOption(node, \"sphericalLimits_dropped\","),
 
+    # ⚠️ Not about the solver, and here anyway: it decides which way the SPACE the chain is simulated
+    # in is pointing. A mover that is only watching its host answers with the direction of travel,
+    # so anything worn additively swam against the body wearing it — see esBodyYaw's note.
+    ("a mover that is only watching still decides which way the body faces",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/IESEntity.java",
+     "        MovementView mover = esDrivingMovement();\n        if (mover != null) {\n            return mover.yaw();",
+     "        MovementView mover = esMovement();\n        if (mover != null) {\n            return mover.yaw();"),
+
     # A vector option — the external force — is the first non-scalar the export carries. Dropped
     # to toString() it arrives as text and the compiler reads nothing: the force is silently zero.
     ("a vector option is exported as text, so the external force never reaches the solver",
