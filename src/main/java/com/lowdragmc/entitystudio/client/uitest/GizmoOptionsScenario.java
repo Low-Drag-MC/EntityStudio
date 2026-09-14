@@ -78,7 +78,8 @@ public class GizmoOptionsScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "collision").guiScale(2).scenarioTimeoutMs(90_000);
+        options.tags("entitystudio", "editor", "collision").guiScale(2).scenarioTimeoutMs(90_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

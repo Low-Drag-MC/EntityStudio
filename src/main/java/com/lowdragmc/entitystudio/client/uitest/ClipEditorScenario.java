@@ -78,7 +78,8 @@ public class ClipEditorScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "clip", "resource").guiScale(2).scenarioTimeoutMs(300_000);
+        options.tags("entitystudio", "clip", "resource").guiScale(2).scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -211,7 +212,11 @@ public class ClipEditorScenario implements UIScenario {
                 // Settings duration row reads the effective duration and writes the authored floor,
                 // so the widget's own rounded display came back as an edit — every rebuild, with no
                 // history entry to show for it, and Save cleared the flag for exactly one frame.
+                // ⚠️ The wait is its own step. A settle idles AFTER the step it is on and the builder
+                // gives it to the NEXT one added, so `settleMs(900).check(..)` idled after asserting
+                // and "stays clean while nobody edits it" was decided one frame in.
                 .settleMs(900)
+                .step("leave it alone for a second", ctx -> { })
                 .check("and an untouched document is not dirty", ctx -> {
                     ClipEditorView view = copyView(ctx);
                     ctx.require("the copy is open", view != null);
@@ -277,6 +282,7 @@ public class ClipEditorScenario implements UIScenario {
                 // what an author sees, and which no check that looks once can tell from a real
                 // edit. Nothing between these two reads touched the clip.
                 .settleMs(900)
+                .step("stand still again", ctx -> { })
                 .check("and an idle editor does not dirty itself again", ctx -> {
                     ctx.log("after ~18 idle ticks: version " + copyView(ctx).documentVersion()
                             + ", saved at " + copyView(ctx).savedVersion());

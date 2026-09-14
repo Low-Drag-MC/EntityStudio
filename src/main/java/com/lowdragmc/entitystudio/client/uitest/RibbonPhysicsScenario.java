@@ -104,7 +104,8 @@ public class RibbonPhysicsScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "animation").guiScale(2).scenarioTimeoutMs(300_000);
+        options.tags("entitystudio", "world", "animation").guiScale(2).scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

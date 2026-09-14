@@ -45,7 +45,8 @@ public class PrefabAssetScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "prefab").guiScale(2).scenarioTimeoutMs(180_000);
+        options.tags("entitystudio", "prefab").guiScale(2).scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

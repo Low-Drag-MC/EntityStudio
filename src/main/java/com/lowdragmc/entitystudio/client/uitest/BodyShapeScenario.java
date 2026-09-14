@@ -45,7 +45,7 @@ public class BodyShapeScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "movement")
-                .guiScale(2).scenarioTimeoutMs(240_000);
+                .guiScale(2).scenarioTimeoutMs(240_000).settleAfterAssertions(false);
     }
 
     @Override

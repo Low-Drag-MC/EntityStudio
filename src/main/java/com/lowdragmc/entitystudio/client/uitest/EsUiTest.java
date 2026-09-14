@@ -66,6 +66,22 @@ public final class EsUiTest {
     /** Outliner rows carry ids of their own ({@code AbpOutlinerPanel.rowId}) — see {@link #row}. */
     public static final String ROW = "#es_row_";
 
+    // ⚠️ Why every scenario here says `settleAfterAssertions(false)`, and why none of them lowers
+    // `defaultSettleMs`.
+    //
+    // Measured over a full sweep: 70% of this suite's wall clock was settle and 18% was the steps
+    // themselves — the four editor scenarios idled 207 seconds to do 14 seconds of work. Of that,
+    // 215 seconds sat on ASSERT steps, 160 of them written by hand as `.settleMs(400).check(..)`.
+    // A settle runs AFTER the step it is attached to, so not one of those ever delayed its own
+    // assertion; they only delayed whatever came next. Dropping them cannot turn a red green —
+    // every assertion keeps the timing it already had, which comes from the settle of the step
+    // before it — so the option is a straight removal of dead time.
+    //
+    // The 60 ms default is a different thing and is load-bearing: it is one client tick plus a
+    // margin, and `ModularUI#tick()` at 20 Hz is what refreshes data-bound labels. At 30 ms
+    // es_skeleton_editor went red on "and it followed back", where the step before types a profile
+    // name into a field and the row below had not caught up yet. Leave it at 60.
+
     private EsUiTest() {
     }
 

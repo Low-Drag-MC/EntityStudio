@@ -40,7 +40,8 @@ public class FxPlayerWorldScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "fx").guiScale(2).scenarioTimeoutMs(300_000);
+        options.tags("entitystudio", "world", "fx").guiScale(2).scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

@@ -19,6 +19,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
@@ -53,6 +54,11 @@ public class MaterialEditorScenario implements UIScenario {
     private static final String PATH = "es.material.path";
     private static final String TEXTURE = "hf_murasama";
     private static final String TYPED = "sword";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.settleAfterAssertions(false);
+    }
 
     @Override
     public void define(ScenarioBuilder s) {

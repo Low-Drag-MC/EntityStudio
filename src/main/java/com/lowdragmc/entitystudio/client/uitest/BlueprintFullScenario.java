@@ -38,7 +38,8 @@ public class BlueprintFullScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "abp", "preview").guiScale(2).scenarioTimeoutMs(240_000);
+        options.tags("entitystudio", "abp", "preview").guiScale(2).scenarioTimeoutMs(240_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

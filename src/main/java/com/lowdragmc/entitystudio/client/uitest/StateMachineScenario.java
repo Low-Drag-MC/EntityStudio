@@ -43,7 +43,7 @@ public class StateMachineScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "abp", "state_machine").guiScale(2);
+        options.tags("entitystudio", "abp", "state_machine").guiScale(2).settleAfterAssertions(false);
     }
 
     @Override

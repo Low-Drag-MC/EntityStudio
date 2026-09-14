@@ -18,7 +18,7 @@ public class EditorShellScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "smoke").guiScale(2);
+        options.tags("entitystudio", "editor", "smoke").guiScale(2).settleAfterAssertions(false);
     }
 
     @Override

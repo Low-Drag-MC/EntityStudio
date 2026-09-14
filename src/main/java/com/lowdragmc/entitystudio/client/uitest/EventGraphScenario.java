@@ -31,7 +31,8 @@ public class EventGraphScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "abp", "event").guiScale(2).scenarioTimeoutMs(180_000);
+        options.tags("entitystudio", "abp", "event").guiScale(2).scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -247,18 +248,28 @@ public class EventGraphScenario implements UIScenario {
                 .check("and the blueprint still compiles", ctx -> instance(ctx) != null));
 
         s.group("it drives the variable in the running preview", g -> g
+                // ⚠️ The rename above recompiles the preview. Without a beat here the setFloat below
+                // lands on the instance that is about to be replaced, and Blend then sits at 0.0 for
+                // the rest of the group — which reads as "the ease is broken", not as "the write
+                // went nowhere". It used to get this beat by accident, from the idle after the
+                // assertion that closed the previous group.
+                .settleMs(300).step("let the rename's recompile land", ctx -> { })
                 .step("set Speed and let one update pass", ctx -> {
                     AnimGraphInstance inst = instance(ctx);
                     inst.setFloat(inst.paramIndex("Speed"), 10f);
                     ctx.put(FIRST, blend(ctx));
                 })
                 // eased, not snapped: the first update closes rate × dt of the gap, no more
-                .settleMs(600).check("Blend moved towards Speed without jumping to it", ctx -> {
+                .check("Blend moved towards Speed without jumping to it", ctx -> {
                     float now = blend(ctx);
                     ctx.log("Blend " + ctx.<Float>get(FIRST) + " -> " + now + " (target 10)");
                     return now > 0.05f && now <= 10.001f;
                 })
-                .settleMs(900).check("and it converges on the target", ctx -> {
+                // an idle step of its own: a settle runs AFTER the step it is attached to, so
+                // `settleMs(600).check(..)` asked the question a frame in and slept once it had the
+                // answer. The wait belongs between the two assertions, which is what this is.
+                .settleMs(600).step("give the ease time to finish", ctx -> { })
+                .check("and it converges on the target", ctx -> {
                     float now = blend(ctx);
                     ctx.log("Blend settled at " + now);
                     return Math.abs(now - 10f) < 0.5f;

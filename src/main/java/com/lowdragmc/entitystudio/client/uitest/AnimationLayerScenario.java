@@ -32,7 +32,8 @@ public class AnimationLayerScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "abp", "layers").guiScale(2).scenarioTimeoutMs(180_000);
+        options.tags("entitystudio", "abp", "layers").guiScale(2).scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

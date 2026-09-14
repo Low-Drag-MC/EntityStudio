@@ -73,7 +73,7 @@ public class PlayerScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "movement")
-                .guiScale(2).scenarioTimeoutMs(300_000);
+                .guiScale(2).scenarioTimeoutMs(300_000).settleAfterAssertions(false);
     }
 
     @Override
@@ -336,7 +336,7 @@ public class PlayerScenario implements UIScenario {
                 return stance != null && stance.prone;
             });
 
-            g.settleMs(WALK_MS).check("and it is crawling, not walking", ctx -> {
+            g.check("and it is crawling, not walking", ctx -> {
                 MovementComponent mover = clientMover(ctx);
                 float now = mover == null ? 0f : mover.horizontalSpeed();
                 float before = ctx.get(UPRIGHT_SPEED);
@@ -345,6 +345,11 @@ public class PlayerScenario implements UIScenario {
                 // the mode rather than merely reaching the state
                 return now < before * 0.5f && now > 0f;
             });
+
+            // ⚠️ An idle step of its own: the server only learns about the stance from the next
+            // movement request, and the settle that used to buy that time was written on the
+            // assertion above — where it idled once the answer was already in.
+            g.settleMs(WALK_MS).step("let the request reach the server", ctx -> { });
 
             // ⚠️ The half that could not be faked locally. The script runs on THIS client and
             // nowhere else; the server only ever sees the request. So a server that agrees the body

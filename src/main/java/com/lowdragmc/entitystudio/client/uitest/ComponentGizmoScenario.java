@@ -48,7 +48,8 @@ public class ComponentGizmoScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "camera").guiScale(2).scenarioTimeoutMs(90_000);
+        options.tags("entitystudio", "editor", "camera").guiScale(2).scenarioTimeoutMs(90_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

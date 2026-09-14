@@ -129,7 +129,8 @@ public class ClipAuthoringScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "clip", "authoring").guiScale(2).scenarioTimeoutMs(300_000);
+        options.tags("entitystudio", "clip", "authoring").guiScale(2).scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -1337,11 +1338,17 @@ public class ClipAuthoringScenario implements UIScenario {
             Integer last = ctx.get(REBUILDS_BEFORE);
             ctx.put(REBUILDS_BEFORE, now);
             return last != null && last == now;
-        }).step("note the rebuild count", ctx -> {
-            ctx.put(REBUILDS_BEFORE, view(ctx).timeline().rebuildCount());
-            ctx.put(SIGNATURE_BEFORE, view(ctx).timeline().rowSignatureForTest());
         })
+                // ⚠️ The settle goes on the step BEFORE the check, not between them. It idles AFTER
+                // the step it is attached to (`Step.settleMs`, `UITestRunner.completeStep`), and a
+                // builder consumes it on the NEXT step added — so written the other way round the
+                // 700 ms landed after the assertion and this asked "did it rebuild" a single frame
+                // after noting the count. The log below says ~14 idle ticks; it was one.
                 .settleMs(700)
+                .step("note the rebuild count, then stand still", ctx -> {
+                    ctx.put(REBUILDS_BEFORE, view(ctx).timeline().rebuildCount());
+                    ctx.put(SIGNATURE_BEFORE, view(ctx).timeline().rowSignatureForTest());
+                })
                 .check("an idle timeline does not rebuild itself", ctx -> {
                     int before = ctx.get(REBUILDS_BEFORE);
                     int now = view(ctx).timeline().rebuildCount();

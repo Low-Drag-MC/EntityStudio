@@ -64,7 +64,8 @@ public class ScriptEventParamsScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "script").guiScale(2).scenarioTimeoutMs(120_000);
+        options.tags("entitystudio", "editor", "script").guiScale(2).scenarioTimeoutMs(120_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

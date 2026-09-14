@@ -41,6 +41,18 @@ public class FlightToggleScenario implements UIScenario {
     private static final String MOUNT = "control";
     private static final String HEIGHT = "es.flight.height";
 
+    /**
+     * ⚠️ This one keeps the idle after its assertions, unlike the rest of the suite.
+     *
+     * <p>The double tap has to fit inside {@code RepeatedTapTrigger}'s window, and that window is
+     * <b>real seconds</b> — {@code ESInputRuntime.advance} is fed the wall clock since the previous
+     * frame, so a press is a tap only if it is released within 0.2 s and the second press lands
+     * within 0.5 s of the first. The runner issues one step per rendered frame, so how long the tap
+     * takes is how long four frames take. Dropping the idle everywhere else in the suite does not
+     * make this scenario faster; it makes the other three shards busier, the frames longer, and the
+     * tap stop being a tap. It passes on its own and went red twice in a four-way sweep, always as
+     * "the body fell for fifteen seconds". Eleven assertions are not worth a second of idle.
+     */
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "movement")
@@ -135,7 +147,14 @@ public class FlightToggleScenario implements UIScenario {
 
             // ⚠️ A settle and a check rather than a waitUntil: this asserts that something does NOT
             // happen, and a waitUntil for the negative would pass on its first poll.
-            g.settleMs(1200).check("no flight, however creative the player is", ctx -> {
+            //
+            // ⚠️⚠️ The settle is on an idle step of its own, BEFORE the check. A step's settle idles
+            // AFTER that step, and the builder gives it to the next step added — so
+            // `settleMs(1200).check(..)` idled 1200 ms after asserting, and the assertion itself ran
+            // one frame after the last tap. The negative this whole comment defends was being made
+            // twenty times too early.
+            g.settleMs(1200).step("give it a second to happen, if it is going to", ctx -> { });
+            g.check("no flight, however creative the player is", ctx -> {
                 MovementComponent mover = mover(ctx);
                 if (mover == null) {
                     return false;

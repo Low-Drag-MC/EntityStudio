@@ -52,7 +52,8 @@ public class BlendSpaceScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "blendspace", "preview").guiScale(2).scenarioTimeoutMs(240_000);
+        options.tags("entitystudio", "blendspace", "preview").guiScale(2).scenarioTimeoutMs(240_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

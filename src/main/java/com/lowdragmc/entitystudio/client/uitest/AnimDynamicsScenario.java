@@ -75,6 +75,13 @@ public class AnimDynamicsScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        // ⚠️ This one keeps the idle after its assertions, unlike the rest of the suite. Its control
+        // is "how far the link drifts on its own over the same frames", and how far that is depends
+        // on where in the fox's walk cycle those frames land — so every measurement here is phase
+        // sensitive, and moving the steps earlier moved the phase. With the idle dropped the control
+        // came out at 1.26 ball radii and the group went red without the ball changing at all. The
+        // fourteen assertions here are worth about three seconds of idle; not worth re-tuning a
+        // physics control for.
         options.tags("entitystudio", "world", "animation").guiScale(2).scenarioTimeoutMs(300_000);
     }
 

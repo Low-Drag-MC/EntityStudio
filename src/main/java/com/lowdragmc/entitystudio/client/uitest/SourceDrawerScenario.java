@@ -28,7 +28,8 @@ public class SourceDrawerScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "resource").guiScale(2).scenarioTimeoutMs(120_000);
+        options.tags("entitystudio", "resource").guiScale(2).scenarioTimeoutMs(120_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

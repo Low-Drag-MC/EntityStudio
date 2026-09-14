@@ -148,7 +148,7 @@ public class SwordCharacterScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "movement", "animation", "montage")
-                .guiScale(2).scenarioTimeoutMs(600_000);
+                .guiScale(2).scenarioTimeoutMs(600_000).settleAfterAssertions(false);
     }
 
     @Override
@@ -1104,8 +1104,12 @@ public class SwordCharacterScenario implements UIScenario {
                 ctx.put(TEST_BLOCK, pos.asLong());
                 return true;
             });
-            g.step("click the vanilla attack key", ctx -> vanillaAttack(ctx));
-            g.settleMs(750).check("third person: the block is untouched, on the server too", ctx -> {
+            // ⚠️ The wait belongs to the CLICK, not to the check. A settle idles after its own step
+            // and the builder hands it to the next one added, so this used to assert "the block is
+            // untouched" a single frame after clicking — twelve times too early for a negative that
+            // has to give the server time to break it.
+            g.settleMs(750).step("click the vanilla attack key", ctx -> vanillaAttack(ctx));
+            g.check("third person: the block is untouched, on the server too", ctx -> {
                 ctx.log("client " + clientBlock(ctx) + ", server " + serverBlock(ctx));
                 return !clientBlock(ctx).isAir() && !serverBlock(ctx).isAir();
             });

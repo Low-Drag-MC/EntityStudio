@@ -87,6 +87,11 @@ public class AnimDynamicsRideScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        // ⚠️ Keeps the idle after its assertions — see AnimDynamicsScenario. What it measures is how
+        // far the simulated tail has diverged from the animated one, which is a quantity that grows
+        // with elapsed time; with the idle dropped the two were still 0.015 apart, on a rig whose
+        // bones are 0.44 long, and "the simulation was moving the tail" went red on a simulation
+        // that had simply not been given a moment yet.
         options.tags("entitystudio", "world", "animation").guiScale(2).scenarioTimeoutMs(300_000);
     }
 

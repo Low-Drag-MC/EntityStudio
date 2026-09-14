@@ -59,7 +59,7 @@ public class SwimScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "movement")
-                .guiScale(2).scenarioTimeoutMs(300_000);
+                .guiScale(2).scenarioTimeoutMs(300_000).settleAfterAssertions(false);
     }
 
     @Override
@@ -117,14 +117,19 @@ public class SwimScenario implements UIScenario {
         // failed here and both were green: from outside at eye level the shot was of the tub's outer
         // wall, and from above the rim the near wall occluded the interior. Neither had the subject
         // in it, and neither had any check that would notice.
-        s.server("stand in the water beside it", sc -> {
+        // ⚠️ The settle goes BEFORE the step, so it belongs to the teleport. Written after it
+        // (`.server(..).settleMs(800)`) the builder handed the 800 ms to the next step added — the
+        // assertion below — where it idled once that answer was already in. What needs the time is
+        // the client: the camera is where the teleport put it only after the client has been told,
+        // and a shot taken before that is of the old position, with no water in front of the lens.
+        s.settleMs(800).server("stand in the water beside it", sc -> {
             StudioEntity subject = subject(sc);
             var player = sc.player();
             player.getAbilities().flying = true;   // or the observer sinks while the shot is taken
             player.onUpdateAbilities();
             player.connection.teleport(subject.getX() + 3, subject.getY() + 0.5,
                     subject.getZ(), 90f, 0f);   // yaw 90 faces -X, straight at the subject
-        }).settleMs(800);
+        });
 
         // ⚠️ Every other mode assertion in this file is checkServer, so until this existed the
         // client half of mode replication was never verified at all — and this round replaced how it
@@ -179,11 +184,12 @@ public class SwimScenario implements UIScenario {
         // made is "this is real water at a real position", and a camera inside the player standing
         // in it says that just as well as one inside the subject — without a framework whose only
         // purpose was to move the camera somewhere else.
-        s.server("stand in the tub", sc -> {
+        // ⚠️ The settle belongs to the teleport — see the framing above.
+        s.settleMs(500).server("stand in the tub", sc -> {
             StudioEntity subject = subject(sc);
             sc.player().connection.teleport(subject.getX(), subject.getY() + 0.5, subject.getZ(),
                     90f, 0f);
-        }).settleMs(500)
+        })
                 // The only check in this file computed by the renderer rather than declared by the
                 // simulation: the frame that was drawn came from inside something really submerged,
                 // which nothing but real water at a real camera position produces.
@@ -232,11 +238,13 @@ public class SwimScenario implements UIScenario {
         // things this scenario claims at the end: the subject standing on dry land, and a world with
         // no tub in it. Taken from inside the subject it was a picture of grass, which is evidence of
         // the second and none of the first.
-        s.server("look at it on dry land", sc -> {
+        // ⚠️ The settle belongs to the teleport, not to the assertion after it — see the framing
+        // above.
+        s.settleMs(800).server("look at it on dry land", sc -> {
                     StudioEntity subject = subject(sc);
                     sc.player().connection.teleport(subject.getX() + 4, subject.getY() + 1.5,
                             subject.getZ(), 90f, 10f);
-                }).settleMs(800)
+                })
                 .check("and it is there to be looked at", ctx -> {
                     var subject = EsUiTest.studioEntity(ctx);
                     var camera = ctx.mc().gameRenderer.getMainCamera();

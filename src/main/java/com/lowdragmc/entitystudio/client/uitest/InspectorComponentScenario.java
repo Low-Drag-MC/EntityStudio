@@ -69,7 +69,8 @@ public class InspectorComponentScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "editor", "inspector").guiScale(2).scenarioTimeoutMs(120_000);
+        options.tags("entitystudio", "editor", "inspector").guiScale(2).scenarioTimeoutMs(120_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

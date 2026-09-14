@@ -72,7 +72,8 @@ public class ColliderOutlineScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "world", "collision").guiScale(2).scenarioTimeoutMs(300_000);
+        options.tags("entitystudio", "world", "collision").guiScale(2).scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

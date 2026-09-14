@@ -83,7 +83,8 @@ public class SkeletonEditorScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "skeleton", "preview").guiScale(2).scenarioTimeoutMs(240_000);
+        options.tags("entitystudio", "skeleton", "preview").guiScale(2).scenarioTimeoutMs(240_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

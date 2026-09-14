@@ -48,7 +48,8 @@ public class WorldPushScenario implements UIScenario {
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "movement", "push").guiScale(2)
                 .scenarioTimeoutMs(300_000)
-                .defaultTimeoutMs(20_000);
+                .defaultTimeoutMs(20_000)
+                .settleAfterAssertions(false);
     }
 
     @Override

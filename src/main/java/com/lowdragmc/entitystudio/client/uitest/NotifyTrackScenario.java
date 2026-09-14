@@ -117,7 +117,8 @@ public class NotifyTrackScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "clip", "notify").guiScale(2).scenarioTimeoutMs(240_000);
+        options.tags("entitystudio", "clip", "notify").guiScale(2).scenarioTimeoutMs(240_000)
+                .settleAfterAssertions(false);
     }
 
     @Override
@@ -1403,7 +1404,10 @@ public class NotifyTrackScenario implements UIScenario {
                     });
             // ⚠️ > 0 as well as "the same": an empty scene is trivially the same as an empty scene,
             // and that is exactly what a preview whose effects are not held to the playhead shows.
-            g.settleMs(900).check("a second of standing still changes nothing: the scene is paused with the playhead", ctx -> {
+            // ⚠️ An idle step, then the check. A settle idles AFTER its own step and the builder gives
+            // it to the next one added, so `settleMs(900).check(..)` spent the second after asserting.
+            g.settleMs(900).step("stand still with the playhead where it is", ctx -> { });
+            g.check("a second of standing still changes nothing: the scene is paused with the playhead", ctx -> {
                 int now = effects(ctx).liveParticles();
                 ctx.log("particles after a second of standing still: " + ctx.<Integer>get(SCRUB_PARTICLES) + " -> " + now);
                 return now > 0 && now == ctx.<Integer>get(SCRUB_PARTICLES);
