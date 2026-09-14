@@ -41,6 +41,12 @@ EDITOR = "src/main/java/com/lowdragmc/entitystudio/gui/editor/"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
+    ("*AnimDynamicsSimTest*",
+     "the injection's ceiling is compared in blocks against a vector in the space's units",
+     CORE + "AnimDynamicsSim.java",
+     "            clamp(externalAcceleration, settings.componentAppliedLinearAccClamp / scale);",
+     "            clamp(externalAcceleration, settings.componentAppliedLinearAccClamp);"),
+
     ("*AnimDynamicsChainTest*",
      "gravity is not applied, so nothing ever falls",
      CORE + "AnimPhys.java",
@@ -383,6 +389,16 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/entity/IESEntity.java",
      "        MovementView mover = esDrivingMovement();\n        if (mover != null) {\n            return mover.yaw();",
      "        MovementView mover = esMovement();\n        if (mover != null) {\n            return mover.yaw();"),
+
+    # ⚠️ The SECOND reader of the same rule, and a separate entry because it is a separate line: every
+    # mount is drawn through esOrientation and so is the camera, so half the fix could be reverted on
+    # its own. The signature is part of the anchor because the body is otherwise identical to the yaw's.
+    ("a mover that is only watching still decides the orientation a mount is drawn with",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/IESEntity.java",
+     "    default Quaternionf esOrientation(float partialTicks, Quaternionf dest) {\n"
+     "        MovementView mover = esDrivingMovement();",
+     "    default Quaternionf esOrientation(float partialTicks, Quaternionf dest) {\n"
+     "        MovementView mover = esMovement();"),
 
     # A vector option — the external force — is the first non-scalar the export carries. Dropped
     # to toString() it arrives as text and the compiler reads nothing: the force is silently zero.

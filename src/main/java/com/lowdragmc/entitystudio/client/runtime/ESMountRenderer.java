@@ -155,8 +155,10 @@ public final class ESMountRenderer {
             poseStack.pushPose();
             // The whole orientation, not just the yaw — a body that banks has to be drawn banked,
             // and there is no field on a Minecraft entity to read that from, which is why the answer
-            // comes from the entity's mover when it has one (IESEntity.esOrientation) and falls back
-            // to the vanilla body angle when it does not.
+            // comes from the mover that is DRIVING the entity (IESEntity.esOrientation) and falls back
+            // to the vanilla body angle when nothing is. ⚠️ Driving, not merely present: a mover on a
+            // mount without CONTROL only watches, and its yaw follows where it is going rather than
+            // where the host faces, so anything worn additively used to swim against the body.
             //
             // BODY, not look: a living entity's head turns freely while its body follows at a
             // limited rate, so reading yRot made a mount swing a full quarter turn while the host it

@@ -168,8 +168,15 @@ public interface IESEntity {
     /**
      * This body's full orientation, including the roll no Minecraft entity can hold.
      *
-     * <p>Level unless a mover says otherwise, because two of the three angles have nowhere else to
-     * come from — see {@code MovementView.roll()}.
+     * <p>Level unless a <b>driving</b> mover says otherwise, because two of the three angles have
+     * nowhere else to come from — see {@code MovementView.roll()} — and because only a mover that
+     * writes to this body is describing it rather than guessing: see {@link #esBodyYaw}, whose rule
+     * this follows exactly.
+     *
+     * <p>⚠️ So a prefab attached <b>without</b> {@code CONTROL} no longer contributes pitch or roll: a
+     * banking decoration on a body nothing is driving draws level. That is the honest answer — an
+     * observer's angles are its own simulation's, not the host's — and it is the one thing this change
+     * takes away rather than fixes.
      *
      * @param partialTicks where between the last tick and this one to draw. Pass 1 to ask about
      *                     <i>now</i> rather than about a frame

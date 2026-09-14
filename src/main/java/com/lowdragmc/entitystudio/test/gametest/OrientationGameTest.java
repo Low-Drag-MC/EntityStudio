@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -502,8 +503,17 @@ public final class OrientationGameTest {
         assertTrue(helper, "the decoration brought a mover to watch with", watching != null);
         watching.state().yaw = 90f;      // where our own solver drifted to
         pig.yBodyRot = -30f;             // where the body actually faces
+        pig.yBodyRotO = -30f;            // …last tick too, so the drawn angle is not mid-interpolation
         assertEq(helper, "the host decides while nothing is driving it",
                 -30f, IESEntity.of(pig).esBodyYaw(), 1e-3f);
+        // ⚠️ The full orientation as well, not just the yaw. It is a SECOND reader of the same rule —
+        // every mount is drawn through it, and so is the camera — and it was changed in the same breath
+        // as the yaw, so a test that pinned only the yaw would let half the fix be reverted in silence.
+        Quaternionf drawn = IESEntity.of(pig).esOrientation(1f, new Quaternionf());
+        Quaternionf hostFacing = Orientation.toQuaternion(-30f, 0f, 0f, new Quaternionf());
+        assertTrue(helper, "and the orientation it is drawn with agrees with the host, not the watcher"
+                        + " (drawn " + drawn + ", host " + hostFacing + ")",
+                Math.abs(drawn.dot(hostFacing)) > 0.999f);
 
         // …and the moment something IS driving, that is the answer again — it is the replicated one,
         // and it is what the host's own angle was written from
