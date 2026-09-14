@@ -53,13 +53,13 @@ public abstract class RootMotionModifier {
         public Phase phase = Phase.WAITING;
         /** Track seconds at which the window became active — {@code ActualStartTime}. */
         public float actualStartTime;
-        /** Where the body's feet were then, world — {@code StartTransform}'s location. */
-        public final Vector3f start = new Vector3f();
+        /** Where the body's feet were then, world — {@code StartTransform}'s location. A double, see {@link WarpTarget}. */
+        public final org.joml.Vector3d start = new org.joml.Vector3d();
         /** Which way it faced then, body yaw degrees — {@code StartTransform}'s rotation. */
         public float startYaw;
         public boolean hasCachedTarget;
         /** The target transform last applied, world — {@code CachedTargetTransform}. */
-        public final Vector3f cachedTarget = new Vector3f();
+        public final org.joml.Vector3d cachedTarget = new org.joml.Vector3d();
         public float cachedTargetYaw;
         /** Whether the warp point lookup was attempted, so a failed one is not retried every tick. */
         public boolean warpPointResolved;
@@ -102,15 +102,15 @@ public abstract class RootMotionModifier {
         public void write(ESStateOut out) {
             out.i8(phase.ordinal());
             out.f32(actualStartTime);
-            out.f32(start.x);
-            out.f32(start.y);
-            out.f32(start.z);
+            out.f64(start.x);
+            out.f64(start.y);
+            out.f64(start.z);
             out.f32(startYaw);
             out.bool(hasCachedTarget);
             if (hasCachedTarget) {
-                out.f32(cachedTarget.x);
-                out.f32(cachedTarget.y);
-                out.f32(cachedTarget.z);
+                out.f64(cachedTarget.x);
+                out.f64(cachedTarget.y);
+                out.f64(cachedTarget.z);
                 out.f32(cachedTargetYaw);
             }
             out.bool(warpPointResolved);
@@ -129,11 +129,11 @@ public abstract class RootMotionModifier {
             State state = new State();
             state.phase = Phase.byOrdinal(in.i8());
             state.actualStartTime = in.f32();
-            state.start.set(in.f32(), in.f32(), in.f32());
+            state.start.set(in.f64(), in.f64(), in.f64());
             state.startYaw = in.f32();
             state.hasCachedTarget = in.bool();
             if (state.hasCachedTarget) {
-                state.cachedTarget.set(in.f32(), in.f32(), in.f32());
+                state.cachedTarget.set(in.f64(), in.f64(), in.f64());
                 state.cachedTargetYaw = in.f32();
             }
             state.warpPointResolved = in.bool();

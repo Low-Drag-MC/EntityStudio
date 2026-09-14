@@ -176,6 +176,41 @@ public final class ESCommands {
         return shown;
     }
 
+    /**
+     * <b>Where a body is being warped to</b> — Unreal's {@code a.MotionWarping.Debug} as a listing:
+     * the warp targets it carries, the conditions on them, and the windows its montage move has
+     * open right now, so "why did the lunge stop short" can be read off rather than guessed.
+     */
+    private static int warp(CommandContext<CommandSourceStack> context)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        int shown = 0;
+        for (net.minecraft.world.entity.Entity target
+                : net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
+            String head = "#" + target.getId() + " " + target.getName().getString();
+            var warping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(target);
+            if (warping == null) {
+                context.getSource().sendSuccess(() -> Component.literal(head + ": no motion warping component"), false);
+                continue;
+            }
+            StringBuilder line = new StringBuilder(head).append(" targets ").append(warping.warpTargets());
+            if (!warping.switchOffConditions().isEmpty()) {
+                line.append(" conditions ").append(warping.switchOffConditions());
+            }
+            var mover = ESEntityRuntime.drivingMover(target);
+            if (mover != null) {
+                for (var move : mover.state().layered.moves()) {
+                    if (move instanceof com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove montage) {
+                        line.append(' ').append(montage.warping());
+                    }
+                }
+            }
+            String text = line.toString();
+            context.getSource().sendSuccess(() -> Component.literal(text), false);
+            shown++;
+        }
+        return shown;
+    }
+
     /** One jump. Edge-triggered by the solver, so this is a press and a release. */
     private static int jump(CommandContext<CommandSourceStack> context) {
         StudioEntity entity = nearest(context.getSource());
@@ -264,6 +299,9 @@ public final class ESCommands {
                 .then(Commands.literal("tags")
                         .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
                                 .executes(ESCommands::tags)))
+                .then(Commands.literal("warp")
+                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
+                                .executes(ESCommands::warp)))
                 .then(Commands.literal("walk")
                         .then(Commands.argument("speed", FloatArgumentType.floatArg(0f, 20f))
                                 .executes(ESCommands::walk)))

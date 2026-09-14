@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.warp;
 
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -65,12 +65,12 @@ public final class SwitchOffConditions {
      * @param locator answers a condition measured against another entity; {@link EntityLocator#NONE} skips those
      * @param scripts answers {@link ScriptCondition}s; null skips those
      */
-    public void evaluate(WarpTargetSet targets, Vector3f owner, float ownerYaw, EntityLocator locator,
+    public void evaluate(WarpTargetSet targets, Vector3d owner, float ownerYaw, EntityLocator locator,
                          @Nullable ConditionEvaluator scripts) {
         if (byTarget.isEmpty() || targets.isEmpty()) {
             return;
         }
-        float[] other = new float[4];
+        double[] other = new double[4];
         targets.replaceAll(target -> {
             List<SwitchOffCondition> conditions = byTarget.get(target.name());
             if (conditions == null || conditions.isEmpty()) {
@@ -109,18 +109,18 @@ public final class SwitchOffConditions {
     }
 
     @Nullable
-    private static ConditionContext contextFor(SwitchOffCondition condition, WarpTarget target, Vector3f owner,
+    private static ConditionContext contextFor(SwitchOffCondition condition, WarpTarget target, Vector3d owner,
                                                float ownerYaw, EntityLocator locator,
-                                               @Nullable ConditionEvaluator scripts, float[] scratch) {
+                                               @Nullable ConditionEvaluator scripts, double[] scratch) {
         if (condition.useWarpTargetAsLocation) {
-            return new ConditionContext(owner, ownerYaw, new Vector3f(target.x(), target.y(), target.z()),
+            return new ConditionContext(owner, ownerYaw, new Vector3d(target.x(), target.y(), target.z()),
                     target.yaw(), scripts);
         }
         if (locator == null || !locator.locate(condition.targetEntityId, "", scratch)) {
             return null;
         }
-        return new ConditionContext(owner, ownerYaw, new Vector3f(scratch[0], scratch[1], scratch[2]), scratch[3],
-                scripts);
+        return new ConditionContext(owner, ownerYaw, new Vector3d(scratch[0], scratch[1], scratch[2]),
+                (float) scratch[3], scripts);
     }
 
     @Override

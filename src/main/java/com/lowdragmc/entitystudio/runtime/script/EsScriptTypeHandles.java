@@ -41,6 +41,9 @@ public final class EsScriptTypeHandles {
     /** One playing FX — what {@code Spawn FX} returns and {@code Stop FX Instance} takes; null on a server. */
     public static final TypeHandle FX = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.runtime.fx.FxHandle.class, "FX Instance");
+    /** A motion warping switch-off condition — what the {@code Switch Off … Condition} nodes make and {@code Add Switch Off Condition} takes. */
+    public static final TypeHandle SWITCH_OFF_CONDITION = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.core.warp.SwitchOffCondition.class, "Switch Off Condition");
 
     /** A World UI's tick mode — the pin of {@code Set Tick Mode}, Unreal's {@code ETickMode}. */
     public static final TypeHandle WORLD_UI_TICK_MODE = TypeHandleHelpers.fromType(
@@ -64,6 +67,7 @@ public final class EsScriptTypeHandles {
                         Component.translatable("es.node.target.owner"), 0))));
         TypeHandleHelpers.setCustomColor(TIMER, 0xFFD9B36F);
         TypeHandleHelpers.setCustomColor(FX, 0xFFC79BFF);
+        TypeHandleHelpers.setCustomColor(SWITCH_OFF_CONDITION, 0xFFE0A66B);
     }
 
     /** Forces the class to load, so the colours are set before the first graph is drawn — and the asset handles with it. */

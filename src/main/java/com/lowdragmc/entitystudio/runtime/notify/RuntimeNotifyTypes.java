@@ -30,5 +30,8 @@ public final class RuntimeNotifyTypes {
         NotifyTypes.register(ScriptNotifyState.TYPE);
         NotifyTypes.register(AttackNotify.TYPE);
         NotifyTypes.register(TagWindowNotify.TYPE);
+        NotifyTypes.register(MotionWarpNotify.TYPE);
+        NotifyTypes.register(RootMotionScaleNotify.TYPE);
+        NotifyTypes.register(ScriptRootMotionNotify.TYPE);
     }
 }

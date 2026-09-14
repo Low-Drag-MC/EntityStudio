@@ -3650,6 +3650,62 @@ public abstract class MovementComponent extends ESComponent
         env.moveGraphs = moveGraphAssets();
         env.entities = entityLocator;
         env.resimulating = resimulating;
+        sampleWarping(entity);
+    }
+
+    // ---- motion warping (doc 34): what the montage move warps toward, read before each solve ----
+
+    /** The scripts on the host, as what the warp asks of user code; made once per host. */
+    @Nullable
+    private transient com.lowdragmc.entitystudio.runtime.warp.TreeWarpScripts warpScripts;
+    @Nullable
+    private transient Entity warpScriptsOf;
+    @Nullable
+    private transient com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator warpLocator;
+    @Nullable
+    private transient net.minecraft.world.level.Level warpLocatorOf;
+    /** True for the length of a replay, so a script does not hear a warp begin twice. */
+    transient boolean replaying;
+
+    /** The warp targets the last sample handed the solver — for a test to see the sampling happened. */
+    public com.lowdragmc.entitystudio.core.warp.WarpTargetSet stateEnvWarpTargetsForTest() {
+        return env.warpTargets;
+    }
+
+    /**
+     * The body's warp targets, resolved for this tick, and the skeleton and scripts a window may
+     * need — Unreal reads all three off the actor at the moment its adapter is called
+     * ({@code MotionWarpingCharacterAdapter.cpp:76-122}); here they are sampled with the rest of
+     * the world so that the solver reads nothing live.
+     */
+    private void sampleWarping(Entity entity) {
+        var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
+        var warping = runtime == null ? null
+                : runtime.find(com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class);
+        if (warpScripts == null || warpScriptsOf != entity) {
+            warpScripts = new com.lowdragmc.entitystudio.runtime.warp.TreeWarpScripts(entity);
+            warpScriptsOf = entity;
+        }
+        warpScripts.muted = replaying;
+        env.rootMotionScripts = warpScripts;
+        var blueprint = runtime == null ? null
+                : runtime.find(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+        env.skeleton = blueprint == null ? null : blueprint.montageSkeleton();
+        if (warping == null) {
+            env.warpTargets.removeAll();
+        } else {
+            if (warpLocator == null || warpLocatorOf != entity.level()) {
+                warpLocator = new com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator(entity.level());
+                warpLocatorOf = entity.level();
+            }
+            warping.resolveInto(env.warpTargets, env.position, state.yaw, warpLocator, warpScripts);
+        }
+        // the window's events go to the scripts; a move restored by a rollback lost its listener
+        for (var move : state.layered.moves()) {
+            if (move instanceof com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove montage) {
+                montage.warping().setListener(warpScripts);
+            }
+        }
     }
 
     /** {@link MoveEnv#entities}: the host's level, asked by id. */

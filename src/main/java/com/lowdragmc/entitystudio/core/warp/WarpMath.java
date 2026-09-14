@@ -59,8 +59,16 @@ public final class WarpMath {
 
     /** The body yaw that faces from {@code (fromX, fromZ)} toward {@code (toX, toZ)}; 0 when they coincide. */
     public static float facingYaw(float fromX, float fromZ, float toX, float toZ) {
-        float dx = toX - fromX;
-        float dz = toZ - fromZ;
+        return facingYaw(toX - fromX, toZ - fromZ);
+    }
+
+    /** The same for a world position pair, subtracted as doubles first — see {@link WarpTarget}. */
+    public static float facingYaw(double fromX, double fromZ, double toX, double toZ) {
+        return facingYaw((float) (toX - fromX), (float) (toZ - fromZ));
+    }
+
+    /** The body yaw that faces along {@code (dx, dz)}; 0 for no direction. */
+    public static float facingYaw(float dx, float dz) {
         if (dx * dx + dz * dz < 1e-12f) {
             return 0f;
         }

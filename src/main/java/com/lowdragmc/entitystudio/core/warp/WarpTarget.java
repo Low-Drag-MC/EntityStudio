@@ -28,6 +28,11 @@ import java.util.Objects;
  * is what was given; for a following one it is what {@link #resolvedFrom} last computed, which is
  * what a watcher sees and what {@code /es warp} prints.
  *
+ * <p><b>World positions are doubles.</b> A float holds a level position to about a block eleven
+ * million blocks out, and a warp is a subtraction of two such positions; every absolute position
+ * in this package is a double for that reason, and only the <i>differences</i> — a few blocks —
+ * are floats. Unreal went to doubles for its world coordinates in 5.0 for the same reason.
+ *
  * <h2>The lateral offsets are cached, as Unreal's are</h2>
  *
  * <p>For {@link OffsetDirection#TARGET_TO_OWNER} the "forward" axis is the line from the target to
@@ -54,7 +59,7 @@ import java.util.Objects;
  * @param cachedOffset     the lateral (and, when a side offset exists, forward) offset frozen at
  *                         first resolution for {@link OffsetDirection#TARGET_TO_OWNER}; null until then
  */
-public record WarpTarget(String name, float x, float y, float z, float yaw,
+public record WarpTarget(String name, double x, double y, double z, float yaw,
                          boolean follow, int entityId, String bone,
                          OffsetDirection offsetDirection, Vector3f locationOffset, float rotationOffset,
                          boolean warpingPaused, boolean rootMotionPaused,
@@ -78,13 +83,13 @@ public record WarpTarget(String name, float x, float y, float z, float yaw,
     // ---- making one ----
 
     /** A fixed place — Unreal's {@code AddOrUpdateWarpTargetFromLocationAndRotation}. */
-    public static WarpTarget at(String name, float x, float y, float z, float yaw) {
+    public static WarpTarget at(String name, double x, double y, double z, float yaw) {
         return new WarpTarget(name, x, y, z, yaw, false, 0, "", OffsetDirection.TARGET_FORWARD, null, 0f,
                 false, false, null);
     }
 
     /** A fixed place with no particular facing — Unreal's {@code AddOrUpdateWarpTargetFromLocation}. */
-    public static WarpTarget at(String name, float x, float y, float z) {
+    public static WarpTarget at(String name, double x, double y, double z) {
         return at(name, x, y, z, 0f);
     }
 
@@ -102,13 +107,13 @@ public record WarpTarget(String name, float x, float y, float z, float yaw,
         if (entityId <= 0) {
             throw new IllegalArgumentException("warp target '" + name + "' needs an entity to follow");
         }
-        return new WarpTarget(name, 0f, 0f, 0f, 0f, follow, entityId, bone, direction, offset, rotationOffset,
+        return new WarpTarget(name, 0d, 0d, 0d, 0f, follow, entityId, bone, direction, offset, rotationOffset,
                 false, false, null);
     }
 
     // ---- changing one ----
 
-    public WarpTarget withTransform(float x, float y, float z, float yaw) {
+    public WarpTarget withTransform(double x, double y, double z, float yaw) {
         return new WarpTarget(name, x, y, z, yaw, follow, entityId, bone, offsetDirection, locationOffset,
                 rotationOffset, warpingPaused, rootMotionPaused, cachedOffset);
     }
@@ -132,15 +137,9 @@ public record WarpTarget(String name, float x, float y, float z, float yaw,
         return follow && entityId > 0;
     }
 
-    /** Whether the entity's transform has ever been read into this target. */
+    /** Whether the entity's transform has ever been read into this target; a fixed one always has. */
     public boolean isResolved() {
-        return entityId == 0 || cachedOffset != null || offsetDirection != OffsetDirection.TARGET_TO_OWNER
-                ? entityId == 0 || resolvedOnce() : false;
-    }
-
-    private boolean resolvedOnce() {
-        // a fixed target is resolved by construction; a following one carries the marker below
-        return cachedOffset != null || (x != 0f || y != 0f || z != 0f || yaw != 0f);
+        return entityId == 0 || cachedOffset != null || x != 0d || y != 0d || z != 0d || yaw != 0f;
     }
 
     /**
@@ -151,8 +150,8 @@ public record WarpTarget(String name, float x, float y, float z, float yaw,
      * @param rawYaw   the entity's facing, body yaw degrees
      * @param ownerX   the body being warped, for {@link OffsetDirection#TARGET_TO_OWNER}
      */
-    public WarpTarget resolvedFrom(float rawX, float rawY, float rawZ, float rawYaw,
-                                   float ownerX, float ownerY, float ownerZ) {
+    public WarpTarget resolvedFrom(double rawX, double rawY, double rawZ, float rawYaw,
+                                   double ownerX, double ownerY, double ownerZ) {
         Vector3f offset = new Vector3f();
         CachedOffset cache = cachedOffset;
         switch (offsetDirection) {
@@ -164,7 +163,8 @@ public record WarpTarget(String name, float x, float y, float z, float yaw,
                         .add(right.mul(locationOffset.z));
             }
             case TARGET_TO_OWNER -> {
-                Vector3f context = new Vector3f(ownerX - rawX, ownerY - rawY, ownerZ - rawZ);
+                // the difference is a few blocks: a float once the doubles have been subtracted
+                Vector3f context = new Vector3f((float) (ownerX - rawX), (float) (ownerY - rawY), (float) (ownerZ - rawZ));
                 if (context.lengthSquared() < 1e-12f) {
                     context.set(0f, 0f, 1f);
                 } else {
@@ -200,7 +200,7 @@ public record WarpTarget(String name, float x, float y, float z, float yaw,
     /** Whether the resolved transform is the same place and facing — what a modifier re-anchors on. */
     public boolean sameTransform(WarpTarget other) {
         return other != null
-                && Math.abs(x - other.x) < 1e-4f && Math.abs(y - other.y) < 1e-4f && Math.abs(z - other.z) < 1e-4f
+                && Math.abs(x - other.x) < 1e-4 && Math.abs(y - other.y) < 1e-4 && Math.abs(z - other.z) < 1e-4
                 && Math.abs(WarpMath.deltaAngleDeg(yaw, other.yaw)) < 1e-3f;
     }
 
@@ -208,9 +208,9 @@ public record WarpTarget(String name, float x, float y, float z, float yaw,
 
     public void write(ESStateOut out) {
         out.utf(name);
-        out.f32(x);
-        out.f32(y);
-        out.f32(z);
+        out.f64(x);
+        out.f64(y);
+        out.f64(z);
         out.f32(yaw);
         out.bool(follow);
         out.varInt(entityId);
@@ -230,9 +230,9 @@ public record WarpTarget(String name, float x, float y, float z, float yaw,
 
     public static WarpTarget read(ESStateIn in) {
         String name = in.utf();
-        float x = in.f32();
-        float y = in.f32();
-        float z = in.f32();
+        double x = in.f64();
+        double y = in.f64();
+        double z = in.f64();
         float yaw = in.f32();
         boolean follow = in.bool();
         int entityId = in.varInt();

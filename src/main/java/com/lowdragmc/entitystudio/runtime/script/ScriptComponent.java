@@ -160,6 +160,12 @@ public class ScriptComponent extends ESComponent
     private com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TagRegistration tagRegistration;
     /** The tree shape {@link #listenForTags} last searched. */
     private int tagListenEpoch = -1;
+    /** The script's {@code On Warp Begin/Update/End} entries — run by the mover's warping as a window comes and goes. */
+    private List<NodeModel> onWarp = List.of();
+    /** The script's {@code On Root Motion} entries — a script root motion window's rewrite of a tick's travel. */
+    private List<NodeModel> onRootMotion = List.of();
+    /** The script's {@code On Warp Condition} entries — a script switch-off condition's answer. */
+    private List<NodeModel> onWarpCondition = List.of();
 
     /**
      * The remote calls this script declares — one per rpc entry node, by name, sorted so both ends
@@ -711,6 +717,103 @@ public class ScriptComponent extends ESComponent
         if (wanted != null) {
             active.execute(context(0f, new EsTagNodes.TagEvent(tag, count, previous)), wanted);
         }
+    }
+
+    // ---- motion warping: the window's events and the two hooks (doc 34 §3.8) ----
+
+    /**
+     * Runs the {@code On Warp Begin/Update/End} entries of {@code kind} whose target-name filter
+     * the window's target matches — Unreal's {@code OnWarpBegin/Update/End} on the notify, delivered
+     * here by the mover's warping ({@code TreeWarpScripts}). Empty filter hears every window.
+     */
+    public void fireWarp(EsMotionWarpingNodes.WarpEventKind kind, com.lowdragmc.entitystudio.core.warp.WarpWindow window) {
+        EsScriptRunner active = runner;
+        if (active == null || onWarp.isEmpty() || !isActive()) {
+            return;
+        }
+        EsMotionWarpingNodes.WarpEvent event = new EsMotionWarpingNodes.WarpEvent(kind, window);
+        List<NodeModel> wanted = null;
+        for (NodeModel node : onWarp) {
+            EsMotionWarpingNodes.WarpEntry entry = node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsMotionWarpingNodes.WarpEntry found ? found : null;
+            if (entry == null || entry.kind() != kind) {
+                continue;
+            }
+            String filter = entry.filter();
+            if (filter.isEmpty() || filter.equals(event.targetName())) {
+                if (wanted == null) {
+                    wanted = new ArrayList<>(2);
+                }
+                wanted.add(node);
+            }
+        }
+        if (wanted != null) {
+            active.execute(context(0f, event), wanted);
+        }
+    }
+
+    /**
+     * A script root motion window's tick — Unreal's {@code BP_ProcessRootMotion}: runs the
+     * {@code On Root Motion} entries of {@code event} with the travel on their pins, and takes back
+     * what a {@code Set Root Motion} downstream wrote.
+     *
+     * @return whether any entry of that event ran — the travel is left as it was when none did, or
+     *         when the graph never reached {@code Set Root Motion}
+     */
+    public boolean processRootMotion(String event, com.lowdragmc.entitystudio.core.warp.WarpContext ctx, float[] delta) {
+        EsScriptRunner active = runner;
+        if (active == null || onRootMotion.isEmpty() || !isActive() || event == null || event.isEmpty()) {
+            return false;
+        }
+        List<NodeModel> wanted = entriesFor(onRootMotion, event);
+        if (wanted == null) {
+            return false;
+        }
+        EsMotionWarpingNodes.RootMotionCall call = new EsMotionWarpingNodes.RootMotionCall(event, ctx, delta);
+        active.execute(context(ctx.dt, call), wanted);
+        if (call.answered) {
+            delta[0] = call.result.x;
+            delta[1] = call.result.y;
+            delta[2] = call.result.z;
+            ctx.yawDeltaDeg = call.resultYawDeg;
+        }
+        return true;
+    }
+
+    /**
+     * A script switch-off condition's question — Unreal's {@code BP_Check}: runs the
+     * {@code On Warp Condition} entries of {@code event}; it holds when one reached
+     * {@code Set Warp Condition} with true.
+     */
+    public boolean checkWarpCondition(String event, com.lowdragmc.entitystudio.core.warp.ConditionContext ctx) {
+        EsScriptRunner active = runner;
+        if (active == null || onWarpCondition.isEmpty() || !isActive() || event == null || event.isEmpty()) {
+            return false;
+        }
+        List<NodeModel> wanted = entriesFor(onWarpCondition, event);
+        if (wanted == null) {
+            return false;
+        }
+        EsMotionWarpingNodes.ConditionCall call = new EsMotionWarpingNodes.ConditionCall(event, ctx);
+        active.execute(context(0f, call), wanted);
+        return call.answered && call.holds;
+    }
+
+    /** The entries whose event option is {@code event}; null when none. */
+    @Nullable
+    private static List<NodeModel> entriesFor(List<NodeModel> entries, String event) {
+        List<NodeModel> wanted = null;
+        for (NodeModel node : entries) {
+            EsMotionWarpingNodes.EventEntry entry = node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsMotionWarpingNodes.EventEntry found ? found : null;
+            if (entry != null && event.equals(entry.event())) {
+                if (wanted == null) {
+                    wanted = new ArrayList<>(2);
+                }
+                wanted.add(node);
+            }
+        }
+        return wanted;
     }
 
     @Override
@@ -1302,6 +1405,9 @@ public class ScriptComponent extends ESComponent
             onImpact = List.of();
             onTagChanged = List.of();
             tagListenEpoch = -1;
+            onWarp = List.of();
+            onRootMotion = List.of();
+            onWarpCondition = List.of();
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
             return;
@@ -1326,6 +1432,12 @@ public class ScriptComponent extends ESComponent
         onTagChanged = graph.entriesOf(EsTagNodes.OnTagChanged.class);
         // same memo, same reason as listenEpoch below: re-indexing is not a shape change
         tagListenEpoch = -1;
+        List<NodeModel> warp = new ArrayList<>(graph.entriesOf(EsMotionWarpingNodes.OnWarpBegin.class));
+        warp.addAll(graph.entriesOf(EsMotionWarpingNodes.OnWarpUpdate.class));
+        warp.addAll(graph.entriesOf(EsMotionWarpingNodes.OnWarpEnd.class));
+        onWarp = warp.isEmpty() ? List.of() : warp;
+        onRootMotion = graph.entriesOf(EsMotionWarpingNodes.OnRootMotion.class);
+        onWarpCondition = graph.entriesOf(EsMotionWarpingNodes.OnWarpCondition.class);
         Map<EsMontageNodes.Kind, List<NodeModel>> montage = new EnumMap<>(EsMontageNodes.Kind.class);
         putEntries(montage, graph, EsMontageNodes.Kind.STARTED, EsMontageNodes.OnMontageStarted.class);
         putEntries(montage, graph, EsMontageNodes.Kind.BLENDING_OUT, EsMontageNodes.OnMontageBlendingOut.class);

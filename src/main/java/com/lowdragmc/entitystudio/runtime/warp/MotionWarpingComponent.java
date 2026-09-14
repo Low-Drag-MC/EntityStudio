@@ -1,0 +1,255 @@
+package com.lowdragmc.entitystudio.runtime.warp;
+
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.warp.ConditionEvaluator;
+import com.lowdragmc.entitystudio.core.warp.EntityLocator;
+import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
+import com.lowdragmc.entitystudio.core.warp.SwitchOffCondition;
+import com.lowdragmc.entitystudio.core.warp.SwitchOffConditions;
+import com.lowdragmc.entitystudio.core.warp.WarpTarget;
+import com.lowdragmc.entitystudio.core.warp.WarpTargetSet;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+
+import java.util.List;
+
+/**
+ * <b>The warp targets a body carries</b> — Unreal's {@code UMotionWarpingComponent}
+ * ({@code MotionWarpingComponent.h:99-298}), the half of it that is a store: the targets by name,
+ * the switch-off conditions attached to them, and the API a script sets them through. The other
+ * half — finding the windows and running the modifiers — lives on the montage's root motion move
+ * ({@code MontageRootMotionMove}, {@code core.warp.MotionWarping}), which is where it rolls back.
+ *
+ * <h2>Who sets targets, and who is believed</h2>
+ *
+ * <p>Each side's gameplay code sets its own targets from its own world: the server's script in the
+ * handler of the attack's RPC, the owning client's script where it predicted the attack. The
+ * server's are <b>authoritative</b> and replicated to every client ({@code custom("warp_targets")});
+ * a client's own are its prediction, replaced whole when the server's arrive. <b>Nothing a client
+ * sets ever reaches the server</b> — which is Unreal's model too (targets replicate
+ * {@code COND_SimulatedOnly}, {@code .cpp:292-300}) and the reason a target is not a way to ask the
+ * server to move you somewhere. Doc 34 §3.5.
+ *
+ * <h2>Following targets are read every tick</h2>
+ *
+ * <p>A target made from an entity ({@link #addOrUpdateWarpTargetFromEntity}) with {@code follow}
+ * re-reads that entity before every solve ({@link #resolveInto}), on the side doing the solving;
+ * the switch-off conditions are judged in the same pass, and their effects land on the targets
+ * here, so a {@code CancelWarping} on the server removes the target for every watcher.
+ */
+public class MotionWarpingComponent extends ESComponent {
+
+    public static final String TYPE = "motion_warping";
+
+    private final WarpTargetSet targets = new WarpTargetSet();
+    private final SwitchOffConditions conditions = new SwitchOffConditions();
+    private final double[] scratch = new double[4];
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    // ---- targets: Unreal's AddOrUpdateWarpTarget* / RemoveWarpTarget* / FindWarpTarget ----
+
+    /**
+     * Puts a target in under its name, replacing one already there.
+     *
+     * @return false when refused: an empty name, or the set is full
+     */
+    public boolean addOrUpdateWarpTarget(@Nullable WarpTarget target) {
+        if (target == null) {
+            return false;
+        }
+        boolean added = targets.addOrUpdate(target);
+        if (!added) {
+            ESRpc.warnOnce("warp-targets-full:" + System.identityHashCode(this),
+                    "a body already carries {} warp targets and '{}' was refused; remove the ones it no longer needs",
+                    WarpTargetSet.MAX, target.name());
+            return false;
+        }
+        changed();
+        return true;
+    }
+
+    public boolean addOrUpdateWarpTargetFromLocation(String name, double x, double y, double z) {
+        return named(name) && addOrUpdateWarpTarget(WarpTarget.at(name, x, y, z));
+    }
+
+    public boolean addOrUpdateWarpTargetFromLocationAndYaw(String name, double x, double y, double z, float yaw) {
+        return named(name) && addOrUpdateWarpTarget(WarpTarget.at(name, x, y, z, yaw));
+    }
+
+    /**
+     * A target that is an entity, or a bone of it — Unreal's {@code AddOrUpdateWarpTargetFromComponent}.
+     *
+     * @param follow whether to keep re-reading it while the warp runs; false reads it once, at the
+     *               next solve
+     */
+    public boolean addOrUpdateWarpTargetFromEntity(String name, @Nullable Entity entity, String bone, boolean follow,
+                                                   OffsetDirection direction, Vector3f offset, float rotationOffset) {
+        if (!named(name)) {
+            return false;
+        }
+        if (entity == null) {
+            ESRpc.warnOnce("warp-target-no-entity:" + name,
+                    "a warp target '{}' was made from no entity; it was not added", name);
+            return false;
+        }
+        return addOrUpdateWarpTarget(WarpTarget.following(name, entity.getId(), bone, follow, direction, offset,
+                rotationOffset));
+    }
+
+    /** @return whether one of that name was there; its conditions go with it */
+    public boolean removeWarpTarget(String name) {
+        boolean removed = targets.remove(name);
+        conditions.remove(name);
+        if (removed) {
+            changed();
+        }
+        return removed;
+    }
+
+    /** @return how many were removed */
+    public int removeWarpTargets(List<String> names) {
+        int removed = 0;
+        for (String name : names) {
+            if (removeWarpTarget(name)) {
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    public int removeAllWarpTargets() {
+        int removed = targets.removeAll();
+        conditions.clear();
+        if (removed > 0) {
+            changed();
+        }
+        return removed;
+    }
+
+    @Nullable
+    public WarpTarget findWarpTarget(String name) {
+        return targets.find(name);
+    }
+
+    /** The targets as they stand; read-only. */
+    public List<WarpTarget> warpTargets() {
+        return targets.all();
+    }
+
+    // ---- switch-off conditions: Unreal's AddSwitchOffCondition / RemoveSwitchOffConditions ----
+
+    public void addSwitchOffCondition(String targetName, @Nullable SwitchOffCondition condition) {
+        if (condition == null || !named(targetName)) {
+            return;
+        }
+        conditions.add(targetName, condition);
+    }
+
+    public boolean removeSwitchOffConditions(String targetName) {
+        return conditions.remove(targetName);
+    }
+
+    public SwitchOffConditions switchOffConditions() {
+        return conditions;
+    }
+
+    // ---- the tick ----
+
+    /**
+     * <b>What the mover calls before it solves</b>: every following target re-read from the world,
+     * the conditions judged and applied, and the result copied into {@code out} — Unreal's
+     * {@code GetTargetTrasform} per target plus {@code UpdateSwitchOffConditions}
+     * ({@code MotionWarpingComponent.cpp:359-424}), done once per tick rather than per modifier.
+     *
+     * @param owner    the body's feet, world — where the target-to-owner direction starts
+     * @param locator  the world; {@link EntityLocator#NONE} leaves following targets where they were
+     * @param scripts  what answers a script condition; null skips them
+     */
+    public void resolveInto(WarpTargetSet out, Vector3d owner, float ownerYaw, EntityLocator locator,
+                            @Nullable ConditionEvaluator scripts) {
+        boolean moved = false;
+        for (int i = 0; i < targets.size(); i++) {
+            WarpTarget target = targets.get(i);
+            if (target.entityId() <= 0 || (!target.follow() && target.isResolved())) {
+                continue;
+            }
+            if (locator.locate(target.entityId(), target.bone(), scratch)) {
+                WarpTarget resolved = target.resolvedFrom(scratch[0], scratch[1], scratch[2], (float) scratch[3],
+                        owner.x, owner.y, owner.z);
+                if (!resolved.equals(target)) {
+                    targets.addOrUpdate(resolved);
+                    moved = true;
+                }
+            }
+        }
+        int before = targets.hashCode();
+        conditions.evaluate(targets, owner, ownerYaw, locator, scripts);
+        if (moved || targets.hashCode() != before) {
+            changed();
+        }
+        out.copyFrom(targets);
+    }
+
+    // ---- the wire ----
+
+    /**
+     * Whether this copy decides. A tree on no entity — the editor, a fixture — is its own
+     * authority, the same answer {@code AbilitySystemComponent} gives.
+     */
+    public boolean isAuthority() {
+        PrefabInstance tree = owner() == null ? null : owner().tree();
+        Entity host = tree == null ? null : tree.host();
+        return host == null || !host.level().isClientSide();
+    }
+
+    private void changed() {
+        if (isAuthority()) {
+            markStateDirty();
+        }
+    }
+
+    private static boolean named(String name) {
+        if (name == null || name.isEmpty()) {
+            ESRpc.warnOnce("warp-target-unnamed", "a warp target needs a name; an unnamed one was refused");
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * The targets travel as one field, whole: a client takes the server's set as its own, which is
+     * the prediction being replaced by the answer. NET only — a target is a decision made now.
+     */
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(MotionWarpingComponent.class)
+                .custom("warp_targets", ESStateField.NET, MotionWarpingComponent::writeTargets,
+                        MotionWarpingComponent::readTargets);
+    }
+
+    private void writeTargets(ESStateOut out) {
+        targets.write(out);
+    }
+
+    private void readTargets(ESStateIn in) {
+        targets.read(in);
+    }
+
+    @Override
+    public String toString() {
+        return "MotionWarpingComponent{targets=" + targets + (conditions.isEmpty() ? "" : ", conditions=" + conditions) + "}";
+    }
+}

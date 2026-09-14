@@ -98,9 +98,10 @@ public final class SkewWarpModifier extends WarpModifier {
 
     private void warpTranslation(WarpContext ctx, State state, float[] total, float[] inWindow, float[] extra,
                                  float[] delta) {
-        Vector3f target = ctx.v1.set(state.cachedTarget);
+        // the target relative to the body: the one place the world's doubles become a float
+        Vector3f toTarget = ctx.fromBody(state.cachedTarget.x, state.cachedTarget.y, state.cachedTarget.z, ctx.v1);
         if (ignoreVertical) {
-            target.y = ctx.body.y;
+            toTarget.y = 0f;
         }
         if (!WarpMath.nearlyZero(state.totalWithinWindow[0], state.totalWithinWindow[1], state.totalWithinWindow[2],
                 ROOT_MOTION_THRESHOLD)) {
@@ -110,8 +111,7 @@ public final class SkewWarpModifier extends WarpModifier {
             }
             // the target into the animation's space, then less what the animation will still do
             // after the window when it is meant to arrive at the animation's end
-            Vector3f targetModel = WarpMath.worldToModel(ctx.v2.set(target).sub(ctx.body), ctx.bodyYaw,
-                    ctx.modelScale, ctx.v3);
+            Vector3f targetModel = WarpMath.worldToModel(toTarget, ctx.bodyYaw, ctx.modelScale, ctx.v3);
             targetModel.sub(state.remainingAfterNotify[0], state.remainingAfterNotify[1], state.remainingAfterNotify[2]);
             if (ignoreVertical) {
                 targetModel.y = 0f;
@@ -128,7 +128,6 @@ public final class SkewWarpModifier extends WarpModifier {
             return;
         }
         // the animation stands still: add the travel, eased from where the window opened
-        Vector3f toTarget = ctx.v2.set(target).sub(ctx.body);
         if (toTarget.lengthSquared() < 1e-8f) {
             delta[0] = delta[1] = delta[2] = 0f;
             return;
@@ -136,13 +135,15 @@ public final class SkewWarpModifier extends WarpModifier {
         float span = ctx.window.end() - state.actualStartTime;
         float alpha = span <= 0f ? 1f : Math.max(0f, Math.min(1f, (ctx.to - state.actualStartTime) / span));
         alpha = addTranslationEasing.apply(alpha, addTranslationCurve);
-        Vector3f next = ctx.v3.set(state.start).lerp(target, alpha);
+        // everything relative to the body: where the window opened, and where the lerp says to be
+        Vector3f startRel = ctx.fromBody(state.start.x, state.start.y, state.start.z, ctx.v2);
         if (ignoreVertical) {
-            next.y = ctx.body.y;
+            startRel.y = 0f;
         }
-        float length = next.sub(ctx.body).length();
+        Vector3f next = ctx.v3.set(startRel).lerp(toTarget, alpha);
+        float length = next.length();
         // the step is toward the target from where the body IS, at the length the lerp asked for
-        Vector3f stepWorld = toTarget.normalize().mul(length);
+        Vector3f stepWorld = new Vector3f(toTarget).normalize().mul(length);
         Vector3f stepModel = WarpMath.worldToModel(stepWorld, ctx.bodyYaw, ctx.modelScale, new Vector3f());
         delta[0] = stepModel.x + extra[0];
         delta[1] = stepModel.y + extra[1];

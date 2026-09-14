@@ -135,16 +135,24 @@ public final class ReplayBackend implements MoveBackend {
         // the replay reacting to ticks that were, from its point of view, a correction in progress.
         // `tick` is the first frame run again
         mover.rollBackTo(frames[index].before, entity, tick);
-        for (int i = 0; i < stored; i++) {
-            int at = (oldest() + i) % frames.length;
-            if (!isAtOrAfter(at, index)) {
-                continue;
+        // ⚠️ Muted, not skipped: the replayed ticks warp exactly as the originals did (the warp is
+        // part of the simulation), but a script that already heard "warp began" must not hear it
+        // again for the same window — no notify fires during a replay either.
+        mover.replaying = true;
+        try {
+            for (int i = 0; i < stored; i++) {
+                int at = (oldest() + i) % frames.length;
+                if (!isAtOrAfter(at, index)) {
+                    continue;
+                }
+                // re-captured as it goes, as correctAfter does: a second late arrival replaying from a
+                // later frame restored the snapshot from before this replay, and undid what it put in
+                frames[at].before.capture(mover, entity);
+                mover.sampleEnv(entity, true);
+                mover.solve(frames[at].input, target);
             }
-            // re-captured as it goes, as correctAfter does: a second late arrival replaying from a
-            // later frame restored the snapshot from before this replay, and undid what it put in
-            frames[at].before.capture(mover, entity);
-            mover.sampleEnv(entity, true);
-            mover.solve(frames[at].input, target);
+        } finally {
+            mover.replaying = false;
         }
         mover.afterReplay(entity);
         return true;
@@ -187,14 +195,20 @@ public final class ReplayBackend implements MoveBackend {
 
         // the state is AFTER `tick`: the next is run again
         mover.rollBackTo(authoritative, entity, tick + 1);
-        for (int i = 0; i < stored; i++) {
-            int at = (oldest() + i) % frames.length;
-            if (frames[at].tick <= tick) {
-                continue;
+        // ⚠️ Muted, not skipped — see replayFrom
+        mover.replaying = true;
+        try {
+            for (int i = 0; i < stored; i++) {
+                int at = (oldest() + i) % frames.length;
+                if (frames[at].tick <= tick) {
+                    continue;
+                }
+                frames[at].before.capture(mover, entity);
+                mover.sampleEnv(entity, true);
+                mover.solve(frames[at].input, target);
             }
-            frames[at].before.capture(mover, entity);
-            mover.sampleEnv(entity, true);
-            mover.solve(frames[at].input, target);
+        } finally {
+            mover.replaying = false;
         }
         mover.afterReplay(entity);
         return true;

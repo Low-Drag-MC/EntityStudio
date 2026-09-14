@@ -134,6 +134,8 @@ public final class ColliderOutlines {
         // and the physics chains, on the same switch: they are the other thing about a body that is
         // invisible under its own skin, and the one that only misbehaves once something is carrying it
         AnimDynamicsOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
+        // and where a montage is being bent toward, for the same reason
+        WarpTargetOutlines.draw(poseStack, buffer, camera, minecraft);
     }
 
     /**

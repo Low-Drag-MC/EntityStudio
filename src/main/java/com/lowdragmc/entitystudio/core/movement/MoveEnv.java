@@ -353,7 +353,7 @@ public final class MoveEnv {
      * target is reads it from here. On a replay it is the position the replay has reached, which
      * is the right one — see {@code ReplayBackend}.
      */
-    public final org.joml.Vector3f position = new org.joml.Vector3f();
+    public final org.joml.Vector3d position = new org.joml.Vector3d();
 
     /**
      * The body's warp targets, resolved to world transforms for this tick — what a montage's root

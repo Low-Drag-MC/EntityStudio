@@ -129,7 +129,7 @@ public final class WarpFixtures {
      * into the world, the yaw by the tick's turn when the montage owns it.
      */
     public static final class Body {
-        public final Vector3f position = new Vector3f();
+        public final org.joml.Vector3d position = new org.joml.Vector3d();
         public float yaw;
         public float playRate = 1f;
         public float modelScale = 1f;

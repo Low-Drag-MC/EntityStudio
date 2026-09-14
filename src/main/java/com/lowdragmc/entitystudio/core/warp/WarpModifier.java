@@ -200,9 +200,9 @@ public abstract class WarpModifier extends RootMotionModifier {
         state.warpingPaused = target.warpingPaused();
         state.rootMotionPaused = target.rootMotionPaused();
 
-        float tx = target.x();
-        float ty = target.y();
-        float tz = target.z();
+        double tx = target.x();
+        double ty = target.y();
+        double tz = target.z();
         float tyaw = target.yaw();
         if (warpPointProvider != WarpPointProvider.NONE) {
             if (!state.warpPointResolved) {
@@ -220,8 +220,8 @@ public abstract class WarpModifier extends RootMotionModifier {
             }
         }
         boolean changed = !state.hasCachedTarget
-                || Math.abs(state.cachedTarget.x - tx) > 1e-4f || Math.abs(state.cachedTarget.y - ty) > 1e-4f
-                || Math.abs(state.cachedTarget.z - tz) > 1e-4f
+                || Math.abs(state.cachedTarget.x - tx) > 1e-4 || Math.abs(state.cachedTarget.y - ty) > 1e-4
+                || Math.abs(state.cachedTarget.z - tz) > 1e-4
                 || Math.abs(WarpMath.deltaAngleDeg(state.cachedTargetYaw, tyaw)) > 1e-3f;
         if (changed) {
             state.hasCachedTarget = true;
@@ -279,7 +279,7 @@ public abstract class WarpModifier extends RootMotionModifier {
     /** {@code GetTargetRotation} ({@code RootMotionModifier.cpp:527-548}), body yaw degrees. */
     public float targetRotation(WarpContext ctx, State state) {
         float base = rotationType == WarpRotationType.FACING
-                ? WarpMath.facingYaw(ctx.body.x, ctx.body.z, state.cachedTarget.x, state.cachedTarget.z)
+                ? WarpMath.facingYaw((float) (state.cachedTarget.x - ctx.body.x), (float) (state.cachedTarget.z - ctx.body.z))
                 : state.cachedTargetYaw;
         return WarpMath.wrapDeg(base + additionalRotationOffset);
     }

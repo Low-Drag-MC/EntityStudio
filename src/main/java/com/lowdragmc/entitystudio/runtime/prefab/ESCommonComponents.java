@@ -209,5 +209,11 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent::new)
                 .category(ESComponentType.GAMEPLAY));
+        // The warp targets a body carries and the conditions on them (doc 34): the server's are
+        // replicated, a client's own are its prediction. Read by the mover before every solve.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent::new)
+                .category(ESComponentType.GAMEPLAY));
     }
 }

@@ -13,8 +13,8 @@ public interface EntityLocator {
 
     /**
      * @param bone the bone wanted, or empty for the entity's own position
-     * @param out  {@code [x, y, z, yaw]}: world blocks and body yaw degrees
+     * @param out  {@code [x, y, z, yaw]}: world blocks (doubles, see {@link WarpTarget}) and body yaw degrees
      * @return false when the entity is not there (nothing written)
      */
-    boolean locate(int entityId, String bone, float[] out);
+    boolean locate(int entityId, String bone, double[] out);
 }

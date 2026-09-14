@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.core.warp;
 
-import org.joml.Vector3f;
+import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -11,10 +11,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The four conditions and the four effects — Unreal's {@code UpdateSwitchOffConditions}, transcribed. */
 class SwitchOffConditionsTest {
 
-    private static final Vector3f ORIGIN = new Vector3f();
+    private static final Vector3d ORIGIN = new Vector3d();
 
     private static ConditionContext at(float x, float y, float z) {
-        return new ConditionContext(ORIGIN, 0f, new Vector3f(x, y, z), 0f, null);
+        return new ConditionContext(ORIGIN, 0f, new Vector3d(x, y, z), 0f, null);
     }
 
     @Test
@@ -70,7 +70,7 @@ class SwitchOffConditionsTest {
 
         ScriptCondition script = new ScriptCondition(SwitchOffEffect.CANCEL_WARPING, "stop");
         assertFalse(script.check(at(0f, 0f, 0f)), "nothing answers: never holds");
-        ConditionContext answered = new ConditionContext(ORIGIN, 0f, new Vector3f(), 0f, (event, ctx) -> event.equals("stop"));
+        ConditionContext answered = new ConditionContext(ORIGIN, 0f, new Vector3d(), 0f, (event, ctx) -> event.equals("stop"));
         assertTrue(script.check(answered));
         assertFalse(new ScriptCondition(SwitchOffEffect.CANCEL_WARPING, "").check(answered), "no event named");
     }
@@ -109,7 +109,7 @@ class SwitchOffConditionsTest {
         assertEquals(50f, targets.find("untouched").x());
 
         // the pauses are re-judged every tick: further away, they clear
-        targets.addOrUpdate(targets.find("paused").withTransform(10f, 0f, 0f, 0f));
+        targets.addOrUpdate(targets.find("paused").withTransform(10d, 0d, 0d, 0f));
         conditions.evaluate(targets, ORIGIN, 0f, EntityLocator.NONE, null);
         assertFalse(targets.find("paused").warpingPaused());
         assertFalse(targets.find("paused").rootMotionPaused());

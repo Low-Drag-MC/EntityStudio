@@ -132,6 +132,20 @@ public final class ESAccessors {
                         com.lowdragmc.entitystudio.core.tags.GameplayTagQuery::write))
                 .build(), 100);
 
+        // A drawn blend curve persists as its packed text ({@code BlendCurve.encode}); immutable,
+        // so no copy mark. A notify's easing curve is one, beside the easing option it belongs to.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.blend.BlendCurve.class)
+                .codec(com.mojang.serialization.Codec.STRING.xmap(
+                        text -> com.lowdragmc.entitystudio.core.blend.BlendCurve.parse(text,
+                                com.lowdragmc.entitystudio.core.blend.BlendCurve.LINEAR),
+                        com.lowdragmc.entitystudio.core.blend.BlendCurve::encode))
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        text -> com.lowdragmc.entitystudio.core.blend.BlendCurve.parse(text,
+                                com.lowdragmc.entitystudio.core.blend.BlendCurve.LINEAR),
+                        com.lowdragmc.entitystudio.core.blend.BlendCurve::encode))
+                .build(), 100);
+
         // An Anim Dynamics sphere limit — same shape, same reason, same mutability.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
                         com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit.class)

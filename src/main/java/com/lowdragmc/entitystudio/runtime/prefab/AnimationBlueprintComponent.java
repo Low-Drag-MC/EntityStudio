@@ -953,6 +953,20 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return serverPoseValid ? serverRig : null;
     }
 
+    /**
+     * The skeleton this body's montages play on, <b>whether or not this side evaluates a pose</b>:
+     * what a warp point that is a bone is read against (doc 34 §3.9). The posed one when there is
+     * one, else the asset by reference — a dedicated server that never poses still has the rig.
+     */
+    @Nullable
+    public Skeleton montageSkeleton() {
+        Skeleton posed = poseSkeleton();
+        if (posed != null) {
+            return posed;
+        }
+        return skeleton == null || skeleton.ref().isEmpty() ? null : assets().skeleton(skeleton.ref());
+    }
+
     @Nullable
     @Override
     public ModelPose modelPose() {

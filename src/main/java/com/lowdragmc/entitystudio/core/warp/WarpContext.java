@@ -38,8 +38,8 @@ public final class WarpContext {
 
     // ---- the tick: the body ----
 
-    /** Where the body's feet are at the start of the tick, world blocks. */
-    public final Vector3f body = new Vector3f();
+    /** Where the body's feet are at the start of the tick, world blocks — a double, see {@link WarpTarget}. */
+    public final org.joml.Vector3d body = new org.joml.Vector3d();
     /** Which way the body faces, body yaw degrees. */
     public float bodyYaw;
     /** Model units to blocks — {@code PrefabInstance.hostScale()}. */
@@ -99,5 +99,10 @@ public final class WarpContext {
     /** Time left in the window at this tick's start, in track seconds. */
     public float windowRemaining() {
         return window == null ? 0f : Math.max(0f, window.end() - from);
+    }
+
+    /** {@code (x, y, z) − body}, as the float it is once the doubles have been subtracted. */
+    public Vector3f fromBody(double x, double y, double z, Vector3f dest) {
+        return dest.set((float) (x - body.x), (float) (y - body.y), (float) (z - body.z));
     }
 }
