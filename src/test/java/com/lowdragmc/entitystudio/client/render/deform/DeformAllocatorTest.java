@@ -104,6 +104,12 @@ class DeformAllocatorTest {
         assertEquals(20, pool.largestFree(),
                 "and nothing bigger than twenty will fit — which is why a caller asks this and not "
                         + "how much is free");
+        assertEquals(-1, pool.allocate(30),
+                "⚠️ and asking for thirty is refused rather than handed the first gap. A mutation "
+                        + "that skipped the size check survived every other test here: they all ran "
+                        + "the pool empty first, where there is no gap to hand out wrongly");
+        assertEquals(a, pool.allocate(20),
+                "while something that does fit still gets the first gap that holds it");
     }
 
     @Test

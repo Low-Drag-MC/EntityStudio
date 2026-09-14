@@ -88,11 +88,28 @@ public class DeformVerifyScenario implements UIScenario {
             SkinDeform skinning = new SkinDeform();
             ctx.require("the compute shader compiled", skinning.isAvailable());
             DeformPool pool = new DeformPool();
+            // ⚠️ A decoy first, so the slot under test is NOT at offset zero. Every subject but the
+            // first is at some offset, and a kernel that ignored the output offset entirely would
+            // write the right vertices to the wrong place — which, tested against a lone subject at
+            // zero, is indistinguishable from being right.
+            ctx.require("the decoy took the front of the pool",
+                    pool.acquire(new Object(), 37) != null);
             DeformPool.Slot slot = pool.acquire(mesh, streams.vertexCount());
             ctx.require("the pool had room", slot != null);
+            ctx.require("and the subject is not at the front of it", slot.offset() > 0);
 
             skinning.beginFrame();
+            // ⚠️ A decoy palette first, for the same reason as the decoy slot: with one subject in
+            // the frame the palette offset is zero, and a dispatch that ignored the offset entirely
+            // would skin correctly — every subject with the first one's bones, which is right when
+            // there is only one. A mutation doing exactly that survived the first sweep.
+            SkinPalette decoy = new SkinPalette(mesh);
+            decoy.update(new Matrix4f[]{
+                    new Matrix4f().translate(-100f, -100f, -100f),
+                    new Matrix4f().translate(-100f, -100f, -100f)});
+            skinning.addPalette(decoy);
             int paletteBase = skinning.addPalette(palette);
+            ctx.require("and its palette is not at the front of the buffer either", paletteBase > 0);
             skinning.uploadPalettes();
             ctx.require("the dispatch was issued",
                     skinning.dispatch(data, pool, slot, paletteBase));
@@ -107,8 +124,13 @@ public class DeformVerifyScenario implements UIScenario {
             ByteBuffer skin = ByteBuffer.allocate(streams.skinBytes()).order(ByteOrder.nativeOrder());
             streams.writeGeometry(geometry, null);
             streams.writeSkin(skin);
-            ctx.put(EXPECTED, DeformReference.skin(geometry, skin,
-                    skinning.paletteRowsForFrame(), streams.vertexCount()));
+            // the subject's own rows, not the whole frame's: the reference indexes a palette from
+            // its start, which is what the kernel does too once PaletteBase has been added
+            float[] frameRows = skinning.paletteRowsForFrame();
+            float[] subjectRows = java.util.Arrays.copyOfRange(frameRows, paletteBase * 4,
+                    frameRows.length);
+            ctx.put(EXPECTED, DeformReference.skin(geometry, skin, subjectRows,
+                    streams.vertexCount()));
 
             pool.close();
             skinning.close();

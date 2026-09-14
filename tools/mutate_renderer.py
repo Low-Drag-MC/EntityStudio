@@ -1,0 +1,341 @@
+"""Mutation check for the renderer refactor: mesh streams, the deformation pipeline, OBJ import.
+
+Applies one deliberate defect at a time, runs the suites that claim to cover it, and reports
+whether they noticed. A mutation that SURVIVES is a claim the tests do not actually make.
+
+Run from the repository root:  python tools/mutate_renderer.py
+
+The GPU half cannot be reached from JUnit — a compute dispatch needs a context — so it has its own
+table, driven through the scenarios that read the deformed vertices back and count which path each
+draw took:
+
+    python tools/mutate_renderer.py --uitest
+
+Each uitest entry is one parallel run of es_deform_verify + es_static_mesh (~90 s).
+
+⚠️ What is deliberately NOT in the uitest table: removing the memory barrier. A missing barrier is
+the definitive example of a defect that passes — a small mesh on a fast GPU finishes the dispatch
+long before the draw reads it, so the picture is right and stays right until somebody else's machine
+is slower. A mutation entry for it would report SURVIVED and be read as "no test covers this", when
+what is true is that no test CAN. It is called out in ComputeProgram's javadoc instead.
+
+The runner (launcher, compile-failure guard, the JUnit runs, the sweep, ``--only``) is borrowed from
+tools/mutate_notify.py, the way every other mutate_*.py in this directory does.
+"""
+import importlib.util
+import pathlib
+import subprocess
+import sys
+
+_notify = importlib.util.spec_from_file_location(
+    "_mutate_notify", pathlib.Path(__file__).with_name("mutate_notify.py"))
+_mod = importlib.util.module_from_spec(_notify)
+_notify.loader.exec_module(_mod)
+
+STREAMS = "src/main/java/com/lowdragmc/entitystudio/client/render/mesh/MeshStreams.java"
+ALLOCATOR = "src/main/java/com/lowdragmc/entitystudio/client/render/deform/DeformAllocator.java"
+REFERENCE = "src/main/java/com/lowdragmc/entitystudio/client/render/deform/DeformReference.java"
+PATHS = "src/main/java/com/lowdragmc/entitystudio/client/render/RenderPaths.java"
+OBJ = "src/main/java/com/lowdragmc/entitystudio/core/mesh/obj/ObjParser.java"
+OBJ_IMPORT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/importer/ObjImporter.java"
+IMPORTERS = "src/main/java/com/lowdragmc/entitystudio/gui/editor/importer/ModelImporter.java"
+
+COMP = "src/main/resources/assets/entitystudio/shaders/es_skin.comp"
+DRAWING = "src/main/java/com/lowdragmc/entitystudio/client/prefab/MeshDrawing.java"
+POLICY = "src/main/java/com/lowdragmc/entitystudio/client/render/deform/DeformPolicy.java"
+SKIN = "src/main/java/com/lowdragmc/entitystudio/client/render/deform/SkinDeform.java"
+BUILDER = "src/main/java/com/lowdragmc/entitystudio/gui/editor/importer/PrefabBuilder.java"
+
+# (suites, label, path, old, new) — suites is one --tests pattern or a list of them
+MUTATIONS = [
+    # ---------------------------------------------------------------- the vertex streams
+    (["*MeshStreamsTest*"],
+     "a normal is packed without clamping, so a denormalised one wraps negative",
+     STREAMS,
+     "        return (byte) Math.round(Math.max(-1f, Math.min(1f, value)) * 127f);",
+     "        return (byte) Math.round(value * 127f);"),
+
+    (["*MeshStreamsTest*"],
+     "weights are rounded independently, so four quarters sum to 256",
+     STREAMS,
+     "            float exact = Math.max(0f, source[offset + i]) / total * WEIGHT_ONE;\n"
+     "            int floor = (int) exact;",
+     "            float exact = Math.max(0f, source[offset + i]) / total * WEIGHT_ONE;\n"
+     "            int floor = Math.round(exact);"),
+
+    (["*MeshStreamsTest*"],
+     "weights are not normalised first, so an unnormalised export skins four times as hard",
+     STREAMS,
+     "            float exact = Math.max(0f, source[offset + i]) / total * WEIGHT_ONE;",
+     "            float exact = Math.max(0f, source[offset + i]) * WEIGHT_ONE;"),
+
+    (["*MeshStreamsTest*"],
+     "a static mesh allocates a skin stream it has no use for",
+     STREAMS,
+     "        return anySkinned ? vertexCount * SKIN_STRIDE : 0;",
+     "        return vertexCount * SKIN_STRIDE;"),
+
+    (["*MeshStreamsTest*"],
+     "a mesh without vertex colours is written black instead of white",
+     STREAMS,
+     "                    out.put((byte) 0xFF).put((byte) 0xFF).put((byte) 0xFF).put((byte) 0xFF);",
+     "                    out.put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 0xFF);"),
+
+    (["*MeshStreamsTest*"],
+     "indices are baked with their base vertex, so a shader pulling by vertex id disagrees",
+     STREAMS,
+     "            for (int index : mesh.submesh(s).indices()) {\n"
+     "                out.putInt(index);",
+     "            for (int index : mesh.submesh(s).indices()) {\n"
+     "                out.putInt(index + sections[s].baseVertex());"),
+
+    (["*MeshStreamsTest*"],
+     "an unskinned submesh inside a rig is left with no influence at all",
+     STREAMS,
+     "                    out.put((byte) WEIGHT_ONE).put((byte) 0).put((byte) 0).put((byte) 0);",
+     "                    out.put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 0);"),
+
+    (["*MeshStreamsTest*"],
+     "the byte-order guard is dropped, so a big-endian buffer is written as garbage",
+     STREAMS,
+     "        if (out.order() != java.nio.ByteOrder.nativeOrder()) {",
+     "        if (false) {"),
+
+    # ---------------------------------------------------------------- the pool's bookkeeping
+    (["*DeformAllocatorTest*"],
+     "freed ranges are not coalesced, so churn fragments the pool into nothing",
+     ALLOCATOR,
+     "        if (at > 0 && free.get(at - 1).end() == start) {",
+     "        if (false) {"),
+
+    (["*DeformAllocatorTest*"],
+     "a request larger than any free range is satisfied anyway",
+     ALLOCATOR,
+     "            if (range.size() < vertices) {\n                continue;\n            }",
+     "            if (false) {\n                continue;\n            }"),
+
+    (["*DeformAllocatorTest*"],
+     "freeing does not give the space back, so a long session runs the pool dry",
+     ALLOCATOR,
+     "        used -= vertices;",
+     "        used -= 0;"),
+
+    # ---------------------------------------------------------------- the oracle itself
+    #
+    # ⚠️ The reference implementation is what the GPU is judged against, so a defect in IT reports
+    # the GPU as wrong. These entries check that the suite notices when the judge is the broken one.
+    (["*DeformReferenceTest*"],
+     "the oracle unpacks a signed normal over 128 rather than 127",
+     REFERENCE,
+     "        return Math.max(-1f, Math.min(1f, value / 127f));",
+     "        return Math.max(-1f, Math.min(1f, value / 128f));"),
+
+    (["*DeformReferenceTest*"],
+     "the oracle drops the translation row, so every bone becomes a rotation about the origin",
+     REFERENCE,
+     "            out[v * 4] = row0[0] * px + row0[1] * py + row0[2] * pz + row0[3];",
+     "            out[v * 4] = row0[0] * px + row0[1] * py + row0[2] * pz;"),
+
+    # ---------------------------------------------------------------- the instrument
+    (["*RenderPathsTest*"],
+     "the per-frame tally is never cleared, so it accumulates and reads as a growing scene",
+     PATHS,
+     "        System.arraycopy(THIS_FRAME, 0, LAST_FRAME, 0, PATHS);\n"
+     "        java.util.Arrays.fill(THIS_FRAME, 0);",
+     "        System.arraycopy(THIS_FRAME, 0, LAST_FRAME, 0, PATHS);"),
+
+    (["*RenderPathsTest*"],
+     "every path shares one counter",
+     PATHS,
+     "    public static void count(RenderPath path) {\n"
+     "        TOTALS[path.ordinal()]++;\n"
+     "        THIS_FRAME[path.ordinal()]++;",
+     "    public static void count(RenderPath path) {\n"
+     "        TOTALS[0]++;\n"
+     "        THIS_FRAME[0]++;"),
+
+    # ---------------------------------------------------------------- OBJ
+    (["*ObjParserTest*"],
+     "a negative index counts forwards, quietly building a different model from the right file",
+     OBJ,
+     "        return value > 0 ? value - 1 : count + value;",
+     "        return value > 0 ? value - 1 : -value - 1;"),
+
+    (["*ObjParserTest*", "*ObjImporterTest*"],
+     "usemtl is ignored and everything merges into one group, the way Photon's parser does",
+     OBJ,
+     '                case "usemtl" -> current = groups.computeIfAbsent(rest, Group::new);',
+     '                case "usemtl" -> current = groups.computeIfAbsent("", Group::new);'),
+
+    (["*ObjParserTest*"],
+     "an n-gon keeps only its first triangle",
+     OBJ,
+     "        for (int i = 1; i + 1 < corners.length; i++) {",
+     "        for (int i = 1; i + 1 < Math.min(corners.length, 3); i++) {"),
+
+    (["*ObjParserTest*"],
+     "face vertices are welded on position alone, smearing one face's UVs across another",
+     OBJ,
+     "        Corner key = new Corner(position, uv, normal);",
+     "        Corner key = new Corner(position, 0, 0);"),
+
+    (["*ObjParserTest*"],
+     "a file with no normals is given a constant up, so the whole model is one flat shade",
+     OBJ,
+     "        if (!anyMissing) {\n            return;\n        }",
+     "        if (true) {\n            return;\n        }"),
+
+    (["*ObjParserTest*"],
+     "Tr is read as though it were d, making every transparent material solid",
+     OBJ,
+     '                case "Tr" -> alpha = 1f - Float.parseFloat(rest.split("\\\\s+")[0]);',
+     '                case "Tr" -> alpha = Float.parseFloat(rest.split("\\\\s+")[0]);'),
+
+    (["*ObjParserTest*"],
+     "a map_Kd line's options are taken as the filename",
+     OBJ,
+     "        return tokens.length == 0 ? rest : tokens[tokens.length - 1];",
+     "        return rest;"),
+
+    (["*ObjImporterTest*"],
+     "the import scale is not baked into a static mesh's vertices",
+     OBJ_IMPORT,
+     "        return bake.scale(scale);",
+     "        return bake;"),
+
+    (["*ObjImporterTest*"],
+     "fitHeight is ignored, so a model asked for two blocks arrives at whatever it was authored",
+     OBJ_IMPORT,
+     "        if (settings.fitHeight() > 0f) {",
+     "        if (false) {"),
+
+    (["*ObjImporterTest*"],
+     "the facing bake moves the vertices and leaves the normals pointing the old way",
+     OBJ_IMPORT,
+     "            bake.transformDirection(scratch);",
+     "            scratch.set(scratch);"),
+
+    (["*ObjImporterTest*"],
+     "a missing material library is passed over in silence",
+     OBJ_IMPORT,
+     '            issues.add(ImportIssue.warning("mtl_missing", "The material library \'" + parsed.mtlLib()',
+     '            if (false) issues.add(ImportIssue.warning("mtl_missing", "The material library \'" + parsed.mtlLib()'),
+
+    (["*ObjImporterTest*"],
+     "the extension match is case sensitive, so a file named .OBJ is not importable",
+     IMPORTERS,
+     "        String lower = fileName.toLowerCase(Locale.ROOT);",
+     "        String lower = fileName;"),
+]
+
+# uitest-only: (label, path, old, new). Each entry is one parallel run of the two render scenarios.
+UITEST_MUTATIONS = [
+    ("the compute kernel swaps two skin weights",
+     COMP,
+     "    vec4 weights = unpackUnorm4x8(influence.y);",
+     "    vec4 weights = unpackUnorm4x8(influence.y).yxzw;"),
+
+    ("the compute kernel reads the wrong palette row for the middle axis",
+     COMP,
+     "    vec4 r1 = palette[b0 + 1u] * weights.x + palette[b1 + 1u] * weights.y\n"
+     "            + palette[b2 + 1u] * weights.z + palette[b3 + 1u] * weights.w;",
+     "    vec4 r1 = palette[b0 + 2u] * weights.x + palette[b1 + 2u] * weights.y\n"
+     "            + palette[b2 + 2u] * weights.z + palette[b3 + 2u] * weights.w;"),
+
+    ("the compute kernel writes at the front of the pool instead of at its own offset",
+     COMP,
+     "    deformed[uint(OutputBase) + i] = uvec4(",
+     "    deformed[i] = uvec4("),
+
+    ("the compute kernel leaves the skinned normal unnormalised",
+     COMP,
+     "    vec3 skinnedNormal = normalize(vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)));",
+     "    vec3 skinnedNormal = vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));"),
+
+    ("the dispatch ignores the palette offset, so every subject skins with the first one's bones",
+     SKIN,
+     '        compute.setInt("PaletteBase", paletteBase);',
+     '        compute.setInt("PaletteBase", 0);'),
+
+    ("nothing ever asks for a deformation slot, so the compute path is never taken",
+     DRAWING,
+     "                && DeformPolicy.wants(renderer)",
+     "                && !DeformPolicy.wants(renderer)"),
+
+    ("the forced-off switch is ignored, so the fallback path is never exercised",
+     POLICY,
+     "        if (override != null) {\n            return override;\n        }",
+     "        if (false) {\n            return override;\n        }"),
+
+    ("the importer hands a static model a skinned renderer, the way it always did",
+     BUILDER,
+     "        if (imported == null || imported.isSkinned()) {",
+     "        if (true) {"),
+]
+
+
+def run_uitest(_entry=None):
+    """One parallel run of the two render scenarios; None when they passed (SURVIVED).
+
+    ⚠️ Through runParTest and not a bare ``runClient -PldTest=…``: the two runners disagree, and the
+    one the suite is verified with is the one a sweep has to use.
+
+    ⚠️⚠️ ``-PldTestHeadless`` here does NOT mean "no early window". LDLib2 only closes FML's early
+    window when it finds no monitor, and the early window is what asks for a GL 4.6 context — so on
+    a machine with a display this keeps compute shaders available, which every entry below needs. On
+    a machine without one the context drops to 3.2, the deformation path is unavailable, and every
+    entry would report SURVIVED for a reason that has nothing to do with the mutation.
+    """
+    proc = subprocess.run(
+        _mod.launcher() + ["runParTest", "verifyParTest",
+                           "-PldTest=es_deform_verify,es_static_mesh",
+                           "-PldTestJobs=2", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                           "--console=plain"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+    text = proc.stdout + proc.stderr
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    report = pathlib.Path("build/ldlib2-uitest-par/report.txt")
+    said = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+    if proc.returncode == 0 and "PASS (2/2" in said:
+        return None
+    lines = [line.strip() for line in said.splitlines()
+             if "FAIL" in line or "ERROR" in line]
+    return lines[:5] or ["(failed with no recognisable report)"]
+
+
+def main(only=None):
+    table = _mod.select(MUTATIONS, only, 1)
+    if not table:
+        print("no mutation label contains", repr(only))
+        return
+    every = sorted({p for suites, *_ in table
+                    for p in (suites if isinstance(suites, list) else [suites])})
+    fails = _mod.run_tests(every)
+    if fails:
+        print("ABORTED: the suites do not pass unmutated, so nothing below would mean anything:",
+              *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: _mod.run_tests(entry[0]), lambda entry: entry[1:])
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 0)
+    if not table:
+        print("no uitest mutation label contains", repr(only))
+        return
+    fails = run_uitest()
+    if fails:
+        print("ABORTED: the render scenarios do not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, run_uitest, lambda entry: entry)
+
+
+if __name__ == "__main__":
+    only = _mod.argv_value("--only")
+    if "--uitest" in sys.argv:
+        main_uitest(only)
+    else:
+        main(only)
