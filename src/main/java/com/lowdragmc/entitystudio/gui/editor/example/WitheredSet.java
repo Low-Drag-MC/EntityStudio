@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import java.util.List;
+
 /**
  * <b>Which animation plays which part of a four-way locomotion set</b>, by name, for one source
  * model — {@link ClipSet}'s counterpart for a character that moves sideways and backwards with
  * animations of its own rather than by turning to face wherever it is going.
  *
- * <p>Nine clips and nothing else: this example is movement and a dodge, so a role it has no state
+ * <p>Ten clips and nothing else: this example is movement, a dodge and one light chain, so a role it has no state
  * for is a role it does not name. The attack set, the block set and the boss's seven skills are in
  * the same file and deliberately unused here.
  *
@@ -26,6 +28,8 @@ package com.lowdragmc.entitystudio.gui.editor.example;
  * @param walkLeft     direction −90 ({@code Orientation}: +X is left)
  * @param walkRight    direction +90
  * @param dodgeForward the four dodges, one montage section each; all four carry root motion
+ * @param light        the clip the light chain is <b>cut out of</b> — see {@link Stage}
+ * @param lightStages  one per stage, in order, as slices of {@link #light}
  */
 public record WitheredSet(
         String idle,
@@ -36,7 +40,29 @@ public record WitheredSet(
         String dodgeForward,
         String dodgeBack,
         String dodgeLeft,
-        String dodgeRight) {
+        String dodgeRight,
+        String light,
+        List<Stage> lightStages) {
+
+    /**
+     * <b>One stage of a combo that lives inside a longer clip</b> — an animator's four-hit flourish
+     * exported as one 5.35 s take rather than as four files.
+     *
+     * <p>Cutting it up needs no new assets: {@code MontageSegment} carries {@code animStart} /
+     * {@code animEnd} (Unreal's {@code FAnimSegment}), so four segments of one clip laid end to end
+     * on a track <i>are</i> four sections.
+     *
+     * @param from   first clip second of this stage
+     * @param to     last clip second; the next stage starts here, so the pose is continuous across
+     *               the boundary and a jump to the next stage cannot pop
+     * @param strike clip seconds at which this stage's blow lands — where a hit window would go, and
+     *               after which the next stage may be started
+     */
+    public record Stage(float from, float to, float strike) {
+        public float length() {
+            return to - from;
+        }
+    }
 
     /**
      * <b>withered.glb</b> — a wither queen: 20 760 triangles on a 117-joint rig, one 1024² texture,
@@ -78,8 +104,42 @@ public record WitheredSet(
      * why the names below are bare. Importing both sets would have put 73 clips in the library, 30 of
      * them subtly wrong and none of them distinguishable at a glance.
      */
+    /**
+     * <b>Where {@code skills5}'s four blows are</b>, found by measuring rather than by watching.
+     *
+     * <p>The clip is one 5.350 s take and the file says nothing about it containing four attacks. Two
+     * independent signals were read off it and they agree, which is why these numbers are trusted:
+     *
+     * <ul>
+     *   <li><b>The root's own speed</b> — four lunges, each ending in a dead stop:
+     *       1.00–1.15 (peak 14.6 u/s), 1.75–1.95 (14.4), 2.30–2.75 (6.2, a long slide),
+     *       3.15–3.35 (<b>27.8</b>, the big one). Between them the root is still to within 1 u/s.</li>
+     *   <li><b>How hard the whole rig is moving relative to the root</b> — four spikes, at
+     *       1.10, 1.85, 2.85 and 3.25, each three to ten times the quiet level around it.</li>
+     * </ul>
+     *
+     * <p>⚠️ There is a <b>fifth</b> bump at 4.30, and it is not a fifth attack: the root moves half a
+     * unit through it and the rig's motion is less than half a real blow's. It is the body returning
+     * to stance, so it belongs to stage 4's recovery.
+     *
+     * <p>⚠️ Stage 1 starts at <b>0.40 and not 0</b>. The clip opens already travelling — the root is
+     * doing 4.7 u/s on its first frame and only settles at 0.40 — so it was authored to be entered
+     * from another animation. Beginning a combo there would read as a jump cut; 0.40 is the first
+     * instant the body is its own.
+     *
+     * <p>⚠️ Stages 3 and 4 are a tight pair (0.30 s between one blow and the next windup), so a combo
+     * stopped after stage 3 has almost no recovery of its own and leans on the blend-out. That is
+     * what the animator wrote, and splitting it anywhere else would cut a stage in half.
+     */
+    private static final List<Stage> LIGHT_STAGES = List.of(
+            new Stage(0.40f, 1.70f, 1.10f),
+            new Stage(1.70f, 2.28f, 1.85f),
+            new Stage(2.28f, 3.05f, 2.85f),
+            new Stage(3.05f, 4.60f, 3.25f));
+
     public static final WitheredSet WITHERED = new WitheredSet(
             "idle",
             "walk_f", "walk_b", "walk_l", "walk_r",
-            "dodge_f", "dodge_b", "dodge_l", "dodge_r");
+            "dodge_f", "dodge_b", "dodge_l", "dodge_r",
+            "skills5", LIGHT_STAGES);
 }

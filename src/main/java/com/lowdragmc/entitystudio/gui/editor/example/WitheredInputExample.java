@@ -18,16 +18,29 @@ import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.convert.ParseNumberNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToIntNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToStringNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.SubtractNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import net.minecraft.nbt.CompoundTag;
 import org.joml.Vector2f;
 
@@ -37,12 +50,13 @@ import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DOD
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_R;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
- * <b>WASD, space and shift, and nothing else.</b>
+ * <b>WASD, space, shift and the left button.</b>
  *
  * <pre>
  * W A S D      move, relative to the camera — and, inside a CancelWindow, cut short whatever
@@ -51,7 +65,12 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * space        jump. A flag and no animation: this character has no take-off clip, so the
  *              locomotion blend space keeps playing while it is in the air
  * shift        dodge, in whichever of the four directions is being held; standing still, backwards
+ * left click   the light chain — pressed again after a blow lands, the next of its four stages
  * </pre>
+ *
+ * <p>⚠️ <b>Every vanilla interaction is suppressed while this context is live.</b> The left button
+ * is the attack, so it has to be; the rest go with it because a character that owns the mouse owns
+ * all of it. The context is third person only, so first person hands the world straight back.
  *
  * <h2>⚠️ Shift, and there is no fight with vanilla over it</h2>
  *
@@ -90,6 +109,10 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *        no  ─────────────────────────────────┴─► Set Move Input(value)
  * [Jump].Triggered  ─► Set Flag(JUMP)
  * [Look].Triggered  ─► Add Control Rotation(value)
+ * [Attack].Started  ─► Branch(something playing that will not be cut short?)
+ *        no  ─► Play Montage(Light, "1") ─► Call Server "light"{key, "1", jump:false}
+ *        yes ─► Branch(Light playing AND ComboWindow AND stage &lt; last)
+ *               ─► Jump To Section(stage + 1) ─► window = false ─► "light"{0, next, jump:true}
  * [Dodge].Started   ─► Branch(any montage playing?)
  *        no ─► Play Montage(Dodge, startingSection = pick) ─► Call Server RPC "dodge"{key, section}
  *
@@ -113,7 +136,8 @@ public final class WitheredInputExample {
     }
 
     /** What {@link #build} produced. */
-    public record Built(String contextRef, String scriptRef, String dodgeActionRef) {
+    public record Built(String contextRef, String scriptRef, String dodgeActionRef,
+                        String attackActionRef) {
     }
 
     /**
@@ -122,10 +146,38 @@ public final class WitheredInputExample {
      * costs nothing here precisely because nothing else in this context wants it.
      */
     public static final String DODGE_KEY = "key.sneak";
+    /** Left mouse, as Unreal's third-person template binds it. */
+    public static final String ATTACK_KEY = "key.mouse.left";
 
     public static final String RPC_DODGE = "dodge";
+    public static final String RPC_LIGHT = "light";
     static final String KEY = "key";
     static final String SECTION = "section";
+    static final String JUMP = "jump";
+
+    /**
+     * Whether the stage that is playing is inside its {@code ComboWindow}.
+     *
+     * <p>⚠️ Sound only because <b>every</b> way the chain can stop closes it — the window's own End,
+     * a section change, and {@code On Montage Ended} with no filter at all. Give that last one a
+     * filter and a leftover window would let the next click advance a chain that is not playing.
+     */
+    public static final String COMBO_WINDOW_VAR = "comboWindow";
+
+    /**
+     * <b>How long a press that could not be used is remembered</b>, in seconds counted down on Tick.
+     *
+     * <p>⚠️ Not a refinement here — the chain does not work without it. The stages are slices of one
+     * take and two of them are well under a second, so once the blend-out is taken out of each
+     * window what is left to be right about is about a fifth of a second. Measured without a buffer,
+     * a click aimed by eye at stage 2's blow landed after its window had shut, every time.
+     *
+     * <p>⚠️ There is nothing to reuse for this: Unreal's Enhanced Input has no buffer of any kind
+     * (its triggers all judge the current frame's shape) and GAS's nearest equivalent is one bit with
+     * no timestamp. A buffer is the game's to write, so it lives in the script.
+     */
+    public static final String ATTACK_BUFFER_VAR = "attackBuffer";
+    static final float ATTACK_BUFFER_SECONDS = 0.25f;
 
     /**
      * How far the stick has to be pushed for the dodge to follow it rather than going backwards.
@@ -147,13 +199,17 @@ public final class WitheredInputExample {
      */
     static final float CANCEL_BLEND_OUT = 0.08f;
 
-    public static Built build(String name, String dodgeMontageRef) {
+    public static Built build(String name, String dodgeMontageRef, String lightMontageRef,
+                              int lightStages) {
         String dodge = writeAsset(InputActionResource.INSTANCE, name + "Dodge",
                 new InputActionDef().valueType(InputValueType.BOOL));
-        String context = writeAsset(InputContextResource.INSTANCE, name + "Controls", controls(dodge));
+        String attack = writeAsset(InputActionResource.INSTANCE, name + "Attack",
+                new InputActionDef().valueType(InputValueType.BOOL));
+        String context = writeAsset(InputContextResource.INSTANCE, name + "Controls",
+                controls(dodge, attack));
         String script = writeAsset(ScriptResource.INSTANCE, name + "Input",
-                buildScript(dodge, dodgeMontageRef));
-        return new Built(context, script, dodge);
+                buildScript(dodge, attack, dodgeMontageRef, lightMontageRef, lightStages));
+        return new Built(context, script, dodge, attack);
     }
 
     /**
@@ -165,7 +221,7 @@ public final class WitheredInputExample {
      * would be copying a trap. Taking the built-in set and dropping the verbs this character does not
      * have leaves one line that says exactly what the difference is.
      */
-    private static InputContextDef controls(String dodge) {
+    private static InputContextDef controls(String dodge, String attack) {
         // a copy, because a built-in is shared and read-only — see BuiltinInputs
         InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
                 BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
@@ -185,12 +241,40 @@ public final class WitheredInputExample {
         // ⚠️ No chord on the dodge, unlike InputExample's roll: a dodge standing still is a move of
         // its own here (the back-hop), so the key has to mean something on its own.
         context.bind(new InputBinding(KeySpec.vanilla(DODGE_KEY), new InputMappingDef(dodge)));
+        context.bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack)));
+
+        // ⚠️⚠️ <b>Every vanilla interaction this context knows how to take, taken.</b> The left
+        // button is the light attack, so everything vanilla would do with a click has to go or the
+        // block in front of the player breaks every time the chain starts — and the empty swing, and
+        // the arm that goes with it. The rest are switched off with it because a character that owns
+        // the mouse owns all of it; leaving "use item" behind is how a right click ends up eating
+        // while the body attacks.
+        //
+        // ⚠️ What it costs, and it is the first thing a player runs into: behind the shoulder there
+        // is no mining, placing, chest opening, eating, drinking, throwing, mounting, leashing or
+        // pick-block. Press F5 and the world comes back, because this whole context is third person
+        // only. The command that installs the example says so too.
+        context.suppressing(VanillaInteraction.values());
         return context;
     }
 
-    private static CompoundTag buildScript(String dodge, String dodgeMontage) {
+    private static CompoundTag buildScript(String dodge, String attack, String dodgeMontage,
+                                           String lightMontage, int lightStages) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
+
+        // ⚠️ Every rpc entry FIRST. A call node's argument pins <i>are</i> the entry's declaration,
+        // read back out of the graph, so an entry built after its callers leaves them with no pins
+        // to wire — see SwordInputExample.declareRpcs.
+        NodeModel dodgeRpc = entry(model, RPC_DODGE, key(), section());
+        NodeModel lightRpc = entry(model, RPC_LIGHT, key(), section(),
+                new EventParams.Param(JUMP, TypeHandles.BOOL));
+
+        var window = (VariableDeclarationModelBase) model.createVariable(COMBO_WINDOW_VAR,
+                Boolean.class, false, VariableKind.LOCAL);
+        var buffer = (VariableDeclarationModelBase) model.createVariable(ATTACK_BUFFER_VAR,
+                Float.class, 0f, VariableKind.LOCAL);
+        Chain chain = chain(model, lightMontage, -700, 1400);
 
         NodeModel move = InputExample.event(model, BuiltinInputs.MOVE, 0);
         NodeModel setMove = addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(880, 0));
@@ -229,47 +313,339 @@ public final class WitheredInputExample {
         wire(model, look, "triggered", turn, "trigger");
         wire(model, look, "value", turn, "look");
 
-        dodgeBlock(model, dodge, dodgeMontage, 820);
+        attackBlock(model, attack, lightMontage, lightStages, chain, window, 820);
+        dodgeBlock(model, dodge, dodgeMontage, 2100);
+        serverBlock(model, dodgeRpc, lightRpc, dodgeMontage, lightMontage, 3000);
+        notifyBlock(model, lightMontage, chain, lightStages, window, buffer, 4600);
+        bufferBlock(model, buffer, 6000);
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>Left click: start the chain, or advance it.</b>
+     *
+     * <pre>
+     * [Attack].Started ─► Branch(something playing that will not be cut short?)
+     *      no  ─► Play Montage(Light, section "1") ─► Call Server "light"{key, "1", jump:false}
+     *      yes ─► Branch(the Light chain is playing AND its ComboWindow is open AND this is not the
+     *                    last stage)
+     *             yes ─► Jump To Section(stage + 1) ─► window = false
+     *                    └► Call Server "light"{key:0, next, jump:true}
+     * </pre>
+     *
+     * <p><b>The stage is the montage's section, not a counter</b> — read back as {@code Parse Number}
+     * of the section's name, so nothing here can drift from what is actually playing, and the server,
+     * which never runs a key handler, knows the stage the same way.
+     *
+     * <p>⚠️ The chain <b>cancels</b> rather than queues: the jump cuts the stage's recovery and the
+     * next one starts at once, which is what an action game's light attacks feel like. Because the
+     * four stages are contiguous slices of one take (see {@code WitheredExample}), the
+     * pose either side of the cut is the same pose, so there is nothing to match up.
+     */
+    private static void attackBlock(CustomGraphModelImpl model, String action, String montage,
+                                    int stages, Chain chain, VariableDeclarationModelBase window,
+                                    float y) {
+        NodeModel pressed = InputExample.event(model, action, y);
+        NodeModel busy = branch(model, pressed, "started", blockedGate(model, 0, y + 200), "out", 560, y);
+
+        // free: the first stage
+        NodeModel first = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montage, 820, y);
+        setInputConstant(first, "startingSection", "1");
+        wire(model, busy, "falseExec", first, "trigger");
+        NodeModel askFirst = callServer(model, first, "next", RPC_LIGHT, 1360, y);
+        wire(model, first, "key", askFirst, EventParams.portId(0));
+        setInputConstant(askFirst, EventParams.portId(1), "1");
+        setInputConstant(askFirst, EventParams.portId(2), false);
+
+        // busy: the next stage, if this is the chain inside its window and there is a next one
+        float cy = y + 560;
+        NodeModel canAdvance = canAdvance(model, chain, window, stages, 180, cy + 80);
+        NodeModel advance = branch(model, busy, "trueExec", canAdvance, "out", 560, cy);
+        advanceChain(model, montage, chain.stage(), advance, "trueExec", 820, cy);
+
+        // ⚠️⚠️ And a press that could NOT be used is remembered rather than dropped — see
+        // ATTACK_BUFFER_SECONDS. Without this the chain is unplayable here rather than merely
+        // unforgiving: stage 2's slice is 0.58 s long and its window, after the blend-out comes out
+        // of it, is about a fifth of a second. Measured, a click aimed by eye at the blow landed
+        // after it had shut and the chain stopped at stage 2 every time.
+        setBuffer(model, advance, "falseExec", ATTACK_BUFFER_SECONDS, 820, cy + 500);
+    }
+
+    /**
+     * The pure readers the chain is judged by: is it playing, where its playhead is, and which stage
+     * that section name is as a number.
+     *
+     * <p>Built once and shared, because the key handler and the window's own Begin both ask.
+     */
+    private record Chain(NodeModel playing, NodeModel position, NodeModel stage) {
+    }
+
+    private static Chain chain(CustomGraphModelImpl model, String montage, float x, float y) {
+        NodeModel playing = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
+                montage, x, y);
+        NodeModel position = InputExample.montageNode(model, EsMontageNodes.GetMontagePosition.class,
+                montage, x, y + 120);
+        NodeModel stage = addNode(model, ParseNumberNode.class, new Vector2f(x + 240, y + 120));
+        wire(model, position, "section", stage, "in");
+        return new Chain(playing, position, stage);
+    }
+
+    /** {@code the chain is playing AND its window is open AND this is not the last stage}. */
+    private static NodeModel canAdvance(CustomGraphModelImpl model, Chain chain,
+                                        VariableDeclarationModelBase window, int stages,
+                                        float x, float y) {
+        var inWindow = model.createVariableNode(window, new Vector2f(x - 300, y + 240), null, null);
+        NodeModel chainable = addNode(model, AndNode.class, new Vector2f(x, y));
+        wire(model, chain.playing(), "playing", chainable, "in1");
+        model.createWire(port(chainable, "in2", true), inWindow.getOutputPort());
+        NodeModel notLast = addNode(model, LessThanNode.class, new Vector2f(x, y + 120));
+        wire(model, chain.stage(), "out", notLast, "a");
+        setInputConstant(notLast, "b", (float) stages);
+        NodeModel both = addNode(model, AndNode.class, new Vector2f(x + 220, y));
+        wire(model, chainable, "out", both, "in1");
+        wire(model, notLast, "out", both, "in2");
+        return both;
+    }
+
+    /**
+     * <b>Into the next stage, now</b> — {@code Jump To Section} inside the window, this stage's
+     * recovery cut short, then the same request to the server.
+     *
+     * <p>Shared by the two ways the chain continues: a press that lands inside the window, and a
+     * window that opens on a press already buffered. One subgraph so the two cannot drift, and the
+     * second is the whole reason a press slightly early still reads as a combo.
+     */
+    private static void advanceChain(CustomGraphModelImpl model, String montage, NodeModel stage,
+                                     NodeModel from, String port, float x, float y) {
+        // the next stage's name is this section's number plus one
+        NodeModel plusOne = addNode(model, AddNode.class, new Vector2f(x - 580, y + 320));
+        wire(model, stage, "out", plusOne, "in1");
+        setInputConstant(plusOne, "in2", 1f);
+        NodeModel whole = addNode(model, ToIntNode.class, new Vector2f(x - 400, y + 320));
+        wire(model, plusOne, "out", whole, "in");
+        NodeModel nextName = addNode(model, ToStringNode.class, new Vector2f(x - 220, y + 320));
+        wire(model, whole, "out", nextName, "in");
+
+        NodeModel jump = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class,
+                montage, x, y);
+        wire(model, nextName, "out", jump, "section");
+        wire(model, from, port, jump, "trigger");
+        NodeModel closed = setWindow(model, jump, "next", false, x + 280, y);
+        NodeModel askJump = callServer(model, closed, "next", RPC_LIGHT, x + 780, y);
+        // no key: nothing was predicted here, the chain it jumps is already playing on both ends
+        setInputConstant(askJump, EventParams.portId(0), 0);
+        wire(model, nextName, "out", askJump, EventParams.portId(1));
+        setInputConstant(askJump, EventParams.portId(2), true);
+    }
+
+    /**
+     * {@code attackBuffer = seconds}, appended to the chain.
+     *
+     * <p>⚠️ Through an {@code Add} of the number and zero: a {@code Set Variable}'s value pin is
+     * defined from the variable's own type and carries no inline constant, the same reason
+     * {@link #setWindow} feeds it a {@code Not}.
+     */
+    private static NodeModel setBuffer(CustomGraphModelImpl model, NodeModel from, String port,
+                                       float seconds, float x, float y) {
+        NodeModel literal = addNode(model, AddNode.class, new Vector2f(x, y + 120));
+        setInputConstant(literal, "in1", seconds);
+        setInputConstant(literal, "in2", 0f);
+        NodeModel set = addNode(model, SetVarNode.class, new Vector2f(x, y));
+        setOption(set, "varName", ATTACK_BUFFER_VAR);
+        wire(model, literal, "out", set, "value");
+        wire(model, from, port, set, "trigger");
+        return set;
+    }
+
+    /**
+     * <b>The buffer runs down on its own</b>: {@code attackBuffer = max(0, attackBuffer − dt)} every
+     * tick, which is the whole of its bookkeeping.
+     *
+     * <p>Counted down rather than compared against a clock: a script has the tick's own delta and no
+     * notion of "now", and a countdown cannot go wrong when the transport is paused in the editor.
+     */
+    private static void bufferBlock(CustomGraphModelImpl model, VariableDeclarationModelBase buffer,
+                                    float y) {
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, y));
+        var left = model.createVariableNode(buffer, new Vector2f(0, y + 200), null, null);
+        NodeModel spent = addNode(model, SubtractNode.class, new Vector2f(320, y + 200));
+        model.createWire(port(spent, "a", true), left.getOutputPort());
+        wire(model, tick, "deltaSeconds", spent, "b");
+        NodeModel floored = addNode(model, MaxNode.class, new Vector2f(560, y + 200));
+        wire(model, spent, "out", floored, "in1");
+        setInputConstant(floored, "in2", 0f);
+        NodeModel set = addNode(model, SetVarNode.class, new Vector2f(820, y));
+        setOption(set, "varName", ATTACK_BUFFER_VAR);
+        wire(model, floored, "out", set, "value");
+        wire(model, tick, "next", set, "trigger");
+    }
+
+    /**
+     * <b>What every montage the server serves looks like</b>, laid out where the entries were
+     * declared.
+     */
+    private static void serverBlock(CustomGraphModelImpl model, NodeModel dodgeRpc, NodeModel lightRpc,
+                                    String dodgeMontage, String lightMontage, float y) {
+        NodeModel serveDodge = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
+                dodgeMontage, 620, y);
+        dodgeRpc.setPosition(new Vector2f(0, y));
+        wire(model, dodgeRpc, "next", serveDodge, "trigger");
+        wire(model, dodgeRpc, EventParams.portId(0), serveDodge, "predictionKey");
+        wire(model, dodgeRpc, EventParams.portId(1), serveDodge, "startingSection");
+
+        // the light chain: a jump on the chain already playing, or a fresh play from the named stage
+        float ly = y + 400;
+        lightRpc.setPosition(new Vector2f(0, ly));
+        NodeModel which = addNode(model, BranchNode.class, new Vector2f(500, ly));
+        wire(model, lightRpc, "next", which, "in");
+        wire(model, lightRpc, EventParams.portId(2), which, "cond");
+        NodeModel jump = InputExample.montageNode(model, EsMontageNodes.MontageJumpToSection.class,
+                lightMontage, 760, ly);
+        wire(model, lightRpc, EventParams.portId(1), jump, "section");
+        wire(model, which, "trueExec", jump, "trigger");
+        NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
+                lightMontage, 760, ly + 220);
+        wire(model, lightRpc, EventParams.portId(1), play, "startingSection");
+        wire(model, lightRpc, EventParams.portId(0), play, "predictionKey");
+        wire(model, which, "falseExec", play, "trigger");
+    }
+
+    /**
+     * <b>What the montages say back, on every copy.</b>
+     *
+     * <p>⚠️ <b>Every way the chain can stop closes the window.</b> The notify's own End is not
+     * enough: a section jumped leaves the window it was jumped out of, and a montage stopped for any
+     * reason at all leaves it open for ever — after which the next click would advance a chain that
+     * is not playing. {@code On Montage Ended} deliberately carries no filter for that reason.
+     */
+    private static void notifyBlock(CustomGraphModelImpl model, String lightMontage, Chain chain,
+                                    int stages, VariableDeclarationModelBase window,
+                                    VariableDeclarationModelBase buffer, float y) {
+        NodeModel opened = addNode(model, EsMontageNodes.OnMontageNotifyBegin.class, new Vector2f(0, y));
+        setOption(opened, "filter", WitheredExample.COMBO_WINDOW);
+        NodeModel isOpen = setWindow(model, opened, "next", true, 320, y);
+
+        // ⚠️⚠️ <b>The window opening spends a press that was too early.</b> A player does not watch
+        // for windows — they click while they are still watching the blow — and these stages leave
+        // about a fifth of a second to be right about. Without this the press was remembered and then
+        // expired, and the chain stopped one stage short of wherever the player was aiming.
+        //
+        // ⚠️ Only on the copy that is steering: a notify fires on every copy, and the server replays
+        // what the request below asks it for.
+        float by = y - 700;
+        NodeModel driving = addNode(model, EsScriptNodes.IsLocallyControlled.class,
+                new Vector2f(320, by + 200));
+        NodeModel mine = branch(model, isOpen, "next", driving, "out", 560, by);
+        var buffered = model.createVariableNode(buffer, new Vector2f(560, by + 200), null, null);
+        NodeModel waiting = addNode(model, GreaterThanNode.class, new Vector2f(800, by + 200));
+        model.createWire(port(waiting, "a", true), buffered.getOutputPort());
+        setInputConstant(waiting, "b", 0f);
+        NodeModel wanted = branch(model, mine, "trueExec", waiting, "out", 1040, by);
+        NodeModel able = branch(model, wanted, "trueExec",
+                canAdvance(model, chain, window, stages, 1040, by + 400), "out", 1400, by);
+        NodeModel spent = setBuffer(model, able, "trueExec", 0f, 1640, by);
+        advanceChain(model, lightMontage, chain.stage(), spent, "next", 2200, by);
+
+        NodeModel closed = addNode(model, EsMontageNodes.OnMontageNotifyEnd.class, new Vector2f(0, y + 200));
+        setOption(closed, "filter", WitheredExample.COMBO_WINDOW);
+        setWindow(model, closed, "next", false, 320, y + 200);
+
+        NodeModel changed = addNode(model, EsMontageNodes.OnMontageSectionChanged.class,
+                new Vector2f(0, y + 400));
+        // the montage's asset REFERENCE, which is what tells two montages of the same name apart
+        setOption(changed, "filter", lightMontage);
+        setWindow(model, changed, "next", false, 320, y + 400);
+
+        NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, y + 600));
+        setWindow(model, ended, "next", false, 320, y + 600);
+    }
+
+    /**
+     * <b>"Something is playing that is not willing to be cut short"</b> — the gate both the attack
+     * and the dodge ask on the {@code out} pin.
+     *
+     * <p>A window that says "cut me" says it to everyone; <i>what</i> may cut in is the graph's to
+     * decide, and the answer here is "whatever the player pressed".
+     */
+    private static NodeModel blockedGate(CustomGraphModelImpl model, float x, float y) {
+        NodeModel cancelable = addNode(model, EsMontageNodes.MontageInWindow.class, new Vector2f(x, y + 200));
+        setOption(cancelable, "window", CharacterExample.CANCEL_WINDOW);
+        NodeModel free = addNode(model, NotNode.class, new Vector2f(x + 160, y + 200));
+        wire(model, cancelable, "open", free, "in");
+        NodeModel anyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
+                "", x, y + 100);
+        NodeModel blocked = addNode(model, AndNode.class, new Vector2f(x + 320, y + 100));
+        wire(model, anyPlaying, "playing", blocked, "in1");
+        wire(model, free, "out", blocked, "in2");
+        return blocked;
+    }
+
+    private static NodeModel branch(CustomGraphModelImpl model, NodeModel from, String port,
+                                    NodeModel cond, String condPort, float x, float y) {
+        NodeModel node = addNode(model, BranchNode.class, new Vector2f(x, y));
+        wire(model, from, port, node, "in");
+        wire(model, cond, condPort, node, "cond");
+        return node;
+    }
+
+    private static NodeModel callServer(CustomGraphModelImpl model, NodeModel from, String port,
+                                        String rpc, float x, float y) {
+        NodeModel ask = addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(x, y));
+        setOption(ask, "name", rpc);
+        wire(model, from, port, ask, "trigger");
+        return ask;
+    }
+
+    /**
+     * {@code comboWindow = value}, appended to the chain.
+     *
+     * <p>⚠️ Through a {@code Not} of the opposite: a {@code Set Variable}'s value pin is defined from
+     * the variable's own type and carries no inline constant of its own.
+     */
+    private static NodeModel setWindow(CustomGraphModelImpl model, NodeModel from, String port,
+                                       boolean value, float x, float y) {
+        NodeModel literal = addNode(model, NotNode.class, new Vector2f(x, y + 120));
+        setInputConstant(literal, "in", !value);
+        NodeModel set = addNode(model, SetVarNode.class, new Vector2f(x, y));
+        setOption(set, "varName", COMBO_WINDOW_VAR);
+        wire(model, literal, "out", set, "value");
+        wire(model, from, port, set, "trigger");
+        return set;
+    }
+
+    private static EventParams.Param key() {
+        return new EventParams.Param(KEY, TypeHandles.INT);
+    }
+
+    private static EventParams.Param section() {
+        return new EventParams.Param(SECTION, TypeHandles.STRING);
+    }
+
+    private static NodeModel entry(CustomGraphModelImpl model, String rpc, EventParams.Param... params) {
+        NodeModel request = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 0));
+        setOption(request, "name", rpc);
+        InputExample.declare(request, params);
+        return request;
     }
 
     private static void dodgeBlock(CustomGraphModelImpl model, String action, String montage, float y) {
         NodeModel pressed = InputExample.event(model, action, y);
-        // "not while something is playing" — any montage, asked where the press happens. There is
-        // only one montage on this character today; the gate is here because the rule belongs to the
-        // press rather than to the montage, and the second one will want the same answer.
-        NodeModel busy = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class, "",
-                160, y + 180);
-        NodeModel gate = addNode(model, BranchNode.class, new Vector2f(560, y));
-        wire(model, pressed, "started", gate, "in");
-        wire(model, busy, "playing", gate, "cond");
+        // ⚠️ The SHARED gate, not "is anything playing": a dodge out of an attack's recovery — or out
+        // of another dodge's — is the whole point of a cancel window, and asking a narrower question
+        // here would make the window mean something different per key.
+        NodeModel gate = branch(model, pressed, "started", blockedGate(model, 0, y + 180), "out", 560, y);
 
-        NodeModel section = pickSection(model, y + 320);
+        NodeModel section = pickSection(model, y + 420);
         NodeModel predict = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montage,
                 820, y);
         wire(model, section, "out", predict, "startingSection");
         wire(model, gate, "falseExec", predict, "trigger");
 
-        // the server. Declared before it is called: a call node mirrors the entry's pins, so the
-        // entry has to exist first (see SwordInputExample.declareRpcs).
-        NodeModel request = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, y + 900));
-        setOption(request, "name", RPC_DODGE);
-        InputExample.declare(request,
-                new EventParams.Param(KEY, TypeHandles.INT),
-                new EventParams.Param(SECTION, TypeHandles.STRING));
-        NodeModel ask = addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(1360, y));
-        setOption(ask, "name", RPC_DODGE);
-        wire(model, predict, "next", ask, "trigger");
+        NodeModel ask = callServer(model, predict, "next", RPC_DODGE, 1360, y);
         // the key the client predicted under: the replication layer confirms the prediction by it,
         // which is what stops the server's own copy playing the dodge a second time
         wire(model, predict, "key", ask, EventParams.portId(0));
         wire(model, section, "out", ask, EventParams.portId(1));
-
-        NodeModel serve = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montage,
-                620, y + 900);
-        wire(model, request, "next", serve, "trigger");
-        wire(model, request, EventParams.portId(0), serve, "predictionKey");
-        wire(model, request, EventParams.portId(1), serve, "startingSection");
     }
 
     /**

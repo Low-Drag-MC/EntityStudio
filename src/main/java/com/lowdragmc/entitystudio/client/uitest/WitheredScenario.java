@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
+import com.lowdragmc.entitystudio.gui.editor.example.WitheredInputExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -63,6 +64,9 @@ public class WitheredScenario implements UIScenario {
     /** {@code (Speed, Direction, WalkRate)} per poll across a dodge and the hand-back after it. */
     private static final String DIRECTION_TRACE = "es.withered.direction_trace";
     private static final String GROUND_Y = "es.withered.ground_y";
+    private static final String PEAK_JUMP = "es.withered.peak_jump";
+    /** How far ahead of a blow the combo is clicked — inside the buffer, outside the window. */
+    private static final float CLICK_LEAD = 0.1f;
     /** Where the dodge's playhead was the last poll it still existed — how it ended, in its own clock. */
     private static final String LAST_DODGE_POSITION = "es.withered.last_dodge_position";
 
@@ -105,6 +109,7 @@ public class WitheredScenario implements UIScenario {
                 .check("a blueprint", ctx -> !built(ctx).blueprintRef().isEmpty())
                 .check("a locomotion blend space", ctx -> !built(ctx).locomotionSpaceRef().isEmpty())
                 .check("a dodge montage", ctx -> !built(ctx).dodgeMontageRef().isEmpty())
+                .check("a light chain", ctx -> !built(ctx).lightMontageRef().isEmpty())
                 // ⚠️ The leash is the one authored number that decides the feel, and a value that
                 // silently reverted to the framework's 50 would read as an animation bug — legs
                 // pointing somewhere the character is not going — rather than as a lost setting.
@@ -516,15 +521,25 @@ public class WitheredScenario implements UIScenario {
                     HeldKeys.jump(player);
                 }
             });
-            g.timeoutMs(10_000).waitUntil("the body leaves the ground", ctx -> {
+            // ⚠️ The APEX, sampled until the body starts coming down — not "the first time it was
+            // above a threshold", which is a point on the way up and says nothing about how high the
+            // jump is. The first version of this check reported 1.02 for a jump that reaches 1.6.
+            g.step("start watching the height", ctx -> ctx.put(PEAK_JUMP, 0.0));
+            g.timeoutMs(10_000).waitUntil("it rises and starts to come down", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                return player != null && player.getY() - ctx.<Double>get(GROUND_Y) > 0.6;
+                if (player == null) {
+                    return false;
+                }
+                double up = player.getY() - ctx.<Double>get(GROUND_Y);
+                double best = Math.max(ctx.<Double>get(PEAK_JUMP), up);
+                ctx.put(PEAK_JUMP, best);
+                return best > 0.5 && up < best - 0.05;
             });
             g.check("how high it got", ctx -> {
-                LocalPlayer player = ctx.mc().player;
-                double up = player == null ? 0 : player.getY() - ctx.<Double>get(GROUND_Y);
-                ctx.log("jumped " + up + " blocks");
-                return up > 0.6;
+                double up = ctx.get(PEAK_JUMP);
+                ctx.log("jumped " + up + " blocks (a vanilla player reaches about 1.25)");
+                // above a player and below the two blocks that would change what it can walk onto
+                return up > 1.35 && up < 2.0;
             });
             g.check("and the graph is still in the one state this character has", ctx -> {
                 ctx.log("state in the air: " + activeState(ctx));
@@ -536,6 +551,65 @@ public class WitheredScenario implements UIScenario {
                 LocalPlayer player = ctx.mc().player;
                 return player != null && player.onGround();
             });
+        });
+
+        // ⚠️ The structural half, and it is the claim worth pinning: the four stages are four
+        // SLICES of one clip, not four clip assets. If somebody ever "fixes" this by cutting the
+        // animation up, the montage still plays and the combo still chains — and the library quietly
+        // grows four copies of a 5.35 s take.
+        s.group("the chain is four slices of one clip", g -> g
+                .check("one clip, four segments, each starting later in it than the last", ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    var tree = player == null ? null
+                            : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(player, MOUNT);
+                    var resolver = tree == null ? null : tree.assets();
+                    var montage = resolver == null ? null
+                            : resolver.montage(built(ctx).lightMontageRef());
+                    if (montage == null || montage.slotTrackCount() == 0) {
+                        return false;
+                    }
+                    var segments = montage.slotTrack(0).segments();
+                    float previous = -1f;
+                    boolean oneClip = true;
+                    boolean rising = true;
+                    for (var segment : segments) {
+                        oneClip &= segment.clipName().equals(segments.get(0).clipName());
+                        rising &= segment.animStart() > previous;
+                        previous = segment.animStart();
+                        ctx.log("  segment " + segment.clipName() + " clip[" + segment.animStart()
+                                + ", " + segment.animEnd() + "] at track " + segment.startPos());
+                    }
+                    return segments.size() == 4 && oneClip && rising;
+                }));
+
+        s.group("left click chains four stages", g -> {
+            g.timeoutMs(10_000).waitUntil("whatever was playing is over", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances == null || instances.isEmpty();
+            });
+            g.settleMs(400).step("stand still", ctx -> release(ctx));
+            click(g, "the first click");
+            g.timeoutMs(10_000).waitUntil("stage 1 is playing",
+                    ctx -> "1".equals(lightSection(ctx)));
+            for (int stage = 1; stage < 4; stage++) {
+                int next = stage + 1;
+                // ⚠️ Clicked a beat BEFORE the blow, which is how a player in rhythm plays and what
+                // the input buffer is for — a test that waited for the window to be provably open
+                // would be testing a reflex nobody has, and on the short stages it would also be
+                // racing the window's close.
+                float clickAt = strikeTrackTime(stage - 1) - CLICK_LEAD;
+                g.timeoutMs(10_000).waitUntil("stage " + stage + " is about to land (track " + clickAt + ")",
+                        ctx -> lightPosition(ctx) > clickAt);
+                click(g, "click again for stage " + next);
+                g.timeoutMs(10_000).waitUntil("it is stage " + next, ctx -> {
+                    ctx.log("section now " + lightSection(ctx) + " at " + lightPosition(ctx));
+                    return String.valueOf(next).equals(lightSection(ctx));
+                });
+            }
+            g.check("it reached the last stage", ctx -> "4".equals(lightSection(ctx)));
+            g.screenshot("77_withered_combo_4");
+            g.step("let go", ctx -> release(ctx));
         });
 
         s.teardown("give the keyboard back", ctx -> release(ctx));
@@ -606,6 +680,59 @@ public class WitheredScenario implements UIScenario {
 
     private static boolean near(float actual, float expected) {
         return Math.abs(net.minecraft.util.Mth.wrapDegrees(actual - expected)) < DIRECTION_TOLERANCE;
+    }
+
+    /**
+     * One click: the press and the release as two steps.
+     *
+     * <p>⚠️ Two steps because a key that goes down and up inside one of them is one frame's worth of
+     * both, and the action's {@code Started} is an edge. It is also why a <i>held</i> button cannot
+     * chain a combo on its own — which is the behaviour wanted.
+     */
+    private static void click(ScenarioBuilder g, String label) {
+        g.step(label, ctx -> HeldKeys.raw(WitheredInputExample.ATTACK_KEY));
+        g.settleMs(120).step(label + " :let go", ctx -> release(ctx));
+    }
+
+    /** Where the light chain's playhead is, in track seconds, or −1 when it is not playing. */
+    private static float lightPosition(TestContext ctx) {
+        var instance = lightInstance(ctx);
+        return instance == null ? -1f : instance.position();
+    }
+
+    private static String lightSection(TestContext ctx) {
+        var instance = lightInstance(ctx);
+        return instance == null ? "" : instance.currentSection();
+    }
+
+    @Nullable
+    private static com.lowdragmc.entitystudio.core.montage.MontageInstance lightInstance(TestContext ctx) {
+        var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+        var instances = blueprint == null ? null : blueprint.montages().instances();
+        if (instances == null) {
+            return null;
+        }
+        for (var instance : instances) {
+            if ((NAME + WitheredExample.LIGHT).equals(instance.montage().name())) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * When stage {@code index}'s blow lands, in <b>track</b> seconds — the stages are laid end to end
+     * so this is the lengths before it plus how far into its own slice the strike is.
+     *
+     * <p>Derived from the same table the montage was built from, so a retimed stage moves both.
+     */
+    private static float strikeTrackTime(int index) {
+        var stages = WitheredSet.WITHERED.lightStages();
+        float at = 0f;
+        for (int i = 0; i < index; i++) {
+            at += stages.get(i).length();
+        }
+        return at + (stages.get(index).strike() - stages.get(index).from());
     }
 
     private static void release(TestContext ctx) {

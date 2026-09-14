@@ -90,6 +90,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * Montage      &lt;name&gt;Dodge   sections F, B, L, R — one clip each, all carrying root motion,
  *                             each with a CancelWindow over its tail so a held direction cuts it
+ *              &lt;name&gt;Light   sections 1..4 — four SLICES of one clip, chained by ComboWindow
  * Input        see {@link WitheredInputExample}
  * Prefab       blueprint + mover (leash 0) + player input + script + context + follow camera
  * </pre>
@@ -152,6 +153,16 @@ public final class WitheredExample {
 
     // ---- names ----
 
+    /**
+     * <b>A little higher than a player jumps</b>, in blocks per second.
+     *
+     * <p>{@code MoveSettings.jumpVelocity}'s default of 8.4 is vanilla's own, which clears about 1.25
+     * blocks; height goes with the square of this, so {@value #JUMP_VELOCITY} reaches about
+     * {@code 1.25 × (9.5/8.4)² ≈ 1.6} blocks. Enough to feel like a boss rather than a person, and
+     * short of the 2-block step that would change what the character can walk onto.
+     */
+    static final float JUMP_VELOCITY = 9.5f;
+
     public static final String MACHINE = "Locomotion";
     /** The one state: the blend space, on the ground, for ever. */
     public static final String GROUND = "Ground";
@@ -195,6 +206,7 @@ public final class WitheredExample {
                             String blueprintRef,
                             String locomotionSpaceRef,
                             String dodgeMontageRef,
+                            String lightMontageRef,
                             float bodyLookLeash,
                             WitheredInputExample.Built input) {
     }
@@ -225,12 +237,15 @@ public final class WitheredExample {
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
         String dodgeRef = writeDodgeMontage(name, set, clips);
-        WitheredInputExample.Built input = WitheredInputExample.build(name, dodgeRef);
+        String lightRef = writeLightMontage(name, set, clips);
+        WitheredInputExample.Built input = WitheredInputExample.build(name, dodgeRef, lightRef,
+                set.lightStages().size());
 
         ResourceLocation prefabRef = CharacterExample.writePrefab(name,
                 buildPrefab(name, source, blueprintRef, bodyLookLeash, input));
 
-        return new Installed(prefabRef, blueprintRef, spaceRef, dodgeRef, bodyLookLeash, input);
+        return new Installed(prefabRef, blueprintRef, spaceRef, dodgeRef, lightRef, bodyLookLeash,
+                input);
     }
 
     // ---- clips ----
@@ -382,16 +397,12 @@ public final class WitheredExample {
             notifies.add(cancelWindow(at + duration * DODGE_CANCEL_AFTER, at + duration));
             at += duration;
         }
-        NotifyEvent[] numbered = new NotifyEvent[notifies.size()];
-        for (int i = 0; i < numbered.length; i++) {
-            numbered[i] = notifies.get(i).withId(i + 1);   // unique within the montage, which is all an id promises
-        }
         Montage montage = new Montage(name + DODGE, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 starts,
                 new MontageBlend(0.05f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(DODGE_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, numbered);
+                -1f, true, "", 0, numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + DODGE, montage);
     }
 
@@ -419,6 +430,121 @@ public final class WitheredExample {
     /** The dodge's own blend-out, for when it is allowed to finish rather than being cut. */
     static final float DODGE_BLEND_OUT = 0.15f;
 
+    // ---- the light chain ----
+
+    /** The asset suffix, and the notify a stage opens when the next one may be started. */
+    public static final String LIGHT = "Light";
+    public static final String COMBO_WINDOW = "ComboWindow";
+
+    /**
+     * <b>Four stages cut out of one clip</b> — {@code skills5} is a single 5.35 s take containing a
+     * four-hit flourish, and {@link WitheredSet#WITHERED} records where the blows are and how that
+     * was measured.
+     *
+     * <p>No new clip assets: a {@code MontageSegment} carries {@code animStart}/{@code animEnd}
+     * (Unreal's {@code FAnimSegment}), so the four stages are four segments of the same clip laid end
+     * to end. ⭐ Because they are contiguous slices of one take, <b>the pose at the end of a stage IS
+     * the pose at the start of the next</b> — the thing a hand-authored chain has to be tuned for
+     * ({@code SwordSet}'s measured {@code comboWindows}) is free here.
+     *
+     * <p>The stages are <b>not linked</b>: pressed once, the chain plays one stage and ends. What
+     * continues it is the script jumping to the next section inside that stage's
+     * {@value #COMBO_WINDOW} — Unreal's combo idiom, and what makes the chain one asset rather than a
+     * counter the script could drift from.
+     */
+    private static String writeLightMontage(String name, WitheredSet set, Clips clips) {
+        String ref = clips.require(set.light(), LIGHT);
+        ref = CharacterExample.offeringRootMotion(name + LIGHT + "Clip", ref,
+                AssetLookup.findByRef(ClipResource.INSTANCE, ref));
+        List<WitheredSet.Stage> stages = set.lightStages();
+        List<MontageSegment> segments = new ArrayList<>();
+        List<MontageSection> sections = new ArrayList<>();
+        List<NotifyEvent> notifies = new ArrayList<>();
+        float at = 0f;
+        for (int i = 0; i < stages.size(); i++) {
+            WitheredSet.Stage stage = stages.get(i);
+            segments.add(new MontageSegment(ref, at, stage.from(), stage.to(), 1f, 1));
+            sections.add(new MontageSection(String.valueOf(i + 1), at));
+            float end = at + stage.length();
+            if (i + 1 < stages.size()) {
+                // ⚠️⚠️ <b>The close is fixed and the OPEN moves.</b> A section that nothing links to
+                // ends the montage, so every stage fades on its own and nothing can be jumped once
+                // that fade has started — which makes {@code end − blendOut − guard} a hard ceiling,
+                // not a preference.
+                //
+                // It was written the other way round for one round (open after the blow, and push
+                // the close out if that left nothing) and stage 3 is the stage that showed why: its
+                // blow lands 0.57 s into a 0.77 s slice, so the honest window was <b>−0.02 s</b> and
+                // the clamp produced a 0.05 s one reaching INTO the fade. Measured, the chain
+                // reached stage 3 and stopped there every time.
+                //
+                // ⚠️ So on a stage whose recovery is too short to hold a window — stages 3 and 4 are
+                // 0.30 s apart, see {@link WitheredSet#WITHERED} — the window opens <b>before</b> the
+                // blow rather than not at all, and continuing there cuts the blow's follow-through
+                // short. That is the honest trade: the alternative is a chain that cannot be
+                // finished.
+                float closes = end - LIGHT_BLEND_OUT - COMBO_GUARD;
+                float opens = Math.min(at + (stage.strike() - stage.from()) + COMBO_LEAD,
+                        closes - MIN_COMBO_WINDOW);
+                opens = Math.max(at, opens);
+                if (closes > opens) {
+                    notifies.add(window(opens, closes - opens, COMBO_WINDOW));
+                }
+            } else {
+                // the last stage has nothing to hand over to, so its tail is walkable out of instead
+                notifies.add(cancelWindow(at + (stage.strike() - stage.from()) + COMBO_LEAD, end));
+            }
+            at = end;
+        }
+        Montage montage = new Montage(name + LIGHT, Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
+                sections,
+                new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(LIGHT_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
+                -1f, true, "", 0, numbered(notifies));
+        return writeAsset(MontageResource.INSTANCE, name + LIGHT, montage);
+    }
+
+    /** How soon after a blow lands the next stage may be started. */
+    public static final float COMBO_LEAD = 0.05f;
+    /** ⚠️ How far before the automatic blend-out a window closes — one tick and a little. */
+    static final float COMBO_GUARD = 0.06f;
+
+    /**
+     * The shortest a combo window is allowed to be; a stage that cannot give this much after its blow
+     * opens the window early instead of being unreachable.
+     *
+     * <p>Paired with {@link WitheredInputExample#ATTACK_BUFFER_SECONDS}: the buffer covers a press
+     * made <i>before</i> the window and this covers one made during it, so what a player actually has
+     * to hit is the sum.
+     */
+    static final float MIN_COMBO_WINDOW = 0.2f;
+
+    /**
+     * The light chain's blend-out.
+     *
+     * <p>⚠️ <b>0.12 and not the 0.2 the sword example uses</b>, because these stages are short and the
+     * blend-out comes out of every one of their windows. Stage 2's slice is 0.58 s long with its blow
+     * 0.15 s in; at 0.2 the window left was <b>0.12 s</b>, which measured as a chain that reached
+     * stage 2 and stopped — the click landed 0.13 s after the window shut. A montage's sections are
+     * unlinked, so each one ends and fades on its own, and the fade is subtracted from every window.
+     */
+    static final float LIGHT_BLEND_OUT = 0.12f;
+
+    /** A Montage Notify Window; ids are handed out once the list is complete — see {@link #numbered}. */
+    private static NotifyEvent window(float start, float length, String name) {
+        return NotifyEvent.state(0, start, length, 0, new MontageNotifyWindow(name));
+    }
+
+    /** Ids 1..n in list order: unique within the montage, which is all a {@code NotifyEvent.id} promises. */
+    private static NotifyEvent[] numbered(List<NotifyEvent> notifies) {
+        NotifyEvent[] out = new NotifyEvent[notifies.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = notifies.get(i).withId(i + 1);
+        }
+        return out;
+    }
+
     /**
      * {@value CharacterExample#CANCEL_WINDOW} from {@code from} to {@code until}.
      *
@@ -429,8 +555,7 @@ public final class WitheredExample {
     private static NotifyEvent cancelWindow(float from, float until) {
         float start = Math.max(0f, from);
         float end = Math.max(start + 0.05f, until);
-        return NotifyEvent.state(0, start, end - start, 0,
-                new MontageNotifyWindow(CharacterExample.CANCEL_WINDOW));
+        return window(start, end - start, CharacterExample.CANCEL_WINDOW);
     }
 
     // ---- the blueprint ----
@@ -601,6 +726,7 @@ public final class WitheredExample {
         // WALK_SPEED. It is vanilla's own number, so this line changes nothing today and is here
         // because the two have to be the same number and one of them is in an asset.
         mover.settings().maxWalkSpeed = WALK_SPEED;
+        mover.settings().jumpVelocity = JUMP_VELOCITY;
         root.addComponent(mover);
 
         root.addComponent(new PlayerInputComponent());
