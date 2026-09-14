@@ -143,8 +143,11 @@ class ESComponentTypeTest {
         ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
         Probe component = new Probe();
 
-        assertSame(component.componentType(), component.componentType(),
-                "cached — the per-frame draw walk asks for this once per component per entity");
+        // ⚠️ Not assertSame on two calls: ESComponents.of interns BOTH answers (TYPES.get, and
+        // UNREGISTERED.computeIfAbsent), so identity holds with the component's own cache deleted.
+        // What the cache is for is not asking the registry on every draw of every component.
+        assertSame(ESComponents.of("es_test_probe"), component.componentType(),
+                "the component answers with the registered type, not a stand-in");
     }
 
     /**

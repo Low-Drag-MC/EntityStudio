@@ -543,17 +543,8 @@ class ESComponentLifecycleTest {
         assertFalse(diary.isActive(), "but this component is not the one running on it");
     }
 
-    @Test
-    void aTreeWrittenBeforeTheSwitchesExistedIsOnAndDrawn() {
-        CompoundTag tag = new ESObject("body").serialize();
-        tag.remove("enabled");
-        tag.remove("visible");
-
-        ESObject reloaded = ESObject.deserialize(tag);
-
-        assertTrue(reloaded.isEnabled());
-        assertTrue(reloaded.isVisible());
-    }
+    // an older save's absent switches meaning "on" is PrefabNbtContractTest.absentSwitchesMeanOn —
+    // the same two assertions, in the class that owns the .esprefab persistence contract
 
     /**
      * Loading a switched-off tree must not <i>run</i> it on the way in.

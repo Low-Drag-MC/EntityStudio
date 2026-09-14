@@ -27,61 +27,22 @@ import java.util.function.Consumer;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
- * Where the Event Graph's time goes — measured, one variable at a time.
+ * <b>A real locomotion Event Graph, and a crowd of instances over it</b> — the fixture
+ * {@code EventGraphParallelGameTest} measures parallel evaluation against.
  *
- * <p><b>Why this exists.</b> The real-client benchmark says the Event Graph costs about ten times
- * what the compiled one did, against a prediction of two. The prediction came from KilaGraph's own
- * benchmark, which reuses <b>one hot executor</b>; a crowd is a thousand cold ones, each touched
- * once a frame. That difference was written down as "never measured" three times and then built on
- * anyway. This decomposes it instead of guessing — the first two guesses (allocation in the nodes,
- * a linear scan on every write) moved the number by nothing.
+ * <p>⚠️ Not a test: it holds no {@code @GameTest}. It used to, as {@code EventGraphBenchGameTest} —
+ * a benchmark that answered "where does the Event Graph's time go" (the answer: a crowd is a
+ * thousand <b>cold</b> executors where KilaGraph's own benchmark reused one hot one). That question
+ * is answered and written up; what was left was eight runs of 102,000 updates on every
+ * {@code runGameTestServer}, under a single assertion — {@code !isNaN(params[i])} — that a fresh
+ * instance satisfies with the graph never executing at all.
  *
- * <p><b>Never asserts wall-clock time.</b> Timing assertions are flaky on a busy machine and
- * meaningless on a fast one; these assert only that the graphs computed something, and print the
- * numbers for a human to read. Same rule KilaGraph's {@code KGBench} follows.
+ * <p>The graph shapes are worth keeping: hand-rolling a stand-in would exercise none of the node
+ * kinds a real one does.
  */
-@GameTestHolder(EntityStudio.MODID)
-public final class EventGraphBenchGameTest {
+public final class EventGraphShapes {
 
-    private static final int WARMUP = 2_000;
-    private static final int RUNS = 20_000;
-    private static final int PASSES = 5;
-    /** A crowd, matching the figure every other number in the design docs is quoted at. */
-    private static final int CROWD = 1510;
-
-    private EventGraphBenchGameTest() {
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 2000)
-    @PrefixGameTestTemplate(false)
-    public static void costBreakdown(GameTestHelper helper) {
-        // Only the client runtime registers these, and a Call node with an unknown function defines
-        // no ports at all — so on a bare server the graph builds itself wrong rather than loudly.
-        com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath.registerAll();
-        EntityStudio.LOGGER.info("[EGBench] ---- one hot executor vs a cold crowd ----");
-
-        // Same graph, same work, two access patterns. The ONLY difference is how many executors
-        // the updates are spread over — which is exactly the variable the prediction left out.
-        Shape locomotion = shape("locomotion", 18, EventGraphBenchGameTest::wireLocomotion);
-        report(helper, locomotion, 1);
-        report(helper, locomotion, CROWD);
-
-        EntityStudio.LOGGER.info("[EGBench] ---- per-node cost by node kind ----");
-        // Straight chains of one node kind, so the slope is that kind's cost. ES's parameter-block
-        // nodes and KilaGraph's arithmetic are measured apart: they resolve their inputs through
-        // completely different machinery, and only one of them is ours to fix.
-        for (int n : new int[] {4, 16}) {
-            report(helper, shape("es_get_x" + n, n, g -> chainGets(g, n)), 1);
-            report(helper, shape("kg_add_x" + n, n, g -> chainAdds(g, n)), 1);
-        }
-
-        EntityStudio.LOGGER.info("[EGBench] ---- frozen vs checked ----");
-        // The structural freshness check KilaGraph runs on every top-level entry, which
-        // setGraphFrozen skips. A world entity is frozen; an editor preview is not.
-        reportFrozen(helper, locomotion, false);
-        reportFrozen(helper, locomotion, true);
-
-        helper.succeed();
+    private EventGraphShapes() {
     }
 
     // ---- harness
@@ -115,48 +76,6 @@ public final class EventGraphBenchGameTest {
             instances.add(instance);
         }
         return instances;
-    }
-
-    private static void report(GameTestHelper helper, Shape shape, int executors) {
-        reportInner(helper, shape, executors, true, shape.label() + " x" + executors);
-    }
-
-    private static void reportFrozen(GameTestHelper helper, Shape shape, boolean frozen) {
-        reportInner(helper, shape, CROWD, frozen,
-                shape.label() + " x" + CROWD + (frozen ? " frozen" : " checked"));
-    }
-
-    private static void reportInner(GameTestHelper helper, Shape shape, int executors,
-                                    boolean frozen, String label) {
-        List<AnimGraphInstance> instances = crowd(shape, executors, frozen);
-        // Round-robin, so with a crowd every update lands on a different executor's cold state —
-        // the access pattern a real frame has, and the one a single reused executor hides.
-        Runnable body = new Runnable() {
-            private int at;
-
-            @Override
-            public void run() {
-                instances.get(at++ % instances.size()).update(1f / 60f);
-            }
-        };
-        for (int i = 0; i < WARMUP; i++) {
-            body.run();
-        }
-        long best = Long.MAX_VALUE;
-        for (int pass = 0; pass < PASSES; pass++) {
-            long t0 = System.nanoTime();
-            for (int i = 0; i < RUNS; i++) {
-                body.run();
-            }
-            best = Math.min(best, System.nanoTime() - t0);
-        }
-        double perRun = best / (double) RUNS;
-        EntityStudio.LOGGER.info(String.format(
-                "[EGBench] %-28s %8.1f ns/update  %6.1f ns/node  -> %.3f ms/frame @%d",
-                label, perRun, perRun / shape.nodes(), perRun * CROWD / 1_000_000.0, CROWD));
-        // the only assertion: it actually computed something
-        assertTrue(helper, label + " produced a value",
-                !Float.isNaN(instances.get(0).getParam(instances.get(0).paramIndex("Speed"))));
     }
 
     // ---- graph shapes
@@ -229,44 +148,6 @@ public final class EventGraphBenchGameTest {
         NodeModel setLeanAir = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(60, 500));
         setOption(setLeanAir, "var", "Lean");
         wire(event, branch, "falseExec", setLeanAir, "trigger");
-    }
-
-    /** N chained ES Get nodes, each feeding the next through a Set — the parameter-block path. */
-    private static void chainGets(AnimationBlueprint blueprint, int n) {
-        var event = blueprint.eventGraph().graphModel;
-        NodeModel previous = blueprint.eventGraph().entryNode();
-        for (int i = 0; i < n; i++) {
-            NodeModel get = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-600, i * 90));
-            setOption(get, "var", "Facing");
-            NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-300, i * 90));
-            setOption(set, "var", "Speed");
-            wire(event, get, "out", set, "value");
-            wire(event, previous, previous == blueprint.eventGraph().entryNode() ? "next" : "next",
-                    set, "trigger");
-            previous = set;
-        }
-    }
-
-    /** N chained KilaGraph Add nodes — arithmetic that never touches the parameter block. */
-    private static void chainAdds(AnimationBlueprint blueprint, int n) {
-        var event = blueprint.eventGraph().graphModel;
-        NodeModel entry = blueprint.eventGraph().entryNode();
-        NodeModel source = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1200, 0));
-        setOption(source, "var", "Facing");
-        NodeModel tail = source;
-        String tailPort = "out";
-        for (int i = 0; i < n; i++) {
-            NodeModel add = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class,
-                    new Vector2f(-1000 + i * 60, 0));
-            wire(event, tail, tailPort, add, "in1");
-            wire(event, source, "out", add, "in2");
-            tail = add;
-            tailPort = "out";
-        }
-        NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(400, 0));
-        setOption(set, "var", "Speed");
-        wire(event, tail, tailPort, set, "value");
-        wire(event, entry, "next", set, "trigger");
     }
 
     private static NodeModel findOutput(

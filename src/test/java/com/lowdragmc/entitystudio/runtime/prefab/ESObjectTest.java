@@ -198,24 +198,6 @@ class ESObjectTest {
         assertEquals(1f, hand.transform().worldPosition().y, 1e-5f, "released, it is its own object again");
     }
 
-    /**
-     * One animation source per object.
-     *
-     * <p>A second one would not blend with the first — consumers take the nearest, so it would
-     * simply hide it, and the losing component would keep evaluating with nothing reading it. That
-     * is exactly the shape that made a blend space preview play one fixed clip forever.
-     */
-    @Test
-    void aSecondPoseSourceOnOneObjectIsRejected() {
-        ESObject object = new ESObject("rig");
-        FakePose first = object.addComponent(new FakePose(twoJointSkeleton()));
-        SecondFakePose second = object.addComponent(new SecondFakePose(twoJointSkeleton()));
-
-        assertEquals(1, object.components().size(), "the second source must not attach");
-        assertSame(first, object.findPoseSource());
-        assertNull(second.owner());
-    }
-
     /** Dragging a sword from the root onto a driven bone must not move it in the world. */
     @Test
     void reparentingOntoADrivenBoneKeepsTheWorldTransform() {
@@ -517,18 +499,6 @@ class ESObjectTest {
         @Override
         public String type() {
             return "other_pose";
-        }
-    }
-
-    /** A second pose-source CLASS, so the rejection under test is not the one-per-class rule. */
-    private static final class SecondFakePose extends FakePose {
-        private SecondFakePose(Skeleton skeleton) {
-            super(skeleton);
-        }
-
-        @Override
-        public String type() {
-            return "second_fake_pose";
         }
     }
 

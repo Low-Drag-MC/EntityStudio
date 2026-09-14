@@ -27,7 +27,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
  *
  * <p><b>A GameTest and not a unit test</b>, because building a real Event Graph means real LDLib2
  * node models, real serialization and the registered native functions — the same reason
- * {@code EventGraphBenchGameTest} lives here. A hand-rolled stand-in would exercise none of the
+ * {@code EventGraphShapes} lives here. A hand-rolled stand-in would exercise none of the
  * structure the seal is about.
  *
  * <p>⚠️ <b>Exact equality.</b> This is the same arithmetic in a different scheduling order, not a
@@ -83,7 +83,7 @@ public final class EventGraphParallelGameTest {
     public static void aCrowdOnManyThreadsMatchesTheSameCrowdOnOne(GameTestHelper helper) {
         com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath.registerAll();
         EventGraphExecution.setWorkerExecutionAllowed(true);
-        EventGraphBenchGameTest.Shape shape = shape();
+        EventGraphShapes.Shape shape = shape();
         List<AnimGraphInstance> serial = crowd(shape, CROWD);
         List<AnimGraphInstance> parallel = crowd(shape, CROWD);
 
@@ -122,7 +122,7 @@ public final class EventGraphParallelGameTest {
     public static void aReSavedGraphReleasesItsSealAndWarmsUpAgain(GameTestHelper helper) {
         com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath.registerAll();
         EventGraphExecution.setWorkerExecutionAllowed(true);
-        EventGraphBenchGameTest.Shape shape = shape();
+        EventGraphShapes.Shape shape = shape();
         List<AnimGraphInstance> crowd = crowd(shape, 4);
         step(crowd, 0);
         assertTrue(helper, "sealed", crowd.get(0).eventGraphsReadyForWorker());
@@ -148,13 +148,13 @@ public final class EventGraphParallelGameTest {
      * variables — and building a second one here would mean this test proved concurrency over a
      * graph nothing resembles. Its builders became package-private for exactly this.
      */
-    private static EventGraphBenchGameTest.Shape shape() {
-        return EventGraphBenchGameTest.shape("locomotion", 18, EventGraphBenchGameTest::wireLocomotion);
+    private static EventGraphShapes.Shape shape() {
+        return EventGraphShapes.shape("locomotion", 18, EventGraphShapes::wireLocomotion);
     }
 
     /** {@code count} instances, each with its own executor over ONE shared graph — the real shape. */
-    private static List<AnimGraphInstance> crowd(EventGraphBenchGameTest.Shape shape, int count) {
-        return EventGraphBenchGameTest.crowd(shape, count, true);
+    private static List<AnimGraphInstance> crowd(EventGraphShapes.Shape shape, int count) {
+        return EventGraphShapes.crowd(shape, count, true);
     }
 
     private static void step(List<AnimGraphInstance> crowd, int frame) {

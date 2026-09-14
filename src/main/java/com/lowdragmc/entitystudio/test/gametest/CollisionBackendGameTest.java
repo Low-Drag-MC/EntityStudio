@@ -35,41 +35,10 @@ public final class CollisionBackendGameTest {
     private CollisionBackendGameTest() {
     }
 
-    /**
-     * ⚠️ <b>A probe, not an assertion.</b> The natives are on the dev-run classpath and jParser's
-     * loader still cannot read {@code runtime64.dll} out of them — its loader class lives in a
-     * different layer from the jars. This logs which class loader <i>can</i> see the file, which is
-     * what decides whether we extract the natives ourselves or have to repackage them.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void whichLoaderCanSeeTheNatives(GameTestHelper helper) {
-        report("ours(class)", CollisionBackendGameTest.class.getResourceAsStream("/runtime64.dll"));
-        report("ours(loader)", CollisionBackendGameTest.class.getClassLoader()
-                .getResourceAsStream("runtime64.dll"));
-        report("system", ClassLoader.getSystemResourceAsStream("runtime64.dll"));
-        report("thread", Thread.currentThread().getContextClassLoader()
-                .getResourceAsStream("runtime64.dll"));
-        report("box3d-class", com.github.xpenatan.box3d.B3.class
-                .getResourceAsStream("/runtime64.dll"));
-        report("box3d-loader", com.github.xpenatan.box3d.B3.class.getClassLoader()
-                .getResourceAsStream("runtime64.dll"));
-        report("jparser-loader", com.github.xpenatan.jParser.loader.JParserLibraryLoader.class
-                .getClassLoader().getResourceAsStream("runtime64.dll"));
-        report("box3d64", CollisionBackendGameTest.class.getClassLoader()
-                .getResourceAsStream("box3d64.dll"));
-        helper.succeed();
-    }
-
-    private static void report(String who, @org.jetbrains.annotations.Nullable java.io.InputStream in) {
-        EntityStudio.LOGGER.info("[es][native-probe] {} -> {}", who, in == null ? "NOT VISIBLE" : "ok");
-        if (in != null) {
-            try {
-                in.close();
-            } catch (java.io.IOException ignored) {
-            }
-        }
-    }
+    // ⚠️ A native-loader probe used to sit here: eight getResourceAsStream calls, logged, no
+    // assertion. It answered which class loader can see runtime64.dll, which decided whether we
+    // extract the natives ourselves — a packaging question, settled. What it left behind was a
+    // "test" that could not fail.
 
     private static final Quaternionf UPRIGHT = new Quaternionf();
 
