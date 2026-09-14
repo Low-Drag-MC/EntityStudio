@@ -45,21 +45,61 @@ public final class HeldKeys {
 
     /** The vanilla mappings the example's context binds. */
     private static final KeySpec FORWARD = KeySpec.vanilla("key.forward");
+    private static final KeySpec BACK = KeySpec.vanilla("key.back");
     private static final KeySpec LEFT = KeySpec.vanilla("key.left");
+    private static final KeySpec RIGHT = KeySpec.vanilla("key.right");
     private static final KeySpec JUMP = KeySpec.vanilla("key.jump");
     private static final KeySpec SNEAK = KeySpec.vanilla("key.sneak");
 
     private HeldKeys() {
     }
 
+    /**
+     * <b>Any combination of the four movement keys and shift.</b> What a four-way locomotion set
+     * needs and the single-key helpers below cannot say: S and D, and a direction held <i>while</i>
+     * shift goes down.
+     *
+     * <p>⚠️ The signs are {@code Input}'s own, which are also {@code MoveInput}'s: forward positive
+     * is W, and <b>strafe positive is LEFT</b> ({@code leftImpulse}, and {@code Orientation}'s "+X
+     * is left"). Getting that backwards is invisible in a 1D locomotion set and swaps two clips in a
+     * 2D one.
+     */
+    public static void hold(LocalPlayer player, float forward, float strafe, boolean sneak) {
+        java.util.List<KeySpec> keys = new java.util.ArrayList<>(3);
+        if (forward > 0f) {
+            keys.add(FORWARD);
+        } else if (forward < 0f) {
+            keys.add(BACK);
+        }
+        if (strafe > 0f) {
+            keys.add(LEFT);
+        } else if (strafe < 0f) {
+            keys.add(RIGHT);
+        }
+        if (sneak) {
+            keys.add(SNEAK);
+        }
+        press(player, new Held(forward, strafe, false, sneak), keys.toArray(new KeySpec[0]));
+    }
+
     /** W. */
     public static void forward(LocalPlayer player) {
-        press(player, new Held(1f, 0f), FORWARD);
+        hold(player, 1f, 0f, false);
+    }
+
+    /** S. */
+    public static void back(LocalPlayer player) {
+        hold(player, -1f, 0f, false);
     }
 
     /** A — the key that makes the body angle and the look angle two different numbers. */
     public static void left(LocalPlayer player) {
-        press(player, new Held(0f, 1f), LEFT);
+        hold(player, 0f, 1f, false);
+    }
+
+    /** D. */
+    public static void right(LocalPlayer player) {
+        hold(player, 0f, -1f, false);
     }
 
     /**
@@ -81,7 +121,7 @@ public final class HeldKeys {
      * flying or swimming.
      */
     public static void descend(LocalPlayer player) {
-        press(player, new Held(0f, 0f, false, true), SNEAK);
+        hold(player, 0f, 0f, true);
     }
 
     /**

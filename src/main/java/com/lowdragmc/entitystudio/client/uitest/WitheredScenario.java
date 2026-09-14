@@ -1,0 +1,533 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
+import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>The four-way character: built, worn, walked in every direction, and dodged.</b>
+ *
+ * <p>{@link CharacterScenario} is the acceptance test for a character that turns to face wherever it
+ * is going. This is the acceptance test for the other arrangement — the body held to the camera, the
+ * travel direction expressed as a blend rather than as a turn — which nothing in this project could
+ * test before, because no source carried sideways clips (see {@link WitheredSet#WITHERED}).
+ *
+ * <h2>What is actually under test, and what would be a tautology</h2>
+ *
+ * <p><b>{@code Direction} against the key that is held</b>, with the body's yaw pinned to the
+ * camera's. Those two facts together are the whole of what {@code bodyLookLeash = 0} plus a 2D blend
+ * space buys, and each is worthless without the other: a {@code Direction} that swept correctly
+ * while the body turned underneath it would mean the character was pirouetting after all, and a body
+ * glued to the camera with {@code Direction} stuck at 0 would mean it was moonwalking. Neither shows
+ * up in a screenshot.
+ *
+ * <p>Asserting which <i>clip</i> the blend space picked would be a tautology — it picks by
+ * coordinates, and the coordinates are what is asserted. Asserting the pose would be asserting that
+ * four clips differ.
+ *
+ * <p>⚠️ <b>Third person throughout, and not for the screenshots.</b> The context is filtered to it
+ * ({@code WitheredInputExample}), so in first person this prefab contributes no input at all — a
+ * scenario that forgot the camera type would find a character that never moves and no assertion
+ * would say why.
+ */
+@LDLRegisterClient(name = "es_withered", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class WitheredScenario implements UIScenario {
+
+    /** The source model, as it appears in the Resources panel. */
+    private static final String SOURCE = "withered";
+    /** What the generated assets are called. */
+    private static final String NAME = "Withered";
+    private static final String MOUNT = "body";
+
+    private static final String BUILT = "es.withered.built";
+    private static final String START_XZ = "es.withered.start_xz";
+    private static final String DODGE_FROM = "es.withered.dodge_from";
+    /** The furthest the camera got from the body while a dodge played. */
+    private static final String MAX_CAMERA = "es.withered.max_camera";
+    private static final String HAD_ROOT_MOTION = "es.withered.dodge_had_root_motion";
+    /** The furthest the dodge ever got the body, which is not where it left it. */
+    private static final String PEAK_DODGE = "es.withered.peak_dodge";
+
+    /**
+     * How far {@code Direction} may be from the cardinal the key names.
+     *
+     * <p>Generous on purpose: the axis is smoothed ({@code BlendSpace.Axis.smoothing}) and the value
+     * is read whenever the poll happens, so the number is somewhere along an approach rather than at
+     * its end. 35° still separates the four quadrants with room to spare, which is the only thing
+     * this has to do.
+     */
+    private static final float DIRECTION_TOLERANCE = 35f;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "runtime", "movement", "animation")
+                .guiScale(2).scenarioTimeoutMs(600_000).settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+
+        s.settleMs(1500).step("build the four-way character", ctx -> {
+            // 0 = the body holds the camera, which is what the sideways clips are for. See
+            // WitheredExample's class javadoc; the other two examples pass 180 and say why there.
+            WitheredExample.Installed built =
+                    WitheredExample.install(SOURCE, WitheredSet.WITHERED, NAME, 0f);
+            ctx.put(BUILT, built);
+            ctx.log("prefab " + built.prefabRef());
+            ctx.log("blueprint " + built.blueprintRef());
+            ctx.log("locomotion " + built.locomotionSpaceRef());
+            ctx.log("dodge " + built.dodgeMontageRef());
+        });
+
+        s.group("it built what it says it built", g -> g
+                .check("a prefab", ctx -> built(ctx).prefabRef() != null)
+                .check("a blueprint", ctx -> !built(ctx).blueprintRef().isEmpty())
+                .check("a locomotion blend space", ctx -> !built(ctx).locomotionSpaceRef().isEmpty())
+                .check("a dodge montage", ctx -> !built(ctx).dodgeMontageRef().isEmpty())
+                // ⚠️ The leash is the one authored number that decides the feel, and a value that
+                // silently reverted to the framework's 50 would read as an animation bug — legs
+                // pointing somewhere the character is not going — rather than as a lost setting.
+                .check("and the body is locked to the camera", ctx -> {
+                    ctx.log("body/look leash " + built(ctx).bodyLookLeash() + " degrees");
+                    return built(ctx).bodyLookLeash() == 0f;
+                }));
+
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
+        EsUiTest.clearSubjects(s);
+
+        // ---- worn, in third person, driven by a keyboard ----
+
+        s.setGameMode(GameType.SURVIVAL)
+                .server("stand the player up facing +Z", sc -> {
+                    var player = sc.player();
+                    player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                    player.setDeltaMovement(0, 0, 0);
+                })
+                .server("wear the character", sc -> sc.server().getCommands().performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es mount @s " + MOUNT + " " + built(sc).prefabRef() + " replace"));
+
+        s.step("behind the shoulder", ctx ->
+                ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+
+        s.group("the player takes the controls", g -> {
+            g.timeoutMs(20_000).waitUntil("the client is steering its own body",
+                    ctx -> EsUiTest.playerMover(ctx) != null
+                            && EsUiTest.playerMover(ctx).role() == MovementRole.AUTONOMOUS);
+            g.timeoutMs(20_000).waitUntil("and its copy of the graph resolves", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                return blueprint != null && blueprint.instance() != null;
+            });
+            g.timeoutMs(20_000).waitUntil("standing in the one state there is",
+                    ctx -> WitheredExample.GROUND.equals(activeState(ctx)));
+            g.screenshot("70_withered_idle");
+        });
+
+        // ---- the four directions ----
+        //
+        // ⚠️ Each direction gets a WAIT rather than a settle, for the reason CharacterScenario spells
+        // out at length: a settle is wall clock, so under load the world ticks fewer times inside it
+        // and the value being asserted is a measure of how busy the machine was. The question here is
+        // "did Direction reach the quadrant", and a wait asks exactly that.
+
+        walk(s, "forward", 1f, 0f, 0f, "71_withered_walk_f");
+        walk(s, "left", 0f, 1f, -90f, "72_withered_walk_l");
+        walk(s, "right", 0f, -1f, 90f, "73_withered_walk_r");
+        walk(s, "backward", -1f, 0f, 180f, "74_withered_walk_b");
+
+        // ---- the dodge ----
+
+        s.group("shift dodges in the direction being held", g -> {
+            g.step("let go of everything", ctx -> release(ctx));
+            g.settleMs(400).step("settle", ctx -> { });
+            g.step("remember where the player was", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(DODGE_FROM, player == null
+                        ? new double[]{Double.NaN, Double.NaN}
+                        : new double[]{player.getX(), player.getZ()});
+            });
+            g.step("hold A and press shift", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, 0f, 1f, true);
+                }
+            });
+            g.timeoutMs(10_000).waitUntil("the dodge plays, and it is the LEFT section", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                if (instances == null || instances.isEmpty()) {
+                    return false;
+                }
+                ctx.log("playing " + instances.get(0).currentSection());
+                return CharacterExample.DODGE_L.equals(instances.get(0).currentSection());
+            });
+            // ⚠️ That it MOVED, not merely that it played. The travel is the one thing a dodge is
+            // for and the one thing that silently does not happen: the importer lifts the root's
+            // travel into a track, but a clip only hands it to the mover once somebody turns Root
+            // Motion on (WitheredExample.writeDodgeMontage). Without that the montage plays, the
+            // notifies fire, the section is right — and the body does not go anywhere.
+            g.timeoutMs(10_000).waitUntil("and it carried the body with it",
+                    ctx -> dodged(ctx) > 1.0);
+            g.check("how far the dodge travelled", ctx -> {
+                ctx.log("dodged " + dodged(ctx) + " blocks");
+                return dodged(ctx) > 1.0;
+            });
+            g.screenshot("75_withered_dodge_l");
+            g.step("let go", ctx -> release(ctx));
+        });
+
+        // ⚠️⚠️ The user's report: "我dodge时，相机不跟着动". A dodge is the fastest the body ever
+        // travels — WitheredSet.WITHERED measures the sideways ones at 10 units of root motion, about
+        // 4.8 blocks, most of it in the first half second — so it is where a lagged camera pulls
+        // furthest behind. The camera's distance from the body is the whole of the complaint: it
+        // should stay at the arm's length whatever the body does.
+        s.group("the camera keeps up with a dodge", g -> {
+            g.timeoutMs(10_000).waitUntil("the previous dodge is over", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances == null || instances.isEmpty();
+            });
+            g.settleMs(400).step("stand still", ctx -> { });
+            g.step("start watching how far the camera is", ctx -> {
+                ctx.put(MAX_CAMERA, 0.0);
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(DODGE_FROM, player == null
+                        ? new double[]{Double.NaN, Double.NaN}
+                        : new double[]{player.getX(), player.getZ()});
+            });
+            g.step("dodge left", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, 0f, 1f, true);
+                }
+            });
+            g.step("and let the key go, so the dodge is all that moves it", ctx -> release(ctx));
+            // ⚠️ The gate AnimationBlueprintComponent asks before it queues a move at all
+            // (`instance.hasRootMotion()`), which is the clip's `enableRootMotion` AND its extracted
+            // track, on the first slot track only. Asked here because "the body did not move" has
+            // two completely different causes — no travel authored, or travel not applied — and the
+            // fix for one is not the fix for the other.
+            g.timeoutMs(10_000).waitUntil("the montage is up and it says it carries travel", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                if (instances == null || instances.isEmpty()) {
+                    return false;
+                }
+                ctx.put(HAD_ROOT_MOTION, instances.get(0).hasRootMotion());
+                return true;
+            });
+            g.check("the dodge montage carries root motion", ctx -> {
+                ctx.log("hasRootMotion = " + ctx.<Boolean>get(HAD_ROOT_MOTION));
+                return Boolean.TRUE.equals(ctx.get(HAD_ROOT_MOTION));
+            });
+            // and the other half: a montage that says it carries travel, on a mover that put a move
+            // in for it. CharacterScenario asserts exactly this pair for mc_man's roll.
+            g.check("and the mover took a layered move for it", ctx -> {
+                var mover = EsUiTest.playerMover(ctx);
+                var moves = mover == null ? null : mover.state().layered.moves();
+                ctx.log("role " + (mover == null ? "?" : mover.role())
+                        + ", steeredByRequests " + (mover != null && mover.isSteeredByRequests())
+                        + ", layered moves " + moves);
+                return moves != null && moves.stream()
+                        .anyMatch(move -> move instanceof com.lowdragmc.entitystudio.core.movement
+                                .layered.MontageRootMotionMove);
+            });
+            // ⚠️⚠️ Sample until the montage is GONE, and nothing else. This exited on
+            // `position() > 0.55` for one round, and the montage's playhead is in <b>montage</b>
+            // seconds — the L section starts at 1.567 of a four-section montage, so the condition
+            // was already true on the first poll and the loop measured the camera exactly once,
+            // standing still. It reported 3.44 against an arm of 3.40 and passed, which is the
+            // shape of a green test that never ran.
+            // ⚠️ The last layer, read through the SOLVER's own resolver rather than the graph's:
+            // MontageRootMotionMove re-derives travel from the montage reference using
+            // `tree.assets()`, and multiplies it by `modelToBlocks()`. A zero in either is a body
+            // that does not move while every check above still says it should.
+            g.check("the solver can see the travel it is supposed to apply", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                var tree = player == null ? null
+                        : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(player, MOUNT);
+                var resolver = tree == null ? null : tree.assets();
+                if (resolver == null) {
+                    ctx.log("no tree or no resolver");
+                    return false;
+                }
+                ctx.log("modelToBlocks = " + tree.modelToBlocks());
+                var montage = resolver.montage(built(ctx).dodgeMontageRef());
+                if (montage == null) {
+                    ctx.log("the solver's resolver cannot find the dodge montage at all");
+                    return false;
+                }
+                var segments = montage.slotTrack(0).segments();
+                boolean any = false;
+                for (int i = 0; i < segments.size(); i++) {
+                    var clip = resolver.clip(segments.get(i).clipName());
+                    boolean offers = clip != null && clip.enableRootMotion() && clip.rootMotion() != null;
+                    any |= offers;
+                    // ⚠️ How far the track actually GOES, not merely that there is one. A track
+                    // object exists whenever the importer extracted anything at all — including
+                    // when it picked a joint that does not travel — so "track != null" is not the
+                    // question a dodge cares about.
+                    String travel = "-";
+                    if (offers) {
+                        var delta = new org.joml.Vector3f();
+                        clip.rootMotion().deltaBetween(0f, clip.duration(), false, delta);
+                        travel = String.format("(%.3f, %.3f, %.3f) lifted from joint '%s'",
+                                delta.x, delta.y, delta.z, clip.rootMotion().jointName());
+                    }
+                    ctx.log("  segment " + i + " '" + montage.sectionName(i) + "' -> "
+                            + (clip == null ? "UNRESOLVED" : "clip '" + clip.name() + "'")
+                            + ", enableRootMotion=" + (clip != null && clip.enableRootMotion())
+                            + ", track=" + (clip != null && clip.rootMotion() != null)
+                            + ", whole-clip travel " + travel);
+                }
+                return any && tree.modelToBlocks() > 0f;
+            });
+            // ⚠️⚠️ And that a track GOES somewhere. Every check above passed while all four tracks
+            // held nothing but zeros — the importer had lifted the travel from the armature object
+            // above the real root, which carries a translation channel and never moves (see
+            // GltfImporter's `travels`). "There is a root motion track" is not "the dodge moves the
+            // body", and this is the assertion that tells the two apart.
+            g.check("and the L section's track actually goes somewhere", ctx -> {
+                var clip = dodgeClip(ctx, 2);
+                if (clip == null || clip.rootMotion() == null) {
+                    return false;
+                }
+                var delta = new org.joml.Vector3f();
+                clip.rootMotion().deltaBetween(0f, clip.duration(), false, delta);
+                ctx.log("dodge_l travels " + delta.length() + " blocks over its whole clip, lifted from '"
+                        + clip.rootMotion().jointName() + "'");
+                return delta.length() > 1f;
+            });
+            g.step("and start watching how far it got", ctx -> ctx.put(PEAK_DODGE, 0.0));
+            g.timeoutMs(10_000).waitUntil("the dodge plays out, sampling the camera every poll", ctx -> {
+                ctx.put(MAX_CAMERA, Math.max(ctx.<Double>get(MAX_CAMERA), cameraDistance(ctx)));
+                // ⚠️ The PEAK, not the end. "Never moved" and "moved and was dragged back by a
+                // correction" both read as zero at the end and are completely different defects —
+                // the second is the server failing to reproduce the client's prediction.
+                ctx.put(PEAK_DODGE, Math.max(ctx.<Double>get(PEAK_DODGE), dodged(ctx)));
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances == null || instances.isEmpty();
+            });
+            // ⚠️ The travel FIRST, because the camera check below is vacuously true when the body
+            // never moves — which is exactly how a dodge that went nowhere passed for five runs.
+            g.check("the dodge carried the body", ctx -> {
+                ctx.log("the dodge peaked at " + ctx.<Double>get(PEAK_DODGE) + " blocks");
+                return ctx.<Double>get(PEAK_DODGE) > 1.5;
+            });
+            g.check("it never fell more than half a block behind the arm", ctx -> {
+                double worst = ctx.get(MAX_CAMERA);
+                double arm = WitheredExample.CAMERA_DISTANCE;
+                ctx.log("furthest the camera got: " + worst + " blocks, arm is " + arm
+                        + "; the dodge peaked at " + ctx.<Double>get(PEAK_DODGE)
+                        + " blocks and left the body " + dodged(ctx) + " from where it started");
+                // ⚠️ Against the ARM, not against a number that happens to pass: the camera sits one
+                // arm length from the body by construction, so anything past it is the pivot having
+                // been left behind. Half a block is about what a player notices.
+                return worst < arm + 0.5;
+            });
+        });
+
+        s.group("standing still it hops backwards", g -> {
+            g.timeoutMs(10_000).waitUntil("the previous dodge is over", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances == null || instances.isEmpty();
+            });
+            g.step("press shift with nothing held", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, 0f, 0f, true);
+                }
+            });
+            g.timeoutMs(10_000).waitUntil("it is the BACK section", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                if (instances == null || instances.isEmpty()) {
+                    return false;
+                }
+                ctx.log("playing " + instances.get(0).currentSection());
+                return CharacterExample.DODGE_B.equals(instances.get(0).currentSection());
+            });
+            // and shift did NOT also crouch: nothing in this context binds Sneak, and
+            // LocalPlayerMixin makes isShiftKeyDown the mover's answer rather than the key's. A
+            // dodge that also ducked is the reason InputExample put its own roll on V.
+            g.check("and the body did not crouch", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.log("isShiftKeyDown = " + (player != null && player.isShiftKeyDown()));
+                return player != null && !player.isShiftKeyDown();
+            });
+            g.step("let go", ctx -> release(ctx));
+        });
+
+        s.teardown("give the keyboard back", ctx -> release(ctx));
+        s.teardown("back to first person", ctx ->
+                ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+        s.teardownServer("take the character off", sc -> sc.server().getCommands()
+                .performPrefixedCommand(sc.player().createCommandSourceStack().withPermission(4)
+                        .withSuppressedOutput(), "es unmount @s " + MOUNT));
+    }
+
+    /**
+     * Holds one direction and asserts the two halves of "the body strafes": {@code Direction} lands
+     * in the quadrant the key names, and the body's yaw is still the camera's.
+     *
+     * @param forward   {@code Input}'s own sign — W positive
+     * @param strafe    positive is LEFT, which is {@code leftImpulse} and {@code Orientation}'s +X
+     * @param expected  where {@code Direction} should end up, degrees
+     */
+    private static void walk(ScenarioBuilder s, String label, float forward, float strafe,
+                             float expected, String screenshot) {
+        s.group("walking " + label + " reads as direction " + (int) expected, g -> {
+            g.step("remember where the player was", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(START_XZ, player == null
+                        ? new double[]{Double.NaN, Double.NaN}
+                        : new double[]{player.getX(), player.getZ()});
+            });
+            g.step("hold it", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, forward, strafe, false);
+                }
+            });
+            g.timeoutMs(20_000).waitUntil("it is moving", ctx -> travelled(ctx) > 1.5);
+            g.timeoutMs(20_000).waitUntil("and Direction reaches " + (int) expected + "°",
+                    ctx -> near(graphFloat(ctx, CharacterExample.DIRECTION), expected));
+            g.check("Direction, and the speed it was read at", ctx -> {
+                float direction = graphFloat(ctx, CharacterExample.DIRECTION);
+                ctx.log("direction " + direction + "° (wanted " + expected + "), speed "
+                        + graphFloat(ctx, CharacterExample.SPEED));
+                return near(direction, expected);
+            });
+            // ⚠️ The other half, and the one that makes the first half mean anything: with a leash
+            // of 0 the body must NOT have turned toward the travel. If it had, Direction would be
+            // heading back to 0 and this character would be CharacterScenario's with extra clips.
+            g.check("and the body is still facing the camera, not the travel", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                var mover = EsUiTest.playerMover(ctx);
+                if (player == null || mover == null) {
+                    return false;
+                }
+                float off = net.minecraft.util.Mth.wrapDegrees(mover.yaw() - player.getYRot());
+                ctx.log("body " + mover.yaw() + "° vs view " + player.getYRot() + "°, off by " + off);
+                return Math.abs(off) < 5f;
+            });
+            // the walk is what the blend space is playing, so the rate it plays at is 1 until
+            // something pushes the body past WALK_SPEED — nothing here does
+            g.check("and the walk is playing at its authored rate", ctx -> {
+                float rate = graphFloat(ctx, WitheredExample.WALK_RATE);
+                ctx.log("walk rate " + rate);
+                return Math.abs(rate - 1f) < 0.05f;
+            });
+            g.screenshot(screenshot);
+            g.step("let go", ctx -> release(ctx));
+            g.settleMs(300).step("and come to a stop", ctx -> { });
+        });
+    }
+
+    private static boolean near(float actual, float expected) {
+        return Math.abs(net.minecraft.util.Mth.wrapDegrees(actual - expected)) < DIRECTION_TOLERANCE;
+    }
+
+    private static void release(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            HeldKeys.release(player);
+        }
+    }
+
+    private static WitheredExample.Installed built(TestContext ctx) {
+        return ctx.get(BUILT);
+    }
+
+    /** The same from a server step, which carries its own context type. */
+    private static WitheredExample.Installed built(
+            com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+        return sc.get(BUILT);
+    }
+
+    private static String activeState(TestContext ctx) {
+        var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+        var instance = blueprint == null ? null : blueprint.instance();
+        return instance == null ? "" : instance.activeStateName();
+    }
+
+    /** How far the player has moved on the ground since {@code START_XZ} was remembered. */
+    private static double travelled(TestContext ctx) {
+        return moved(ctx, ctx.get(START_XZ));
+    }
+
+    private static double dodged(TestContext ctx) {
+        return moved(ctx, ctx.get(DODGE_FROM));
+    }
+
+    private static double moved(TestContext ctx, double[] from) {
+        LocalPlayer player = ctx.mc().player;
+        if (player == null || from == null) {
+            return 0;
+        }
+        return Math.hypot(player.getX() - from[0], player.getZ() - from[1]);
+    }
+
+    /** A segment's clip on the dodge montage's first slot track, through the solver's own resolver. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.core.clip.Clip dodgeClip(TestContext ctx, int segment) {
+        LocalPlayer player = ctx.mc().player;
+        var tree = player == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(player, MOUNT);
+        var resolver = tree == null ? null : tree.assets();
+        var montage = resolver == null ? null : resolver.montage(built(ctx).dodgeMontageRef());
+        if (montage == null || montage.slotTrackCount() == 0
+                || montage.slotTrack(0).segments().size() <= segment) {
+            return null;
+        }
+        return resolver.clip(montage.slotTrack(0).segments().get(segment).clipName());
+    }
+
+    /**
+     * How far the camera is from the body it is following, horizontally, in blocks.
+     *
+     * <p>Horizontal because the arm's own vertical component depends on where the player is looking
+     * and this has to mean the same thing at any pitch. With the camera behind a standing body it is
+     * the arm length (shortened by vanilla's collision sweep when there is a wall, which the flat
+     * test world has none of); anything beyond that is the pivot having been left behind.
+     */
+    private static double cameraDistance(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player == null) {
+            return 0;
+        }
+        var camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
+        return Math.hypot(camera.x - player.getX(), camera.z - player.getZ());
+    }
+
+    private static float graphFloat(TestContext ctx, String variable) {
+        return graphFloatOf(EsUiTest.blueprintOf(ctx.mc().player), variable);
+    }
+
+    private static float graphFloatOf(@Nullable AnimationBlueprintComponent blueprint,
+                                      String variable) {
+        var instance = blueprint == null ? null : blueprint.instance();
+        if (instance == null) {
+            return Float.NaN;
+        }
+        int slot = instance.paramIndex(variable);
+        return slot < 0 ? Float.NaN : instance.getParam(slot);
+    }
+}
