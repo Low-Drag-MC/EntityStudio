@@ -32,7 +32,11 @@ import java.util.List;
  *
  * <p>A leg with fewer than three joints is dropped at bind time, as Unreal drops it — but a leg
  * whose foot is the shin's tail counts that tail as a joint ({@link LimbChain}), which is how a
- * two-joint rig gets a leg here at all.
+ * two-joint rig gets a leg here at all. ⚠️ Such a leg gets <b>no knee twist correction</b>, whatever
+ * its definition says: the correction turns the leg about hip→foot until the FK foot faces the
+ * way the IK foot does, and with no foot bone there is no FK facing — the shin's forward axis runs
+ * down the shin, the marker's is whatever the rigger left — so the turn is by an angle that means
+ * nothing, up to a half turn. That was hf_man walking with its knees bent backwards (doc 36 §9.6).
  */
 public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
 
@@ -190,8 +194,13 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
             boolean oriented = orientLegTowardsIK(leg, s);
             // expand / compress the leg so the foot reaches the effector
             boolean reached = doLegReachIK(leg, s);
-            // adjust the knee's twist
-            boolean twisted = leg.definition.enableKneeTwistCorrection && adjustKneeTwist(leg, s);
+            // adjust the knee's twist — ⚠️ only with a foot bone to twist towards. On a rig whose leg
+            // ends at the shin's tail there is no foot: the "FK foot" is the shin, whose forward axis
+            // runs down the shin itself, and the "IK foot" is a marker with whatever orientation the
+            // rigger left on it. Aligning those two turns the whole leg about hip→foot by an angle
+            // that means nothing — up to a half turn, which is a knee bent the wrong way.
+            boolean twisted = leg.definition.enableKneeTwistCorrection && !leg.chain.footIsVirtual
+                    && adjustKneeTwist(leg, s);
 
             boolean modified = oriented || reached || twisted;
             // the FK foot takes the IK foot's rotation — when there is a foot bone to give it to

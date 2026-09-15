@@ -914,6 +914,11 @@ public final class SwordCharacterExample {
             ik.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
             ik.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
             ik.lowerBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.shin());
+            // ⚠️ The knee's hinge, so the solver remembers which way the knee bends through the
+            // frames the leg is too straight to say (heel strike): hf_man's thighs keep their local X
+            // on the model's X in the bind pose, and the knee swings about it. Without it a straight
+            // leg's noise picks the bend, and a knee that lands bent backwards is what that looks like.
+            ik.hingeRotationAxis = com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis.X;
             if (!placed.isEmpty()) {
                 placed.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.ROW_SEPARATOR);
                 bent.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.ROW_SEPARATOR);

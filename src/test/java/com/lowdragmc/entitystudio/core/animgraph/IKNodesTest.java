@@ -267,6 +267,39 @@ class IKNodesTest {
         assertVector(0.3f, 0.3f, 0f, rig.position(pose, "ik"), "the marker is where the animation put it");
     }
 
+    /**
+     * ⭐ hf_man's shape again: with no foot bone there is no knee twist correction, whatever the
+     * definition says. The correction turns the leg about hip→foot until the FK foot faces the way
+     * the IK foot does; here the "FK foot" is the shin and the "IK foot" a marker facing wherever
+     * the rigger left it, so the turn would be by an angle that means nothing — which walked
+     * hf_man with its knees bent backwards (doc 36 §9.6).
+     */
+    @Test
+    void legIKOnATwoJointRigNeverTwistsTheLegAfterTheMarkersFacing() {
+        Rig rig = Rig.marker();
+        // the marker a little up, so the leg has to bend; the shin 5° about X, so the pose says
+        // which way (a turned thigh would turn the whole leg and leave it straight); and the marker
+        // turned 90° about Y, so its forward (+X) points −Z
+        Clip turned = rig.clip(
+                track("ik", TrackPath.TRANSLATION, 0f, -0.9f, 0f),
+                track("ik", TrackPath.ROTATION, 0f, 0.70710677f, 0f, 0.70710677f),
+                track("shin", TrackPath.ROTATION, 0.04361939f, 0f, 0f, 0.99904822f));
+        LegIKDefinition leg = new LegIKDefinition();
+        leg.ikFootBone = BoneName.of("ik");
+        leg.fkFootBone = BoneName.of("ik");
+        leg.lowerBone = BoneName.of("shin");
+        leg.footBoneForwardAxis = com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis.X;
+        assertTrue(leg.enableKneeTwistCorrection, "the definition asks for the correction");
+        Graph g = new Graph(rig, turned);
+        g.legIK(Map.of(), leg);
+        ModelPose pose = g.pose();
+        Vector3f tail = pose.matrix(rig.skeleton.indexOf("shin")).transformPosition(new Vector3f(0f, -0.5f, 0f));
+        Vector3f knee = rig.position(pose, "shin");
+        assertVector(0f, 0.1f, 0f, tail, "the shin's tail is on the marker (knee " + knee + ", hip " + rig.position(pose, "thigh") + ")");
+        assertTrue(Math.abs(knee.z) > 0.1f, "the knee bent the way the pose bent it: " + knee);
+        assertTrue(Math.abs(knee.x) < 0.01f, "and was not turned about the leg after the marker's facing: " + knee);
+    }
+
     @Test
     void legIKDropsALegWithFewerThanThreeJoints() {
         Rig rig = Rig.ankle();

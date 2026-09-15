@@ -284,8 +284,15 @@ MUTATIONS = [
     (NODES,
      "the knee twist correction is never applied",
      LEG_NODE,
-     "            boolean twisted = leg.definition.enableKneeTwistCorrection && adjustKneeTwist(leg, s);",
+     "            boolean twisted = leg.definition.enableKneeTwistCorrection && !leg.chain.footIsVirtual\n"
+     "                    && adjustKneeTwist(leg, s);",
      "            boolean twisted = false;"),
+    (NODES,
+     "a leg with no foot bone gets the knee twist correction",
+     LEG_NODE,
+     "            boolean twisted = leg.definition.enableKneeTwistCorrection && !leg.chain.footIsVirtual\n"
+     "                    && adjustKneeTwist(leg, s);",
+     "            boolean twisted = leg.definition.enableKneeTwistCorrection && adjustKneeTwist(leg, s);"),
     # ---- I2: the springs, the transforms, the planes ----
     (SPRING,
      "the exponential approximation is a first-order one",
