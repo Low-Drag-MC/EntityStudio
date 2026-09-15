@@ -100,6 +100,10 @@ public class FootPlacementScenario implements UIScenario {
         final int[] kneeBack = new int[2];
         final java.util.List<String> backKnees = new java.util.ArrayList<>();
         int tornReads;
+        /** Each foot's speed as the node measured it, and the body's own, blocks per second. */
+        final float[] speedMin = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
+        final float[] speedSum = new float[2];
+        float bodySpeedSum;
         float thighMin = Float.POSITIVE_INFINITY;
         float thighMax;
         /** Frames the pelvis was past MaxOffset — a capsule jump being absorbed — and so left out of the sink reading. */
@@ -134,6 +138,13 @@ public class FootPlacementScenario implements UIScenario {
             frames++;
             String body = " entityY " + entity.getY() + " rigOriginY " + worldY(instance, new Vector3f())
                     + " onGround " + entity.onGround() + " states " + instance.activeStateNames();
+            for (int i = 0; i < 2; i++) {
+                float speed = bound.leg(i).speed();
+                speedMin[i] = Math.min(speedMin[i], speed);
+                speedSum[i] += speed;
+            }
+            var motion = entity.getDeltaMovement();
+            bodySpeedSum += (float) Math.hypot(motion.x, motion.z) * 20f;
             float pelvisNow = worldY(instance, bound.pelvisOut(new Vector3f())) - worldY(instance, bound.pelvisIn(new Vector3f()));
             // ⚠️ Past MaxOffset the springs are absorbing a jump of the capsule — Unreal shifts the
             // pelvis and plant-plane interpolators by the jump and lets them settle, and while they
@@ -273,6 +284,9 @@ public class FootPlacementScenario implements UIScenario {
                     + " flatPelvisMin=" + flatPelvisMin
                     + " kneeForward=" + java.util.Arrays.toString(kneeForward) + " kneeBack=" + java.util.Arrays.toString(kneeBack)
                     + " rigForwardDot=" + rigForwardDot
+                    + " footSpeedMin=" + java.util.Arrays.toString(speedMin)
+                    + " footSpeedMean=[" + speedSum[0] / Math.max(frames, 1) + ", " + speedSum[1] / Math.max(frames, 1) + "]"
+                    + " bodySpeedMean=" + bodySpeedSum / Math.max(frames, 1)
                     + " tornReads=" + tornReads + " thigh=" + thighMin + ".." + thighMax
                     + " absorbing=" + absorbingFrames + " backKnees=" + backKnees
                     + " deepestPelvis=" + deepestPelvis + " trail=[" + pelvisTrail + "]";
