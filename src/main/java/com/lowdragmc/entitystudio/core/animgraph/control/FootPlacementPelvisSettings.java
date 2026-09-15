@@ -44,9 +44,18 @@ public final class FootPlacementPelvisSettings {
     @Configurable(name = "es.foot_placement.pelvis_height_mode", tips = "es.foot_placement.pelvis_height_mode.tips")
     public PelvisHeightMode pelvisHeightMode = PelvisHeightMode.AllLegs;
 
-    /** Unreal's {@code ActorMovementCompensationMode}. */
+    /**
+     * Unreal's {@code ActorMovementCompensationMode}. ⚠️ Unreal defaults to {@code SuddenMotionOnly}:
+     * through a step the pelvis holds in the world and springs up after the capsule, which reads as
+     * a smooth climb over a 40 cm step. A Minecraft step is a whole block, more than a leg folds:
+     * held in the world through it, the pelvis is a block under the body until the spring catches
+     * up, the legs fold into the block and the hyper-compression clip pushes the feet into it —
+     * a body sunk to the hips on every step, measured on the staircase scenario at a whole block
+     * of offset. Vanilla bodies pop up a step and no one minds, so the default here follows the
+     * body (doc 36 §4); the other two modes stay for a mover that smooths its own steps.
+     */
     @Configurable(name = "es.foot_placement.actor_movement_compensation_mode", tips = "es.foot_placement.actor_movement_compensation_mode.tips")
-    public ActorMovementCompensationMode actorMovementCompensationMode = ActorMovementCompensationMode.SuddenMotionOnly;
+    public ActorMovementCompensationMode actorMovementCompensationMode = ActorMovementCompensationMode.ComponentSpace;
 
     /** Unreal's {@code bEnableInterpolation}: spring the pelvis to its offset rather than snap. */
     @Configurable(name = "es.foot_placement.pelvis_enable_interpolation", tips = "es.foot_placement.pelvis_enable_interpolation.tips")

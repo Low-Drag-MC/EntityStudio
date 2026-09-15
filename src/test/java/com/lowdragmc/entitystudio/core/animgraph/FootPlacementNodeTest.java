@@ -411,12 +411,65 @@ class FootPlacementNodeTest {
         assertVector(0f, 0f, 0f, still.rig.position(pose, "root"), "off: the root stays");
     }
 
-    /** Unreal's {@code SuddenMotionOnly}: the body steps up a block and the pelvis is held in the world for the spring to catch up. */
+    /**
+     * ⭐ This project's rule, not Unreal's (doc 36 §4): an in-place walk under a body the mover
+     * carries. The animation slides the foot back under the body at the body's own speed, so the
+     * foot is still in the world — and Graph mode reads the body's speed off the mover. Unreal adds
+     * the graph's root motion instead, which such a clip has none of, and would count the foot as
+     * moving at the stride's speed: never planted, never aligned.
+     */
+    @Test
+    void aFootTheAnimationSlidesBackUnderABodyTheMoverCarriesIsStillAndPlants() {
+        Rig rig = Rig.ankle();
+        float angle = (float) Math.acos(0.92f);
+        Track[] sliding = {
+                new Track("hips", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[]{0f, 1f},
+                        new float[]{0f, 1f, 0f, -1f, 1f, 0f}),   // the whole rig slides back at 1 block/s
+                track("thigh", TrackPath.ROTATION, (float) Math.sin(angle / 2), 0f, 0f, (float) Math.cos(angle / 2)),
+                track("shin", TrackPath.ROTATION, (float) Math.sin(-angle), 0f, 0f, (float) Math.cos(-angle)),
+                track("ik_foot", TrackPath.TRANSLATION, 0f, -0.92f, 0f)};
+        Clip clip = new Clip("a", 1f, true, sliding, Clip.NO_NOTIFIES, null);
+
+        Graph carried = new Graph(rig, clip);
+        carried.ground.height = 0f;
+        carried.ground.hasBody = true;
+        carried.ground.velocity.set(1f, 0f, 0f);   // and the mover carries the body forward at 1 block/s
+        carried.footPlacement(with(NO_PELVIS, "plantSpeedMode", "Graph"));
+        for (int i = 0; i < 12; i++) {
+            carried.frame();
+        }
+        carried.pose();
+        FootPlacementNode.Leg foot = carried.node().bound(carried.instance).leg(0);
+        assertTrue(foot.speed() < 0.05f, "the slide and the body's motion cancel: " + foot.speed());
+        assertEquals(FootPlacementNode.PlantType.Planted, foot.plantType(), "a still foot plants");
+
+        Graph standing = new Graph(rig, clip);
+        standing.ground.height = 0f;
+        standing.ground.hasBody = true;   // a body that goes nowhere: the same slide is a moving foot
+        standing.footPlacement(with(NO_PELVIS, "plantSpeedMode", "Graph"));
+        for (int i = 0; i < 12; i++) {
+            standing.frame();
+        }
+        standing.pose();
+        FootPlacementNode.Leg moving = standing.node().bound(standing.instance).leg(0);
+        assertEquals(1f, moving.speed(), 0.05f, "the foot moves at the slide's speed: " + moving.speed());
+        assertEquals(FootPlacementNode.PlantType.Unplanted, moving.plantType(), "and does not plant");
+    }
+
+    /**
+     * Unreal's {@code SuddenMotionOnly}: the body steps up a block and the pelvis is held in the
+     * world for the spring to catch up. ⚠️ Unreal's default, not ours: a Minecraft step is a whole
+     * block, and a pelvis held a block under the body folds the legs into it (doc 36 §4), so the
+     * default follows the body and this mode has to be asked for.
+     */
     @Test
     void aStepUpOfTheBodyIsHeldInTheWorldAndSprungBack() {
+        assertEquals(com.lowdragmc.entitystudio.core.animgraph.control.ActorMovementCompensationMode.ComponentSpace,
+                new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementPelvisSettings().actorMovementCompensationMode,
+                "the default follows the body");
         Graph g = new Graph(Rig.ankle(), 0.8f);
         g.ground.height = 0f;
-        g.footPlacement(Map.of());
+        g.footPlacement(Map.of("pelvisSettings/actorMovementCompensationMode", "SuddenMotionOnly"));
         g.pose();
         g.pose();
         // the body and the ground under it rise 0.3 together — a step onto a block
@@ -528,6 +581,9 @@ class FootPlacementNodeTest {
     static final class TestGround implements GroundProbe {
         float height;
         DoubleUnaryOperator heightAt;
+        /** A body under the rig, and how fast it goes — none unless a test says so. */
+        boolean hasBody;
+        final Vector3f velocity = new Vector3f();
 
         private float heightAt(float x) {
             return heightAt == null ? height : (float) heightAt.applyAsDouble(x);
@@ -562,7 +618,12 @@ class FootPlacementNodeTest {
 
         @Override
         public Vector3f velocity(Vector3f dest) {
-            return dest.set(0f, 0f, 0f);
+            return dest.set(velocity);
+        }
+
+        @Override
+        public boolean hasBody() {
+            return hasBody;
         }
     }
 

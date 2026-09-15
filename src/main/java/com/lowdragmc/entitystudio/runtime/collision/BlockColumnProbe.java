@@ -220,6 +220,11 @@ public final class BlockColumnProbe implements GroundProbe {
     }
 
     @Override
+    public boolean hasBody() {
+        return true;
+    }
+
+    @Override
     public boolean floorLocation(Vector3f dest) {
         // the entity's feet — what the capsule stands on, as Unreal's CurrentFloor.ImpactPoint is
         dest.set((float) entity.getX(), (float) entity.getY(), (float) entity.getZ());

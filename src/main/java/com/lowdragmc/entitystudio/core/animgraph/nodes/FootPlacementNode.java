@@ -467,6 +467,7 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         s.unitScale = rigToWorld.transformDirection(s.v0.set(UP_CS)).length();
         s.probe = instance.groundProbe();
         instance.peekRootMotion(s.rootMotion);
+        s.probe.velocity(s.velocityWS);
 
         FootPlacementPlantSettings plant = settings.plantSettings;
         gatherPelvisDataFromInputs(instance, s, model);
@@ -710,9 +711,22 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         }
 
         if (settings.plantSpeedMode == WarpingEvaluationMode.Graph) {
-            // how far the ball moved, plus the root motion the body took — in the rig's own frame
+            // how far the ball moved, plus how far the body took it — in the rig's own frame
             Vector3f delta = s.v1.set(leg.ballCS.translation).sub(lastBallLocation);
-            delta.add(s.rootMotion[0], s.rootMotion[1], s.rootMotion[2]);
+            if (s.probe.hasBody()) {
+                // ⚠️ Unreal adds the graph's root motion here, because in Unreal the capsule follows
+                // it and nothing else moves the body. Here the body is the mover's: root motion
+                // reaches it as a layered move, and a locomotion clip that has none is carried by
+                // the capsule at whatever speed the mover picks — which is every walk in this
+                // project. So the body's motion is read off the mover, root motion included, and
+                // the foot on the ground counts as still while the animation slides it back under
+                // the body. Unreal's own answer for capsule-driven clips is a speed curve baked per
+                // clip, which cannot know the capsule's speed either. Doc 36 §4.
+                Vector3f bodyMoveCS = s.componentToWorld.inverseTransformDirection(s.v2.set(s.velocityWS)).mul(dt);
+                delta.add(bodyMoveCS);
+            } else {
+                delta.add(s.rootMotion[0], s.rootMotion[1], s.rootMotion[2]);
+            }
             leg.speed = dt > 0f ? delta.length() / dt : plant.speedThreshold;
         } else {
             // a leg with no curve is assumed unplanted, as Unreal assumes for a curve missing from the stream
@@ -796,7 +810,6 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
                 }
             }
         }
-        s.probe.velocity(s.velocityWS);
         // the component's own move, uphill and downhill included
         s.componentMoveDeltaWS.add(s.v2.set(location).sub(lastLocation));
     }

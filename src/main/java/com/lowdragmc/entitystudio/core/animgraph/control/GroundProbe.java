@@ -48,6 +48,16 @@ public interface GroundProbe {
     Vector3f velocity(Vector3f dest);
 
     /**
+     * Whether there is a body behind {@link #velocity} at all — a mover carrying the rig through
+     * the world, as opposed to a preview or a test, where the rig goes nowhere but where the graph's
+     * own root motion puts it. ⚠️ It decides what a foot's speed is made of in Foot Placement's
+     * Graph mode (doc 36 §4): with a body, the body's motion; without one, the graph's root motion.
+     */
+    default boolean hasBody() {
+        return false;
+    }
+
+    /**
      * No world at all: nothing is ever hit, the character counts as on the ground (Unreal without a
      * movement component), the floor is wherever the rig's origin is, and it is not moving.
      */
