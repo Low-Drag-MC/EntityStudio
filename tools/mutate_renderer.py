@@ -13,11 +13,19 @@ draw took:
 
 Each uitest entry is one parallel run of es_deform_verify + es_static_mesh (~90 s).
 
-⚠️ What is deliberately NOT in the uitest table: removing the memory barrier. A missing barrier is
-the definitive example of a defect that passes — a small mesh on a fast GPU finishes the dispatch
-long before the draw reads it, so the picture is right and stays right until somebody else's machine
-is slower. A mutation entry for it would report SURVIVED and be read as "no test covers this", when
-what is true is that no test CAN. It is called out in ComputeProgram's javadoc instead.
+⚠️ Two things are deliberately NOT in the uitest table, because a SURVIVED entry left in a table is
+worse than no entry — it reads as "nobody covered this" when the truth is "nothing can".
+
+1. **Removing the memory barrier.** The definitive example: a small mesh on a fast GPU finishes the
+   dispatch long before the draw reads it, so the picture is right and stays right until somebody
+   else's machine is slower. Called out in ComputeProgram's javadoc instead.
+
+2. **Removing the editor's inline ``runQueuedWork()``** (MeshDrawing). Tried, SURVIVED, and the
+   reason is worth writing down because it corrects the comment that used to be on that line: the
+   level still renders behind an open screen, so the world's AFTER_ENTITIES handler flushes whatever
+   the editor's viewport queued — one frame later. The inline call removes a frame of latency, it is
+   not the only flush. On a still pose a frame of latency is the same picture; on a moving one there
+   is no oracle to compare the preview against. So it is unobservable from here either way.
 
 The runner (launcher, compile-failure guard, the JUnit runs, the sweep, ``--only``) is borrowed from
 tools/mutate_notify.py, the way every other mutate_*.py in this directory does.

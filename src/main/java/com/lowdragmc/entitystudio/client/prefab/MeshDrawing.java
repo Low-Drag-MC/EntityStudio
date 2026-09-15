@@ -163,8 +163,16 @@ public final class MeshDrawing {
             if (gpuMesh != null) {
                 StudioProfiler.beginSubmit();
                 if (sectionSlot != null) {
-                    // no batched flush here — the editor draws inside a GUI — so this subject's
-                    // deformation runs now, and the barrier with it
+                    // This subject's deformation runs now, and the barrier with it, because a GUI
+                    // draw is not inside the frame's batched flush.
+                    //
+                    // ⚠️ It is a LATENCY fix, not the only flush — a correction to what this comment
+                    // used to claim. The level still renders behind an open screen, so the world's
+                    // AFTER_ENTITIES handler flushes whatever the viewport queued, one frame later.
+                    // Without this line the preview would draw the pose it had last frame (and, on
+                    // the very first frame, a stretch of pool nobody had written yet). Established
+                    // by mutating it away and watching the picture not change — see
+                    // tools/mutate_renderer.py, which records why it is not in the table.
                     DeformScheduler.runQueuedWork();
                 }
                 boolean drawn = MeshDrawCall.draw(gpuMesh, section, sectionPalette, sectionSlot, pose,

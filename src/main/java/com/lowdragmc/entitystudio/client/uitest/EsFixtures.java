@@ -1219,6 +1219,26 @@ public final class EsFixtures {
         return importSource("fox", name);
     }
 
+    /**
+     * Builds the fox <b>under an existing object</b> — for a scenario that wants a skinned character
+     * in the editor's open prefab, where the preview viewport will draw it.
+     *
+     * @return the model root that was added, so the caller can find its renderer and remove it again
+     */
+    public static ESObject importFoxInto(ESObject parent) {
+        String sourceRef = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
+        var source = sourceRef == null ? null
+                : AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
+        if (source == null) {
+            throw new IllegalStateException("the fox source is not in the library");
+        }
+        ESObject root = PrefabBuilder.instantiate(parent, source);
+        if (root == null) {
+            throw new IllegalStateException("PrefabBuilder produced nothing for the fox");
+        }
+        return root;
+    }
+
     /** Builds a prefab tree from a source model in the library, the way an import writes one. */
     private static ESObject importSource(String sourceName, String name) {
         String sourceRef = EsUiTest.firstRef(SourceModelResource.INSTANCE, sourceName);

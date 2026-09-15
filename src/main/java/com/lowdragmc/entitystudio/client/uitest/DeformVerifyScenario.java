@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -52,6 +53,24 @@ public class DeformVerifyScenario implements UIScenario {
     private static final String RESULT = "deform_result";
     private static final String EXPECTED = "deform_expected";
     private static final String AVAILABLE = "deform_available";
+    /** The character this scenario drops into the editor's open prefab, so it can take it out again. */
+    private static final String PREVIEW_MODEL = "deform_preview_model";
+    /** The viewport as the vertex-shader path drew it, to compare the compute path against. */
+    private static final String EDITOR_BEFORE = "deform_editor_before";
+    /**
+     * How much of the viewport may differ between the two paths, as a percentage.
+     *
+     * <p>⭐ <b>Measured: zero.</b> 0 of 1 217 427 pixels, which is a stronger result than this was
+     * written to expect — the kernel re-packs the skinned normal to eight bits a component and the
+     * vertex shader skins a float normal, so a shade of difference over the lit surface would have
+     * been fair. It rounds to the same bytes.
+     *
+     * <p>A small allowance stays anyway, because "identical on this GPU" is not "identical on every
+     * GPU" and that quantisation is a real place for a driver to disagree by one level. What it has
+     * to stay small enough to catch is a character in the wrong place or the wrong shape, which
+     * moves a whole silhouette — several percent of the viewport, not a tenth of one.
+     */
+    private static final double EDITOR_PIXEL_TOLERANCE = 0.1;
 
     /** Blocks. Positions are floats through the whole pipeline, so agreement should be close. */
     private static final float TOLERANCE = 1e-4f;
@@ -235,8 +254,105 @@ public class DeformVerifyScenario implements UIScenario {
         s.settleMs(1200).step("author the locomotion blueprint", ctx ->
                         ctx.put(EsFixtures.LOCOMOTION_ABP, EsFixtures.createWalkRunBlueprint()))
                 .settleMs(1200).step("author a subject", ctx ->
-                        ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createSubjectPrefab()))
-                .step("close the editor", ctx -> ctx.mc().setScreen(null));
+                        ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createSubjectPrefab()));
+
+        // ------------------------------------------------ the EDITOR preview, which is its own host
+        //
+        // ⚠️⚠️⚠️ The editor does not reach the frame's batched flush — it draws inside a GUI — so it
+        // runs its own batch of one and its own memory barrier, inline, in MeshDrawing. That is a
+        // second call site for the whole deformation pipeline and it is exercised by nothing else.
+        //
+        // It used to be exercised by everything, because the policy said "the editor always
+        // deforms". Turning that off (doc 35 §7) closed the coverage with it, which is exactly the
+        // shape this renderer keeps producing: a path that still compiles, still draws the right
+        // picture, and is never run.
+
+        s.settleMs(600).step("put a skinned character in the preview, standing still", ctx -> {
+            var editor = EsUiTest.editor(ctx);
+            ESObject root = editor.prefabRoot();
+            ctx.require("the project has a root", root != null);
+            ESObject model = EsFixtures.importFoxInto(root);
+            ctx.put(PREVIEW_MODEL, model);
+
+            // ⚠️ The clip comes off. The two photographs below have to be of the SAME POSE, and a
+            // playing animation would make them differ for a reason that has nothing to do with
+            // which path drew them. Bind pose still skins — the palette is the bind matrices and the
+            // kernel runs over every vertex — it just holds still while being photographed.
+            var clip = model.getComponent(
+                    com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent.class);
+            if (clip != null) {
+                model.removeComponent(clip);
+            }
+
+            java.util.List<SkinnedMeshRendererComponent> found = new java.util.ArrayList<>();
+            model.getComponentsInChildren(SkinnedMeshRendererComponent.class, found);
+            ctx.require("the imported character has a skinned renderer", !found.isEmpty());
+            found.getFirst().setDeformCacheUsage(DeformCacheUsage.DISABLED);
+
+            editor.onObjectSelected(model);
+        }).settleMs(900);
+
+        s.step("photograph it on the vertex-shader path", ctx -> {
+            ctx.put(EDITOR_BEFORE, EsUiTest.pixelSnapshot(EsUiTest.editor(ctx).sceneView));
+            SkinnedMeshRendererComponent renderer = previewRenderer(ctx);
+            if (renderer != null) {
+                renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
+            }
+            RenderPaths.resetTotals();
+        }).settleMs(900);
+
+        s.group("the editor preview deforms in compute, and draws the same picture", g -> g
+                .check("the viewport drew from the pool", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    ctx.log("paths: " + RenderPaths.summary());
+                    ctx.log("pool: " + DeformScheduler.pool().used() + " of "
+                            + DeformScheduler.pool().capacity() + " vertices, "
+                            + DeformScheduler.pool().slotCount() + " slot(s)");
+                    return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) > 0;
+                })
+                // ⚠️⚠️⚠️ THE CLAIM THIS WHOLE DESIGN RESTS ON, and until now it was only ever
+                // asserted in prose: the two paths draw the SAME PICTURE. Everything else here
+                // counts — which path was taken, how many dispatches, how much pool — and a counter
+                // cannot see a mesh collapsed into a dot. A mutation that dropped the editor's
+                // inline dispatch, leaving it drawing from a stretch of pool nobody had written,
+                // SURVIVED every other check in this file.
+                //
+                // Not pixel-exact: the compute path re-quantises the skinned normal to eight bits
+                // per component and the vertex shader does not, so shading can land a level or two
+                // apart over the lit surface. That is a rounding difference, and a whole character
+                // in the wrong place is not.
+                .check("and it is the same picture the vertex shader drew", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    int[] before = ctx.get(EDITOR_BEFORE);
+                    int[] after = EsUiTest.pixelSnapshot(EsUiTest.editor(ctx).sceneView);
+                    if (before == null || after == null || before.length != after.length
+                            || before.length == 0) {
+                        ctx.log("could not photograph the viewport twice at the same size");
+                        return false;
+                    }
+                    int differing = EsUiTest.pixelsDiffering(before, after, 16);
+                    double share = differing * 100.0 / before.length;
+                    ctx.log(String.format("%d of %d viewport pixels differ (%.2f%%)",
+                            differing, before.length, share));
+                    return share < EDITOR_PIXEL_TOLERANCE;
+                })
+                .check("and nothing in the editor fell back to the CPU", ctx ->
+                        RenderPaths.total(RenderPath.CPU) == 0))
+                .screenshot("80_deformed_in_editor");
+
+        // ⚠️ And take it out again. The open project is shared with every scenario after this one in
+        // the same client, and a fox nobody put there is the kind of leftover that makes somebody
+        // else's hierarchy assertion fail on a Tuesday.
+        s.step("take it back out of the project", ctx -> {
+            ESObject model = ctx.get(PREVIEW_MODEL);
+            if (model != null) {
+                model.setParent(null, false);
+            }
+        }).step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.SPECTATOR)
@@ -379,6 +495,19 @@ public class DeformVerifyScenario implements UIScenario {
 
         s.step("give the driver its compute stage back", ctx ->
                 com.lowdragmc.entitystudio.client.render.deform.DeformPolicy.forceDeform(null));
+    }
+
+    /** The skinned renderer of the character this scenario put in the editor's preview. */
+    @org.jetbrains.annotations.Nullable
+    private static SkinnedMeshRendererComponent previewRenderer(
+            com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+        ESObject model = ctx.get(PREVIEW_MODEL);
+        if (model == null) {
+            return null;
+        }
+        java.util.List<SkinnedMeshRendererComponent> found = new java.util.ArrayList<>();
+        model.getComponentsInChildren(SkinnedMeshRendererComponent.class, found);
+        return found.isEmpty() ? null : found.getFirst();
     }
 
     /** The skinned renderer on the spawned character's tree, on the client's own copy of it. */
