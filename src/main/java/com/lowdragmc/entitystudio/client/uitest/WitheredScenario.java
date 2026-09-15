@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredInputExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -92,6 +93,44 @@ public class WitheredScenario implements UIScenario {
      * this has to do.
      */
     private static final float DIRECTION_TOLERANCE = 35f;
+
+    /**
+     * How many times to dodge and then attack out of it.
+     *
+     * <p>⚠️ More than one because the report this exists for says <i>"很低的几率"</i>. A defect that
+     * needs two montages' start and end to land in a particular order does not reproduce on demand,
+     * and a single attempt that passes says only that this particular interleaving was fine.
+     */
+    private static final int DODGE_INTO_ATTACK_ATTEMPTS = 5;
+
+    /** How much later each attempt clicks, sweeping from inside the dodge to well past its end. */
+    private static final int DODGE_SWEEP_STEP_MS = 150;
+
+    /** The worst {@code Speed} seen during a chain, and the fewest montage moves carried at once. */
+    private static final String ATTACK_DRIVE = "es.withered.attack_drive";
+
+    /** How far one attack carried the body with nothing held, and with forward held. */
+    private static final String ATTACK_TRAVEL_FREE = "es.withered.attack_travel_free";
+    private static final String ATTACK_TRAVEL_HELD = "es.withered.attack_travel_held";
+
+    /**
+     * How much further the held run may travel before it counts as the keys driving the body.
+     *
+     * <p>Not zero: the body carries whatever velocity the walk left it with into the attack's first
+     * tick, and the two runs poll on different frames. A quarter block is far below one walking
+     * tick's worth of the difference that would matter (a full second of walking is 4.3 blocks).
+     */
+    private static final double ATTACK_TRAVEL_SLACK = 0.25;
+
+    /**
+     * What {@code Speed} may reach while nothing at all is held.
+     *
+     * <p>Small rather than zero only because the value is sampled while the gate's own ramp is
+     * closing. A tenth of a block per second is two orders below the walk, and far below anything
+     * the blend space would pose as a step.
+     */
+    private static final float IDLE_SPEED = 0.1f;
+
 
 
     @Override
@@ -798,6 +837,123 @@ public class WitheredScenario implements UIScenario {
             g.step("let go", ctx -> release(ctx));
         });
 
+        // ⚠️⚠️ The user's report: "冲刺完按平A 很低的几率会进入一边平A一边移动的状态" — attacking out of a
+        // dash sometimes leaves the character walking and attacking at once. Two things could mean:
+        // the BODY keeps travelling (the dodge's layered move survived the attack that replaced it),
+        // or the POSE keeps walking (the blend space under the slot is still being driven). Both are
+        // measured here with no movement key held, because with one held walking IS the right answer.
+        //
+        // ⚠️⚠️⚠️ The click is swept across the dodge's tail rather than repeated at one moment. A
+        // report that says 很低的几率 is a report about an interleaving, and five attempts that all
+        // click at the same point are one attempt run five times — which is exactly the shape of
+        // measurement that has fooled me repeatedly on this character.
+        s.group("attacking out of a dodge does not leave the character moving", g -> {
+            for (int attempt = 0; attempt < DODGE_INTO_ATTACK_ATTEMPTS; attempt++) {
+                String at = "attempt " + (attempt + 1);
+                g.timeoutMs(10_000).waitUntil(at + ": nothing is playing", ctx -> {
+                    var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                    var instances = blueprint == null ? null : blueprint.montages().instances();
+                    return instances == null || instances.isEmpty();
+                });
+                g.settleMs(600).step(at + ": stand still", ctx -> release(ctx));
+                g.step(at + ": dodge", ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    if (player != null) {
+                        HeldKeys.hold(player, 0f, 0f, true);
+                    }
+                });
+                g.settleMs(120).step(at + ": let shift go", ctx -> release(ctx));
+                // Waiting for the window first guarantees the attack is ACCEPTED — before it opens
+                // the gate blocks one — so the sweep below varies the timing without also varying
+                // whether anything happened at all.
+                g.timeoutMs(8_000).waitUntil(at + ": the dodge is cancelable", ctx -> {
+                    var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                    return blueprint != null
+                            && blueprint.montages().isWindowOpen(CharacterExample.CANCEL_WINDOW);
+                });
+                // 0 → in the dodge, later ones → its blend-out and past its end ("冲刺完")
+                g.settleMs(attempt * DODGE_SWEEP_STEP_MS).step(at + ": wait "
+                        + (attempt * DODGE_SWEEP_STEP_MS) + "ms into the tail", ctx -> {});
+                click(g, at + ": attack out of it");
+                g.timeoutMs(8_000).waitUntil(at + ": the attack is up", ctx ->
+                        lightInstance(ctx) != null);
+                g.step(at + ": watch the whole chain", ctx ->
+                        ctx.put(ATTACK_DRIVE, new float[]{Float.MAX_VALUE, 0f}));
+                g.timeoutMs(12_000).waitUntil(at + ": the chain is over", ctx -> {
+                    float[] worst = ctx.get(ATTACK_DRIVE);
+                    var mover = EsUiTest.playerMover(ctx);
+                    var moves = mover == null ? null : mover.state().layered.moves();
+                    long carrying = moves == null ? 0 : moves.stream()
+                            .filter(move -> move instanceof MontageRootMotionMove)
+                            .count();
+                    // ⚠️ the WORST is the FEWEST, not the most: a chain with NO montage move is the
+                    // defect being hunted — with nothing overriding it, horizontal velocity falls
+                    // back to the walking mode's own, and the keys move the body while the attack
+                    // plays. Unreal gets this by construction (PhysWalking skips CalcVelocity while
+                    // HasAnimRootMotion()); we get it only for as long as the move is actually on.
+                    worst[0] = Math.min(worst[0], carrying);
+                    worst[1] = Math.max(worst[1], graphFloat(ctx, CharacterExample.SPEED));
+                    return lightInstance(ctx) == null;
+                });
+                // Two propositions, and they fail for different reasons. The move count is the body:
+                // no move means horizontal velocity falls back to the walking mode and the keys
+                // drive it. Speed is the pose: the locomotion layer must read as standing still
+                // when nothing is being asked for, however fast the montage is throwing the body
+                // around — Unreal gates on acceleration for exactly this, and root motion never
+                // writes acceleration.
+                //
+                // ⚠️ It has to be asserted HERE rather than at the end: the slot freezes the
+                // locomotion underneath at full weight, so a dirty Speed is only visible on the
+                // frames the montage blends out, and a reading taken once at the end would miss it.
+                g.check(at + ": the attack owns the body, and nothing asks the legs to walk", ctx -> {
+                    float[] worst = ctx.get(ATTACK_DRIVE);
+                    ctx.log("attacking out of a dodge: the fewest montage moves carrying the body at "
+                            + "any point was " + (int) worst[0] + "; Speed peaked at " + worst[1]
+                            + " with nothing held");
+                    return worst[0] == 1f && worst[1] < IDLE_SPEED;
+                });
+            }
+            g.step("let go", ctx -> release(ctx));
+        });
+
+        // ⚠️⚠️⚠️ The literal reading of "一边平A一边移动": does holding a direction through an attack
+        // move the body? Unreal answers no by construction — PhysWalking skips CalcVelocity entirely
+        // while HasAnimRootMotion() (CharacterMovementComponent.cpp, the
+        // `!HasAnimRootMotion() && !CurrentRootMotion.HasOverrideVelocity()` guard), so input cannot
+        // become velocity while a root-motion montage plays. Ours is supposed to come out the same
+        // way, through MontageRootMotionMove's OVERRIDE_EXCEPT_VERTICAL_VELOCITY replacing the
+        // horizontal velocity in MoveSolver.merge.
+        //
+        // An A/B rather than a threshold: the same attack is run twice and the two travels compared,
+        // so the number this asserts on is the attack's OWN lunge, whatever that happens to be, and
+        // nothing has to be hard-coded or re-measured when the montage changes.
+        s.group("holding a direction through an attack does not drive the body", g -> {
+            attackTravel(g, "hands off", 0f, ATTACK_TRAVEL_FREE);
+            attackTravel(g, "holding forward", 1f, ATTACK_TRAVEL_HELD);
+            g.check("the held run really was walking when it attacked", ctx -> {
+                double approached = ctx.get(ATTACK_TRAVEL_HELD + ".approach");
+                double stood = ctx.get(ATTACK_TRAVEL_FREE + ".approach");
+                ctx.log("before the click, the held run had walked " + approached
+                        + " blocks and the free run " + stood);
+                return approached > 1.0 && stood < 0.1;
+            });
+            g.check("the same attack travels the same distance either way", ctx -> {
+                double free = ctx.get(ATTACK_TRAVEL_FREE);
+                double held = ctx.get(ATTACK_TRAVEL_HELD);
+                ctx.log("the attack carried the body " + free + " blocks with nothing held and "
+                        + held + " with forward held");
+                return held <= free + ATTACK_TRAVEL_SLACK;
+            });
+            g.check("the attack covers the locomotion underneath it", ctx -> {
+                ctx.log("the attack's weight peaked at " + ctx.<Float>get(ATTACK_TRAVEL_HELD + ".peak")
+                        + " and then dipped to " + ctx.<Float>get(ATTACK_TRAVEL_HELD + ".dip")
+                        + " (hands off: peak " + ctx.<Float>get(ATTACK_TRAVEL_FREE + ".peak")
+                        + ", dip " + ctx.<Float>get(ATTACK_TRAVEL_FREE + ".dip") + ")");
+                return ctx.<Float>get(ATTACK_TRAVEL_HELD + ".peak") > 0.9f;
+            });
+            g.step("let go", ctx -> release(ctx));
+        });
+
         s.teardown("give the keyboard back", ctx -> release(ctx));
         s.teardown("back to first person", ctx ->
                 ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
@@ -814,6 +970,65 @@ public class WitheredScenario implements UIScenario {
      * @param strafe    positive is LEFT, which is {@code leftImpulse} and {@code Orientation}'s +X
      * @param expected  where {@code Direction} should end up, degrees
      */
+    /**
+     * One attack, from a standstill, with {@code forward} held throughout — and how far the body
+     * travelled from the frame the attack appeared to the frame it ended.
+     *
+     * <p>⚠️ Measured from when the montage EXISTS, not from the click: with a direction held the
+     * character is already walking when the click lands, and counting that walk would put the two
+     * halves of the A/B on different footings.
+     */
+    private static void attackTravel(ScenarioBuilder g, String label, float forward, String into) {
+        g.timeoutMs(10_000).waitUntil(label + ": nothing is playing", ctx -> {
+            var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+            var instances = blueprint == null ? null : blueprint.montages().instances();
+            return instances == null || instances.isEmpty();
+        });
+        g.settleMs(600).step(label + ": settle", ctx -> release(ctx));
+        g.step(label + ": hold", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            if (player != null) {
+                HeldKeys.hold(player, forward, 0f, false);
+            }
+            ctx.put(into + ".before", player == null
+                    ? new double[]{0, 0} : new double[]{player.getX(), player.getZ()});
+        });
+        // with forward held, long enough to be walking at full speed before the attack starts
+        g.settleMs(700).step(label + ": get going", ctx -> {});
+        click(g, label + ": attack");
+        g.timeoutMs(8_000).waitUntil(label + ": the attack is up", ctx -> lightInstance(ctx) != null);
+        g.step(label + ": mark", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            // ⚠️⚠️ The control, and without it this whole group proves nothing: two runs that agree
+            // to the last decimal are what "the input changed nothing" looks like AND what "the key
+            // never went down" looks like. This is how the two are told apart.
+            ctx.put(into + ".approach", moved(ctx, ctx.get(into + ".before")));
+            ctx.put(into + ".from", player == null
+                    ? new double[]{0, 0} : new double[]{player.getX(), player.getZ()});
+            ctx.put(into, 0d);
+            ctx.put(into + ".peak", 0f);
+            ctx.put(into + ".dip", 1f);
+        });
+        g.timeoutMs(12_000).waitUntil(label + ": the attack is over", ctx -> {
+            ctx.put(into, Math.max(ctx.get(into), moved(ctx, ctx.get(into + ".from"))));
+            // ⚠️ What decides whether the pose underneath can be seen at all. SlotNode only updates
+            // its source while sourceWeight is relevant, and with one montage on the slot
+            // sourceWeight is 1 − this. At full weight the locomotion below is frozen, exactly as
+            // Unreal freezes it (bAlwaysUpdateSourcePose defaults to false), and a dirty Speed
+            // cannot show. Anywhere this dips mid-chain is a window where it can.
+            var instance = lightInstance(ctx);
+            if (instance != null) {
+                float w = instance.weight();
+                ctx.put(into + ".peak", Math.max(ctx.<Float>get(into + ".peak"), w));
+                if (ctx.<Float>get(into + ".peak") > 0.9f) {
+                    ctx.put(into + ".dip", Math.min(ctx.<Float>get(into + ".dip"), w));
+                }
+            }
+            return lightInstance(ctx) == null;
+        });
+        g.step(label + ": release", ctx -> release(ctx));
+    }
+
     private static void walk(ScenarioBuilder s, String label, float forward, float strafe,
                              float expected, String screenshot) {
         s.group("walking " + label + " reads as direction " + (int) expected, g -> {

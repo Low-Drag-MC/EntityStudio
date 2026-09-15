@@ -63,9 +63,37 @@ public class WalkingMode implements MovementMode {
         return true;
     }
 
+    /**
+     * What the walk speed is scaled by <b>in the stance the body is actually in</b> — prone, then
+     * sprinting, then crouching, at most one of them.
+     *
+     * <p>Extracted so that {@link #maxSpeed} and {@link #generateMove} cannot disagree, which they
+     * did: {@code maxSpeed} applied the sprint multiplier unconditionally while the move applied
+     * whichever one the stance called for. A ceiling a mode can never reach is worse than no
+     * ceiling, because everything that divides by it is quietly scaled by the gap — an animation
+     * play rate normalised against it sat at 1.3 while the body walked flat out, and a speed
+     * request inverted through it could never ask for full speed
+     * ({@code WalkForwardComponent} had to stop using it and say so). Unreal's own
+     * {@code GetMaxSpeed()} answers for the current state for the same reason
+     * ({@code IsCrouching() ? MaxWalkSpeedCrouched : MaxWalkSpeed}).
+     */
+    protected float stanceMultiplier(MoveState state) {
+        CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
+        if (stance.prone) {
+            return proneMultiplier;
+        }
+        if (stance.sprinting) {
+            return sprintMultiplier;
+        }
+        if (stance.crouching) {
+            return sneakMultiplier;
+        }
+        return 1f;
+    }
+
     @Override
     public float maxSpeed(MoveState state, MoveSettings settings) {
-        return settings.maxWalkSpeed * sprintMultiplier;
+        return settings.maxWalkSpeed * stanceMultiplier(state);
     }
 
     @Override
@@ -80,15 +108,7 @@ public class WalkingMode implements MovementMode {
         // into "is it crouching / is it sprinting", and reading that rather than the flags means
         // there is one definition of each: the number this scales by and the boolean a watcher is
         // told and an animation graph blends on cannot drift apart.
-        CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
-        float speed = settings.maxWalkSpeed;
-        if (stance.prone) {
-            speed *= proneMultiplier;
-        } else if (stance.sprinting) {
-            speed *= sprintMultiplier;
-        } else if (stance.crouching) {
-            speed *= sneakMultiplier;
-        }
+        float speed = settings.maxWalkSpeed * stanceMultiplier(state);
         // The block underfoot, and the body's own attribute. speedFactor is where a potion of
         // Swiftness lands — vanilla scales the same walk by the same attribute, and before it was
         // read the attribute was sampled every tick and thrown away, so potions did nothing at all

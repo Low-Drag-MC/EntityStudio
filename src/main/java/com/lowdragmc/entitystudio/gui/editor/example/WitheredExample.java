@@ -690,16 +690,48 @@ public final class WitheredExample {
         NodeModel locomotion = addNode(event, MinNode.class, new Vector2f(-900, -200));
         wire(event, leading, "out", locomotion, "in1");
         wire(event, ceiling, "out", locomotion, "in2");
-        last = CharacterExample.set(event, last, "next", SPEED, locomotion, "out", -820, -240);
+
+        // ⚠️⚠️⚠️ <b>And then gated on there BEING a request at all</b>, which is the half the cap
+        // above cannot do. Capping stops the walk cycle from whirring; it does not stop it from
+        // walking. Measured with nothing held at all, this character's attack drives Speed to 5.6
+        // blocks/s off its own lunge — past the blend space's top sample — so the pose the
+        // locomotion layer wants during an attack is a full-stride walk.
+        //
+        // That is invisible while the montage covers it ({@link SlotNode} stops updating the source
+        // once the slot owns the pose, as Unreal does — {@code bAlwaysUpdateSourcePose} defaults to
+        // false), and it becomes visible on exactly the frames the montage blends out: the blend
+        // space thaws and is immediately told to walk. The report is "经常闪一下".
+        //
+        // Unreal's own locomotion graphs gate on ACCELERATION rather than velocity —
+        // {@code bHasAcceleration}, and root motion never writes acceleration, only velocity
+        // ({@code CharacterMovementComponent.cpp} sets {@code Velocity} from root motion and
+        // {@code PhysWalking} skips {@code CalcVelocity} entirely while it runs). The request is our
+        // acceleration: it is the input, so no montage, knockback or explosion can forge it.
+        //
+        // A ramp rather than an if, so that a half-deflected stick asks for half a stride; with keys
+        // the amount is 0 or 1 and this is the gate it reads as.
+        NodeModel gate = addNode(event, DivideNode.class, new Vector2f(-760, -140));
+        wire(event, asked, "amount", gate, "a");
+        setInputConstant(gate, "b", STEERING_THRESHOLD);
+        NodeModel gateRamp = addNode(event, ClampNode.class, new Vector2f(-700, -140));
+        wire(event, gate, "out", gateRamp, "in");
+        setInputConstant(gateRamp, "min", 0f);
+        setInputConstant(gateRamp, "max", 1f);
+        NodeModel gated = addNode(event, MultiplyNode.class, new Vector2f(-640, -200));
+        wire(event, locomotion, "out", gated, "in1");
+        wire(event, gateRamp, "out", gated, "in2");
+        last = CharacterExample.set(event, last, "next", SPEED, gated, "out", -520, -240);
 
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.GetActorYaw.class, FACING,
                 -1100, -80);
 
         // the blend space's Play Rate: never below 1 (under WALK_SPEED the idle blend is what covers
         // the slowing down, and a cycle played slower than authored reads as wading), never above
-        // MAX_WALK_RATE. ⚠️ Off the CAPPED speed, not the raw one — see above.
+        // MAX_WALK_RATE. ⚠️ Off the CAPPED AND GATED speed — the same number the blend space is
+        // positioned by, because the rate a cycle is played at and the cycle being played have to be
+        // describing the same movement. Off the raw speed an attack's lunge set this to 1.3.
         NodeModel ratio = addNode(event, DivideNode.class, new Vector2f(-820, 60));
-        wire(event, locomotion, "out", ratio, "a");
+        wire(event, gated, "out", ratio, "a");
         setInputConstant(ratio, "b", WALK_SPEED);
         NodeModel clamp = addNode(event, ClampNode.class, new Vector2f(-620, 60));
         wire(event, ratio, "out", clamp, "in");
