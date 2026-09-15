@@ -88,6 +88,30 @@ runs {
         systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
     }
 
+    // A client with Iris and a shader pack, for the compatibility work in doc 37.
+    //
+    //   ./gradlew runClientIris
+    //
+    // ⚠️ A run of its own rather than a flag on `client`, because Sodium replaces the terrain
+    // renderer: in `client` it would sit under every UI test's pixel assertions, and the parallel
+    // sweep's shards ARE that run (gradle/ldlib2-uitest.gradle attaches to `it.name == 'client'`).
+    // Its own game directory for the same reason client2 has one — Iris writes its config there,
+    // and which pack is enabled must not leak into an ordinary runClient.
+    //
+    // ⚠️⚠️ Iris on NeoForge REQUIRES Sodium; it is not bundled. Checked against Modrinth's own
+    // dependency metadata for 1.8.12+1.21.1-neoforge, which names sodium 0.6.13 as `required`.
+    // ⚠️⚠️⚠️ The two mods are NOT declared here. A run's own `dependencies { runtime ... }` puts a
+    // jar on the classpath but not in front of FML's scanner: the dev run's only locators are
+    // "userdev mods and services" (which reads runtimeClasspath, hence localRuntime) and "jarinjar".
+    // Declared here, Iris and Sodium load as libraries nobody instantiates and the client comes up
+    // looking completely normal — which is exactly how this was nearly missed. See the gated
+    // localRuntime entries and the -PesIris guard below.
+    clientIris {
+        runType 'client'
+        workingDirectory project.file('runs/clientIris')
+        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+    }
+
     server {
         systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         programArgument '--nogui'
@@ -187,6 +211,38 @@ tasks.register('syncClient2Assets', Copy) {
 
 tasks.matching { it.name == 'runClient2' }.configureEach {
     dependsOn 'syncClient2Assets'
+}
+
+// Same reason as client2's: the Iris client is here to LOOK at characters under a shader pack, and
+// a character is geometry that lives in the asset library rather than in the repository.
+tasks.register('syncClientIrisAssets', Copy) {
+    group = 'entitystudio'
+    description = 'Copies the dev client asset library into the Iris client so it has characters to draw.'
+    from project.file('runs/client/ldlib2')
+    into project.file('runs/clientIris/ldlib2')
+}
+
+tasks.matching { it.name == 'runClientIris' }.configureEach {
+    dependsOn 'syncClientIrisAssets'
+    doFirst {
+        if (!project.hasProperty('esIris')) {
+            throw new GradleException("runClientIris without -PesIris would start a client with no "
+                    + "Iris and no Sodium in it, and look exactly like one that has them. "
+                    + "Run: ./gradlew runClientIris -PesIris")
+        }
+    }
+}
+
+// The other half of the same guard. Sodium in a UI test shard replaces the terrain renderer under
+// every pixel assertion in the suite, and a sweep that goes red for that reason costs an afternoon
+// before anyone suspects the build file.
+tasks.matching { it.name in ['runClient', 'runClient2', 'runParTest', 'runMpTest'] }.configureEach {
+    doFirst {
+        if (project.hasProperty('esIris')) {
+            throw new GradleException("-PesIris puts Sodium and Iris in every dev run. ${name} is "
+                    + "not the Iris client — drop the flag, or use runClientIris.")
+        }
+    }
 }
 
 // The same problem again, three times over: runMpServer / runMpClientA / runMpClientB each get their
@@ -300,7 +356,7 @@ repositories {
         url "https://central.sonatype.com/repository/maven-snapshots"
         content { includeGroup "com.github.xpenatan.jBox3D" }
     }
-    maven { // spark — dev-run profiler only, never shipped (see localRuntime below)
+    maven { // spark, Iris and Sodium — dev runs only, never shipped
         name "modrinth"
         url "https://api.modrinth.com/maven"
         content { includeGroup "maven.modrinth" }
@@ -379,6 +435,20 @@ dependencies {
     // here so a profile of the animation stack can be taken and shared without hand-installing a
     // mod into the dev run every time the question comes up.
     localRuntime "maven.modrinth:spark:v5qtqRQi"
+
+    // Iris and Sodium, for the shader-pack compatibility work (doc 37). Version IDs, not version
+    // names — that is how the Modrinth maven is keyed, same as spark above.
+    //
+    //   ./gradlew runClientIris -PesIris
+    //
+    // ⚠️⚠️ Behind a property because localRuntime is run-WIDE, not per-run: ungated, Sodium would
+    // replace the terrain renderer in every dev run including the four UI test shards, whose pixel
+    // assertions are all taken against vanilla's. The guards below make both mistakes loud — asking
+    // for the Iris client without the flag, and passing the flag to anything else.
+    if (project.hasProperty('esIris')) {
+        localRuntime 'maven.modrinth:iris:t3ruzodq'      // 1.8.12+1.21.1-neoforge
+        localRuntime 'maven.modrinth:sodium:Pb3OXVqC'    // 0.6.13+mc1.21.1, required by Iris
+    }
 
     // JUnit 5 (src/test/java unit tests)
     testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.0'
