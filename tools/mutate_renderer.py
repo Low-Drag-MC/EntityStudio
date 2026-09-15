@@ -403,6 +403,76 @@ def run_uitest(_entry=None):
     return lines[:5] or ["(failed with no recognisable report)"]
 
 
+IRIS = "src/main/java/com/lowdragmc/entitystudio/client/render/iris/IrisMeshData.java"
+
+# ⚠️⚠️⚠️ A table of its own, because the only client that can observe any of it is one with Iris AND
+# a shader pack — `runClientIris -PesIris`, which is a different run configuration from every other
+# test in this project (Sodium replaces the terrain renderer, so it must never be in the ordinary
+# sweep). Run with:  python tools/mutate_renderer.py --iris
+#
+# What these exist to prove is narrower than usual and was learned the hard way: es_iris passed with
+# every counter green while the screen was empty, because nothing was bound and a draw with no
+# attributes still counts as a draw. So the entries below break the BINDING, not the arithmetic —
+# if the scenario survives them, its pixel assertions are worthless.
+IRIS_MUTATIONS = [
+    ("attributes are looked up by vanilla's names only, which is the bug that shipped an empty "
+     "screen with every counter green",
+     IRIS,
+     '            position = IrisProgramAttributes.locate(program, "iris_Position", "Position", "vaPosition");',
+     '            position = IrisProgramAttributes.locate(program, "Position");'),
+
+    # ⚠️⚠️ DELIBERATELY NOT IN THE TABLE: "the geometry pointer ignores the subject's offset into the
+    # deformation pool" (`long base = (long) geometryVertex * MeshStreams.GEOMETRY_STRIDE;` -> `= 0`).
+    # It survived, and it survived for a reason that is about the fixture rather than the assertion:
+    # es_iris has ONE skinned subject, so its slot offset is zero and reading from zero is correct.
+    # Making it observable needs a second skinned subject with a DIFFERENT mesh holding the front of
+    # the pool, and the only second character on this machine comes out of the asset library — which
+    # would make the scenario machine-dependent, the one property the render suite does not have.
+    # The compute side of the same arithmetic IS covered: es_deform_verify puts two decoy slots in
+    # front of the subject under test precisely so an ignored output offset cannot pass (doc 35
+    # §2.15). What is uncovered is one line of pointer arithmetic in IrisMeshData. Doc 37 Q7.
+
+    ("the light constant is never set, so the pack lights every mesh as if it were in the dark",
+     IRIS,
+     "        constant(locations.uv2, packedLight & 0xFFFF, packedLight >> 16 & 0xFFFF, 0);",
+     "        constant(locations.uv2, 0, 0, 0);"),
+]
+
+
+def run_iris(_entry=None):
+    """One run of es_iris on the Iris client; None when it passed (SURVIVED).
+
+    ⚠️ `-PesIris` is what puts Iris and Sodium on the run classpath at all, and `runClientIris` is
+    guarded to refuse without it — see build.gradle. A pack has to be selected in
+    runs/clientIris/config/iris.properties; the scenario fails rather than skips when none is.
+    """
+    proc = subprocess.run(
+        _mod.launcher() + ["runClientIris", "-PesIris", "-PldTest=es_iris",
+                           "-PldTestWindow=1920x1080", "--console=plain"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+    text = proc.stdout + proc.stderr
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    if proc.returncode == 0 and "scenario 'es_iris' PASS" in text:
+        return None
+    lines = [line.strip() for line in text.splitlines()
+             if "CHECK FAILED" in line or "[FAIL]" in line or "ERROR in" in line]
+    return lines[:5] or ["(failed with no recognisable report)"]
+
+
+def main_iris(only=None):
+    table = _mod.select(IRIS_MUTATIONS, only, 0)
+    if not table:
+        print("no iris mutation label contains", repr(only))
+        return
+    fails = run_iris()
+    if fails:
+        print("ABORTED: es_iris does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, run_iris, lambda entry: entry)
+
+
 def main(only=None):
     table = _mod.select(MUTATIONS, only, 1)
     if not table:
@@ -434,7 +504,9 @@ def main_uitest(only=None):
 
 if __name__ == "__main__":
     only = _mod.argv_value("--only")
-    if "--uitest" in sys.argv:
+    if "--iris" in sys.argv:
+        main_iris(only)
+    elif "--uitest" in sys.argv:
         main_uitest(only)
     else:
         main(only)

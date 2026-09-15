@@ -1158,6 +1158,28 @@ public final class EsUiTest {
     }
 
     /**
+     * The whole framebuffer as ABGR ints, for {@link #pixelsDiffering}.
+     *
+     * <p>The screen-wide twin of {@link #pixelSnapshot(UIElement)}, and needed for the same reason
+     * {@link #countPixelsOnScreen} is: a scenario about the <b>world</b> has no element whose bounds
+     * mean anything. Two of these taken either side of a subject appearing differ exactly where it
+     * was drawn, which is the only way to assert "this is visible" when the colour it is drawn in
+     * depends on which shader pack is loaded. Reads the frame back, so call it sparingly.
+     */
+    public static int[] screenSnapshot() {
+        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
+            int width = frame.getWidth();
+            int[] pixels = new int[width * frame.getHeight()];
+            for (int y = 0; y < frame.getHeight(); y++) {
+                for (int x = 0; x < width; x++) {
+                    pixels[y * width + x] = frame.getPixelRGBA(x, y);
+                }
+            }
+            return pixels;
+        }
+    }
+
+    /**
      * The same count over the <b>whole screen</b>, for a scenario with no element to bound.
      *
      * <p>A test that is about the world — a wireframe drawn into the level rather than into a panel
