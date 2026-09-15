@@ -113,10 +113,16 @@ public final class FootPlacementGameTest {
                 probe.sweepColumn(worldX(helper, 2, 0.5), worldZ(helper), base + 0.5, base - 0.5, 0f, hit, normal));
         assertEq(helper, "where it started, as a penetrating sweep reports", base + 0.5f, hit.y, EPS);
 
-        // the float entry the node calls, on a whole block where a float's coarseness out here cannot matter
-        Vector3f start = new Vector3f((float) worldX(helper, 2, 0.0), base + 2.5f, (float) worldZ(helper));
-        assertTrue(helper, "the float sweep delegates to the scan", probe.sweep(start, DOWN, 3f, 0f, hit, normal));
-        assertEq(helper, "and lands on the stone's top", base + 1f, hit.y, EPS);
+        // the float entry the node calls: whatever the float made of the coordinates out here — a
+        // whole block off, at ten million — it answers exactly what the scan answers for the same numbers
+        Vector3f start = new Vector3f((float) worldX(helper, 2, 0.5), base + 2.5f, (float) worldZ(helper));
+        boolean viaFloat = probe.sweep(start, DOWN, 3f, 0f, hit, normal);
+        float floatY = hit.y;
+        boolean viaScan = probe.sweepColumn(start.x, start.z, base + 2.5, base - 0.5, 0f, hit, normal);
+        assertEq(helper, "the float sweep delegates to the scan", viaScan, viaFloat);
+        if (viaScan) {
+            assertEq(helper, "and lands where the scan lands", hit.y, floatY, EPS);
+        }
 
         assertEq(helper, "on the ground is the pig's own answer", pig.onGround(), probe.isOnGround());
         Vector3f floor = new Vector3f();

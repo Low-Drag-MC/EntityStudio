@@ -68,5 +68,10 @@ public final class ESEditorGizmos {
                 ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
                 FootPlacementGizmo.KIND, new FootPlacementGizmo());
+        // and what a Look At is looking at
+        ComponentGizmos.register(
+                ESComponents.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                LookAtGizmo.KIND, new LookAtGizmo());
     }
 }

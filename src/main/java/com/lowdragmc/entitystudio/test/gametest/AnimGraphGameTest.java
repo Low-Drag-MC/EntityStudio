@@ -748,6 +748,9 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "animgraph registry has Foot Placement",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class));
+        assertTrue(helper, "animgraph registry has Look At",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class));
         assertTrue(helper, "rule registry has Result",
                 TransitionRuleGraph.NODE_REGISTRY.getNodeClasses().contains(RuleResultEditorNode.class));
         assertTrue(helper, "rule registry has State Time",
@@ -1761,6 +1764,76 @@ public final class AnimGraphGameTest {
         }
         assertTrue(helper, "a nested table's option is exported under its path",
                 node.exportedOptions().contains("plantSettings/lockType"));
+        helper.succeed();
+    }
+
+    /** Look At's options — the bone, a target bone, a nested axis (a vector and a flag), an enum and the location pin — survive the round trip. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theLookAtOptionsReachTheCompiledNode(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
+        setOption(seq, "clip", "a");
+        NodeModel look = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class);
+        setOption(look, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("arm"));
+        setOption(look, "lookAtTarget", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("root"));
+        setOption(look, "lookAtAxis/axis", new org.joml.Vector3f(0f, 0f, 1f));
+        setOption(look, "lookAtAxis/inLocalSpace", false);
+        setOption(look, "useLookUpAxis", true);
+        setOption(look, "interpolationType", "Sinusoidal");
+        setOption(look, "lookAtClamp", 30f);
+        setOption(look, "interpolationTime", 0.25f);
+        setInputConstant(look, "lookAtLocation", new org.joml.Vector3f(0.5f, 0.25f, 0f));
+        wire(model, seq, "pose", look, "source");
+        wire(model, look, "pose", output, "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "look at options");
+        var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
+        instance.update(0.1f);
+
+        var node = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode.class).getFirst();
+        assertEq(helper, "the bone arrived", "arm", node.boneToModify());
+        assertEq(helper, "the target arrived", "root", node.settings().lookAtTarget.name());
+        assertEq(helper, "a vector in a nested table arrived", 1f, node.settings().lookAtAxis.axis.z, EPS);
+        assertTrue(helper, "and its flag", !node.settings().lookAtAxis.inLocalSpace);
+        assertTrue(helper, "the other axis keeps its default", node.settings().lookUpAxis.inLocalSpace);
+        assertTrue(helper, "the look-up switch", node.settings().useLookUpAxis);
+        assertTrue(helper, "the easing arrived",
+                node.settings().interpolationType == com.lowdragmc.entitystudio.core.animgraph.control.InterpolationBlend.Sinusoidal);
+        assertEq(helper, "the clamp", 30f, node.settings().lookAtClamp, EPS);
+        assertEq(helper, "the time", 0.25f, node.settings().interpolationTime, EPS);
+        var location = node.lastLocation(instance, new org.joml.Vector3f());
+        assertEq(helper, "the pin's default arrived: x", 0.5f, location.x, EPS);
+        assertEq(helper, "…y", 0.25f, location.y, EPS);
+        helper.succeed();
+    }
+
+    /** The same guarantee for Look At's table — its nested axes walked — its categories, enum and gizmo. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyLookAtPropertyIsNamedAndExplained(GameTestHelper helper) {
+        java.util.Set<String> named = langKeys(helper);
+        assertTableNamedAndExplained(helper, named, "LookAtSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings.class);
+        for (String key : List.of(
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.TARGET_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.CONTROL_CATEGORY)) {
+            assertTrue(helper, key + " has a name", named.contains(key));
+            assertTrue(helper, key + " says what it is for", named.contains(key + ".tips"));
+        }
+        for (String key : List.of("es.node.look_at", "es.node.look_at.named", "es.node.port.look_at_location",
+                "es.gizmo.look_at", "es.look_at.bone_to_modify.tips")) {
+            assertTrue(helper, key + " is in the lang file", named.contains(key));
+        }
+        AnimGraph graph = new AnimGraph(true);
+        var node = (AnimEditorNode) ((ICustomNodeModel) addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class)).getNode();
+        for (String id : node.exportedOptions()) {
+            assertTrue(helper, "Look At declares the option it exports: " + id, node.getNodeOptionById(id) != null);
+        }
+        assertTrue(helper, "the nested axis is exported under its path", node.exportedOptions().contains("lookAtAxis/axis"));
         helper.succeed();
     }
 

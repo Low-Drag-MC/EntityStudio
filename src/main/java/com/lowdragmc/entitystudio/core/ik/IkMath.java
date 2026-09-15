@@ -123,6 +123,41 @@ public final class IkMath {
     }
 
     /**
+     * {@code AnimationCore::SolveAim} ({@code AnimationCoreLibrary.cpp:98-136}): the rotation that
+     * turns {@code aim} — a unit direction the bone currently points along — at {@code target}
+     * from {@code location}, turning no further than {@code clampDegrees} (0 is unlimited) and,
+     * with {@code up} given, only within the plane perpendicular to it.
+     *
+     * @param up       a unit vector, read only when {@code useUp}
+     * @param scratch  two vectors of the caller's
+     * @return {@code dest}: the delta rotation, identity when the target is at the location
+     */
+    public static Quaternionf solveAim(Vector3fc location, Vector3fc target, Vector3fc aim, boolean useUp, Vector3fc up,
+                                       float clampDegrees, Quaternionf dest, Vector3f scratch, Vector3f scratch2) {
+        Vector3f toTarget = scratch.set(target).sub(location);
+        if (!safeNormalize(toTarget)) {
+            return dest.identity();
+        }
+        if (clampDegrees > 0.00001f) {
+            double clampRadians = Math.toRadians(Math.min(clampDegrees, 180f));
+            double diff = Math.acos(Math.max(-1.0, Math.min(1.0, aim.dot(toTarget))));
+            if (diff > clampRadians) {
+                // the delta to the target shrunk to the ratio, then re-aimed
+                Vector3f delta = scratch2.set(toTarget).sub(aim).mul((float) (clampRadians / diff));
+                toTarget.set(aim).add(delta);
+                safeNormalize(toTarget);
+            }
+        }
+        if (useUp) {
+            // FVector::VectorPlaneProject: the target dropped onto the plane the up axis is normal to
+            float along = toTarget.dot(up);
+            toTarget.fma(-along, up);
+            safeNormalize(toTarget);
+        }
+        return findBetweenNormals(aim, toTarget, dest);
+    }
+
+    /**
      * Normalises in place, or zeroes a vector too short to have a direction —
      * {@code GetSafeNormal}.
      *

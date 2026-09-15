@@ -497,6 +497,14 @@ public final class AnimGraphCompiler {
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode(
                         skeletalControlLinks(index, node, visited, building), settings, legs, nextStateSlot());
             }
+            case NodeTypeIds.LOOK_AT -> {
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings();
+                SettingsOptions.read(node, "", settings);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LookAtNode(
+                        skeletalControlLinks(index, node, visited, building),
+                        node.stringOption("bone", ""), settings,
+                        vectorPin(index, node, "lookAtLocation", 1f, 0f, 0f, visited), nextStateSlot());
+            }
             case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
             case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
             case NodeTypeIds.BLEND_BOOL -> {

@@ -65,6 +65,8 @@ NODES = "*IKNodesTest*"
 SPRING = "*SpringInterpTest*"
 TRS = "*TrsPlaneTest*"
 FEET = "*FootPlacementNodeTest*"
+LOOK = "*LookAtNodeTest*"
+LOOK_NODE = CORE + "nodes/LookAtNode.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -501,6 +503,57 @@ MUTATIONS = [
      FEET_NODE,
      "        if (targetFootOffset > maxFootOffsetClamped) {",
      "        if (false) {"),
+    # ---- I4: Look At ----
+    (LOOK,
+     "the look-at clamp is never applied",
+     IKMATH,
+     "        if (clampDegrees > 0.00001f) {",
+     "        if (false) {"),
+    (LOOK,
+     "the look-up plane is ignored",
+     IKMATH,
+     "        if (useUp) {\n            // FVector::VectorPlaneProject",
+     "        if (false) {\n            // FVector::VectorPlaneProject"),
+    (LOOK,
+     "a target bone's offset is read in component space",
+     LOOK_NODE,
+     "            model.matrix(s.target.index()).transformPosition(target);\n",
+     ""),
+    (LOOK,
+     "a world point is read as a rig point",
+     LOOK_NODE,
+     "            instance.rigToWorld().invertAffine(s.worldToRig).transformPosition(target);\n",
+     ""),
+    (LOOK,
+     "the swing never eases",
+     LOOK_NODE,
+     "                float eased = settings.interpolationType.apply(alpha);",
+     "                float eased = alpha;"),
+    (LOOK,
+     "a finished swing stops a frame short, as Unreal's does",
+     LOOK_NODE,
+     "            } else {\n                s.currentLookAtLocation.set(s.currentTargetLocation);\n            }",
+     "            }"),
+    (LOOK,
+     "the trigger threshold is ignored",
+     LOOK_NODE,
+     "        if (target.distanceSquared(s.currentTargetLocation) > threshold * threshold) {",
+     "        if (true) {"),
+    (LOOK,
+     "a fixed axis is turned with the bone",
+     CORE + "control/AnimAxis.java",
+     "        if (inLocalSpace) {",
+     "        if (true) {"),
+    (LOOK,
+     "the delta is applied behind the bone's rotation",
+     LOOK_NODE,
+     "        s.delta.mul(s.boneRotation, s.boneRotation).normalize();",
+     "        s.boneRotation.mul(s.delta).normalize();"),
+    (LOOK,
+     "a named target the rig lacks is looked at anyway",
+     LOOK_NODE,
+     "        return s.bone.isValid() && (settings.lookAtTarget.name().isEmpty() || s.target.isValid());",
+     "        return s.bone.isValid();"),
 ]
 
 # label, path, old, new — each is one full GameTest run
@@ -561,6 +614,11 @@ GAMETEST_MUTATIONS = [
      PROBE,
      "            return Math.min(surface, top);",
      "            if (surface > top) {\n                continue;\n            }\n            return surface;"),
+    # ---- I4 ----
+    ("Look At's target bone is never checked against the rig",
+     EDITOR + "animgraph/nodes/LookAtEditorNode.java",
+     "        refs.add(new BoneRef(\"lookAtTarget\", \"es.look_at.look_at_target\", boneOption(\"lookAtTarget\")));\n",
+     ""),
 ]
 
 

@@ -555,8 +555,26 @@ public final class SkeletonProfileGameTest {
         assertTrue(helper, "the IK foot: " + feetProblems.get(1).message().getString(),
                 feetProblems.get(1).message().getString().contains("toe"));
 
+        // Look At: the bone on the body, and the target bone in its table
+        NodeModel lookModel = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class);
+        var look = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode)
+                ((ICustomNodeModel) lookModel).getNode();
+        setOption(lookModel, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("head"));
+        setOption(lookModel, "lookAtTarget", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        var lookProblems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(look));
+        assertEq(helper, "the missing bone, not the present target", 1, lookProblems.size());
+        assertTrue(helper, "it names the bone: " + lookProblems.getFirst().message().getString(),
+                lookProblems.getFirst().message().getString().contains("head"));
+        setOption(lookModel, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("arm"));
+        setOption(lookModel, "lookAtTarget", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("eye"));
+        lookProblems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(look));
+        assertEq(helper, "the missing target, not the present bone", 1, lookProblems.size());
+        assertTrue(helper, "it names the target: " + lookProblems.getFirst().message().getString(),
+                lookProblems.getFirst().message().getString().contains("eye"));
+
         assertEq(helper, "no rig, no opinion", 0,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(null, List.of(observe, chain, ik, legIk, feet)).size());
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(null, List.of(observe, chain, ik, legIk, feet, look)).size());
         helper.succeed();
     }
 

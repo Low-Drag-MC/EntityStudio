@@ -89,6 +89,12 @@ public final class NodeTypeIds {
      */
     public static final String FOOT_PLACEMENT = "anim.foot_placement";
     /**
+     * One bone turned to point an axis at a target (Unreal's Look At). Option {@code bone};
+     * {@code LookAtSettings}' fields (its two axes nested: {@code lookAtAxis/axis}); vector pin
+     * {@code lookAtLocation}; the shared skeletal control options.
+     */
+    public static final String LOOK_AT = "anim.look_at";
+    /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
      * structural change.
