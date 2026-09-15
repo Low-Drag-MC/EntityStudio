@@ -536,8 +536,27 @@ public final class SkeletonProfileGameTest {
         assertTrue(helper, "it names the foot: " + legProblems.getFirst().message().getString(),
                 legProblems.getFirst().message().getString().contains("heel"));
 
+        // Foot Placement: two bones on the body, and a leg row with an optional ball
+        NodeModel feetModel = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class);
+        var feet = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode)
+                ((ICustomNodeModel) feetModel).getNode();
+        setOption(feetModel, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(feetModel, "ikFootRootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ghost"));
+        var footLeg = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition();
+        footLeg.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("arm");
+        footLeg.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("toe");
+        feet.setLegs(List.of(footLeg));
+        var feetProblems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(feet));
+        assertEq(helper, "the missing IK root and the row's missing IK foot; not the pelvis, the FK foot or the blank ball", 2,
+                feetProblems.size());
+        assertTrue(helper, "the IK root: " + feetProblems.get(0).message().getString(),
+                feetProblems.get(0).message().getString().contains("ghost"));
+        assertTrue(helper, "the IK foot: " + feetProblems.get(1).message().getString(),
+                feetProblems.get(1).message().getString().contains("toe"));
+
         assertEq(helper, "no rig, no opinion", 0,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(null, List.of(observe, chain, ik, legIk)).size());
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(null, List.of(observe, chain, ik, legIk, feet)).size());
         helper.succeed();
     }
 

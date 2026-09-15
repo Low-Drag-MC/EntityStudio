@@ -227,6 +227,21 @@ final class SettingsRows {
     }
 
     /**
+     * The rows of one nested table under a title of the caller's — for a category that <i>is</i> a
+     * struct property (Foot Placement's Plant Settings), so it opens as a category rather than as a
+     * closed header inside one.
+     */
+    ConfiguratorGroup nestedGroup(String label, boolean collapsed, String fieldName) {
+        Field field = field(defaults.getClass(), fieldName);
+        ConfiguratorGroup group = new ConfiguratorGroup(label, collapsed);
+        Object nested = defaultOf(field, defaults);
+        for (Field child : tableFields(field.getType())) {
+            group.addConfigurator(row(field.getName(), child, nested));
+        }
+        return group;
+    }
+
+    /**
      * Drawn by the accessor registered for the field's type — a slider with the field's own range
      * for a number, three boxes for a vector, a toggle for a flag, the curve plot for a blend
      * shape — so a property looks the same here as the same property does on a component. The

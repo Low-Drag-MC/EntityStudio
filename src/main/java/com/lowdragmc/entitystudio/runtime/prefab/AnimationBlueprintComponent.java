@@ -1628,6 +1628,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // literal false here got wrong
         var tree = owner.tree();
         var host = tree == null ? null : tree.host();
+        current.instance().setGroundProbe(groundProbeFor(host));
         current.instance().setNotifyEnvironment(liveIr != null || (tree != null && tree.isEditor()),
                 isDedicatedServer());
         var env = current.instance().notifyEnvironment();
@@ -2768,6 +2769,36 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         for (var chain : instance.animDynamicsNodes()) {
             chain.sampleMotion(instance, animDynamicsTickMatrix, animDynamicsModelToActor, elapsed * TICK_SECONDS);
         }
+    }
+
+    /**
+     * The preview's ground: the floor line at y = 0 every viewport draws. The editor's Floor switch
+     * and its stairs (doc 36 §6 I5) replace this with the terrain the author chose.
+     */
+    private static final com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe PREVIEW_GROUND =
+            com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.flat(0f);
+    private transient com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbe;
+    private transient net.minecraft.world.entity.Entity groundProbeHost;
+
+    /**
+     * What Foot Placement reads the ground through — see {@code GroundProbe}. A block probe on a
+     * <b>client</b> level only: the server's chunk source cannot be read off its thread without
+     * parking the caller on it, and a server-side graph has no feet to place anyway. One probe per
+     * host, kept, so re-binding every update allocates nothing.
+     */
+    private com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbeFor(
+            @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity host) {
+        if (host == null) {
+            return PREVIEW_GROUND;
+        }
+        if (!host.level().isClientSide) {
+            return com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.NONE;
+        }
+        if (groundProbeHost != host || groundProbe == null) {
+            groundProbeHost = host;
+            groundProbe = new com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe(host);
+        }
+        return groundProbe;
     }
 
     private static final float TICK_SECONDS = 1f / 20f;

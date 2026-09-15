@@ -73,6 +73,14 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * read on whichever thread evaluates; identity for a graph nothing has placed in a level.
      */
     private final org.joml.Matrix4f rigToWorld = new org.joml.Matrix4f();
+    /**
+     * What Foot Placement asks about the ground — Unreal's world trace and the movement component's
+     * floor, behind one interface the host implements ({@link #setGroundProbe}): the block column
+     * under a foot in a level, a flat plane in a preview, nothing at all for a graph nobody placed.
+     * Read on whichever thread evaluates; see {@code GroundProbe} for what that demands of it.
+     */
+    private com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbe =
+            com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.NONE;
 
     /**
      * What derives this graph's parameters each update, or null when the blueprint has no Event
@@ -559,6 +567,15 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             rootMotion[i] = 0f;
         }
         return any;
+    }
+
+    /**
+     * The root motion of the last update, <b>without</b> clearing it — for a node that reads it
+     * during evaluation (Foot Placement's foot speed, Unreal's {@code RootMotionTransformDelta}
+     * attribute) while the host has yet to consume it.
+     */
+    public void peekRootMotion(float[] dest) {
+        System.arraycopy(rootMotion, 0, dest, 0, 4);
     }
 
     /** Advances the graph: event graph, time, weights, transitions, value pins, event collection. */
@@ -1565,6 +1582,18 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /** ⚠️ Read-only by contract: the nodes read it on a worker while nothing writes it. */
     public org.joml.Matrix4f rigToWorld() {
         return rigToWorld;
+    }
+
+    /** See {@link #groundProbe}. The host installs it when it binds the graph; linked layers share it. */
+    public void setGroundProbe(com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe probe) {
+        this.groundProbe = probe == null ? com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.NONE : probe;
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.setGroundProbe(probe);
+        }
+    }
+
+    public com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbe() {
+        return groundProbe;
     }
 
     @Nullable

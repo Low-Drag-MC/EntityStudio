@@ -745,6 +745,9 @@ public final class AnimGraphGameTest {
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.class)
                         && AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class));
+        assertTrue(helper, "animgraph registry has Foot Placement",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class));
         assertTrue(helper, "rule registry has Result",
                 TransitionRuleGraph.NODE_REGISTRY.getNodeClasses().contains(RuleResultEditorNode.class));
         assertTrue(helper, "rule registry has State Time",
@@ -1648,6 +1651,116 @@ public final class AnimGraphGameTest {
                         node.getNodeOptionById(id) != null);
             }
         }
+        helper.succeed();
+    }
+
+    /**
+     * Foot Placement's options — two bones on the body, an enum, four nested tables joined with
+     * {@code /}, and a packed list of leg rows with an optional ball and a curve name — survive
+     * editor → NBT → IR → compiled node.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theFootPlacementOptionsReachTheCompiledNode(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
+        setOption(seq, "clip", "a");
+        NodeModel feet = addNode(model,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class);
+        setOption(feet, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(feet, "ikFootRootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("root"));
+        setOption(feet, "plantSpeedMode", "Graph");
+        setOption(feet, "plantSettings/lockType", "LockRotation");
+        setOption(feet, "plantSettings/unplantRadius", 0.5f);
+        setOption(feet, "plantSettings/reconstructWorldPlantFromVelocity", true);
+        setOption(feet, "interpolationSettings/floorLinearStiffness", 500f);
+        setOption(feet, "interpolationSettings/enableFloorInterpolation", false);
+        setOption(feet, "traceSettings/startOffset", -1.25f);
+        setOption(feet, "traceSettings/enabled", false);
+        setOption(feet, "pelvisSettings/actorMovementCompensationMode", "WorldSpace");
+        setOption(feet, "pelvisSettings/disablePelvisCurveName", "NoPelvis");
+        var left = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition();
+        left.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("foot_l");
+        left.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_l");
+        left.ballBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ball_l");
+        left.speedCurveName = "FootSpeed_L";
+        var right = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition();
+        right.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_r");
+        right.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_r");
+        right.lowerBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("shin_r");
+        right.numBonesInLimb = 3;
+        right.disableLegCurveName = "NoLeg_R";
+        ((com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode)
+                ((ICustomNodeModel) feet).getNode()).setLegs(List.of(left, right));
+        wire(model, seq, "pose", feet, "source");
+        wire(model, feet, "pose", output, "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "foot placement options");
+        var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
+        instance.update(0.1f);
+
+        var node = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode.class).getFirst();
+        var settings = node.settings();
+        assertEq(helper, "the pelvis arrived", "spine", settings.pelvisBone.name());
+        assertEq(helper, "the IK root arrived", "root", settings.ikFootRootBone.name());
+        assertTrue(helper, "the speed mode arrived",
+                settings.plantSpeedMode == com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode.Graph);
+        assertTrue(helper, "an enum in a nested table arrived",
+                settings.plantSettings.lockType == com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLockType.LockRotation);
+        assertEq(helper, "a number in a nested table arrived", 0.5f, settings.plantSettings.unplantRadius, EPS);
+        assertTrue(helper, "a flag in a nested table arrived", settings.plantSettings.reconstructWorldPlantFromVelocity);
+        assertEq(helper, "the second table's number", 500f, settings.interpolationSettings.floorLinearStiffness, EPS);
+        assertTrue(helper, "and its flag", !settings.interpolationSettings.enableFloorInterpolation);
+        assertEq(helper, "the trace's start offset", -1.25f, settings.traceSettings.startOffset, EPS);
+        assertTrue(helper, "and its switch", !settings.traceSettings.enabled);
+        assertTrue(helper, "the pelvis table's enum",
+                settings.pelvisSettings.actorMovementCompensationMode
+                        == com.lowdragmc.entitystudio.core.animgraph.control.ActorMovementCompensationMode.WorldSpace);
+        assertEq(helper, "and its curve", "NoPelvis", settings.pelvisSettings.disablePelvisCurveName);
+        assertEq(helper, "a number nobody touched keeps its default", 0.35f, settings.plantSettings.replantRadiusRatio, EPS);
+        assertEq(helper, "both legs arrived", 2, node.legs().size());
+        assertEq(helper, "the left leg's ball", "ball_l", node.legs().get(0).ballBone.name());
+        assertEq(helper, "and its speed curve", "FootSpeed_L", node.legs().get(0).speedCurveName);
+        assertEq(helper, "the right leg's shin", "shin_r", node.legs().get(1).lowerBone.name());
+        assertEq(helper, "and its bone count", 3, node.legs().get(1).numBonesInLimb);
+        assertEq(helper, "and its curve", "NoLeg_R", node.legs().get(1).disableLegCurveName);
+        assertEq(helper, "the right leg's blank ball stays blank", "", node.legs().get(1).ballBone.name());
+        helper.succeed();
+    }
+
+    /** The same guarantee for Foot Placement's tables — nested ones walked — its categories and its enums. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyFootPlacementPropertyIsNamedAndExplained(GameTestHelper helper) {
+        java.util.Set<String> named = langKeys(helper);
+        assertTableNamedAndExplained(helper, named, "FootPlacementSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementSettings.class);
+        assertTableNamedAndExplained(helper, named, "FootPlacementLegDefinition",
+                com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition.class);
+        for (String key : List.of(
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.SETTINGS_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.LEGS_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.PLANT_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.INTERPOLATION_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.TRACE_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.PELVIS_CATEGORY,
+                "es.foot_placement.leg")) {
+            assertTrue(helper, key + " has a name", named.contains(key));
+            assertTrue(helper, key + " says what it is for", named.contains(key + ".tips"));
+        }
+        for (String key : List.of("es.node.foot_placement", "es.gizmo.foot_placement")) {
+            assertTrue(helper, key + " is in the lang file", named.contains(key));
+        }
+        AnimGraph graph = new AnimGraph(true);
+        var node = (AnimEditorNode) ((ICustomNodeModel) addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class)).getNode();
+        for (String id : node.exportedOptions()) {
+            assertTrue(helper, "Foot Placement declares the option it exports: " + id, node.getNodeOptionById(id) != null);
+        }
+        assertTrue(helper, "a nested table's option is exported under its path",
+                node.exportedOptions().contains("plantSettings/lockType"));
         helper.succeed();
     }
 

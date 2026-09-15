@@ -106,6 +106,13 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         float deltaSeconds;
         /** {@link #isValidToEvaluate} as of the last update. */
         boolean valid;
+        /**
+         * Whether the update before the current one reached {@link #updateInternal} — Unreal's
+         * {@code UpdateCounter.WasSynchronizedCounter}, which a node with history (Foot Placement)
+         * reads to start afresh after a spell of being gated off or weightless.
+         */
+        boolean wasRelevant;
+        boolean relevant;
         // scratch for the write-back, so a frame allocates nothing
         final Matrix4f scratch = new Matrix4f();
         final Vector3f translation = new Vector3f();
@@ -164,6 +171,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         s.bool.reinitialize();
         s.actualAlpha = 0f;
         s.valid = false;
+        s.relevant = false;
+        s.wasRelevant = false;
         // interned rather than looked up per frame: a name nothing produces reads 0 forever, which
         // is what Unreal's GetCurveValue answers for an unknown curve too
         s.curveIndex = alpha.alphaInputType == AlphaInputType.Curve && !alpha.alphaCurveName.isEmpty()
@@ -185,6 +194,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         s.deltaSeconds = dt;
         s.actualAlpha = 0f;
         s.valid = false;
+        s.wasRelevant = s.relevant;
+        s.relevant = false;
         if (!lodEnabled(instance)) {
             return;   // ⚠️ not even the pins: Unreal evaluates the exposed inputs inside the gate (:80)
         }
@@ -199,6 +210,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
             Skeleton skeleton = instance.binding().skeleton();
             s.valid = isValidToEvaluate(skeleton, s);
             if (s.valid) {
+                s.relevant = true;
                 updateInternal(instance, s, dt);
             }
         }

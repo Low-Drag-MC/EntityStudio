@@ -81,6 +81,14 @@ public final class NodeTypeIds {
      */
     public static final String LEG_IK = "anim.leg_ik";
     /**
+     * The ground found under each foot and the IK foot bones put on it (Unreal's Foot Placement).
+     * {@code FootPlacementSettings}' fields, the four nested tables joined with
+     * {@link SettingsOptions#NESTED} ({@code plantSettings/lockType}); option {@code legs} as one
+     * String of {@code ;}-separated {@code FootPlacementLegDefinition} rows; the shared skeletal
+     * control options.
+     */
+    public static final String FOOT_PLACEMENT = "anim.foot_placement";
+    /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
      * structural change.

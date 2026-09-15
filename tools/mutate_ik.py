@@ -52,10 +52,19 @@ CONTROL_EDITOR = EDITOR + "animgraph/nodes/SkeletalControlEditorNode.java"
 FRONTEND = EDITOR + "animgraph/AnimGraphFrontend.java"
 RIG = EDITOR + "animgraph/RigValidation.java"
 
+SPRING_MATH = IK + "SpringInterp.java"
+TRS_MATH = IK + "Trs.java"
+PLANE_MATH = IK + "Plane3.java"
+FEET_NODE = CORE + "nodes/FootPlacementNode.java"
+PROBE = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/BlockColumnProbe.java"
+
 SUITE = "*SkeletalControlNodeTest*"
 SOLVER = "*TwoBoneIKTest*"
 CHAIN_SUITE = "*IKChainTest*"
 NODES = "*IKNodesTest*"
+SPRING = "*SpringInterpTest*"
+TRS = "*TrsPlaneTest*"
+FEET = "*FootPlacementNodeTest*"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -73,6 +82,8 @@ MUTATIONS = [
      "        s.deltaSeconds = dt;\n"
      "        s.actualAlpha = 0f;\n"
      "        s.valid = false;\n"
+     "        s.wasRelevant = s.relevant;\n"
+     "        s.relevant = false;\n"
      "        if (!lodEnabled(instance)) {\n"
      "            return;   // ⚠️ not even the pins: Unreal evaluates the exposed inputs inside the gate (:80)\n"
      "        }",
@@ -80,6 +91,8 @@ MUTATIONS = [
      "        s.deltaSeconds = dt;\n"
      "        s.actualAlpha = 0f;\n"
      "        s.valid = false;\n"
+     "        s.wasRelevant = s.relevant;\n"
+     "        s.relevant = false;\n"
      "        if (!lodEnabled(instance)) {\n"
      "            return;\n"
      "        }\n"
@@ -271,6 +284,145 @@ MUTATIONS = [
      LEG_NODE,
      "            boolean twisted = leg.definition.enableKneeTwistCorrection && adjustKneeTwist(leg, s);",
      "            boolean twisted = false;"),
+    # ---- I2: the springs, the transforms, the planes ----
+    (SPRING,
+     "the exponential approximation is a first-order one",
+     SPRING_MATH,
+     "        return 1f / (1f + a * x + b * x * x + c * x * x * x);",
+     "        return 1f / (1f + x);"),
+    (SPRING,
+     "an under-damped spring is solved as a critically damped one",
+     SPRING_MATH,
+     "        } else if (dampingRatio < 1f) {",
+     "        } else if (false) {"),
+    (SPRING,
+     "the quaternion spring never flips the target to the near hemisphere",
+     SPRING_MATH,
+     "        if (tx * current.x + ty * current.y + tz * current.z + tw * current.w < 0f) {",
+     "        if (false) {"),
+    (TRS,
+     "a composed translation is not turned by the first transform's rotation",
+     TRS_MATH,
+     "        translation.set(ox + atx, oy + aty, oz + atz);",
+     "        translation.set(tx + atx, ty + aty, tz + atz);"),
+    (TRS,
+     "a plane carried by a matrix keeps its old point",
+     PLANE_MATH,
+     "        m.transformPosition(scratchPoint);\n",
+     ""),
+    # ---- I2: Foot Placement ----
+    (FEET,
+     "the height the animation gave the foot is not kept over the plant plane",
+     FEET_NODE,
+     "        Vector3f correctedLocation = plantPlaneWS.intersect(footWS.translation, s.approachDirWS, s.v1)\n"
+     "                .fma(-targetDistance, s.approachDirWS);",
+     "        Vector3f correctedLocation = plantPlaneWS.intersect(footWS.translation, s.approachDirWS, s.v1);"),
+    (FEET,
+     "hyper-extension is never corrected",
+     FEET_NODE,
+     "            if (currentExtension > maxExtension) {",
+     "            if (false) {"),
+    (FEET,
+     "hyper-compression is never corrected",
+     FEET_NODE,
+     "        if (distanceToHipPlane < 0f) {",
+     "        if (false) {"),
+    (FEET,
+     "the plant plane is never sprung",
+     FEET_NODE,
+     "        if (!interp.enableFloorInterpolation || s.firstUpdate) {",
+     "        if (true) {"),
+    (FEET,
+     "the penetration limit is never applied",
+     FEET_NODE,
+     "        if (trace.maxGroundPenetration >= 0f && found) {",
+     "        if (false) {"),
+    (FEET,
+     "a planted foot is not held in the world",
+     FEET_NODE,
+     "        if (planted) {\n            Trs currentPlantedWS = s.t3.identity();",
+     "        if (false) {\n            Trs currentPlantedWS = s.t3.identity();"),
+    (FEET,
+     "a foot dragged past the unplant radius stays planted",
+     FEET_NODE,
+     "            boolean translationExceeded = plant.replantRadiusRatio < 1f && horizontalSqrd > s.unplantRadiusSqrd;",
+     "            boolean translationExceeded = false;"),
+    (FEET,
+     "a foot back within the replant radius never replants",
+     FEET_NODE,
+     "            if (locationWithin && twistWithin) {",
+     "            if (false) {"),
+    (FEET,
+     "a lifted foot's offset never springs out",
+     FEET_NODE,
+     "        SpringInterp.interp(leg.unalignedFootOffset.translation, ZERO, leg.plantOffsetTranslationSpring,\n"
+     "                interp.unplantLinearStiffness, interp.unplantLinearDamping, dt, 1f, 0f);\n",
+     ""),
+    (FEET,
+     "a foot high above the animation's ground plants anyway",
+     FEET_NODE,
+     "        return leg.distanceToPlant < plant.distanceToGround && leg.speed < plant.speedThreshold;",
+     "        return leg.speed < plant.speedThreshold;"),
+    (FEET,
+     "a fast foot plants anyway",
+     FEET_NODE,
+     "        return leg.distanceToPlant < plant.distanceToGround && leg.speed < plant.speedThreshold;",
+     "        return leg.distanceToPlant < plant.distanceToGround;"),
+    (FEET,
+     "Unlocked plants",
+     FEET_NODE,
+     "        if (plant.lockType == FootPlacementLockType.Unlocked || Math.abs(leg.lockAlpha) < IkMath.KINDA_SMALL) {",
+     "        if (Math.abs(leg.lockAlpha) < IkMath.KINDA_SMALL) {"),
+    (FEET,
+     "a disable-lock curve is ignored",
+     FEET_NODE,
+     "        if (plant.lockType == FootPlacementLockType.Unlocked || Math.abs(leg.lockAlpha) < IkMath.KINDA_SMALL) {",
+     "        if (plant.lockType == FootPlacementLockType.Unlocked) {"),
+    (FEET,
+     "a disabled leg is placed anyway",
+     FEET_NODE,
+     "        if (leg.disableLeg > 0f) {",
+     "        if (false) {"),
+    (FEET,
+     "the shin's tail is not the FK foot",
+     FEET_NODE,
+     "        if (leg.chain.footIsVirtual) {\n            Matrix4f lower = model.matrix(leg.chain.joint(1));",
+     "        if (false) {\n            Matrix4f lower = model.matrix(leg.chain.joint(1));"),
+    (FEET,
+     "a leg with a missing bone is solved anyway",
+     FEET_NODE,
+     "            if (!leg.valid) {\n                return false;\n            }\n",
+     ""),
+    (FEET,
+     "the pelvis is not required",
+     FEET_NODE,
+     "        if (!s.pelvis.isValid()) {\n            return false;\n        }\n",
+     ""),
+    (FEET,
+     "going irrelevant does not start afresh",
+     FEET_NODE,
+     "        if (!s.firstUpdate && !s.wasRelevant) {",
+     "        if (false) {"),
+    (FEET,
+     "the limb length forgets the tail link",
+     FEET_NODE,
+     "                length += chain.tailLocal.length();",
+     "                length += 0f;"),
+    (FEET,
+     "the probe's start offset goes the wrong way",
+     FEET_NODE,
+     "            Vector3f start = s.v6.set(startWS).fma(trace.startOffset * s.unitScale, s.approachDirWS);",
+     "            Vector3f start = s.v6.set(startWS).fma(-trace.startOffset * s.unitScale, s.approachDirWS);"),
+    (FEET,
+     "a miss keeps the probe's stale hit instead of the mover's floor",
+     FEET_NODE,
+     "        if (!found) {\n            // no hit, or no probe: the ground plane at the mover's floor, facing back up the trace",
+     "        if (false) {\n            // no hit, or no probe: the ground plane at the mover's floor, facing back up the trace"),
+    (FEET,
+     "the base never says whether the last update was relevant",
+     BASE,
+     "        s.wasRelevant = s.relevant;\n        s.relevant = false;",
+     "        s.wasRelevant = true;\n        s.relevant = false;"),
 ]
 
 # label, path, old, new — each is one full GameTest run
@@ -314,6 +466,23 @@ GAMETEST_MUTATIONS = [
      EDITOR + "animgraph/nodes/TwoBoneIKEditorNode.java",
      "        if (needsBone(readStringOption(\"effectorLocationSpace\", DEFAULTS.effectorLocationSpace.name()))) {",
      "        if (false) {"),
+    # ---- I2: the block column ----
+    ("a partial block reads as a full one",
+     PROBE,
+     "            if (state.isCollisionShapeFullBlock(level, pos)) {",
+     "            if (true) {"),
+    ("the column ignores where in the block the foot is",
+     PROBE,
+     "        int cx = Math.min(15, Math.max(0, (int) (fx * 16f)));",
+     "        int cx = 8;"),
+    ("the sweep radius is ignored",
+     PROBE,
+     "            if (sample > 0 && radius <= 0f) {",
+     "            if (sample > 0) {"),
+    ("a surface the probe starts inside is skipped",
+     PROBE,
+     "            return Math.min(surface, top);",
+     "            if (surface > top) {\n                continue;\n            }\n            return surface;"),
 ]
 
 
