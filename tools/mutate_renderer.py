@@ -327,8 +327,8 @@ UITEST_MUTATIONS = [
 
     ("the sort mode never reaches the draw, so a translucent prop keeps the file's order",
      DRAWING,
-     "                        && renderer.sortMode() == MeshSortMode.DISTANCE",
-     "                        && renderer.sortMode() != MeshSortMode.DISTANCE"),
+     "                && renderer.sortMode() == MeshSortMode.DISTANCE",
+     "                && renderer.sortMode() != MeshSortMode.DISTANCE"),
 
     ("the renderer's instancing switch is ignored, so turning batching off does nothing",
      DRAWING,

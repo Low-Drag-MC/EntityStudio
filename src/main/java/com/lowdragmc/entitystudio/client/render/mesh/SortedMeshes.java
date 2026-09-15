@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.render.mesh;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.jetbrains.annotations.Nullable;
@@ -18,29 +17,24 @@ import java.util.Map;
 /**
  * Back-to-front triangle order, per subject — what a translucent model needs when it overlaps itself.
  *
- * <p>Alpha blending is order-dependent, so a translucent mesh drawn in the order its file lists
- * triangles shows whichever surface happened to come last. Sorting fixes it, and <b>only the index
- * buffer changes</b>: the three vertex streams stay shared, exactly as they are for every other
- * subject. Photon does the same thing for its particles ({@code MeshDataSorter}), though it can
- * afford to sort the mesh it rebuilds every frame while ours is uploaded once.
+ * <p><b>Only the index buffer changes</b>: the three vertex streams stay shared, as they are for
+ * every other subject. Photon sorts its particles the same way ({@code MeshDataSorter}), though it
+ * can afford to sort a mesh it rebuilds every frame where ours is uploaded once.
  *
- * <p>⚠️ <b>Per subject, so a sorted renderer cannot be instanced.</b> Two copies of a model seen
- * from different sides need different orders, and instancing exists to share one.
+ * <p>⚠️ <b>Per subject, so a sorted renderer cannot be instanced</b> — two copies seen from
+ * different sides need different orders, and instancing exists to share one.
  *
- * <h2>The camera comes to the mesh</h2>
- *
- * <p>The sort key is the camera's position transformed into model space — one matrix inverse per
- * subject — rather than every centroid transformed into the camera's. It also means a rotating
- * object re-sorts for the same reason a moving camera does, with no separate test for it.
+ * <p>⭐ The sort key is the camera transformed into model space, one matrix inverse per subject,
+ * rather than every centroid transformed into the camera's. A rotating object then re-sorts for the
+ * same reason a moving camera does, with no separate test for it.
  */
 public final class SortedMeshes {
 
     /**
      * How far the camera may move in model space before the order is rebuilt, squared.
      *
-     * <p>⚠️ Not every frame. Vanilla re-sorts a translucent chunk on a movement threshold for the
-     * same reason: the order is stable under small movements, and a sort plus an upload per subject
-     * per frame is the cost this exists to avoid paying continuously.
+     * <p>⚠️ Not every frame — the order is stable under small movements, and vanilla re-sorts a
+     * translucent chunk on a threshold for the same reason.
      */
     private static final float RESORT_DISTANCE_SQUARED = 0.25f * 0.25f;
 
@@ -65,6 +59,8 @@ public final class SortedMeshes {
     /** Scratch, reused: drawing is single-threaded and these are the whole mesh's worth. */
     private static int[] order = new int[0];
     private static float[] keys = new float[0];
+    @Nullable
+    private static ByteBuffer staging;
     private static final Matrix4f INVERSE = new Matrix4f();
     private static final Vector3f CAMERA = new Vector3f();
 
@@ -120,47 +116,52 @@ public final class SortedMeshes {
      */
     private static void upload(Entry entry, Mesh mesh, MeshStreams streams) {
         float[] centroids = streams.centroids();
-        ByteBuffer out = MemoryUtil.memAlloc(streams.indexBytes());
-        try {
-            for (int s = 0; s < streams.sectionCount(); s++) {
-                MeshSection section = streams.section(s);
-                SubMesh submesh = mesh.submesh(s);
-                int[] indices = submesh.indices();
-                int triangles = section.indexCount() / 3;
-                int firstTriangle = section.indexOffset() / 3;
-                if (order.length < triangles) {
-                    order = new int[triangles];
-                    keys = new float[triangles];
-                }
-                sortTriangles(centroids, firstTriangle, triangles, CAMERA, order, keys);
-                for (int t = 0; t < triangles; t++) {
-                    int at = order[t] * 3;
-                    out.putInt(indices[at]).putInt(indices[at + 1]).putInt(indices[at + 2]);
-                }
+        ByteBuffer out = scratch(streams.indexBytes());
+        for (int s = 0; s < streams.sectionCount(); s++) {
+            MeshSection section = streams.section(s);
+            int[] indices = mesh.submesh(s).indices();
+            int triangles = section.indexCount() / 3;
+            if (order.length < triangles) {
+                order = new int[triangles];
+                keys = new float[triangles];
             }
-            out.flip();
-            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, entry.indexBuffer);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, out, GL15.GL_DYNAMIC_DRAW);
-            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
-        } finally {
-            MemoryUtil.memFree(out);
+            sortTriangles(centroids, section.indexOffset() / 3, triangles, CAMERA, order, keys);
+            for (int t = 0; t < triangles; t++) {
+                int at = order[t] * 3;
+                out.putInt(indices[at]).putInt(indices[at + 1]).putInt(indices[at + 2]);
+            }
         }
+        out.flip();
+        // ⚠️ GL_ARRAY_BUFFER, not GL_ELEMENT_ARRAY_BUFFER: the element binding is vertex-array
+        // state, and writing through it here would rewrite whichever array happens to be bound.
+        // A buffer object is untyped, so the storage is the same either way.
+        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, entry.indexBuffer);
+        GL15.glBufferData(GL15.GL_ARRAY_BUFFER, out, GL15.GL_DYNAMIC_DRAW);
+        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+    }
+
+    /** The staging buffer, grown and kept — a re-sorting subject comes back every few frames. */
+    private static ByteBuffer scratch(int bytes) {
+        if (staging == null || staging.capacity() < bytes) {
+            if (staging != null) {
+                MemoryUtil.memFree(staging);
+            }
+            staging = MemoryUtil.memAlloc(Math.max(bytes, 4096));
+        }
+        staging.clear();
+        return staging;
     }
 
     /**
      * Fills {@code order} with one section's triangle indices, <b>farthest from the camera first</b>.
+     * Pure, and separated for that reason — it is the part a test can hold to an exact answer.
      *
-     * <p>Pure, and separated for that reason: this is the whole of what sorting means and none of it
-     * needs a graphics context, so it is the part a test can hold to an exact answer.
-     *
-     * <p>⚠️ Insertion sort rather than a comparator over {@code Integer[]}: this runs over every
-     * triangle of a mesh, and boxing one object per triangle would cost more than the sort. It also
-     * suits the traffic — between two sorts of the same object the order barely changes, and
-     * insertion sort is linear on nearly-sorted input.
+     * <p>⚠️ Insertion sort rather than a comparator over {@code Integer[]}: boxing one object per
+     * triangle would cost more than the sort, and between two sorts of the same object the order
+     * barely changes, which is where insertion sort is linear.
      *
      * @param firstTriangle where this section's triangles start in {@code centroids}
      * @param order         filled with indices relative to the section, 0 .. {@code count}-1
-     * @param keys          scratch, {@code count} long
      */
     static void sortTriangles(float[] centroids, int firstTriangle, int count, Vector3f camera,
                               int[] order, float[] keys) {
@@ -198,10 +199,14 @@ public final class SortedMeshes {
         }
     }
 
-    /** Frees every sorted copy — through {@code ESRenderCaches}. */
+    /** Frees every sorted copy and the staging buffer — through {@code ESRenderCaches}. */
     public static void releaseAll() {
         COPIES.values().forEach(entry -> GlStateManager._glDeleteBuffers(entry.indexBuffer));
         COPIES.clear();
+        if (staging != null) {
+            MemoryUtil.memFree(staging);
+            staging = null;
+        }
     }
 
     /** How many subjects hold a sorted copy — what a scenario asserts against. */

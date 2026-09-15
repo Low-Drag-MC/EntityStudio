@@ -116,6 +116,14 @@ public final class MeshDrawing {
                 && DeformPolicy.wants(renderer)
                 ? DeformScheduler.request(renderer, gpuMesh, palette)
                 : null;
+        // ⚠️ Once for the whole mesh too, and for a second reason on top of that one: a sort orders
+        // every section in one pass, so asking per section would invert the model matrix once per
+        // section to arrive at the same answer. Only geometry drawn as authored — the centroids are
+        // the mesh's own, so a deformed subject's triangles are no longer where they say.
+        int sortedIndices = gpuMesh != null && palette == null
+                && renderer.sortMode() == MeshSortMode.DISTANCE
+                ? SortedMeshes.get(renderer, mesh, gpuMesh, pose.pose())
+                : -1;
         for (int s = 0; s < mesh.submeshCount(); s++) {
             SubMesh submesh = mesh.submesh(s);
             MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
@@ -174,12 +182,6 @@ public final class MeshDrawing {
                     // tools/mutate_renderer.py, which records why it is not in the table.
                     DeformScheduler.runQueuedWork();
                 }
-                // ⚠️ Only for geometry drawn as authored: the centroids are the mesh's own, so a
-                // deformed or vertex-skinned subject's triangles are no longer where they say.
-                int sortedIndices = path == RenderPath.RIGID
-                        && renderer.sortMode() == MeshSortMode.DISTANCE
-                        ? SortedMeshes.get(renderer, mesh, gpuMesh, pose.pose())
-                        : -1;
                 boolean drawn = MeshDrawCall.draw(gpuMesh, section, sectionPalette, sectionSlot, pose,
                         drawMaterial, context.packedLight(), MeshDrawCall.defaultOverlay(),
                         sortedIndices);
