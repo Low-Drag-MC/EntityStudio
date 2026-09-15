@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -132,8 +133,7 @@ public final class ColliderOutlines {
         drawOpenWindows(poseStack, buffer, camera, minecraft);
         // and the physics chains, on the same switch: they are the other thing about a body that is
         // invisible under its own skin, and the one that only misbehaves once something is carrying it
-        AnimDynamicsOutlines.draw(poseStack, buffer, camera, minecraft,
-                com.lowdragmc.entitystudio.runtime.prefab.FrameTime.partialTicks());
+        AnimDynamicsOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
     }
 
     /**

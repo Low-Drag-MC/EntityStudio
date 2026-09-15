@@ -1,7 +1,13 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.client.render.RenderPath;
+import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.client.render.deform.DeformPolicy;
+import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
+import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -210,7 +216,7 @@ public class BenchScenario implements UIScenario {
             com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.setWorkerCount(workers);
             com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.setEnabled(parallel);
             // null puts the ordinary rule back, which is what every mode above this axis wants
-            com.lowdragmc.entitystudio.client.render.deform.DeformPolicy.forceDeform(deform);
+            DeformPolicy.forceDeform(deform);
         }
     }
 
@@ -357,12 +363,10 @@ public class BenchScenario implements UIScenario {
             // "50 deformed" or "0 deformed" depending on which frame it landed on. What it needs to
             // establish is that dispatches happen at all.
             g.waitUntil(model + " was actually animating", ctx -> {
-                int deformed = com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
-                        .dispatchedLastFrame();
+                int deformed = DeformScheduler.dispatchedLastFrame();
                 if (deformed > 0) {
                     ctx.log("    " + deformed + " deformed on this frame, "
-                            + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
-                                    .skippedLastFrame() + " skipped as unmoved");
+                            + DeformScheduler.skippedLastFrame() + " skipped as unmoved");
                 }
                 return deformed > 0;
             });
@@ -447,28 +451,18 @@ public class BenchScenario implements UIScenario {
             // ⚠️ And WHICH PATH those microseconds were spent on, because the two render the same
             // picture and the sample above cannot tell them apart. A run that reports the compute
             // mode as no faster is meaningless unless it also says the compute mode was taken.
-            ctx.log("    last frame: deformed="
-                    + com.lowdragmc.entitystudio.client.render.RenderPaths.lastFrame(
-                            com.lowdragmc.entitystudio.client.render.RenderPath.COMPUTE_DEFORMED)
-                    + " vsSkinned=" + com.lowdragmc.entitystudio.client.render.RenderPaths.lastFrame(
-                            com.lowdragmc.entitystudio.client.render.RenderPath.VERTEX_SKINNED)
-                    + " rigid=" + com.lowdragmc.entitystudio.client.render.RenderPaths.lastFrame(
-                            com.lowdragmc.entitystudio.client.render.RenderPath.RIGID)
-                    + " cpu=" + com.lowdragmc.entitystudio.client.render.RenderPaths.lastFrame(
-                            com.lowdragmc.entitystudio.client.render.RenderPath.CPU)
-                    + " calls=" + com.lowdragmc.entitystudio.client.render.RenderPaths.drawCallsLastFrame()
-                    + " | deformed=" + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
-                            .dispatchedLastFrame()
-                    + " in " + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
-                            .dispatchCallsLastFrame() + " dispatch(es)"
-                    + " skipped=" + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
-                            .skippedLastFrame()
-                    + " | pool " + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.pool().used()
-                    + "/" + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.pool().capacity()
-                    + " verts in " + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.pool()
-                            .slotCount() + " slot(s)"
-                    + ", mesh VRAM " + com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache.gpuBytes()
-                    + "B");
+            DeformPool pool = DeformScheduler.pool();
+            ctx.log("    last frame: deformed=" + RenderPaths.lastFrame(RenderPath.COMPUTE_DEFORMED)
+                    + " vsSkinned=" + RenderPaths.lastFrame(RenderPath.VERTEX_SKINNED)
+                    + " rigid=" + RenderPaths.lastFrame(RenderPath.RIGID)
+                    + " cpu=" + RenderPaths.lastFrame(RenderPath.CPU)
+                    + " calls=" + RenderPaths.drawCallsLastFrame()
+                    + " | deformed=" + DeformScheduler.dispatchedLastFrame()
+                    + " in " + DeformScheduler.dispatchCallsLastFrame() + " dispatch(es)"
+                    + " skipped=" + DeformScheduler.skippedLastFrame()
+                    + " | pool " + pool.used() + "/" + pool.capacity()
+                    + " verts in " + pool.slotCount() + " slot(s)"
+                    + ", mesh VRAM " + MeshRenderCache.gpuBytes() + "B");
             ctx.attach("N", String.valueOf(count));
             ctx.attach("sample:" + mode.name() + "#" + pass, String.valueOf(sample));
         });

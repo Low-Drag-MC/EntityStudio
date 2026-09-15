@@ -9,6 +9,8 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.function.Consumer;
+
 /**
  * Registration and availability of the skinning shader (design doc 08 §2.3, §5).
  *
@@ -74,7 +76,7 @@ public final class ESShaders {
      */
     private static void register(RegisterShadersEvent event, String name,
                                  com.mojang.blaze3d.vertex.VertexFormat format,
-                                 java.util.function.Consumer<ShaderInstance> sink) {
+                                 Consumer<ShaderInstance> sink) {
         try {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, name),
@@ -145,8 +147,4 @@ public final class ESShaders {
         return skinned != null && mesh != null;
     }
 
-    /** True once registration has been attempted, so "not yet loaded" is not read as "unavailable". */
-    public static boolean isResolved() {
-        return attempted;
-    }
 }

@@ -106,7 +106,7 @@ MUTATIONS = [
     (["*MeshStreamsTest*"],
      "the byte-order guard is dropped, so a big-endian buffer is written as garbage",
      STREAMS,
-     "        if (out.order() != java.nio.ByteOrder.nativeOrder()) {",
+     "        if (out.order() != ByteOrder.nativeOrder()) {",
      "        if (false) {"),
 
     # ---------------------------------------------------------------- the pool's bookkeeping
@@ -174,7 +174,7 @@ MUTATIONS = [
      "the per-frame tally is never cleared, so it accumulates and reads as a growing scene",
      PATHS,
      "        System.arraycopy(THIS_FRAME, 0, LAST_FRAME, 0, PATHS);\n"
-     "        java.util.Arrays.fill(THIS_FRAME, 0);",
+     "        Arrays.fill(THIS_FRAME, 0);",
      "        System.arraycopy(THIS_FRAME, 0, LAST_FRAME, 0, PATHS);"),
 
     (["*RenderPathsTest*"],

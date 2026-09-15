@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import java.util.Arrays;
+import java.util.Locale;
+
 /**
  * How many submesh draws took each {@link RenderPath} — always on, and deliberately so.
  *
@@ -35,22 +38,18 @@ public final class RenderPaths {
     private RenderPaths() {
     }
 
-    /** Records one submesh draw. */
+    /**
+     * Records one submesh draw.
+     *
+     * <p>⚠️ Counted where the path is <b>decided</b>, which for a batched draw is when the subject is
+     * queued rather than when the call goes out — so this runs once per submesh either way, and
+     * {@link #countDrawCall()} runs once per call. Keeping the two apart is the point: one instanced
+     * call can carry a thousand submeshes, and a single number would hide exactly what batching
+     * changes.
+     */
     public static void count(RenderPath path) {
         TOTALS[path.ordinal()]++;
         THIS_FRAME[path.ordinal()]++;
-    }
-
-    /**
-     * Records {@code submeshes} draws that all took the same path — what a batched draw reports.
-     *
-     * <p>Separate from {@link #countDrawCall()} on purpose: one instanced call can carry a thousand
-     * submeshes, and collapsing the two numbers would hide exactly the thing batching exists to
-     * change. A scenario that wants to prove a crowd batched compares them.
-     */
-    public static void count(RenderPath path, int submeshes) {
-        TOTALS[path.ordinal()] += submeshes;
-        THIS_FRAME[path.ordinal()] += submeshes;
     }
 
     /** Records one draw call reaching the driver, whatever it carried. */
@@ -87,14 +86,14 @@ public final class RenderPaths {
      */
     public static void endFrame() {
         System.arraycopy(THIS_FRAME, 0, LAST_FRAME, 0, PATHS);
-        java.util.Arrays.fill(THIS_FRAME, 0);
+        Arrays.fill(THIS_FRAME, 0);
         drawCallsLastFrame = drawCallsThisFrame;
         drawCallsThisFrame = 0;
     }
 
     /** Starts the totals afresh — what a scenario does before the steps it means to measure. */
     public static void resetTotals() {
-        java.util.Arrays.fill(TOTALS, 0);
+        Arrays.fill(TOTALS, 0);
         drawCallTotal = 0;
     }
 
@@ -108,7 +107,7 @@ public final class RenderPaths {
             if (!out.isEmpty()) {
                 out.append(", ");
             }
-            out.append(path.name().toLowerCase(java.util.Locale.ROOT)).append('=')
+            out.append(path.name().toLowerCase(Locale.ROOT)).append('=')
                     .append(TOTALS[path.ordinal()]);
         }
         return out.isEmpty() ? "nothing drawn" : out.toString();

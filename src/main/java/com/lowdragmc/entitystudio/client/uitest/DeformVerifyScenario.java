@@ -3,14 +3,17 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
-import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.deform.DeformPolicy;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformReference;
+import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.deform.SkinDeform;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
@@ -18,12 +21,17 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * <b>Does the compute shader skin correctly?</b> — asked of the numbers, not of a picture.
@@ -175,7 +183,7 @@ public class DeformVerifyScenario implements UIScenario {
             // the subject's own rows, not the whole frame's: the reference indexes a palette from
             // its start, which is what the kernel does too once PaletteBase has been added
             float[] frameRows = skinning.paletteRowsForFrame();
-            float[] subjectRows = java.util.Arrays.copyOfRange(frameRows, paletteBase * 4,
+            float[] subjectRows = Arrays.copyOfRange(frameRows, paletteBase * 4,
                     frameRows.length);
             ctx.put(EXPECTED, DeformReference.skin(geometry, skin, subjectRows,
                     streams.vertexCount()));
@@ -278,13 +286,12 @@ public class DeformVerifyScenario implements UIScenario {
             // playing animation would make them differ for a reason that has nothing to do with
             // which path drew them. Bind pose still skins — the palette is the bind matrices and the
             // kernel runs over every vertex — it just holds still while being photographed.
-            var clip = model.getComponent(
-                    com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent.class);
+            AnimationComponent clip = model.getComponent(AnimationComponent.class);
             if (clip != null) {
                 model.removeComponent(clip);
             }
 
-            java.util.List<SkinnedMeshRendererComponent> found = new java.util.ArrayList<>();
+            List<SkinnedMeshRendererComponent> found = new ArrayList<>();
             model.getComponentsInChildren(SkinnedMeshRendererComponent.class, found);
             ctx.require("the imported character has a skinned renderer", !found.isEmpty());
             found.getFirst().setDeformCacheUsage(DeformCacheUsage.DISABLED);
@@ -478,7 +485,7 @@ public class DeformVerifyScenario implements UIScenario {
         // ⚠️ And the path a client without compute takes, forced — otherwise it is exercised only on
         // machines this one is not, which is how a fallback rots while still compiling.
         s.step("pretend this driver has no compute stage", ctx -> {
-            com.lowdragmc.entitystudio.client.render.deform.DeformPolicy.forceDeform(false);
+            DeformPolicy.forceDeform(false);
             RenderPaths.resetTotals();
         }).settleMs(600);
 
@@ -494,36 +501,33 @@ public class DeformVerifyScenario implements UIScenario {
                 .screenshot("91_vertex_skinned_in_world");
 
         s.step("give the driver its compute stage back", ctx ->
-                com.lowdragmc.entitystudio.client.render.deform.DeformPolicy.forceDeform(null));
+                DeformPolicy.forceDeform(null));
     }
 
     /** The skinned renderer of the character this scenario put in the editor's preview. */
-    @org.jetbrains.annotations.Nullable
-    private static SkinnedMeshRendererComponent previewRenderer(
-            com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+    @Nullable
+    private static SkinnedMeshRendererComponent previewRenderer(TestContext ctx) {
         ESObject model = ctx.get(PREVIEW_MODEL);
         if (model == null) {
             return null;
         }
-        java.util.List<SkinnedMeshRendererComponent> found = new java.util.ArrayList<>();
+        List<SkinnedMeshRendererComponent> found = new ArrayList<>();
         model.getComponentsInChildren(SkinnedMeshRendererComponent.class, found);
         return found.isEmpty() ? null : found.getFirst();
     }
 
     /** The skinned renderer on the spawned character's tree, on the client's own copy of it. */
-    @org.jetbrains.annotations.Nullable
-    private static SkinnedMeshRendererComponent renderer(
-            com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+    @Nullable
+    private static SkinnedMeshRendererComponent renderer(TestContext ctx) {
         var subject = EsUiTest.studioEntity(ctx);
-        var runtime = subject == null ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(subject);
+        var runtime = subject == null ? null : ESEntityRuntime.of(subject);
         if (runtime == null) {
             return null;
         }
-        java.util.List<SkinnedMeshRendererComponent> found = new java.util.ArrayList<>();
+        List<SkinnedMeshRendererComponent> found = new ArrayList<>();
         for (var tree : runtime.all()) {
             tree.root().getComponentsInChildren(SkinnedMeshRendererComponent.class, found);
         }
-        return found.isEmpty() ? null : found.get(0);
+        return found.isEmpty() ? null : found.getFirst();
     }
 }

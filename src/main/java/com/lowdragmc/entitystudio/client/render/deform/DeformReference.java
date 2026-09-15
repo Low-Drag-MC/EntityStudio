@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.render.deform;
 
+import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
+
 import java.nio.ByteBuffer;
 
 /**
@@ -44,8 +46,8 @@ public final class DeformReference {
                                int vertexCount) {
         float[] out = new float[vertexCount * 4];
         for (int v = 0; v < vertexCount; v++) {
-            int g = v * com.lowdragmc.entitystudio.client.render.mesh.MeshStreams.GEOMETRY_STRIDE;
-            int s = v * com.lowdragmc.entitystudio.client.render.mesh.MeshStreams.SKIN_STRIDE;
+            int g = v * MeshStreams.GEOMETRY_STRIDE;
+            int s = v * MeshStreams.SKIN_STRIDE;
 
             float px = geometry.getFloat(g);
             float py = geometry.getFloat(g + 4);

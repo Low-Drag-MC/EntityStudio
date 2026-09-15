@@ -42,6 +42,7 @@ public final class ESVertexFormats {
      * normalised float would be wrong for every joint above zero.
      */
     public static final VertexFormatElement JOINTS = VertexFormatElement.register(
+            // register(id, index, type, usage, count) — UV index 3, four bytes a vertex
             VertexFormatElement.findNextId(), 3, VertexFormatElement.Type.UBYTE,
             VertexFormatElement.Usage.UV, 4);
 
@@ -61,10 +62,8 @@ public final class ESVertexFormats {
 
     /**
      * Geometry and its surface: what a rigid mesh is drawn with — and what a deformed mesh is drawn
-     * with too, once something has written its geometry stream.
-     *
-     * <p>That those are the same list is the point of the refactor. Unreal says it structurally: its
-     * GPU-skinning passthrough vertex factory inherits from the <i>static</i> mesh factory.
+     * with too, once something has written its geometry stream. That those are the same list is the
+     * point of the refactor.
      */
     public static final VertexFormat MESH = VertexFormat.builder()
             .add("Position", VertexFormatElement.POSITION)
@@ -74,9 +73,8 @@ public final class ESVertexFormats {
             .build();
 
     /**
-     * The above plus the skin stream — the vertex-shader deformation path, which is what a client
-     * without compute shaders gets, and what an entity too small on screen to be worth a deformed
-     * copy of its geometry gets on any client.
+     * The above plus the skin stream — the vertex-shader path, which is the default
+     * ({@code DeformCacheUsage.AUTO}) and the only one a client without compute shaders has.
      */
     public static final VertexFormat SKINNED = VertexFormat.builder()
             .add("Position", VertexFormatElement.POSITION)
@@ -90,15 +88,11 @@ public final class ESVertexFormats {
     /**
      * <b>Only the surface</b> — a draw whose geometry was already deformed into a buffer.
      *
-     * <p>Position and normal are missing because they are not vertex attributes on this path at all:
-     * the shader fetches them from the deformation pool by {@code gl_VertexID}, which is the one way
-     * a crowd of separately-deformed subjects can still go out in one call. Every instance's
-     * vertices live at its own offset in one buffer, and an attribute pointer cannot be moved per
-     * instance; an index can.
-     *
-     * <p>So a deformed draw binds <b>twelve bytes a vertex</b> — the UVs and the colour — against the
-     * thirty-six a vertex-shader-skinned draw binds. That is the second saving of the split, after
-     * not skinning the same vertex once per pass.
+     * <p>Position and normal are missing because on this path they are not vertex attributes at all:
+     * the shader fetches them from the deformation pool by {@code gl_VertexID}. That is the one way
+     * a crowd of separately-deformed subjects still goes out in one call — every subject's vertices
+     * live at its own offset in one buffer, and an attribute pointer cannot be moved per instance
+     * while an index can. So a deformed draw binds twelve bytes a vertex against thirty-six.
      */
     public static final VertexFormat DEFORMED = VertexFormat.builder()
             .add("UV0", VertexFormatElement.UV0)

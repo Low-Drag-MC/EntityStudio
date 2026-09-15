@@ -30,11 +30,10 @@ import java.nio.ByteBuffer;
  *
  * <h2>Why the geometry stream is separate</h2>
  *
- * <p>So that something else can supply it. Today nothing does and every draw reads
- * {@link #geometryBuffer}; when the deformation pipeline lands, a deformed instance's draw binds the
- * pool's buffer in its place and <b>changes nothing else</b> — same static stream, same indices,
- * same sections, same shader. That is the seam Unreal calls a passthrough vertex factory, and it is
- * a buffer substitution rather than a second kind of renderer.
+ * <p>So that something else can supply it. A {@link Binding#DEFORMED} draw reads the deformation
+ * pool in place of {@link #geometryBuffer} and <b>changes nothing else</b> — same static stream,
+ * same indices, same sections, same lighting. That is the seam Unreal calls a passthrough vertex
+ * factory, and it is a buffer substitution rather than a second kind of renderer.
  */
 public final class MeshRenderData implements AutoCloseable {
 
@@ -82,11 +81,8 @@ public final class MeshRenderData implements AutoCloseable {
     }
 
     /**
-     * The buffer holding positions and normals.
-     *
-     * <p>Public because it is the input a deformation pass reads and the thing a deformation pass
-     * replaces. Unreal exposes exactly this pair — the original stream and an override for it — and
-     * keeps the original around so a material can still ask for pre-deformation geometry.
+     * The buffer holding positions and normals — public because it is what a deformation pass reads,
+     * and what a deformed draw substitutes for.
      */
     public int geometryBuffer() {
         return geometryBuffer;
@@ -95,6 +91,12 @@ public final class MeshRenderData implements AutoCloseable {
     /** The buffer holding joint indices and weights, or -1 when the mesh has none. */
     public int skinBuffer() {
         return skinBuffer;
+    }
+
+    /** Bytes of VRAM this mesh occupies — what a memory report and a test both want. */
+    public int gpuBytes() {
+        return streams.geometryBytes() + streams.staticBytes() + streams.skinBytes()
+                + streams.indexBytes();
     }
 
     // ------------------------------------------------------------------ drawing
@@ -312,11 +314,5 @@ public final class MeshRenderData implements AutoCloseable {
                 arrays[i] = -1;
             }
         }
-    }
-
-    /** Bytes of VRAM this mesh occupies — what a memory report and a test both want. */
-    public int gpuBytes() {
-        return streams.geometryBytes() + streams.staticBytes() + streams.skinBytes()
-                + streams.indexBytes();
     }
 }

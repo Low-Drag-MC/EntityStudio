@@ -25,6 +25,13 @@ class RenderPathsTest {
         RenderPaths.endFrame();
     }
 
+    /** {@code n} submeshes on one path, the way the batcher records them — one at a time. */
+    private static void count(RenderPath path, int n) {
+        for (int i = 0; i < n; i++) {
+            RenderPaths.count(path);
+        }
+    }
+
     @Test
     void aPathIsCountedOnceForEachSubmeshAndOnceForEachDrawCall() {
         RenderPaths.count(RenderPath.VERTEX_SKINNED);
@@ -40,7 +47,10 @@ class RenderPathsTest {
 
     @Test
     void aBatchReportsEverySubmeshItCarried() {
-        RenderPaths.count(RenderPath.COMPUTE_DEFORMED, 500);
+        // ⚠️ The shape production has: the batcher counts the path once per subject as it is
+        // QUEUED, and one draw call when the whole group finally goes out. Five hundred to one is
+        // the ratio a scenario reads to prove a crowd really batched.
+        count(RenderPath.COMPUTE_DEFORMED, 500);
         RenderPaths.countDrawCall();
 
         assertEquals(500, RenderPaths.total(RenderPath.COMPUTE_DEFORMED));
@@ -49,7 +59,7 @@ class RenderPathsTest {
 
     @Test
     void theFrameTallyIsOfTheFrameThatFinished() {
-        RenderPaths.count(RenderPath.RIGID, 3);
+        count(RenderPath.RIGID, 3);
         assertEquals(0, RenderPaths.lastFrame(RenderPath.RIGID),
                 "nothing is reported for a frame still in progress — a reader half way through one "
                         + "would see a number that is neither this frame's nor the last's");
@@ -68,7 +78,7 @@ class RenderPathsTest {
 
     @Test
     void resettingTotalsLeavesTheFrameTallyAlone() {
-        RenderPaths.count(RenderPath.CPU, 7);
+        count(RenderPath.CPU, 7);
         RenderPaths.endFrame();
         RenderPaths.resetTotals();
 
@@ -84,7 +94,7 @@ class RenderPathsTest {
                 "an empty summary has to say so — a blank string in a failure message reads as a "
                         + "missing value rather than as an answer");
 
-        RenderPaths.count(RenderPath.CPU, 2);
+        count(RenderPath.CPU, 2);
         RenderPaths.count(RenderPath.RIGID);
         String summary = RenderPaths.summary();
 

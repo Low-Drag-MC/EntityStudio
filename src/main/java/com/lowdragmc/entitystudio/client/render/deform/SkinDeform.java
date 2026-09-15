@@ -12,17 +12,17 @@ import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL43;
 
+import java.util.Arrays;
+
 /**
  * Skinning as a deformation stage: bone matrices in, a geometry stream out.
  *
  * <p>One of several eventually — morph targets are the next, and after that anything that moves
  * vertices. They compose by writing the same stream in order, which is Unreal's arrangement: its
  * skin cache folds morph and cloth into the same dispatch, and its deformer graph is a second,
- * unrelated producer of the same buffer that the draw path cannot tell apart from the first.
- *
- * <p>{@link #outputs()} says which streams a stage writes <i>before</i> it runs, so the draw knows
- * what to bind without asking what happened. That is Unreal's {@code EMeshDeformerOutputBuffer},
- * and it is the thing that keeps adding a stage from being a change to the renderer.
+ * unrelated producer of the same buffer that the draw path cannot tell apart from the first. What
+ * keeps that cheap is that the draw binds a <i>geometry stream</i>, not "the output of skinning", so
+ * a second stage is a second writer and not a change to the renderer.
  *
  * <h2>A frame is three buffers and one dispatch per mesh</h2>
  *
@@ -64,11 +64,6 @@ public final class SkinDeform implements AutoCloseable {
     private int subjectInts;
     private int subjectCapacity;
 
-    /** Which streams this stage writes — declared, so the draw side never has to ask. */
-    public int outputs() {
-        return DeformOutput.POSITION | DeformOutput.NORMAL;
-    }
-
     /** Whether this client can run it at all. Compiles on first ask, and at most once. */
     public boolean isAvailable() {
         if (!attempted) {
@@ -96,7 +91,7 @@ public final class SkinDeform implements AutoCloseable {
         int base = paletteFloats / 4;
         int needed = paletteFloats + palette.size() * FLOATS_PER_BONE;
         if (paletteRows.length < needed) {
-            paletteRows = java.util.Arrays.copyOf(paletteRows, Math.max(needed, 4096));
+            paletteRows = Arrays.copyOf(paletteRows, Math.max(needed, 4096));
         }
         int at = paletteFloats;
         for (int i = 0; i < palette.size(); i++) {
@@ -131,7 +126,7 @@ public final class SkinDeform implements AutoCloseable {
      */
     public int addSubject(int outputBase, int paletteBase) {
         if (subjectTable.length < subjectInts + 2) {
-            subjectTable = java.util.Arrays.copyOf(subjectTable, Math.max(subjectInts + 2, 2048));
+            subjectTable = Arrays.copyOf(subjectTable, Math.max(subjectInts + 2, 2048));
         }
         int index = subjectInts / 2;
         subjectTable[subjectInts++] = outputBase;
@@ -153,7 +148,7 @@ public final class SkinDeform implements AutoCloseable {
             paletteCapacity = Math.max(paletteFloats, 4096);
             palettes.createBufferData((long) paletteCapacity * Float.BYTES, GL15.GL_STREAM_DRAW);
         }
-        palettes.bufferSubData(0L, java.util.Arrays.copyOf(paletteRows, paletteFloats));
+        palettes.bufferSubData(0L, Arrays.copyOf(paletteRows, paletteFloats));
 
         if (subjectInts == 0) {
             return;
@@ -166,12 +161,12 @@ public final class SkinDeform implements AutoCloseable {
             subjectCapacity = Math.max(subjectInts, 2048);
             subjects.createBufferData((long) subjectCapacity * Integer.BYTES, GL15.GL_STREAM_DRAW);
         }
-        subjects.bufferSubData(0L, java.util.Arrays.copyOf(subjectTable, subjectInts));
+        subjects.bufferSubData(0L, Arrays.copyOf(subjectTable, subjectInts));
     }
 
     /** The frame's palette rows, as they were uploaded — what a test's oracle reads. */
     public float[] paletteRowsForFrame() {
-        return java.util.Arrays.copyOf(paletteRows, paletteFloats);
+        return Arrays.copyOf(paletteRows, paletteFloats);
     }
 
     // ------------------------------------------------------------------ dispatching

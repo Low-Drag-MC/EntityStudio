@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 /**
  * How a {@link Mesh}'s vertices are arranged for the GPU: <b>three streams, split by what changes
@@ -21,10 +22,8 @@ import java.nio.ByteBuffer;
  * the original asset buffers.
  *
  * <p>The payoff is the one that matters for this whole refactor: <b>a deformed mesh and a static
- * mesh differ only in which buffer the geometry stream is bound to.</b> Not in their shader, not in
- * their vertex layout, not in the code that issues the draw. Unreal makes the same point
- * structurally — its passthrough vertex factory inherits from the <i>static</i> mesh factory, not
- * the skinned one.
+ * mesh differ only in which buffer the geometry stream is bound to</b> — not in their shader, their
+ * vertex layout, or the code that issues the draw.
  *
  * <p>⚠️ <b>We interleave position with the normal where Unreal keeps position alone.</b> Unreal
  * splits it because its depth-only and shadow passes bind a position-only stream and read half the
@@ -48,10 +47,9 @@ import java.nio.ByteBuffer;
  *                                             8B
  * </pre>
  *
- * <p>That is 36 bytes a vertex against the 44 the single interleaved format used, and the split
- * matters more than the saving: on the deformed path a draw binds 12 of those bytes, because the
- * other 16 come from the deformation's output and the remaining 8 were only ever the deformation's
- * input.
+ * <p>36 bytes a vertex against the 44 of the single interleaved format this replaced — but the split
+ * matters more than the saving: a deformed draw binds only the 12, since the other 16 come from the
+ * deformation's output and the remaining 8 were only ever its input.
  *
  * <p><b>Pure.</b> No GL, no Minecraft rendering types — it arranges bytes, and
  * {@link MeshRenderData} uploads them. That is what lets every piece of arithmetic here be tested
@@ -268,7 +266,7 @@ public final class MeshStreams {
      * only ever fires for a caller that built its own buffer — which is every test.
      */
     private static void requireNativeOrder(ByteBuffer out) {
-        if (out.order() != java.nio.ByteOrder.nativeOrder()) {
+        if (out.order() != ByteOrder.nativeOrder()) {
             throw new IllegalArgumentException(
                     "vertex data has to be written in the machine's native byte order, and this "
                             + "buffer is " + out.order() + " — GL will read it as garbage");

@@ -22,8 +22,10 @@ import java.util.List;
  * the entity pass, because grouping a crowd needs the whole crowd first. The deformation slots into
  * the same gap.
  *
- * <p>The editor preview does not reach that flush — it draws inside a GUI — so it runs its own batch
- * of one immediately. Same code, same order, one subject.
+ * <p>The editor preview draws inside a GUI, after that flush has already run for the frame, so it
+ * calls {@link #runQueuedWork()} itself. ⚠️ That is a <b>latency</b> fix rather than the only flush:
+ * the level still renders behind an open screen, so anything the viewport queues would go out on the
+ * next frame's pass anyway — one frame late. Same code, same order, one subject.
  *
  * <h2>What is deliberately not here</h2>
  *

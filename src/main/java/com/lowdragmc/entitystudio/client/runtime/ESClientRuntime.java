@@ -1,11 +1,18 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.ColliderOutlines;
+import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
+import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
+import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 /** Client-side wiring for the in-world runtime. */
@@ -34,7 +41,7 @@ public final class ESClientRuntime {
             com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs.clear();
             com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateAll();
             // and the render side, which had no caller at all — see ESRenderCaches
-            com.lowdragmc.entitystudio.client.render.ESRenderCaches.releaseAll();
+            ESRenderCaches.releaseAll();
             // and the input stack: a context pushed by a prefab in a world we have left would keep
             // its bindings, so the first key pressed in the next world would still be bound to an
             // action from the previous one
@@ -99,28 +106,27 @@ public final class ESClientRuntime {
      * entity has been visited and the camera state is still the one they were queued against.
      */
     @SubscribeEvent
-    public static void onRenderLevelStage(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
-        if (event.getStage() == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
-            // ⚠️ Before the flush, not after: everything the entity pass queued has to be deformed
-            // AND made visible by a memory barrier before a draw reads it. One batch, one barrier.
-            com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.runQueuedWork();
-            com.lowdragmc.entitystudio.client.render.InstanceBatcher.flush();
-            // and the deformed copies nobody drew this frame go back (doc 31 §3.3). Here rather
-            // than on the component's own teardown, because those buffers are client-side and the
-            // renderer component is not — "whose side is this" is decided by the tree, not by a
-            // class reaching across it.
-            com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes.endFrame();
-            // and the per-frame render-path tallies roll over here, beside the other upkeep, so
-            // there is one definition of "the frame ended" in the render package rather than two
-            com.lowdragmc.entitystudio.client.render.RenderPaths.endFrame();
-            com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.endFrame();
-            // and the collider outlines, on the same switch as vanilla's hitboxes — this stage is
-            // where the camera offset is still the one the entities were queued against. It owns its
-            // own flush and depth state, because it owns the switch they only make sense under.
-            com.lowdragmc.entitystudio.client.render.ColliderOutlines.render(event.getPoseStack(),
-                    net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
-                    event.getCamera().getPosition());
+    public static void onRenderLevelStage(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            return;
         }
+        // ⚠️ Deform BEFORE the flush: everything the entity pass queued has to be written and made
+        // visible by a memory barrier before a draw reads it. One batch, one barrier.
+        DeformScheduler.runQueuedWork();
+        InstanceBatcher.flush();
+
+        // ⚠️ The upkeep belongs here and not on the components' teardown: these buffers are
+        // client-side and a renderer component is not, so "whose side is this" stays a question the
+        // tree answers rather than a class reaching across it.
+        MorphedMeshes.endFrame();   // deformed copies nobody drew this frame go back (doc 31 §3.3)
+        RenderPaths.endFrame();
+        DeformScheduler.endFrame();
+
+        // and the collider outlines, on the same switch as vanilla's hitboxes. They own their own
+        // flush and depth state, because they own the switch they only make sense under.
+        ColliderOutlines.render(event.getPoseStack(),
+                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(),
+                event.getCamera().getPosition());
     }
 
     /**

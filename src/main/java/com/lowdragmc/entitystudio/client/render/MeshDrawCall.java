@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
@@ -25,18 +26,18 @@ import java.nio.FloatBuffer;
  * uniform set it populates, the state an entity render type would have set — is the same question
  * with the same answer, and it was worth getting wrong twice in two files.
  *
- * <p>The palette goes up through a raw {@code glUniformMatrix4x3fv}. Vanilla's {@code Uniform}
- * covers scalars, vectors and a single matrix — an array of 256 of them is outside what its json
- * schema and upload path can express, and shoehorning it in would mean 256 separate uniform lookups
- * per entity per frame, which is the cost this whole exercise exists to remove.
+ * <p>The palette goes up through a raw {@code glUniform4fv}, because vanilla's {@code Uniform}
+ * covers scalars, vectors and a single matrix — an array of 256 is outside what its json schema and
+ * upload path can express, and shoehorning it in would mean 256 separate uniform lookups per entity
+ * per frame, which is the cost this whole exercise exists to remove.
  *
- * <p>Matrices are packed as three {@code vec4} rows: a bone transform is affine, so its fourth row
- * is always (0,0,0,1) and shipping it would waste a quarter of both the uniform budget and the
- * upload bandwidth. ⚠️ Declaring the array as {@code mat4x3} does <b>not</b> save anything — drivers
- * pad each matrix column to a full vec4 register, so 256 of them occupy the same 1024 registers as
- * 256 {@code mat4} and blow the limit outright ("Constant register limit exceeded ... more than 1024
- * registers needed", measured). Packing the rows by hand is the only form that costs three
- * registers per bone.
+ * <p>Each matrix is three {@code vec4} rows: a bone transform is affine, so its fourth row is always
+ * (0,0,0,1) and shipping it would waste a quarter of the uniform budget and the bandwidth. ⚠️
+ * Declaring the array as {@code mat4x3} instead does <b>not</b> save anything — drivers pad each
+ * matrix column to a full vec4 register, so 256 of them occupy the same 1024 registers as 256
+ * {@code mat4} and blow the limit outright ("Constant register limit exceeded ... more than 1024
+ * registers needed", measured). Rows packed by hand is the only form that costs three registers a
+ * bone, and it is why this is {@code vec4[]} and not a matrix type in the shader either.
  */
 public final class MeshDrawCall {
 
@@ -61,9 +62,8 @@ public final class MeshDrawCall {
      * @return false when the GPU path is unavailable and the caller must fall back
      */
     public static boolean draw(MeshRenderData mesh, MeshSection section, @Nullable SkinPalette palette,
-                               @Nullable com.lowdragmc.entitystudio.client.render.deform.DeformPool.Slot slot,
-                               PoseStack.Pose pose, DrawMaterial material,
-                               int packedLight, int packedOverlay) {
+                               @Nullable DeformPool.Slot slot, PoseStack.Pose pose,
+                               DrawMaterial material, int packedLight, int packedOverlay) {
         // Three ways to get a vertex, in order of preference: already deformed into the pool, or
         // deformed by the vertex shader as it draws, or not deformed at all. The first two produce
         // the same picture; only the second and third differ in what they are for.

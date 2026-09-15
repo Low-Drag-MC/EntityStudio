@@ -16,26 +16,24 @@ import java.util.Map;
  * Where deformed vertices live: <b>one buffer, shared, suballocated per subject</b>.
  *
  * <p>The buffer is a geometry stream like the one a mesh uploads — same sixteen bytes a vertex, same
- * meaning — so a draw that reads it is the rigid draw with a different buffer bound. That is the
- * seam, and it is a buffer substitution rather than a second kind of renderer, which is the shape
- * Unreal arrived at too.
+ * meaning — so a draw that reads it is the rigid draw with a different buffer bound.
  *
- * <h2>The budget, and why we have one when Unreal no longer does</h2>
+ * <h2>There is a budget, and Unreal no longer has one</h2>
  *
- * <p>Unreal removed its skin cache memory limit in 5.7: enabling the cache on five hundred
- * characters now allocates for five hundred characters, and there is no eviction and no fallback.
- * That is defensible for a game whose cast is known at build time. It is not defensible here — a
- * Minecraft world can put an arbitrary number of custom mobs on screen and nobody sized the VRAM for
- * it — so a subject that does not fit is <b>turned away rather than accommodated</b>, and draws
- * through the vertex shader instead. The picture is identical; the cost is not.
+ * <p>Unreal removed its skin cache memory limit in 5.7: five hundred characters allocate for five
+ * hundred characters, with no eviction and no fallback. Defensible for a game whose cast is known at
+ * build time, and not here — a Minecraft world can put an arbitrary number of custom mobs on screen
+ * and nobody sized the VRAM for it. So a subject that does not fit is <b>turned away rather than
+ * accommodated</b> and skins in the vertex shader instead.
  *
- * <p>⚠️ That means "which path a subject took" is decided by how much room there was, which is a
- * thing no screenshot can show. It is counted ({@code RenderPaths}) for exactly that reason.
+ * <p>⚠️ Which means "which path a subject took" partly depends on how much room there was, and no
+ * screenshot can show that. It is counted ({@code RenderPaths}) for exactly that reason.
  *
  * <h2>Slots persist across frames</h2>
  *
  * <p>Deliberately — see {@link DeformAllocator}. A subject whose bones have not moved keeps its
- * vertices and skips the dispatch entirely, which is the largest single win the compute path has.
+ * vertices and skips its dispatch entirely, which is the <b>only</b> case the benchmark found where
+ * caching wins outright (doc 35 §6.5).
  */
 public final class DeformPool implements AutoCloseable {
 
@@ -43,8 +41,8 @@ public final class DeformPool implements AutoCloseable {
      * How much VRAM deformed geometry may hold, before it starts turning subjects away.
      *
      * <p>64 MB is four million vertices — about two hundred twenty-thousand-vertex characters, or
-     * two thousand of the fox. Unreal's own visualisation calls a <i>single</i> mesh over 10 MB red,
-     * so this is room for a crowd rather than a generous allowance for one.
+     * two thousand foxes. For scale, Unreal's own visualisation calls a <i>single</i> mesh over
+     * 10 MB red.
      */
     public static final int BUDGET_BYTES = 64 << 20;
 
@@ -178,8 +176,7 @@ public final class DeformPool implements AutoCloseable {
      *
      * <p>Public because the whole point is that somebody else consumes it. A buffer object is
      * untyped, so the same storage a compute pass wrote through a storage binding is read through a
-     * vertex array binding without a copy. It is also what a VFX system would attach to, which is
-     * what Unreal's Niagara does with skin cache output.
+     * vertex array binding without a copy. It is also what a VFX system would attach to.
      */
     public int bufferId() {
         return geometry == null ? 0 : geometry.id;

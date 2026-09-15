@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -120,8 +121,8 @@ public final class MorphedMeshes {
             // copied out of the scratch, because the next submesh overwrites it and the upload
             // happens after the whole array is built
             deformed[s] = new MeshStreams.Deformed(
-                    java.util.Arrays.copyOf(positions, floats),
-                    java.util.Arrays.copyOf(normals, floats));
+                    Arrays.copyOf(positions, floats),
+                    Arrays.copyOf(normals, floats));
         }
         return deformed;
     }

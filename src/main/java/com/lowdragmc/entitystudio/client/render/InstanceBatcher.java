@@ -3,9 +3,10 @@ package com.lowdragmc.entitystudio.client.render;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
+import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
-import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -19,6 +20,7 @@ import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL31;
+import org.lwjgl.opengl.GL43;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.FloatBuffer;
@@ -181,6 +183,8 @@ public final class InstanceBatcher {
             GROUPS.clear();
             return;
         }
+        // ⚠️ The uniform-location cache is only good within a frame — see bindInstanceData
+        boundProgram = -1;
         Minecraft minecraft = Minecraft.getInstance();
         minecraft.gameRenderer.lightTexture().turnOnLightLayer();
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
@@ -257,8 +261,8 @@ public final class InstanceBatcher {
         if (key.binding() == MeshRenderData.Binding.DEFORMED) {
             // the pool, bound as a storage buffer for the draw — the same buffer the compute pass
             // wrote through, with no copy in between
-            GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING,
-                    com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.poolBufferId());
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING,
+                    DeformScheduler.poolBufferId());
         }
         mesh.draw(mesh.streams().section(key.section()), key.binding(), group.instances.size());
         StudioProfiler.countDraw();   // ONE draw call for the whole group — that is the point
@@ -276,6 +280,15 @@ public final class InstanceBatcher {
         }
     }
 
+    /**
+     * Looks up the two uniforms this class owns, remembering them for the next group.
+     *
+     * <p>⚠️ The cache is keyed on the GL program id and <b>GL recycles program ids</b>: a resource
+     * reload deletes our six programs and creates six more, and the new ones can be handed the same
+     * names. So the key is only trustworthy within one frame, and {@link #flush()} clears it at the
+     * start of every one. The saving that matters — not looking these up once per group — is kept;
+     * what is given up is two {@code glGetUniformLocation} calls per program per frame.
+     */
     private static void bindInstanceData(ShaderInstance shader, int strideTexels) {
         int program = shader.getId();
         if (program != boundProgram) {
@@ -295,8 +308,4 @@ public final class InstanceBatcher {
         }
     }
 
-    /** Instances queued but not yet drawn — used by the profiler and tests. */
-    public static int pendingGroups() {
-        return GROUPS.size();
-    }
 }
