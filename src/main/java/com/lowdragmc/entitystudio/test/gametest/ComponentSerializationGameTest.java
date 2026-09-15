@@ -119,6 +119,40 @@ public final class ComponentSerializationGameTest {
         helper.succeed();
     }
 
+    /**
+     * The deformation setting survives a round trip, <b>and is written by name</b>.
+     *
+     * <p>⚠️ Both halves matter and the second is the one that bites. LDLib2 persists an enum through
+     * {@code getSerializedName()}, so what lands in the prefab is the word, not the ordinal — which
+     * is what makes reordering the constants safe and renaming one of them silently reset every
+     * saved character to {@code AUTO}. A default-valued round trip proves nothing about either, so
+     * this one sets the value that is not the default.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void skinnedRendererCarriesItsDeformationSetting(GameTestHelper helper) {
+        registerTypes();
+        ESObject root = rigWithBone();
+        SkinnedMeshRendererComponent renderer = root.addComponent(new SkinnedMeshRendererComponent());
+        assertEq(helper, "the default is automatic",
+                com.lowdragmc.entitystudio.runtime.prefab.DeformUsage.AUTO, renderer.deformUsage());
+
+        renderer.setDeformUsage(com.lowdragmc.entitystudio.runtime.prefab.DeformUsage.NEVER);
+        CompoundTag tag = renderer.serialize();
+        assertEq(helper, "written as its name, not its ordinal", "never",
+                tag.getString("deformUsage"));
+
+        SkinnedMeshRendererComponent reloaded = (SkinnedMeshRendererComponent) roundTrip(helper, renderer);
+        assertEq(helper, "and comes back the same",
+                com.lowdragmc.entitystudio.runtime.prefab.DeformUsage.NEVER, reloaded.deformUsage());
+
+        renderer.setDeformUsage(com.lowdragmc.entitystudio.runtime.prefab.DeformUsage.ALWAYS);
+        assertEq(helper, "and so does the other one",
+                com.lowdragmc.entitystudio.runtime.prefab.DeformUsage.ALWAYS,
+                ((SkinnedMeshRendererComponent) roundTrip(helper, renderer)).deformUsage());
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void animationCarriesClipSkeletonAndSpeed(GameTestHelper helper) {

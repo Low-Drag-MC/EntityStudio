@@ -136,6 +136,29 @@ MUTATIONS = [
      "            out[v * 4] = row0[0] * px + row0[1] * py + row0[2] * pz + row0[3];",
      "            out[v * 4] = row0[0] * px + row0[1] * py + row0[2] * pz;"),
 
+    # ---------------------------------------------------------------- who takes which path
+    #
+    # ⚠️ Both paths draw the same picture, so a defect here is invisible: the frame is slower or the
+    # VRAM is fuller and nothing else changes. That is the entire reason the rule was pulled out of
+    # the GL-bound wrapper into a pure function.
+    (["*DeformPolicyTest*"],
+     "'never' is ignored, so an author who turned deformation off is overruled anyway",
+     POLICY,
+     "            case NEVER -> false;",
+     "            case NEVER -> true;"),
+
+    (["*DeformPolicyTest*"],
+     "'always' is ignored, so the setting that exists to beat the rule cannot",
+     POLICY,
+     "            case ALWAYS -> true;",
+     "            case ALWAYS -> false;"),
+
+    (["*DeformPolicyTest*"],
+     "the editor preview is put through the world's distance rule",
+     POLICY,
+     "            case AUTO -> !inWorld || updateRate",
+     "            case AUTO -> updateRate"),
+
     # ---------------------------------------------------------------- the instrument
     (["*RenderPathsTest*"],
      "the per-frame tally is never cleared, so it accumulates and reads as a growing scene",
@@ -273,6 +296,13 @@ UITEST_MUTATIONS = [
      DRAWING,
      "                && DeformPolicy.wants(renderer)",
      "                && !DeformPolicy.wants(renderer)"),
+
+    # ⚠️ The plumbing, not the rule: the rule has JUnit entries above, and they would all still pass
+    # with the component's setting never reaching it. This is the half only a running client sees.
+    ("the renderer's setting never reaches the rule, which decides as if it were always automatic",
+     POLICY,
+     "        return decide(renderer.deformUsage(), host != null, updateRate);",
+     "        return decide(DeformUsage.AUTO, host != null, updateRate);"),
 
     ("the forced-off switch is ignored, so the fallback path is never exercised",
      POLICY,

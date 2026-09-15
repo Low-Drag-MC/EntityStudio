@@ -46,6 +46,19 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     @Persisted
     private ESObjectRef[] bones = new ESObjectRef[0];
 
+    /**
+     * Which of the two deformation paths this character takes — see {@link DeformUsage}.
+     *
+     * <p>{@code AUTO} by default, so that a prefab nobody has touched keeps whatever the renderer
+     * decides. The row exists because the automatic rule is <b>measurably</b> unable to see the
+     * whole picture: it knows how much pool space is left and how far away the subject is, and it
+     * cannot know that this particular model is high-detail and rarely moves — which is the case
+     * where deforming once is worth the most.
+     */
+    @Configurable(name = "entitystudio.renderer.deform_usage",
+            tips = "entitystudio.renderer.deform_usage.tips")
+    private DeformUsage deformUsage = DeformUsage.AUTO;
+
     private ESObject[] resolved = new ESObject[0];
     @Nullable
     private ESObject resolvedAgainst;
@@ -59,6 +72,15 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
 
     public ESObjectRef rootBone() {
         return rootBone;
+    }
+
+    @Override
+    public DeformUsage deformUsage() {
+        return deformUsage;
+    }
+
+    public void setDeformUsage(DeformUsage usage) {
+        this.deformUsage = usage == null ? DeformUsage.AUTO : usage;
     }
 
     /** Points the renderer at a rig and re-derives {@link #bones} from it. */

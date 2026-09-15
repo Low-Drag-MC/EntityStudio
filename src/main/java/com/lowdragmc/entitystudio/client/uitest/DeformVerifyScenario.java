@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
+import com.lowdragmc.entitystudio.runtime.prefab.DeformUsage;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -278,6 +280,62 @@ public class DeformVerifyScenario implements UIScenario {
                         RenderPaths.total(RenderPath.CPU) == 0))
                 .screenshot("90_deformed_in_world");
 
+        // ------------------------------------------------ and what the AUTHOR asked for, per prefab
+        //
+        // ⚠️ Through the renderer component, NOT through the global test switch below. Those are two
+        // different questions: the switch proves the fallback path still draws, and this proves the
+        // setting an author actually touches reaches the draw at all. A setting that persists, shows
+        // a row in the inspector and is read by nobody looks exactly like a working one.
+
+        s.step("set the character's renderer to 'never'", ctx -> {
+            SkinnedMeshRendererComponent renderer = renderer(ctx);
+            ctx.require("found the character's renderer", renderer != null);
+            renderer.setDeformUsage(DeformUsage.NEVER);
+            RenderPaths.resetTotals();
+        }).settleMs(600);
+
+        s.group("'never' takes the vertex-shader path even though the pool has room", g -> g
+                .check("it stopped drawing from the pool", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    ctx.log("paths: " + RenderPaths.summary());
+                    return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) == 0;
+                })
+                .check("and draws on the other path instead", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    return RenderPaths.total(RenderPath.VERTEX_SKINNED) > 0;
+                })
+                // ⚠️ The pool still has room, so nothing but the setting can explain the switch.
+                // Without this the check would also pass if the pool had simply filled up.
+                .check("and it was a choice, not a full pool", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    DeformPool pool = DeformScheduler.pool();
+                    ctx.log("pool: " + pool.used() + " of " + pool.capacity() + " vertices");
+                    return pool.capacity() - pool.used() > 0;
+                }));
+
+        s.step("and back to automatic", ctx -> {
+            SkinnedMeshRendererComponent renderer = renderer(ctx);
+            if (renderer != null) {
+                renderer.setDeformUsage(DeformUsage.AUTO);
+            }
+            RenderPaths.resetTotals();
+        }).settleMs(600);
+
+        s.group("automatic puts it back on the pool", g -> g
+                .check("the deformed path is taken again", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    ctx.log("paths: " + RenderPaths.summary());
+                    return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) > 0;
+                }));
+
         // ⚠️ And the path a client without compute takes, forced — otherwise it is exercised only on
         // machines this one is not, which is how a fallback rots while still compiling.
         s.step("pretend this driver has no compute stage", ctx -> {
@@ -298,5 +356,22 @@ public class DeformVerifyScenario implements UIScenario {
 
         s.step("give the driver its compute stage back", ctx ->
                 com.lowdragmc.entitystudio.client.render.deform.DeformPolicy.forceDeform(null));
+    }
+
+    /** The skinned renderer on the spawned character's tree, on the client's own copy of it. */
+    @org.jetbrains.annotations.Nullable
+    private static SkinnedMeshRendererComponent renderer(
+            com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+        var subject = EsUiTest.studioEntity(ctx);
+        var runtime = subject == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(subject);
+        if (runtime == null) {
+            return null;
+        }
+        java.util.List<SkinnedMeshRendererComponent> found = new java.util.ArrayList<>();
+        for (var tree : runtime.all()) {
+            tree.root().getComponentsInChildren(SkinnedMeshRendererComponent.class, found);
+        }
+        return found.isEmpty() ? null : found.get(0);
     }
 }

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render.deform;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.DeformUsage;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -33,6 +34,14 @@ import org.jetbrains.annotations.Nullable;
  * <p>⚠️ <b>Deliberately not a new significance system.</b> A second opinion about how important a
  * subject is would be a second thing to tune and a second thing to be wrong, and the first one is
  * already measured, already tested and already driving a decision of exactly this shape.
+ *
+ * <h2>And an author can overrule all of it</h2>
+ *
+ * <p>{@link DeformUsage} on the renderer component wins over the automatic rule, because the rule
+ * cannot see the two things that decide the answer: how many passes the frame will have, and whether
+ * this particular character actually moves. A twenty-thousand-vertex model that stands still is the
+ * best case there is for the pool, and nothing measurable at draw time distinguishes it from one
+ * that never stops — until after the fact.
  */
 public final class DeformPolicy {
 
@@ -50,6 +59,9 @@ public final class DeformPolicy {
      * compute stage, and either way the subject falls back. {@code RenderPaths} says which happened.
      */
     public static boolean wants(MeshRendererBase renderer) {
+        // ⚠️ The test switch outranks the author's setting, and has to: it exists to run a whole
+        // scene down the path this machine would not otherwise take, and a prefab that insisted on
+        // the other one would put a hole in exactly the coverage it is there to provide.
         if (override != null) {
             return override;
         }
@@ -57,27 +69,45 @@ public final class DeformPolicy {
             return false;
         }
         Entity host = renderer.hostEntity();
-        if (host == null) {
+        ESEntityRuntime runtime = host == null ? null : ESEntityRuntime.of(host);
+        int updateRate = runtime == null ? 1 : runtime.updateRate().updateRate();
+        return decide(renderer.deformUsage(), host != null, updateRate);
+    }
+
+    /**
+     * The rule itself, with nothing in it that needs a GL context or an entity.
+     *
+     * <p>Separated so it can be <i>tested</i>: which path a subject takes is invisible on screen and
+     * expensive to observe in a running client, and it is the kind of decision that is quietly wrong
+     * for a whole release. Everything above this line is gathering the three inputs.
+     *
+     * @param inWorld    false for the editor preview, which has no entity behind it
+     * @param updateRate the subject's URO tier — 1 is every frame, and bigger is rarer
+     */
+    public static boolean decide(DeformUsage usage, boolean inWorld, int updateRate) {
+        return switch (usage) {
+            case NEVER -> false;
+            case ALWAYS -> true;
             // the editor preview: one subject, looked at closely, and the thing an author is judging
             // the result by. It is also the case where a pool of one costs nothing.
-            return true;
-        }
-        ESEntityRuntime runtime = ESEntityRuntime.of(host);
-        if (runtime == null) {
-            return true;
-        }
-        // ⚠️ Not "tier 1". The update-rate tiers are Unreal's defaults for skipping ANIMATION, and
-        // they are far more aggressive than they sound: measured, a humanoid is only at full rate
-        // within about 1.3 blocks, and past 1.9 it is already down to every third frame. Gating
-        // deformation on that would mean almost nothing was ever deformed, which is the state this
-        // first ran in — the counters said zero and the picture said nothing at all.
-        //
-        // What the tier is good for here is the other end: a subject throttled all the way down is
-        // far enough away that it would occupy pool space it barely benefits from. Everything else
-        // asks, and the pool's budget is what says no — which is also Unreal's default once its skin
-        // cache is compiled in, where every skeletal mesh opts in and nothing arbitrates by distance.
-        return runtime.updateRate().updateRate()
-                < com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate.UNSEEN_RATE;
+            case AUTO -> !inWorld || updateRate
+                    < com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate.UNSEEN_RATE;
+            // ⚠️ AUTO's world rule is NOT "tier 1". The update-rate tiers are Unreal's defaults for
+            // skipping ANIMATION, and they are far more aggressive than they sound: measured, a
+            // humanoid is only at full rate within about 1.3 blocks, and past 1.9 it is already down
+            // to every third frame. Gating deformation on that would mean almost nothing was ever
+            // deformed, which is the state this first ran in — the counters said zero and the
+            // picture said nothing at all.
+            //
+            // What the tier is good for here is the other end: a subject throttled all the way down
+            // is far enough away that it would occupy pool space it barely benefits from.
+            //
+            // ⚠️⚠️ And that is the whole of it, which the bench says is not enough (doc 35 §6.5,
+            // Q6): a crowd that all fits and is all animating takes this path and loses 13% of the
+            // frame rate to it. Until there is a measurement of the other end — a few high-detail
+            // characters — this rule has exactly one scene behind it, and that scene disagrees with
+            // it. NEVER and ALWAYS are how an author escapes it in the meantime.
+        };
     }
 
     /**

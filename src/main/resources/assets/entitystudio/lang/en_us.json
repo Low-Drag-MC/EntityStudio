@@ -150,6 +150,8 @@
   "animation": "Animation",
   "entitystudio.renderer.mesh": "Mesh",
   "entitystudio.renderer.root_bone": "Root Bone",
+  "entitystudio.renderer.deform_usage": "Deformation",
+  "entitystudio.renderer.deform_usage.tips": "Where this character's vertices are skinned. Both look identical; they differ in cost. 'always' deforms once into a shared buffer and draws from it, which is cheaper for a detailed, many-boned or rarely-moving character, and for every extra pass a shader pack adds. 'never' skins in the vertex shader instead, which is cheaper for a large crowd of the same model all animating at once. 'auto' decides per subject, and falls back on its own when the buffer is full or this driver has no compute shaders.",
   "entitystudio.renderer.morph.curve_driven": "An animation curve of this name is driving this shape; a value typed here applies only while nothing is.",
   "entitystudio.animation.root_bone": "Root Bone",
   "entitystudio.prefab_instance.prefab": "Prefab",
