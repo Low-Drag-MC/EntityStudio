@@ -307,4 +307,40 @@ class MeshStreamsTest {
                 () -> streams.writeIndices(ByteBuffer.allocate(streams.indexBytes())
                         .order(ByteOrder.BIG_ENDIAN)));
     }
+
+    @Test
+    void aCentroidIsTheAverageOfItsTrianglesCorners() {
+        // the fixture's one triangle is indices {0, 1, 0} over positions (1,2,3) and (4,5,6),
+        // so two corners at the first vertex and one at the second
+        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false)));
+        float[] centroids = streams.centroids();
+
+        assertEquals(3, centroids.length, "one triangle, three floats");
+        assertEquals((1f + 4f + 1f) / 3f, centroids[0], 1e-6f);
+        assertEquals((2f + 5f + 2f) / 3f, centroids[1], 1e-6f);
+        assertEquals((3f + 6f + 3f) / 3f, centroids[2], 1e-6f);
+    }
+
+    @Test
+    void centroidsRunAcrossEverySubmeshInSectionOrder() {
+        // ⚠️ The layout a sort indexes into: one entry per triangle of the whole mesh, submeshes
+        // concatenated in the order the sections are. A per-submesh array would need the caller to
+        // know which is which, and that is exactly the bookkeeping the section offsets already do.
+        MeshStreams streams = new MeshStreams(
+                mesh(submesh(0, false, false), submesh(1, false, false)));
+
+        assertEquals(6, streams.centroids().length, "two triangles now");
+        assertEquals(2, streams.indexCount() / 3);
+        assertArrayEquals(java.util.Arrays.copyOfRange(streams.centroids(), 0, 3),
+                java.util.Arrays.copyOfRange(streams.centroids(), 3, 6),
+                "the two submeshes are identical, so their centroids must be too");
+    }
+
+    @Test
+    void centroidsAreComputedOnceAndKept() {
+        // sorting asks for them every time it re-sorts; recomputing a hundred-thousand-triangle
+        // model's centroids on each would undo the point of sorting on a threshold
+        MeshStreams streams = new MeshStreams(mesh(submesh(0, false, false)));
+        assertSame(streams.centroids(), streams.centroids());
+    }
 }

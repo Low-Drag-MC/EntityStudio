@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.prefab.SkinPalettePool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
+import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 /**
@@ -39,6 +40,7 @@ public final class ESRenderCaches {
         MeshRenderCache.releaseAll();
         // the per-renderer deformed copies too — those are the ones nothing else owns (doc 31 §3.3)
         MorphedMeshes.releaseAll();
+        SortedMeshes.releaseAll();
         // and the deformation pool, the largest single thing this mod holds on the GPU
         DeformScheduler.releaseAll();
         // and the two draw paths' own scratch, which nothing freed until these two lines existed

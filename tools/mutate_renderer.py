@@ -52,6 +52,7 @@ COMP = "src/main/resources/assets/entitystudio/shaders/es_skin.comp"
 DRAWING = "src/main/java/com/lowdragmc/entitystudio/client/prefab/MeshDrawing.java"
 POLICY = "src/main/java/com/lowdragmc/entitystudio/client/render/deform/DeformPolicy.java"
 SKIN = "src/main/java/com/lowdragmc/entitystudio/client/render/deform/SkinDeform.java"
+SORTED = "src/main/java/com/lowdragmc/entitystudio/client/render/mesh/SortedMeshes.java"
 BUILDER = "src/main/java/com/lowdragmc/entitystudio/gui/editor/importer/PrefabBuilder.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
@@ -108,6 +109,28 @@ MUTATIONS = [
      STREAMS,
      "        if (out.order() != ByteOrder.nativeOrder()) {",
      "        if (false) {"),
+
+    # ---------------------------------------------------------------- translucent ordering
+    #
+    # ⚠️ Every one of these still draws the model. What changes is which of its own surfaces you see
+    # through which, from some angles — the kind of wrong a screenshot has to be interrogated for.
+    (["*SortedMeshesTest*"],
+     "triangles are ordered front to back, so the far surfaces blend over the near ones",
+     SORTED,
+     "            while (j >= 0 && keys[order[j]] < key) {",
+     "            while (j >= 0 && keys[order[j]] > key) {"),
+
+    (["*SortedMeshesTest*"],
+     "a section is sorted from the front of the mesh, so every submesh but the first is ordered wrong",
+     SORTED,
+     "            int c = (firstTriangle + t) * 3;",
+     "            int c = t * 3;"),
+
+    (["*MeshStreamsTest*"],
+     "a centroid is its triangle's first corner rather than its middle",
+     STREAMS,
+     "                out[at] = (positions[a] + positions[b] + positions[c]) / 3f;",
+     "                out[at] = positions[a];"),
 
     # ---------------------------------------------------------------- the pool's bookkeeping
     (["*DeformAllocatorTest*"],
@@ -301,6 +324,11 @@ UITEST_MUTATIONS = [
      SKIN,
      '        compute.setInt("SubjectBase", subjectBase);',
      '        compute.setInt("SubjectBase", 0);'),
+
+    ("the sort mode never reaches the draw, so a translucent prop keeps the file's order",
+     DRAWING,
+     "                        && renderer.sortMode() == MeshSortMode.DISTANCE",
+     "                        && renderer.sortMode() != MeshSortMode.DISTANCE"),
 
     ("the renderer's instancing switch is ignored, so turning batching off does nothing",
      DRAWING,

@@ -137,10 +137,26 @@ public final class MeshRenderData implements AutoCloseable {
      *                  the single-subject path does not pay for machinery it is not using
      */
     public void draw(MeshSection section, Binding binding, int instances) {
+        draw(section, binding, instances, -1);
+    }
+
+    /**
+     * @param indexOverride a different index buffer holding the same sections in the same places —
+     *                      a depth-sorted order ({@code SortedMeshes}) — or -1 for the mesh's own.
+     *                      ⚠️ Bound while OUR vertex array is current, because the element binding is
+     *                      that array's state: doing it with array 0 bound is what took the process
+     *                      down with a driver crash once already.
+     */
+    public void draw(MeshSection section, Binding binding, int instances, int indexOverride) {
         if (closed || instances <= 0 || section.indexCount() == 0) {
             return;
         }
         GlStateManager._glBindVertexArray(vertexArray(binding));
+        // ⚠️ Unconditional, not "only when overridden": the binding is the vertex array's own state,
+        // so a sorted draw would leave the next unsorted one reading somebody else's order. One GL
+        // call to make the draw say what it means instead of depending on what came before it.
+        GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER,
+                indexOverride >= 0 ? indexOverride : indexBuffer);
         if (instances == 1) {
             GL32.glDrawElementsBaseVertex(GL15.GL_TRIANGLES, section.indexCount(),
                     GL15.GL_UNSIGNED_INT, section.indexByteOffset(), section.baseVertex());

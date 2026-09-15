@@ -64,6 +64,17 @@ public final class MeshDrawCall {
     public static boolean draw(MeshRenderData mesh, MeshSection section, @Nullable SkinPalette palette,
                                @Nullable DeformPool.Slot slot, PoseStack.Pose pose,
                                DrawMaterial material, int packedLight, int packedOverlay) {
+        return draw(mesh, section, palette, slot, pose, material, packedLight, packedOverlay, -1);
+    }
+
+    /**
+     * @param sortedIndices a depth-sorted index buffer for this subject, or -1 for the mesh's own —
+     *                      see {@code SortedMeshes}
+     */
+    public static boolean draw(MeshRenderData mesh, MeshSection section, @Nullable SkinPalette palette,
+                               @Nullable DeformPool.Slot slot, PoseStack.Pose pose,
+                               DrawMaterial material, int packedLight, int packedOverlay,
+                               int sortedIndices) {
         // Three ways to get a vertex, in order of preference: already deformed into the pool, or
         // deformed by the vertex shader as it draws, or not deformed at all. The first two produce
         // the same picture; only the second and third differ in what they are for.
@@ -147,7 +158,7 @@ public final class MeshDrawCall {
                     POOL_BINDING, com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
                             .poolBufferId());
         }
-        mesh.draw(section, binding, 1);
+        mesh.draw(section, binding, 1, sortedIndices);
         shader.clear();
 
         // symmetric teardown: leaving these on is what corrupted the terrain behind the entities

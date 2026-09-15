@@ -83,6 +83,9 @@ public final class MeshStreams {
     private final int vertexCount;
     private final int indexCount;
     private final boolean anySkinned;
+    /** Lazily built by {@link #centroids()} — most meshes are never sorted. */
+    @Nullable
+    private float[] centroids;
 
     public MeshStreams(Mesh mesh) {
         this.mesh = mesh;
@@ -125,6 +128,46 @@ public final class MeshStreams {
     /** Indices across every submesh. Each section's are written relative to its own base vertex. */
     public int indexCount() {
         return indexCount;
+    }
+
+    /**
+     * Triangle centroids in model space, three floats each, in index order across the whole mesh —
+     * what a depth sort orders by.
+     *
+     * <p>Computed once and kept, because they do not change: a rigid mesh's vertices are the mesh's,
+     * and the camera moving is handled by transforming the <i>camera</i> into this space rather than
+     * these into the camera's. That is the difference between a matrix multiply per frame and one
+     * per triangle per frame.
+     *
+     * <p>⚠️ Model space, so this is only the truth for geometry drawn as authored — which is what
+     * sorting is offered on ({@code MeshRendererComponent}). A deformed subject's triangles have
+     * moved and these would order the wrong thing.
+     */
+    public float[] centroids() {
+        if (centroids == null) {
+            centroids = computeCentroids();
+        }
+        return centroids;
+    }
+
+    private float[] computeCentroids() {
+        float[] out = new float[indexCount / 3 * 3];
+        int at = 0;
+        for (int s = 0; s < sections.length; s++) {
+            SubMesh submesh = mesh.submesh(s);
+            float[] positions = submesh.positions();
+            int[] indices = submesh.indices();
+            for (int i = 0; i + 2 < indices.length; i += 3) {
+                int a = indices[i] * 3;
+                int b = indices[i + 1] * 3;
+                int c = indices[i + 2] * 3;
+                out[at] = (positions[a] + positions[b] + positions[c]) / 3f;
+                out[at + 1] = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3f;
+                out[at + 2] = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3f;
+                at += 3;
+            }
+        }
+        return out;
     }
 
     /**

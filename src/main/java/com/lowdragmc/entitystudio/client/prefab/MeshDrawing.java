@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
+import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
@@ -20,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.animation.CpuSkinner;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.RenderType;
@@ -172,8 +174,15 @@ public final class MeshDrawing {
                     // tools/mutate_renderer.py, which records why it is not in the table.
                     DeformScheduler.runQueuedWork();
                 }
+                // ⚠️ Only for geometry drawn as authored: the centroids are the mesh's own, so a
+                // deformed or vertex-skinned subject's triangles are no longer where they say.
+                int sortedIndices = path == RenderPath.RIGID
+                        && renderer.sortMode() == MeshSortMode.DISTANCE
+                        ? SortedMeshes.get(renderer, mesh, gpuMesh, pose.pose())
+                        : -1;
                 boolean drawn = MeshDrawCall.draw(gpuMesh, section, sectionPalette, sectionSlot, pose,
-                        drawMaterial, context.packedLight(), MeshDrawCall.defaultOverlay());
+                        drawMaterial, context.packedLight(), MeshDrawCall.defaultOverlay(),
+                        sortedIndices);
                 StudioProfiler.endSubmit();
                 if (drawn) {
                     StudioProfiler.countDraw();

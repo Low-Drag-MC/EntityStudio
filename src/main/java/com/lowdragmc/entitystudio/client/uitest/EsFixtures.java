@@ -1594,6 +1594,35 @@ public final class EsFixtures {
         return writePrefab("Prop", root);
     }
 
+    /** Where the scenario stashes the see-through prop it wrote. */
+    public static final String GLASS_PROP_PREFAB = "es.glass_prop_prefab";
+
+    /**
+     * <b>The same cube, translucent and two-sided</b> — the only shape depth sorting can be seen on.
+     *
+     * <p>⚠️ Both properties are load-bearing. Opaque geometry is settled by the depth buffer, and a
+     * culled convex cube never shows two of its own surfaces through each other however it is drawn.
+     * Turn off culling and make it see-through and the far faces are visible behind the near ones,
+     * which is exactly when the order they were drawn in starts to matter.
+     */
+    public static ResourceLocation createGlassPropPrefab() {
+        ESObject root = new ESObject("GlassProp");
+        var renderer = root.addComponent(
+                new com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent());
+        renderer.setMeshName(com.lowdragmc.entitystudio.gui.editor.example.CharacterExample
+                .writeAsset(com.lowdragmc.entitystudio.gui.editor.resource.MeshResource.INSTANCE,
+                        "GlassPropCube", propCube()));
+        var material = com.lowdragmc.entitystudio.core.material.MaterialData
+                .defaultMaterial("GlassPropMaterial")
+                .withBlend(com.lowdragmc.entitystudio.core.material.BlendMode.TRANSLUCENT)
+                .withTwoSided(true);
+        renderer.setMaterials(new String[]{
+                com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
+                        com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource.INSTANCE,
+                        "GlassPropMaterial", material)});
+        return writePrefab("GlassProp", root);
+    }
+
     /**
      * <b>A skinned mesh with deliberately awkward weights</b> — for verifying a deformation against
      * an independent implementation of the same arithmetic.

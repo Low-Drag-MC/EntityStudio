@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
+import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -119,6 +120,7 @@ public final class ESClientRuntime {
         // client-side and a renderer component is not, so "whose side is this" stays a question the
         // tree answers rather than a class reaching across it.
         MorphedMeshes.endFrame();   // deformed copies nobody drew this frame go back (doc 31 §3.3)
+        SortedMeshes.endFrame();    // and the depth-sorted index buffers, on the same rule
         RenderPaths.endFrame();
         DeformScheduler.endFrame();
 

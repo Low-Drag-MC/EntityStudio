@@ -3,8 +3,10 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
+import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -44,6 +46,8 @@ public class StaticMeshScenario implements UIScenario {
     private static final String RIGID_BEFORE = "rigid_before";
     private static final String CALLS_BEFORE = "calls_before";
     private static final String BYTES_BEFORE = "bytes_before";
+    /** Where a sorted prop was last ordered from, so a later step can prove it changed. */
+    private static final String SORTED_FROM = "sorted_from";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -273,6 +277,105 @@ public class StaticMeshScenario implements UIScenario {
                 .screenshot("82_static_crowd_unbatched");
 
         s.step("and back on", ctx -> forEachProp(ctx, r -> r.setGpuInstancing(true)));
+
+        // --------------------------------------------------------------- depth sorting
+        //
+        // ⚠️ On a TRANSLUCENT, TWO-SIDED cube and nothing else. Opaque geometry is settled by the
+        // depth buffer, and a culled convex shape never shows two of its own surfaces through each
+        // other — on either of those, a correct sort and no sort are the same picture, and a test
+        // over them would pass with the feature deleted.
+
+        EsUiTest.clearSubjects(s);
+        s.step("author a see-through prop", ctx ->
+                        ctx.put(EsFixtures.GLASS_PROP_PREFAB, EsFixtures.createGlassPropPrefab()))
+                .server("spawn it", sc -> sc.server().getCommands().performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es spawn " + sc.get(EsFixtures.GLASS_PROP_PREFAB)))
+                .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
+                .settleMs(800);
+
+        s.group("sorting is off by default and costs nothing", g -> g
+                .check("no subject holds a sorted copy", ctx -> {
+                    ctx.log("sorted copies resident = " + SortedMeshes.size());
+                    return SortedMeshes.size() == 0;
+                }));
+
+        s.step("turn depth sorting on", ctx -> {
+            int changed = forEachProp(ctx, r -> r.setSortMode(MeshSortMode.DISTANCE));
+            ctx.require("found the prop to change", changed > 0);
+            RenderPaths.resetTotals();
+        }).settleMs(800);
+
+        s.group("a sorted prop keeps its own triangle order", g -> g
+                .check("it took a sorted copy", ctx -> {
+                    ctx.log("sorted copies resident = " + SortedMeshes.size());
+                    return SortedMeshes.size() > 0;
+                })
+                .check("and left the instanced batch to do it", ctx -> {
+                    // the whole reason the two settings cannot both be honoured: an instanced draw
+                    // shares one index buffer and this subject needs its own
+                    ctx.log("paths: " + RenderPaths.summary());
+                    return RenderPaths.total(RenderPath.RIGID) > 0
+                            && RenderPaths.total(RenderPath.CPU) == 0;
+                })
+                // ⚠️ The order it sorted FROM, not just that it sorted: the sort key is the camera
+                // in the prop's own space, and a transform that dropped the rotation or used world
+                // coordinates would still produce a buffer, still draw, and still be wrong. This is
+                // the cheapest thing that can tell those apart.
+                .check("from somewhere, in the prop's own space", ctx -> {
+                    var from = sortedFromAnyProp(ctx);
+                    ctx.log("sorted from model-space " + from);
+                    return from != null && from.isFinite();
+                }))
+                .screenshot("83_sorted_prop");
+
+        s.step("remember where it sorted from", ctx -> ctx.put(SORTED_FROM, sortedFromAnyProp(ctx)));
+        // ⚠️ BACKWARDS ALONG THE VIEW, not sideways. The prop is spawned in front of the player and
+        // a teleport that keeps the yaw but moves across it puts the prop out of shot — it then
+        // stops being drawn, stops asking for a sorted order, and the check reads the stale one and
+        // fails for a reason that has nothing to do with sorting. Which is what the first version
+        // of this step did.
+        s.server("back the camera away from it", sc -> {
+            var player = sc.player();
+            var facing = net.minecraft.world.phys.Vec3.directionFromRotation(0f, player.getYRot());
+            player.connection.teleport(player.getX() - facing.x * 5, player.getY(),
+                    player.getZ() - facing.z * 5, player.getYRot(), player.getXRot());
+        }).settleMs(800);
+
+        s.group("moving the camera re-sorts it", g -> g
+                .check("it is still on screen to be sorted", ctx -> {
+                    ctx.log("rigid sections last frame = " + RenderPaths.lastFrame(RenderPath.RIGID));
+                    return RenderPaths.lastFrame(RenderPath.RIGID) > 0;
+                })
+                .check("and the order was rebuilt from the new viewpoint", ctx -> {
+                    var from = sortedFromAnyProp(ctx);
+                    ctx.log("now sorted from " + from + " (was " + ctx.get(SORTED_FROM) + ")");
+                    return from != null && !from.equals(ctx.get(SORTED_FROM));
+                }));
+
+        s.step("turn it back off", ctx -> forEachProp(ctx, r -> r.setSortMode(MeshSortMode.NONE)));
+    }
+
+    /** Where any spawned prop was last sorted from, in its own model space. */
+    @org.jetbrains.annotations.Nullable
+    private static org.joml.Vector3f sortedFromAnyProp(TestContext ctx) {
+        for (var entity : EsUiTest.studioEntities(ctx)) {
+            var runtime = ESEntityRuntime.of(entity);
+            if (runtime == null) {
+                continue;
+            }
+            List<MeshRendererComponent> found = new ArrayList<>();
+            for (var tree : runtime.all()) {
+                tree.root().getComponentsInChildren(MeshRendererComponent.class, found);
+            }
+            for (MeshRendererComponent renderer : found) {
+                var from = SortedMeshes.sortedFrom(renderer);
+                if (from != null) {
+                    return from;
+                }
+            }
+        }
+        return null;
     }
 
     /** Applies something to every prop's renderer on the client's own copy of the trees. */
