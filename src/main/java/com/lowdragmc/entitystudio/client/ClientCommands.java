@@ -126,7 +126,7 @@ public class ClientCommands {
                 next = "press F5 first — the controls are third person only. Then WASD walks in four "
                         + "directions (the body holds the camera, so strafing plays the sideways "
                         + "clips), space jumps, shift dodges whichever way you are holding, and left "
-                        + "click starts a four-hit chain you continue by clicking again after each "
+                        + "click starts a three-stage chain you continue by clicking again during each "
                         + "blow lands. ⚠️ Behind the shoulder the mouse belongs to the character, so "
                         + "mining, placing, using items and opening things are all off until you "
                         + "press F5 back to first person";

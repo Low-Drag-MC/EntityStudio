@@ -37,6 +37,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
@@ -90,7 +91,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * Montage      &lt;name&gt;Dodge   sections F, B, L, R — one clip each, all carrying root motion,
  *                             each with a CancelWindow over its tail so a held direction cuts it
- *              &lt;name&gt;Light   sections 1..4 — four SLICES of one clip, chained by ComboWindow
+ *              &lt;name&gt;Light   sections 1..3 — SLICES of one clip, chained by ComboWindow
  * Input        see {@link WitheredInputExample}
  * Prefab       blueprint + mover (leash 0) + player input + script + context + follow camera
  * </pre>
@@ -438,11 +439,11 @@ public final class WitheredExample {
 
     /**
      * <b>Four stages cut out of one clip</b> — {@code skills5} is a single 5.35 s take containing a
-     * four-hit flourish, and {@link WitheredSet#WITHERED} records where the blows are and how that
+     * four-hit flourish cut into three stages, and {@link WitheredSet#WITHERED} records where the blows
      * was measured.
      *
      * <p>No new clip assets: a {@code MontageSegment} carries {@code animStart}/{@code animEnd}
-     * (Unreal's {@code FAnimSegment}), so the four stages are four segments of the same clip laid end
+     * (Unreal's {@code FAnimSegment}), so the stages are segments of the same clip laid end
      * to end. ⭐ Because they are contiguous slices of one take, <b>the pose at the end of a stage IS
      * the pose at the start of the next</b> — the thing a hand-authored chain has to be tuned for
      * ({@code SwordSet}'s measured {@code comboWindows}) is free here.
@@ -476,11 +477,19 @@ public final class WitheredExample {
                 // stage 3, which measured as a chain that stopped where the player was still
                 // pressing.
                 //
-                // ⚠️ It still has to close before the automatic fade starts. A section nothing links
-                // to ends the montage, so each stage begins fading {@value #LIGHT_BLEND_OUT}s before
-                // its end, and a link set on a montage that has already been asked to stop revives
-                // it from whatever weight it had reached. {@code WitheredInputExample}'s buffer is
-                // what carries a press made inside that tail into the next stage's window.
+                // ⚠️⚠️ It still has to close before the fade starts — a link set on a montage that has
+                // already been asked to stop revives it from whatever weight it had reached — but
+                // with {@link #LIGHT_BLEND_TRIGGER} the fade starts at the section's END rather than
+                // a blend-out before it, so "before the fade" is all but the last frame.
+                //
+                // ⚠️⚠️⚠️ That decoupling is the whole reason the trigger is set. With the default,
+                // the fade is subtracted from every window: at a 0.3 s blend-out stage 2's slice of
+                // 0.58 s had <b>0.17 s</b> of window left, and the chain broke at stage 2 depending
+                // on how the frames happened to land. Every attempt to make the hand-back smoother
+                // made the chain harder to finish, and every attempt to make the chain reachable
+                // made the hand-back snap. They are not actually in tension; the trigger is what
+                // says so.
+                //
                 // ⚠️⚠️ A tick INTO the stage, not on its first instant. A section change <b>places</b>
                 // the playhead on the boundary rather than moving it there
                 // ({@code MontageInstance}: "two adjacent sections share their boundary and moved
@@ -491,14 +500,22 @@ public final class WitheredExample {
                 // correctly and stage 2's window never opens, so the chain stops at 2 with the player
                 // still clicking. It is the offset and not the timing of the click.
                 float opens = at + COMBO_OPEN_OFFSET;
-                float closes = end - LIGHT_BLEND_OUT - COMBO_GUARD;
+                float closes = end - COMBO_GUARD;
                 if (closes > opens) {
                     notifies.add(window(opens, closes - opens, COMBO_WINDOW));
                 }
-            } else {
-                // the last stage has nothing to hand over to, so its tail is walkable out of instead
-                notifies.add(cancelWindow(at + (stage.strike() - stage.from()) + COMBO_LEAD, end));
             }
+            // ⚠️⚠️ <b>And the last stage gets NO cancel window</b>, which it had for one round.
+            //
+            // A cancel window invites the movement handler to cut the montage short, and a cut is a
+            // {@code Stop Montage} with a very short fade — which on this character is a snap
+            // between its two most distant poses: the attacks are planted on the ground and the
+            // locomotion floats. The report was <i>"我攻击的时候按移动键会怪怪的，经常闪一下"</i>, and
+            // the flash is that fade.
+            //
+            // ⚠️ So a light chain is committed: it plays out and hands back over its own
+            // {@value #LIGHT_BLEND_OUT}s blend. The dodges keep their windows, because a dodge is a
+            // move and being able to walk out of its tail is the point of one.
             at = end;
         }
         Montage montage = new Montage(name + LIGHT, Montage.DEFAULT_GROUP,
@@ -506,14 +523,20 @@ public final class WitheredExample {
                 sections,
                 new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(LIGHT_BLEND_OUT, LIGHT_BLEND_CURVE, ""),
-                -1f, true, "", 0, numbered(notifies));
+                LIGHT_BLEND_TRIGGER, true, "", 0, numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + LIGHT, montage);
     }
 
-    /** How soon after a blow lands the next stage may be started. */
-    public static final float COMBO_LEAD = 0.05f;
     /** ⚠️ How far before the automatic blend-out a window closes — one tick and a little. */
     static final float COMBO_GUARD = 0.06f;
+    /**
+     * How far the stick has to be pushed before it is taken as a direction to face.
+     *
+     * <p>A key released on the same frame leaves a value near zero, and a direction taken out of that
+     * noise would spin the blend space on the way to a stop.
+     */
+    static final float STEERING_THRESHOLD = 0.1f;
+
     /** ⚠️ How far into a stage its window opens, so its Begin is not on a section boundary. */
     public static final float COMBO_OPEN_OFFSET = 0.05f;
 
@@ -540,6 +563,25 @@ public final class WitheredExample {
      * still recognisable. Unreal's montages default to a cubic for the same reason.
      */
     static final AlphaBlendOption LIGHT_BLEND_CURVE = AlphaBlendOption.CUBIC;
+
+    /**
+     * <b>When the chain starts fading: at the section's end, not a blend-out before it.</b> Unreal's
+     * {@code UAnimMontage::BlendOutTriggerTime}, which likewise treats a negative value as "use the
+     * blend-out time".
+     *
+     * <p>⚠️⚠️⚠️ With the default (−1) a montage begins fading {@link #LIGHT_BLEND_OUT} seconds
+     * <b>before</b> a section ends and blends over exactly what is left — so the fade is taken out of
+     * the section, and with it out of every combo window, since nothing can be queued onto a montage
+     * that has been asked to stop. That put the hand-back's smoothness and the chain's reachability
+     * in direct competition: 0.12 s of blend-out made the return to walking a cut, and 0.3 s left
+     * stage 2 with 0.17 s of window and a chain that broke depending on frame timing. Both were
+     * measured, on this character, on consecutive rounds.
+     *
+     * <p>At 0 they stop competing. The stage plays every frame it has, the window covers all of it,
+     * and the fade happens afterwards over the authored {@link #LIGHT_BLEND_OUT} — the montage holds
+     * its last pose while its weight falls, which is what the end of an attack looks like anyway.
+     */
+    static final float LIGHT_BLEND_TRIGGER = 0f;
 
     /** A Montage Notify Window; ids are handed out once the list is complete — see {@link #numbered}. */
     private static NotifyEvent window(float start, float length, String name) {
@@ -665,10 +707,27 @@ public final class WitheredExample {
         setInputConstant(clamp, "max", MAX_WALK_RATE);
         last = CharacterExample.set(event, last, "next", WALK_RATE, clamp, "out", -320, 60);
 
-        // Direction: the signed angle from where the body faces to where it is going, which with a
-        // leash of 0 is the angle from the CAMERA to the travel — the strafe axis, and the only
-        // reason the blend space has a second dimension. Written exactly as CharacterExample writes
-        // it, because the blend space's samples are laid out against that convention.
+        // Direction: the signed angle from where the body faces to where it is <b>being asked to
+        // go</b>, which with a leash of 0 is the angle from the CAMERA to that — the strafe axis, and
+        // the only reason the blend space has a second dimension.
+        //
+        // ⚠️⚠️⚠️ <b>From the REQUEST, not from the velocity, and that is a departure from
+        // CharacterExample.</b> Direction off the velocity is right for a character whose body is only
+        // ever moved by its own locomotion; this one's body is also moved by montages, and a montage's
+        // root motion IS velocity. Measured while holding A through an attack, Direction wandered
+        // <b>170°</b> from the held direction — the blend space underneath the montage was walking
+        // almost backwards — and the hand-back at the end of the attack swung it back over the axis's
+        // smoothing. That swing is the report: "我攻击的时候按移动键会怪怪的，经常闪一下".
+        //
+        // The request is also the better signal on its own terms, for the same reason SPEED leads the
+        // body: it is non-zero on the frame the key goes down, where the velocity is an acceleration
+        // ramp behind it.
+        //
+        // ⚠️ And it is only written while there IS a request. Releasing the keys makes the request
+        // zero, which has no direction at all — so Direction keeps its last value and the character
+        // decelerates along the way it was going, instead of snapping to whatever angle a zero vector
+        // produces. Nothing reads a stale value at rest: the idle sits on every column of the blend
+        // space at speed 0.
         NodeModel facingSin = addNode(event, EsEventNodes.Sin.class, new Vector2f(-820, 260));
         NodeModel facingCos = addNode(event, EsEventNodes.Cos.class, new Vector2f(-820, 320));
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 290));
@@ -679,13 +738,22 @@ public final class WitheredExample {
         wire(event, facingSin, "out", makeFacing, "x");
         wire(event, facingCos, "out", makeFacing, "z");
         NodeModel flat = addNode(event, VectorNodes.Flatten.class, new Vector2f(-620, 400));
-        wire(event, velocity, "out", flat, "in");
+        wire(event, asked, "move", flat, "in");
         NodeModel between = addNode(event, VectorNodes.YawBetween.class, new Vector2f(-420, 320));
         wire(event, makeFacing, "out", between, "from");
         wire(event, flat, "out", between, "to");
         NodeModel wrapped = addNode(event, EsEventNodes.WrapDegrees.class, new Vector2f(-220, 320));
         wire(event, between, "out", wrapped, "degrees");
-        CharacterExample.set(event, last, "next", DIRECTION, wrapped, "out", 60, 320);
+
+        NodeModel steering = addNode(event, GreaterThanNode.class, new Vector2f(-220, 460));
+        wire(event, asked, "amount", steering, "a");
+        setInputConstant(steering, "b", STEERING_THRESHOLD);
+        NodeModel asking = addNode(event, BranchNode.class, new Vector2f(-60, 320));
+        wire(event, last, "next", asking, "in");
+        wire(event, steering, "out", asking, "cond");
+        // only the true side is wired on: the false side ends the chain, which is what "leave
+        // Direction as it was" looks like in a graph
+        CharacterExample.set(event, asking, "trueExec", DIRECTION, wrapped, "out", 200, 320);
     }
 
     /** The machine, then the slot the dodge plays through, then the output. */

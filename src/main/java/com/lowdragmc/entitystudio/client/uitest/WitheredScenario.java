@@ -68,6 +68,10 @@ public class WitheredScenario implements UIScenario {
     /** How far into a stage the combo is clicked — comfortably inside its window, far from its end. */
     private static final float CLICK_INTO_STAGE = 0.15f;
     private static final String REACHED_IN_STAGE = "es.withered.reached_in_stage";
+    /** How far the light chain's playhead got while a direction was held. */
+    private static final String ATTACK_REACHED = "es.withered.attack_reached";
+    /** Where the body was, sample by sample, through a whole light chain. */
+    private static final String PATH_TRACE = "es.withered.path_trace";
     /**
      * How far short of a stage's end the playhead may be when the hand-over happens.
      *
@@ -562,11 +566,81 @@ public class WitheredScenario implements UIScenario {
             });
         });
 
+        // ⚠️⚠️ The user's other report: "第一个攻击 montage 时候，模型渲染在原地小范围漂移乱动". A lunge
+        // driven by root motion should be a smooth travel in one direction; drifting back and forth
+        // in place is what a predicted move and a server correction fighting each other looks like.
+        // Measured on the BODY rather than by eye: every step backwards along the lunge's own
+        // direction is a tick the body went the wrong way.
+        s.group("the first attack's lunge travels one way instead of shuffling", g -> {
+            g.timeoutMs(10_000).waitUntil("whatever was playing is over", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances == null || instances.isEmpty();
+            });
+            g.settleMs(600).step("stand completely still", ctx -> release(ctx));
+            g.step("start the path trace", ctx -> ctx.put(PATH_TRACE, new java.util.ArrayList<double[]>()));
+            // ⚠️ The WHOLE chain, not one attack: the report is about the stage reached after two
+            // hand-overs ("跳完之后的，第三次攻击"), and a hand-over is where the root-motion move is
+            // re-anchored on each copy — which is exactly where two copies can disagree.
+            click(g, "attack from standing");
+            int stages = WitheredSet.WITHERED.lightStages().size();
+            for (int stage = 1; stage < stages; stage++) {
+                float clickAt = stageStartTrackTime(stage - 1) + CLICK_INTO_STAGE;
+                g.timeoutMs(10_000).waitUntil("stage " + stage + " is under way", ctx -> {
+                    tracePath(ctx);
+                    return lightPosition(ctx) > clickAt;
+                });
+                click(g, "chain into stage " + (stage + 1));
+            }
+            g.timeoutMs(10_000).waitUntil("trace the body through the whole chain", ctx -> {
+                tracePath(ctx);
+                java.util.List<double[]> path = ctx.get(PATH_TRACE);
+                return lightInstance(ctx) == null && path.size() > 20;
+            });
+            g.check("the body never doubled back on itself between samples", ctx -> {
+                java.util.List<double[]> path = ctx.get(PATH_TRACE);
+                // ⚠️⚠️ REVERSALS, not "distance travelled against net displacement". The chain turns
+                // as it swings, so its path is legitimately much longer than the straight line
+                // between its ends — the first version of this check measured that and called a
+                // perfectly smooth 3.6-block chain "68% longer than it got", which says nothing.
+                // Shuffling in place is a step one way followed by a step back, every tick, and the
+                // only thing that sees it is the angle between consecutive steps.
+                int reversals = 0;
+                double worst = 0;
+                double previousX = 0;
+                double previousZ = 0;
+                for (int i = 1; i < path.size(); i++) {
+                    double dx = path.get(i)[0] - path.get(i - 1)[0];
+                    double dz = path.get(i)[1] - path.get(i - 1)[1];
+                    double step = Math.hypot(dx, dz);
+                    // a step too small to have a direction is noise, not a reversal
+                    if (step < 1e-3) {
+                        continue;
+                    }
+                    if (previousX != 0 || previousZ != 0) {
+                        double dot = dx * previousX + dz * previousZ;
+                        if (dot < 0) {
+                            reversals++;
+                            worst = Math.max(worst, step);
+                        }
+                    }
+                    previousX = dx / step;
+                    previousZ = dz / step;
+                }
+                ctx.log("across " + path.size() + " samples the body reversed direction "
+                        + reversals + " times, the largest such step being " + worst + " blocks");
+                // A real animation turns, so a handful of reversals across a whole chain is the
+                // animation; a prediction fighting a correction reverses on most ticks.
+                return reversals < path.size() / 8;
+            });
+            g.step("let go", ctx -> release(ctx));
+        });
+
         // ⚠️ The structural half, and it is the claim worth pinning: the four stages are four
         // SLICES of one clip, not four clip assets. If somebody ever "fixes" this by cutting the
         // animation up, the montage still plays and the combo still chains — and the library quietly
         // grows four copies of a 5.35 s take.
-        s.group("the chain is four slices of one clip", g -> g
+        s.group("the chain is three slices of one clip", g -> g
                 .check("one clip, four segments, each starting later in it than the last", ctx -> {
                     LocalPlayer player = ctx.mc().player;
                     var tree = player == null ? null
@@ -588,10 +662,11 @@ public class WitheredScenario implements UIScenario {
                         ctx.log("  segment " + segment.clipName() + " clip[" + segment.animStart()
                                 + ", " + segment.animEnd() + "] at track " + segment.startPos());
                     }
-                    return segments.size() == 4 && oneClip && rising;
+                    return segments.size() == WitheredSet.WITHERED.lightStages().size()
+                            && oneClip && rising;
                 }));
 
-        s.group("left click chains four stages", g -> {
+        s.group("left click chains every stage", g -> {
             g.timeoutMs(10_000).waitUntil("whatever was playing is over", ctx -> {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
                 var instances = blueprint == null ? null : blueprint.montages().instances();
@@ -601,7 +676,8 @@ public class WitheredScenario implements UIScenario {
             click(g, "the first click");
             g.timeoutMs(10_000).waitUntil("stage 1 is playing",
                     ctx -> "1".equals(lightSection(ctx)));
-            for (int stage = 1; stage < 4; stage++) {
+            int last = WitheredSet.WITHERED.lightStages().size();
+            for (int stage = 1; stage < last; stage++) {
                 int next = stage + 1;
                 // ⚠️ Clicked EARLY in the stage, not near its end — which is what queueing invites and
                 // what makes the assertion below say something: the click happens hundreds of
@@ -635,8 +711,90 @@ public class WitheredScenario implements UIScenario {
                     return reached > ends - HANDOVER_SLACK;
                 });
             }
-            g.check("it reached the last stage", ctx -> "4".equals(lightSection(ctx)));
-            g.screenshot("77_withered_combo_4");
+            g.check("it reached the last stage", ctx -> String.valueOf(last).equals(lightSection(ctx)));
+            g.screenshot("77_withered_combo_last");
+            g.step("let go", ctx -> release(ctx));
+        });
+
+        // ⚠️⚠️ The user's report: "我攻击的时候按移动键会怪怪的，经常闪一下…树数据同步问题吗？". Two
+        // things can make an attack flash while a direction is held, and they need different fixes:
+        //   1. the montage being CUT by the movement handler — a Stop Montage with a very short fade
+        //      between this character's two most distant poses. The light chain no longer opens a
+        //      cancel window, so this path should now be unreachable during an attack.
+        //   2. the locomotion UNDERNEATH swinging. Direction is the angle from the body's facing to
+        //      its VELOCITY, and during an attack the velocity is the lunge's, not the player's — so
+        //      the blend space below the montage can be walking somewhere the player is not, and the
+        //      hand-back lands on it.
+        s.group("an attack with a direction held does not disturb the locomotion under it", g -> {
+            g.timeoutMs(10_000).waitUntil("whatever was playing is over", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances == null || instances.isEmpty();
+            });
+            g.step("walk left and keep holding it", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, 0f, 1f, false);
+                }
+            });
+            g.timeoutMs(20_000).waitUntil("it is walking left",
+                    ctx -> near(graphFloat(ctx, CharacterExample.DIRECTION), -90f)
+                            && graphFloat(ctx, CharacterExample.SPEED) > 2f);
+            g.step("start the trace", ctx -> {
+                ctx.put(DIRECTION_TRACE, new java.util.ArrayList<float[]>());
+                ctx.put(ATTACK_REACHED, 0f);
+            });
+            click(g, "attack while still holding A");
+            g.step("keep holding A", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, 0f, 1f, false);
+                }
+            });
+            g.timeoutMs(6_000).waitUntil("trace the attack and the second after it", ctx -> {
+                java.util.List<float[]> trace = ctx.get(DIRECTION_TRACE);
+                trace.add(new float[]{graphFloat(ctx, CharacterExample.SPEED),
+                        graphFloat(ctx, CharacterExample.DIRECTION),
+                        graphFloat(ctx, WitheredExample.WALK_RATE)});
+                // ⚠️ How far the attack GOT, which is what "the movement key cut it short" means
+                // observably. Asking the instance's `interrupted` flag instead looks more direct and
+                // is not: the flag is read some frames after whatever set it, by which time a Stop
+                // Montage has already closed the windows that would say who did it — so it can
+                // report a cut without being able to name one, which is worse than not asking.
+                var instance = lightInstance(ctx);
+                if (instance != null) {
+                    ctx.put(ATTACK_REACHED,
+                            Math.max(ctx.<Float>get(ATTACK_REACHED), instance.position()));
+                }
+                // ⚠️ Until the montage is GONE, not until a sample count. Stopping at a fixed number
+                // of samples reported "the attack reached 1.10 of its 1.30" for an attack that was
+                // never cut — the loop simply stopped looking first, and the number read exactly
+                // like a defect.
+                return instance == null && trace.size() > 60;
+            });
+            g.check("the attack played to its end with the direction held", ctx -> {
+                float reached = ctx.get(ATTACK_REACHED);
+                float ends = stageEndTrackTime(0);
+                ctx.log("the attack reached " + reached + " of its " + ends
+                        + " with A held throughout");
+                return reached > ends - HANDOVER_SLACK;
+            });
+            g.check("and the locomotion under it never pointed anywhere but left", ctx -> {
+                java.util.List<float[]> trace = ctx.get(DIRECTION_TRACE);
+                float worst = 0f;
+                int moving = 0;
+                for (float[] sample : trace) {
+                    if (sample[0] < 1f) {
+                        continue;
+                    }
+                    moving++;
+                    worst = Math.max(worst,
+                            Math.abs(net.minecraft.util.Mth.wrapDegrees(sample[1] - (-90f))));
+                }
+                ctx.log("across the attack, " + moving + " moving samples; Direction's worst "
+                        + "departure from -90 was " + worst + "°");
+                return moving > 10 && worst < DIRECTION_TOLERANCE;
+            });
             g.step("let go", ctx -> release(ctx));
         });
 
@@ -769,13 +927,13 @@ public class WitheredScenario implements UIScenario {
         return stageStartTrackTime(index) + WitheredSet.WITHERED.lightStages().get(index).length();
     }
 
-    private static float strikeTrackTime(int index) {
-        var stages = WitheredSet.WITHERED.lightStages();
-        float at = 0f;
-        for (int i = 0; i < index; i++) {
-            at += stages.get(i).length();
+    /** One sample of where the body is, for {@link #PATH_TRACE}. */
+    private static void tracePath(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        java.util.List<double[]> path = ctx.get(PATH_TRACE);
+        if (player != null && path != null) {
+            path.add(new double[]{player.getX(), player.getZ()});
         }
-        return at + (stages.get(index).strike() - stages.get(index).from());
     }
 
     private static void release(TestContext ctx) {

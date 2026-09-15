@@ -65,7 +65,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * space        jump. A flag and no animation: this character has no take-off clip, so the
  *              locomotion blend space keeps playing while it is in the air
  * shift        dodge, in whichever of the four directions is being held; standing still, backwards
- * left click   the light chain — pressed again after a blow lands, the next of its four stages
+ * left click   the light chain — clicked again during a stage, the next one is queued behind it
  * </pre>
  *
  * <p>⚠️ <b>Every vanilla interaction is suppressed while this context is live.</b> The left button
@@ -349,7 +349,7 @@ public final class WitheredInputExample {
      *
      * <p>⚠️ The chain <b>cancels</b> rather than queues: the jump cuts the stage's recovery and the
      * next one starts at once, which is what an action game's light attacks feel like. Because the
-     * four stages are contiguous slices of one take (see {@code WitheredExample}), the
+     * stages are contiguous slices of one take (see {@code WitheredExample}), the
      * pose either side of the cut is the same pose, so there is nothing to match up.
      */
     private static void attackBlock(CustomGraphModelImpl model, String action, String montage,
@@ -428,7 +428,7 @@ public final class WitheredInputExample {
      * {@code Montage_SetNextSection}); which one is right is a fact about the animation, not a
      * preference.
      *
-     * <p>⭐ For <b>this</b> set it is not even a trade. The four stages are contiguous slices of one
+     * <p>⭐ For <b>this</b> set it is not even a trade. The stages are contiguous slices of one
      * take, so a queued continuation runs the playhead straight from one into the next — the montage
      * player's own comment for that case reads "two adjacent sections share their boundary and moved
      * nothing". The chain is then literally {@code skills5} played through, which is as smooth as it
@@ -591,7 +591,13 @@ public final class WitheredInputExample {
         setWindow(model, changed, "next", false, 320, y + 400);
 
         NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, y + 600));
-        setWindow(model, ended, "next", false, 320, y + 600);
+        NodeModel shut = setWindow(model, ended, "next", false, 320, y + 600);
+        // ⚠️⚠️ <b>And the buffer with it.</b> A press made in the last stage — which has no window to
+        // spend it — was remembered for {@value #ATTACK_BUFFER_SECONDS}s and then spent by the FIRST
+        // window of whatever chain came next, so a fresh attack jumped to its second stage on its
+        // own. The buffer is for continuing the chain that was playing; when that chain is over it
+        // has nothing left to mean.
+        setBuffer(model, shut, "next", 0f, 620, y + 600);
     }
 
     /**

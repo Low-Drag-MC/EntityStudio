@@ -55,8 +55,10 @@ public record WitheredSet(
      * @param from   first clip second of this stage
      * @param to     last clip second; the next stage starts here, so the pose is continuous across
      *               the boundary and a jump to the next stage cannot pop
-     * @param strike clip seconds at which this stage's blow lands — where a hit window would go, and
-     *               after which the next stage may be started
+     * @param strike clip seconds at which this stage's blow lands. ⚠️ <b>Nothing reads it yet</b> —
+     *               the combo window covers the whole stage and the hit windows are not built — but
+     *               it is measured data about the file, so it is written down where the rest of the
+     *               measurement is rather than re-derived when the attack volumes arrive
      */
     public record Stage(float from, float to, float strike) {
         public float length() {
@@ -127,15 +129,19 @@ public record WitheredSet(
      * from another animation. Beginning a combo there would read as a jump cut; 0.40 is the first
      * instant the body is its own.
      *
-     * <p>⚠️ Stages 3 and 4 are a tight pair (0.30 s between one blow and the next windup), so a combo
-     * stopped after stage 3 has almost no recovery of its own and leans on the blend-out. That is
-     * what the animator wrote, and splitting it anywhere else would cut a stage in half.
+     * <p>⚠️⚠️ <b>Three stages, not four — the last two blows are one stage.</b> They are 0.30 s apart,
+     * which is a flourish rather than two things a player chooses between: split, the third stage had
+     * almost no recovery of its own and leaned entirely on the blend-out, and the fourth opened with
+     * a windup the player had not asked for. The measurement below still describes four <i>blows</i>,
+     * because that is what the animation has; what changed is how many of them a click buys.
      */
     private static final List<Stage> LIGHT_STAGES = List.of(
             new Stage(0.40f, 1.70f, 1.10f),
             new Stage(1.70f, 2.28f, 1.85f),
-            new Stage(2.28f, 3.05f, 2.85f),
-            new Stage(3.05f, 4.60f, 3.25f));
+            // ⚠️ Two blows, at 2.85 and 3.25. {@link Stage#strike} records the first; the second is
+            // written down here rather than dropped, because the hit windows that are not built yet
+            // will want both.
+            new Stage(2.28f, 4.60f, 2.85f));
 
     public static final WitheredSet WITHERED = new WitheredSet(
             "idle",
