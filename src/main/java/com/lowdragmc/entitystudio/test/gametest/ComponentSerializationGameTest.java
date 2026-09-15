@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -120,36 +121,35 @@ public final class ComponentSerializationGameTest {
     }
 
     /**
-     * The deformation setting survives a round trip, <b>and is written by name</b>.
+     * The deformation-cache setting survives a round trip, <b>and is written by name</b>.
      *
      * <p>⚠️ Both halves matter and the second is the one that bites. LDLib2 persists an enum through
      * {@code getSerializedName()}, so what lands in the prefab is the word, not the ordinal — which
      * is what makes reordering the constants safe and renaming one of them silently reset every
      * saved character to {@code AUTO}. A default-valued round trip proves nothing about either, so
-     * this one sets the value that is not the default.
+     * this one sets the values that are not the default.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void skinnedRendererCarriesItsDeformationSetting(GameTestHelper helper) {
+    public static void skinnedRendererCarriesItsDeformCacheSetting(GameTestHelper helper) {
         registerTypes();
         ESObject root = rigWithBone();
         SkinnedMeshRendererComponent renderer = root.addComponent(new SkinnedMeshRendererComponent());
-        assertEq(helper, "the default is automatic",
-                com.lowdragmc.entitystudio.runtime.prefab.DeformUsage.AUTO, renderer.deformUsage());
+        assertEq(helper, "the default is automatic", DeformCacheUsage.AUTO,
+                renderer.deformCacheUsage());
 
-        renderer.setDeformUsage(com.lowdragmc.entitystudio.runtime.prefab.DeformUsage.NEVER);
+        renderer.setDeformCacheUsage(DeformCacheUsage.DISABLED);
         CompoundTag tag = renderer.serialize();
-        assertEq(helper, "written as its name, not its ordinal", "never",
-                tag.getString("deformUsage"));
+        assertEq(helper, "written as its name, not its ordinal", "disabled",
+                tag.getString("deformCache"));
 
         SkinnedMeshRendererComponent reloaded = (SkinnedMeshRendererComponent) roundTrip(helper, renderer);
-        assertEq(helper, "and comes back the same",
-                com.lowdragmc.entitystudio.runtime.prefab.DeformUsage.NEVER, reloaded.deformUsage());
+        assertEq(helper, "and comes back the same", DeformCacheUsage.DISABLED,
+                reloaded.deformCacheUsage());
 
-        renderer.setDeformUsage(com.lowdragmc.entitystudio.runtime.prefab.DeformUsage.ALWAYS);
-        assertEq(helper, "and so does the other one",
-                com.lowdragmc.entitystudio.runtime.prefab.DeformUsage.ALWAYS,
-                ((SkinnedMeshRendererComponent) roundTrip(helper, renderer)).deformUsage());
+        renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
+        assertEq(helper, "and so does the other one", DeformCacheUsage.ENABLED,
+                ((SkinnedMeshRendererComponent) roundTrip(helper, renderer)).deformCacheUsage());
         helper.succeed();
     }
 

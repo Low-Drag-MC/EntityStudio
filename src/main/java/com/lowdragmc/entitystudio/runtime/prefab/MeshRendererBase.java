@@ -341,15 +341,15 @@ public abstract class MeshRendererBase extends ESComponent {
     }
 
     /**
-     * Whether this renderer's vertices should be deformed once into a buffer — the author's answer,
-     * or {@link DeformUsage#AUTO} to let the renderer decide.
+     * Whether this renderer's deformed vertices should be cached in a buffer — the author's answer,
+     * or {@link DeformCacheUsage#AUTO} to let the renderer decide.
      *
      * <p>Always {@code AUTO} here and overridden by the skinned renderer, because rigid geometry is
      * not deformed by anything: offering the choice on a static mesh would be a row that means
      * nothing, saved into every prefab that has one.
      */
-    public DeformUsage deformUsage() {
-        return DeformUsage.AUTO;
+    public DeformCacheUsage deformCacheUsage() {
+        return DeformCacheUsage.AUTO;
     }
 
     /** Drops the resolved mesh/material references; the next update re-resolves. */

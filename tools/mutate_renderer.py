@@ -142,22 +142,24 @@ MUTATIONS = [
     # VRAM is fuller and nothing else changes. That is the entire reason the rule was pulled out of
     # the GL-bound wrapper into a pure function.
     (["*DeformPolicyTest*"],
-     "'never' is ignored, so an author who turned deformation off is overruled anyway",
+     "'disabled' is ignored, so an author who turned the cache off is overruled anyway",
      POLICY,
-     "            case NEVER -> false;",
-     "            case NEVER -> true;"),
+     "            case DISABLED -> false;",
+     "            case DISABLED -> true;"),
 
     (["*DeformPolicyTest*"],
-     "'always' is ignored, so the setting that exists to beat the rule cannot",
+     "'enabled' is ignored, so the one setting that can ask for the cache cannot",
      POLICY,
-     "            case ALWAYS -> true;",
-     "            case ALWAYS -> false;"),
+     "            case ENABLED -> true;",
+     "            case ENABLED -> false;"),
 
+    # ⚠️ The default itself, which is the conclusion of a whole benchmark (doc 35 §6.5) expressed as
+    # one word. Nothing about a frame looks different when it flips — it is just slower.
     (["*DeformPolicyTest*"],
-     "the editor preview is put through the world's distance rule",
+     "the measured default is flipped back, so everything caches again",
      POLICY,
-     "            case AUTO -> !inWorld || updateRate",
-     "            case AUTO -> updateRate"),
+     "            case AUTO -> false;",
+     "            case AUTO -> true;"),
 
     # ---------------------------------------------------------------- the instrument
     (["*RenderPathsTest*"],
@@ -301,8 +303,8 @@ UITEST_MUTATIONS = [
     # with the component's setting never reaching it. This is the half only a running client sees.
     ("the renderer's setting never reaches the rule, which decides as if it were always automatic",
      POLICY,
-     "        return decide(renderer.deformUsage(), host != null, updateRate);",
-     "        return decide(DeformUsage.AUTO, host != null, updateRate);"),
+     "        return DeformScheduler.isAvailable() && decide(renderer.deformCacheUsage());",
+     "        return DeformScheduler.isAvailable() && decide(DeformCacheUsage.AUTO);"),
 
     ("the forced-off switch is ignored, so the fallback path is never exercised",
      POLICY,

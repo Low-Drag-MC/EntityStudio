@@ -11,7 +11,7 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
-import com.lowdragmc.entitystudio.runtime.prefab.DeformUsage;
+import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -254,6 +254,17 @@ public class DeformVerifyScenario implements UIScenario {
                 .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
                 .settleMs(1200);
 
+        // ⚠️⚠️ ENABLED, explicitly, because AUTO does not cache any more (doc 35 §6.5 measured the
+        // old default as a loss in ten of eleven configurations). So the compute path in the world
+        // is now reached exactly the way a real author reaches it — by asking for it on the prefab —
+        // and this scenario is the end-to-end proof that asking works.
+        s.step("turn the deformation cache on for this character", ctx -> {
+            SkinnedMeshRendererComponent renderer = renderer(ctx);
+            ctx.require("found the character's renderer", renderer != null);
+            renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
+            RenderPaths.resetTotals();
+        }).settleMs(600);
+
         s.group("a character in the world deforms in compute and draws from the pool", g -> g
                 .check("the deformed path was taken", ctx -> {
                     if (!(Boolean) ctx.get(AVAILABLE)) {
@@ -287,14 +298,14 @@ public class DeformVerifyScenario implements UIScenario {
         // setting an author actually touches reaches the draw at all. A setting that persists, shows
         // a row in the inspector and is read by nobody looks exactly like a working one.
 
-        s.step("set the character's renderer to 'never'", ctx -> {
+        s.step("turn the deformation cache off again", ctx -> {
             SkinnedMeshRendererComponent renderer = renderer(ctx);
             ctx.require("found the character's renderer", renderer != null);
-            renderer.setDeformUsage(DeformUsage.NEVER);
+            renderer.setDeformCacheUsage(DeformCacheUsage.DISABLED);
             RenderPaths.resetTotals();
         }).settleMs(600);
 
-        s.group("'never' takes the vertex-shader path even though the pool has room", g -> g
+        s.group("'disabled' takes the vertex-shader path even though the pool has room", g -> g
                 .check("it stopped drawing from the pool", ctx -> {
                     if (!(Boolean) ctx.get(AVAILABLE)) {
                         return true;
@@ -322,18 +333,30 @@ public class DeformVerifyScenario implements UIScenario {
         s.step("and back to automatic", ctx -> {
             SkinnedMeshRendererComponent renderer = renderer(ctx);
             if (renderer != null) {
-                renderer.setDeformUsage(DeformUsage.AUTO);
+                renderer.setDeformCacheUsage(DeformCacheUsage.AUTO);
             }
             RenderPaths.resetTotals();
         }).settleMs(600);
 
-        s.group("automatic puts it back on the pool", g -> g
-                .check("the deformed path is taken again", ctx -> {
+        // ⚠️⚠️ AUTOMATIC MEANS THE VERTEX SHADER, and that is the assertion — the default this
+        // renderer ships with, pinned end to end. It was the other way round for a day, on the
+        // assumption that deforming once must beat deforming per pass; doc 35 §6.5 measured it and
+        // it does not, because in a single-pass frame the vertex shader still runs for every vertex
+        // and the dispatch is simply added to it. If somebody flips the default back, this is where
+        // they find out that it is a decision with a benchmark behind it.
+        s.group("automatic leaves it on the vertex shader — the measured default", g -> g
+                .check("nothing is drawn from the pool", ctx -> {
                     if (!(Boolean) ctx.get(AVAILABLE)) {
                         return true;
                     }
                     ctx.log("paths: " + RenderPaths.summary());
-                    return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) > 0;
+                    return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) == 0;
+                })
+                .check("and it still draws", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    return RenderPaths.total(RenderPath.VERTEX_SKINNED) > 0;
                 }));
 
         // ⚠️ And the path a client without compute takes, forced — otherwise it is exercised only on

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.client.render.deform;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.prefab.DeformUsage;
+import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -9,39 +9,45 @@ import org.jetbrains.annotations.Nullable;
 /**
  * <b>Which subjects get a deformed copy of their geometry, and which deform in the vertex shader.</b>
  *
- * <p>Both paths draw the same picture. They differ in what they cost, and the costs cross over:
+ * <p>Both paths draw the same picture. They differ in what they cost:
  *
  * <ul>
- *   <li>Deforming into the pool spends VRAM — sixteen bytes a vertex, per subject — and one dispatch,
- *       and then draws for free however many passes the frame has, and costs <b>nothing at all</b> on
- *       a frame where the subject did not move.
+ *   <li>Deforming into the pool spends VRAM — sixteen bytes a vertex, per subject — and one compute
+ *       dispatch, and then draws for free however many passes the frame has, and costs <b>nothing at
+ *       all</b> on a frame where the subject did not move.
  *   <li>Deforming in the vertex shader spends nothing but the skinning itself, again for every vertex
  *       of every pass, and uploads a whole bone palette per instance per frame.
  * </ul>
  *
- * <p>So the pool wins for a subject that is large, close, or drawn several times (a shader pack adds
- * a shadow pass and a G-buffer pass), and loses for a distant crowd where the geometry memory dwarfs
- * the arithmetic saved. Unreal draws the same conclusion and leaves it to a per-asset and
- * per-component setting; its shipping default does not even compile the compute path.
+ * <h2>⚠️⚠️⚠️ The default is the vertex shader, because that is what was measured</h2>
  *
- * <h2>The metric is one this renderer already had</h2>
+ * <p>This class used to try to decide per subject, from the update-rate tier. That is gone, and the
+ * reason is doc 35 §6.5: in a <b>single-pass</b> frame — which is every vanilla frame, because
+ * vanilla draws entities once — deforming into a buffer <b>loses in ten of the eleven configurations
+ * measured</b>, including both of the ones this renderer was built for. A crowd of fifteen hundred
+ * loses 1.5 ms; fifty twenty-thousand-vertex characters lose 0.05 ms of a 0.7 ms frame. Nothing was
+ * faster except a scene with one subject in it, and that was inside the noise.
  *
- * <p>Update-rate tier 1 means "drawn at full rate", which {@code ESUpdateRate} decides from the
- * subject's screen-projected radius — the same measure Unreal picks a mesh LOD with. A subject
- * important enough to animate every frame is a subject worth deforming once instead of once per
- * pass, and one throttled to every second or fourth frame is by definition small or far away.
+ * <p>The arithmetic is not subtle once stated: the vertex shader still runs for every vertex either
+ * way, so the dispatch is not <i>replacing</i> work, it is <i>adding</i> a pass — plus sixteen bytes
+ * written and sixteen read per vertex. What it buys back only exists when the same vertices are
+ * transformed a second time, and in vanilla they never are.
  *
- * <p>⚠️ <b>Deliberately not a new significance system.</b> A second opinion about how important a
- * subject is would be a second thing to tune and a second thing to be wrong, and the first one is
- * already measured, already tested and already driving a decision of exactly this shape.
+ * <p>So there is no cleverness here any more. <b>{@link DeformCacheUsage#AUTO} does not deform</b>, and
+ * this is exactly Unreal's shipping configuration: {@code r.SkinCache.CompileShaders} is 0 by
+ * default, {@code Auto} means "follow the level above", and the level above ships off. An author who
+ * knows something the renderer cannot — that a shader pack will add passes, that this character
+ * barely moves, that this machine is CPU-bound and the palette upload is the problem — says so with
+ * {@link DeformCacheUsage#ENABLED}.
  *
- * <h2>And an author can overrule all of it</h2>
+ * <h2>What would make AUTO worth writing again</h2>
  *
- * <p>{@link DeformUsage} on the renderer component wins over the automatic rule, because the rule
- * cannot see the two things that decide the answer: how many passes the frame will have, and whether
- * this particular character actually moves. A twenty-thousand-vertex model that stands still is the
- * best case there is for the pool, and nothing measurable at draw time distinguishes it from one
- * that never stops — until after the fact.
+ * <p>Three things can flip the answer, and <b>none of them is visible from here</b>: how many passes
+ * the frame will have (unknown until shader-pack support exists), whether this subject is actually
+ * moving (knowable only after the fact, from {@code DeformPool.Slot#isCurrent}), and whether the
+ * frame is CPU-bound (where the deformed path's six-texel instance beats a hundred-and-seventeen-bone
+ * palette's three hundred and fifty-six). Doc 35 Q7 is where that is tracked. Until one of them is
+ * measurable, an automatic rule would be a guess with a tuning knob attached.
  */
 public final class DeformPolicy {
 
@@ -65,13 +71,7 @@ public final class DeformPolicy {
         if (override != null) {
             return override;
         }
-        if (!DeformScheduler.isAvailable()) {
-            return false;
-        }
-        Entity host = renderer.hostEntity();
-        ESEntityRuntime runtime = host == null ? null : ESEntityRuntime.of(host);
-        int updateRate = runtime == null ? 1 : runtime.updateRate().updateRate();
-        return decide(renderer.deformUsage(), host != null, updateRate);
+        return DeformScheduler.isAvailable() && decide(renderer.deformCacheUsage());
     }
 
     /**
@@ -79,34 +79,24 @@ public final class DeformPolicy {
      *
      * <p>Separated so it can be <i>tested</i>: which path a subject takes is invisible on screen and
      * expensive to observe in a running client, and it is the kind of decision that is quietly wrong
-     * for a whole release. Everything above this line is gathering the three inputs.
+     * for a whole release — this project has already shipped one version of it that deformed nothing
+     * at all while the picture looked perfect.
      *
-     * @param inWorld    false for the editor preview, which has no entity behind it
-     * @param updateRate the subject's URO tier — 1 is every frame, and bigger is rarer
+     * <p>⚠️ It takes the author's setting and <b>nothing else</b>, which is the whole point of the
+     * class note: every input an automatic rule would want is either unknowable here or was measured
+     * and found not to help. When one of them becomes measurable it gains a parameter, and this
+     * signature changing is the review that deserves.
      */
-    public static boolean decide(DeformUsage usage, boolean inWorld, int updateRate) {
+    public static boolean decide(DeformCacheUsage usage) {
         return switch (usage) {
-            case NEVER -> false;
-            case ALWAYS -> true;
-            // the editor preview: one subject, looked at closely, and the thing an author is judging
-            // the result by. It is also the case where a pool of one costs nothing.
-            case AUTO -> !inWorld || updateRate
-                    < com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate.UNSEEN_RATE;
-            // ⚠️ AUTO's world rule is NOT "tier 1". The update-rate tiers are Unreal's defaults for
-            // skipping ANIMATION, and they are far more aggressive than they sound: measured, a
-            // humanoid is only at full rate within about 1.3 blocks, and past 1.9 it is already down
-            // to every third frame. Gating deformation on that would mean almost nothing was ever
-            // deformed, which is the state this first ran in — the counters said zero and the
-            // picture said nothing at all.
-            //
-            // What the tier is good for here is the other end: a subject throttled all the way down
-            // is far enough away that it would occupy pool space it barely benefits from.
-            //
-            // ⚠️⚠️ And that is the whole of it, which the bench says is not enough (doc 35 §6.5,
-            // Q6): a crowd that all fits and is all animating takes this path and loses 13% of the
-            // frame rate to it. Until there is a measurement of the other end — a few high-detail
-            // characters — this rule has exactly one scene behind it, and that scene disagrees with
-            // it. NEVER and ALWAYS are how an author escapes it in the meantime.
+            case ENABLED -> true;
+            case DISABLED -> false;
+            // ⚠️⚠️⚠️ Not a placeholder, a measured default — see the class note and doc 35 §6.5.
+            // It is also the same answer in the editor as in the world, deliberately: a preview that
+            // quietly took the other path would be a preview of a frame nobody is going to render,
+            // and "the editor is like the world but not the world" has cost this project a real bug
+            // before. An author who enables the cache sees it enabled in the viewport too.
+            case AUTO -> false;
         };
     }
 
