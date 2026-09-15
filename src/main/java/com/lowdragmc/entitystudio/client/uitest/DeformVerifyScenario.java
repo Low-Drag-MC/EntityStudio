@@ -482,9 +482,43 @@ public class DeformVerifyScenario implements UIScenario {
                     return RenderPaths.total(RenderPath.VERTEX_SKINNED) > 0;
                 }));
 
-        // ⚠️ And the path a client without compute takes, forced — otherwise it is exercised only on
-        // machines this one is not, which is how a fallback rots while still compiling.
-        s.step("pretend this driver has no compute stage", ctx -> {
+        // ------------------------------------------------------- and the global switch, both ways
+        //
+        // ⚠️⚠️⚠️ BOTH DIRECTIONS, AGAINST A PREFAB THAT WANTS THE OPPOSITE. That is not thoroughness,
+        // it is the only way the switch is observable at all now: since AUTO stopped caching,
+        // "forced off" and "no override" give the same answer for an ordinary character, so a test
+        // that forced it off over a default prefab would pass just as happily with the switch
+        // deleted. A mutation that removed it survived exactly that way.
+        //
+        // The switch exists so the bench can drive a whole scene down either path and so the
+        // fallback is run on a machine that would not otherwise take it. Both of those need it to
+        // beat the prefab, which is what these two sections check.
+
+        s.step("force the cache ON over a character that asked for it OFF", ctx -> {
+            SkinnedMeshRendererComponent renderer = renderer(ctx);
+            ctx.require("found the character's renderer", renderer != null);
+            renderer.setDeformCacheUsage(DeformCacheUsage.DISABLED);
+            DeformPolicy.forceDeform(true);
+            RenderPaths.resetTotals();
+        }).settleMs(600);
+
+        s.group("forced on, the switch outranks the prefab", g -> g
+                .check("it deforms in compute even though the prefab said not to", ctx -> {
+                    if (!(Boolean) ctx.get(AVAILABLE)) {
+                        return true;
+                    }
+                    ctx.log("paths: " + RenderPaths.summary());
+                    return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) > 0;
+                }));
+
+        // ⚠️ And the other way: the path a client without compute takes, forced over a prefab that
+        // asked for the cache — otherwise it is exercised only on machines this one is not, which is
+        // how a fallback rots while still compiling.
+        s.step("force the cache OFF over a character that asked for it ON", ctx -> {
+            SkinnedMeshRendererComponent renderer = renderer(ctx);
+            if (renderer != null) {
+                renderer.setDeformCacheUsage(DeformCacheUsage.ENABLED);
+            }
             DeformPolicy.forceDeform(false);
             RenderPaths.resetTotals();
         }).settleMs(600);
@@ -500,8 +534,16 @@ public class DeformVerifyScenario implements UIScenario {
                         RenderPaths.total(RenderPath.CPU) == 0))
                 .screenshot("91_vertex_skinned_in_world");
 
-        s.step("give the driver its compute stage back", ctx ->
-                DeformPolicy.forceDeform(null));
+        // ⚠️ Both of them back, and this matters: the switch is global and the setting is on a
+        // prefab the library keeps, so a run that left either one behind would change what every
+        // scenario after it in this client renders.
+        s.step("put the switch and the prefab back", ctx -> {
+            DeformPolicy.forceDeform(null);
+            SkinnedMeshRendererComponent renderer = renderer(ctx);
+            if (renderer != null) {
+                renderer.setDeformCacheUsage(DeformCacheUsage.AUTO);
+            }
+        });
     }
 
     /** The skinned renderer of the character this scenario put in the editor's preview. */
