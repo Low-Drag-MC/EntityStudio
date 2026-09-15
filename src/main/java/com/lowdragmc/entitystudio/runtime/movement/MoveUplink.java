@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -32,7 +34,7 @@ final class MoveUplink {
     /** Reused: this runs every tick and the message is small and immediately copied out. */
     private final ESStateBytes buffer = new ESStateBytes(96);
 
-    void send(MoveIntent move, Entity entity) {
+    void send(MoveIntent move, Entity entity, MovementComponent mover) {
         recent.addLast(move);
         while (recent.size() > MoveBatch.REDUNDANCY) {
             recent.removeFirst();
@@ -40,9 +42,12 @@ final class MoveUplink {
         // The position is measured AFTER the simulation, because it is the claim the server compares
         // against its own answer for the same move — and the server reaches its answer by applying
         // the same request and then looking. Measuring before would compare two different moments
-        // and disagree by exactly one tick of travel, for ever.
+        // and disagree by exactly one tick of travel, for ever. The state beside it is measured at
+        // the same moment and for the same reason.
+        MoveState state = mover.state();
         MoveBatch batch = new MoveBatch(new ArrayList<>(recent),
-                entity.getX(), entity.getY(), entity.getZ());
+                entity.getX(), entity.getY(), entity.getZ(),
+                state.yaw, state.modeId, MoveBatch.trackOf(state));
         buffer.clear();
         batch.write(buffer);
         PacketDistributor.sendToServer(new MovePayloads.Input(buffer.toByteArray()));

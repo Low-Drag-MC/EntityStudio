@@ -240,7 +240,8 @@ public final class PlayerControlGameTest {
 
         // and now a claim that is plainly wrong
         prediction.receive(new MoveBatch(List.of(MoveIntent.NONE.withSeq(1)),
-                entity.getX() + 5, entity.getY(), entity.getZ()));
+                entity.getX() + 5, entity.getY(), entity.getZ(),
+                mover.state().yaw, mover.state().modeId, MoveBatch.trackOf(mover.state())));
         ESGameTestHelpers.tick(entity);
         MoveCorrection correction = prediction.correctionFor(mover, entity);
         if (correction == null) {
@@ -296,7 +297,8 @@ public final class PlayerControlGameTest {
         character.yaw = 137.5f;
         character.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.CUSTOM_0;
 
-        MoveBatch sent = new MoveBatch(List.of(first, forward(8), forward(9)), 1.5, 2.5, -3.5);
+        MoveBatch sent = new MoveBatch(List.of(first, forward(8), forward(9)), 1.5, 2.5, -3.5,
+                -42.25f, "es:falling", 0.375f);
         ESStateBytes out = new ESStateBytes(64);
         sent.write(out);
         MoveBatch back = MoveBatch.read(ESStateBytes.reading(out.toByteArray()));
@@ -311,6 +313,13 @@ public final class PlayerControlGameTest {
                 MoveFlags.has(arrived.flags, MoveFlags.CUSTOM_0));
         assertEq(helper, "and the position claim", 1.5f, (float) back.clientX(), 1e-6f);
         assertEq(helper, "and its Z", -3.5f, (float) back.clientZ(), 1e-6f);
+        // ⚠️ The three beside the position, because they are what says WHY two sides disagreed, and
+        // a wire field nothing reads back is a field that can be silently dropped. Each is a
+        // different width — a float, a string and a float — so a misordered read shows up here
+        // rather than as a mysterious correction months later.
+        assertEq(helper, "the facing it ended in", -42.25f, back.clientYaw(), 1e-6f);
+        assertEq(helper, "the mode it was in", "es:falling", back.clientMode());
+        assertEq(helper, "and how far into the montage carrying it", 0.375f, back.clientTrack(), 1e-6f);
         helper.succeed();
     }
 
@@ -464,6 +473,11 @@ public final class PlayerControlGameTest {
 
     /** One message, claiming the entity is exactly where the server currently has it. */
     private static MoveBatch batch(StudioEntity entity, MoveIntent move) {
-        return new MoveBatch(List.of(move), entity.getX(), entity.getY(), entity.getZ());
+        // ⚠️ The state is mirrored from the mover rather than made up, so that this really is the
+        // "we agree about everything" message its name says: a claim carrying a made-up mode is a
+        // disagreement, and would read as one the moment anything looks at why a correction fired.
+        var state = entity.movement().state();
+        return new MoveBatch(List.of(move), entity.getX(), entity.getY(), entity.getZ(),
+                state.yaw, state.modeId, MoveBatch.trackOf(state));
     }
 }

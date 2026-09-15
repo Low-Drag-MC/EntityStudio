@@ -1098,7 +1098,7 @@ public abstract class MovementComponent extends ESComponent
         if (uplink == null) {
             uplink = new MoveUplink();
         }
-        uplink.send(intent.withSeq(seq), entity);
+        uplink.send(intent.withSeq(seq), entity, this);
     }
 
     /** Made on the first predicted tick, because only a predicting client ever has one. */

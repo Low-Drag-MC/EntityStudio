@@ -28,7 +28,28 @@ import java.util.List;
  * triggers a correction — which is the only use a server may make of a number a client chose.
  */
 public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
-                        double clientZ) {
+                        double clientZ, float clientYaw, String clientMode, float clientTrack) {
+
+    /** {@link #clientTrack} when no montage is carrying the body — Unreal's own sentinel. */
+    public static final float NO_TRACK = -1f;
+
+    /**
+     * How far into the montage that is carrying {@code state}'s body it is, or {@link #NO_TRACK}.
+     *
+     * <p>Unreal's {@code RootMotionTrackPosition}. Taken from the layered move rather than from the
+     * montage player because <b>this</b> is the number movement actually integrates: the player's
+     * playhead drives the pose, and a side that has not been handed the montage as a <i>move</i> yet
+     * would report a playhead for travel it is not applying.
+     */
+    public static float trackOf(com.lowdragmc.entitystudio.core.movement.MoveState state) {
+        for (var move : state.layered.moves()) {
+            if (move instanceof com.lowdragmc.entitystudio.core.movement.layered
+                    .MontageRootMotionMove montage) {
+                return montage.elapsed;
+            }
+        }
+        return NO_TRACK;
+    }
 
     /** How many ticks of input each message repeats. Three covers two consecutive drops. */
     public static final int REDUNDANCY = 3;
@@ -70,6 +91,17 @@ public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
         out.f64(clientX);
         out.f64(clientY);
         out.f64(clientZ);
+        // ⚠️⚠️ The rest of what the client ended the move in, and it is not diagnostics: a position
+        // is the RESULT of a simulation, so two sides that disagree about where the body is have
+        // already disagreed about something upstream, and comparing only the result says a
+        // divergence happened without ever saying what it was. Unreal sends exactly these beside the
+        // location for the same reason — {@code ClientMovementMode} (a mode mismatch is an immediate
+        // correction there, {@code ServerExceedsAllowablePositionError}) and
+        // {@code RootMotionTrackPosition}, because a montage's playhead IS the body's velocity while
+        // one is carrying it.
+        out.f32(clientYaw);
+        out.utf(clientMode);
+        out.f32(clientTrack);
     }
 
     /**
@@ -110,7 +142,8 @@ public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
             schema.read(move, schema.allMask(), in);
             moves.add(move);
         }
-        return new MoveBatch(moves, in.f64(), in.f64(), in.f64());
+        return new MoveBatch(moves, in.f64(), in.f64(), in.f64(),
+                in.f32(), in.utf(), in.f32());
     }
 
     /**
@@ -121,6 +154,6 @@ public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
      * accepted — which is what a dropped packet already does.
      */
     private static MoveBatch empty() {
-        return new MoveBatch(List.of(), 0, 0, 0);
+        return new MoveBatch(List.of(), 0, 0, 0, 0f, "", NO_TRACK);
     }
 }

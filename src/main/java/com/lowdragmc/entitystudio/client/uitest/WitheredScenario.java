@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredInputExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
+import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -108,6 +109,10 @@ public class WitheredScenario implements UIScenario {
 
     /** The worst {@code Speed} seen during a chain, and the fewest montage moves carried at once. */
     private static final String ATTACK_DRIVE = "es.withered.attack_drive";
+
+    /** Where the view started, and how much it swung in total — the control on the scripted mouse. */
+    private static final String SPUN_FROM = "es.withered.spun_from";
+    private static final String SPUN_TOTAL = "es.withered.spun_total";
 
     /** How far one attack carried the body with nothing held, and with forward held. */
     private static final String ATTACK_TRAVEL_FREE = "es.withered.attack_travel_free";
@@ -954,6 +959,62 @@ public class WitheredScenario implements UIScenario {
             g.step("let go", ctx -> release(ctx));
         });
 
+        // ⚠️⚠️⚠️ <b>The standard the whole prediction arrangement is held to.</b> A correction is not
+        // a feature that fires now and then — it is the answer to "the two sides computed different
+        // things from the same inputs", and with a lossless loopback connection and deterministic
+        // code that must never happen. Unreal's tolerance is the same as ours to the millimetre
+        // ({@code MAXPOSITIONERRORSQUARED = 3} → 1.73 cm, against our 0.017 blocks), and Unreal does
+        // not stutter, because in Unreal the two sides agree.
+        //
+        // <p>Measured from a real session before this existed: <b>20 corrections in 77 seconds</b>,
+        // the worst 1.13 blocks — a visible snap every four seconds. So this starts red on purpose,
+        // and the number it reports is the thing to drive to zero.
+        s.group("ordinary play never makes the server correct the client", g -> {
+            g.timeoutMs(10_000).waitUntil("nothing is playing", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances == null || instances.isEmpty();
+            });
+            g.settleMs(400).step("start counting", ctx -> {
+                release(ctx);
+                MoveDebug.reset();
+                // on for the run, so a red here comes with the line that says what diverged
+                MoveDebug.logCorrections = true;
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(SPUN_FROM, player == null ? 0f : player.getYRot());
+                ctx.put(SPUN_TOTAL, 0f);
+            });
+            // walking while turning, both ways, as a person does
+            spinWhileHolding(g, "walk out turning right", 1f, 0f, 3f, 25);
+            spinWhileHolding(g, "strafe turning left", 0f, 1f, -4f, 25);
+            spinWhileHolding(g, "back up turning right", -1f, 0f, 2f, 25);
+            // and then the two things that carry the body by root motion rather than by locomotion,
+            // which is where a facing that disagrees turns into a position that disagrees
+            g.step("dodge", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.hold(player, 1f, 0f, true);
+                }
+            });
+            g.settleMs(120).step("let shift go", ctx -> release(ctx));
+            spinWhileHolding(g, "turn through the dodge", 0f, 0f, 5f, 30);
+            click(g, "attack");
+            spinWhileHolding(g, "turn through the attack", 0f, 0f, -5f, 40);
+            g.step("stop", ctx -> release(ctx));
+            g.check("the view really did swing during all that", ctx -> {
+                float spun = ctx.get(SPUN_TOTAL);
+                ctx.log("the view turned " + spun + "° in total during the run");
+                return spun > 180f;
+            });
+            g.settleMs(600).check("the server never had to correct anybody", ctx -> {
+                int corrections = MoveDebug.serverCorrections();
+                ctx.log("across a walk, a dodge and an attack on a loopback connection the server "
+                        + "issued " + corrections + " correction(s); this client applied "
+                        + MoveDebug.clientCorrections());
+                return corrections == 0;
+            });
+        });
+
         s.teardown("give the keyboard back", ctx -> release(ctx));
         s.teardown("back to first person", ctx ->
                 ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
@@ -1027,6 +1088,46 @@ public class WitheredScenario implements UIScenario {
             return lightInstance(ctx) == null;
         });
         g.step(label + ": release", ctx -> release(ctx));
+    }
+
+    /**
+     * Holds a direction and <b>swings the view</b> for a while — the thing a person does and a
+     * scripted walk does not.
+     *
+     * <p>⚠️⚠️ The mouse is in here on purpose. A first attempt at this group held keys with the view
+     * locked and came out clean, which proves only that a body walking in a straight line agrees
+     * with itself. The body's facing is what root motion is rotated by and what
+     * {@code CharacterIntentBlock} measures its stick deflection against, so a view that moves is
+     * the difference between the two sides having the same input and merely having the same keys.
+     *
+     * <p>Turned inside the poll rather than once per step, because a single large jump is one tick's
+     * worth of divergence and a person produces one every frame for as long as they are turning.
+     */
+    private static void spinWhileHolding(ScenarioBuilder g, String label, float forward, float strafe,
+                                         float degreesPerPoll, int polls) {
+        g.step(label, ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            if (player != null) {
+                HeldKeys.hold(player, forward, strafe, false);
+            }
+            ctx.put(label + ".polls", 0);
+        });
+        g.timeoutMs(20_000).waitUntil(label + " — and look around", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            if (player != null) {
+                float was = player.getYRot();
+                // vanilla's own mouse path: Entity.turn scales by 0.15, so this is the same
+                // arithmetic a real flick goes through, mixin and input clock included
+                player.turn(degreesPerPoll / 0.15f, 0);
+                // ⚠️ Accumulated so the group can prove the view actually moved. A scripted turn
+                // that silently does nothing looks exactly like a turn that caused no divergence.
+                ctx.put(SPUN_TOTAL, ctx.<Float>get(SPUN_TOTAL)
+                        + Math.abs(net.minecraft.util.Mth.wrapDegrees(player.getYRot() - was)));
+            }
+            int done = ctx.<Integer>get(label + ".polls") + 1;
+            ctx.put(label + ".polls", done);
+            return done >= polls;
+        });
     }
 
     private static void walk(ScenarioBuilder s, String label, float forward, float strafe,

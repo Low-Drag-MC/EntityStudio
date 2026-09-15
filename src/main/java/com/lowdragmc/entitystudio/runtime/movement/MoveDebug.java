@@ -64,25 +64,57 @@ public final class MoveDebug {
      * The server has decided the client is wrong. {@code claim} is where the client said it ended
      * the move, {@code entity} is where the server says it did.
      */
-    static void serverCorrecting(int seq, double[] claim, Entity entity, MovementComponent mover) {
+    static void serverCorrecting(int seq, ServerPrediction.Claim claim, Entity entity,
+                                 MovementComponent mover) {
         serverCorrections++;
         if (!logCorrections) {
             return;
         }
         long tick = entity.level().getGameTime();
-        double dx = entity.getX() - claim[0];
-        double dy = entity.getY() - claim[1];
-        double dz = entity.getZ() - claim[2];
+        double dx = entity.getX() - claim.x();
+        double dy = entity.getY() - claim.y();
+        double dz = entity.getZ() - claim.z();
         MoveState state = mover.state();
+        float track = MoveBatch.trackOf(state);
         EntityStudio.LOGGER.info(
                 "[es][server] correct #{} seq={} tick={} (+{} since last) off by {} ({}, {}, {}) "
-                        + "server=({}, {}, {}) client=({}, {}, {}) yaw={} mode={} carrying={}",
+                        + "server=({}, {}, {}) client=({}, {}, {}) | BLAME {} | yaw {} vs {} | "
+                        + "mode {} vs {} | track {} vs {} | carrying={}",
                 serverCorrections, seq, tick, tick - lastServerTick,
                 round(Math.sqrt(dx * dx + dy * dy + dz * dz)), round(dx), round(dy), round(dz),
                 round(entity.getX()), round(entity.getY()), round(entity.getZ()),
-                round(claim[0]), round(claim[1]), round(claim[2]),
-                round(state.yaw), state.modeId, state.layered.moves());
+                round(claim.x()), round(claim.y()), round(claim.z()),
+                blame(state, claim, track),
+                round(state.yaw), round(claim.yaw()),
+                state.modeId, claim.mode(),
+                round(track), round(claim.track()),
+                state.layered.moves());
         lastServerTick = tick;
+    }
+
+    /**
+     * <b>The first thing the two sides disagreed about that movement is computed from</b> — not the
+     * position, which is the result.
+     *
+     * <p>Ordered by how completely each one changes the answer: a different mode ran different
+     * physics for the whole tick, a different track position read the travel out of a different
+     * frame of the clip, and a different facing pointed the same travel somewhere else. Anything
+     * left over means the two sides genuinely ran the same simulation and still parted, which is a
+     * different and much more interesting problem — floating point, or an input one of them never
+     * saw.
+     */
+    private static String blame(MoveState state, ServerPrediction.Claim claim, float track) {
+        if (!state.modeId.equals(claim.mode())) {
+            return "MODE";
+        }
+        if (Math.abs(track - claim.track()) > 1e-4f) {
+            return track == MoveBatch.NO_TRACK || claim.track() == MoveBatch.NO_TRACK
+                    ? "MONTAGE PRESENCE" : "MONTAGE PLAYHEAD";
+        }
+        if (Math.abs(net.minecraft.util.Mth.wrapDegrees(state.yaw - claim.yaw())) > 0.5f) {
+            return "FACING";
+        }
+        return "NOTHING UPSTREAM — same mode, same playhead, same facing, different answer";
     }
 
     /** The client has put itself back and replayed. {@code jumped} is what the body visibly moved. */

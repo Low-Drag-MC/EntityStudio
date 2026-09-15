@@ -84,7 +84,19 @@ public final class ServerPrediction {
      * off entirely, silently, for the rest of the session</b>. Keyed by move, the comparison happens
      * whenever the move it describes is simulated, backlog or no backlog.
      */
-    private final TreeMap<Integer, double[]> claims = new TreeMap<>();
+    private final TreeMap<Integer, Claim> claims = new TreeMap<>();
+
+    /**
+     * Everything the client says it ended a move in — not just where it ended up.
+     *
+     * <p>⚠️ The position alone can only report <i>that</i> the two sides disagree. Every one of the
+     * others is something movement is computed <b>from</b>, so a mismatch in one of them is the
+     * <i>cause</i> and the position is merely the symptom: the facing is what a montage's travel is
+     * rotated by, the mode decides which physics ran at all, and the track position is where in the
+     * clip the travel was read from. Unreal carries the same three beside its {@code ClientLoc}.
+     */
+    public record Claim(double x, double y, double z, float yaw, String mode, float track) {
+    }
 
     /**
      * The move a correction was last sent about, and whether there has been one.
@@ -135,7 +147,8 @@ public final class ServerPrediction {
             // the claim belongs to the newest move in the message, because that is the one the
             // client had applied when it measured itself
             if (newest > Integer.MIN_VALUE) {
-                claims.put(newest, new double[]{batch.clientX(), batch.clientY(), batch.clientZ()});
+                claims.put(newest, new Claim(batch.clientX(), batch.clientY(), batch.clientZ(),
+                        batch.clientYaw(), batch.clientMode(), batch.clientTrack()));
                 while (claims.size() > MAX_CLAIMS) {
                     claims.pollFirstEntry();
                 }
@@ -220,7 +233,7 @@ public final class ServerPrediction {
     @Nullable
     public MoveCorrection correctionFor(MovementComponent mover, Entity entity) {
         synchronized (this) {
-            double[] claim = claims.remove(lastAppliedSeq);
+            Claim claim = claims.remove(lastAppliedSeq);
             // everything older describes a moment that has passed and will never be compared
             claims.headMap(lastAppliedSeq, true).clear();
             if (claim == null) {
@@ -229,9 +242,9 @@ public final class ServerPrediction {
             if (everCorrected && lastAppliedSeq - lastCorrectionSeq < CORRECTION_COOLDOWN) {
                 return null;
             }
-            double dx = entity.getX() - claim[0];
-            double dy = entity.getY() - claim[1];
-            double dz = entity.getZ() - claim[2];
+            double dx = entity.getX() - claim.x();
+            double dy = entity.getY() - claim.y();
+            double dz = entity.getZ() - claim.z();
             if (dx * dx + dy * dy + dz * dz
                     <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE) {
                 return null;
