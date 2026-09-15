@@ -1163,10 +1163,12 @@ public abstract class MovementComponent extends ESComponent
         }
         noteVisualDisplacement(entity, wasX, wasY, wasZ);
         correctionsApplied++;
-        correctionDistance += Math.sqrt((entity.getX() - wasX) * (entity.getX() - wasX)
+        double jumped = Math.sqrt((entity.getX() - wasX) * (entity.getX() - wasX)
                 + (entity.getY() - wasY) * (entity.getY() - wasY)
                 + (entity.getZ() - wasZ) * (entity.getZ() - wasZ));
+        correctionDistance += jumped;
         correctionRise += entity.getY() - wasY;
+        MoveDebug.clientCorrected(correction.seq(), jumped, entity, this);
     }
 
     /**

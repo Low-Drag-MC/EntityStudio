@@ -230,6 +230,10 @@ public final class ESCommands {
                 .then(Commands.literal("gravity")
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
                                 .executes(ESCommands::setGravity)))
+                .then(Commands.literal("movelog")
+                        .executes(ESCommands::moveLogReport)
+                        .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                .executes(ESCommands::setMoveLog)))
                 .then(Commands.literal("clear").executes(ESCommands::clear));
     }
 
@@ -310,6 +314,36 @@ public final class ESCommands {
         }
         context.getSource().sendSuccess(
                 () -> Component.literal(name + " = " + value + " on #" + entity.getId()), false);
+        return 1;
+    }
+
+    /**
+     * <b>{@code /es movelog <true|false>}</b> — write a line for every server correction, from both
+     * sides, so a snap can be read back instead of described. {@code /es movelog} on its own reports
+     * how many each side has seen since it was turned on.
+     *
+     * <p>See {@link com.lowdragmc.entitystudio.runtime.movement.MoveDebug} for what the lines mean
+     * and which fields to compare between them.
+     */
+    private static int setMoveLog(CommandContext<CommandSourceStack> context) {
+        boolean enabled = BoolArgumentType.getBool(context, "enabled");
+        com.lowdragmc.entitystudio.runtime.movement.MoveDebug.logCorrections = enabled;
+        if (enabled) {
+            com.lowdragmc.entitystudio.runtime.movement.MoveDebug.reset();
+        }
+        context.getSource().sendSuccess(() -> Component.literal(enabled
+                ? "[es] logging every movement correction — play, then run /es movelog to count them"
+                : "[es] movement correction logging off"), false);
+        return 1;
+    }
+
+    private static int moveLogReport(CommandContext<CommandSourceStack> context) {
+        int server = com.lowdragmc.entitystudio.runtime.movement.MoveDebug.serverCorrections();
+        int client = com.lowdragmc.entitystudio.runtime.movement.MoveDebug.clientCorrections();
+        context.getSource().sendSuccess(() -> Component.literal(
+                "[es] the server issued " + server + " correction(s); this client applied " + client
+                        + (com.lowdragmc.entitystudio.runtime.movement.MoveDebug.logCorrections
+                        ? " (logging is on)" : " (logging is OFF — /es movelog true)")), false);
         return 1;
     }
 

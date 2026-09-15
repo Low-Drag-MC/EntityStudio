@@ -238,6 +238,7 @@ public final class ServerPrediction {
             }
             everCorrected = true;
             lastCorrectionSeq = lastAppliedSeq;
+            MoveDebug.serverCorrecting(lastAppliedSeq, claim, entity, mover);
             return MoveCorrection.of(lastAppliedSeq, entity.getX(), entity.getY(), entity.getZ(),
                     mover);
         }
