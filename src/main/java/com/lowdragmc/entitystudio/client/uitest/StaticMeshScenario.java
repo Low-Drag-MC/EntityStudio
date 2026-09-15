@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -354,6 +356,34 @@ public class StaticMeshScenario implements UIScenario {
                 }));
 
         s.step("turn it back off", ctx -> forEachProp(ctx, r -> r.setSortMode(MeshSortMode.NONE)));
+
+        // ⚠️⚠️⚠️ AND TAKE THE GLASS PROP'S ASSETS BACK OUT OF THE LIBRARY. The library lives in the
+        // shard's run directory and SURVIVES THE RUN, so a fixture that writes one leaves it for
+        // every scenario in every later run — which is how adding this feature turned es_anim_dynamics
+        // red on an assertion about physics, in a shard it was running alone in. The OBJ source
+        // above is removed for exactly this reason; the mesh and material need it just as much.
+        s.teardown("take the see-through prop back out of the library", ctx -> {
+            removeAsset(ctx, com.lowdragmc.entitystudio.gui.editor.resource.MeshResource.INSTANCE,
+                    "GlassPropCube");
+            removeAsset(ctx, com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource.INSTANCE,
+                    "GlassPropMaterial");
+        });
+    }
+
+    /** Deletes every resource of that name from the library, so a later run does not inherit it. */
+    private static void removeAsset(TestContext ctx, Resource<?> resource, String name) {
+        var provider = EsUiTest.fileProvider(resource);
+        if (provider == null) {
+            return;
+        }
+        List<IResourcePath> doomed = new ArrayList<>();
+        for (var entry : provider) {
+            if (name.equals(provider.getResourceName(entry.getKey()))) {
+                doomed.add(entry.getKey());
+            }
+        }
+        ctx.log("removing " + doomed.size() + " leftover " + name);
+        doomed.forEach(provider::removeResource);
     }
 
     /** Where any spawned prop was last sorted from, in its own model space. */
