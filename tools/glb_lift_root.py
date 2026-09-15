@@ -6,9 +6,18 @@ motion in the pose on purpose, so the fix belongs in the file, not downstream.
 
 Only the BIN chunk's float values change; the JSON chunk is untouched, so the file keeps its size
 and every other accessor its bytes. Refuses to run when the accessor carries min/max bounds
-(which would need the JSON rewritten) or is shared with a joint that is not the one named.
+(which would need the JSON rewritten) or is shared with a joint outside the set named.
 
     python tools/glb_lift_root.py <file.glb> --joint Root --below -2 --lift 5.0 [--dry-run]
+
+⚠️ The root is not the only joint an action like that sinks: the rig's IK helpers (hf_man:
+Leg_ik_L/R, IK_tool_L/R, bei_L/R, Tool_s_L/R, tuoshou_L/R) sit beside the root under the armature,
+not under it, so lifting Root alone leaves them five blocks down — unseen by the skinned mesh,
+seen by every skeletal control that reads them (foot placement reads Leg_ik_*). Lift the whole
+top level together; a comma-separated set does that in one pass, and an accessor two of them
+share (Tool_s_L/tuoshou_L in LT45) is then allowed:
+
+    python tools/glb_lift_root.py hf_man.glb --joint Leg_ik_L,Leg_ik_R,IK_tool_L,IK_tool_R,bei_L,bei_R,Tool_s_L,Tool_s_R,tuoshou_L,tuoshou_R
 """
 import argparse
 import json
@@ -20,7 +29,8 @@ import sys
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("glb")
-    ap.add_argument("--joint", default="Root")
+    ap.add_argument("--joint", default="Root",
+                    help="the joint, or a comma-separated set — an accessor shared between joints of the set is fine")
     ap.add_argument("--below", type=float, default=-2.0, help="patch clips whose mean Y of the joint is below this")
     ap.add_argument("--lift", type=float, default=5.0)
     ap.add_argument("--dry-run", action="store_true")
@@ -41,10 +51,12 @@ def main():
     bin_start = bin_off + 8
 
     nodes = gltf["nodes"]
-    joints = [i for i, n in enumerate(nodes) if n.get("name") == args.joint]
-    if len(joints) != 1:
-        sys.exit(f"expected one node called {args.joint}, found {len(joints)}")
-    joint = joints[0]
+    joint_set = set()
+    for name in args.joint.split(","):
+        found = [i for i, n in enumerate(nodes) if n.get("name") == name]
+        if len(found) != 1:
+            sys.exit(f"expected one node called {name}, found {len(found)}")
+        joint_set.add(found[0])
     accessors = gltf["accessors"]
     views = gltf["bufferViews"]
 
@@ -57,9 +69,9 @@ def main():
 
     patched = []
     for acc_index, who in users.items():
-        if not any(n == joint and p == "translation" for (_, n, p) in who):
+        if not any(n in joint_set and p == "translation" for (_, n, p) in who):
             continue
-        if any(not (n == joint and p == "translation") for (_, n, p) in who):
+        if any(not (n in joint_set and p == "translation") for (_, n, p) in who):
             sys.exit(f"accessor {acc_index} is shared with another target: {who}")
         acc = accessors[acc_index]
         if acc["componentType"] != 5126 or acc["type"] != "VEC3":

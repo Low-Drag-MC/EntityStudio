@@ -60,10 +60,31 @@ public final class BlockColumnProbe implements GroundProbe {
     private final Entity entity;
     private final Level level;
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+    /** See {@link #setGrounded}: written by the game thread once a frame, read by the worker. */
+    private volatile boolean grounded;
 
     public BlockColumnProbe(Entity entity) {
         this.entity = entity;
         this.level = entity.level();
+        this.grounded = entity.onGround();
+    }
+
+    /**
+     * Whether the body stands on something, as of this frame — the answer {@link #isOnGround} gives
+     * the worker until the next one.
+     *
+     * <p>⚠️ Unreal asks the movement component ({@code IsMovingOnGround()}: the mode is Walking),
+     * never the physics flag, and so must this. Vanilla's {@code onGround} on a client's copy of a
+     * body the mover moves is a tick older than the mover's own state and, measured, false on nine
+     * frames in ten of a walk — it is broadcast by the chunk map before the entity ticks, and the
+     * mover's channel carries the real one ({@code CharacterMoveBlock.grounded}, see
+     * {@code SimulatedBackend}). Read that flag and the node hands the feet back to the animation
+     * for most of every stride; the staircase scenario counts the frames. The host snapshots the
+     * mover's answer here on the game thread ({@code AnimationBlueprintComponent}), because the
+     * mover's state is a block the game thread swaps and not a thing to peek at from a worker.
+     */
+    public void setGrounded(boolean grounded) {
+        this.grounded = grounded;
     }
 
     /**
@@ -195,7 +216,7 @@ public final class BlockColumnProbe implements GroundProbe {
 
     @Override
     public boolean isOnGround() {
-        return entity.onGround();
+        return grounded;
     }
 
     @Override

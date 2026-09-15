@@ -1621,14 +1621,20 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         current.instance().setHost(owner);
-        current.instance().setMovementSource(
-                owner.getComponentInParent(com.lowdragmc.entitystudio.runtime.movement.MovementView.class));
+        var mover = owner.getComponentInParent(com.lowdragmc.entitystudio.runtime.movement.MovementView.class);
+        current.instance().setMovementSource(mover);
         // a preview honours an event's "not in the editor"; a dedicated server drops what opted out
         // of it — for the graph's own queue as much as for the montage's, which is what the old
         // literal false here got wrong
         var tree = owner.tree();
         var host = tree == null ? null : tree.host();
-        current.instance().setGroundProbe(groundProbeFor(host));
+        var probe = groundProbeFor(host);
+        current.instance().setGroundProbe(probe);
+        if (probe instanceof com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe blocks && host != null) {
+            // Unreal's IsMovingOnGround(): the mover's word, not vanilla's flag — see the setter
+            blocks.setGrounded(mover instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView legs
+                    ? legs.isGrounded() : host.onGround());
+        }
         current.instance().setNotifyEnvironment(liveIr != null || (tree != null && tree.isEditor()),
                 isDedicatedServer());
         var env = current.instance().notifyEnvironment();
@@ -2779,6 +2785,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.flat(0f);
     private transient com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbe;
     private transient net.minecraft.world.entity.Entity groundProbeHost;
+    /** What a graph with no entity under it stands on — the editor's Floor switch, or the plain floor line. */
+    private transient java.util.function.Supplier<com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe> previewGround =
+            () -> PREVIEW_GROUND;
+
+    /**
+     * The ground a preview's Foot Placement probes, read every update — the ABP editor hands in
+     * its View menu's Floor ({@code PreviewFloor.probe}), so switching it off takes the ground away
+     * under the feet the next frame.
+     */
+    public void setPreviewGround(java.util.function.Supplier<com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe> ground) {
+        this.previewGround = ground == null ? () -> PREVIEW_GROUND : ground;
+    }
 
     /**
      * What Foot Placement reads the ground through — see {@code GroundProbe}. A block probe on a
@@ -2789,7 +2807,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe groundProbeFor(
             @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity host) {
         if (host == null) {
-            return PREVIEW_GROUND;
+            return previewGround.get();
         }
         if (!host.level().isClientSide) {
             return com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.NONE;
