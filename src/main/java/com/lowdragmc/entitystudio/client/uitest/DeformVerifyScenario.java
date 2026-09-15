@@ -24,6 +24,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
@@ -65,6 +66,8 @@ public class DeformVerifyScenario implements UIScenario {
     private static final String PREVIEW_MODEL = "deform_preview_model";
     /** The viewport as the vertex-shader path drew it, to compare the compute path against. */
     private static final String EDITOR_BEFORE = "deform_editor_before";
+    /** Where the player stood before this scenario lifted them, so the teardown can put them back. */
+    private static final String CAMERA_HOME = "deform_camera_home";
     /**
      * How much of the viewport may differ between the two paths, as a percentage.
      *
@@ -365,6 +368,7 @@ public class DeformVerifyScenario implements UIScenario {
         s.setGameMode(GameType.SPECTATOR)
                 .server("lift the camera off the ground", sc -> {
                     var player = sc.player();
+                    sc.put(CAMERA_HOME, player.position());
                     player.connection.teleport(player.getX(), player.getY() + 6, player.getZ(), 0f, 0f);
                 })
                 .server("spawn it and hold it up", sc -> {
@@ -544,6 +548,30 @@ public class DeformVerifyScenario implements UIScenario {
                 renderer.setDeformCacheUsage(DeformCacheUsage.AUTO);
             }
         });
+
+        // ⚠️⚠️⚠️ AND THE WORLD BACK, which this scenario did not do and should have from the day it
+        // spawned anything. Without these it leaves a character in the air with gravity off, the
+        // player in spectator, and the camera six blocks up — none of it visible from inside this
+        // file, and all of it inherited by whatever runs next in the same client.
+        //
+        // Nothing has been observed failing because of it. It is here because a scenario that
+        // changes the world and does not change it back is a trap armed for whoever the shard
+        // balancer happens to put behind it, and "no victim yet" is not a property worth relying on.
+        // BenchScenario, which spawns far more, has had this teardown all along.
+        s.teardownServer("take the subject back out of the world", sc -> sc.server().getCommands()
+                        .performPrefixedCommand(sc.player().createCommandSourceStack()
+                                .withPermission(4).withSuppressedOutput(), "es clear"))
+                .teardownServer("give the world its gravity back", sc -> sc.server().getCommands()
+                        .performPrefixedCommand(sc.player().createCommandSourceStack()
+                                .withPermission(4).withSuppressedOutput(), "es gravity true"))
+                .teardownServer("put the player back in creative",
+                        sc -> sc.player().setGameMode(GameType.CREATIVE))
+                .teardownServer("and back on the ground", sc -> {
+                    Vec3 home = sc.get(CAMERA_HOME);
+                    if (home != null) {
+                        sc.player().connection.teleport(home.x, home.y, home.z, 0f, 0f);
+                    }
+                });
     }
 
     /** The skinned renderer of the character this scenario put in the editor's preview. */
