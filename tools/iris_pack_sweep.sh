@@ -67,10 +67,14 @@ EOF
 
     shots="$OUT/${name%.zip}"
     rm -rf "$shots"
+    mkdir -p "$shots"
     if [ -d build/ldlib2-uitest/screenshots/es_iris ]; then
-        mkdir -p "$shots"
         cp build/ldlib2-uitest/screenshots/es_iris/*.png "$shots"/ 2>/dev/null
     fi
+    # ⚠️ The scenario's own numbers — the pixel counts and the lighting ratio — go to report.json
+    # and NOT to the console, so without this line every per-pack measurement is destroyed by the
+    # next pack's run. That is how the first sweep ended with 23 verdicts and no data behind them.
+    cp build/ldlib2-uitest/report.json "$shots"/ 2>/dev/null
 done
 
 echo
