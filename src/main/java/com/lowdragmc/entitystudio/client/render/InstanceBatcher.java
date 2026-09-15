@@ -25,6 +25,7 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,12 +82,36 @@ public final class InstanceBatcher {
         }
     }
 
+    /**
+     * One group's per-instance data, packed end to end.
+     *
+     * <p>⚠️ A growable array rather than a list of per-instance arrays, and the Group itself is
+     * recycled ({@link #takeGroup()}), so a steady scene allocates <b>nothing</b> here after the
+     * first few frames. It used to be a {@code float[]} per instance per frame: a 24-bone character
+     * is 77 texels, so 1497 of them made 1.8 MB of garbage every frame, at 100 fps.
+     */
     private static final class Group {
-        private final List<float[]> instances = new ArrayList<>();
+        private float[] data = new float[0];
+        private int floats;
         private int paletteTexels = -1;
+
+        int instanceCount() {
+            int stride = (HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL;
+            return stride <= 0 ? 0 : floats / stride;
+        }
     }
 
     private static final Map<GroupKey, Group> GROUPS = new LinkedHashMap<>();
+
+    /**
+     * Groups from previous frames, kept for their arrays.
+     *
+     * <p>⚠️ {@link #GROUPS} is still cleared every frame — the <b>keys</b> must not survive, because
+     * one of them holds a {@link MeshRenderData} that a resource reload may have closed. What
+     * survives is the storage, which has no identity and nothing to go stale.
+     */
+    private static final List<Group> GROUP_POOL = new ArrayList<>();
+    private static int groupsUsed;
 
     private static FloatBuffer uploadBuffer;
     private static int instanceBuffer = -1;
@@ -123,7 +148,7 @@ public final class InstanceBatcher {
         MeshRenderData.Binding binding = slot != null ? MeshRenderData.Binding.DEFORMED
                 : palette != null ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID;
         Group group = GROUPS.computeIfAbsent(GroupKey.of(mesh, section, material, binding),
-                key -> new Group());
+                key -> takeGroup());
         float r = material.r();
         float g = material.g();
         float b = material.b();
@@ -144,8 +169,14 @@ public final class InstanceBatcher {
             }
             return;
         }
-        float[] data = new float[(HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL];
-        int at = 0;
+        // straight into the group's own storage, growing it by doubling — no per-instance array
+        int needed = (HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL;
+        if (group.data.length < group.floats + needed) {
+            group.data = Arrays.copyOf(group.data,
+                    Math.max(group.floats + needed, Math.max(group.data.length * 2, 1024)));
+        }
+        float[] data = group.data;
+        int at = group.floats;
         // model matrix as three affine rows; JOML's mNM is column N, row M
         at = putRow(data, at, modelMatrix.m00(), modelMatrix.m10(), modelMatrix.m20(), modelMatrix.m30());
         at = putRow(data, at, modelMatrix.m01(), modelMatrix.m11(), modelMatrix.m21(), modelMatrix.m31());
@@ -154,7 +185,7 @@ public final class InstanceBatcher {
         at = putRow(data, at, packedLight & 0xFFFF, packedLight >> 16 & 0xFFFF,
                 packedOverlay & 0xFFFF, packedOverlay >> 16 & 0xFFFF);
         if (binding == MeshRenderData.Binding.DEFORMED) {
-            putRow(data, at, slot.offset(), 0f, 0f, 0f);
+            at = putRow(data, at, slot.offset(), 0f, 0f, 0f);
         } else if (binding == MeshRenderData.Binding.SKINNED) {
             for (int i = 0; i < palette.size(); i++) {
                 Matrix4f m = palette.matrix(i);
@@ -163,7 +194,18 @@ public final class InstanceBatcher {
                 at = putRow(data, at, m.m02(), m.m12(), m.m22(), m.m32());
             }
         }
-        group.instances.add(data);
+        group.floats = at;
+    }
+
+    /** A group to fill this frame, reusing one from a previous frame when there is one. */
+    private static Group takeGroup() {
+        if (groupsUsed == GROUP_POOL.size()) {
+            GROUP_POOL.add(new Group());
+        }
+        Group group = GROUP_POOL.get(groupsUsed++);
+        group.floats = 0;
+        group.paletteTexels = -1;
+        return group;
     }
 
     private static int putRow(float[] out, int at, float x, float y, float z, float w) {
@@ -180,7 +222,7 @@ public final class InstanceBatcher {
             return;
         }
         if (!isAvailable()) {
-            GROUPS.clear();
+            releaseGroups();
             return;
         }
         // ⚠️ The uniform-location cache is only good within a frame — see bindInstanceData
@@ -205,7 +247,7 @@ public final class InstanceBatcher {
             }
         }
 
-        GROUPS.clear();
+        releaseGroups();
         minecraft.gameRenderer.overlayTexture().teardownOverlayColor();
         minecraft.gameRenderer.lightTexture().turnOffLightLayer();
         RenderSystem.enableCull();
@@ -213,13 +255,55 @@ public final class InstanceBatcher {
         RenderSystem.activeTexture(GL15.GL_TEXTURE0);
     }
 
+    /**
+     * Forgets this frame's grouping and hands every group back to the pool.
+     *
+     * <p>⚠️ The keys go, the storage stays. A key holds a {@link MeshRenderData} that a resource
+     * reload may close, so keeping one across a frame would be keeping a reference to a deleted
+     * buffer; the arrays behind the groups have no identity and nothing to go stale.
+     */
+    private static void releaseGroups() {
+        GROUPS.clear();
+        groupsUsed = 0;
+    }
+
+    /**
+     * Frees everything this class holds — through {@code ESRenderCaches}, on logout and re-import.
+     *
+     * <p>⚠️ Nothing used to free any of it. The instance buffer, its texture and the native upload
+     * buffer were allocated on first draw and held for the life of the process; they are singletons
+     * so it never grew, which is exactly why it went unnoticed. The pooled group arrays are the new
+     * arrival and the reason this got written: they are bounded by the busiest frame the session
+     * ever had, and a player who leaves a two-thousand-mob world should not still be holding it.
+     */
+    public static void releaseAll() {
+        RenderSystem.assertOnRenderThread();
+        releaseGroups();
+        GROUP_POOL.clear();
+        if (uploadBuffer != null) {
+            MemoryUtil.memFree(uploadBuffer);
+            uploadBuffer = null;
+        }
+        if (instanceBuffer >= 0) {
+            GlStateManager._glDeleteBuffers(instanceBuffer);
+            instanceBuffer = -1;
+        }
+        if (instanceTexture >= 0) {
+            GlStateManager._deleteTexture(instanceTexture);
+            instanceTexture = -1;
+        }
+        boundProgram = -1;
+        strideLocation = -1;
+        samplerLocation = -1;
+    }
+
     private static void drawGroup(ShaderInstance shader, GroupKey key, Group group, Minecraft minecraft) {
         MeshRenderData mesh = key.mesh();
-        if (group.instances.isEmpty()) {
+        if (group.floats == 0) {
             return;
         }
         int strideTexels = HEADER_TEXELS + group.paletteTexels;
-        int floats = strideTexels * FLOATS_PER_TEXEL * group.instances.size();
+        int floats = group.floats;
         if (uploadBuffer == null || uploadBuffer.capacity() < floats) {
             if (uploadBuffer != null) {
                 MemoryUtil.memFree(uploadBuffer);
@@ -227,9 +311,7 @@ public final class InstanceBatcher {
             uploadBuffer = MemoryUtil.memAllocFloat(Math.max(floats, 4096));
         }
         uploadBuffer.clear();
-        for (float[] instance : group.instances) {
-            uploadBuffer.put(instance);
-        }
+        uploadBuffer.put(group.data, 0, floats);
         uploadBuffer.flip();
 
         ensureBuffers();
@@ -264,7 +346,7 @@ public final class InstanceBatcher {
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING,
                     DeformScheduler.poolBufferId());
         }
-        mesh.draw(mesh.streams().section(key.section()), key.binding(), group.instances.size());
+        mesh.draw(mesh.streams().section(key.section()), key.binding(), group.instanceCount());
         StudioProfiler.countDraw();   // ONE draw call for the whole group — that is the point
         // and the always-on counter says the same thing, so a scenario can prove the batching
         // happened by comparing this against the submeshes that queued (RenderPaths.count)
