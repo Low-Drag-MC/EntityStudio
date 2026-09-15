@@ -60,6 +60,19 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /** See {@link #setMovementSource}. */
     @Nullable
     private Object movementSource;
+    /**
+     * The screen-size tier the host is being evaluated at — what a skeletal control's LOD threshold
+     * is compared against. 0 is the biggest on screen, and the editor preview; see
+     * {@link com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha#lodThreshold}.
+     */
+    private int lodLevel;
+    /**
+     * The rig's matrix into the level, entity and all — Unreal's {@code GetComponentTransform()},
+     * which its controls read for {@code WorldSpace} and the editor's gizmos read to draw where a
+     * bone is. Written by the host on the game thread before the frame ({@link #setRigToWorld}),
+     * read on whichever thread evaluates; identity for a graph nothing has placed in a level.
+     */
+    private final org.joml.Matrix4f rigToWorld = new org.joml.Matrix4f();
 
     /**
      * What derives this graph's parameters each update, or null when the blueprint has no Event
@@ -285,6 +298,34 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
 
     @Nullable
     private java.util.List<com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode> animDynamicsNodes;
+
+    /**
+     * <b>Every node of one type in this graph</b>, collected once per type and kept — the general
+     * form of {@link #animDynamicsNodes()}, for the editor's gizmos and readouts (an Observe Bone's
+     * triad, later an IK goal), which ask every frame and must not walk the tree to answer.
+     *
+     * <p>⚠️ The main graph's roots only, not the linked layers': a layer is its own instance with
+     * its own answer, and whoever draws for both asks both ({@link #linkedInstances()}).
+     */
+    @SuppressWarnings("unchecked")
+    public <T extends com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode> java.util.List<T> nodesOf(Class<T> type) {
+        java.util.List<?> cached = nodesByType.get(type);
+        if (cached == null) {
+            java.util.List<T> found = new java.util.ArrayList<>();
+            for (com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode root : binding.graph().allRoots()) {
+                root.visitSubtree(node -> {
+                    if (type.isInstance(node)) {
+                        found.add(type.cast(node));
+                    }
+                });
+            }
+            cached = java.util.List.copyOf(found);
+            nodesByType.put(type, cached);
+        }
+        return (java.util.List<T>) cached;
+    }
+
+    private final java.util.Map<Class<?>, java.util.List<?>> nodesByType = new java.util.HashMap<>();
 
     /**
      * The first Blend Space node in the graph, for tooling that wants to look inside one — the
@@ -1499,6 +1540,31 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     public void setMovementSource(@Nullable Object source) {
         this.movementSource = source;
+    }
+
+    /** See {@link #lodLevel}. The host sets it once per frame, before the update. */
+    public void setLodLevel(int level) {
+        this.lodLevel = Math.max(0, level);
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.setLodLevel(level);
+        }
+    }
+
+    public int lodLevel() {
+        return lodLevel;
+    }
+
+    /** See {@link #rigToWorld}. The host sets it once per frame, before the update. */
+    public void setRigToWorld(org.joml.Matrix4f matrix) {
+        rigToWorld.set(matrix);
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.setRigToWorld(matrix);
+        }
+    }
+
+    /** ⚠️ Read-only by contract: the nodes read it on a worker while nothing writes it. */
+    public org.joml.Matrix4f rigToWorld() {
+        return rigToWorld;
     }
 
     @Nullable

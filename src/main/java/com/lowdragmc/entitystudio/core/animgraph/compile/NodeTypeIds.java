@@ -42,10 +42,25 @@ public final class NodeTypeIds {
     public static final String AIM_OFFSET = "anim.aim_offset";
     /**
      * A run of bones that swings (Unreal's Anim Dynamics). Pose input {@code source}, value input
-     * {@code alpha}; options {@code rootBone}, {@code tipBone}, the solver's own numbers, and
-     * {@code limits} as one {@code String[]} of {@code AnimPhysSphericalLimit} rows.
+     * {@code alpha}; options {@code rootBone}, {@code tipBone}, the solver's own numbers under
+     * {@code AnimDynamicsSettings}' field names, and three packed lists — {@code bodies},
+     * {@code sphericalLimits}, {@code planarLimits} — each one String of {@code ;}-separated rows
+     * (see {@code AnimDynamicsEditorNode.ROW_SEPARATOR}).
      */
     public static final String ANIM_DYNAMICS = "anim.anim_dynamics";
+    /**
+     * Reads one bone out of the pose for the author to look at (Unreal's Observe Bone) — the first
+     * of the skeletal controls, and the tool every other one is tuned with. Options {@code bone},
+     * {@code displaySpace} ({@link com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace}
+     * by name), {@code relativeToRefPose}.
+     *
+     * <p>Every skeletal control (this and the ones after it) also carries: pose input
+     * {@code source}, value pins {@code alpha} (Float) and {@code enabled} (Bool), and the options
+     * of {@link com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha} under their
+     * field names, nested ones joined with {@link SettingsOptions#NESTED}
+     * ({@code alphaScaleBiasClamp/clampMin}) — read by {@link SettingsOptions}.
+     */
+    public static final String OBSERVE_BONE = "anim.observe_bone";
     /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a

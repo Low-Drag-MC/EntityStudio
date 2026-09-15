@@ -48,5 +48,11 @@ public final class ESEditorGizmos {
         ComponentGizmos.register(
                 ESComponents.of(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE),
                 WorldUIGizmo.KIND, new WorldUIGizmo());
+        // the bones the blueprint's Observe Bone nodes are watching — the same registration, for
+        // the same reason: a skeletal control is a node in the graph, drawn over the previewed rig
+        ComponentGizmos.register(
+                ESComponents.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                ObserveBoneGizmo.KIND, new ObserveBoneGizmo());
     }
 }

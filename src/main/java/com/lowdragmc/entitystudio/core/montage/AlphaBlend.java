@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A value that travels from where it is to where it is asked to be over a blend time, along an
@@ -26,6 +28,13 @@ public final class AlphaBlend {
     public static final float DEFAULT_BLEND_TIME = 0.2f;
 
     private AlphaBlendOption option = AlphaBlendOption.DEFAULT;
+    /**
+     * The drawn shape {@link AlphaBlendOption#CUSTOM} reads — Unreal's {@code CustomCurve}
+     * ({@code AlphaBlend.h}), null for the built-in shapes and for a Custom blend nobody drew, which
+     * is linear either way ({@link AlphaBlendOption#apply(float, BlendCurve)}).
+     */
+    @Nullable
+    private BlendCurve customCurve;
     private float blendTime;
     /** The linear alpha, 0..1. */
     private float alphaLerp;
@@ -100,7 +109,7 @@ public final class AlphaBlend {
     /** {@code SetAlpha}: writes the blended value at once. */
     public void setAlpha(float alpha) {
         alphaLerp = alpha < 0f ? 0f : alpha > 1f ? 1f : alpha;
-        alphaBlend = option.apply(alphaLerp);
+        alphaBlend = option.apply(alphaLerp, customCurve);
         blendedValue = beginValue + (desiredValue - beginValue) * alphaBlend;
     }
 
@@ -133,9 +142,21 @@ public final class AlphaBlend {
         needsResetBlendTime = true;
     }
 
-    private void setBlendOption(AlphaBlendOption option) {
+    /** {@code SetBlendOption}: the shape, from the next {@link #setAlpha} on. */
+    public void setBlendOption(AlphaBlendOption option) {
         this.option = option;
         desiredCacheDirty = true;
+    }
+
+    /** {@code SetCustomCurve}: what a {@link AlphaBlendOption#CUSTOM} shape reads; null is linear. */
+    public void setCustomCurve(@Nullable BlendCurve curve) {
+        this.customCurve = curve;
+        desiredCacheDirty = true;
+    }
+
+    @Nullable
+    public BlendCurve customCurve() {
+        return customCurve;
     }
 
     /**
@@ -170,7 +191,7 @@ public final class AlphaBlend {
     /** {@code IsComplete}: the value has arrived — exact comparison, like Unreal's. */
     public boolean isComplete() {
         if (desiredCacheDirty) {
-            cachedDesiredBlendedValue = beginValue + (desiredValue - beginValue) * option.apply(1f);
+            cachedDesiredBlendedValue = beginValue + (desiredValue - beginValue) * option.apply(1f, customCurve);
             desiredCacheDirty = false;
         }
         return cachedDesiredBlendedValue == blendedValue;

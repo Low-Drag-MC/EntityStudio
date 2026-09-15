@@ -103,6 +103,8 @@ public final class ESUpdateRate {
 
     private int updateRate = 1;
     private int evaluationRate = 1;
+    /** See {@link #tier()}. */
+    private int tier;
     private boolean interpolate;
     private boolean skipUpdate;
     private boolean skipEvaluation;
@@ -165,10 +167,12 @@ public final class ESUpdateRate {
         if (force || !enabled) {
             // Not "rate 1 this frame": the counters have to be cleared too, or the very next frame
             // can decide it is already overdue and force a second full one.
+            tier = 0;
             setTrailMode(deltaSeconds, 1, 1, false, frameCounter, true);
             return;
         }
         if (!seen) {
+            tier = thresholds.length + 1;
             setTrailMode(deltaSeconds, UNSEEN_RATE, UNSEEN_RATE, false, frameCounter, false);
             return;
         }
@@ -179,7 +183,22 @@ public final class ESUpdateRate {
                 break;
             }
         }
+        tier = desired - 1;
         setTrailMode(deltaSeconds, desired, desired, true, frameCounter, false);
+    }
+
+    /**
+     * <b>Which size bracket the entity fell in this frame</b>: 0 for the biggest on screen (and for
+     * a forced full frame), one more per threshold crossed downwards, and one past the last for an
+     * entity nothing is drawing.
+     *
+     * <p>This is what stands in for a mesh LOD level: a skeletal control's LOD threshold
+     * ({@code SkeletalControlAlpha.lodThreshold}) is compared against it, exactly as Unreal
+     * compares its against {@code GetPredictedLODLevel()}. The renderer has no mesh LODs; the one
+     * per-entity size measurement it does make is this one.
+     */
+    public int tier() {
+        return tier;
     }
 
     /**

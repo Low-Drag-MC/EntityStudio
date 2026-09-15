@@ -1476,6 +1476,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         bindGraphToTree(current);
         frameRate = rate;
         frameUpdate = rate == null || rate.shouldUpdate();
+        // the size bracket the skeletal controls' LOD thresholds are compared against; a preview,
+        // a test or a graph opted out of the rate is tier 0, the same as the character filling the screen
+        current.instance().setLodLevel(rate == null ? 0 : rate.tier());
         // ⚠️ The owed time goes in BEFORE the speed multiplier, because it is real elapsed time like
         // the frame's own, and it goes in at all because dropping it is how a throttled character
         // ends up walking slower than an unthrottled one — an error that grows with distance and
@@ -2701,7 +2704,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     private void preUpdateAnimDynamics(float deltaSeconds) {
         var instance = instance();
-        if (instance == null || instance.animDynamicsNodes().isEmpty()) {
+        if (instance == null) {
             return;
         }
         ESObject rig = poseRoot();
@@ -2710,7 +2713,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         PrefabInstance tree = tree();
         net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
-        float gravity = gravityOf(tree);
         // the rig's place in its prefab — Unreal's Actor space, which a chain simulating in
         // "Actor" space keeps and which "World" space strips the entity's part off with
         animDynamicsModelToActor.set(rig.transform().localToWorld());
@@ -2719,6 +2721,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // is — and whatever moves it (a root motion preview) moves it per frame, so the frame IS
             // the motion sample
             animDynamicsMatrix.set(animDynamicsModelToActor);
+        } else {
+            tree.hostToWorld(animDynamicsMatrix, FrameTime.partialTicks());
+            animDynamicsMatrix.mul(animDynamicsModelToActor);
+        }
+        // every skeletal control that reads or writes in World space reads this — Unreal's
+        // GetComponentTransform(), cached for the worker by the game thread
+        instance.setRigToWorld(animDynamicsMatrix);
+        if (instance.animDynamicsNodes().isEmpty()) {
+            return;
+        }
+        float gravity = gravityOf(tree);
+        if (host == null) {
             for (var chain : instance.animDynamicsNodes()) {
                 chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity);
                 if (deltaSeconds > 0f) {
@@ -2727,8 +2741,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
             return;
         }
-        tree.hostToWorld(animDynamicsMatrix, FrameTime.partialTicks());
-        animDynamicsMatrix.mul(animDynamicsModelToActor);
         for (var chain : instance.animDynamicsNodes()) {
             chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity);
         }

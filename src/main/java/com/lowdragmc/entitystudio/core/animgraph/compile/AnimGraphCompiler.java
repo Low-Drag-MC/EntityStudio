@@ -455,6 +455,13 @@ public final class AnimGraphCompiler {
                         node.stringOption("rootBone", ""), node.stringOption("tipBone", ""),
                         settings, bodies, spheres, planes, nextStateSlot());
             }
+            case NodeTypeIds.OBSERVE_BONE -> {
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.ObserveBoneSettings();
+                SettingsOptions.read(node, "", settings);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ObserveBoneNode(
+                        skeletalControlLinks(index, node, visited, building),
+                        node.stringOption("bone", ""), settings, nextStateSlot());
+            }
             case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
             case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
             case NodeTypeIds.BLEND_BOOL -> {
@@ -1033,6 +1040,26 @@ public final class AnimGraphCompiler {
             }
         }
         return rows;
+    }
+
+    /**
+     * What every skeletal control node shares — see
+     * {@link com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode}: the source pose,
+     * the two alpha pins (only the one the input type reads is ever evaluated), and the alpha
+     * settings read off the options by field name.
+     *
+     * <p>Both pins default to "on": an alpha nobody wired is 1 and an enabled nobody wired is
+     * true, so a freshly placed control does what it says rather than nothing.
+     */
+    private com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.Links skeletalControlLinks(
+            GraphIndex index, IRNode node, Set<UUID> visited, Set<UUID> building) {
+        AnimNode source = poseInput(index, node, "source", visited, building, true);
+        ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
+        ValuePin enabledPin = valuePin(index, node, "enabled", 1f, visited);
+        var alpha = new com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha();
+        SettingsOptions.read(node, "", alpha);
+        return new com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.Links(
+                source, alpha, alphaPin, enabledPin);
     }
 
     // ---- value pins

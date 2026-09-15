@@ -516,13 +516,16 @@ RIDE_MUTATIONS = [
     # ---- the panel an author actually configures this with (2026-09-12: "I cannot work out how to
     # configure this; there are three array groups and I do not know what they are for, and nothing
     # has any tips"). Every one of these shipped, and every other test was green.
+    # 2026-09-15: the machinery moved to SettingsRows (shared with every skeletal control), anchors with it
     ("a category's title is erased, so the inspector is a wall of anonymous rows",
-     EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
-     "                .withDisplayName(Component.translatable(category.label()))",
+     EDITOR + "animgraph/nodes/SettingsRows.java",
+     "        context.addOption(optionId, TypeHandles.STRING)\n"
+     "                .withDisplayName(Component.translatable(label))",
+     "        context.addOption(optionId, TypeHandles.STRING)\n"
      "                .withDisplayName(Component.empty())"),
 
     ("the rows carry no tooltip, so an author cannot tell what any of them do",
-     EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
+     EDITOR + "animgraph/nodes/SettingsRows.java",
      "        return row.setTips(configurable.tips());",
      "        return row;"),
 
@@ -534,7 +537,7 @@ RIDE_MUTATIONS = [
      "        halfExtents.set(0.03f, 0.03f, 0.03f);"),
 
     ("a bone field labels itself, so the node draws every name twice",
-     EDITOR + "animgraph/nodes/AnimDynamicsEditorNode.java",
+     EDITOR + "animgraph/nodes/SettingsRows.java",
      "                        group.addConfigurator(new BoneNameConfigurator(\"\",",
      "                        group.addConfigurator(new BoneNameConfigurator(label,"),
 

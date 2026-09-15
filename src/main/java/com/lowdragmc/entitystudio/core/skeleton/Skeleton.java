@@ -103,4 +103,16 @@ public final class Skeleton {
     public void copyBindPoseTo(LocalPose dest) {
         dest.copyFrom(bindPose);
     }
+
+    /**
+     * One joint's bind transform, in its parent's space, as a matrix — Unreal's
+     * {@code GetRefPoseArray()[index]}. For the one reader that wants a single bone's reference
+     * pose per frame (a control measuring "how far from the bind pose"), without copying the rig.
+     */
+    public org.joml.Matrix4f bindTransform(int joint, org.joml.Matrix4f dest) {
+        return dest.translationRotateScale(
+                bindPose.tx(joint), bindPose.ty(joint), bindPose.tz(joint),
+                bindPose.rx(joint), bindPose.ry(joint), bindPose.rz(joint), bindPose.rw(joint),
+                bindPose.sx(joint), bindPose.sy(joint), bindPose.sz(joint));
+    }
 }

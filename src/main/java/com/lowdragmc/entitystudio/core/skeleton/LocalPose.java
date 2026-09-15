@@ -94,6 +94,21 @@ public final class LocalPose {
         }
     }
 
+    /**
+     * {@link #blendWith} for one joint — what a skeletal control uses to walk only the bones it
+     * wrote back towards the animation, rather than paying a full-pose lerp for three bones.
+     */
+    public void blendJoint(int joint, LocalPose other, float t) {
+        blendJoint(other, joint, t);
+    }
+
+    /** Copies one joint's three channels from {@code other}. */
+    public void copyJoint(int joint, LocalPose other) {
+        tx[joint] = other.tx[joint]; ty[joint] = other.ty[joint]; tz[joint] = other.tz[joint];
+        rx[joint] = other.rx[joint]; ry[joint] = other.ry[joint]; rz[joint] = other.rz[joint]; rw[joint] = other.rw[joint];
+        sx[joint] = other.sx[joint]; sy[joint] = other.sy[joint]; sz[joint] = other.sz[joint];
+    }
+
     private void blendJoint(LocalPose o, int i, float t) {
         tx[i] += (o.tx[i] - tx[i]) * t; ty[i] += (o.ty[i] - ty[i]) * t; tz[i] += (o.tz[i] - tz[i]) * t;
         float ox = o.rx[i], oy = o.ry[i], oz = o.rz[i], ow = o.rw[i];

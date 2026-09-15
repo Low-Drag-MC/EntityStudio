@@ -143,6 +143,24 @@ public abstract class AnimEditorNode extends Node {
      */
     @org.jetbrains.annotations.Nullable
     protected com.lowdragmc.entitystudio.core.skeleton.Skeleton previewSkeleton() {
+        var driver = previewDriver();
+        return driver == null ? null : driver.poseSkeleton();
+    }
+
+    /**
+     * The live evaluation behind the blueprint's preview, or {@code null} outside an open editor —
+     * what a node's readout of "where is this bone right now" reads. Same route and same nulls as
+     * {@link #previewSkeleton()}.
+     */
+    @org.jetbrains.annotations.Nullable
+    protected com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance previewInstance() {
+        var driver = previewDriver();
+        return driver == null ? null : driver.instance();
+    }
+
+    /** The preview viewport's blueprint component, when this node's blueprint is open in one. */
+    @org.jetbrains.annotations.Nullable
+    private com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent previewDriver() {
         var blueprint = blueprint();
         if (blueprint == null) {
             return null;
@@ -154,12 +172,23 @@ public abstract class AnimEditorNode extends Node {
             for (var view : editor.rootWindow.getAllViews()) {
                 if (view instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView abp
                         && abp.blueprint() == blueprint) {
-                    var driver = abp.previewDriver();
-                    return driver == null ? null : driver.poseSkeleton();
+                    return abp.previewDriver();
                 }
             }
         }
         return null;
+    }
+
+    /**
+     * A bone this node names: the option it is written in, the option's label, and the name — what
+     * the rig check ({@code RigValidation}) reads to say "this rig has no such bone" on the node.
+     */
+    public record BoneRef(String optionId, String label, String bone) {
+    }
+
+    /** Every bone this node names, blanks included (the check skips them). Empty for a node naming none. */
+    public java.util.List<BoneRef> boneReferences() {
+        return java.util.List.of();
     }
 
     /** Current option value with type coercion, falling back when missing (editor-value read). */

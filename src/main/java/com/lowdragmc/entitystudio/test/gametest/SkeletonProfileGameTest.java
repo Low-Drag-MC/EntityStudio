@@ -465,6 +465,58 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
+     * ⚠️ <b>A bone typed on a skeletal control (or an Anim Dynamics chain) that the rig lacks.</b>
+     *
+     * <p>The quietest of all: a control whose bone does not resolve is a pass-through by design, so
+     * the graph compiles, the character animates, and the one node the author is looking at does
+     * nothing. Every node that names a bone outright declares it
+     * ({@code AnimEditorNode.boneReferences}) and the rig check reads them all through one path —
+     * so a new control cannot forget to be checked.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNodeNamingABoneThisRigLacksIsWarnedAbout(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel observeModel = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.class);
+        var observe = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode)
+                ((ICustomNodeModel) observeModel).getNode();
+
+        assertEq(helper, "a blank bone is a node not set up yet, not a missing bone", 0,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(observe)).size());
+
+        setOption(observeModel, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("elbow"));
+        var problems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(observe));
+        assertEq(helper, "exactly the bone that is not there", 1, problems.size());
+        String text = problems.getFirst().message().getString();
+        assertTrue(helper, "it names the bone: " + text, text.contains("elbow"));
+        assertTrue(helper, "and is attached to the node", observeModel.getUid().equals(problems.getFirst().node()));
+
+        setOption(observeModel, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        assertEq(helper, "a bone the rig has says nothing", 0,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(observe)).size());
+
+        // the chain that predates the check: both ends, and a limit's bone
+        NodeModel chainModel = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode.class);
+        var chain = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode)
+                ((ICustomNodeModel) chainModel).getNode();
+        setOption(chainModel, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(chainModel, "tipBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("tail_tip"));
+        setOption(chainModel, "sphericalLimits", "hip|0,0.5,0|0.75|false");
+        var chainProblems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(chain));
+        assertEq(helper, "the tip and the limit's bone, not the root", 2, chainProblems.size());
+        assertTrue(helper, "the tip: " + chainProblems.get(0).message().getString(),
+                chainProblems.get(0).message().getString().contains("tail_tip"));
+        assertTrue(helper, "the limit's bone: " + chainProblems.get(1).message().getString(),
+                chainProblems.get(1).message().getString().contains("hip"));
+
+        assertEq(helper, "no rig, no opinion", 0,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(null, List.of(observe, chain)).size());
+        helper.succeed();
+    }
+
+    /**
      * The two mistakes that produce a <b>plausible pose</b> rather than a missing one, which is why
      * they are worth a warning at all: a mask that is not on the rig, and a table used on the wrong
      * side (a transition profile as a mask, or a mask on a transition).

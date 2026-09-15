@@ -10,30 +10,18 @@ import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
-import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
-import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import net.minecraft.network.chat.Component;
-import org.joml.Vector3f;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * <b>Anim Dynamics</b> — Unreal's node of the same name: a run of bones that swings behind the pose
@@ -69,11 +57,12 @@ import java.util.function.Supplier;
  *       second nameless row of its own.</li>
  * </ul>
  *
- * <p>Every row is built from the {@link AnimDynamicsSettings} field of the same name: the field's
- * type picks the editor, its {@code @Configurable} the label and the tooltip, its
- * {@code @ConfigNumber} the range and wheel step, its initialiser the default. One table, so the
- * panel cannot drift from the solver — and a property with no tooltip is a build failure, not a row
- * an author has to guess at ({@code AnimGraphGameTest.everyAnimDynamicsPropertyIsInACategoryWithTips}).
+ * <p>Every row is built from the {@link AnimDynamicsSettings} field of the same name
+ * ({@link SettingsRows}): the field's type picks the editor, its {@code @Configurable} the label
+ * and the tooltip, its {@code @ConfigNumber} the range and wheel step, its initialiser the default.
+ * One table, so the panel cannot drift from the solver — and a property with no tooltip is a build
+ * failure, not a row an author has to guess at
+ * ({@code AnimGraphGameTest.everyAnimDynamicsPropertyIsInACategoryWithTips}).
  *
  * <p>Every length is in <b>blocks</b>, whatever units the model was exported in.
  */
@@ -189,15 +178,18 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
                 : Component.translatable("es.node.anim_dynamics.named", bound);
     }
 
+    /** The rows and options of {@link AnimDynamicsSettings} — the machinery every settings table shares. */
+    private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
+
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
         // ---- the chain: Details rows like every other setting, with the root in the node's title ----
-        bone(context, "rootBone", "es.node.option.bound_bone", "es.anim_dynamics.bound_bone.tips");
-        bone(context, "tipBone", "es.node.option.chain_end", "es.anim_dynamics.chain_end.tips");
+        rows.boneOption(context, "rootBone", "es.node.option.bound_bone", "es.anim_dynamics.bound_bone.tips", true);
+        rows.boneOption(context, "tipBone", "es.node.option.chain_end", "es.anim_dynamics.chain_end.tips", true);
         // ---- the values: one option per property, edited by its category rather than by a row of its own ----
         for (Category category : CATEGORIES) {
             for (String field : category.fields()) {
-                value(context, field);
+                rows.defineOptions(context, field);
             }
         }
         for (String list : LISTS) {
@@ -211,7 +203,7 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
         // in the order they were added, so a call order beside CATEGORIES is a second source of
         // truth — and it drifted the moment the list was re-ordered to match Unreal's.
         for (Category category : CATEGORIES) {
-            category(context, category, () -> content(category));
+            SettingsRows.category(context, category.optionId(), category.label(), () -> content(category));
         }
     }
 
@@ -226,185 +218,34 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
         if (category == PLANAR) {
             return LimitListConfigurator.planar(this);
         }
-        return fields(category);
-    }
-
-    /**
-     * A bone option — Unreal's {@code FBoneReference}: typed as a bone
-     * ({@link AnimTypeHandles#BONE}), drawn as the bone field — a text box a bone can be dragged
-     * onto from the Skeleton panel, red when the previewed rig has no such bone — and persisted
-     * through {@code BoneName.CODEC}, without which the toolkit would drop it on save.
-     *
-     * <p>⚠️ The field carries <b>no label</b>: both places that draw an option write the name
-     * beside it, and passing one here is what printed {@code Bound Bone Bound Bone} on the node.
-     */
-    private void bone(IOptionDefinitionContext context, String id, String label, String tips) {
-        context.addOption(id, AnimTypeHandles.BONE)
-                .withDisplayName(Component.translatable(label))
-                .withTooltips(Tooltips.of(tips))
-                .withCodec(BoneName.CODEC)
-                .withDefaultValue(BoneName.EMPTY)
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(new BoneNameConfigurator("",
-                                () -> value.getValue() instanceof BoneName bone ? bone.name() : "",
-                                name -> value.setValue(BoneName.of(name)), true)
-                                .checkAgainst(this::previewSkeleton))))
-                .showInInspectorOnly()
-                .build();
-    }
-
-    /**
-     * The option a property's value lives in, defined from the {@link AnimDynamicsSettings} field of
-     * the same name: its type picks the option's, its initialiser the default.
-     *
-     * <p>{@code withoutConfigurator()} — the editor is the row its category builds
-     * ({@link #row}). Without it every property would be drawn twice: once in its category and once
-     * as a nameless row of its own.
-     */
-    private void value(IOptionDefinitionContext context, String name) {
-        Field field = settingsField(name);
-        Class<?> type = field.getType();
-        Object fallback = defaultOf(field);
-        TypeHandle handle;
-        Object initial;
-        if (type == BoneName.class) {
-            handle = AnimTypeHandles.BONE;
-            initial = BoneName.EMPTY;
-        } else if (type.isEnum()) {
-            // by name: the IR carries strings and the compiler reads the enum back by it
-            handle = TypeHandles.STRING;
-            initial = ((Enum<?>) fallback).name();
-        } else if (type == float.class) {
-            handle = TypeHandles.FLOAT;
-            initial = fallback;
-        } else if (type == int.class) {
-            handle = TypeHandles.INT;
-            initial = fallback;
-        } else if (type == boolean.class) {
-            handle = TypeHandles.BOOL;
-            initial = fallback;
-        } else if (type == Vector3f.class) {
-            handle = AnimTypeHandles.VECTOR;
-            initial = new Vector3f((Vector3f) fallback);
-        } else {
-            throw new IllegalStateException("no option type for AnimDynamicsSettings." + name + ": " + type);
-        }
-        var builder = context.addOption(name, handle)
-                .withDisplayName(Component.translatable(configurableOf(field).name()))
-                .withDefaultValue(initial)
-                .showInInspectorOnly().withoutConfigurator();
-        if (type == BoneName.class) {
-            builder.withCodec(BoneName.CODEC);
-        }
-        builder.build();
-    }
-
-    /**
-     * One category: an option that carries no value, whose display name is the group's title and
-     * whose configurable is the group itself.
-     */
-    private void category(IOptionDefinitionContext context, Category category, Supplier<Configurator> content) {
-        context.addOption(category.optionId(), TypeHandles.STRING)
-                .withDisplayName(Component.translatable(category.label()))
-                .withTooltips(Tooltips.of(category.label() + ".tips"))
-                .withDefaultValue("")
-                .withoutSerialization()
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(content.get())))
-                .showInInspectorOnly().build();
-    }
-
-    /** The group under a category: one row per field, in the order the category lists them. */
-    private ConfiguratorGroup fields(Category category) {
-        ConfiguratorGroup group = new ConfiguratorGroup(category.label(), category.collapsed());
+        // the group under a category: one row per field, in the order the category lists them
+        ConfiguratorGroup group = rows.group(category.label(), category.collapsed(), category.fields());
         group.addClass("es-anim-dynamics-category");
-        for (String field : category.fields()) {
-            group.addConfigurator(row(field));
-        }
         return group;
     }
 
     /**
-     * <b>One row</b>, reading and writing the option of the same name.
-     *
-     * <p>Drawn by the accessor registered for the field's type — a slider with the field's own range
-     * for a number, three boxes for a vector, a toggle for a flag — so a property looks the same here
-     * as the same property does on a component. The two exceptions are ours: a bone gets the field
-     * that takes a drag from the Skeleton panel, and an enum a dropdown of <i>translated</i> names
-     * rather than of its constants.
+     * Every bone typed on this node, for the rig check: the chain's two ends, the space bone when
+     * the chain rides one, and the bones the limits are placed on. Not the body rows' — those are
+     * kept in step with the chain by {@link #syncedBodies} rather than typed.
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private Configurator row(String name) {
-        Field field = settingsField(name);
-        Configurable configurable = configurableOf(field);
-        Class<?> type = field.getType();
-        Configurator row;
-        if (type == BoneName.class) {
-            row = new BoneNameConfigurator(configurable.name(),
-                    () -> rawOption(name) instanceof BoneName bone ? bone.name() : "",
-                    typed -> write(name, BoneName.of(typed)), configurable.forceUpdate())
-                    .checkAgainst(this::previewSkeleton);
-        } else if (type.isEnum()) {
-            List<String> names = Arrays.stream(type.getEnumConstants())
-                    .map(constant -> ((Enum<?>) constant).name()).toList();
-            String first = ((Enum<?>) defaultOf(field)).name();
-            row = new SelectorConfigurator<>(configurable.name(),
-                    () -> rawOption(name) instanceof String saved && names.contains(saved) ? saved : first,
-                    chosen -> write(name, chosen), first, configurable.forceUpdate(), names,
-                    choice -> Component.translatable(configurable.name() + "." + choice).getString());
-        } else {
-            IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
-            row = accessor.create(configurable.name(), () -> current(name, field),
-                    value -> write(name, coerce(field, value)), configurable.forceUpdate(), field, DEFAULTS);
+    @Override
+    public List<BoneRef> boneReferences() {
+        List<BoneRef> refs = new ArrayList<>();
+        refs.add(new BoneRef("rootBone", "es.node.option.bound_bone", boneOption("rootBone")));
+        refs.add(new BoneRef("tipBone", "es.node.option.chain_end", boneOption("tipBone")));
+        if (com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSimSpaceType.BoneRelative.name()
+                .equals(readStringOption("simulationSpace", DEFAULTS.simulationSpace.name()))) {
+            refs.add(new BoneRef("relativeSpaceBone", "es.anim_dynamics.relative_space_bone",
+                    boneOption("relativeSpaceBone")));
         }
-        // ⚠️ Not optional. "Every setting has no tips, so I have no idea what any of them do" is what
-        // this panel was reported as, and a property whose @Configurable has none fails the guard test
-        // rather than shipping as a row with a number in it.
-        return row.setTips(configurable.tips());
-    }
-
-    /** The option's value, or the field's default when the option has never been written. */
-    private Object current(String name, Field field) {
-        Object raw = rawOption(name);
-        return raw == null ? defaultOf(field) : raw;
-    }
-
-    /** ⚠️ A FLOAT option will not take a Double: the editors hand back a {@link Number}, the constant wants the field's own type. */
-    private static Object coerce(Field field, Object value) {
-        if (value instanceof Number number) {
-            if (field.getType() == float.class) {
-                return number.floatValue();
-            }
-            if (field.getType() == int.class) {
-                return number.intValue();
-            }
+        for (AnimPhysSphericalLimit limit : sphericalLimits()) {
+            refs.add(new BoneRef("sphericalLimits", "es.node.option.sphericalLimits", limit.bone.name()));
         }
-        return value;
-    }
-
-    private static Field settingsField(String name) {
-        try {
-            return AnimDynamicsSettings.class.getField(name);
-        } catch (NoSuchFieldException e) {
-            throw new IllegalStateException("AnimDynamicsSettings has no field " + name, e);
+        for (AnimPhysPlanarLimit limit : planarLimits()) {
+            refs.add(new BoneRef("planarLimits", "es.node.option.planarLimits", limit.bone.name()));
         }
-    }
-
-    private static Configurable configurableOf(Field field) {
-        Configurable configurable = field.getAnnotation(Configurable.class);
-        if (configurable == null) {
-            throw new IllegalStateException("AnimDynamicsSettings." + field.getName()
-                    + " has no @Configurable to name it and say what it does");
-        }
-        return configurable;
-    }
-
-    private static Object defaultOf(Field field) {
-        try {
-            return field.get(DEFAULTS);
-        } catch (IllegalAccessException e) {
-            throw new IllegalStateException(e);
-        }
+        return refs;
     }
 
     @Override

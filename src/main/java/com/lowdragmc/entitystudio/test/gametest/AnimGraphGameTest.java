@@ -733,6 +733,11 @@ public final class AnimGraphGameTest {
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
                                 .AimOffsetEditorNode.class));
+        // doc 36: the first skeletal control, and the tool the rest are tuned with
+        assertTrue(helper, "animgraph registry has Observe Bone",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                                .ObserveBoneEditorNode.class));
         assertTrue(helper, "rule registry has Result",
                 TransitionRuleGraph.NODE_REGISTRY.getNodeClasses().contains(RuleResultEditorNode.class));
         assertTrue(helper, "rule registry has State Time",
@@ -1340,6 +1345,139 @@ public final class AnimGraphGameTest {
                     named.contains(category + ".tips"));
         }
         helper.succeed();
+    }
+
+    /**
+     * ⚠️ Every option a skeletal control declares survives editor → NBT → IR → compiled node,
+     * <b>nested ids included</b> ({@code alphaScaleBiasClamp/clampMin}): the shared alpha table is
+     * read back by reflection on both sides ({@code SettingsRows} / {@code SettingsOptions}), and
+     * a field the two walks disagree about would compile to its default without a word — the same
+     * silent failure the Anim Dynamics test above exists for.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anObserveBonesOptionsReachTheCompiledNode(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
+        setOption(seq, "clip", "a");
+        NodeModel observe = addNode(model,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.class);
+        // ---- the node's own ----
+        setOption(observe, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(observe, "displaySpace", "ParentBoneSpace");
+        setOption(observe, "relativeToRefPose", true);
+        // ---- the shared alpha table, one of every kind it holds ----
+        setOption(observe, "alphaInputType", "Curve");
+        setOption(observe, "alphaCurveName", "FootIK");
+        setOption(observe, "alphaScaleBias/scale", 0.5f);
+        setOption(observe, "alphaBoolBlend/blendOutTime", 0.35f);
+        setOption(observe, "alphaBoolBlend/blendOption", "CUBIC_IN_OUT");
+        setOption(observe, "alphaBoolBlend/customCurve", "LINEAR|0.0,0.0;0.5,0.9;1.0,1.0");
+        setOption(observe, "alphaScaleBiasClamp/clampResult", true);
+        setOption(observe, "alphaScaleBiasClamp/clampMin", 0.25f);
+        setOption(observe, "alphaScaleBiasClamp/interpSpeedDecreasing", 3f);
+        setOption(observe, "lodThreshold", 2);
+        wire(model, seq, "pose", observe, "source");
+        wire(model, observe, "pose", output, "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "observe bone options");
+        var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
+        var nodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.ObserveBoneNode.class);
+        assertEq(helper, "the compiled graph has the observe bone node", 1, nodes.size());
+        var node = nodes.getFirst();
+        var alpha = node.alpha();
+        var defaults = new com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha();
+        assertEq(helper, "the bone arrived", "spine", node.bone());
+        assertTrue(helper, "the display space arrived (an enum, by name)",
+                node.displaySpace() == com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace.ParentBoneSpace);
+        assertTrue(helper, "the ref-pose switch arrived", node.relativeToRefPose());
+        assertTrue(helper, "the alpha input type arrived",
+                alpha.alphaInputType == com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve);
+        assertEq(helper, "the curve name arrived (a String)", "FootIK", alpha.alphaCurveName);
+        assertEq(helper, "a nested float arrived", 0.5f, alpha.alphaScaleBias.scale, EPS);
+        assertEq(helper, "and one two tables over", 0.35f, alpha.alphaBoolBlend.blendOutTime, EPS);
+        assertTrue(helper, "a nested enum arrived",
+                alpha.alphaBoolBlend.blendOption == com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUBIC_IN_OUT);
+        assertEq(helper, "a drawn curve arrived with its keys", 3, alpha.alphaBoolBlend.customCurve.keyCount());
+        assertEq(helper, "…and their values", 0.9f, alpha.alphaBoolBlend.customCurve.keyValue(1), EPS);
+        assertTrue(helper, "a nested boolean arrived", alpha.alphaScaleBiasClamp.clampResult);
+        assertEq(helper, "and the number beside it", 0.25f, alpha.alphaScaleBiasClamp.clampMin, EPS);
+        assertEq(helper, "and a speed", 3f, alpha.alphaScaleBiasClamp.interpSpeedDecreasing, EPS);
+        assertEq(helper, "a number nobody touched keeps its default",
+                defaults.alphaScaleBiasClamp.interpSpeedIncreasing, alpha.alphaScaleBiasClamp.interpSpeedIncreasing, EPS);
+        assertEq(helper, "the LOD threshold arrived (an int)", 2, alpha.lodThreshold);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ The same guarantee the Anim Dynamics panel has, for every skeletal control: each field of
+     * the shared alpha table and of the node's own settings — nested tables walked — is named and
+     * explained in the lang file, every enum it offers has a translated choice, every category and
+     * every readout row is titled and explained, and every option id the shared table produces is
+     * an option the node actually declares.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everySkeletalControlPropertyIsNamedAndExplained(GameTestHelper helper) {
+        java.util.Set<String> named = langKeys(helper);
+        assertTrue(helper, "the lang file was readable", named.size() > 100);
+        assertTableNamedAndExplained(helper, named, "SkeletalControlAlpha",
+                com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha.class);
+        assertTableNamedAndExplained(helper, named, "ObserveBoneSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.ObserveBoneSettings.class);
+        for (var type : com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.values()) {
+            assertTrue(helper, "alpha input type " + type + " has a translated choice",
+                    named.contains("es.skeletal_control.alpha_input_type." + type.name()));
+        }
+        for (var space : com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace.values()) {
+            assertTrue(helper, "display space " + space + " has a translated choice",
+                    named.contains("es.observe_bone.display_space." + space.name()));
+        }
+        for (String key : List.of(
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SkeletalControlEditorNode.ALPHA_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SkeletalControlEditorNode.PERFORMANCE_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.SKELETAL_CONTROL_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.OBSERVED_CATEGORY,
+                "es.observe_bone.translation", "es.observe_bone.rotation", "es.observe_bone.scale")) {
+            assertTrue(helper, key + " has a name", named.contains(key));
+            assertTrue(helper, key + " says what it is for", named.contains(key + ".tips"));
+        }
+        for (String key : List.of("es.node.observe_bone", "es.node.observe_bone.named", "es.node.port.enabled",
+                "es.node.option.bone_to_observe", "es.observe_bone.bone_to_observe.tips",
+                "es.gizmo.observe_bone", "es.rig.check.bone_missing")) {
+            assertTrue(helper, key + " is in the lang file", named.contains(key));
+        }
+        // every shared option id is an option the node declares — the two reflective walks agree
+        var shared = com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SkeletalControlEditorNode.sharedOptionIds();
+        assertTrue(helper, "the shared table produces nested ids: " + shared,
+                shared.contains("alphaScaleBiasClamp/clampMin") && shared.contains("alphaBoolBlend/customCurve"));
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel observe = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.class);
+        var node = (AnimEditorNode) ((ICustomNodeModel) observe).getNode();
+        for (String id : shared) {
+            assertTrue(helper, "the node declares the option " + id, node.getNodeOptionById(id) != null);
+        }
+        for (String id : node.exportedOptions()) {
+            assertTrue(helper, "every exported option is declared: " + id, node.getNodeOptionById(id) != null);
+        }
+        helper.succeed();
+    }
+
+    /** Every {@code @Configurable} field of a settings table, nested tables walked, is named and explained. */
+    private static void assertTableNamedAndExplained(GameTestHelper helper, java.util.Set<String> named,
+                                                     String what, Class<?> table) {
+        for (var field : table.getFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            assertNamedAndExplained(helper, named, what + "." + field.getName(), field);
+            if (com.lowdragmc.entitystudio.core.animgraph.compile.SettingsOptions.isNested(field.getType())) {
+                assertTableNamedAndExplained(helper, named, what + "." + field.getName(), field.getType());
+            }
+        }
     }
 
     /** A property has a label and a tooltip, and the lang file has both of them. */

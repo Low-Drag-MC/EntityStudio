@@ -105,6 +105,7 @@ public final class RigValidation {
             return problems;
         }
         for (AnimEditorNode node : nodes) {
+            checkBoneReferences(rig, node, problems);
             if (node instanceof LayeredBlendPerBoneEditorNode layered) {
                 checkLayeredBlend(rig, layered, problems);
             } else if (node instanceof RuleResultEditorNode result) {
@@ -115,6 +116,31 @@ public final class RigValidation {
             }
         }
         return problems;
+    }
+
+    // ------------------------------------------------------------------ bones a node names outright
+
+    /**
+     * <b>A bone typed on a node that this rig does not have</b> — an Anim Dynamics chain's ends, an
+     * Observe Bone's bone, an IK's foot.
+     *
+     * <p>This is the quietest kind: every skeletal control whose bone does not resolve is a
+     * <b>pass-through</b> by design (Unreal's {@code IsValidToEvaluate}, ours too), so the graph
+     * compiles, the character animates, and the one node the author is looking at does nothing,
+     * with no message anywhere. Unreal's nodes carry a validation warning for exactly this
+     * ({@code InitializeAndValidateBoneRef}); the node's own field turns red in the editor, and this
+     * is the same fact said in the diagnostics bar where a compile's other warnings are.
+     *
+     * <p>Blanks are not reported: an unfilled bone is a node not yet set up, which its compile
+     * warning already says.
+     */
+    private static void checkBoneReferences(Skeleton rig, AnimEditorNode node, List<Problem> problems) {
+        for (AnimEditorNode.BoneRef ref : node.boneReferences()) {
+            if (!ref.bone().isEmpty() && rig.indexOf(ref.bone()) < 0) {
+                problems.add(new Problem(uidOf(node), Component.translatable("es.rig.check.bone_missing",
+                        Component.translatable(ref.label()), ref.bone())));
+            }
+        }
     }
 
     // ------------------------------------------------------------------ the clip's own bones
