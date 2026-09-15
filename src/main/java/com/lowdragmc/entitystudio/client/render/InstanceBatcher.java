@@ -83,32 +83,28 @@ public final class InstanceBatcher {
     }
 
     /**
-     * One group's per-instance data, packed end to end.
-     *
-     * <p>⚠️ A growable array rather than a list of per-instance arrays, and the Group itself is
-     * recycled ({@link #takeGroup()}), so a steady scene allocates <b>nothing</b> here after the
-     * first few frames. It used to be a {@code float[]} per instance per frame: a 24-bone character
-     * is 77 texels, so 1497 of them made 1.8 MB of garbage every frame, at 100 fps.
+     * One group's per-instance data, packed end to end. Growable, and the Group is recycled
+     * ({@link #takeGroup()}), so a steady scene allocates nothing here — it used to be a
+     * {@code float[]} per instance per frame.
      */
     private static final class Group {
         private float[] data = new float[0];
         private int floats;
         private int paletteTexels = -1;
 
+        /** ⚠️ {@link #paletteTexels} is only meaningful once something has been written. */
         int instanceCount() {
-            int stride = (HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL;
-            return stride <= 0 ? 0 : floats / stride;
+            return floats == 0 ? 0
+                    : floats / ((HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL);
         }
     }
 
     private static final Map<GroupKey, Group> GROUPS = new LinkedHashMap<>();
 
     /**
-     * Groups from previous frames, kept for their arrays.
-     *
-     * <p>⚠️ {@link #GROUPS} is still cleared every frame — the <b>keys</b> must not survive, because
-     * one of them holds a {@link MeshRenderData} that a resource reload may have closed. What
-     * survives is the storage, which has no identity and nothing to go stale.
+     * Groups from previous frames, kept for their arrays. ⚠️ {@link #GROUPS} is still cleared every
+     * frame: a key holds a {@link MeshRenderData} a reload may have closed, so only the storage —
+     * which has no identity — survives.
      */
     private static final List<Group> GROUP_POOL = new ArrayList<>();
     private static int groupsUsed;
@@ -225,8 +221,6 @@ public final class InstanceBatcher {
             releaseGroups();
             return;
         }
-        // ⚠️ The uniform-location cache is only good within a frame — see bindInstanceData
-        boundProgram = -1;
         Minecraft minecraft = Minecraft.getInstance();
         minecraft.gameRenderer.lightTexture().turnOnLightLayer();
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
@@ -255,13 +249,7 @@ public final class InstanceBatcher {
         RenderSystem.activeTexture(GL15.GL_TEXTURE0);
     }
 
-    /**
-     * Forgets this frame's grouping and hands every group back to the pool.
-     *
-     * <p>⚠️ The keys go, the storage stays. A key holds a {@link MeshRenderData} that a resource
-     * reload may close, so keeping one across a frame would be keeping a reference to a deleted
-     * buffer; the arrays behind the groups have no identity and nothing to go stale.
-     */
+    /** Forgets this frame's grouping; the pooled arrays stay — see {@link #GROUP_POOL}. */
     private static void releaseGroups() {
         GROUPS.clear();
         groupsUsed = 0;
@@ -270,11 +258,8 @@ public final class InstanceBatcher {
     /**
      * Frees everything this class holds — through {@code ESRenderCaches}, on logout and re-import.
      *
-     * <p>⚠️ Nothing used to free any of it. The instance buffer, its texture and the native upload
-     * buffer were allocated on first draw and held for the life of the process; they are singletons
-     * so it never grew, which is exactly why it went unnoticed. The pooled group arrays are the new
-     * arrival and the reason this got written: they are bounded by the busiest frame the session
-     * ever had, and a player who leaves a two-thousand-mob world should not still be holding it.
+     * <p>⚠️ Nothing freed any of it before this existed. All singletons, so it never grew, which is
+     * why it went unnoticed; the pooled arrays are the new part, bounded by the busiest frame.
      */
     public static void releaseAll() {
         RenderSystem.assertOnRenderThread();
@@ -292,9 +277,7 @@ public final class InstanceBatcher {
             GlStateManager._deleteTexture(instanceTexture);
             instanceTexture = -1;
         }
-        boundProgram = -1;
-        strideLocation = -1;
-        samplerLocation = -1;
+        invalidateProgramCache();
     }
 
     private static void drawGroup(ShaderInstance shader, GroupKey key, Group group, Minecraft minecraft) {
@@ -362,15 +345,14 @@ public final class InstanceBatcher {
         }
     }
 
-    /**
-     * Looks up the two uniforms this class owns, remembering them for the next group.
-     *
-     * <p>⚠️ The cache is keyed on the GL program id and <b>GL recycles program ids</b>: a resource
-     * reload deletes our six programs and creates six more, and the new ones can be handed the same
-     * names. So the key is only trustworthy within one frame, and {@link #flush()} clears it at the
-     * start of every one. The saving that matters — not looking these up once per group — is kept;
-     * what is given up is two {@code glGetUniformLocation} calls per program per frame.
-     */
+    /** Forgets the cached uniform locations — GL recycles program names, see {@code ESShaders}. */
+    public static void invalidateProgramCache() {
+        boundProgram = -1;
+        strideLocation = -1;
+        samplerLocation = -1;
+    }
+
+    /** Looks up the two uniforms this class owns, remembering them for the next group. */
     private static void bindInstanceData(ShaderInstance shader, int strideTexels) {
         int program = shader.getId();
         if (program != boundProgram) {

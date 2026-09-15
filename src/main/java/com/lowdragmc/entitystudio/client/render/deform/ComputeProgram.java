@@ -58,8 +58,9 @@ public final class ComputeProgram implements AutoCloseable {
         if (!GlCaps.canDeformOnGpu()) {
             return null;
         }
+        Shader shader = null;
         try {
-            Shader shader = Shader.loadShader(Shader.ShaderType.COMPUTE, source);
+            shader = Shader.loadShader(Shader.ShaderType.COMPUTE, source);
             ShaderProgram program = new ShaderProgram();
             program.attach(shader);
             program.linkProgram();
@@ -79,6 +80,13 @@ public final class ComputeProgram implements AutoCloseable {
         } catch (Exception e) {
             EntityStudio.LOGGER.warn("[studio] compute shader '{}' unavailable", source, e);
             return null;
+        } finally {
+            // ⚠️ The caller owns the shader object: LDLib2's ShaderProgram.delete() deletes only the
+            // program, so nothing else would ever call glDeleteShader. Linking is the whole of its
+            // job, so it goes on both paths.
+            if (shader != null) {
+                shader.deleteShader();
+            }
         }
     }
 

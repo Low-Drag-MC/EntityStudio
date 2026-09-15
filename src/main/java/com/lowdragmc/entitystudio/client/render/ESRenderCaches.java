@@ -41,9 +41,9 @@ public final class ESRenderCaches {
         MorphedMeshes.releaseAll();
         // and the deformation pool, the largest single thing this mod holds on the GPU
         DeformScheduler.releaseAll();
-        // and the batcher's instance buffer, its texture and its pooled per-group arrays, which
-        // nothing freed at all until this line existed
+        // and the two draw paths' own scratch, which nothing freed until these two lines existed
         InstanceBatcher.releaseAll();
+        MeshDrawCall.releaseAll();
         SkinPalettePool.clear();
         ESTextureCache.clear();
     }

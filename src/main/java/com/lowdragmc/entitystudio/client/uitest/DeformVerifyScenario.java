@@ -488,15 +488,9 @@ public class DeformVerifyScenario implements UIScenario {
 
         // ------------------------------------------------------- and the global switch, both ways
         //
-        // ⚠️⚠️⚠️ BOTH DIRECTIONS, AGAINST A PREFAB THAT WANTS THE OPPOSITE. That is not thoroughness,
-        // it is the only way the switch is observable at all now: since AUTO stopped caching,
-        // "forced off" and "no override" give the same answer for an ordinary character, so a test
-        // that forced it off over a default prefab would pass just as happily with the switch
-        // deleted. A mutation that removed it survived exactly that way.
-        //
-        // The switch exists so the bench can drive a whole scene down either path and so the
-        // fallback is run on a machine that would not otherwise take it. Both of those need it to
-        // beat the prefab, which is what these two sections check.
+        // ⚠️⚠️ Both directions, and each against a prefab that wants the opposite — the only way the
+        // switch is observable now that AUTO does not cache. Forced off over a default prefab gives
+        // the same answer as no switch at all, and a mutation deleting it survived exactly that way.
 
         s.step("force the cache ON over a character that asked for it OFF", ctx -> {
             SkinnedMeshRendererComponent renderer = renderer(ctx);
@@ -538,9 +532,8 @@ public class DeformVerifyScenario implements UIScenario {
                         RenderPaths.total(RenderPath.CPU) == 0))
                 .screenshot("91_vertex_skinned_in_world");
 
-        // ⚠️ Both of them back, and this matters: the switch is global and the setting is on a
-        // prefab the library keeps, so a run that left either one behind would change what every
-        // scenario after it in this client renders.
+        // ⚠️ Both back: the switch is global and the setting lives on a prefab the library keeps,
+        // so either one left behind changes what every scenario after this renders.
         s.step("put the switch and the prefab back", ctx -> {
             DeformPolicy.forceDeform(null);
             SkinnedMeshRendererComponent renderer = renderer(ctx);
@@ -549,15 +542,9 @@ public class DeformVerifyScenario implements UIScenario {
             }
         });
 
-        // ⚠️⚠️⚠️ AND THE WORLD BACK, which this scenario did not do and should have from the day it
-        // spawned anything. Without these it leaves a character in the air with gravity off, the
-        // player in spectator, and the camera six blocks up — none of it visible from inside this
-        // file, and all of it inherited by whatever runs next in the same client.
-        //
-        // Nothing has been observed failing because of it. It is here because a scenario that
-        // changes the world and does not change it back is a trap armed for whoever the shard
-        // balancer happens to put behind it, and "no victim yet" is not a property worth relying on.
-        // BenchScenario, which spawns far more, has had this teardown all along.
+        // ⚠️⚠️ And the world back. Without these it leaves a character in the air with gravity off,
+        // the player in spectator and the camera six blocks up, for whoever the shard balancer puts
+        // behind it. Nothing has been seen failing because of it — "no victim yet" is not a reason.
         s.teardownServer("take the subject back out of the world", sc -> sc.server().getCommands()
                         .performPrefixedCommand(sc.player().createCommandSourceStack()
                                 .withPermission(4).withSuppressedOutput(), "es clear"))
