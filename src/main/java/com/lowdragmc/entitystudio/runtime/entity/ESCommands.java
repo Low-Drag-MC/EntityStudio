@@ -340,11 +340,8 @@ public final class ESCommands {
     private static int moveLogReport(CommandContext<CommandSourceStack> context) {
         int server = com.lowdragmc.entitystudio.runtime.movement.MoveDebug.serverCorrections();
         int client = com.lowdragmc.entitystudio.runtime.movement.MoveDebug.clientCorrections();
-        int absorbed = com.lowdragmc.entitystudio.runtime.movement.MoveDebug.hostAccepts();
         context.getSource().sendSuccess(() -> Component.literal(
                 "[es] the server issued " + server + " correction(s); this client applied " + client
-                        + "; the host absorbed " + absorbed + " divergence(s) that would have been "
-                        + "corrections"
                         + (com.lowdragmc.entitystudio.runtime.movement.MoveDebug.logCorrections
                         ? " (logging is on)" : " (logging is OFF — /es movelog true)")), false);
         return 1;

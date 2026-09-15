@@ -96,30 +96,6 @@ public final class MoveNetwork {
         if (prediction == null || !(entity instanceof ServerPlayer player)) {
             return;
         }
-        // ⚠️⚠️⚠️ <b>The host is never corrected</b> — Unreal's rule, and it is a gate we simply did
-        // not have. {@code UCharacterMovementComponent::ControlledCharacterMove} is two branches:
-        //
-        //   if (GetLocalRole() == ROLE_Authority)                      PerformMovement(...);
-        //   else if (GetLocalRole() == ROLE_AutonomousProxy
-        //            && IsNetMode(NM_Client))                          ReplicateMoveToServer(...);
-        //
-        // A listen server's host and a standalone game are {@code ROLE_Authority}, so they move and
-        // are done: no prediction, no claim, no correction, ever. Only a real network client takes
-        // the second branch. We took the second branch for everybody, which in a single player world
-        // means a client being corrected against a server that is the same person — measured at 20
-        // corrections in 77 seconds of ordinary play, the worst 1.13 blocks, which is a snap nobody
-        // should ever have seen. Vanilla agrees, from the other direction: it takes the client's
-        // position for its own player and only sanity-checks the speed.
-        //
-        // <p>Accepting rather than merely not correcting, because the two copies have to stay
-        // together for everything the server resolves — hits, collision, what other entities see.
-        // Not correcting alone would let them drift apart with nothing to pull them back; taking the
-        // client's answer pins the server to it, which is what "the client is authoritative" means
-        // and what vanilla's own move handler does.
-        if (ownsTheServer(player)) {
-            prediction.acceptClaim(mover, entity);
-            return;
-        }
         MoveCorrection correction = prediction.correctionFor(mover, entity);
         if (correction == null) {
             return;
@@ -128,20 +104,6 @@ public final class MoveNetwork {
         correction.write(buffer);
         com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(player,
                 new MovePayloads.Correction(buffer.toByteArray()));
-    }
-
-    /**
-     * Whether this player <b>is</b> the server — the single player, or the one hosting a world they
-     * opened to LAN.
-     *
-     * <p>Unreal's {@code IsNetMode(NM_Client)} inverted: that is false for a standalone game and for
-     * a listen server, which is exactly the two cases this is true for. ⚠️ Deliberately the OWNER
-     * rather than "is there an integrated server" — somebody who joined a LAN world is a real remote
-     * client on somebody else's machine, and correcting them is right.
-     */
-    private static boolean ownsTheServer(ServerPlayer player) {
-        var server = player.getServer();
-        return server != null && server.isSingleplayerOwner(player.getGameProfile());
     }
 
     /**
