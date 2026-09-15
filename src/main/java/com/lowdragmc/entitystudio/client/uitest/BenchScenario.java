@@ -7,7 +7,9 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 
@@ -30,10 +32,39 @@ import net.minecraft.world.phys.Vec3;
 public class BenchScenario implements UIScenario {
 
     private static final int[] TIERS = {1, 100, 500, 1000, 2000};
+
+    /**
+     * The <b>other</b> north star: a few high-detail characters, rather than a crowd of a small one.
+     *
+     * <p>⚠️ Added 2026-09-15 because the render sweep had exactly one scene behind it and that scene
+     * answered only half the question. Fifteen hundred copies of a 1728-vertex, 25-bone fox says what
+     * happens to a crowd; it says nothing at all about ten to fifty twenty-thousand-vertex,
+     * hundred-bone characters, which is the case the deformation path is supposed to be <i>for</i>.
+     * A policy tuned on one of those two is a policy tuned on a coin flip.
+     */
+    private static final int[] DETAIL_TIERS = {10, 25, 50};
+
+    /**
+     * Which models the detail tiers use, and why two.
+     *
+     * <p>{@code withered} is the extreme on both axes that matter — 20760 vertices and <b>117
+     * joints</b>, where the vertex-shader path uploads 356 texels per instance per frame against the
+     * deformation path's 6. {@code amy} has the most triangles (24564) but middling vertices (13836)
+     * and joints (65).
+     *
+     * <p>⚠️ Two of them <b>on purpose</b>: with only the first, a win could be credited to either
+     * "the vertices were reused" or "the palette was not uploaded", and those two suggest completely
+     * different policies. Two points with different vertex-to-joint ratios separate them.
+     */
+    private static final String[] DETAIL_MODELS = {"withered", "amy"};
+
     private static final String LAST_SAMPLE = "last_sample";
 
     /** Where the camera stood before this scenario lifted it thirty blocks. */
     private static final String CAMERA_HOME = "es.bench_camera_home";
+    /** The frame cap and vsync setting this scenario took off, to put back. */
+    private static final String FPS_LIMIT = "es.bench_fps_limit";
+    private static final String VSYNC = "es.bench_vsync";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -61,30 +92,22 @@ public class BenchScenario implements UIScenario {
         // tree's owner, and a tree instantiated here for measurement is not on an entity, so
         // it has none and every mesh() came back null. This line reported "0 submeshes, 0 vertices"
         // for every run since contexts arrived — a benchmark whose subject is nothing.
-        s.step("report what one subject costs to draw", ctx -> {
-            var resolver = PrefabAssets.of(true);
-            var tree = resolver.instantiate(ctx.get(EsFixtures.SUBJECT_PREFAB));
-            if (tree == null) {
-                ctx.log("subject: the prefab did not resolve");
-                return;
-            }
-            int[] totals = new int[2];
-            tree.forEachInSubtree(object -> {
-                MeshRendererBase renderer = object.getComponent(MeshRendererBase.class);
-                if (renderer == null || renderer.meshName().isEmpty()) {
-                    return;
-                }
-                var mesh = resolver.mesh(renderer.meshName());
-                if (mesh != null) {
-                    for (int i = 0; i < mesh.submeshCount(); i++) {
-                        totals[0] += mesh.submesh(i).vertexCount();
-                        totals[1]++;
-                    }
-                }
-            });
-            ctx.require("the bench subject has no geometry — it would measure nothing",
-                    totals[1] > 0);
-            ctx.log("subject: " + totals[1] + " submeshes, " + totals[0] + " vertices");
+        s.step("report what one subject costs to draw",
+                ctx -> reportSubject(ctx, ctx.get(EsFixtures.SUBJECT_PREFAB)));
+
+        // ⚠️⚠️⚠️ TAKE THE FRAME CAP OFF FIRST, or most of this measures the cap. Minecraft ships at
+        // 120 fps with vsync on, and at that ceiling the first run of the render sweep reported
+        // 119.9 against 119.8 for four of its five tiers — two numbers that say nothing except that
+        // both paths had time to spare. A benchmark that is allowed to finish early is a benchmark
+        // whose answer is "120".
+        s.step("take the frame cap off", ctx -> {
+            var options = ctx.mc().options;
+            ctx.put(FPS_LIMIT, options.framerateLimit().get());
+            ctx.put(VSYNC, options.enableVsync().get());
+            options.framerateLimit().set(260);   // 260 is vanilla's "unlimited"
+            options.enableVsync().set(false);
+            ctx.log("frame cap: " + ctx.get(FPS_LIMIT) + " fps, vsync " + ctx.get(VSYNC)
+                    + " -> unlimited, vsync off");
         });
 
         // Spectator and airborne, exactly as the world scenario: the grid is spawned relative to the
@@ -98,6 +121,31 @@ public class BenchScenario implements UIScenario {
 
         for (int count : TIERS) {
             benchTier(s, count);
+        }
+
+        // ⚠️⚠️ And back down to eye level for the detail tiers, which is not a cosmetic difference.
+        // Thirty blocks up, a 1.8-block character is a few pixels tall and URO throttles it to the
+        // bottom tier — so the first run of these had fifty "high-detail characters" that were
+        // neither detailed on screen nor animating every frame, and their dispatches came and went
+        // in lockstep as the whole grid skipped an evaluation together. The case being measured is
+        // "a few large characters filling the screen", and that is a camera standing in front of
+        // them.
+        s.server("put the camera back at eye level", sc -> {
+            Vec3 home = sc.get(CAMERA_HOME);
+            if (home != null) {
+                sc.player().connection.teleport(home.x, home.y + 2, home.z, 0f, 0f);
+            }
+        });
+
+        // and the other end of the question: a few large characters rather than many small ones
+        for (String model : DETAIL_MODELS) {
+            s.step("author the " + model + " prefab", ctx -> ctx.put(detailKey(model),
+                    EsFixtures.createDetailSubjectPrefab(model, "Detail" + model)));
+            s.step("report what one " + model + " costs to draw",
+                    ctx -> reportSubject(ctx, ctx.get(detailKey(model))));
+            for (int count : DETAIL_TIERS) {
+                detailTier(s, model, count);
+            }
         }
 
         s.check("the bench produced measurements", ctx -> {
@@ -120,6 +168,20 @@ public class BenchScenario implements UIScenario {
                     Vec3 home = sc.get(CAMERA_HOME);
                     if (home != null) {
                         sc.player().connection.teleport(home.x, home.y, home.z, 0f, 0f);
+                    }
+                })
+                // ⚠️ And the frame cap back on, for the same reason the camera goes back: the
+                // options this touched are the client's, not the scenario's, and every scenario
+                // after it in a run would otherwise render as fast as it can — which is a different
+                // machine load for all of them, and reads as their own timings drifting.
+                .teardown("put the frame cap back", ctx -> {
+                    Integer limit = ctx.get(FPS_LIMIT);
+                    Boolean vsync = ctx.get(VSYNC);
+                    if (limit != null) {
+                        ctx.mc().options.framerateLimit().set(limit);
+                    }
+                    if (vsync != null) {
+                        ctx.mc().options.enableVsync().set(vsync);
                     }
                 });
     }
@@ -197,6 +259,118 @@ public class BenchScenario implements UIScenario {
             new Mode("render=compute", true, true, 0, Boolean.TRUE),
     };
 
+    /** Where a detail model's prefab id is stashed — one key per model. */
+    private static String detailKey(String model) {
+        return "es.bench_detail_prefab." + model;
+    }
+
+    /**
+     * What one subject is made of, so the per-entity numbers below mean something.
+     *
+     * <p>⚠️ Asked of the <b>resolver</b> by reference rather than of the component: a component
+     * resolves through its tree's owner, and a tree instantiated here for measurement is not on an
+     * entity, so it has none and every {@code mesh()} came back null. This line reported "0
+     * submeshes, 0 vertices" for every run since contexts arrived — a benchmark whose subject is
+     * nothing.
+     */
+    private static void reportSubject(TestContext ctx, ResourceLocation prefab) {
+        var resolver = PrefabAssets.of(true);
+        var tree = resolver.instantiate(prefab);
+        if (tree == null) {
+            ctx.log("subject: the prefab did not resolve");
+            return;
+        }
+        int[] totals = new int[3];
+        tree.forEachInSubtree(object -> {
+            MeshRendererBase renderer = object.getComponent(MeshRendererBase.class);
+            if (renderer == null || renderer.meshName().isEmpty()) {
+                return;
+            }
+            var mesh = resolver.mesh(renderer.meshName());
+            if (mesh != null) {
+                for (int i = 0; i < mesh.submeshCount(); i++) {
+                    totals[0] += mesh.submesh(i).vertexCount();
+                    totals[1]++;
+                }
+                // the joint count is what the vertex-shader path pays per instance per frame:
+                // five texels plus three per joint, against the deformation path's six flat
+                totals[2] = Math.max(totals[2], mesh.skinJointCount());
+            }
+        });
+        ctx.require("the bench subject has no geometry — it would measure nothing", totals[1] > 0);
+        ctx.log("subject " + prefab + ": " + totals[1] + " submeshes, " + totals[0] + " vertices, "
+                + totals[2] + " joints -> per-instance upload "
+                + (totals[2] > 0 ? 5 + totals[2] * 3 : 5) + " texels vertex-skinned vs 6 deformed");
+    }
+
+    /**
+     * One detail tier: a handful of large characters, measured on the two render paths only.
+     *
+     * <p>⚠️ The animation modes are <b>not</b> swept here. This tier exists to compare two ways of
+     * drawing, and running it through the URO and parallel axes as well would quadruple its cost to
+     * re-answer a question the crowd tiers already answer better.
+     */
+    private static void detailTier(ScenarioBuilder s, String model, int count) {
+        s.group(model + " x " + count, g -> {
+            EsUiTest.esCommand(g, "clear");
+            // ⚠️ From the SAME absolute spot every tier, not from wherever the last one left the
+            // camera. The grid is laid out relative to the caller, so a camera that drifted would
+            // put each tier at a different distance and the three would not be comparable — and the
+            // drift is silent, because every tier still renders something.
+            g.server("stand at the mark", sc -> {
+                Vec3 home = sc.get(CAMERA_HOME);
+                if (home != null) {
+                    sc.player().connection.teleport(home.x, home.y + 2, home.z, 0f, 0f);
+                }
+            });
+            g.server("spawn " + count + " " + model, sc -> sc.server().getCommands()
+                    .performPrefixedCommand(sc.player().createCommandSourceStack()
+                                    .withPermission(4).withSuppressedOutput(),
+                            "es bench " + sc.get(detailKey(model)) + " \"\" " + count));
+            // ⚠️⚠️ Then back far enough that the WHOLE grid is in front of the camera. The grid sits
+            // four blocks ahead and up to six to either side, so a camera left at the spawn mark has
+            // half of the fifty subjects outside its own field of view — which does not make them
+            // free (this renderer submits without culling) but does make the scene something other
+            // than the one being described. Ten blocks, fixed, so the three tiers stay comparable.
+            g.server("stand back far enough to see all " + count, sc -> {
+                Vec3 home = sc.get(CAMERA_HOME);
+                if (home != null) {
+                    sc.player().connection.teleport(home.x, home.y + 2, home.z - 10, 0f, 0f);
+                }
+            });
+            g.settleMs(4000).step("warm up", ctx -> {
+            });
+            // twice, and the second is the one to read — see benchTier
+            for (int pass = 1; pass <= 2; pass++) {
+                for (Mode mode : RENDER_SWEEP) {
+                    benchMode(g, count, mode, pass);
+                }
+            }
+            // ⚠️ THE MEASUREMENT IS ONLY MEANINGFUL IF THE BONES ARE MOVING. A character whose clip
+            // turned out to be a still pose skips its dispatch entirely, so the compute path would
+            // report a number it could never reach in a real scene — and nothing on screen or in the
+            // fps would say so. This is that assertion, and it is why the counter exists.
+            //
+            // ⚠️⚠️ POLLED, not read once. The counters are per-frame, and a grid of subjects at one
+            // distance shares a URO tier — so on an evaluation frame every one of them dispatches
+            // and on the frames between every one of them skips, in lockstep. Read once, this said
+            // "50 deformed" or "0 deformed" depending on which frame it landed on. What it needs to
+            // establish is that dispatches happen at all.
+            g.waitUntil(model + " was actually animating", ctx -> {
+                int deformed = com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
+                        .dispatchedLastFrame();
+                if (deformed > 0) {
+                    ctx.log("    " + deformed + " deformed on this frame, "
+                            + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
+                                    .skippedLastFrame() + " skipped as unmoved");
+                }
+                return deformed > 0;
+            });
+            g.step("restore the defaults", ctx -> MODES[MODES.length - 1].apply());
+            g.screenshot("bench_" + model + "_" + count);
+        });
+    }
+
     private static void benchTier(ScenarioBuilder s, int count) {
         s.group("N = " + count, g -> {
             EsUiTest.esCommand(g, "clear");
@@ -220,9 +394,14 @@ public class BenchScenario implements UIScenario {
                     benchMode(g, count, mode, pass);
                 }
             }
-            // the render axis at every tier, and after the modes above so it runs hot
-            for (Mode mode : RENDER_SWEEP) {
-                benchMode(g, count, mode, 2);
+            // the render axis at every tier, and after the modes above so it runs hot — twice, for
+            // the reason the modes above run twice, and then one more: with the frame cap off a
+            // single hitch inside a three-second window moves the average by a factor of two. One
+            // run reported N=1000 at 82 fps and N=2000 at 90, which is not a thing that can be true.
+            for (int pass = 1; pass <= 2; pass++) {
+                for (Mode mode : RENDER_SWEEP) {
+                    benchMode(g, count, mode, pass);
+                }
             }
             if (count == TIERS[TIERS.length - 1]) {
                 for (Mode mode : WORKER_SWEEP) {

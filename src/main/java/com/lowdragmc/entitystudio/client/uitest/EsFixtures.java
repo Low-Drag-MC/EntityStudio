@@ -1216,18 +1216,50 @@ public final class EsFixtures {
     }
 
     private static ESObject importFox(String name) {
-        String sourceRef = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
+        return importSource("fox", name);
+    }
+
+    /** Builds a prefab tree from a source model in the library, the way an import writes one. */
+    private static ESObject importSource(String sourceName, String name) {
+        String sourceRef = EsUiTest.firstRef(SourceModelResource.INSTANCE, sourceName);
         var source = sourceRef == null ? null : AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
         if (source == null) {
-            throw new IllegalStateException("the fox source is not in the library");
+            throw new IllegalStateException("the " + sourceName + " source is not in the library");
         }
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
-            throw new IllegalStateException("PrefabBuilder produced nothing for the fox");
+            throw new IllegalStateException("PrefabBuilder produced nothing for " + sourceName);
         }
         // the model root IS the prefab root, exactly as an import writes it
         root.setParent(null, false);
         return root;
+    }
+
+    /**
+     * <b>A high-detail character for the render bench</b>, animating in place and nothing else.
+     *
+     * <p>⚠️ Deliberately <i>not</i> {@link #createSubjectPrefab()}. That one carries a blend graph, a
+     * realistic Event Graph, a mover and a walk driver, because it is measuring animation. This one
+     * is measuring <b>drawing</b>, and a hundred-and-seventeen-bone rig evaluated through all of that
+     * would make the frame CPU-bound — at which point both render paths report the same number and
+     * the comparison says nothing. So it keeps exactly what the importer wired up: one looping clip
+     * on the model root.
+     *
+     * <p>That is also enough for the thing being compared. What the two paths differ over is whether
+     * the bones <i>moved</i>, not what moved them, and one clip moves them every frame.
+     *
+     * <p>⚠️⚠️ The clip is whichever one the importer put on the component — the first in the folder.
+     * It is not checked here that it actually animates, because a fixture cannot tell a still pose
+     * from a subtle one; the bench asserts it instead, by reading how many dispatches were skipped.
+     * A crowd of frozen characters would make the compute path look free.
+     */
+    public static ResourceLocation createDetailSubjectPrefab(String sourceName, String prefabName) {
+        ESObject root = importSource(sourceName, prefabName);
+        if (root.getComponent(AnimationComponent.class) == null) {
+            throw new IllegalStateException(sourceName + " imported without a clip to play, so a "
+                    + "bench using it would measure characters standing in bind pose");
+        }
+        return writePrefab(prefabName, root);
     }
 
     /**
