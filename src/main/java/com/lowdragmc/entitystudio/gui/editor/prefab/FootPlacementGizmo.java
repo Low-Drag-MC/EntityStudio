@@ -51,6 +51,11 @@ public class FootPlacementGizmo implements IComponentGizmo<AnimationBlueprintCom
             var bound = node.bound(instance);
             float unplantRadius = node.settings().plantSettings.unplantRadius;
             float replantRadius = unplantRadius * node.settings().plantSettings.replantRadiusRatio;
+            if (bound.isPelvisValid()) {
+                // the pelvis as the animation had it, and where the feet put it — Unreal's blue and green points
+                cross(fk, bound.pelvisIn(new Vector3f()));
+                cross(unplanted, bound.pelvisOut(new Vector3f()));
+            }
             for (int i = 0; i < bound.legCount(); i++) {
                 var leg = bound.leg(i);
                 if (!leg.isValid()) {

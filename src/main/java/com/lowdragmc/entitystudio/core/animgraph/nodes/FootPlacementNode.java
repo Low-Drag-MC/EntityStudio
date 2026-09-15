@@ -57,9 +57,14 @@ import java.util.List;
  *       leg blended back to the animation ({@code FinalizeFootAlignment}).</li>
  * </ol>
  *
- * <p>The pelvis — Unreal's {@code SolvePelvis} and its interpolator — is the next phase (doc 36
- * §6 I3); here the pelvis is the animation's, which is what Unreal computes when no leg needs it
- * moved.
+ * <p>Then the pelvis ({@code SolvePelvis}, doc 36 §6 I3): shifted over the feet's offsets, dropped
+ * or raised so every leg keeps the reach the animation gave it — the lowest leg's wish weighed
+ * against the most extended leg's limit (Johansen 7.4.2) — sprung towards that with its own
+ * spring, and the legs finalised against the pelvis that came out. The pelvis is written, and the
+ * root with it when asked ({@code bSmoothRootBone}).
+ *
+ * <p>⚠️ {@code PelvisHeightMode} is declared, shown and read by nothing — as in Unreal 5.8, whose
+ * {@code SolvePelvis} considers every leg whatever the mode says.
  *
  * <h2>Where this differs from Unreal, and why</h2>
  * <ul>
@@ -284,6 +289,10 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         final Vector3f v5 = new Vector3f();
         final Vector3f v6 = new Vector3f();
         final Vector3f v7 = new Vector3f();
+        final Vector3f v8 = new Vector3f();
+        final Vector3f v9 = new Vector3f();
+        final float[] range = new float[3];
+        final Trs t8 = new Trs();
         final Trs t0 = new Trs();
         final Trs t1 = new Trs();
         final Trs t2 = new Trs();
@@ -335,6 +344,20 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
 
         public Vector3f pelvisTranslationOffset(Vector3f dest) {
             return dest.set(pelvisTranslationOffset);
+        }
+
+        /** The pelvis as the animation had it, component space. */
+        public Vector3f pelvisIn(Vector3f dest) {
+            return dest.set(pelvisFKCS.translation);
+        }
+
+        /** The pelvis as it went out, component space. */
+        public Vector3f pelvisOut(Vector3f dest) {
+            return dest.set(pelvisCS.translation);
+        }
+
+        public boolean isPelvisValid() {
+            return pelvis.isValid();
         }
     }
 
@@ -462,9 +485,20 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         for (Leg leg : s.legs) {
             processFootAlignment(s, leg, rigToWorld, dt);
         }
-        // doc 36 §6 I3 puts SolvePelvis and its interpolator here; until then the pelvis is the animation's
-        s.pelvisCS.set(s.pelvisFKCS);
+        // based on the ground alignment, the best pelvis transform — then sprung towards it
+        solvePelvis(s);
+        if (settings.pelvisSettings.enableInterpolation) {
+            updatePelvisInterpolation(s, dt);
+        }
         s.disablePelvis = s.disablePelvisCurve >= 0 ? instance.curveValue(s.disablePelvisCurve) : 0f;
+        s.pelvisCS.blend(s.pelvisCS, s.pelvisFKCS, s.disablePelvis);
+        s.pelvisCS.toMatrix(out.add(s.pelvis.index()));
+        if (settings.interpolationSettings.smoothRootBone) {
+            // the root smoothed by the same amount as the hips
+            Trs root = s.t3.set(model.matrix(0));
+            root.translation.add(s.pelvisCS.translation).sub(s.pelvisFKCS.translation);
+            root.toMatrix(out.add(0));
+        }
 
         for (Leg leg : s.legs) {
             finalizeFootAlignment(s, leg);
@@ -472,6 +506,158 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         }
         s.lastComponentLocation.set(s.componentToWorld.translation);
         s.firstUpdate = false;
+    }
+
+    // ---- the pelvis
+
+    /**
+     * Unreal's {@code -0.05f} on {@code DesiredOffsetMin} ({@code SolvePelvis}): half a millimetre of
+     * its centimetres, so the pelvis sits a hair below the leg that wants it highest. In model units.
+     */
+    private static final float PELVIS_NUDGE = 0.0005f;
+    private static final float BIG = 3.4e38f;
+
+    /**
+     * {@code SolvePelvis}: the pelvis shifted sideways over the feet's offsets (the horizontal
+     * rebalancing), then dropped or raised to the height that lets every leg keep the reach the
+     * animation gave it — Johansen's thesis, chapter 7.4.2: each leg's desired, maximum and minimum
+     * offset, the pelvis put between the lowest desired and the lowest maximum in proportion, and
+     * clamped between what the most compressed leg allows and the most extended one.
+     */
+    private void solvePelvis(Bound s) {
+        FootPlacementPelvisSettings pelvis = settings.pelvisSettings;
+        s.pelvisCS.set(s.pelvisFKCS);
+        if (s.legs.length == 0) {
+            return;
+        }
+        Trs rebalanced = s.t8.set(s.pelvisFKCS);
+        Vector3f pelvisOffsetDelta = s.v8.set(0f, 0f, 0f);
+        if (pelvis.horizontalRebalancingWeight != 0f) {
+            int count = s.legs.length;
+            Vector3f average = s.v0.set(0f, 0f, 0f);
+            for (Leg leg : s.legs) {
+                Vector3f offset = s.v1.set(leg.alignedFootCS.translation).sub(leg.footCS.translation);
+                average.fma(1f / count, offset);
+            }
+            // the vertical part removed
+            average.fma(-average.dot(APPROACH_CS), APPROACH_CS).mul(pelvis.horizontalRebalancingWeight);
+            pelvisOffsetDelta.set(average);
+            rebalanced.translation.add(average);
+        }
+        float maxOffsetMin = BIG;
+        float desiredOffsetMin = BIG;
+        float desiredOffsetAvg = 0f;
+        float minOffsetMax = -BIG;
+        int count = s.legs.length;
+        for (Leg leg : s.legs) {
+            findPelvisOffsetRangeForLimb(s, leg, leg.alignedFootCS.translation, rebalanced, s.range);
+            float desired = s.range[0];
+            float max = s.range[1];
+            float min = s.range[2];
+            desiredOffsetAvg += desired / count;
+            desiredOffsetMin = Math.min(desiredOffsetMin, desired);
+            maxOffsetMin = Math.min(maxOffsetMin, max);
+            minOffsetMax = Math.max(minOffsetMax, min);
+        }
+        float minToAvg = desiredOffsetAvg - desiredOffsetMin;
+        float minToMax = maxOffsetMin - desiredOffsetMin;
+        desiredOffsetMin -= PELVIS_NUDGE;
+        // in cases like crouching this favours over-compressing to preserve the other leg's pose
+        float divisor = minToAvg + minToMax;
+        float pelvisOffsetZ = Math.abs(divisor) < IkMath.KINDA_SMALL
+                ? desiredOffsetMin : desiredOffsetMin + (minToAvg * minToMax) / divisor;
+        // the hips kept from over-compression — Unreal's Clamp, lower bound first
+        pelvisOffsetZ = pelvisOffsetZ < minOffsetMax ? minOffsetMax : Math.min(pelvisOffsetZ, maxOffsetMin);
+        pelvisOffsetDelta.fma(-pelvisOffsetZ, APPROACH_CS);
+        s.pelvisCS.translation.add(pelvisOffsetDelta);
+    }
+
+    /**
+     * {@code FindPelvisOffsetRangeForLimb}: for one leg, how far the pelvis may move along the
+     * approach direction — {@code out[0]} the offset that keeps the animation's reach,
+     * {@code out[1]} the most it may extend, {@code out[2]} the least it may compress. Intersections
+     * of the vertical line through the hip with spheres about the plant target of the desired and
+     * the maximum reach (Johansen 7.4.2), after the target is pulled towards the FK foot by the
+     * heel-lift share and kept within the horizontal limit.
+     */
+    private void findPelvisOffsetRangeForLimb(Bound s, Leg leg, Vector3fc plantTargetIn, Trs pelvisTransform, float[] out) {
+        FootPlacementPelvisSettings pelvis = settings.pelvisSettings;
+        Vector3f plantTarget = s.v0.set(plantTargetIn);
+        Trs hipToPelvis = s.t4.relative(leg.hipCS, s.pelvisFKCS, s.t5);
+        Trs hipTransform = s.t5.mul(pelvisTransform, hipToPelvis);
+        Vector3f hipLocation = s.v9.set(hipTransform.translation);
+        Vector3f desiredExtensionDelta = s.v1.set(leg.footCS.translation).sub(leg.hipCS.translation);
+        float desiredExtension = desiredExtensionDelta.length();
+        float maxExtension = maxLimbExtension(desiredExtension, leg.limbLength);
+        Plane3 footPlane = s.p0.set(plantTarget, UP_CS);
+        float hipHeight = footPlane.planeDot(hipLocation);
+        Vector3f desiredPlantTarget = s.v2.set(plantTarget);
+        Vector3f maxPlantTarget = s.v3.set(plantTarget);
+        // no horizontal adjustments when the foot is above the hip
+        if (hipHeight > 0f) {
+            // the input pose's foot and the hip projected onto the ground-aligned foot plane
+            Vector3f fkFootProjected = footPlane.project(s.v4.set(leg.footCS.translation));
+            Vector3f hipProjected = footPlane.project(s.v5.set(hipLocation));
+            float initialFootOffset = hipProjected.distance(fkFootProjected);
+            // the IK foot moved towards the FK foot by about the foot's length: the heel lifts before the hips drop
+            Vector3f toFKFoot = s.v7.set(fkFootProjected).sub(plantTarget);
+            float toFKDistance = toFKFoot.length();
+            IkMath.safeNormalize(toFKFoot);
+            plantTarget.fma(Math.min(toFKDistance, leg.footLength) * pelvis.heelLiftRatio, toFKFoot);
+            Vector3f targetFootToHip = s.v4.set(hipProjected).sub(plantTarget);
+            float targetFootOffset = targetFootToHip.length();
+            IkMath.safeNormalize(targetFootToHip);
+            maxPlantTarget.set(plantTarget);
+            adjustByOrthogonalLimit(maxExtension, pelvis.maxOffsetHorizontal, maxPlantTarget,
+                    hipHeight, initialFootOffset, targetFootOffset, targetFootToHip);
+            desiredPlantTarget.set(plantTarget);
+            adjustByOrthogonalLimit(desiredExtension, pelvis.maxOffsetHorizontal, desiredPlantTarget,
+                    hipHeight, initialFootOffset, targetFootOffset, targetFootToHip);
+        }
+        // the vertical line through the hip, started above it by the trace's reach, meets the spheres about the targets
+        Vector3f lineOrigin = s.v4.set(hipLocation).fma(-settings.traceSettings.endOffset, APPROACH_CS);
+        sphereDistToLine(maxPlantTarget, maxExtension, lineOrigin, APPROACH_CS, s.v5, s.v7);
+        out[1] = s.v5.sub(hipLocation).dot(UP_CS);
+        sphereDistToLine(desiredPlantTarget, desiredExtension, lineOrigin, APPROACH_CS, s.v5, s.v7);
+        out[0] = s.v5.sub(hipLocation).dot(UP_CS);
+        // the minimum, from the foot's height alone: a foot near the hip's height is a bad pose
+        float minExtension = minLimbExtension(desiredExtension, leg.limbLength);
+        Vector3f minOffsetLocation = s.v5.set(desiredPlantTarget).fma(minExtension, UP_CS);
+        // limited by the foot's height: the foot can always be brought closer to the ground afterwards
+        out[2] = minOffsetLocation.sub(hipLocation).dot(UP_CS) - leg.distanceToPlant;
+    }
+
+    /**
+     * {@code FindPlantLocationAdjustedByOrtogonalLimit}: the plant target moved towards the projected
+     * hip when it is further out than a leg of {@code legLength} could reach with the hip dropped
+     * by no more than {@code maxHipOffset} — unless the input pose already had it further.
+     */
+    private static void adjustByOrthogonalLimit(float legLength, float maxHipOffset, Vector3f inOutTarget,
+                                                float hipHeight, float initialFootOffset, float targetFootOffset,
+                                                Vector3fc targetFootToHipDir) {
+        float minHeight = hipHeight - maxHipOffset;
+        float maxFootOffset = (float) Math.sqrt(Math.max(0f, legLength * legLength - minHeight * minHeight));
+        float maxFootOffsetClamped = Math.max(initialFootOffset, maxFootOffset);
+        if (targetFootOffset > maxFootOffsetClamped) {
+            inOutTarget.fma(targetFootOffset - maxFootOffsetClamped, targetFootToHipDir);
+        }
+    }
+
+    /**
+     * {@code UpdatePelvisInterpolationRootSpace}: the offset from the animation's pelvis clamped to
+     * {@code MaxOffset} and sprung — clamped <i>before</i> the spring, so the limit is smoothed too
+     * and may be exceeded only by the spring's own overshoot.
+     */
+    private void updatePelvisInterpolation(Bound s, float dt) {
+        FootPlacementPelvisSettings pelvis = settings.pelvisSettings;
+        Vector3f desiredOffset = s.v0.set(s.pelvisCS.translation).sub(s.pelvisFKCS.translation);
+        if (desiredOffset.lengthSquared() > s.maxOffsetSqrd) {
+            clampToMaxSize(desiredOffset, pelvis.maxOffset);
+        }
+        // the spring may hyper-extend or compress; FinalizeFootAlignment solves that
+        SpringInterp.interp(s.pelvisTranslationOffset, desiredOffset, s.pelvisTranslationSpring,
+                pelvis.linearStiffness, pelvis.linearDamping, dt, 1f, 0f);
+        s.pelvisCS.translation.set(s.pelvisFKCS.translation).add(s.pelvisTranslationOffset);
     }
 
     // ---- gather
