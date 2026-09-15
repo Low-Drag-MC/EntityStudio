@@ -207,6 +207,25 @@ public final class ServerPrediction {
     }
 
     /**
+     * <b>Take the client's answer instead of judging it</b> — what a host's own character gets
+     * rather than {@link #correctionFor}, for the reason {@code MoveNetwork.correctIfNeeded} gives.
+     *
+     * <p>Consumes the claim exactly as the comparison would, so the bookkeeping is the same either
+     * way and a world cannot accumulate claims it never looks at.
+     */
+    public void acceptClaim(MovementComponent mover, Entity entity) {
+        synchronized (this) {
+            double[] claim = claims.remove(lastAppliedSeq);
+            claims.headMap(lastAppliedSeq, true).clear();
+            if (claim == null) {
+                return;
+            }
+            MoveDebug.hostAccepted(lastAppliedSeq, claim, entity, mover);
+            entity.setPos(claim[0], claim[1], claim[2]);
+        }
+    }
+
+    /**
      * Whether the server and the client disagree about where {@code entity} ended up, and the
      * correction to send if they do.
      *

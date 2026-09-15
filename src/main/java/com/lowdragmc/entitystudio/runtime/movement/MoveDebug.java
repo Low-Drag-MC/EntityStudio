@@ -44,12 +44,19 @@ public final class MoveDebug {
     /** Set by the command, so the two sides' counters can be read as one run. */
     private static volatile int serverCorrections;
     private static volatile int clientCorrections;
+    private static volatile int hostAccepts;
     private static volatile long lastServerTick;
 
     public static void reset() {
         serverCorrections = 0;
         clientCorrections = 0;
+        hostAccepts = 0;
         lastServerTick = 0;
+    }
+
+    /** Divergences a host absorbed that would have been corrections before — see {@link #hostAccepted}. */
+    public static int hostAccepts() {
+        return hostAccepts;
     }
 
     public static int serverCorrections() {
@@ -83,6 +90,34 @@ public final class MoveDebug {
                 round(claim[0]), round(claim[1]), round(claim[2]),
                 round(state.yaw), state.modeId, state.layered.moves());
         lastServerTick = tick;
+    }
+
+    /**
+     * The host's own character: the server took the client's answer rather than correcting it.
+     *
+     * <p>Counted as a <b>would-have-been</b> correction so the two arrangements can be compared on
+     * the same run — anything over {@link MoveCorrection#POSITION_TOLERANCE} here is a snap that the
+     * old behaviour would have shown and this one does not.
+     */
+    static void hostAccepted(int seq, double[] claim, Entity entity, MovementComponent mover) {
+        double dx = entity.getX() - claim[0];
+        double dy = entity.getY() - claim[1];
+        double dz = entity.getZ() - claim[2];
+        double off = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (off <= MoveCorrection.POSITION_TOLERANCE) {
+            return;
+        }
+        hostAccepts++;
+        if (!logCorrections) {
+            return;
+        }
+        MoveState state = mover.state();
+        EntityStudio.LOGGER.info(
+                "[es][server] accepted #{} seq={} tick={} the client's answer, {} from the server's "
+                        + "own ({}, {}, {}) yaw={} mode={} carrying={}",
+                hostAccepts, seq, entity.level().getGameTime(), round(off),
+                round(dx), round(dy), round(dz), round(state.yaw), state.modeId,
+                state.layered.moves());
     }
 
     /** The client has put itself back and replayed. {@code jumped} is what the body visibly moved. */
