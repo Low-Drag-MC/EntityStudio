@@ -628,12 +628,6 @@ public class SwordCharacterScenario implements UIScenario {
                 if (clientTarget != null && clientTarget.entityId() == pig.getId() && clientTarget.isFollowing()) {
                     ctx.put(WARP_CLIENT_SAW, true);
                 }
-                // and the server's copy: its own search, not the client's word
-                var serverWarping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(serverPlayer(ctx));
-                var serverTarget = serverWarping == null ? null : serverWarping.findWarpTarget(SwordCharacterExample.WARP_TARGET);
-                if (serverTarget != null && serverTarget.entityId() == pig.getId()) {
-                    ctx.put(WARP_SERVER_SAW, true);
-                }
                 double distance = player.position().subtract(pig.position()).horizontalDistance();
                 ctx.put(WARP_NEAREST, Math.min(ctx.<Double>get(WARP_NEAREST), distance));
                 float toPig = com.lowdragmc.entitystudio.core.warp.WarpMath.facingYaw(
@@ -652,14 +646,24 @@ public class SwordCharacterScenario implements UIScenario {
                                 + (state == null ? "inactive" : state.phase + " from " + state.actualStartTime);
                     }
                 }
-                ctx.log(String.format("at %.2f/%.2f yaw %.1f (pig at %.1f) %.2f away | montage %s | client %s | server %s | %s",
+                ctx.log(String.format("at %.2f/%.2f yaw %.1f (pig at %.1f) %.2f away | montage %s | client %s | %s",
                         player.getX(), player.getZ(), mover.state().yaw, toPig, distance,
                         light == null ? "-" : String.format("%.3f", light.position()),
-                        clientTarget, serverTarget, warp));
+                        clientTarget, warp));
                 return ctx.get(WARP_PLAYED, null) != null && idle(playerBlueprint(ctx));
             });
             g.check("this client's copy of the body held the pig as 'target', following it", ctx -> ctx.get(WARP_CLIENT_SAW, null) != null);
-            g.check("and so did the server's copy, by its own search", ctx -> ctx.get(WARP_SERVER_SAW, null) != null);
+            // ⚠️ On the server's own thread. The poll above runs on the client's, and the server is
+            // mutating this very list every tick in resolveInto — reading it from there is a torn
+            // read waiting to be blamed on "the sweep drifts". The target outlives the swing (only
+            // the next swing drops it), so afterwards is a perfectly good moment to ask.
+            g.server("read what the server aimed at", sc -> {
+                var warping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(sc.player());
+                var target = warping == null ? null : warping.findWarpTarget(SwordCharacterExample.WARP_TARGET);
+                sc.log("server target " + target);
+                sc.put(WARP_SERVER_SAW, target != null && target.entityId() == sc.<Integer>get(WARP_PIG));
+            });
+            g.check("and so did the server's copy, by its own search", ctx -> Boolean.TRUE.equals(ctx.get(WARP_SERVER_SAW)));
             g.server("read where the server has the body", sc -> {
                 ServerPlayer player = sc.player();
                 sc.put(WARP_SERVER_AT, player.position());
@@ -1801,13 +1805,6 @@ public class SwordCharacterScenario implements UIScenario {
         return level.getEntity(id) instanceof LivingEntity living ? living : null;
     }
 
-    /** The integrated server's copy of this client's player, or null. */
-    @Nullable
-    private static ServerPlayer serverPlayer(TestContext ctx) {
-        LocalPlayer player = ctx.mc().player;
-        var server = ctx.mc().getSingleplayerServer();
-        return player == null || server == null ? null : server.getPlayerList().getPlayer(player.getUUID());
-    }
 
     /** The montage plays on the upper-body slot and nowhere else. */
     private static boolean onUpperBodyOnly(Montage montage) {

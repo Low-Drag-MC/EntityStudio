@@ -275,6 +275,19 @@ public final class MontageRootMotionMove extends LayeredMove {
         return TYPE;
     }
 
+    /**
+     * The montage is over — naturally, or because something cut it short. Every warp window still
+     * open ends, which is the only way {@code On Warp End} can be honoured for an interrupted
+     * montage: the animation layer cancels this whole move and nothing would otherwise close them.
+     *
+     * <p>⚠️ Runs <b>inside the solve</b> (the group's flush), so the windows' events are queued, not
+     * raised — {@code TreeWarpScripts} drains them after the tick.
+     */
+    @Override
+    public void onEnd(Context context) {
+        warping.reset();
+    }
+
     /** The warping this move runs: its windows, its open ones, and where a listener is set. */
     public MotionWarping warping() {
         return warping;
@@ -299,6 +312,12 @@ public final class MontageRootMotionMove extends LayeredMove {
         boolean rotationWarped = false;
 
         warping.bind(montage, segmentClips);
+        // ⚠️ Every tick, from the env, rather than once when the move was made: this move is created
+        // inside the solve that follows the sampling, so anything that installed a listener by
+        // walking the mover's moves would be a tick late — and a window opening on the montage's
+        // first tick would raise its begin into nothing. A rollback's copy() does not carry it
+        // either. See MoveEnv.warpListener.
+        warping.setListener(env.warpListener);
         if (!warping.windows().isEmpty()) {
             com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings character =
                     settings.characterMovement();

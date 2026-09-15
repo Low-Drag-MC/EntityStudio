@@ -379,6 +379,21 @@ public final class MoveEnv {
     @org.jetbrains.annotations.Nullable
     public com.lowdragmc.entitystudio.core.warp.RootMotionProcessor rootMotionScripts;
 
+    /**
+     * Who hears a warp window begin, update and end — {@code TreeWarpScripts} in a world, null in a
+     * test or wherever no script can run.
+     *
+     * <p>⚠️⚠️ <b>Here rather than on the move, and that is a fix rather than a preference.</b> The
+     * move is created inside {@code solve} ({@code applyMontageRequest}), which runs <i>after</i>
+     * the env was sampled — so a listener installed by walking the mover's moves arrives one tick
+     * late, and a window that opens on the montage's very first tick raises its begin into nothing.
+     * Every lunge whose warp window starts at 0 did exactly that. The move also loses the listener
+     * on every rollback, because {@code copy()} does not carry it. Reading it off the env at the
+     * moment of use has neither problem.
+     */
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.core.warp.MotionWarping.Listener warpListener;
+
     public void reset() {
         baseCarry.zero();
         baseVelocity.zero();
@@ -440,6 +455,7 @@ public final class MoveEnv {
         warpTargets.copyFrom(other.warpTargets);
         skeleton = other.skeleton;
         rootMotionScripts = other.rootMotionScripts;
+        warpListener = other.warpListener;
         gravity = other.gravity;
         descentGravity = other.descentGravity;
         up.set(other.up);

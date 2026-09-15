@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageAssets;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
@@ -246,5 +247,57 @@ class MontageRootMotionMoveWarpTest {
             MoveSolver.step(free, sideways, air, allowing, modes, new OpenAir(), new MoveSolver.Scratch());
         }
         assertTrue(Math.abs(free.yaw) < 179f, "the stick turned it: " + free.yaw);
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>The same for the camera, which is a different path and was the one that was wrong.</b>
+     *
+     * <p>The stick's intent is read by the <i>mode</i>, and a move that owns the turn simply replaces
+     * what the mode proposed — which is what the test above checks. The camera is read by
+     * {@code MovementUtils.leashToLook}, a constraint the solver applied <b>after</b> the turn, every
+     * slice, unconditionally. So the body was pulled back toward the camera every tick of a montage
+     * that is documented to own the facing (doc 34 Q2), and a rotation warp could never arrive: with
+     * the default leash it lands 40° short for ever, and at {@code bodyLookLeash = 0} — the value
+     * {@link MoveSettings#bodyLookLeash} itself recommends for locked-on melee — {@code leashToLook}
+     * returns the camera angle outright and the warp is a <b>silent no-op</b>.
+     *
+     * <p>Both leash values are checked because 0 is not an extreme of the bug, it is a different
+     * shape of it: at 50 the warp is clamped, at 0 it is erased.
+     */
+    @Test
+    void inTheSolverTheCameraCannotTurnTheBodyDuringAMontageEither() {
+        Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
+        Montage montage = WarpFixtures.montage(new NotifyEvent[0], clip);
+        MoveEnv air = new MoveEnv();
+        air.assets = library(montage, clip);
+        ModeTable modes = new ModeTable().put(new WalkingMode()).put(new FallingMode()).starting(MovementModes.WALKING);
+        MoveInput looking = new MoveInput();
+        looking.set(MoveFlags.LOOK, true);
+        looking.controlYaw = 0f;   // the camera faces +z; the body starts facing −z, 180° away
+
+        for (float leash : new float[]{50f, 0f}) {
+            MoveState committed = new MoveState();
+            committed.modeId = MovementModes.FALLING;
+            committed.yaw = 180f;
+            committed.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+            MoveSettings defaults = new MoveSettings();
+            defaults.bodyLookLeash = leash;
+            for (int tick = 0; tick < 10; tick++) {
+                MoveSolver.step(committed, looking, air, defaults, modes, new OpenAir(), new MoveSolver.Scratch());
+            }
+            assertEquals(180f, Math.abs(committed.yaw), EPS,
+                    "the montage owns the facing whatever the leash is, and this one is " + leash);
+        }
+
+        // and with the setting on, the leash is in charge again — at 0 the body is the camera
+        MoveState free = new MoveState();
+        free.modeId = MovementModes.FALLING;
+        free.yaw = 180f;
+        free.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        MoveSettings allowing = new MoveSettings();
+        allowing.allowTurningDuringRootMotion = true;
+        allowing.bodyLookLeash = 0f;
+        MoveSolver.step(free, looking, air, allowing, modes, new OpenAir(), new MoveSolver.Scratch());
+        assertEquals(0f, free.yaw, EPS, "turning allowed and no leash: the body is where the camera is");
     }
 }

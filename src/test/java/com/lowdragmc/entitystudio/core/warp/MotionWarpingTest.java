@@ -156,8 +156,12 @@ class MotionWarpingTest {
                 heard.add("end");
             }
         });
+        String said = "warp-no-target:" + montage.name() + ":missing";
+        assertFalse(com.lowdragmc.entitystudio.core.util.WarnOnce.said(said), "nothing said yet");
         body.tick(0.05f);
         assertEquals(RootMotionModifier.Phase.DISABLED, body.warping.stateOf(0).phase);
+        assertTrue(com.lowdragmc.entitystudio.core.util.WarnOnce.said(said),
+                "and it said so — which is the whole of what a body with no target gets to see");
         assertEquals(List.of("begin", "end"), heard, "activated, then deactivated the same tick");
         assertFalse(body.warping.isWarping());
         body.targets.addOrUpdate(WarpTarget.at("missing", 8f, 0f, 0f));

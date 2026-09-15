@@ -120,12 +120,24 @@ public final class WarpTargetSet {
         }
     }
 
-    /** Replaces the contents with what was written. */
+    /**
+     * Replaces the contents with what was written.
+     *
+     * <p>⚠️ <b>Every entry is decoded, and the surplus is dropped afterwards</b> rather than the
+     * loop stopping at {@link #MAX}. This field is one {@code custom} block inside a component's
+     * state, and the network path writes no length in front of it — so a sender that somehow wrote
+     * more than {@code MAX} would leave those bytes in the buffer and every field decoded after it,
+     * in every component after this one, would be read from the wrong offset. Our own writer cannot
+     * do it; a version-skewed or hostile one can.
+     */
     public void read(ESStateIn in) {
         targets.clear();
         int count = in.varInt();
-        for (int i = 0; i < count && i < MAX; i++) {
-            targets.add(WarpTarget.read(in));
+        for (int i = 0; i < count; i++) {
+            WarpTarget target = WarpTarget.read(in);
+            if (i < MAX) {
+                targets.add(target);
+            }
         }
     }
 

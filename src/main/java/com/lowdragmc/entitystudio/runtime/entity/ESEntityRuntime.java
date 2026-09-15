@@ -519,14 +519,45 @@ public final class ESEntityRuntime {
      * mount order does where insertion order into a map does not — the two sides build trees on
      * different ticks and retry missing prefabs a different number of times.
      */
-    private int shapeEpoch(ESMounts mounts) {
+    private int shapeEpoch(@Nullable ESMounts mounts) {
         int rolling = 17;
-        for (ESMount mount : mounts.mounts()) {
-            PrefabInstance instance = instances.get(mount.id());
-            // +1 so an unresolved mount (0) is distinguishable from a tree that has never changed
-            rolling = rolling * 31 + (instance == null ? 0 : instance.root().structureEpoch() + 1);
+        if (mounts != null) {
+            for (ESMount mount : mounts.mounts()) {
+                PrefabInstance instance = instances.get(mount.id());
+                // +1 so an unresolved mount (0) is distinguishable from a tree that has never changed
+                rolling = rolling * 31 + (instance == null ? 0 : instance.root().structureEpoch() + 1);
+            }
         }
         return rolling;
+    }
+
+    /**
+     * The same number, for anything outside this class caching an answer it derived from the
+     * entity's shape — {@code MovementComponent} memoises the components it samples every tick
+     * against it, as {@code MovementComponent.bodyShape()} memoises against one tree's
+     * {@code structureEpoch}.
+     *
+     * <p><b>Computed now rather than handed back from the last reconcile.</b> A nested prefab
+     * expands <i>during</i> the tick's pump ({@code PrefabInstanceComponent.updateTick}), which is
+     * exactly when components move around and exactly when the recorded value is still the previous
+     * tick's. Recomputing is a field read per mount, which is what it is replacing a tree walk with.
+     *
+     * <p>⚠️ <b>Two changes are invisible to it, and a consumer has to cover them itself.</b>
+     * <ul>
+     *   <li>A mount <b>repointed at a prefab of the same shape</b>: {@code structureEpoch} counts
+     *       mutations of one tree, and two trees built the same way arrive at the same number. This
+     *       class compensates for its own caches by saying so outright ({@code treesChanged} in
+     *       {@link #sync}), which it can only do because it is the code doing the repointing.</li>
+     *   <li>A component <b>switched off or on</b> ({@code Set Component Enabled} is a script node):
+     *       that changes no structure, and {@link #find} only ever returns running components.</li>
+     * </ul>
+     * Both leave a remembered answer that is no longer the answer, and both are caught by the same
+     * cheap check: a cached component is only worth keeping while {@code isActive()}, and a cached
+     * <i>absence</i> is not worth keeping at all. {@code MovementComponent.refreshWarpSources} is
+     * the worked example.
+     */
+    public int shapeEpoch() {
+        return shapeEpoch(entity.getExistingDataOrNull(ESAttachments.MOUNTS));
     }
 
     /**

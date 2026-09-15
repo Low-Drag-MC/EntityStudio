@@ -2949,6 +2949,14 @@ public abstract class MovementComponent extends ESComponent
         rememberOurOwnVelocity(entity);
         applyOrientation();
         followDrawnFrame(entity);
+        // ⚠️ The warp windows' script events, now that the tick is solved and not before: they are
+        // raised from inside the layered move loop, and a handler that plays a montage edits the
+        // very list that loop is walking. See TreeWarpScripts. After the backend rather than inside
+        // it, so a replay's dozen solves produce one round of events rather than a dozen — which is
+        // also why the backend mutes them while it replays.
+        if (warpScripts != null) {
+            warpScripts.drain();
+        }
         if (ownsTarget) {
             ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
             clearFallDistanceIfTheModeSaysSo(entity);
@@ -3667,9 +3675,111 @@ public abstract class MovementComponent extends ESComponent
     /** True for the length of a replay, so a script does not hear a warp begin twice. */
     transient boolean replaying;
 
+    /** The two components {@link #sampleWarping} reads off the entity; see {@link #refreshWarpSources}. */
+    @Nullable
+    private transient com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent warpComponent;
+    @Nullable
+    private transient com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent warpBlueprint;
+    @Nullable
+    private transient com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime warpSourcesOf;
+    private transient int warpSourcesEpoch = Integer.MIN_VALUE;
+
+    /**
+     * Finds the two components the warp samples from, and keeps the answer until the entity's shape
+     * changes — {@code ESEntityRuntime.shapeEpoch()}.
+     *
+     * <p><b>The entity's shape, not this mover's own tree's</b>, which is where this differs from
+     * {@link #bodyShape()} and {@link #producers()}. Those look inside the asset the mover is part
+     * of and key on {@code owner().structureEpoch()}. These two are <i>entity</i>-level lookups —
+     * across every mount, the controlling one ranked first — so a second prefab arriving with a
+     * warping component on it changes the answer without touching this tree at all.
+     *
+     * <p>Worth caching because the walk ran every tick on every mover <b>and once more per replayed
+     * tick</b>: a single correction replays the whole saved history, so one hitch paid for the walk
+     * tens of times. A field read per mount replaces it.
+     *
+     * <p>⚠️⚠️ <b>Only a positive answer is remembered, and only while it is still running.</b> The
+     * shape epoch does not move when a component is switched off or on, and {@code Set Component
+     * Enabled} is a <i>script node</i> — so "switch the warping off while stunned" is a thing an
+     * author can write, and a memo keyed on shape alone would ignore it. An {@code isActive()} field
+     * read per tick catches the switch-off (and a component whose tree was replaced by one of the
+     * same shape, which the epoch also cannot see); re-walking whenever the answer is absent catches
+     * the switch-on. So a body that <b>has</b> the component stops walking for it, and one that has
+     * not goes on walking for it and pays the epoch on top — a map read per mount, against a walk it
+     * was doing anyway.
+     *
+     * <p>⚠️ An entity carrying <b>more than one</b> warping component is an authoring mistake that
+     * {@code find} otherwise resolves in silence: it ranks the controlling mount first and returns.
+     * Counted whenever the shape changed, and <b>not</b> gated on the answer changing, because the
+     * extra one is usually the one that loses — so the answer is exactly what does not change.
+     *
+     * <p>⚠️ What that does <b>not</b> cover, said outright: a second component that was there all
+     * along and is <i>switched on</i> later raises no shape change, and the remembered answer is
+     * still running, so nothing re-walks and nothing counts. Nor does a mount's {@code CONTROL} flag
+     * being flipped, which changes which component {@code find} prefers without changing any tree.
+     * Both need the authoring mistake to exist in the first place, which is what this warns about
+     * the moment it is visible at all.
+     */
+    private void refreshWarpSources(@Nullable com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime runtime) {
+        int epoch = runtime == null ? Integer.MIN_VALUE : runtime.shapeEpoch();
+        boolean shapeChanged = runtime != warpSourcesOf || epoch != warpSourcesEpoch;
+        warpSourcesOf = runtime;
+        warpSourcesEpoch = epoch;
+        // the two are refreshed independently: a body with a blueprint and no warping component
+        // should not re-walk for the blueprint it already has, every tick, because of the one it
+        // has not got
+        if (shapeChanged || !stillRunning(warpBlueprint)) {
+            warpBlueprint = runtime == null ? null
+                    : runtime.find(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+        }
+        if (shapeChanged || !stillRunning(warpComponent)) {
+            warpComponent = runtime == null ? null
+                    : runtime.find(com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class);
+            if (shapeChanged && warpComponent != null) {
+                warnIfSeveralWarpComponents(runtime);
+            }
+        }
+    }
+
+    /** A remembered component is worth keeping only while it is the one {@code find} would return. */
+    private static boolean stillRunning(
+            @Nullable com.lowdragmc.entitystudio.runtime.prefab.ESComponent component) {
+        return component != null && component.isActive();
+    }
+
+    private static void warnIfSeveralWarpComponents(
+            com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime runtime) {
+        var all = runtime.findAll(com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+                new java.util.ArrayList<>());
+        if (all.size() < 2) {
+            return;
+        }
+        // keyed on where they sit rather than on the entity: the same mistake in the same prefab is
+        // one message however many bodies wear it
+        StringBuilder where = new StringBuilder();
+        for (var candidate : all) {
+            where.append(where.isEmpty() ? "" : ", ")
+                    .append(candidate.owner() == null ? "?" : candidate.owner().name());
+        }
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn(warpComponentsKey(where.toString()),
+                "a body carries {} motion warping components ({}); its movement uses the one on the "
+                        + "controlling mount and the others are never read", all.size(), where);
+    }
+
+    /** The {@code WarnOnce} key that says a body carries several warping components — for a test. */
+    public static String warpComponentsKey(String owners) {
+        return "warp-components:" + owners;
+    }
+
     /** The warp targets the last sample handed the solver — for a test to see the sampling happened. */
     public com.lowdragmc.entitystudio.core.warp.WarpTargetSet stateEnvWarpTargetsForTest() {
         return env.warpTargets;
+    }
+
+    /** The warping component the last sample paired this mover with — for a test to see the memo. */
+    @Nullable
+    public com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent warpComponentForTest() {
+        return warpComponent;
     }
 
     /**
@@ -3680,16 +3790,16 @@ public abstract class MovementComponent extends ESComponent
      */
     private void sampleWarping(Entity entity) {
         var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
-        var warping = runtime == null ? null
-                : runtime.find(com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class);
+        refreshWarpSources(runtime);
+        var warping = warpComponent;
         if (warpScripts == null || warpScriptsOf != entity) {
             warpScripts = new com.lowdragmc.entitystudio.runtime.warp.TreeWarpScripts(entity);
             warpScriptsOf = entity;
         }
         warpScripts.muted = replaying;
         env.rootMotionScripts = warpScripts;
-        var blueprint = runtime == null ? null
-                : runtime.find(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+        env.warpListener = warpScripts;
+        var blueprint = warpBlueprint;
         env.skeleton = blueprint == null ? null : blueprint.montageSkeleton();
         if (warping == null) {
             env.warpTargets.removeAll();
@@ -3698,13 +3808,7 @@ public abstract class MovementComponent extends ESComponent
                 warpLocator = new com.lowdragmc.entitystudio.runtime.warp.WorldEntityLocator(entity.level());
                 warpLocatorOf = entity.level();
             }
-            warping.resolveInto(env.warpTargets, env.position, state.yaw, warpLocator, warpScripts);
-        }
-        // the window's events go to the scripts; a move restored by a rollback lost its listener
-        for (var move : state.layered.moves()) {
-            if (move instanceof com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove montage) {
-                montage.warping().setListener(warpScripts);
-            }
+            warping.resolveInto(env.warpTargets, env.position, state.yaw, warpLocator, warpScripts, !replaying);
         }
     }
 

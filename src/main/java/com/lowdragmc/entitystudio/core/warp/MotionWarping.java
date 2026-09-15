@@ -116,11 +116,17 @@ public final class MotionWarping {
     }
 
     /**
-     * Every warp window on a montage, in scan order: the montage's own notify track, then each
-     * slot track's segments' clip notifies with their times converted to track time.
+     * Every warp window on a montage, in scan order: the montage's own notify track, then the
+     * <b>first</b> slot track's segments' clip notifies with their times converted to track time.
      *
      * <p>Unreal's conversion ({@code MotionWarpingComponent.cpp:491-492}) ignores the segment's play
      * rate; this one does not, and a segment that loops contributes its window once per lap.
+     *
+     * <p>⚠️ <b>The first slot track and no other</b>, because that is the only one whose root motion
+     * is extracted ({@link MontageRootMotion}): a warp window on a clip playing in an upper-body slot
+     * has no travel of its own to bend. There was a loop over every slot track here, which read as
+     * though the others were handled and could not have been — {@link MontageRootMotion.SegmentClips}
+     * resolves segments of the first track, so every later iteration resolved null and did nothing.
      */
     public static List<WarpWindow> scan(Montage montage, MontageRootMotion.SegmentClips clips) {
         List<WarpWindow> found = new ArrayList<>();
@@ -133,11 +139,10 @@ public final class MotionWarping {
                 found.add(new WarpWindow(found.size(), start, end, source.warpModifier(), montage.name()));
             }
         }
-        for (int s = 0; s < montage.slotTrackCount(); s++) {
-            MontageSlotTrack track = montage.slotTrack(s);
-            List<MontageSegment> segments = track.segments();
+        if (montage.slotTrackCount() > 0) {
+            List<MontageSegment> segments = montage.slotTrack(0).segments();
             for (int i = 0; i < segments.size(); i++) {
-                Clip clip = s == 0 ? clips.clip(i) : null;
+                Clip clip = clips.clip(i);
                 if (clip == null || clip.notifyCount() == 0) {
                     continue;
                 }
@@ -301,8 +306,28 @@ public final class MotionWarping {
         return false;
     }
 
-    /** Forgets every activation: the move ended. The binding stays. */
+    /**
+     * <b>The move is over: every window still open ends, and the activations are forgotten.</b> The
+     * binding stays.
+     *
+     * <p>⚠️⚠️ The {@code onWarpEnd} half is the point. A window ends by itself when the playhead
+     * leaves it, but a montage that is <b>interrupted</b> never reaches that: the animation layer
+     * cancels the whole root-motion move ({@code cancelLayeredMoves}) on a montage ending, on a
+     * section jump, and on anything that stops it early. Without this, a script that took something
+     * on {@code On Warp Begin} and gives it back on {@code On Warp End} — invulnerability during a
+     * lunge is the obvious one — keeps it for ever the first time the player is staggered mid-lunge.
+     *
+     * <p>Unreal has the same pairing and the same obligation: {@code URootMotionModifier::OnStateChanged}
+     * fires {@code OnWarpEnd} when a modifier leaves {@code Active}, and removing the component's
+     * modifiers takes them through it.
+     */
     public void reset() {
+        for (int i = 0; i < active.size(); i++) {
+            Active entry = active.get(i);
+            if (entry.state.phase == Phase.ACTIVE && entry.window < windows.size()) {
+                listener.onWarpEnd(windows.get(entry.window));
+            }
+        }
         active.clear();
         lastTo = Float.NaN;
     }

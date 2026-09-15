@@ -47,10 +47,19 @@ public final class RootMotionScaleNotify extends ConfiguredStateNotify<Void> imp
         return TYPE;
     }
 
+    /**
+     * {@code ×2} when all three axes agree, {@code ×2/1/0.5} when they do not.
+     *
+     * <p>⚠️ Both arms of this used to read {@code s.x}, so a window that halved the vertical travel
+     * was drawn on the timeline as an ordinary uniform {@code ×2} and the only way to find out
+     * otherwise was to open its Details.
+     */
     @Override
     public String label() {
         Vector3f s = scale == null ? new Vector3f(1f) : scale;
-        return String.format("×%.2g", s.x == s.z && s.x == s.y ? s.x : s.x);
+        return s.x == s.y && s.x == s.z
+                ? String.format("×%.2g", s.x)
+                : String.format("×%.2g/%.2g/%.2g", s.x, s.y, s.z);
     }
 
     @Override

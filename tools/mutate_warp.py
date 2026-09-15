@@ -15,8 +15,21 @@ Same runner as tools/mutate_notify.py; only the tables are ours.
   * **The script nodes.** ``EsMotionWarpingNodes`` turns pins into the component's calls; the
     sword example's aim block exercises them on both sides and ``es_sword`` / ``es_mp_warp`` read
     the outcome. A node that dropped its pin would be a lunge that went nowhere on screen.
-  * **The editor and the preview.** The notify's Details and the preview's paths are UI, and
-    ``es_montage_editor`` is where they are exercised.
+  * **The editor and the preview.** The notify's Details are exercised by ``es_montage_editor``
+    (§5b places a Motion Warping window, types a target name into its Details and reads the label
+    off its bar). ``PreviewWarpPaths`` — the window paths drawn in the montage preview — has **no
+    assertion anywhere**: deleting its body would leave every suite green.
+  * **The replay guard.** ``MovementComponent.sampleWarping`` passes ``!replaying`` so a client's
+    replay does not re-judge the switch-off conditions from intermediate positions. Nothing here
+    replays: GameTest is single-process and ``es_mp_warp`` never forces a correction. The mutation
+    that would prove it needs a corrected client.
+  * **Most of the script nodes.** The sword example's aim block uses four of the eighteen
+    (``Remove Warp Target``, ``Add Or Update Warp Target From Entity``, the distance condition and
+    ``Add Switch Off Condition``); ``MotionWarpingGameTest`` adds the three ``On Warp *`` entries.
+    The rest — ``Find Warp Target``, ``Remove All Warp Targets``, ``Remove Switch Off Conditions``,
+    the angle/composite/script condition factories, ``On Root Motion`` / ``Set Root Motion`` and
+    ``On Warp Condition`` / ``Set Warp Condition``, and with them ``ScriptRootMotionModifier`` and
+    ``ScriptRootMotionNotify`` — are executed by nothing in any suite.
 """
 import pathlib
 import importlib.util
@@ -167,6 +180,16 @@ MUTATIONS = [
      "        return WarpMath.wrapDeg(base + additionalRotationOffset);",
      "        return WarpMath.wrapDeg(base);"),
     ("*WarpRotationTest*",
+     "a paused warp swallows the animation's own turn instead of handing it back",
+     MODIFIER,
+     "        if (state.warpingPaused) {\n            return deltaYawDeg;\n        }",
+     "        if (state.warpingPaused) {\n            return 0f;\n        }"),
+    ("*MotionWarpingTest*",
+     "every missing target shares one warning, so only the first window is ever named",
+     MODIFIER,
+     "            WarnOnce.warn(\"warp-no-target:\" + ctx.window.source() + \":\" + warpTargetName,",
+     "            WarnOnce.warn(\"warp-no-target\","),
+    ("*WarpRotationTest*",
      "a paused root motion still turns",
      MODIFIER,
      "        if (state.rootMotionPaused) {\n            return 0f;\n        }\n        if (state.warpingPaused) {",
@@ -230,17 +253,29 @@ MUTATIONS = [
      "        boolean turns = mode.overridesEverything() || scratch.turns;",
      "        boolean turns = mode.overridesEverything();"),
     ("*MontageRootMotionMoveWarpTest*",
+     "the look leash pulls the body back after the move has turned it",
+     SOLVER,
+     "            if (!scratch.proposed.turns) {\n"
+     "                state.yaw = MovementUtils.leashToLook(state.yaw, scratch.slice, settings);\n"
+     "            }",
+     "            state.yaw = MovementUtils.leashToLook(state.yaw, scratch.slice, settings);"),
+    ("*MontageRootMotionMoveWarpTest*",
+     "the solver never records that a move owns the turn",
+     SOLVER,
+     "        proposed.turns = mix.overridesEverything() || layered.turns;",
+     "        proposed.turns = false;"),
+    ("*MontageRootMotionMoveWarpTest*",
      "the solver lets the stick turn the body under a montage",
      SOLVER,
-     "        if (mix.overridesEverything() || layered.turns) {\n            proposed.angularYaw = layered.angularYaw;",
+     "        if (proposed.turns) {\n            proposed.angularYaw = layered.angularYaw;",
      "        if (mix.overridesEverything()) {\n            proposed.angularYaw = layered.angularYaw;"),
 ]
 
 GAMETEST_MUTATIONS = [
     ("the mover never hands the solver the body's warp targets",
      MOVER,
-     "            warping.resolveInto(env.warpTargets, env.position, state.yaw, warpLocator, warpScripts);",
-     "            env.warpTargets.removeAll();"),
+     "            warping.resolveInto(env.warpTargets, env.position, state.yaw, warpLocator, warpScripts, !replaying);",
+     ""),
     ("a following target is read once and never again",
      COMPONENT,
      "            if (target.entityId() <= 0 || (!target.follow() && target.isResolved())) {",
@@ -257,6 +292,36 @@ GAMETEST_MUTATIONS = [
      MOVE,
      "        out.angularYaw = turns ? yawDeltaDeg / dt : 0f;",
      "        out.angularYaw = 0f;"),
+    # ---- the memo of which components the warp samples from ----
+    ("the mover keeps a warping component that has been switched off",
+     MOVER,
+     "        return component != null && component.isActive();",
+     "        return component != null;"),
+    ("the mover remembers that there was no warping component",
+     MOVER,
+     "        return component != null && component.isActive();",
+     "        return component == null || component.isActive();"),
+    ("the mover never notices a warping component that outranks the one it remembers",
+     MOVER,
+     "        boolean shapeChanged = runtime != warpSourcesOf || epoch != warpSourcesEpoch;",
+     "        boolean shapeChanged = runtime != warpSourcesOf;"),
+    ("a body carrying two warping components says nothing",
+     MOVER,
+     "        if (all.size() < 2) {\n            return;\n        }",
+     "        if (true) {\n            return;\n        }"),
+    # ---- the window events reaching user code ----
+    ("an interrupted montage never ends the windows it left open",
+     MOVE,
+     "    public void onRemoved() {\n        warping.reset();\n    }",
+     "    public void onRemoved() {\n    }"),
+    ("cancelling a kind of move never tells the move",
+     GROUP,
+     "            move.onRemoved();\n            return true;\n        });",
+     "            return true;\n        });"),
+    ("the warp never gets a listener, so no window event reaches a script",
+     MOVE,
+     "        warping.setListener(env.warpListener);",
+     ""),
 ]
 
 

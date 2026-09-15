@@ -173,12 +173,23 @@ public class MotionWarpingComponent extends ESComponent {
      * {@code GetTargetTrasform} per target plus {@code UpdateSwitchOffConditions}
      * ({@code MotionWarpingComponent.cpp:359-424}), done once per tick rather than per modifier.
      *
+     * <p>⚠️⚠️ <b>{@code judgeConditions} is false while a client replays.</b> A switch-off condition
+     * does not report, it <b>acts</b>: {@code CANCEL_WARPING} deletes the target and its conditions,
+     * {@code CANCEL_FOLLOW} latches follow off, and neither is undone by anything. That state lives
+     * on this component, which is deliberately <i>outside</i> the rollback envelope the warp's own
+     * state is inside of — so a replay, which re-enters this method once per replayed tick with that
+     * tick's intermediate position, could destroy a target the live world never gave a reason to
+     * destroy, and the lunge would finish unwarped until the server's next replication. Unreal never
+     * meets this: its conditions are judged in {@code UMotionWarpingComponent::Update}, once per
+     * frame, and its saved-move replay does not re-enter it.
+     *
      * @param owner    the body's feet, world — where the target-to-owner direction starts
      * @param locator  the world; {@link EntityLocator#NONE} leaves following targets where they were
      * @param scripts  what answers a script condition; null skips them
+     * @param judgeConditions whether to judge and apply the switch-off conditions this call
      */
     public void resolveInto(WarpTargetSet out, Vector3d owner, float ownerYaw, EntityLocator locator,
-                            @Nullable ConditionEvaluator scripts) {
+                            @Nullable ConditionEvaluator scripts, boolean judgeConditions) {
         boolean moved = false;
         for (int i = 0; i < targets.size(); i++) {
             WarpTarget target = targets.get(i);
@@ -195,7 +206,9 @@ public class MotionWarpingComponent extends ESComponent {
             }
         }
         int before = targets.hashCode();
-        conditions.evaluate(targets, owner, ownerYaw, locator, scripts);
+        if (judgeConditions) {
+            conditions.evaluate(targets, owner, ownerYaw, locator, scripts);
+        }
         if (moved || targets.hashCode() != before) {
             changed();
         }

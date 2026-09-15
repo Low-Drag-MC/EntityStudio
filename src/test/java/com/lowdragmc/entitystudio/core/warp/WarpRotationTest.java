@@ -149,6 +149,28 @@ class WarpRotationTest {
         assertEquals(-90f, body.yaw, EPS, "the clip's +90 about +y is the body's −90, untouched");
     }
 
+    /**
+     * ⚠️ The two pause bits mean <b>different</b> things for rotation, and a still clip cannot tell
+     * them apart: {@code warpingPaused} hands back the animation's own turn, {@code rootMotionPaused}
+     * hands back nothing, and with no turn in the animation both are zero. So this one turns.
+     */
+    @Test
+    void theTwoPausesAreNotTheSameThingForRotation() {
+        Clip clip = WarpFixtures.turning("turn", 1f, 0f, (float) Math.toRadians(90));
+        WarpModifier modifier = rotation().build();
+        Montage montage = WarpFixtures.montage(new NotifyEvent[]{WarpFixtures.window(1, 0f, 1f, modifier)}, clip);
+
+        WarpFixtures.Body warpingOff = new WarpFixtures.Body(montage, clip);
+        warpingOff.targets.addOrUpdate(WarpTarget.at("target", 0f, 0f, 4f, -180f).withPaused(true, false));
+        warpingOff.run(1f, 0.05f);
+        assertEquals(-90f, warpingOff.yaw, EPS, "warping paused: the clip's own 90° turn, not the target's 180°");
+
+        WarpFixtures.Body frozen = new WarpFixtures.Body(montage, clip);
+        frozen.targets.addOrUpdate(WarpTarget.at("target", 0f, 0f, 4f, -180f).withPaused(false, true));
+        frozen.run(1f, 0.05f);
+        assertEquals(0f, frozen.yaw, EPS, "root motion paused: no turn at all, not even the clip's");
+    }
+
     @Test
     void thePausesApplyToRotationToo() {
         WarpFixtures.Body body = still(rotation().build());
