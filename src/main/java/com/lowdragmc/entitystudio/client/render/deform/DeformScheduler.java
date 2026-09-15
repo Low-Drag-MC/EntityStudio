@@ -42,11 +42,23 @@ public final class DeformScheduler {
     private static final SkinDeform SKINNING = new SkinDeform();
     private static final List<Queued> QUEUE = new ArrayList<>();
 
+    /**
+     * The queue sorted into one run per mesh, and where each run starts in the subject table.
+     *
+     * <p>Kept between frames and cleared rather than rebuilt: a scene draws the same few models every
+     * frame, so these end up the right size within a frame of starting and never allocate again.
+     */
+    private static final List<MeshRenderData> GROUP_MESHES = new ArrayList<>();
+    private static final List<List<Queued>> GROUP_SUBJECTS = new ArrayList<>();
+    private static int[] groupBases = new int[16];
+
     /** How many dispatches were skipped because nothing had moved — the win, counted. */
     private static int skippedThisFrame;
     private static int dispatchedThisFrame;
+    private static int dispatchCallsThisFrame;
     private static int skippedLastFrame;
     private static int dispatchedLastFrame;
+    private static int dispatchCallsLastFrame;
 
     private DeformScheduler() {
     }
@@ -92,22 +104,85 @@ public final class DeformScheduler {
      *
      * <p>Called once per frame before the batched draws, and again by the editor preview for its
      * batch of one. Safe and free when nothing is queued.
+     *
+     * <p>⚠️ <b>One dispatch per mesh, not per subject.</b> Every copy of a model reads the same two
+     * input buffers and differs only in where it writes and which palette it reads, so the subjects
+     * of a mesh go out as one dispatch with the subject on the y axis. A crowd of 1497 was 1497
+     * dispatches of nine GL calls each before this — thirteen thousand driver calls a frame, more
+     * than the entire GPU cost of the skinning — and it made the compute path lose to the vertex
+     * shader it replaces. The whole of instanced drawing already groups by mesh for the same reason;
+     * this is that argument applied one stage earlier.
      */
     public static void runQueuedWork() {
         if (QUEUE.isEmpty()) {
             return;
         }
-        SKINNING.uploadPalettes();
-        for (Queued queued : QUEUE) {
-            if (SKINNING.dispatch(queued.mesh, POOL, queued.slot, queued.paletteBase)) {
-                queued.slot.markWritten(queued.version);
-                dispatchedThisFrame++;
+        int groups = group();
+        // laid out first and in group order, because the kernel addresses this table by its own y
+        // index: a mesh's subjects have to be contiguous in it
+        for (int g = 0; g < groups; g++) {
+            List<Queued> subjects = GROUP_SUBJECTS.get(g);
+            for (int s = 0; s < subjects.size(); s++) {
+                Queued queued = subjects.get(s);
+                int index = SKINNING.addSubject(queued.slot.offset(), queued.paletteBase);
+                if (s == 0) {
+                    groupBases[g] = index;
+                }
             }
         }
+        SKINNING.uploadPalettes();
+        for (int g = 0; g < groups; g++) {
+            List<Queued> subjects = GROUP_SUBJECTS.get(g);
+            if (!SKINNING.dispatchGroup(GROUP_MESHES.get(g), POOL, groupBases[g], subjects.size())) {
+                continue;
+            }
+            for (Queued queued : subjects) {
+                queued.slot.markWritten(queued.version);
+            }
+            dispatchedThisFrame += subjects.size();
+            dispatchCallsThisFrame++;
+        }
         QUEUE.clear();
-        // one barrier for the whole batch, not one per subject
+        // one barrier for the whole batch, not one per group
         ComputeProgram.barrierBeforeDrawing();
         SKINNING.beginFrame();
+    }
+
+    /**
+     * Sorts the queue into one run per mesh, held by identity.
+     *
+     * <p>A linear scan for the mesh, because what it scans is the number of <i>distinct models</i> on
+     * screen — a handful, while the queue behind it is the whole crowd. A hash map keyed on identity
+     * would be the same work with an allocation per frame.
+     *
+     * @return how many groups the front of the two lists holds
+     */
+    private static int group() {
+        GROUP_MESHES.clear();
+        for (List<Queued> subjects : GROUP_SUBJECTS) {
+            subjects.clear();
+        }
+        for (Queued queued : QUEUE) {
+            int index = -1;
+            for (int g = 0; g < GROUP_MESHES.size(); g++) {
+                if (GROUP_MESHES.get(g) == queued.mesh) {
+                    index = g;
+                    break;
+                }
+            }
+            if (index < 0) {
+                index = GROUP_MESHES.size();
+                GROUP_MESHES.add(queued.mesh);
+                if (GROUP_SUBJECTS.size() <= index) {
+                    GROUP_SUBJECTS.add(new ArrayList<>());
+                }
+            }
+            GROUP_SUBJECTS.get(index).add(queued);
+        }
+        if (groupBases.length < GROUP_MESHES.size()) {
+            groupBases = new int[GROUP_MESHES.size()];
+        }
+        return GROUP_MESHES.size();
     }
 
     /** The buffer every deformed draw reads. */
@@ -127,14 +202,24 @@ public final class DeformScheduler {
         SKINNING.beginFrame();
         skippedLastFrame = skippedThisFrame;
         dispatchedLastFrame = dispatchedThisFrame;
+        dispatchCallsLastFrame = dispatchCallsThisFrame;
         skippedThisFrame = 0;
         dispatchedThisFrame = 0;
+        dispatchCallsThisFrame = 0;
         POOL.endFrame();
     }
 
-    /** Dispatches issued in the frame that finished most recently. */
+    /** Subjects deformed in the frame that finished most recently. */
     public static int dispatchedLastFrame() {
         return dispatchedLastFrame;
+    }
+
+    /**
+     * Dispatch <i>calls</i> those subjects took — one per mesh, so the two numbers diverging is the
+     * merge working.
+     */
+    public static int dispatchCallsLastFrame() {
+        return dispatchCallsLastFrame;
     }
 
     /** Subjects that needed no dispatch because nothing had moved, in that same frame. */
@@ -145,9 +230,12 @@ public final class DeformScheduler {
     /** Frees everything — resource reload and world unload, through {@code ESRenderCaches}. */
     public static void releaseAll() {
         QUEUE.clear();
+        GROUP_MESHES.clear();
+        GROUP_SUBJECTS.clear();
         POOL.close();
         SKINNING.close();
         skippedThisFrame = 0;
         dispatchedThisFrame = 0;
+        dispatchCallsThisFrame = 0;
     }
 }

@@ -108,10 +108,23 @@ public final class ComputeProgram implements AutoCloseable {
      * off the end of the output buffer. Every one of ours opens with that check.
      */
     public void dispatch(int items) {
-        if (items <= 0) {
+        dispatch(items, 1);
+    }
+
+    /**
+     * Runs the kernel over {@code items} in x and {@code rows} in y.
+     *
+     * <p>The second dimension is how one dispatch covers many subjects of one mesh: x is the vertex
+     * and y is the subject. ⚠️ It is a dimension rather than a flat id the kernel divides, because
+     * an integer divide per invocation is tens of cycles times millions of invocations and the
+     * dimension costs nothing. The guaranteed minimum for y is 65535 groups, and a crowd this
+     * renderer would draw is orders of magnitude below that.
+     */
+    public void dispatch(int items, int rows) {
+        if (items <= 0 || rows <= 0) {
             return;
         }
-        GL43.glDispatchCompute((items + GROUP_SIZE - 1) / GROUP_SIZE, 1, 1);
+        GL43.glDispatchCompute((items + GROUP_SIZE - 1) / GROUP_SIZE, rows, 1);
     }
 
     /**

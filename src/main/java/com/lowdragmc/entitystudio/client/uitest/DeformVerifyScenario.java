@@ -88,13 +88,22 @@ public class DeformVerifyScenario implements UIScenario {
             SkinDeform skinning = new SkinDeform();
             ctx.require("the compute shader compiled", skinning.isAvailable());
             DeformPool pool = new DeformPool();
-            // ⚠️ A decoy first, so the slot under test is NOT at offset zero. Every subject but the
-            // first is at some offset, and a kernel that ignored the output offset entirely would
-            // write the right vertices to the wrong place — which, tested against a lone subject at
-            // zero, is indistinguishable from being right.
-            ctx.require("the decoy took the front of the pool",
-                    pool.acquire(new Object(), 37) != null);
-            DeformPool.Slot slot = pool.acquire(mesh, streams.vertexCount());
+            // ⚠️ Two decoys first, so the slot under test is NOT at offset zero. Every subject but
+            // the first is at some offset, and a kernel that ignored the output offset entirely
+            // would write the right vertices to the wrong place — which, tested against a lone
+            // subject at zero, is indistinguishable from being right.
+            //
+            // ⚠️⚠️ Each is a whole mesh wide, deliberately. One dispatch now covers several subjects
+            // and each writes its own mesh's worth of vertices, so a narrow decoy would have the
+            // dispatch write PAST it and into the slot under test — and whether that landed before
+            // or after the real write is up to the GPU. A test that fails on Tuesdays is worse than
+            // no test.
+            int vertices = streams.vertexCount();
+            DeformPool.Slot junkSlot = pool.acquire(new Object(), vertices);
+            DeformPool.Slot decoySlot = pool.acquire(new Object(), vertices);
+            ctx.require("the decoys took the front of the pool",
+                    junkSlot != null && decoySlot != null);
+            DeformPool.Slot slot = pool.acquire(mesh, vertices);
             ctx.require("the pool had room", slot != null);
             ctx.require("and the subject is not at the front of it", slot.offset() > 0);
 
@@ -107,12 +116,30 @@ public class DeformVerifyScenario implements UIScenario {
             decoy.update(new Matrix4f[]{
                     new Matrix4f().translate(-100f, -100f, -100f),
                     new Matrix4f().translate(-100f, -100f, -100f)});
-            skinning.addPalette(decoy);
+            int decoyPaletteBase = skinning.addPalette(decoy);
             int paletteBase = skinning.addPalette(palette);
             ctx.require("and its palette is not at the front of the buffer either", paletteBase > 0);
+
+            // ⚠️⚠️ And the subject table, which is where the merged dispatch can go wrong in two
+            // more ways that a single subject cannot see. THREE rows, and the dispatch covers the
+            // last two:
+            //
+            //   row 0  junk      — not in the run. A dispatch that ignored where its run starts
+            //                      would read this one instead of the decoy, and then read the
+            //                      decoy instead of the subject under test.
+            //   row 1  decoy     — y = 0 of the run.
+            //   row 2  subject   — y = 1 of the run, the one read back.
+            //
+            // So a kernel that ignored its y index (every member of a crowd deforming as the first
+            // one) leaves row 2's slot untouched, and so does a dispatch that ignored its base. Both
+            // are invisible against a group of one, which is what this used to be.
+            skinning.addSubject(junkSlot.offset(), decoyPaletteBase);
+            int subjectBase = skinning.addSubject(decoySlot.offset(), decoyPaletteBase);
+            ctx.require("the run does not start at the front of the subject table", subjectBase > 0);
+            skinning.addSubject(slot.offset(), paletteBase);
             skinning.uploadPalettes();
             ctx.require("the dispatch was issued",
-                    skinning.dispatch(data, pool, slot, paletteBase));
+                    skinning.dispatchGroup(data, pool, subjectBase, 2));
 
             ctx.put(RESULT, pool.readBack(slot));
 
@@ -232,7 +259,8 @@ public class DeformVerifyScenario implements UIScenario {
                     }
                     int deformed = RenderPaths.lastFrame(RenderPath.COMPUTE_DEFORMED);
                     ctx.log("last frame: " + deformed + " section(s) drawn from the pool, "
-                            + DeformScheduler.dispatchedLastFrame() + " dispatch(es), "
+                            + DeformScheduler.dispatchedLastFrame() + " subject(s) in "
+                            + DeformScheduler.dispatchCallsLastFrame() + " dispatch(es), "
                             + DeformScheduler.skippedLastFrame() + " skipped as unmoved");
                     ctx.log("pool: " + DeformScheduler.pool().used() + " of "
                             + DeformScheduler.pool().capacity() + " vertices, "

@@ -40,7 +40,7 @@ public class BenchScenario implements UIScenario {
         options.tags("entitystudio", "bench", "perf", "tool").guiScale(2)
                 // three configurations per tier, twice each, plus a pool-size sweep at the top tier
                 // — which is the only way to get a before and an after off one machine on one day
-                .scenarioTimeoutMs(1_200_000)
+                .scenarioTimeoutMs(1_800_000)
                 // a bench frame at 2000 entities is not a fast frame; the default would trip on the
                 // spawn step alone
                 .defaultTimeoutMs(30_000);
@@ -133,15 +133,22 @@ public class BenchScenario implements UIScenario {
      * code, and this project has a scar from exactly that (a distance assertion that went red three
      * times for being run on a busy computer).
      */
-    private record Mode(String name, boolean updateRate, boolean parallel, int workers) {
+    private record Mode(String name, boolean updateRate, boolean parallel, int workers,
+                        @org.jetbrains.annotations.Nullable Boolean deform) {
         Mode(String name, boolean updateRate, boolean parallel) {
-            this(name, updateRate, parallel, 0);
+            this(name, updateRate, parallel, 0, null);
+        }
+
+        Mode(String name, boolean updateRate, boolean parallel, int workers) {
+            this(name, updateRate, parallel, workers, null);
         }
 
         void apply() {
             com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate.setEnabled(updateRate);
             com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.setWorkerCount(workers);
             com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.setEnabled(parallel);
+            // null puts the ordinary rule back, which is what every mode above this axis wants
+            com.lowdragmc.entitystudio.client.render.deform.DeformPolicy.forceDeform(deform);
         }
     }
 
@@ -166,6 +173,30 @@ public class BenchScenario implements UIScenario {
             new Mode("uro+parallel", true, true),
     };
 
+    /**
+     * <b>The two ways a skinned subject can get its vertices</b> — the question doc 35 exists to
+     * answer, measured on one machine in one window instead of argued from first principles.
+     *
+     * <p>They draw the same picture, so nothing else here can tell them apart:
+     *
+     * <ul>
+     *   <li>{@code vertex-skinned} deforms in the vertex shader as it draws — no extra VRAM, and it
+     *       redoes the work for every vertex of every pass. Its per-instance upload carries a whole
+     *       bone palette: five texels plus three per bone.
+     *   <li>{@code compute} deforms once into a pool and draws from it — one dispatch per <i>mesh</i>
+     *       per frame however large the crowd (and subjects whose bones did not move are skipped
+     *       outright), sixteen bytes of VRAM per vertex per subject, and six texels an instance.
+     * </ul>
+     *
+     * <p>⚠️ Run at <b>every</b> tier, because the answer is a function of N: the pool's cost grows
+     * with the crowd and the vertex shader's cost grows with passes. One number at one crowd size
+     * would be the shape of the answer mistaken for the answer.
+     */
+    private static final Mode[] RENDER_SWEEP = {
+            new Mode("render=vertex-skinned", true, true, 0, Boolean.FALSE),
+            new Mode("render=compute", true, true, 0, Boolean.TRUE),
+    };
+
     private static void benchTier(ScenarioBuilder s, int count) {
         s.group("N = " + count, g -> {
             EsUiTest.esCommand(g, "clear");
@@ -188,6 +219,10 @@ public class BenchScenario implements UIScenario {
                 for (Mode mode : MODES) {
                     benchMode(g, count, mode, pass);
                 }
+            }
+            // the render axis at every tier, and after the modes above so it runs hot
+            for (Mode mode : RENDER_SWEEP) {
+                benchMode(g, count, mode, 2);
             }
             if (count == TIERS[TIERS.length - 1]) {
                 for (Mode mode : WORKER_SWEEP) {
@@ -230,6 +265,31 @@ public class BenchScenario implements UIScenario {
                     + " | per entity: pass=" + Math.round(sample.passMsPerFrame() / each * 1000)
                     + "us skin=" + Math.round(sample.skinMsPerFrame() / each * 1000)
                     + "us submit=" + Math.round(sample.submitMsPerFrame() / each * 1000) + "us");
+            // ⚠️ And WHICH PATH those microseconds were spent on, because the two render the same
+            // picture and the sample above cannot tell them apart. A run that reports the compute
+            // mode as no faster is meaningless unless it also says the compute mode was taken.
+            ctx.log("    last frame: deformed="
+                    + com.lowdragmc.entitystudio.client.render.RenderPaths.lastFrame(
+                            com.lowdragmc.entitystudio.client.render.RenderPath.COMPUTE_DEFORMED)
+                    + " vsSkinned=" + com.lowdragmc.entitystudio.client.render.RenderPaths.lastFrame(
+                            com.lowdragmc.entitystudio.client.render.RenderPath.VERTEX_SKINNED)
+                    + " rigid=" + com.lowdragmc.entitystudio.client.render.RenderPaths.lastFrame(
+                            com.lowdragmc.entitystudio.client.render.RenderPath.RIGID)
+                    + " cpu=" + com.lowdragmc.entitystudio.client.render.RenderPaths.lastFrame(
+                            com.lowdragmc.entitystudio.client.render.RenderPath.CPU)
+                    + " calls=" + com.lowdragmc.entitystudio.client.render.RenderPaths.drawCallsLastFrame()
+                    + " | deformed=" + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
+                            .dispatchedLastFrame()
+                    + " in " + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
+                            .dispatchCallsLastFrame() + " dispatch(es)"
+                    + " skipped=" + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler
+                            .skippedLastFrame()
+                    + " | pool " + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.pool().used()
+                    + "/" + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.pool().capacity()
+                    + " verts in " + com.lowdragmc.entitystudio.client.render.deform.DeformScheduler.pool()
+                            .slotCount() + " slot(s)"
+                    + ", mesh VRAM " + com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache.gpuBytes()
+                    + "B");
             ctx.attach("N", String.valueOf(count));
             ctx.attach("sample:" + mode.name() + "#" + pass, String.valueOf(sample));
         });

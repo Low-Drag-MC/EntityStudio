@@ -244,18 +244,30 @@ UITEST_MUTATIONS = [
 
     ("the compute kernel writes at the front of the pool instead of at its own offset",
      COMP,
-     "    deformed[uint(OutputBase) + i] = uvec4(",
-     "    deformed[i] = uvec4("),
+     "    deformed[outputBase + vertex] = uvec4(",
+     "    deformed[vertex] = uvec4("),
+
+    ("the compute kernel ignores its y index, so a whole crowd deforms as its first member",
+     COMP,
+     "    ivec2 subject = subjects[SubjectBase + int(gl_GlobalInvocationID.y)];",
+     "    ivec2 subject = subjects[SubjectBase];"),
 
     ("the compute kernel leaves the skinned normal unnormalised",
      COMP,
      "    vec3 skinnedNormal = normalize(vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)));",
      "    vec3 skinnedNormal = vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));"),
 
-    ("the dispatch ignores the palette offset, so every subject skins with the first one's bones",
+    ("a subject's row loses its palette offset, so every subject skins with the first one's bones",
      SKIN,
-     '        compute.setInt("PaletteBase", paletteBase);',
-     '        compute.setInt("PaletteBase", 0);'),
+     "        subjectTable[subjectInts++] = outputBase;\n"
+     "        subjectTable[subjectInts++] = paletteBase;",
+     "        subjectTable[subjectInts++] = outputBase;\n"
+     "        subjectTable[subjectInts++] = 0;"),
+
+    ("the dispatch ignores where its own run starts, so a mesh reads another's subjects",
+     SKIN,
+     '        compute.setInt("SubjectBase", subjectBase);',
+     '        compute.setInt("SubjectBase", 0);'),
 
     ("nothing ever asks for a deformation slot, so the compute path is never taken",
      DRAWING,
@@ -280,11 +292,16 @@ def run_uitest(_entry=None):
     ⚠️ Through runParTest and not a bare ``runClient -PldTest=…``: the two runners disagree, and the
     one the suite is verified with is the one a sweep has to use.
 
-    ⚠️⚠️ ``-PldTestHeadless`` here does NOT mean "no early window". LDLib2 only closes FML's early
-    window when it finds no monitor, and the early window is what asks for a GL 4.6 context — so on
-    a machine with a display this keeps compute shaders available, which every entry below needs. On
-    a machine without one the context drops to 3.2, the deformation path is unavailable, and every
-    entry would report SURVIVED for a reason that has nothing to do with the mutation.
+    ⚠️⚠️ Over SSH, prefix the whole sweep with ``LDLIB2_TEST_EARLY_WINDOW=false``: LDLib2 decides
+    whether to open FML's early window by asking AWT whether there is a display, and AWT says yes on
+    a machine nobody is sitting at — the client then hangs on ``glfwGetPrimaryMonitor failed`` behind
+    a dialog that cannot be clicked. The environment variable is the only way through, because a
+    ``-P`` property does not reach the child Gradle builds a parallel run forks.
+
+    ⚠️ Closing the early window drops the context from 4.6 to 3.2, and that is FINE — measured on
+    this machine, a 3.2 core context still reports ``compute=true ssbo=true``, compiles a
+    ``#version 430`` kernel, and agrees with the CPU oracle bit for bit. The version string is the
+    context's, not the driver's ceiling. (An earlier note here said the opposite; it was wrong.)
     """
     proc = subprocess.run(
         _mod.launcher() + ["runParTest", "verifyParTest",
