@@ -352,6 +352,21 @@ public abstract class MeshRendererBase extends ESComponent {
         return DeformCacheUsage.AUTO;
     }
 
+    /**
+     * Whether this renderer may join an instanced batch, and whether its triangles are depth-sorted.
+     *
+     * <p>Both are settings of {@link MeshRendererComponent} — the rigid renderer is the one with
+     * translucent props that overlap themselves, and a sorted draw cannot be a shared one. Declared
+     * here so the drawer asks one question of every renderer instead of testing its type.
+     */
+    public boolean allowsInstancing() {
+        return true;
+    }
+
+    public MeshSortMode sortMode() {
+        return MeshSortMode.NONE;
+    }
+
     /** Drops the resolved mesh/material references; the next update re-resolves. */
     public void invalidate() {
         resolvedFor = null;

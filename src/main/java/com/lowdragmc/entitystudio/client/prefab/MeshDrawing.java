@@ -142,7 +142,7 @@ public final class MeshDrawing {
             SkinPalette sectionPalette = sectionSlot != null ? null : skinned ? palette : null;
             RenderPath path = sectionSlot != null ? RenderPath.COMPUTE_DEFORMED
                     : skinned ? RenderPath.VERTEX_SKINNED : RenderPath.RIGID;
-            if (gpuMesh != null && !morphed
+            if (gpuMesh != null && !morphed && renderer.allowsInstancing()
                     && context.allowInstancing() && InstanceBatcher.isAvailable()) {
                 // instanced path: queue it, and the whole crowd goes out in one call per group at
                 // the end of the entity pass

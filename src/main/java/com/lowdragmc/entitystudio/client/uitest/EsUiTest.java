@@ -891,16 +891,23 @@ public final class EsUiTest {
 
     @Nullable
     public static StudioEntity studioEntity(TestContext ctx) {
+        var all = studioEntities(ctx);
+        return all.isEmpty() ? null : all.getFirst();
+    }
+
+    /** Every {@code StudioEntity} the client is rendering — for a scenario that spawned a crowd. */
+    public static java.util.List<StudioEntity> studioEntities(TestContext ctx) {
         var level = ctx.level();
         if (level == null) {
-            return null;
+            return java.util.List.of();
         }
+        java.util.List<StudioEntity> found = new java.util.ArrayList<>();
         for (var entity : level.entitiesForRendering()) {
             if (entity instanceof StudioEntity studio) {
-                return studio;
+                found.add(studio);
             }
         }
-        return null;
+        return found;
     }
 
     /** The in-world subject's own tree — the {@link ESMount#BODY} prefab attached to it. */

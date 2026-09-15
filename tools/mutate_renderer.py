@@ -302,6 +302,11 @@ UITEST_MUTATIONS = [
      '        compute.setInt("SubjectBase", subjectBase);',
      '        compute.setInt("SubjectBase", 0);'),
 
+    ("the renderer's instancing switch is ignored, so turning batching off does nothing",
+     DRAWING,
+     "            if (gpuMesh != null && !morphed && renderer.allowsInstancing()",
+     "            if (gpuMesh != null && !morphed && (renderer.allowsInstancing() || true)"),
+
     ("nothing ever asks for a deformation slot, so the compute path is never taken",
      DRAWING,
      "                && DeformPolicy.wants(renderer)",

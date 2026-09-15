@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -117,6 +118,40 @@ public final class ComponentSerializationGameTest {
         assertEq(helper, "mesh", "file(body.es_mesh)", reloaded.meshName());
         assertEq(helper, "bones survived", 2, reloaded.bones().length);
         assertEq(helper, "bone uuid survived", bone.uuid(), reloaded.bones()[0].target());
+        helper.succeed();
+    }
+
+    /**
+     * The rigid renderer's two draw settings survive a round trip, and sorting beats instancing.
+     *
+     * <p>⚠️ The precedence is the part worth pinning: the two cannot both be honoured, so a
+     * {@code sortMode} of anything but none has to take the renderer out of the batch whatever the
+     * instancing flag says. Getting that backwards leaves a row on screen that does nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void meshRendererCarriesItsDrawSettings(GameTestHelper helper) {
+        registerTypes();
+        ESObject root = new ESObject("Prop");
+        MeshRendererComponent renderer = root.addComponent(new MeshRendererComponent());
+        assertTrue(helper, "instancing is on by default", renderer.allowsInstancing());
+        assertEq(helper, "and nothing is sorted", MeshSortMode.NONE, renderer.sortMode());
+
+        renderer.setGpuInstancing(false);
+        renderer.setSortMode(MeshSortMode.DISTANCE);
+        CompoundTag tag = renderer.serialize();
+        assertEq(helper, "the sort mode is written by name", "distance", tag.getString("sortMode"));
+        assertTrue(helper, "and the instancing flag is written", tag.contains("gpuInstancing"));
+
+        MeshRendererComponent reloaded = (MeshRendererComponent) roundTrip(helper, renderer);
+        assertEq(helper, "the sort mode came back", MeshSortMode.DISTANCE, reloaded.sortMode());
+        assertTrue(helper, "and it still refuses the batch", !reloaded.allowsInstancing());
+
+        // ⚠️ instancing back ON, sorting still on: sorting has to win
+        reloaded.setGpuInstancing(true);
+        assertTrue(helper, "sorting outranks the instancing flag", !reloaded.allowsInstancing());
+        reloaded.setSortMode(MeshSortMode.NONE);
+        assertTrue(helper, "and only stops when sorting is off", reloaded.allowsInstancing());
         helper.succeed();
     }
 

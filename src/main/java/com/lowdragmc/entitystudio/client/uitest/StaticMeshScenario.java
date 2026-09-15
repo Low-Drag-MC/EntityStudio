@@ -3,13 +3,20 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * <b>Geometry with no skeleton, drawn properly.</b>
@@ -241,5 +248,50 @@ public class StaticMeshScenario implements UIScenario {
                     return grew == 0L;
                 }))
                 .screenshot("81_static_crowd");
+
+        // ------------------------------------------------------ and the author can turn it off
+        //
+        // ⚠️ Asserted as the inverse of the claim above: the same crowd, one switch, and the draw
+        // calls that refused to grow now grow by one per copy. A setting like this is otherwise
+        // invisible — both pictures are identical.
+
+        s.step("turn GPU instancing off on every copy", ctx -> {
+            int changed = forEachProp(ctx, renderer -> renderer.setGpuInstancing(false));
+            ctx.require("found the props to change", changed >= CROWD - 3);
+            ctx.log("turned instancing off on " + changed + " renderer(s)");
+        }).settleMs(600);
+
+        s.group("with instancing off, every copy costs its own call", g -> g
+                .check("the draw calls grew with the crowd", ctx -> {
+                    int grew = RenderPaths.drawCallsLastFrame() - (int) ctx.get(CALLS_BEFORE);
+                    ctx.log("draw calls per frame grew by " + grew
+                            + " (batched, the same crowd grew by at most 2)");
+                    return grew >= CROWD - 3;
+                })
+                .check("and they are still rigid geometry, not a CPU fallback", ctx ->
+                        RenderPaths.total(RenderPath.CPU) == 0))
+                .screenshot("82_static_crowd_unbatched");
+
+        s.step("and back on", ctx -> forEachProp(ctx, r -> r.setGpuInstancing(true)));
+    }
+
+    /** Applies something to every prop's renderer on the client's own copy of the trees. */
+    private static int forEachProp(TestContext ctx, Consumer<MeshRendererComponent> action) {
+        int changed = 0;
+        for (var entity : EsUiTest.studioEntities(ctx)) {
+            var runtime = ESEntityRuntime.of(entity);
+            if (runtime == null) {
+                continue;
+            }
+            List<MeshRendererComponent> found = new ArrayList<>();
+            for (var tree : runtime.all()) {
+                tree.root().getComponentsInChildren(MeshRendererComponent.class, found);
+            }
+            for (MeshRendererComponent renderer : found) {
+                action.accept(renderer);
+                changed++;
+            }
+        }
+        return changed;
     }
 }
