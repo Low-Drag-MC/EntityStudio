@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.render.deform;
 
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import org.jetbrains.annotations.Nullable;
@@ -52,7 +53,18 @@ public final class DeformPolicy {
         if (override != null) {
             return override;
         }
-        return DeformScheduler.isAvailable() && decide(renderer.deformCacheUsage());
+        if (!DeformScheduler.isAvailable()) {
+            return false;
+        }
+        // ⭐⭐⭐ Under a shader pack the answer is not the author's to give. The pack's own entity
+        // program is what draws us there (doc 37), and it has never heard of a bone — so a skinned
+        // subject reaches it as final vertices or not at all. This is the third of the three things
+        // the class note says would flip the default, arriving: caching loses in a single-pass
+        // vanilla frame and is a precondition here.
+        if (IrisCompat.isUsingShaderPack()) {
+            return true;
+        }
+        return decide(renderer.deformCacheUsage());
     }
 
     /**

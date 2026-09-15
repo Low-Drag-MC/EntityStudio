@@ -37,6 +37,20 @@ public enum RenderPath {
     RIGID,
 
     /**
+     * Drawn by the shader pack's own entity program, into every render target the pack declares.
+     *
+     * <p>Not a degradation either, and the axis is really "whose program": the vertices still come
+     * from the mesh's buffers or from the pool, exactly as {@link #RIGID} and
+     * {@link #COMPUTE_DEFORMED} describe. What differs is that the pack rasterises them, so they
+     * are lit by its deferred stage and appear in its shadow map instead of beside them.
+     *
+     * <p>⚠️ Counted separately because it is invisible <i>twice over</i>: under a pack a character
+     * drawn on this path and one drawn on ours both appear, and the wrong one merely looks
+     * differently lit — in a frame where everything else has just changed how it looks.
+     */
+    SHADER_PACK,
+
+    /**
      * Transformed on the CPU and re-submitted through a vanilla buffer, every frame.
      *
      * <p>⚠️ <b>Always a fault</b>, an order of magnitude slower than any of the above and entirely

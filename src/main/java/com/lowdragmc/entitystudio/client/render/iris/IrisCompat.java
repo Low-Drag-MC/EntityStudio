@@ -1,0 +1,112 @@
+package com.lowdragmc.entitystudio.client.render.iris;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.neoforged.fml.ModList;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * EntityStudio's single entry point to Iris.
+ *
+ * <p>Everything Iris-shaped goes through here; the implementation lives behind {@link IrisBridge} so
+ * that no {@code net.irisshaders} class is ever named by a class that has to load without Iris.
+ */
+public final class IrisCompat {
+
+    public static final String MOD_ID = "iris";
+
+    private static final IrisBridge BRIDGE = createBridge();
+
+    /**
+     * What the active pack asks for that we cannot reproduce faithfully. Reported once per (pack,
+     * code), so a degraded picture is something the log named rather than something a player has to
+     * guess at. Tangents are the first entry and will not be the last.
+     */
+    private static final Map<String, String> DEGRADATIONS = new LinkedHashMap<>();
+    private static String degradationPack = "";
+
+    private IrisCompat() {
+    }
+
+    private static IrisBridge createBridge() {
+        if (!ModList.get().isLoaded(MOD_ID)) {
+            return IrisBridge.NOOP;
+        }
+        try {
+            return (IrisBridge) Class
+                    .forName("com.lowdragmc.entitystudio.client.render.iris.internal.IrisBridgeImpl")
+                    .getDeclaredConstructor()
+                    .newInstance();
+        } catch (Throwable t) {
+            // Loud, because the difference is invisible: without the bridge every character still
+            // draws, just on the path that ignores the pack.
+            EntityStudio.LOGGER.warn("Iris is installed but the EntityStudio bridge failed to load; "
+                    + "meshes will draw on the unshaded path", t);
+            return IrisBridge.NOOP;
+        }
+    }
+
+    public static boolean isModInstalled() {
+        return BRIDGE.isModInstalled();
+    }
+
+    /**
+     * Whether our meshes have to be drawn through the pack's programs this frame.
+     *
+     * <p>The one question the draw path asks. False on a client with no Iris, with Iris but no pack,
+     * and with a pack that failed to compile — all three of which are "draw the way we always did".
+     */
+    public static boolean isUsingShaderPack() {
+        return BRIDGE.isUsingShaderPack();
+    }
+
+    public static boolean isShadowPass() {
+        return BRIDGE.isShadowPass();
+    }
+
+    public static String packName() {
+        return BRIDGE.packName();
+    }
+
+    public static String irisVersion() {
+        return BRIDGE.irisVersion();
+    }
+
+    @Nullable
+    public static ShaderInstance entityShader(boolean translucent) {
+        return BRIDGE.entityShader(translucent);
+    }
+
+    public static boolean isDepthColorLocked() {
+        return BRIDGE.isDepthColorLocked();
+    }
+
+    public static void unlockDepthColorIfLocked() {
+        BRIDGE.unlockDepthColorIfLocked();
+    }
+
+    /// Degradations
+
+    /** Records something the pack wanted that we approximate; logged the first time per pack. */
+    public static void degrade(String code, String message) {
+        trackPack();
+        if (DEGRADATIONS.put(code, message) == null) {
+            EntityStudio.LOGGER.info("[Iris compat] {} — {}: {}", degradationPack, code, message);
+        }
+    }
+
+    public static Map<String, String> degradations() {
+        return DEGRADATIONS;
+    }
+
+    private static void trackPack() {
+        String name = BRIDGE.packName();
+        if (!name.equals(degradationPack)) {
+            degradationPack = name;
+            DEGRADATIONS.clear();
+        }
+    }
+}

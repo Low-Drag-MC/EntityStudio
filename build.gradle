@@ -222,8 +222,36 @@ tasks.register('syncClientIrisAssets', Copy) {
     into project.file('runs/clientIris/ldlib2')
 }
 
+// The Iris client runs scenarios too. Shader-pack compatibility is a question about pictures, and
+// the scenario suite is how pictures get taken and compared here — driving it by hand would make
+// "does it still look right under BSL" a thing nobody re-checks.
+//
+// Mirrored here rather than added to gradle/ldlib2-uitest.gradle, which is a vendored copy of
+// LDLib2's script: that file attaches to `it.name == 'client'` by name, and the less this project
+// edits inside it the easier it is to take an update.
+if (project.hasProperty('ldTest')) {
+    def irisOutDir = layout.buildDirectory.dir('ldlib2-uitest').get().asFile.absolutePath
+    runs.matching { it.name == 'clientIris' }.configureEach { run ->
+        run.systemProperty 'ldlib2.uitest.run', project.property('ldTest')
+        run.systemProperty 'ldlib2.uitest.out', irisOutDir
+        run.systemProperty 'ldlib2.uitest.exclude', project.findProperty('ldTestExclude') ?: ''
+        run.systemProperty 'ldlib2.uitest.guiScale', project.findProperty('ldTestGuiScale') ?: '2'
+        run.systemProperty 'ldlib2.uitest.window', project.findProperty('ldTestWindow') ?: ''
+        run.systemProperty 'ldlib2.uitest.inputMode', project.findProperty('ldTestInputMode') ?: 'SYNTHETIC'
+        run.systemProperty 'ldlib2.uitest.watchdogSec', project.findProperty('ldTestWatchdogSec') ?: '90'
+        if (project.hasProperty('ldTestKeepOpen')) {
+            run.systemProperty 'ldlib2.uitest.keepOpen', 'true'
+        }
+    }
+}
+
 tasks.matching { it.name == 'runClientIris' }.configureEach {
     dependsOn 'syncClientIrisAssets'
+    // the same two the vendored script gives runClient: clear the report first so a client that
+    // dies before the runner starts cannot be reported with the PREVIOUS run's verdict, and verify
+    // afterwards so the report becomes a build failure
+    dependsOn 'ldlib2CleanUiTestReport'
+    finalizedBy 'verifyUiTest'
     doFirst {
         if (!project.hasProperty('esIris')) {
             throw new GradleException("runClientIris without -PesIris would start a client with no "
@@ -436,17 +464,24 @@ dependencies {
     // mod into the dev run every time the question comes up.
     localRuntime "maven.modrinth:spark:v5qtqRQi"
 
-    // Iris and Sodium, for the shader-pack compatibility work (doc 37). Version IDs, not version
-    // names — that is how the Modrinth maven is keyed, same as spark above.
+    // Iris, for the shader-pack compatibility work (doc 37). Version IDs, not version names — that
+    // is how the Modrinth maven is keyed, same as spark above.
     //
     //   ./gradlew runClientIris -PesIris
     //
-    // ⚠️⚠️ Behind a property because localRuntime is run-WIDE, not per-run: ungated, Sodium would
-    // replace the terrain renderer in every dev run including the four UI test shards, whose pixel
-    // assertions are all taken against vanilla's. The guards below make both mistakes loud — asking
-    // for the Iris client without the flag, and passing the flag to anything else.
+    // ⚠️⚠️⚠️ compileOnly and localRuntime are deliberately NOT the same set, and the split is the
+    // whole safety property. `client/render/iris/internal` has to compile against Iris, so Iris is
+    // on the compile classpath always; but localRuntime is run-WIDE, so putting either mod there
+    // ungated would replace the terrain renderer (Sodium) in every dev run including the four UI
+    // test shards, whose pixel assertions are all taken against vanilla's. Hence: compile against
+    // Iris unconditionally, run with it only behind the flag, and let the guards below make both
+    // mistakes loud.
+    //
+    // Sodium is not a compile dependency at all — we never name one of its types; it is here only
+    // because Iris requires it at runtime.
+    compileOnly 'maven.modrinth:iris:t3ruzodq'           // 1.8.12+1.21.1-neoforge
     if (project.hasProperty('esIris')) {
-        localRuntime 'maven.modrinth:iris:t3ruzodq'      // 1.8.12+1.21.1-neoforge
+        localRuntime 'maven.modrinth:iris:t3ruzodq'
         localRuntime 'maven.modrinth:sodium:Pb3OXVqC'    // 0.6.13+mc1.21.1, required by Iris
     }
 

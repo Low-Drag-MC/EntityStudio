@@ -93,6 +93,23 @@ public final class MeshRenderData implements AutoCloseable {
         return skinBuffer;
     }
 
+    /**
+     * The buffer holding UVs and vertex colours.
+     *
+     * <p>Public for the same reason {@link #geometryBuffer()} is, one level further out: a shader
+     * pack's entity program wants these two attributes as well, and it is the <b>same bytes</b> —
+     * the compatibility path binds this stream into a vertex array of its own rather than
+     * converting anything ({@code IrisMeshData}).
+     */
+    public int staticBuffer() {
+        return staticBuffer;
+    }
+
+    /** The mesh's own triangle order — what a vertex array built elsewhere still has to point at. */
+    public int indexBuffer() {
+        return indexBuffer;
+    }
+
     /** Bytes of VRAM this mesh occupies — what a memory report and a test both want. */
     public int gpuBytes() {
         return streams.geometryBytes() + streams.staticBytes() + streams.skinBytes()

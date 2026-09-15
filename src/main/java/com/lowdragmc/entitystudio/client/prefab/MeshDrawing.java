@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPolicy;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
@@ -152,6 +154,31 @@ public final class MeshDrawing {
             SkinPalette sectionPalette = sectionSlot != null ? null : skinned ? palette : null;
             RenderPath path = sectionSlot != null ? RenderPath.COMPUTE_DEFORMED
                     : skinned ? RenderPath.VERTEX_SKINNED : RenderPath.RIGID;
+            // ⚠️ Before the instanced branch, and that ordering is the decision: a pack's entity
+            // program has no gl_InstanceID and no instance texture, so under a pack batching is not
+            // available at all and offering it first would silently win. Morphed subjects keep the
+            // old path — their vertices are CPU-deformed into a private buffer, which is the one
+            // case where "the mesh's own stream" is not shared and doc 35 Q3 is about removing.
+            if (gpuMesh != null && !morphed && IrisCompat.isUsingShaderPack()) {
+                StudioProfiler.beginSubmit();
+                if (sectionSlot != null) {
+                    // the pack draws from the pool, so the dispatch has to have happened — see the
+                    // note in the branch below for why running it here is a latency fix
+                    DeformScheduler.runQueuedWork();
+                }
+                boolean shaded = IrisDrawCall.draw(mesh, gpuMesh, section, skinned, sectionSlot,
+                        pose, drawMaterial, context.packedLight(), MeshDrawCall.defaultOverlay(),
+                        sortedIndices);
+                StudioProfiler.endSubmit();
+                if (shaded) {
+                    StudioProfiler.countDraw();
+                    RenderPaths.count(RenderPath.SHADER_PACK);
+                    RenderPaths.countDrawCall();
+                    continue;
+                }
+                // fell through on purpose: IrisDrawCall says false when this subject cannot go
+                // through the pack's program, and drawing it our way is better than not at all
+            }
             if (gpuMesh != null && !morphed && renderer.allowsInstancing()
                     && context.allowInstancing() && InstanceBatcher.isAvailable()) {
                 // instanced path: queue it, and the whole crowd goes out in one call per group at

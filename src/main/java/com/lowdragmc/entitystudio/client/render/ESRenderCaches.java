@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.client.prefab.SkinPalettePool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
@@ -41,6 +42,9 @@ public final class ESRenderCaches {
         // the per-renderer deformed copies too — those are the ones nothing else owns (doc 31 §3.3)
         MorphedMeshes.releaseAll();
         SortedMeshes.releaseAll();
+        // ⚠️ Its vertex arrays are keyed on a shader-pack program, and a reload is exactly when
+        // those are relinked — so this is a correctness release as much as a lifetime one
+        IrisMeshCache.releaseAll();
         // and the deformation pool, the largest single thing this mod holds on the GPU
         DeformScheduler.releaseAll();
         // and the two draw paths' own scratch, which nothing freed until these two lines existed

@@ -344,8 +344,17 @@ UITEST_MUTATIONS = [
     # with the component's setting never reaching it. This is the half only a running client sees.
     ("the renderer's setting never reaches the rule, which decides as if it were always automatic",
      POLICY,
-     "        return DeformScheduler.isAvailable() && decide(renderer.deformCacheUsage());",
-     "        return DeformScheduler.isAvailable() && decide(DeformCacheUsage.AUTO);"),
+     "        return decide(renderer.deformCacheUsage());",
+     "        return decide(DeformCacheUsage.AUTO);"),
+
+    # ⚠️ Only a client with a shader pack can see this one, so it lives in the --uitest table's
+    # spirit even though the edit is here: a pack's entity program has no bones, and a skinned
+    # subject that reaches it without a pool slot is drawn as its bind pose or not at all.
+    ("a shader pack no longer forces the deformation cache on, so skinned subjects reach the pack's "
+     "program with no deformed vertices",
+     POLICY,
+     "        if (IrisCompat.isUsingShaderPack()) {\n            return true;\n        }",
+     "        if (false) {\n            return true;\n        }"),
 
     ("the forced-off switch is ignored, so the fallback path is never exercised",
      POLICY,

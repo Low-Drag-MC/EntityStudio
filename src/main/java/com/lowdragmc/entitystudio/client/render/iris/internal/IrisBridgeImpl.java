@@ -1,0 +1,79 @@
+package com.lowdragmc.entitystudio.client.render.iris.internal;
+
+import com.lowdragmc.entitystudio.client.render.iris.IrisBridge;
+import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.api.v0.IrisApi;
+import net.irisshaders.iris.gl.blending.DepthColorStorage;
+import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
+import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
+import net.irisshaders.iris.pipeline.programs.ShaderKey;
+import net.irisshaders.iris.shadows.ShadowRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The only EntityStudio class allowed to import {@code net.irisshaders.**}. Instantiated reflectively
+ * by {@code IrisCompat}, once, and only when Iris is on the classpath.
+ */
+public final class IrisBridgeImpl implements IrisBridge {
+
+    @Override
+    public boolean isModInstalled() {
+        return true;
+    }
+
+    @Override
+    public boolean isUsingShaderPack() {
+        return IrisApi.getInstance().isShaderPackInUse();
+    }
+
+    @Override
+    public boolean isShadowPass() {
+        // ⚠️ The field, not IrisApi#isRenderingShadowPass: the API method is only true when a pack
+        // is in use, which is the same answer here, but this is the value Iris itself branches on
+        // and it cannot drift from what the shadow renderer is actually doing.
+        return ShadowRenderer.ACTIVE;
+    }
+
+    @Override
+    public String packName() {
+        String name = Iris.getCurrentPackName();
+        return name == null ? "" : name;
+    }
+
+    @Override
+    public String irisVersion() {
+        String version = Iris.getVersion();
+        return version == null ? "" : version;
+    }
+
+    /**
+     * ⭐ The same three lines Iris's own {@code ShaderAccess} uses to hand Immersive Engineering a
+     * program for its VBO. {@code ShaderMap} is keyed by {@link ShaderKey}, and the entity keys are
+     * all compiled against {@code IrisVertexFormats.ENTITY} — which is the format this mod's
+     * {@code IrisMeshStream} exists to produce.
+     */
+    @Override
+    @Nullable
+    public ShaderInstance entityShader(boolean translucent) {
+        WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
+        if (!(pipeline instanceof ShaderRenderingPipeline shaderPipeline)) {
+            return null;
+        }
+        ShaderKey key = ShadowRenderer.ACTIVE ? ShaderKey.SHADOW_ENTITIES_CUTOUT
+                : translucent ? ShaderKey.ENTITIES_TRANSLUCENT : ShaderKey.ENTITIES_CUTOUT;
+        return shaderPipeline.getShaderMap().getShader(key);
+    }
+
+    @Override
+    public boolean isDepthColorLocked() {
+        return DepthColorStorage.isDepthColorLocked();
+    }
+
+    @Override
+    public void unlockDepthColorIfLocked() {
+        if (DepthColorStorage.isDepthColorLocked()) {
+            DepthColorStorage.unlockDepthColor();
+        }
+    }
+}
