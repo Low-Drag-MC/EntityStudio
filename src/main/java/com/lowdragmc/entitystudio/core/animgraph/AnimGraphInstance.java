@@ -1581,6 +1581,17 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         return program.run(params, exprCtx, exprRegs, host);
     }
 
+    /**
+     * Runs a program whose result is three wide and reads the three registers — what a vector pin
+     * evaluates. The compiler guarantees the width ({@code vectorPin}); a narrower program read
+     * here would hand back whatever the registers past its result happen to hold.
+     */
+    public org.joml.Vector3f runExprVector(ExprProgram program, org.joml.Vector3f dest) {
+        program.run(params, exprCtx, exprRegs, host);
+        int base = program.resultRegister();
+        return dest.set(exprRegs[base], exprRegs[base + 1], exprRegs[base + 2]);
+    }
+
     public boolean runExprBool(ExprProgram program) {
         return program.run(params, exprCtx, exprRegs, host) > 0.5f;
     }

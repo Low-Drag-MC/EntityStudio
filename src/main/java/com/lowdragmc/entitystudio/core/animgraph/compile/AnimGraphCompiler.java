@@ -462,6 +462,33 @@ public final class AnimGraphCompiler {
                         skeletalControlLinks(index, node, visited, building),
                         node.stringOption("bone", ""), settings, nextStateSlot());
             }
+            case NodeTypeIds.MODIFY_BONE -> {
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.ModifyBoneSettings();
+                SettingsOptions.read(node, "", settings);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ModifyBoneNode(
+                        skeletalControlLinks(index, node, visited, building),
+                        node.stringOption("bone", ""), settings,
+                        vectorPin(index, node, "translation", 0f, 0f, 0f, visited),
+                        vectorPin(index, node, "rotation", 0f, 0f, 0f, visited),
+                        vectorPin(index, node, "scale", 1f, 1f, 1f, visited), nextStateSlot());
+            }
+            case NodeTypeIds.TWO_BONE_IK -> {
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.TwoBoneIKSettings();
+                SettingsOptions.read(node, "", settings);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.TwoBoneIKNode(
+                        skeletalControlLinks(index, node, visited, building),
+                        node.stringOption("ikBone", ""), node.stringOption("lowerBone", ""), settings,
+                        vectorPin(index, node, "effectorLocation", 0f, 0f, 0f, visited),
+                        vectorPin(index, node, "jointTargetLocation", 0f, 0f, 0f, visited), nextStateSlot());
+            }
+            case NodeTypeIds.LEG_IK -> {
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings();
+                SettingsOptions.read(node, "", settings);
+                var legs = rowsOption(node, "legs",
+                        com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition::parse);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode(
+                        skeletalControlLinks(index, node, visited, building), settings, legs, nextStateSlot());
+            }
             case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
             case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
             case NodeTypeIds.BLEND_BOOL -> {
@@ -1093,6 +1120,39 @@ public final class AnimGraphCompiler {
         }
         builder.noteExprRegisters(result.program().regCount());
         return ValuePin.expression(result.program(), fallback);
+    }
+
+    /**
+     * A three-wide value pin: the port's own vector when unwired (exported as three floats under
+     * {@code pin.<port>}), or an expression whose result is a vector. ⚠️ A number wired into it is
+     * an error rather than a vector with one component filled — the same rule the vector nodes
+     * apply to their own pins.
+     */
+    private com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin vectorPin(
+            GraphIndex index, IRNode node, String port, float x, float y, float z, Set<UUID> visited) {
+        IRWire wire = index.singleIncoming(node.id(), port, report);
+        if (wire == null) {
+            float[] xyz = node.floatArrayOption("pin." + port);
+            return xyz.length == 3
+                    ? com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(xyz[0], xyz[1], xyz[2])
+                    : com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(x, y, z);
+        }
+        IRNode source = index.byId.get(wire.fromNode());
+        if (source == null) {
+            report.error(node.id(), "wire into '" + port + "' comes from a missing node");
+            return com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(x, y, z);
+        }
+        ExprCompiler compiler = new ExprCompiler(index, params, report, false, visited);
+        ExprCompiler.Result result = compiler.compile(source, wire.fromPort());
+        if (result == null) {
+            return com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(x, y, z);
+        }
+        if (result.program().resultWidth() != 3) {
+            report.error(node.id(), "'" + port + "' takes a vector but a number is wired into it — use Make Vector");
+            return com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.constant(x, y, z);
+        }
+        maxExprRegs = Math.max(maxExprRegs, result.program().regCount());
+        return new com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin(result.program(), x, y, z);
     }
 
     private int nextStateSlot() {

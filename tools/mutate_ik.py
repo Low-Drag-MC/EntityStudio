@@ -30,18 +30,32 @@ _mod = importlib.util.module_from_spec(_notify)
 _notify.loader.exec_module(_mod)
 
 CORE = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/"
+IK = "src/main/java/com/lowdragmc/entitystudio/core/ik/"
 EDITOR = "src/main/java/com/lowdragmc/entitystudio/gui/editor/"
 BASE = CORE + "nodes/SkeletalControlNode.java"
 OBSERVE = CORE + "nodes/ObserveBoneNode.java"
+MODIFY = CORE + "nodes/ModifyBoneNode.java"
+TWO_BONE_NODE = CORE + "nodes/TwoBoneIKNode.java"
+LEG_NODE = CORE + "nodes/LegIKNode.java"
 CLAMP = CORE + "control/InputScaleBiasClamp.java"
 BOOL = CORE + "control/InputAlphaBoolBlend.java"
 SPACES = CORE + "control/BoneSpaces.java"
 TRANSFORMS = CORE + "control/BoneTransforms.java"
+LIMB = CORE + "control/LimbChain.java"
 OPTIONS = CORE + "compile/SettingsOptions.java"
+COMPILER = CORE + "compile/AnimGraphCompiler.java"
+TWO_BONE = IK + "TwoBoneIK.java"
+CHAIN = IK + "IKChain.java"
+IKMATH = IK + "IkMath.java"
 ROWS = EDITOR + "animgraph/nodes/SettingsRows.java"
+CONTROL_EDITOR = EDITOR + "animgraph/nodes/SkeletalControlEditorNode.java"
+FRONTEND = EDITOR + "animgraph/AnimGraphFrontend.java"
 RIG = EDITOR + "animgraph/RigValidation.java"
 
 SUITE = "*SkeletalControlNodeTest*"
+SOLVER = "*TwoBoneIKTest*"
+CHAIN_SUITE = "*IKChainTest*"
+NODES = "*IKNodesTest*"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -159,6 +173,104 @@ MUTATIONS = [
      OBSERVE,
      "        if (relativeToRefPose) {",
      "        if (false) {"),
+    # ---- I1: the solvers ----
+    (SOLVER,
+     "the upper bone is never reversed, so a close goal puts the joint on the wrong side",
+     TWO_BONE,
+     "            if (reverseUpperBone) {\n                projJointDist = -projJointDist;\n            }\n",
+     ""),
+    (SOLVER,
+     "a goal beyond reach is chased rather than clamped",
+     TWO_BONE,
+     "        if (desiredLength >= maxLimbLength) {",
+     "        if (false) {"),
+    (SOLVER,
+     "stretching never happens",
+     TWO_BONE,
+     "                if (scalingFactor > IkMath.KINDA_SMALL) {",
+     "                if (false) {"),
+    (SOLVER,
+     "the transforms version leaves the bones pointing the old way",
+     TWO_BONE,
+     "        s.delta.mul(rot, rot);",
+     ""),
+    (SOLVER,
+     "opposite directions get no rotation at all",
+     IKMATH,
+     "            dest.set(a.y() * bz - a.z() * by,\n"
+     "                    a.z() * bx - a.x() * bz,\n"
+     "                    a.x() * by - a.y() * bx, 0f);",
+     "            dest.identity();\n            return dest;"),
+    (SOLVER,
+     "the soft zone is never entered",
+     IKMATH,
+     "        if (delta <= KINDA_SMALL || softDistance <= KINDA_SMALL) {",
+     "        if (true) {"),
+    (CHAIN_SUITE,
+     "the bend direction is never remembered",
+     CHAIN,
+     "            if (bendDir.lengthSquared() > 0f && kneeBendDot < 0.99f) {",
+     "            if (false) {"),
+    # ⚠️ Two mutations were tried here and found EQUIVALENT, so they are not in the table: "two links
+    # are solved as a triangle" (a two-link chain can only point, and FABRIK on it lands where the
+    # straight line does), and "the twist offset turns the foot and the hip too" (both sit ON the
+    # axis of the twist, so turning them moves nothing).
+    (CHAIN_SUITE,
+     "the rotation limit is never enforced",
+     CHAIN,
+     "        enableRotationLimit = rotationLimit;",
+     "        enableRotationLimit = false;"),
+    # ---- I1: the nodes ----
+    (NODES,
+     "a marker's tail offset is taken in the wrong frame",
+     LIMB,
+     "            scratchA.transformPosition(tailLocal);\n",
+     ""),
+    (NODES,
+     "the virtual foot is written to the marker",
+     TWO_BONE_NODE,
+     "        if (!chain.footIsVirtual) {\n            if (effectorInBoneSpace",
+     "        if (true) {\n            if (effectorInBoneSpace"),
+    (NODES,
+     "a bone-space effector ignores its target bone",
+     TWO_BONE_NODE,
+     "                boneMatrix.transformPosition(offset, outPos);",
+     "                outPos.set(offset);"),
+    # ⚠️ "Modify Bone applies the translation before the rotation" was tried and is EQUIVALENT: every
+    # space is the POSE's frame (Unreal reads MeshBases, which the node has not written yet), and the
+    # three channels are independent components of one relative transform, so the order of the three
+    # blocks cannot be observed. IKNodesTest.modifyBoneAddsATranslationAlongTheAnimatedBonesAxes pins
+    # the semantics that make it so.
+    (NODES,
+     "Modify Bone's additive rotation is applied on the wrong side",
+     MODIFY,
+     "                turn.mul(state.q, state.q);",
+     "                state.q.mul(turn);"),
+    (NODES,
+     "Modify Bone's bone space is read as component space",
+     MODIFY,
+     "            BoneSpaces.toBoneSpace(rigToWorld, skeleton, model, work, joint, settings.translationSpace, state.scratch);",
+     ""),
+    (NODES,
+     "a number wired into a vector pin is accepted",
+     COMPILER,
+     "        if (result.program().resultWidth() != 3) {",
+     "        if (false) {"),
+    (NODES,
+     "Leg IK never gives the foot the IK foot's rotation",
+     LEG_NODE,
+     "            if (!leg.chain.footIsVirtual && (modified || !leg.rot[0].equals(leg.ikFootRot, 1e-6f))) {",
+     "            if (false) {"),
+    (NODES,
+     "Leg IK keeps a leg of two joints",
+     LEG_NODE,
+     "            leg.numBones = resolved && leg.ikFoot.isValid() && leg.chain.count >= 3 ? leg.chain.count : 0;",
+     "            leg.numBones = resolved && leg.ikFoot.isValid() ? leg.chain.count : 0;"),
+    (NODES,
+     "the knee twist correction is never applied",
+     LEG_NODE,
+     "            boolean twisted = leg.definition.enableKneeTwistCorrection && adjustKneeTwist(leg, s);",
+     "            boolean twisted = false;"),
 ]
 
 # label, path, old, new — each is one full GameTest run
@@ -185,6 +297,23 @@ GAMETEST_MUTATIONS = [
      RIG,
      "            if (!ref.bone().isEmpty() && rig.indexOf(ref.bone()) < 0) {",
      "            if (rig.indexOf(ref.bone()) < 0) {"),
+    # ---- I1 ----
+    ("the Bool alpha shows the float pin",
+     CONTROL_EDITOR,
+     "                case Bool -> context.addInputPort(\"enabled\", TypeHandles.BOOL)",
+     "                case Bool -> context.addInputPort(\"alpha\", TypeHandles.BOOL)"),
+    ("a vector pin's default never reaches the IR",
+     FRONTEND,
+     "                options.putIfAbsent(key, new float[]{v.x, v.y, v.z});",
+     "                options.putIfAbsent(key, \"\");"),
+    ("a leg row's named fields are written by position",
+     CORE + "control/SettingsRowCodec.java",
+     "            text.append(field.getName()).append('=').append(writeValue(get(field, row)));",
+     "            text.append(writeValue(get(field, row)));"),
+    ("an IK node's target bone is never checked against the rig",
+     EDITOR + "animgraph/nodes/TwoBoneIKEditorNode.java",
+     "        if (needsBone(readStringOption(\"effectorLocationSpace\", DEFAULTS.effectorLocationSpace.name()))) {",
+     "        if (false) {"),
 ]
 
 

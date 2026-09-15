@@ -54,5 +54,14 @@ public final class ESEditorGizmos {
                 ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
                 ObserveBoneGizmo.KIND, new ObserveBoneGizmo());
+        // and what the IK nodes solved — the limb triangle, the legs and their goals
+        ComponentGizmos.register(
+                ESComponents.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                TwoBoneIKGizmo.KIND, new TwoBoneIKGizmo());
+        ComponentGizmos.register(
+                ESComponents.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                LegIKGizmo.KIND, new LegIKGizmo());
     }
 }

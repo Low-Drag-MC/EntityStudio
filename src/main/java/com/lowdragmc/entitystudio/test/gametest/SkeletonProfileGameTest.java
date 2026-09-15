@@ -511,8 +511,33 @@ public final class SkeletonProfileGameTest {
         assertTrue(helper, "the limit's bone: " + chainProblems.get(1).message().getString(),
                 chainProblems.get(1).message().getString().contains("hip"));
 
+        // the IK nodes: a bone on the body, a bone in a settings table read only for its space, and a leg row
+        NodeModel ikModel = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.class);
+        var ik = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode)
+                ((ICustomNodeModel) ikModel).getNode();
+        setOption(ikModel, "ikBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ankle"));
+        setOption(ikModel, "effectorTarget", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ghost"));
+        assertEq(helper, "the IK bone, but not an effector bone in a space that does not read it", 1,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(ik)).size());
+        setOption(ikModel, "effectorLocationSpace", "BoneSpace");
+        assertEq(helper, "…and both once the space reads it", 2,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(ik)).size());
+        NodeModel legModel = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class);
+        var legIk = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode)
+                ((ICustomNodeModel) legModel).getNode();
+        var leg = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition();
+        leg.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine");
+        leg.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("heel");
+        legIk.setLegs(List.of(leg));
+        var legProblems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(skeleton3(), List.of(legIk));
+        assertEq(helper, "the leg row's missing foot, not its present goal or its blank shin", 1, legProblems.size());
+        assertTrue(helper, "it names the foot: " + legProblems.getFirst().message().getString(),
+                legProblems.getFirst().message().getString().contains("heel"));
+
         assertEq(helper, "no rig, no opinion", 0,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(null, List.of(observe, chain)).size());
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(null, List.of(observe, chain, ik, legIk)).size());
         helper.succeed();
     }
 

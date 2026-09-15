@@ -62,6 +62,25 @@ public final class NodeTypeIds {
      */
     public static final String OBSERVE_BONE = "anim.observe_bone";
     /**
+     * Sets or adds to one bone's translation, rotation and scale (Unreal's Modify Bone). Option
+     * {@code bone}; {@code ModifyBoneSettings}' fields; vector pins {@code translation},
+     * {@code rotation} (Euler degrees XYZ), {@code scale}; the shared skeletal control options.
+     */
+    public static final String MODIFY_BONE = "anim.modify_bone";
+    /**
+     * A two-bone limb reaching for a goal (Unreal's Two Bone IK). Options {@code ikBone},
+     * {@code lowerBone} (ours: the shin, when the IK bone is a marker at its tail);
+     * {@code TwoBoneIKSettings}' fields; vector pins {@code effectorLocation},
+     * {@code jointTargetLocation}; the shared skeletal control options.
+     */
+    public static final String TWO_BONE_IK = "anim.two_bone_ik";
+    /**
+     * Every leg bent onto its IK foot bone (Unreal's Leg IK). {@code LegIKSettings}' fields; option
+     * {@code legs} as one String of {@code ;}-separated {@code LegIKDefinition} rows; the shared
+     * skeletal control options.
+     */
+    public static final String LEG_IK = "anim.leg_ik";
+    /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
      * structural change.

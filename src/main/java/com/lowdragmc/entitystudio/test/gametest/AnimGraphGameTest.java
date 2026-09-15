@@ -738,6 +738,13 @@ public final class AnimGraphGameTest {
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
                                 .ObserveBoneEditorNode.class));
+        assertTrue(helper, "animgraph registry has Modify Bone, Two Bone IK and Leg IK",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.class)
+                        && AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.class)
+                        && AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class));
         assertTrue(helper, "rule registry has Result",
                 TransitionRuleGraph.NODE_REGISTRY.getNodeClasses().contains(RuleResultEditorNode.class));
         assertTrue(helper, "rule registry has State Time",
@@ -1466,6 +1473,184 @@ public final class AnimGraphGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⚠️ <b>The alpha pin follows the input type</b> — Unreal's {@code CustomizePinData}: {@code Float}
+     * shows {@code alpha}, {@code Bool} shows {@code enabled}, {@code Curve} shows neither (the curve
+     * name is an option). Changing the type re-defines the node, which is what makes the pins move.
+     * Tested on Modify Bone, the first control with an alpha at all; Observe Bone hides its own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theAlphaPinFollowsTheInputType(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel modify = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.class);
+        assertTrue(helper, "Float: an alpha pin", modify.getInputsById().containsKey("alpha"));
+        assertTrue(helper, "and no enabled pin", !modify.getInputsById().containsKey("enabled"));
+        AnimEditorNode.writeOption(modify, "alphaInputType", "Bool");
+        assertTrue(helper, "Bool: an enabled pin", modify.getInputsById().containsKey("enabled"));
+        assertTrue(helper, "and no alpha pin", !modify.getInputsById().containsKey("alpha"));
+        AnimEditorNode.writeOption(modify, "alphaInputType", "Curve");
+        assertTrue(helper, "Curve: neither", !modify.getInputsById().containsKey("alpha")
+                && !modify.getInputsById().containsKey("enabled"));
+        AnimEditorNode.writeOption(modify, "alphaInputType", "Float");
+        assertTrue(helper, "and back", modify.getInputsById().containsKey("alpha"));
+        // the three vector pins are there whatever the type
+        assertTrue(helper, "the vector pins", modify.getInputsById().containsKey("translation")
+                && modify.getInputsById().containsKey("rotation") && modify.getInputsById().containsKey("scale"));
+        NodeModel observe = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.class);
+        assertTrue(helper, "Observe Bone has no alpha pin of any kind",
+                !observe.getInputsById().containsKey("alpha") && !observe.getInputsById().containsKey("enabled"));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ The three IK-line nodes' options — vector pin defaults included, which travel as three
+     * floats and were once dropped on the floor by the pin-constant export — survive editor → NBT →
+     * IR → compiled node. Bones typed as {@code BoneName} in a settings table, a packed list of
+     * leg rows, and the shin-tail extension all ride the same path.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theIKNodesOptionsReachTheCompiledNodes(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
+        setOption(seq, "clip", "a");
+        NodeModel modify = addNode(model,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.class);
+        setOption(modify, "bone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("arm"));
+        setOption(modify, "translationMode", "Replace");
+        setOption(modify, "translationSpace", "BoneSpace");
+        setOption(modify, "scaleMode", "Additive");
+        setInputConstant(modify, "translation", new org.joml.Vector3f(0.1f, 0.2f, 0.3f));
+        NodeModel ik = addNode(model,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.class);
+        setOption(ik, "ikBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("arm"));
+        setOption(ik, "lowerBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("spine"));
+        setOption(ik, "effectorLocationSpace", "BoneSpace");
+        setOption(ik, "effectorTarget", com.lowdragmc.entitystudio.core.skeleton.BoneName.of("root"));
+        setOption(ik, "allowStretching", true);
+        setOption(ik, "maxStretchScale", 1.5f);
+        setOption(ik, "allowTwist", false);
+        setOption(ik, "twistAxis", new org.joml.Vector3f(0f, 0f, 1f));
+        setInputConstant(ik, "effectorLocation", new org.joml.Vector3f(0.3f, 0.2f, 0f));
+        NodeModel legs = addNode(model,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class);
+        setOption(legs, "reachPrecision", 0.01f);
+        setOption(legs, "softPercentLength", 0.97f);
+        var left = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition();
+        left.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_l");
+        left.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("foot_l");
+        left.hingeRotationAxis = com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis.X;
+        left.minRotationAngle = 20f;
+        var right = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition();
+        right.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_r");
+        right.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("ik_r");
+        right.lowerBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of("shin_r");
+        right.enableKneeTwistCorrection = false;
+        right.twistOffsetCurveName = "KneeTwist";
+        ((com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode)
+                ((ICustomNodeModel) legs).getNode()).setLegs(List.of(left, right));
+        wire(model, seq, "pose", modify, "source");
+        wire(model, modify, "pose", ik, "source");
+        wire(model, ik, "pose", legs, "source");
+        wire(model, legs, "pose", output, "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "ik node options");
+        var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
+        instance.update(0.1f);
+
+        var modifyNode = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.ModifyBoneNode.class).getFirst();
+        assertEq(helper, "the bone arrived", "arm", modifyNode.bone());
+        assertTrue(helper, "the translation mode arrived",
+                modifyNode.settings().translationMode == com.lowdragmc.entitystudio.core.animgraph.control.BoneModificationMode.Replace);
+        assertTrue(helper, "the translation space arrived",
+                modifyNode.settings().translationSpace == com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace.BoneSpace);
+        assertTrue(helper, "the scale mode arrived",
+                modifyNode.settings().scaleMode == com.lowdragmc.entitystudio.core.animgraph.control.BoneModificationMode.Additive);
+        var translation = modifyNode.lastTranslation(instance, new org.joml.Vector3f());
+        assertEq(helper, "the vector pin's default arrived: x", 0.1f, translation.x, EPS);
+        assertEq(helper, "…y", 0.2f, translation.y, EPS);
+        assertEq(helper, "…z", 0.3f, translation.z, EPS);
+
+        var ikNode = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.TwoBoneIKNode.class).getFirst();
+        assertEq(helper, "the IK bone arrived", "arm", ikNode.ikBone());
+        assertEq(helper, "the lower bone arrived", "spine", ikNode.lowerBone());
+        assertTrue(helper, "the effector space arrived",
+                ikNode.settings().effectorLocationSpace == com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace.BoneSpace);
+        assertEq(helper, "a BoneName in a settings table arrived", "root", ikNode.settings().effectorTarget.name());
+        assertTrue(helper, "stretching arrived", ikNode.settings().allowStretching);
+        assertEq(helper, "and its scale", 1.5f, ikNode.settings().maxStretchScale, EPS);
+        assertTrue(helper, "allow twist arrived", !ikNode.settings().allowTwist);
+        assertEq(helper, "a vector in a settings table arrived", 1f, ikNode.settings().twistAxis.z, EPS);
+
+        var legNode = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode.class).getFirst();
+        assertEq(helper, "reach precision arrived", 0.01f, legNode.settings().reachPrecision, EPS);
+        assertEq(helper, "soft percent arrived", 0.97f, legNode.settings().softPercentLength, EPS);
+        assertEq(helper, "both legs arrived", 2, legNode.legs().size());
+        assertEq(helper, "the left leg's goal", "ik_l", legNode.legs().get(0).ikFootBone.name());
+        assertTrue(helper, "and its hinge axis (an enum in a row)",
+                legNode.legs().get(0).hingeRotationAxis == com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis.X);
+        assertEq(helper, "and its angle", 20f, legNode.legs().get(0).minRotationAngle, EPS);
+        assertEq(helper, "the right leg's shin", "shin_r", legNode.legs().get(1).lowerBone.name());
+        assertTrue(helper, "and its switched-off twist correction", !legNode.legs().get(1).enableKneeTwistCorrection);
+        assertEq(helper, "and its curve", "KneeTwist", legNode.legs().get(1).twistOffsetCurveName);
+        assertEq(helper, "a number nobody touched keeps its default", 2, legNode.legs().get(1).numBonesInLimb);
+        helper.succeed();
+    }
+
+    /** The same guarantee as for Observe Bone, for the three IK-line nodes' tables, categories and enums. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyIKPropertyIsNamedAndExplained(GameTestHelper helper) {
+        java.util.Set<String> named = langKeys(helper);
+        assertTableNamedAndExplained(helper, named, "ModifyBoneSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.ModifyBoneSettings.class);
+        assertTableNamedAndExplained(helper, named, "TwoBoneIKSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.TwoBoneIKSettings.class);
+        assertTableNamedAndExplained(helper, named, "LegIKSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings.class);
+        assertTableNamedAndExplained(helper, named, "LegIKDefinition",
+                com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition.class);
+        for (String key : List.of(
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.TRANSLATION_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.ROTATION_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.SCALE_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.IK_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.EFFECTOR_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.JOINT_TARGET_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.SETTINGS_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.LEGS_CATEGORY,
+                "es.leg_ik.leg")) {
+            assertTrue(helper, key + " has a name", named.contains(key));
+            assertTrue(helper, key + " says what it is for", named.contains(key + ".tips"));
+        }
+        for (String key : List.of("es.node.modify_bone", "es.node.modify_bone.named", "es.node.two_bone_ik",
+                "es.node.two_bone_ik.named", "es.node.leg_ik", "es.node.port.translation", "es.node.port.rotation",
+                "es.node.port.scale", "es.node.port.effector_location", "es.node.port.joint_target_location",
+                "es.node.option.bone_to_modify", "es.modify_bone.bone_to_modify.tips", "es.node.option.ik_bone",
+                "es.two_bone_ik.ik_bone.tips", "es.node.option.lower_bone", "es.two_bone_ik.lower_bone.tips",
+                "es.node.option.legs", "es.gizmo.two_bone_ik", "es.gizmo.leg_ik")) {
+            assertTrue(helper, key + " is in the lang file", named.contains(key));
+        }
+        // every option a node exports is one it declares, and every declared table field is exported
+        AnimGraph graph = new AnimGraph(true);
+        for (Class<? extends Node> type : List.of(
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class)) {
+            var node = (AnimEditorNode) ((ICustomNodeModel) addNode(graph.graphModel, type)).getNode();
+            for (String id : node.exportedOptions()) {
+                assertTrue(helper, type.getSimpleName() + " declares the option it exports: " + id,
+                        node.getNodeOptionById(id) != null);
+            }
+        }
+        helper.succeed();
+    }
+
     /** Every {@code @Configurable} field of a settings table, nested tables walked, is named and explained. */
     private static void assertTableNamedAndExplained(GameTestHelper helper, java.util.Set<String> named,
                                                      String what, Class<?> table) {
@@ -1476,6 +1661,15 @@ public final class AnimGraphGameTest {
             assertNamedAndExplained(helper, named, what + "." + field.getName(), field);
             if (com.lowdragmc.entitystudio.core.animgraph.compile.SettingsOptions.isNested(field.getType())) {
                 assertTableNamedAndExplained(helper, named, what + "." + field.getName(), field.getType());
+            }
+            // an enum field's dropdown shows translated names: one key per constant, under the field's own
+            if (field.getType().isEnum()
+                    && field.getType() != com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.class) {
+                var configurable = field.getAnnotation(com.lowdragmc.lowdraglib2.configurator.annotation.Configurable.class);
+                for (Object constant : field.getType().getEnumConstants()) {
+                    assertTrue(helper, what + "." + field.getName() + " has a translated choice for " + constant,
+                            named.contains(configurable.name() + "." + ((Enum<?>) constant).name()));
+                }
             }
         }
     }

@@ -115,4 +115,19 @@ public final class Skeleton {
                 bindPose.rx(joint), bindPose.ry(joint), bindPose.rz(joint), bindPose.rw(joint),
                 bindPose.sx(joint), bindPose.sy(joint), bindPose.sz(joint));
     }
+
+    /**
+     * One joint's bind transform in <b>model space</b> — the ancestors' composed onto its own — for
+     * a control that measures the rig once at bind time (where a marker bone sits relative to the
+     * bone it marks the tail of). Recursion down the parent chain with two scratch matrices, so no
+     * whole-rig pose is built for one number; not for per-frame use.
+     */
+    public org.joml.Matrix4f bindComponentTransform(int joint, org.joml.Matrix4f dest, org.joml.Matrix4f scratch) {
+        int parent = joints[joint].parent();
+        if (parent < 0) {
+            return bindTransform(joint, dest);
+        }
+        bindComponentTransform(parent, dest, scratch);
+        return dest.mulAffine(bindTransform(joint, scratch), dest);
+    }
 }

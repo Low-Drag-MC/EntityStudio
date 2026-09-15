@@ -409,6 +409,10 @@ public final class AnimGraphFrontend {
                 options.putIfAbsent(key, i);
             } else if (value instanceof Boolean b) {
                 options.putIfAbsent(key, b);
+            } else if (value instanceof org.joml.Vector3f v) {
+                // a vector pin's default — a Modify Bone's translation, an IK's effector — as the
+                // three floats the IR carries a vector as (see `exported`)
+                options.putIfAbsent(key, new float[]{v.x, v.y, v.z});
             } else if (value instanceof String s) {
                 // ⚠️ Strings carry too, and they did not until settings could be pinned. An asset
                 // reference IS a string here (see SequencePlayerEditorNode's clip), so a pinned
