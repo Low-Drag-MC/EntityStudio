@@ -880,7 +880,54 @@ public final class SwordCharacterExample {
 
         NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(780, 160));
         wire(model, layered, "pose", slot, "source");
-        wire(model, slot, "pose", require(model, OutputPoseEditorNode.class), "result");
+        NodeModel last = slot;
+        if (!clips.set.legs().isEmpty()) {
+            last = addFootPlacement(model, slot, clips.set);
+        }
+        wire(model, last, "pose", require(model, OutputPoseEditorNode.class), "result");
+    }
+
+    /**
+     * Unreal's foot IK in its own shape (doc 36 §3.1): a <b>Foot Placement</b> after the full-body
+     * slot finds the ground under each foot, holds a planted foot where it landed and drops or
+     * raises the pelvis so the legs can reach — writing the IK markers and the pelvis — and a
+     * <b>Leg IK</b> after it bends each leg onto its marker. On hf_man a leg is a thigh and a shin
+     * with the marker at the shin's tail, so both nodes name the shin as the lower bone
+     * ({@link SwordSet.LegBones}). The speed that decides a plant is measured off the pose
+     * ({@code Graph}): these clips carry no speed curves.
+     *
+     * @return the Leg IK, whose pose is the graph's output
+     */
+    private static NodeModel addFootPlacement(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
+        NodeModel feet = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class,
+                new Vector2f(1020, 160));
+        setOption(feet, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
+        setOption(feet, "plantSpeedMode", com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode.Graph.name());
+        StringBuilder placed = new StringBuilder();
+        StringBuilder bent = new StringBuilder();
+        for (SwordSet.LegBones leg : set.legs()) {
+            var placement = new com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition();
+            placement.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
+            placement.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
+            placement.lowerBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.shin());
+            var ik = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition();
+            ik.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
+            ik.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
+            ik.lowerBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.shin());
+            if (!placed.isEmpty()) {
+                placed.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.ROW_SEPARATOR);
+                bent.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.ROW_SEPARATOR);
+            }
+            placed.append(com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition.write(placement));
+            bent.append(com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition.write(ik));
+        }
+        setOption(feet, "legs", placed.toString());
+        wire(model, source, "pose", feet, "source");
+        NodeModel legs = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class,
+                new Vector2f(1260, 160));
+        setOption(legs, "legs", bent.toString());
+        wire(model, feet, "pose", legs, "source");
+        return legs;
     }
 
     /** A state machine node in the main graph and the machine behind it. */

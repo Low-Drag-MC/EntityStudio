@@ -176,8 +176,9 @@ public class AnimPreviewPanel extends UIElement {
         // ⚠️ Whatever the transport says: a viewport that does not play still costs what it costs,
         // and the skeleton editor — the one built without a transport — is a viewport an author opens
         // precisely to look at a body. The clip and montage editors carry the same entry.
+        // and Persona's Floor: the ground the grid draws and a Foot Placement stands on
         sceneEditor.topBar.addChild(PreviewOptionsMenu.button(viewOptionsId, "es.preview.options",
-                List.of(PreviewStatsOverlay.option())));
+                List.of(com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor.option(), PreviewStatsOverlay.option())));
         ViewAxes.attachTo(sceneEditor.scene);
         // ⚠️ The same menu the prefab viewport has, because this is the viewport a physics chain is
         // actually tuned in: a gizmo an author cannot switch on where they are looking is one they
@@ -414,6 +415,8 @@ public class AnimPreviewPanel extends UIElement {
         // the Event Graph is not in the IR — without this the preview would follow pose-graph
         // edits instantly and Event Graph edits never
         component.setLiveEventGraph(this::serializeLiveEventGraph);
+        // the floor under the feet follows the View menu's Floor, frame by frame
+        component.setPreviewGround(com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor::probe);
         previewTree = built.tree();
         driver = component;
         framesPending = 3;
@@ -432,7 +435,7 @@ public class AnimPreviewPanel extends UIElement {
 
     /** The wireframe ground plane and the owner's overlay, inside the scene's render pass. */
     private void drawGrid() {
-        if (sceneEditor == null) {
+        if (sceneEditor == null || !com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor.isShown()) {
             return;
         }
         PoseStack poseStack = new PoseStack();

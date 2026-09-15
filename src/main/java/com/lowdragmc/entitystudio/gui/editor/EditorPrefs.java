@@ -35,6 +35,8 @@ public final class EditorPrefs {
     public static final String FX_CLEAR_ON_LOOP = "preview.fx_clear_on_loop";
     /** The viewport draws what it is costing and what it is drawing — Unreal's viewport statistics. */
     public static final String SHOW_STATS = "preview.stats";
+    /** The blueprint viewport has a floor at y = 0: drawn as the grid, and stood on by Foot Placement — Persona's Floor. */
+    public static final String SHOW_FLOOR = "preview.floor";
 
     private static final String FILE_NAME = "entitystudio_editor.nbt";
 

@@ -1527,6 +1527,8 @@
   "es.preview.fx_scrub.tips": "FX stand for the playhead, not for the time since they fired: while paused, moving the playhead replays them from their own notify so a window shows its FX at the age that moment calls for. Costs a re-simulation on every move; pin an Editor Seed on a notify to get the same picture twice.",
   "es.preview.fx_clear_on_loop": "Clear FX On Loop",
   "es.preview.fx_clear_on_loop.tips": "Each time round, whatever the last round left in the air goes with it. Off, an effect that outlives the animation piles up one copy per loop.",
+  "es.preview.floor": "Floor",
+  "es.preview.floor.tips": "A floor at the rig's origin - Persona's Floor: the grid draws it, and a Foot Placement in this blueprint stands on it. Off, the grid goes and the feet have no ground to find, so the pose is exactly what the animation authored - which is how to tell the animation's fault from the ground's.",
   "es.preview.stats": "Display Info",
   "es.preview.stats.tips": "A readout in the corner of the viewport - Persona's Mesh Info, with what this preview costs beside it. Triangles and vertices are counted as they are DRAWN, so a mesh shown twice counts twice. The frame rate is the whole game's, because an editor shares its frame with it; the milliseconds beside it are this preview's own pose evaluation, which is the part your asset decides. 8 ms of animation at 30 fps is a heavy rig; 0.2 ms at 30 fps is something else on the machine.",
   "es.notify.editor_seed": "Editor Seed",

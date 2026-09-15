@@ -54,7 +54,21 @@ public record SwordSet(
         float finisherWindow,
         float finisherHit,
         String dodgeForward,
-        String dodgeBack) {
+        String dodgeBack,
+        /**
+         * The pelvis the legs hang from and, per leg, the IK marker at the shin's tail and the
+         * shin it is the tail of — what a Foot Placement and a Leg IK are wired onto (doc 36 §9.6).
+         * An empty list is a set whose rig has no legs to place, and the graph gets neither node.
+         */
+        String pelvisBone,
+        List<LegBones> legs) {
+
+    /**
+     * One leg as the IK nodes see it on a rig with no ankle joint: the marker bone that sits where
+     * the shin's tail is (read as the FK foot, written as the IK foot), and the shin itself.
+     */
+    public record LegBones(String marker, String shin) {
+    }
 
     public SwordSet {
         if (lightCombo.isEmpty()) {
@@ -107,7 +121,11 @@ public record SwordSet(
             List.of(0.35f, 0.30f, 0.20f, 0.70f),
             "Y", 0.90f,
             "XY拆", 0.50f, 0.85f,
-            "闪避前", "闪避");
+            "闪避前", "闪避",
+            // Root is the pelvis (the thighs hang from it); each leg is Thigh → Leg (a leaf at the
+            // knee) with the Blender IK marker Leg_ik at the shin's tail — see doc 36 §7 Q3
+            "Root",
+            List.of(new LegBones("Leg_ik_L", "Leg_L"), new LegBones("Leg_ik_R", "Leg_R")));
 
     /** Whether the armed set can leave the ground with its own clips. */
     public boolean hasJump() {
