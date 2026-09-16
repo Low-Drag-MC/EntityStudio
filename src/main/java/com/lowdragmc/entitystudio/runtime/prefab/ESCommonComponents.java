@@ -66,6 +66,20 @@ public final class ESCommonComponents {
                 .category(ESComponentType.RENDERING));
         shipped(ESComponentType.of("mesh_renderer", MeshRendererComponent::new)
                 .category(ESComponentType.RENDERING));
+        // The three that draw geometry this mod does not own — an item model, a block model. Server
+        // side for the same reason as the two above: which item a character wears is a fact about the
+        // prefab, and a type a dedicated server does not know is discarded on load along with the
+        // object carrying it. Neither hook is overridden by any of them, so none of them is in any
+        // update list — an inventory renderer asks the entity at the draw, not on a tick.
+        shipped(ESComponentType.of(ItemRendererComponent.TYPE, ItemRendererComponent::new)
+                .category(ESComponentType.RENDERING)
+                .allowMultiple());
+        shipped(ESComponentType.of(InventoryRendererComponent.TYPE, InventoryRendererComponent::new)
+                .category(ESComponentType.RENDERING)
+                .allowMultiple());
+        shipped(ESComponentType.of(BlockRendererComponent.TYPE, BlockRendererComponent::new)
+                .category(ESComponentType.RENDERING)
+                .allowMultiple());
         // A clip's playhead moves on the display's clock, not the simulation's — so it overrides
         // updateFrame and not updateTick, which is the whole of saying so.
         shipped(ESComponentType.of("animation", AnimationComponent::new)
