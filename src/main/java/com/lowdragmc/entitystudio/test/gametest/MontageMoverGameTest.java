@@ -432,6 +432,53 @@ public class MontageMoverGameTest {
     }
 
     /**
+     * <b>A request the queue has to skip still delivers what it asked for.</b>
+     *
+     * <p>⚠️⚠️⚠️ This is a real defect, found in a player's log rather than by reading: the server
+     * holds at most {@code ServerPrediction.MAX_PENDING} unsimulated requests and skips its oldest
+     * when a burst overflows that. Skipping a request's <i>values</i> costs a tick of accuracy that
+     * a correction repairs. Skipping the request that carried a montage START destroyed it —
+     * nothing restates an event — so the server ran on with no montage carrying the body while the
+     * client had one, the walking mode kept turning the player's held keys into travel on the
+     * server alone, and the correction that followed pushed that walk onto the client. Seven of ten
+     * corrections in one session were this, and what a player saw was the character walking around
+     * while it attacked.
+     *
+     * <p>Six requests at once against a ceiling of four, with the START on the first — the one
+     * guaranteed to be skipped.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBurstThatOverflowsTheQueueStillStartsTheMontageItAskedFor(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        receiveAndTick(mover, new MoveIntent(1));
+        assertTrue(helper, "the stream is live", mover.isSteeredByRequests());
+        assertTrue(helper, "and nothing is carrying the body yet", montageMove(mover) == null);
+
+        List<MoveIntent> burst = new java.util.ArrayList<>();
+        burst.add(startRequest(2, 0f));
+        for (int seq = 3; seq <= 7; seq++) {
+            burst.add(new MoveIntent(seq));
+        }
+        mover.prediction().receive(new MoveBatch(burst, pigOf.getX(), pigOf.getY(), pigOf.getZ(),
+                mover.state().yaw, mover.state().modeId, MoveBatch.trackOf(mover.state())));
+        assertTrue(helper, "the burst really did overflow the queue, or this proves nothing: "
+                + mover.prediction().backlog(), mover.prediction().backlog() < burst.size());
+
+        // enough ticks for the credit to spend everything the queue kept
+        for (int i = 0; i < 6; i++) {
+            tick(pigOf);
+        }
+        assertTrue(helper, "the montage the skipped request asked for is carrying the body: "
+                + mover.state().layered.moves(), montageMove(mover) != null);
+        helper.succeed();
+    }
+
+    /**
      * Before the owner's first request has arrived — a script's Begin Play plays the montage the
      * frame the prefab mounts — the server carries the move itself, as for an authority's own
      * montage, so a watcher's proxy has something to carry; the owner's request, when it comes,
