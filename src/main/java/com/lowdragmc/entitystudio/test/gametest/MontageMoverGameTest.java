@@ -309,6 +309,59 @@ public class MontageMoverGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>A montage ending takes the travel it anchored, and nothing else.</b>
+     *
+     * <p>⚠️⚠️⚠️ Found in a player's log, not by reading. The server stands down from carrying a
+     * montage the owner predicts — but only while {@code isSteeredByRequests()} is true at the
+     * instant it starts. Miss that instant (the first request has not arrived, or the stream went
+     * quiet for ten ticks) and the server carries that one itself. Its copy then ends {@code k}
+     * ticks after the owner's, and what it ran on the way out was
+     * {@code cancelLayeredMoves(MontageRootMotionMove.TYPE)} — <b>whatever montage move is running,
+     * not the one it anchored</b>. By then the owner has usually started the next attack and the
+     * request stream has already installed its travel, so the old montage's exit killed the new
+     * montage's move: the server walked the body with the player's held keys while the client had
+     * it carried, which is "一边平A一边移动", and the correction that followed pushed that walk onto
+     * the client.
+     *
+     * <p>It is also why an attack sometimes played on the spot and why a chain broke mid-combo —
+     * same cancel, landing during a section hand-over.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageEndingTakesOnlyTheTravelItAnchored(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+
+        // no request stream yet, so this copy carries the montage itself — the branch the guard in
+        // onMontageStarted falls through to
+        assertTrue(helper, "nothing is steering it by requests", !mover.isSteeredByRequests());
+        int own = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, 0);
+        assertTrue(helper, "it plays", own > 0);
+        tick(pigOf);
+        assertTrue(helper, "and this copy anchored the travel", montageMove(mover) != null);
+
+        // the owner's stream comes up and installs travel of its own, replacing that move
+        receiveAndTick(mover, new MoveIntent(1));
+        assertTrue(helper, "the stream is live", mover.isSteeredByRequests());
+        receiveAndTick(mover, startRequest(2, 0.25f));
+        MontageRootMotionMove owned = montageMove(mover);
+        assertTrue(helper, "the owner's request owns the travel now", owned != null);
+        assertEq(helper, "anchored where the owner said", 0.25f, owned.startPosition, 1e-4f);
+
+        // and now the copy's own montage ends, k ticks late, as it always does
+        assertTrue(helper, "the old montage stops", component.montages().stopInstance(own, 0f));
+        for (int i = 0; i < 3; i++) {
+            tick(pigOf);
+        }
+        assertTrue(helper, "the owner's travel survived a montage it never belonged to: "
+                + mover.state().layered.moves(), montageMove(mover) != null);
+        helper.succeed();
+    }
+
     // ---- the travel riding the request stream (MontageMoveIntentBlock)
 
     /** A request that starts the montage's travel — the block an owner's client fills in. */

@@ -98,6 +98,24 @@ public final class LayeredMoveGroup {
     }
 
     /**
+     * Ends <b>one</b> move — the one handed in, if it is still running.
+     *
+     * <p>⚠️⚠️⚠️ The difference from {@link #cancel} is who gets to end whose travel, and it is not
+     * academic. Something that queued a move and later wants it gone must say <i>which</i>: by the
+     * time it asks, the move it queued may long since have been replaced by somebody else's, and
+     * ending "every move of that kind" ends that somebody else's instead. Measured: a server's own
+     * copy of a montage, finishing a few ticks after the owner's, cancelled the travel of the
+     * <i>next</i> montage that the owner's request stream had already installed — so the body was
+     * carried on one side and walked by the player's keys on the other.
+     *
+     * <p>Identity rather than a name or a type, because two montages can share both and the
+     * question being asked is "is what I queued still the thing running".
+     */
+    public boolean cancel(LayeredMove move) {
+        return move != null && moves.remove(move);
+    }
+
+    /**
      * Runs every move for one slice and combines them into {@code out}.
      *
      * <p>Finished moves are dropped <b>before</b> generating, so a move whose duration expired last

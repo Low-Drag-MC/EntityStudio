@@ -631,6 +631,19 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * Ends one layered move, if that exact move is still running — see
+     * {@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup#cancel(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove)}.
+     */
+    public boolean cancelLayeredMove(
+            @Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+        boolean removed = state.layered.cancel(move);
+        if (removed) {
+            markStateDirty();
+        }
+        return removed;
+    }
+
+    /**
      * <b>Asks the request stream to carry a montage's travel</b> — the predicting owner's way of
      * queueing a {@link MontageRootMotionMove}, so that the server queues the same move when it
      * simulates the same request, rather than k ticks later when the montage's own RPC arrives

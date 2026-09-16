@@ -500,6 +500,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         private int carried = -1;
         /** Whether the carried move rides the request stream rather than this copy's own queue. */
         private boolean carriedByRequest;
+        /**
+         * The move this copy queued itself, so its end can take back exactly that one.
+         *
+         * <p>Null whenever the travel is not ours to end — it rides the request stream, or somebody
+         * replaced what we queued. ⚠️ Held by identity and never by name: two montages share a
+         * reference all the time (a chain re-anchors the same asset at a new section), and the
+         * question is not "is a move for this asset running" but "is the move I queued still the
+         * one running".
+         */
+        @Nullable
+        private MontageRootMotionMove carriedMove;
 
         /** Played under a prediction key: the owner predicted it, and the owner's requests carry its travel. */
         private static boolean predicted(MontageInstance instance) {
@@ -546,6 +557,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 // the tick it names; standing down on the key alone left the watcher's proxy with
                 // no move at all.
                 carried = -1;
+                carriedMove = null;
                 return;
             }
             carry(mover, instance);
@@ -580,6 +592,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 // on the tick that request names — a start and every re-anchor alike
                 carried = instance.instanceId();
                 carriedByRequest = true;
+                carriedMove = null;   // not ours to end; the request stream's CANCEL does that
                 return;
             }
             carriedByRequest = false;
@@ -591,8 +604,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     tree == null ? 1f : tree.modelToBlocks());
             if (mover.queueLayeredMove(move)) {
                 carried = instance.instanceId();
+                // ⚠️ Remembered so that this montage's end can take back exactly what it put in.
+                // Cleared whenever the answer would be stale — a re-anchor replaces it below, and
+                // anything else that installs travel makes it simply not be found.
+                carriedMove = move;
             } else {
                 carried = -1;
+                carriedMove = null;
                 EntityStudio.LOGGER.warn("montage '{}': the mover's layered move group is full, its root motion is dropped",
                         instance.montage().name());
             }
@@ -623,9 +641,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (byRequest && mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, "", 0f, 1f)) {
                 // ends on both ends on the tick the request names; the montage's own end reaches
                 // the server k ticks after it happened here, and must not be what ends the move
+                carriedMove = null;
                 return;
             }
-            mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);
+            // ⚠️⚠️⚠️ The move THIS montage anchored, not every montage move there is. The two are
+            // the same thing right up until they are not: this copy's montage ends k ticks after
+            // the owner's, and by then the owner's request stream has usually installed the travel
+            // of the NEXT montage. Ending by kind took that one away — the body was carried on the
+            // owner's side and walked by the player's keys here, which is what a player reported as
+            // "一边平A一边移动", and the correction that followed pushed the walk back onto them.
+            // See aMontageEndingTakesOnlyTheTravelItAnchored.
+            mover.cancelLayeredMove(carriedMove);
+            carriedMove = null;
         }
     }
 
