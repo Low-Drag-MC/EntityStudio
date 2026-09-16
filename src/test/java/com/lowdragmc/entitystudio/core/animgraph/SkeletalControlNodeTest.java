@@ -172,6 +172,38 @@ class SkeletalControlNodeTest {
         assertEquals(1f, control(over).actualAlpha(over), EPS, "a curve past 1 is a weight of 1");
     }
 
+    /**
+     * The recipe the sword example hands the legs over with: the alpha is a curve a full-body
+     * montage carries, scaled by −1 and biased by 1.
+     *
+     * <p>⚠️ The inversion is what makes the <b>default</b> right. A curve nothing produces reads 0,
+     * so taking it straight would leave every character's foot IK off until it attacked and on only
+     * while it did — exactly backwards, and green in any test that only ever looks at an attacking
+     * character.
+     */
+    @Test
+    void aCurveInvertedByTheScaleBiasTurnsTheControlOffOnlyWhileTheCurveIsUp() {
+        AnimGraphInstance quiet = observing(handOver(), clipWithCurve("a", "SomethingElse", 1f));
+        quiet.update(0.1f);
+        assertEquals(1f, control(quiet).actualAlpha(quiet), EPS, "nothing carrying the curve: the control is on");
+
+        AnimGraphInstance attacking = observing(handOver(), clipWithCurve("a", "DisableFootIK", 1f));
+        attacking.update(0.1f);
+        assertEquals(0f, control(attacking).actualAlpha(attacking), EPS, "the montage has the legs");
+
+        // the slot weights a playing clip's curves by its own blend, so the hand-over is a ramp
+        AnimGraphInstance blending = observing(handOver(), clipWithCurve("a", "DisableFootIK", 0.25f));
+        blending.update(0.1f);
+        assertEquals(0.75f, control(blending).actualAlpha(blending), EPS, "and it ramps with the montage");
+    }
+
+    private static Map<String, Object> handOver() {
+        return opts("bone", "spine", "alphaInputType", "Curve", "alphaCurveName", "DisableFootIK",
+                "alphaScaleBiasClamp/scale", -1f, "alphaScaleBiasClamp/bias", 1f,
+                "alphaScaleBiasClamp/clampResult", true,
+                "alphaScaleBiasClamp/clampMin", 0f, "alphaScaleBiasClamp/clampMax", 1f);
+    }
+
     /** The LOD threshold gates the control by the instance's size tier; −1 is every tier. */
     @Test
     void theLodThresholdGatesTheControlByTheInstancesTier() {

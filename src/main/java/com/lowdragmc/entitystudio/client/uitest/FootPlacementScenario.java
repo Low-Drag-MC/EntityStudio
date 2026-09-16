@@ -411,6 +411,41 @@ public class FootPlacementScenario implements UIScenario {
                 }
                 return bound != null && bothOnGround(bound);
             });
+            // ⚠️ The wiring, not the mechanism: SkeletalControlNodeTest proves a curve scaled by −1
+            // and biased by 1 turns a control off, and this proves the example actually asked for
+            // that on both controls. Without it the character's legs are fought over by the IK and
+            // whatever full-body montage is playing, which is what a light attack looked like.
+            g.check("both IK controls hand the legs to a full-body montage", ctx -> {
+                AnimGraphInstance instance = EsUiTest.previewDriver(ctx) == null
+                        ? null : EsUiTest.previewDriver(ctx).instance();
+                if (instance == null) {
+                    return false;
+                }
+                var controls = new java.util.ArrayList<com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha>();
+                for (var node : instance.nodesOf(FootPlacementNode.class)) {
+                    controls.add(node.alpha());
+                }
+                for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class)) {
+                    controls.add(node.alpha());
+                }
+                if (controls.size() != 2) {
+                    ctx.log("expected a Foot Placement and a Stride Warping, found " + controls.size());
+                    return false;
+                }
+                for (var alpha : controls) {
+                    ctx.log("alpha " + alpha.alphaInputType + " curve '" + alpha.alphaCurveName
+                            + "' scale " + alpha.alphaScaleBiasClamp.scale + " bias " + alpha.alphaScaleBiasClamp.bias);
+                    boolean inverted = alpha.alphaInputType
+                            == com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve
+                            && alpha.alphaCurveName.equals(SwordCharacterExample.DISABLE_FOOT_IK)
+                            && alpha.alphaScaleBiasClamp.scale == -1f
+                            && alpha.alphaScaleBiasClamp.bias == 1f;
+                    if (!inverted) {
+                        return false;
+                    }
+                }
+                return true;
+            });
             g.step("switch the Foot Placement gizmo on", ctx -> {
                 ctx.put(GIZMO_WAS_ON, ComponentGizmos.shown(FootPlacementGizmo.KIND));
                 ComponentGizmos.setShown(FootPlacementGizmo.KIND, true);
@@ -567,7 +602,11 @@ public class FootPlacementScenario implements UIScenario {
         });
         EsUiTest.frameSubject(s);
         s.group("walking up the stairs", g -> {
-            g.timeoutMs(15_000).waitUntil("the graph resolves, feet and all", ctx -> {
+            // ⚠️ 30 s, not 15: this waits for a character to be built, spawned and bound, which is
+            // setup rather than anything being measured, and three shards building one at the same
+            // time made 15 marginal — it errored on one run of the seven and passed on the next.
+            // A wait that is only sometimes long enough is a red run that says nothing.
+            g.timeoutMs(30_000).waitUntil("the graph resolves, feet and all", ctx -> {
                 FootPlacementNode.Bound bound = bound(EsUiTest.studioBlueprint(ctx));
                 return bound != null && bound.legCount() == 2 && bound.leg(0).isValid() && bound.leg(1).isValid();
             });

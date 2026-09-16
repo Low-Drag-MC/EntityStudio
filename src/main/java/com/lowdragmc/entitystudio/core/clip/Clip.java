@@ -139,6 +139,27 @@ public final class Clip {
                 additive);
     }
 
+    /**
+     * The same clip with one more curve on it; this instance when it already has one by that name.
+     *
+     * <p>How a clip tells the graph something about itself that is not a bone — Unreal's animation
+     * curves, and the way a montage switches foot IK off while it owns the legs: the slot accumulates
+     * a playing clip's curves <b>weighted by its own blend</b>, so a curve that is 1 for the length
+     * of an attack arrives as a value that fades in and out with the montage, and a skeletal control
+     * reading it fades with it.
+     */
+    public Clip withCurve(ClipCurve curve) {
+        for (ClipCurve existing : curves) {
+            if (existing.name().equals(curve.name())) {
+                return this;
+            }
+        }
+        ClipCurve[] grown = java.util.Arrays.copyOf(curves, curves.length + 1);
+        grown[curves.length] = curve;
+        return new Clip(name, duration, loop, tracks, notifies, notifyTracks, grown, syncMarkers, rootMotion,
+                enableRootMotion, additive);
+    }
+
     /** The same clip with {@link #additive()} set; this instance when nothing changes. */
     public Clip withAdditive(AdditiveSettings settings) {
         AdditiveSettings wanted = settings == null ? AdditiveSettings.NONE : settings;

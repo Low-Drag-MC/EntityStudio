@@ -171,6 +171,11 @@ public final class SwordCharacterExample {
     public static final String WALK_RATE = "WalkRate";
     /** How much wider than authored the stride has to be for the feet to cover the ground — Stride Warping's scale. */
     public static final String STRIDE_SCALE = "StrideScale";
+    /**
+     * The curve a full-body montage carries to say <b>the legs are mine</b> — 1 for its whole length,
+     * read by the two IK controls' alphas so they hand the legs back while it plays.
+     */
+    public static final String DISABLE_FOOT_IK = "DisableFootIK";
     /** Where the walk stops speeding up: past this the legs would blur rather than read as a jog. */
     static final float MAX_WALK_RATE = 3f;
 
@@ -550,6 +555,32 @@ public final class SwordCharacterExample {
      * Warping window} from its start to that moment, so the lunge lands on whatever the script aimed
      * it at. Each clip is an editable copy with root motion offered, because a stage lunges.
      */
+    /**
+     * A clip a <b>full-body</b> montage plays, written out with {@link #DISABLE_FOOT_IK} on it and
+     * its root motion offered.
+     *
+     * <p>⚠️ An attack owns the legs: it steps, it pivots, it plants a foot where the animator put it.
+     * Foot Placement locking those feet to the block under them, and Stride Warping widening their
+     * stride, are both fighting the animation — and that fight is what a light attack looked like
+     * before this (doc 36 §9.10). Unreal's answer is a curve on the animation and the controls
+     * reading it; the slot accumulates a playing clip's curves weighted by the montage's own blend,
+     * so the hand-over and the hand-back are as smooth as the montage's blend is, with nothing to
+     * keep in step by hand.
+     *
+     * <p>The upper-body montages (draw, sheathe) deliberately do not get it: they never touch a leg,
+     * and a character drawing a blade should still stand on the ground it is standing on.
+     */
+    private static String fullBodyMontageClip(String assetName, String ref, @Nullable Clip clip) {
+        if (clip == null) {
+            return ref;
+        }
+        Clip written = clip.rootMotion() != null ? clip.withRootMotionEnabled(true) : clip;
+        written = written.withCurve(new com.lowdragmc.entitystudio.core.clip.ClipCurve(DISABLE_FOOT_IK,
+                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                new float[]{0f, written.duration()}, new float[]{1f, 1f}));
+        return CharacterExample.writeAsset(ClipResource.INSTANCE, assetName, written);
+    }
+
     private static String writeLightMontage(String name, SwordSet set, Clips clips) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
@@ -561,7 +592,7 @@ public final class SwordCharacterExample {
             String ref = clips.require(set.lightCombo().get(i), LIGHT + stage);
             Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
             float duration = durationOf(ref);
-            ref = CharacterExample.offeringRootMotion(name + LIGHT + stage, ref, clip);
+            ref = fullBodyMontageClip(name + LIGHT + stage, ref, clip);
             segments.add(new MontageSegment(ref, at, duration));
             sections.add(new MontageSection(stage, at));
             boolean hasNext = i + 1 < stages || (i == 0 && set.hasFinisher());
@@ -641,7 +672,7 @@ public final class SwordCharacterExample {
         List<NotifyEvent> notifies = new ArrayList<>();
         String heavyRef = clips.get(set.heavy(), HEAVY);
         float heavyDuration = durationOf(heavyRef);
-        heavyRef = CharacterExample.offeringRootMotion(name + HEAVY + "Clip", heavyRef,
+        heavyRef = fullBodyMontageClip(name + HEAVY + "Clip", heavyRef,
                 AssetLookup.findByRef(ClipResource.INSTANCE, heavyRef));
         segments.add(new MontageSegment(heavyRef, 0f, heavyDuration));
         sections.add(new MontageSection(HEAVY_SECTION, 0f));
@@ -663,7 +694,7 @@ public final class SwordCharacterExample {
             notifies.add(tagWindow(open, Math.max(0.05f, deadline - open), COMBO_WINDOW));
             String finisherRef = clips.get(set.finisher(), FINISHER_SECTION);
             float finisherDuration = durationOf(finisherRef);
-            finisherRef = CharacterExample.offeringRootMotion(name + FINISHER_SECTION + "Clip", finisherRef,
+            finisherRef = fullBodyMontageClip(name + FINISHER_SECTION + "Clip", finisherRef,
                     AssetLookup.findByRef(ClipResource.INSTANCE, finisherRef));
             segments.add(new MontageSegment(finisherRef, heavyDuration, finisherDuration));
             sections.add(new MontageSection(FINISHER_SECTION, heavyDuration));
@@ -695,9 +726,9 @@ public final class SwordCharacterExample {
         String back = clips.require(set.dodgeBack(), DODGE + DODGE_B);
         float forwardDuration = durationOf(forward);
         float backDuration = durationOf(back);
-        forward = CharacterExample.offeringRootMotion(name + DODGE + DODGE_F, forward,
+        forward = fullBodyMontageClip(name + DODGE + DODGE_F, forward,
                 AssetLookup.findByRef(ClipResource.INSTANCE, forward));
-        back = CharacterExample.offeringRootMotion(name + DODGE + DODGE_B, back,
+        back = fullBodyMontageClip(name + DODGE + DODGE_B, back,
                 AssetLookup.findByRef(ClipResource.INSTANCE, back));
         // ⚠️ One window per section, not one across both: only one of the two sections ever plays (a
         // dodge starts at the one the script picked), and a window spanning the boundary would be open
@@ -937,8 +968,12 @@ public final class SwordCharacterExample {
         setOption(warp, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
         // Unreal's own clamp on the scale: a body going faster than these assets can cover ends up
         // with a long stride rather than the splits, and the rest stays visible as sliding
+        handOverTheLegsToFullBodyMontages(warp);
         setOption(warp, "strideScaleModifier/clampResult", true);
-        setOption(warp, "strideScaleModifier/clampMin", 0.5f);
+        // ⚠️ Never narrower than authored. SPEED is 0 while the character stands, and a ratio of
+        // 0 clamped to a half would pull both feet towards the middle of a stance that is not
+        // striding at all — a character standing to attention with its ankles together.
+        setOption(warp, "strideScaleModifier/clampMin", 1f);
         // 2, measured: a player walks at 4.3 blocks a second and this walk covers 0.83 × the play
         // rate, which at the rate the blend space asks for wants 1.93. Clamped lower than that and
         // the difference stays on the floor as sliding; the right answer is a run clip, not a wider
@@ -964,11 +999,28 @@ public final class SwordCharacterExample {
         return warp;
     }
 
+    /**
+     * A skeletal control set to fade itself out while {@link #DISABLE_FOOT_IK} is up: its alpha is
+     * that curve, scaled by −1 and biased by 1, so an absent curve reads as 1 (on) and a full-body
+     * montage's 1 reads as 0 (off), with the montage's own blend doing the ramp at both ends.
+     */
+    private static void handOverTheLegsToFullBodyMontages(NodeModel control) {
+        setOption(control, "alphaInputType",
+                com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve.name());
+        setOption(control, "alphaCurveName", DISABLE_FOOT_IK);
+        setOption(control, "alphaScaleBiasClamp/scale", -1f);
+        setOption(control, "alphaScaleBiasClamp/bias", 1f);
+        setOption(control, "alphaScaleBiasClamp/clampResult", true);
+        setOption(control, "alphaScaleBiasClamp/clampMin", 0f);
+        setOption(control, "alphaScaleBiasClamp/clampMax", 1f);
+    }
+
     private static NodeModel addFootPlacement(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
         NodeModel feet = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class,
                 new Vector2f(1020, 160));
         setOption(feet, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
         setOption(feet, "plantSpeedMode", com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode.Graph.name());
+        handOverTheLegsToFullBodyMontages(feet);
         StringBuilder placed = new StringBuilder();
         StringBuilder bent = new StringBuilder();
         for (SwordSet.LegBones leg : set.legs()) {
