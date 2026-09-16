@@ -203,6 +203,48 @@ class MontageReplicationTest {
         assertEquals("Hit", copy.notifyQueue().refs().get(0).event().label());
     }
 
+    /**
+     * <b>The copy that predicted a montage keeps its own playhead.</b>
+     *
+     * <p>⚠️⚠️⚠️ Drift correction is for a <i>watcher</i>: it has no clock of its own worth trusting,
+     * so the authority's is the only truth it has. The copy that <b>predicted</b> the montage is the
+     * opposite case — it is deliberately ahead, by exactly the round trip its prediction exists to
+     * hide, and a record is written one round trip ago. Correcting it against that record drags the
+     * animation backwards on the one copy a player is looking at, and does it again every time the
+     * gap reopens, which it does immediately because the gap <i>is</i> the prediction.
+     *
+     * <p>⚠️ {@link MontageReplication#POSITION_ERROR} is 0.1 s and a round trip is about two ticks —
+     * 0.1 s. So this fires intermittently rather than never or always, which is exactly how it was
+     * reported: 瞬移、漂移, sometimes, with no pattern a player could name.
+     *
+     * <p>Unreal draws the same line: the position correction lives in {@code
+     * OnRep_ReplicatedAnimMontage}, which is the spectator path, and GAS does not even put the
+     * position on the wire unless a game opts in ({@code bRepPosition} defaults false, and the
+     * plugin itself never writes it). What an owner gets instead is rejection — the authority
+     * refusing the ability stops the predicted montage — which is the {@code isStopped} branch here.
+     */
+    @Test
+    void theCopyThatPredictedAMontageIsNotDraggedBackToTheAuthoritysPlayhead() {
+        int key = MontagePlayer.nextPredictionKey();
+        int predicted = copy.play(montage, REF, 1f, 0f, true, key);
+        authority.play(montage, REF, 1f, 0f, true, key);
+        replicate();
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+
+        // the prediction does what a prediction does: this copy runs a round trip ahead
+        copy.advance(0.25f);
+        authority.advance(0.1f);
+        replicate();
+        assertEquals(0.25f, mine.position(), EPS,
+                "the copy that predicted it stays where its own clock put it");
+
+        // ⚠️ and the authority is still obeyed about the things it alone decides
+        authority.stop(0f, null);
+        replicate();
+        assertTrue(mine.isStopped(), "an authority ending it still reaches the copy that predicted it");
+    }
+
     @Test
     void aDifferentSectionJumpsToThatSectionsStartRatherThanToTheAuthoritysPosition() {
         authority.play(montage, REF, 1f, 0f, true);

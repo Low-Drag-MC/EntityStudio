@@ -179,7 +179,8 @@ public final class MontageReplication {
                         && record.section() >= 0 && record.section() < local.montage().sectionCount()) {
                     player.setPositionOf(id, local.montage().sectionStart(record.section()), false);
                 }
-            } else if (Math.abs(record.position() - local.position()) > POSITION_ERROR) {
+            } else if (!predictedHere(record, local)
+                    && Math.abs(record.position() - local.position()) > POSITION_ERROR) {
                 // ⚠️ Only a correction that moves FORWARD walks the notifies. Going back over
                 // ground this copy has already covered would fire everything in the overlap a
                 // second time — and now that a backwards step really does cross notifies, that
@@ -201,6 +202,35 @@ public final class MontageReplication {
             }
             known.remove();
         }
+    }
+
+    /**
+     * Whether <b>this</b> copy is the one that predicted the montage in {@code record}.
+     *
+     * <p>⚠️⚠️⚠️ The line between a watcher and an owner, and drift correction belongs on only one
+     * side of it. A watcher has no clock worth trusting, so the authority's position is the only
+     * truth it has and pulling it there is the whole point. The copy that <b>predicted</b> the
+     * montage is deliberately ahead — by exactly the round trip the prediction exists to hide — and
+     * every record it receives was written a round trip ago. Correcting it drags the animation
+     * backwards on the one copy a player is looking at, and does it again the moment the gap
+     * reopens, which is immediately, because the gap <i>is</i> the prediction.
+     *
+     * <p>⚠️ {@link #POSITION_ERROR} is 0.1 s and a round trip is about two ticks — 0.1 s — so this
+     * used to fire intermittently rather than never or always. That is exactly how it was reported:
+     * teleports and drift, sometimes, with no pattern a player could name.
+     *
+     * <p>Unreal draws the same line in the same place. Its position correction lives in {@code
+     * OnRep_ReplicatedAnimMontage}, the spectator path, and GAS does not even put the position on
+     * the wire unless a game opts in — {@code bRepPosition} defaults false and the plugin never
+     * writes it, so {@code SkipPositionCorrection} is the norm. What an owner is told instead is
+     * that its prediction was <b>rejected</b>, which here is the authority's stop, honoured above.
+     *
+     * <p>Only the position. A section the authority names is still obeyed (past its own
+     * {@code isSectionPredicted} guard), because which stage of a chain is playing is a decision and
+     * not a clock.
+     */
+    private static boolean predictedHere(Record record, MontageInstance local) {
+        return record.predictionKey() != 0 && local.predictionKey() == record.predictionKey();
     }
 
     @Nullable

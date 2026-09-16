@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -41,6 +42,12 @@ class MovementComponentNbtTest {
     void aModesOwnNumberSurvivesTheRoundTrip() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
         authored.state().modeId = MovementModes.WALKING;
+        // ⚠️ Sprinting, because the number this test edits is the sprint multiplier and
+        // {@code maxSpeed()} answers for the stance the body is actually in — as Unreal's does
+        // ({@code IsCrouching() ? MaxWalkSpeedCrouched : MaxWalkSpeed}). It used to apply the
+        // sprint multiplier whatever the stance, which made it a ceiling the mode could never
+        // reach; this test read that value and so was the last thing holding it.
+        authored.state().block(CharacterMoveBlock.TYPE).sprinting = true;
         float before = authored.maxSpeed();   // maxWalkSpeed * sprintMultiplier
 
         CompoundTag tag = authored.serialize();
@@ -52,6 +59,7 @@ class MovementComponentNbtTest {
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(tag);
         loaded.state().modeId = MovementModes.WALKING;
+        loaded.state().block(CharacterMoveBlock.TYPE).sprinting = true;
 
         assertNotEquals(before, loaded.maxSpeed(), 1e-4f, "editing the mode's number changed nothing");
         assertEquals(authored.settings().maxWalkSpeed * 4f, loaded.maxSpeed(), 1e-3f);
