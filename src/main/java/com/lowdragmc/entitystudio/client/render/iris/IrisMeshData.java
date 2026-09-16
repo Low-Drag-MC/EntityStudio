@@ -14,6 +14,8 @@ import org.lwjgl.opengl.GL32;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * One mesh, arranged so a shader pack's own entity program can draw it.
@@ -45,10 +47,31 @@ public final class IrisMeshData implements AutoCloseable {
     private final int vertexCount;
     private final int extraBuffer;
 
-    private int array = -1;
-    private int arrayProgram = -1;
-    private Locations locations = Locations.NONE;
+    /** One vertex array per entity program this mesh has been drawn with — see {@link #bind}. */
+    private final Map<Integer, Bound> bound = new HashMap<>();
     private boolean closed;
+
+    /**
+     * Vertex arrays rebuilt this frame and last, across every mesh.
+     *
+     * <p>⚠️ One array is kept per mesh, keyed on the program it was described for — and a pack has
+     * more than one entity program (cutout, translucent, and the shadow pass's). A mesh drawn under
+     * two of them in a frame therefore rebuilds, and a steady number above zero here means that is
+     * happening every frame rather than once.
+     */
+    private static int rebuilds;
+    private static int rebuildsLastFrame;
+
+    /** Vertex arrays rebuilt in the frame that finished most recently; a steady non-zero is churn. */
+    public static int rebuildsLastFrame() {
+        return rebuildsLastFrame;
+    }
+
+    /** Rolls the counter, from the same place the other per-frame render tallies roll. */
+    public static void endFrame() {
+        rebuildsLastFrame = rebuilds;
+        rebuilds = 0;
+    }
 
     /**
      * Where each attribute lives in one linked program, resolved once.
@@ -135,13 +158,10 @@ public final class IrisMeshData implements AutoCloseable {
         if (closed || section.indexCount() == 0) {
             return true;
         }
-        if (array < 0 || arrayProgram != program) {
-            rebuild(program);
-        }
+        Locations locations = bind(program);
         if (locations.position < 0) {
             return false;
         }
-        GlStateManager._glBindVertexArray(array);
         // ⚠️ Re-specified per draw rather than baked into the array, because for a deformed subject
         // this names the slice of the pool belonging to THAT subject — one array per subject would
         // be one array per entity in the world.
@@ -164,14 +184,30 @@ public final class IrisMeshData implements AutoCloseable {
         return true;
     }
 
-    private void rebuild(int program) {
-        if (array >= 0) {
-            GlStateManager._glDeleteVertexArrays(array);
+    /**
+     * Binds this mesh's vertex array for {@code program}, describing it on first use.
+     *
+     * <p>⚠️⚠️ <b>One array per program, not one per mesh.</b> A pack has several entity programs —
+     * cutout, translucent, and the shadow pass's — and a mesh meets more than one of them in a
+     * frame, so a single array keyed on "the last program" was deleted and rebuilt every time the
+     * draw order crossed between them. Measured before this was a map: <b>two rebuilds a frame with
+     * a single mesh resident</b>, for ever. Three arrays is the whole cost of not doing that.
+     */
+    private Locations bind(int program) {
+        Bound current = bound.get(program);
+        if (current == null) {
+            current = describe(program);
+            bound.put(program, current);
         }
-        array = GlStateManager._glGenVertexArrays();
-        arrayProgram = program;
+        GlStateManager._glBindVertexArray(current.array());
+        return current.locations();
+    }
+
+    private Bound describe(int program) {
+        rebuilds++;
+        int array = GlStateManager._glGenVertexArrays();
         IrisProgramAttributes.describeOnce(program);
-        locations = new Locations(program);
+        Locations locations = new Locations(program);
         if (locations.position < 0) {
             // ⚠️⚠️⚠️ Loud, and the reason is the whole of this class's history: the first version
             // treated every missing attribute as "fine, skip it", so when the names turned out to be
@@ -212,6 +248,11 @@ public final class IrisMeshData implements AutoCloseable {
         GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, data.indexBuffer());
         GlStateManager._glBindVertexArray(0);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        return new Bound(array, locations);
+    }
+
+    /** One described vertex array, and where that program put each attribute. */
+    private record Bound(int array, Locations locations) {
     }
 
     /**
@@ -255,9 +296,7 @@ public final class IrisMeshData implements AutoCloseable {
         RenderSystem.assertOnRenderThread();
         closed = true;
         GlStateManager._glDeleteBuffers(extraBuffer);
-        if (array >= 0) {
-            GlStateManager._glDeleteVertexArrays(array);
-            array = -1;
-        }
+        bound.values().forEach(entry -> GlStateManager._glDeleteVertexArrays(entry.array()));
+        bound.clear();
     }
 }

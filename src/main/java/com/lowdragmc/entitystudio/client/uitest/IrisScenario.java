@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
+import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -155,7 +156,9 @@ public class IrisScenario implements UIScenario {
                 .check("and it paid for the pack's extra attributes once per mesh, not per subject",
                         ctx -> {
                             ctx.log("compat streams resident = " + IrisMeshCache.size()
-                                    + ", " + IrisMeshCache.gpuBytes() + " bytes");
+                                    + ", " + IrisMeshCache.gpuBytes() + " bytes"
+                                    + ", vertex arrays rebuilt last frame = "
+                                    + IrisMeshData.rebuildsLastFrame());
                             // informational, and deliberately not asserted: the prop wears the
                             // missing texture, and how much of its magenta survives a pack's
                             // tone mapping is a per-pack number (718 under Complementary, where

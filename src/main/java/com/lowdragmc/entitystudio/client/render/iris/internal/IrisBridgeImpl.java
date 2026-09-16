@@ -44,13 +44,6 @@ public final class IrisBridgeImpl implements IrisBridge {
     }
 
     @Override
-    public boolean hasShadowEntityProgram() {
-        WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
-        return pipeline instanceof ShaderRenderingPipeline shaderPipeline
-                && shaderPipeline.getShaderMap().getShader(ShaderKey.SHADOW_ENTITIES_CUTOUT) != null;
-    }
-
-    @Override
     public boolean shadowRendersEntities() {
         PackShadowDirectives directives = shadowDirectives();
         return directives != null && directives.shouldRenderEntities();

@@ -37,16 +37,9 @@ public final class IrisDrawCall {
     /**
      * Draws that went out while Iris was building the shadow map, this frame and last.
      *
-     * <p>⚠️⚠️⚠️ <b>Counted rather than inferred, because inferring it produced a wrong answer that
-     * reached a design document.</b> Iris does not fire {@code RenderLevelStageEvent} in the shadow
-     * pass on NeoForge — true, and from it the conclusion "so our meshes cast no shadow" was drawn,
-     * which is false: only the batched flush lives on that event, and under a shader pack batching
-     * is off, so every draw comes from the entity renderer — which {@code ShadowRenderer} calls
-     * through {@code EntityRenderDispatcher}.
-     *
-     * <p>Pixels cannot answer this cleanly either: a shadow lands on ground the subject may also
-     * cover, under a pack that decides for itself how dark it is. Whether we were <i>asked to draw
-     * into the shadow map</i> is a fact about this frame, and this is it.
+     * <p>⚠️ Counted rather than inferred: inferring it from "Iris fires no event in the shadow pass"
+     * produced a wrong answer that reached doc 37, which §2.3.1 now corrects. Pixels cannot settle it
+     * either — a shadow lands on ground the subject may also cover, in a colour the pack chooses.
      */
     private static int shadowDraws;
     private static int shadowDrawsLastFrame;
@@ -93,7 +86,10 @@ public final class IrisDrawCall {
                                boolean skinned, @Nullable DeformPool.Slot slot, PoseStack.Pose pose,
                                DrawMaterial material, int packedLight, int packedOverlay,
                                int sortedIndices) {
-        if (IrisCompat.isShadowPass()) {
+        // asked once: the two counters have to agree about which pass this was, or "entries >= draws"
+        // stops being an invariant and the two stop being comparable
+        boolean shadowPass = IrisCompat.isShadowPass();
+        if (shadowPass) {
             shadowEntries++;
         }
         // A skinned mesh reaches a pack's program as final vertices or not at all: its vertex shader
@@ -154,7 +150,7 @@ public final class IrisDrawCall {
         int geometryVertex = slot != null ? slot.offset() : 0;
         boolean drawn = IrisMeshCache.get(mesh, data).draw(section, shader.getId(), geometrySource,
                 geometryVertex, packedLight, packedOverlay, sortedIndices);
-        if (drawn && IrisCompat.isShadowPass()) {
+        if (drawn && shadowPass) {
             shadowDraws++;
         }
 

@@ -72,10 +72,6 @@ public final class IrisCompat {
         return BRIDGE.hasShadowPass();
     }
 
-    public static boolean hasShadowEntityProgram() {
-        return BRIDGE.hasShadowEntityProgram();
-    }
-
     /** The pack's own {@code shadow.entities} directive, and its entity shadow distance multiplier. */
     public static boolean shadowRendersEntities() {
         return BRIDGE.shadowRendersEntities();

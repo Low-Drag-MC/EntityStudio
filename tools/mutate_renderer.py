@@ -47,6 +47,7 @@ PATHS = "src/main/java/com/lowdragmc/entitystudio/client/render/RenderPaths.java
 OBJ = "src/main/java/com/lowdragmc/entitystudio/core/mesh/obj/ObjParser.java"
 OBJ_IMPORT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/importer/ObjImporter.java"
 IMPORTERS = "src/main/java/com/lowdragmc/entitystudio/gui/editor/importer/ModelImporter.java"
+IRIS_STREAM = "src/main/java/com/lowdragmc/entitystudio/client/render/iris/IrisExtraStream.java"
 
 COMP = "src/main/resources/assets/entitystudio/shaders/es_skin.comp"
 DRAWING = "src/main/java/com/lowdragmc/entitystudio/client/prefab/MeshDrawing.java"
@@ -191,6 +192,40 @@ MUTATIONS = [
      POLICY,
      "            case AUTO -> false;",
      "            case AUTO -> true;"),
+
+    # ---------------------------------------------------------------- the tangent basis a pack reads
+    #
+    # ⚠️ A wrong tangent does not look broken. It looks like a normal map applied at the wrong angle,
+    # which reads as the texture's fault — so none of these would be found by looking.
+    (["*IrisExtraStreamTest*"],
+     "the tangent is not orthogonalised against the normal, so the pack's basis leans out of the surface",
+     IRIS_STREAM,
+     "            tx -= nx * dot;\n            ty -= ny * dot;\n            tz -= nz * dot;",
+     "            tx -= 0;\n            ty -= 0;\n            tz -= 0;"),
+
+    (["*IrisExtraStreamTest*"],
+     "handedness is inverted, so every normal-mapped surface is lit from the mirrored side",
+     IRIS_STREAM,
+     "cz * bitan[p + 2] < 0f ? -1f : 1f;",
+     "cz * bitan[p + 2] < 0f ? 1f : -1f;"),
+
+    (["*IrisExtraStreamTest*"],
+     "a mesh with no unwrap gets a zero tangent, which makes the pack's bitangent NaN",
+     IRIS_STREAM,
+     "            if (length < 1e-8f) {",
+     "            if (false) {"),
+
+    (["*IrisExtraStreamTest*"],
+     "the UV midpoint is summed and never averaged, so it leaves the texture entirely",
+     IRIS_STREAM,
+     "                sum[v * 2] /= hits[v];\n                sum[v * 2 + 1] /= hits[v];",
+     "                sum[v * 2] /= 1;\n                sum[v * 2 + 1] /= 1;"),
+
+    (["*IrisExtraStreamTest*"],
+     "an unreferenced vertex reports the texture's origin instead of its own coordinate",
+     IRIS_STREAM,
+     "                sum[v * 2] = uv0[v * 2];\n                sum[v * 2 + 1] = uv0[v * 2 + 1];",
+     "                sum[v * 2] = 0f;\n                sum[v * 2 + 1] = 0f;"),
 
     # ---------------------------------------------------------------- the instrument
     (["*RenderPathsTest*"],

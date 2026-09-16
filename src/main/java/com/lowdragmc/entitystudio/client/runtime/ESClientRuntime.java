@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
+import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -129,6 +130,7 @@ public final class ESClientRuntime {
         // its own on NeoForge, but the draws it makes are ours and they are counted where they
         // happen (doc 37 §2.3).
         IrisDrawCall.endFrame();
+        IrisMeshData.endFrame();
 
         // and the collider outlines, on the same switch as vanilla's hitboxes. They own their own
         // flush and depth state, because they own the switch they only make sense under.

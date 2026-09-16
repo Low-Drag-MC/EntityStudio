@@ -44,23 +44,16 @@ public interface IrisBridge {
     }
 
     /**
-     * Whether the pack compiled a program for drawing entities into its shadow map.
-     *
-     * <p>⚠️ <b>Not the same question as {@link #shadowRendersEntities()}, and measured to differ:</b>
-     * Iris compiles a program for every {@code ShaderKey} from fallback sources, so this is true even
-     * for a pack that renders no entity shadows at all.
-     */
-    default boolean hasShadowEntityProgram() {
-        return false;
-    }
-
-    /**
      * The pack's own {@code shadow.entities} directive — whether it asks for entities in its shadow
      * map at all.
      *
-     * <p>⚠️ This is the one that separates "we were never asked" from "we declined". A pack that
-     * shadows terrain only never calls an entity renderer, and from our side that is the same zero
-     * as a bug of ours.
+     * <p>⚠️ This is the one signal that separates "we were never asked" from "we declined": a pack
+     * that shadows terrain only never calls an entity renderer, and from our side that is the same
+     * zero as a bug of ours.
+     *
+     * <p>⚠️⚠️ <b>Not</b> "does a {@code SHADOW_ENTITIES_CUTOUT} program exist" — measured, that is
+     * true even for a pack whose directive is off, because Iris compiles every {@code ShaderKey}
+     * from fallback sources.
      */
     default boolean shadowRendersEntities() {
         return false;
