@@ -136,6 +136,10 @@ public final class ColliderOutlines {
         AnimDynamicsOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
         // and where a montage is being bent toward, for the same reason
         WarpTargetOutlines.draw(poseStack, buffer, camera, minecraft);
+        // …and what the feet are doing, which is the other half of "the pose is not what I authored"
+        // and the only place it can be seen on real ground (the editor's preview has a flat plane)
+        FootPlacementOutlines.draw(poseStack, buffer, camera, minecraft,
+                com.lowdragmc.entitystudio.runtime.prefab.FrameTime.partialTicks());
     }
 
     /**

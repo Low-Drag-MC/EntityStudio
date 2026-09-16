@@ -51,8 +51,13 @@ public class SpiderScenario implements UIScenario {
     private static final String PREFAB = "es.spider.prefab";
     private static final String START_POS = "es.spider.start";
     private static final String STATS = "es.spider.stats";
-    /** Eight, and a count that says so — a rig that lost a leg must not read as a passing run. */
-    private static final int LEGS = 8;
+    /**
+     * Six, and a count that says so — a rig that lost a leg must not read as a passing run.
+     *
+     * <p>⚠️ Six, not eight: the front pair are the spider's arms, carried above the ground all
+     * cycle, and the example deliberately leaves them to the animation ({@code SpiderExample.legs}).
+     */
+    private static final int LEGS = 6;
     /** The example's own {@code pelvisSettings/maxOffset}, plus the slack a spring needs. */
     private static final float PELVIS_MAX_OFFSET = 0.2f + 0.05f;
     /** What {@code WantsToPlant} asks of a foot, from {@code FootPlacementPlantSettings}' defaults. */
@@ -89,10 +94,36 @@ public class SpiderScenario implements UIScenario {
             player.connection.teleport(x, y, z, 180f, 0f);
             player.setDeltaMovement(0, 0, 0);
         });
+        // ⚠️ A step ALONG the walk, not across it. The editor's preview stands a character on a flat
+        // plane, and flat ground is the one surface where foot placement has nothing to do — the
+        // feet are already where the animation put them and a broken node looks identical to a
+        // working one. This puts a one-block ledge under the spider's right-hand legs for the whole
+        // walk, so three feet are a block above the other three and every frame is a frame where
+        // the node has to do something. It is also exactly what the user saw: a raised block beside
+        // a very wide animal, with the legs going through it.
+        s.server("build a ledge along the right-hand side", sc -> {
+            var player = sc.player();
+            int px = (int) Math.floor(player.getX());
+            int pz = (int) Math.floor(player.getZ());
+            int py = (int) Math.floor(player.getY());
+            // the player faces north (yaw 180) and walks toward −Z; its right hand is −X
+            for (int dz = -30; dz <= 4; dz++) {
+                for (int dx = -9; dx <= -2; dx++) {
+                    sc.level().setBlock(new net.minecraft.core.BlockPos(px + dx, py, pz + dz),
+                            net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+                    for (int up = 1; up <= 3; up++) {
+                        sc.level().setBlock(new net.minecraft.core.BlockPos(px + dx, py + up, pz + dz),
+                                net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                    }
+                }
+            }
+        });
         s.setGameMode(GameType.CREATIVE)
                 .server("wear the spider", sc -> sc.server().getCommands().performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es mount @s body " + sc.<String>get(PREFAB) + " replace"));
+        // …with the debug view on, so every screenshot below says what the node thought it was doing
+        s.step("turn on F3+B", ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true));
         s.step("look at it from behind", ctx ->
                 ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
 
@@ -167,11 +198,25 @@ public class SpiderScenario implements UIScenario {
             // one or two legs. A foot here crosses the plant threshold rather than settling under
             // it, so an assertion on it would be a coin toss that goes red on a run that is working
             // exactly as well as the run before — and a flaky red says nothing at all.
-            g.check("the front pair, which this walk carries in the air, was left to the animation", ctx -> {
+            // ⚠️⚠️ <b>The check this scenario exists for.</b> With a ledge under one side, the feet
+            // on it must find ground a block higher than the feet beside it — which is the whole of
+            // "the legs follow the world instead of the animation". On flat ground every reading
+            // here is identical whether the node runs or not.
+            g.check("the legs on the ledge found ground a block above the legs beside it", ctx -> {
                 Stats stats = ctx.get(STATS);
-                // legs 0 and 4 are leg_1_* — measured, they ride a third of a block up all cycle
-                return stats != null && stats.plantedFrames[0] == 0 && stats.plantedFrames[4] == 0
-                        && stats.nearFrames[0] == 0 && stats.nearFrames[4] == 0;
+                if (stats == null) {
+                    return false;
+                }
+                float lowest = Float.POSITIVE_INFINITY;
+                float highest = Float.NEGATIVE_INFINITY;
+                for (int i = 0; i < LEGS; i++) {
+                    if (stats.groundFoundFrames[i] > 0) {
+                        lowest = Math.min(lowest, stats.groundMin[i]);
+                        highest = Math.max(highest, stats.groundMax[i]);
+                    }
+                }
+                ctx.log("ground found between y " + lowest + " and y " + highest);
+                return highest - lowest > 0.8f;
             });
             g.check("the body stayed up on its eight legs", ctx -> {
                 Stats stats = ctx.get(STATS);
@@ -267,7 +312,11 @@ public class SpiderScenario implements UIScenario {
             g.settleMs(1500);
             frameFromBehind(g, 4, 2.2, 1.8, 14f);
             g.screenshot("60_spider_npc_walking");
-            g.check("the loose one walks on its eight legs too", ctx -> {
+            // ⚠️ Waited for, not sampled once: a leg at the top of its swing over the ledge's edge
+            // legitimately has nothing under it for a frame or two, and a single snapshot of that
+            // is a red run on a body that is working. The wait is the assertion — it fails loudly
+            // if the six never line up.
+            g.timeoutMs(10_000).waitUntil("the loose one walks on all six of its legs too", ctx -> {
                 FootPlacementNode.Bound bound = bound(EsUiTest.studioBlueprint(ctx));
                 if (bound == null || bound.legCount() != LEGS) {
                     return false;
@@ -278,7 +327,6 @@ public class SpiderScenario implements UIScenario {
                         found++;
                     }
                 }
-                ctx.log("legs with ground under them: " + found + "/" + LEGS);
                 return found == LEGS;
             });
         });
@@ -329,6 +377,15 @@ public class SpiderScenario implements UIScenario {
          * notice — the foot still finds ground, still counts as slow, still reports a plant.
          */
         final float[] correctionMax = new float[LEGS];
+        /**
+         * The highest and lowest ground each leg's probe found, in world Y.
+         *
+         * <p>With a ledge under one side this is the reading that says the feet are following the
+         * world rather than the animation: three legs should be finding ground a block above the
+         * other three.
+         */
+        final float[] groundMin = new float[LEGS];
+        final float[] groundMax = new float[LEGS];
         float pelvisMin;
         /** ⚠️ The liveness gate for {@link #pelvisMin}: a pelvis that never bound reads as 0 too. */
         int pelvisFrames;
@@ -341,6 +398,8 @@ public class SpiderScenario implements UIScenario {
         Stats() {
             java.util.Arrays.fill(speedMin, Float.POSITIVE_INFINITY);
             java.util.Arrays.fill(distanceMin, Float.POSITIVE_INFINITY);
+            java.util.Arrays.fill(groundMin, Float.POSITIVE_INFINITY);
+            java.util.Arrays.fill(groundMax, Float.NEGATIVE_INFINITY);
         }
 
         void sample(FootPlacementNode.Bound feet, @Nullable StrideWarpingNode.Bound warp,
@@ -365,6 +424,9 @@ public class SpiderScenario implements UIScenario {
                 FootPlacementNode.Leg leg = feet.leg(i);
                 if (leg.groundFound()) {
                     groundFoundFrames[i]++;
+                    float y = leg.impact(new Vector3f()).y;
+                    groundMin[i] = Math.min(groundMin[i], y);
+                    groundMax[i] = Math.max(groundMax[i], y);
                 }
                 speedMin[i] = Math.min(speedMin[i], leg.speed());
                 distanceMin[i] = Math.min(distanceMin[i], leg.distanceToPlant());
@@ -414,7 +476,8 @@ public class SpiderScenario implements UIScenario {
                         .append(", near ").append(nearFrames[i]).append(")")
                         .append(", slowest ").append(speedMin[i])
                         .append(", nearest ").append(distanceMin[i])
-                        .append(", moved ").append(correctionMax[i]);
+                        .append(", moved ").append(correctionMax[i])
+                        .append(", ground y ").append(groundMin[i]).append("…").append(groundMax[i]);
             }
             return out.toString();
         }
