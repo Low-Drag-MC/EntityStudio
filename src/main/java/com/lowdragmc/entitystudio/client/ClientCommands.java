@@ -162,7 +162,8 @@ public class ClientCommands {
                 .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)))
                 .then(createLiteral("skirt").executes(context -> install(context.getSource(), Which.SKIRT)))
                 .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)))
-                .then(createLiteral("leash").executes(context -> install(context.getSource(), Which.LEASH_TURN)));
+                .then(createLiteral("leash").executes(context -> install(context.getSource(), Which.LEASH_TURN)))
+                .then(createLiteral("spider").executes(context -> install(context.getSource(), Which.SPIDER)));
     }
 
     /**
@@ -194,7 +195,9 @@ public class ClientCommands {
          * The worked <b>turn</b> graph — see {@link com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample}.
          * Also builds no prefab: it writes a graph a Walking mode's Turn Generator can be pointed at.
          */
-        LEASH_TURN
+        LEASH_TURN,
+        /** Eight legs of three and four bones, on the ground — see {@link SpiderExample}. */
+        SPIDER
     }
 
     private static int install(CommandSourceStack source, Which which) {
@@ -264,6 +267,12 @@ public class ClientCommands {
                         + "F3+B draws every body and its arm; opening the Skirt"
                         + SkirtExample.BLUEPRINT_SUFFIX + " blueprint in the editor and putting "
                         + SkirtExample.ALPHA + " to 0 welds the skirt to the legs for comparison";
+            } else if (which == Which.SPIDER) {
+                prefab = com.lowdragmc.entitystudio.gui.editor.example.SpiderExample
+                        .install("Spider").toString();
+                next = "spawn it and send it somewhere: /es spawn " + prefab + "  then  /es walk 2 — "
+                        + "eight feet on the ground is what there is to look at, so walk it over a "
+                        + "slab step and watch the body settle between them";
             } else if (which == Which.SWORD) {
                 var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 prefab = built.prefabRef().toString();
