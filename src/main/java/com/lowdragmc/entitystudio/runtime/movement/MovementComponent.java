@@ -2023,12 +2023,13 @@ public abstract class MovementComponent extends ESComponent
      * reassigned should move what it was handed rather than what its tree says. On a tree the two
      * agree — {@link #tickMovement} fills the target from exactly this context.
      */
+    @Override
     @Nullable
-    protected Entity hostEntity() {
+    public Entity hostEntity() {
         if (target instanceof EntityMovementTarget entityTarget) {
             return entityTarget.entity();
         }
-        return tree() == null ? null : tree().host();
+        return super.hostEntity();
     }
 
     // ---- the body's stance, and the shape it wears (doc 28 §4) ----

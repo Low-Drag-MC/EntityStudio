@@ -472,12 +472,6 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         return host == null ? 0f : host.getXRot();
     }
 
-    @Nullable
-    private Entity hostEntity() {
-        var tree = tree();
-        return tree == null ? null : tree.host();
-    }
-
     @Override
     public String toString() {
         return "PlayerInputComponent{}";
