@@ -33,12 +33,12 @@ class SwordCharacterExampleTest {
                 base.draw(), base.sheathe(), base.jumpUp(), base.jumpDown(),
                 java.util.List.of(), java.util.List.of(), java.util.List.of(),
                 base.heavy(), base.heavyHit(), base.finisher(), base.finisherWindow(), base.finisherHit(),
-                base.dodgeForward(), base.dodgeBack(), base.pelvisBone(), base.legs()));
+                base.dodgeForward(), base.dodgeBack(), base.pelvisBone(), base.legs(), base.walkStrideSpeed()));
         assertThrows(IllegalArgumentException.class, () -> new SwordSet(base.bodyMesh(), base.upperBodyRoot(), base.bladeJoint(),
                 base.sheathedIdle(), base.sheathedWalk(), base.armedIdle(), base.armedWalk(), base.armedRun(),
                 base.draw(), base.sheathe(), base.jumpUp(), base.jumpDown(),
                 base.lightCombo(), java.util.List.of(0.3f), base.lightHits(),
                 base.heavy(), base.heavyHit(), base.finisher(), base.finisherWindow(), base.finisherHit(),
-                base.dodgeForward(), base.dodgeBack(), base.pelvisBone(), base.legs()));
+                base.dodgeForward(), base.dodgeBack(), base.pelvisBone(), base.legs(), base.walkStrideSpeed()));
     }
 }

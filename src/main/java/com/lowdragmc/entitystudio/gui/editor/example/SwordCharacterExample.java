@@ -169,6 +169,8 @@ public final class SwordCharacterExample {
     public static final String ARMED = "Armed";
     /** The sheathed walk's play rate: speed over the walk clip's own speed, clamped. */
     public static final String WALK_RATE = "WalkRate";
+    /** How much wider than authored the stride has to be for the feet to cover the ground — Stride Warping's scale. */
+    public static final String STRIDE_SCALE = "StrideScale";
     /** Where the walk stops speeding up: past this the legs would blur rather than read as a jog. */
     static final float MAX_WALK_RATE = 3f;
 
@@ -742,15 +744,17 @@ public final class SwordCharacterExample {
         CharacterExample.declareReplicated(blueprint, VarType.BOOL, ARMED);
         // 1, not 0: the preview and an un-driven instance walk at the clip's own speed
         CharacterExample.declare(blueprint, VarType.FLOAT, WALK_RATE, 1f);
+        // 1, for the same reason: an un-driven instance walks at the stride the clip was authored with
+        CharacterExample.declare(blueprint, VarType.FLOAT, STRIDE_SCALE, 1f);
         blueprint.refreshVariableTypedNodes();
 
-        buildEventGraph(blueprint);
+        buildEventGraph(blueprint, clips.set.walkStrideSpeed());
         buildMainGraph(main, clips, armedSpaceRef, jumpStates);
         return blueprint;
     }
 
     /** {@code CharacterExample}'s readers, less the modes this set has no clips for, plus the walk rate. */
-    private static void buildEventGraph(AnimationBlueprint blueprint) {
+    private static void buildEventGraph(AnimationBlueprint blueprint, float walkStrideSpeed) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
         NodeModel mover = addNode(event, EsMovementNodes.GetOwningMovement.class, new Vector2f(-1600, 0));
@@ -811,6 +815,22 @@ public final class SwordCharacterExample {
         setInputConstant(clamp, "min", 1f);
         setInputConstant(clamp, "max", MAX_WALK_RATE);
         last = CharacterExample.set(event, last, "next", WALK_RATE, clamp, "out", -320, 420);
+
+        // ⚠️ The play rate above is not enough on its own, and the measurement says why: the blend
+        // space is laid out as though the walk sample travelled WALK_SPEED, and the clip's feet
+        // actually travel walkStrideSpeed — 0.83 against 1.6 on hf_man. Whatever is left over comes
+        // out as the planted foot sliding over the ground, 1.3 blocks a second of it at a walk, which
+        // is above the speed Foot Placement will plant a foot at, so on flat ground it never planted
+        // one at all (doc 36 §9.6). Stride Warping takes the rest: the stride is scaled by the body's
+        // speed over what the animation covers at the rate it is being played, and the feet cover the
+        // ground. Raising the play rate instead would keep the cadence of a sprint on a walk.
+        NodeModel animationSpeed = addNode(event, MultiplyNode.class, new Vector2f(-620, 500));
+        wire(event, clamp, "out", animationSpeed, "in1");
+        setInputConstant(animationSpeed, "in2", walkStrideSpeed);
+        NodeModel stride = addNode(event, DivideNode.class, new Vector2f(-460, 500));
+        wire(event, speed, "out", stride, "a");
+        wire(event, animationSpeed, "out", stride, "b");
+        last = CharacterExample.set(event, last, "next", STRIDE_SCALE, stride, "out", -320, 500);
 
         /*
          * ⭐ Direction, as Unreal's "Calculate Direction" gives it.
@@ -882,7 +902,11 @@ public final class SwordCharacterExample {
         wire(model, layered, "pose", slot, "source");
         NodeModel last = slot;
         if (!clips.set.legs().isEmpty()) {
-            last = addFootPlacement(model, slot, clips.set);
+            // ⚠️ Stride Warping FIRST, Foot Placement after it, which is the order Unreal's own
+            // sample runs them in: the first decides how far the feet reach, the second decides what
+            // they land on. The other way round, the placement would be undone by the warp.
+            last = addStrideWarping(model, slot, clips.set);
+            last = addFootPlacement(model, last, clips.set);
         }
         wire(model, last, "pose", require(model, OutputPoseEditorNode.class), "result");
     }
@@ -898,6 +922,48 @@ public final class SwordCharacterExample {
      *
      * @return the Leg IK, whose pose is the graph's output
      */
+    /**
+     * Stride Warping, driven by {@link #STRIDE_SCALE}: the feet made to cover the ground the body
+     * covers, at the cadence the walk was authored with.
+     *
+     * <p>⚠️ <b>Manual mode</b>, not Graph. Graph mode divides the body's speed by the animation's own
+     * root motion speed, and every locomotion clip here is authored in place — its root motion is
+     * zero, and the node would hold at a scale of 1 for ever. The event graph divides instead, by a
+     * number measured off the clip ({@link SwordSet#walkStrideSpeed()}).
+     */
+    private static NodeModel addStrideWarping(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
+        NodeModel warp = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.class,
+                new Vector2f(800, 320));
+        setOption(warp, "pelvisBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
+        // Unreal's own clamp on the scale: a body going faster than these assets can cover ends up
+        // with a long stride rather than the splits, and the rest stays visible as sliding
+        setOption(warp, "strideScaleModifier/clampResult", true);
+        setOption(warp, "strideScaleModifier/clampMin", 0.5f);
+        // 2, measured: a player walks at 4.3 blocks a second and this walk covers 0.83 × the play
+        // rate, which at the rate the blend space asks for wants 1.93. Clamped lower than that and
+        // the difference stays on the floor as sliding; the right answer is a run clip, not a wider
+        // clamp, and doc 36 §9.9 says so
+        setOption(warp, "strideScaleModifier/clampMax", 2f);
+        StringBuilder feet = new StringBuilder();
+        for (SwordSet.LegBones leg : set.legs()) {
+            var foot = new com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition();
+            // the marker is both: read for where the animation put this foot, written as the goal
+            foot.ikFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
+            foot.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
+            foot.thighBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.thigh());
+            if (!feet.isEmpty()) {
+                feet.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.ROW_SEPARATOR);
+            }
+            feet.append(com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition.write(foot));
+        }
+        setOption(warp, "feet", feet.toString());
+        NodeModel scale = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(600, 420));
+        setOption(scale, "var", STRIDE_SCALE);
+        wire(model, scale, "out", warp, "strideScale");
+        wire(model, source, "pose", warp, "source");
+        return warp;
+    }
+
     private static NodeModel addFootPlacement(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
         NodeModel feet = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class,
                 new Vector2f(1020, 160));

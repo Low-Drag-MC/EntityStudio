@@ -61,13 +61,31 @@ public record SwordSet(
          * An empty list is a set whose rig has no legs to place, and the graph gets neither node.
          */
         String pelvisBone,
-        List<LegBones> legs) {
+        List<LegBones> legs,
+        /**
+         * How fast the walk clip's feet walk the ground at play rate 1, in blocks a second — what
+         * Stride Warping divides the body's real speed by to know how much more stride to ask for.
+         *
+         * <p>⚠️ Measured, not declared, and measured <b>twice</b>: {@code tools/glb_stride.py} reads
+         * the IK markers' own translation keys out of the file and reports the backward plateau —
+         * 0.897 a second in the units the file is authored in — and the scenario then reads what the
+         * feet do in the world, which is what pins the number at 1.0 blocks. ⚠️ The first conversion
+         * between those two was wrong by the scale the other way round (0.83), and the symptom was
+         * the feet sliding <i>more</i> when the warp was allowed to go further, not less: past the
+         * body's speed the foot slides forwards instead of backwards, and the reading is a magnitude.
+         *
+         * <p>The number the blend space is laid out on ({@code CharacterExample.WALK_SPEED}, 1.6) is
+         * a <b>declaration</b> and does not agree with the clip. That disagreement is the sliding
+         * doc 36 §9.6 measured, and this field is what corrects for it.
+         */
+        float walkStrideSpeed) {
 
     /**
-     * One leg as the IK nodes see it on a rig with no ankle joint: the marker bone that sits where
-     * the shin's tail is (read as the FK foot, written as the IK foot), and the shin itself.
+     * One leg: the IK marker at the shin's tail, the shin itself, and the thigh the leg hangs from.
+     * The thigh is what Stride Warping scales that foot's stride about — each leg about its own hip,
+     * not about the body's centre.
      */
-    public record LegBones(String marker, String shin) {
+    public record LegBones(String marker, String shin, String thigh) {
     }
 
     public SwordSet {
@@ -125,7 +143,8 @@ public record SwordSet(
             // Root is the pelvis (the thighs hang from it); each leg is Thigh → Leg (a leaf at the
             // knee) with the Blender IK marker Leg_ik at the shin's tail — see doc 36 §7 Q3
             "Root",
-            List.of(new LegBones("Leg_ik_L", "Leg_L"), new LegBones("Leg_ik_R", "Leg_R")));
+            List.of(new LegBones("Leg_ik_L", "Leg_L", "Thigh_L"), new LegBones("Leg_ik_R", "Leg_R", "Thigh_R")),
+            1.0f);
 
     /** Whether the armed set can leave the ground with its own clips. */
     public boolean hasJump() {

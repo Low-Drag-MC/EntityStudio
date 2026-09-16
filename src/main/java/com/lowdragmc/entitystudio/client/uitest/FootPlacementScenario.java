@@ -129,6 +129,11 @@ public class FootPlacementScenario implements UIScenario {
         final int[] settledPlantedFrames = new int[2];
         /** How far the pelvis moved at its most, either way — the reading that says it still works. */
         float pelvisMovedMax;
+        /** What Stride Warping ahead of the placement settled on, and how often it ran at all. */
+        float strideScaleMin = Float.POSITIVE_INFINITY;
+        float strideScaleMax;
+        int strideWarpedFrames;
+        int strideFrames;
         /** The fastest the body went, to tell a sprint from a walk. */
         float bodySpeedMax;
         float mostApart;
@@ -183,6 +188,15 @@ public class FootPlacementScenario implements UIScenario {
                 float speed = bound.leg(i).speed();
                 speedMin[i] = Math.min(speedMin[i], speed);
                 speedSum[i] += speed;
+            }
+            var stride = strideBound(blueprint);
+            if (stride != null) {
+                strideFrames++;
+                strideScaleMin = Math.min(strideScaleMin, stride.strideScale());
+                strideScaleMax = Math.max(strideScaleMax, stride.strideScale());
+                if (stride.didWarp()) {
+                    strideWarpedFrames++;
+                }
             }
             var motion = entity.getDeltaMovement();
             float bodySpeed = (float) Math.hypot(motion.x, motion.z) * 20f;
@@ -345,6 +359,8 @@ public class FootPlacementScenario implements UIScenario {
                     + " worstPlantedError=" + java.util.Arrays.toString(worstPlantedError)
                     + " settledPlanted=" + java.util.Arrays.toString(settledPlantedFrames)
                     + " pelvisMovedMax=" + pelvisMovedMax + " bodySpeedMax=" + bodySpeedMax
+                    + " stride=" + strideScaleMin + ".." + strideScaleMax
+                    + " (" + strideWarpedFrames + "/" + strideFrames + " warped)"
                     + " mostApart=" + mostApart + " (climbed " + climbedWhenApart + ", pelvis " + pelvisDropWhenApart + ")"
                     + " flatPelvisMin=" + flatPelvisMin
                     + " kneeForward=" + java.util.Arrays.toString(kneeForward) + " kneeBack=" + java.util.Arrays.toString(kneeBack)
@@ -676,6 +692,17 @@ public class FootPlacementScenario implements UIScenario {
                 Stats stats = ctx.get(STATS);
                 return stats != null && stats.bodySpeedMax > 3f;
             });
+            // ⚠️ The payoff of Stride Warping, and the only place in this scenario that measures it.
+            // Before it, a player walking at 4.3 blocks a second dragged this character's feet over
+            // the ground at 1.4 — well past the speed Foot Placement will lock a foot at — so on flat
+            // ground it never locked one: planted was [0, 0] every run (doc 36 §9.9). With the stride
+            // scaled to what the body covers, the sliding is a tenth of a block a second and both
+            // feet lock. A wrong stride speed in the set, or a broken pin, shows up here first.
+            g.check("the sheathed walk's feet keep up with the ground, and lock to it", ctx -> {
+                Stats stats = ctx.get(STATS);
+                return stats != null && stats.plantedFrames[0] > 5 && stats.plantedFrames[1] > 5
+                        && stats.speedMin[0] < 0.4f && stats.speedMin[1] < 0.4f;
+            });
         });
         // ---- the way the report came in: blade out, W, then sprinting ----
         s.group("armed, walking and sprinting on flat ground", g -> {
@@ -762,6 +789,10 @@ public class FootPlacementScenario implements UIScenario {
             Stats stats = ctx.get(STATS);
             return stats != null && stats.minOverAny[0] < Float.POSITIVE_INFINITY
                     && stats.minOverAny[0] >= -SINK_ALLOWED && stats.minOverAny[1] >= -SINK_ALLOWED;
+        });
+        g.check(what + ": Stride Warping ran on every frame the node read", ctx -> {
+            Stats stats = ctx.get(STATS);
+            return stats != null && stats.strideFrames > 0 && stats.strideWarpedFrames == stats.strideFrames;
         });
         g.check(what + ": the knees bent forward, as knees do", ctx -> {
             Stats stats = ctx.get(STATS);
@@ -870,6 +901,18 @@ public class FootPlacementScenario implements UIScenario {
             return null;
         }
         var nodes = instance.nodesOf(FootPlacementNode.class);
+        return nodes.isEmpty() ? null : nodes.getFirst().bound(instance);
+    }
+
+    /** The Stride Warping ahead of the placement, when the graph has one. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.Bound strideBound(
+            @Nullable AnimationBlueprintComponent graph) {
+        AnimGraphInstance instance = graph == null ? null : graph.instance();
+        if (instance == null) {
+            return null;
+        }
+        var nodes = instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class);
         return nodes.isEmpty() ? null : nodes.getFirst().bound(instance);
     }
 
