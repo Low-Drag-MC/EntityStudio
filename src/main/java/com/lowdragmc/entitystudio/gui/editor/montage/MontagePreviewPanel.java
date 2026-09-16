@@ -344,8 +344,14 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                         // sections an author previews one at a time, and starting over at the top
                         // meant that previewing the second or third stage of a chain was
                         // impossible: it played once and then looped the first stage for ever.
+                        // ⚠️⚠️ The start of the section the run ENDED in — for a chain of sections
+                        // that link to nothing that is the section being previewed, which is what an
+                        // author means by "loop". Zero was wrong because it looped the first stage
+                        // whichever stage you played; a remembered "where this run began" was wrong
+                        // too, more subtly — an asset rebuild and a scrub both restart the instance,
+                        // and both overwrote it with wherever the playhead happened to be.
                         fxScrub.looped(state.clearFxOnLoop());
-                        restartAt(montages, asset, playedFrom, false);
+                        restartAt(montages, asset, startOfRun(asset), false);
                         return;
                     }
                     // ⚠️⚠️⚠️ The end of the SECTION that ran out, which is where the runtime parks
@@ -414,23 +420,31 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     /** The montage position the body currently stands for; what a scrub moves it from. */
     private float lastPlacedPosition;
 
-    /** Where the run in progress began — what a transport loop comes back to. */
-    private float playedFrom;
-    /** The section the instance was last seen in, so its end is known once the instance is gone. */
+    /** The section the instance was last seen in, so its bounds are known once the instance is gone. */
     private int lastInstanceSection = -1;
 
+    /** Where a run that ran out of links began: the start of the section it was in. */
+    private float startOfRun(Montage asset) {
+        return MontageTransportBounds.startOfSection(asset, lastInstanceSection);
+    }
+
+
     /**
-     * Where a run that ran out of links leaves the playhead: the end of the section it was in.
+     * Where a run that ran out of links leaves the playhead: <b>just inside</b> the end of the
+     * section it was in.
      *
-     * <p>Falls back to the whole asset when the section is not known — a run that never reported
-     * one — because a playhead past the end is worse than a playhead at it.
+     * <p>⚠️⚠️⚠️ Just inside, not on it. A section's end is the next section's start — the two share
+     * the number — so parking exactly there is parking in the <i>next</i> section, on a frame this
+     * run never played. Worse, it is a position that ends the moment it is played from, so pressing
+     * Play again finished instantly and put the playhead straight back: the preview sat frozen on
+     * the boundary and looked like looping had stopped working altogether. The runtime has always
+     * known this and backs off by {@code KINDA_SMALL} for the same reason
+     * ({@code MontageInstance.advance}: "park just inside the last section").
      */
     private float endOfRun(Montage asset) {
-        if (lastInstanceSection < 0 || lastInstanceSection >= asset.sectionCount()) {
-            return state.document.duration();
-        }
-        return Math.min(asset.sectionEnd(lastInstanceSection), state.document.duration());
+        return MontageTransportBounds.endOfSection(asset, lastInstanceSection, state.document.duration());
     }
+
 
     /**
      * Stands the body where root motion would have carried it by {@code position}: Ignore keeps it
@@ -508,9 +522,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             lastPlacedPosition = position;
         }
         lastInstancePosition = position;
-        // ⚠️ Where this run began, so a transport loop can come back to it — see followTransport.
-        // Not zero: an author previewing the third stage of a chain means to watch the third stage.
-        playedFrom = position;
+        // ⚠️ Which section this run is in, so that when it runs out of links the transport knows
+        // where that section starts and ends — see startOfRun / endOfRun.
         lastInstanceSection = asset.sectionIndexFromPosition(position);
         state.setPlayhead(position);
         if (asset.length() > 0f && asset.hasValidSlotSetup()) {
