@@ -351,6 +351,106 @@ public final class ComponentSerializationGameTest {
     }
 
     /**
+     * The item renderer carries a whole stack — <b>data components included</b>.
+     *
+     * <p>⚠️ The components are the half worth asserting. An item alone would round-trip through any
+     * accessor that knew the registry; a damaged, renamed, enchanted stack is what tells you the
+     * stack codec is being used rather than an item id, and it is the difference between authoring a
+     * glowing sword and authoring "a sword".
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void itemRendererCarriesTheWholeStack(GameTestHelper helper) {
+        registerTypes();
+        var renderer = new com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent();
+        assertTrue(helper, "nothing is chosen to begin with", renderer.stack() == null);
+        assertTrue(helper, "and it draws nothing", renderer.stackFor(null).isEmpty());
+        assertEq(helper, "the display context starts at the identity",
+                net.minecraft.world.item.ItemDisplayContext.NONE, renderer.displayContext());
+
+        var stack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_SWORD);
+        stack.setDamageValue(42);
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                net.minecraft.network.chat.Component.literal("Keeper"));
+        renderer.setStack(stack);
+        renderer.setDisplayContext(net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+
+        CompoundTag tag = renderer.serialize();
+        assertEq(helper, "the display context is written by name", "thirdperson_righthand",
+                tag.getString("displayContext"));
+
+        var reloaded = (com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent)
+                roundTrip(helper, renderer);
+        assertTrue(helper, "the stack came back whole",
+                net.minecraft.world.item.ItemStack.matches(stack, reloaded.stackFor(null)));
+        assertEq(helper, "the damage with it", 42, reloaded.stackFor(null).getDamageValue());
+        assertEq(helper, "and the display context",
+                net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+                reloaded.displayContext());
+        helper.succeed();
+    }
+
+    /**
+     * The inventory renderer carries which slot it reads, <b>by name</b>, and the container index
+     * beside it.
+     *
+     * <p>⚠️ The index is persisted without being configurable — its row is built by hand, because it
+     * only exists for one of the eight choices — which is exactly the shape that silently stops
+     * being saved if the annotation is ever tidied away.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void inventoryRendererCarriesItsSlot(GameTestHelper helper) {
+        registerTypes();
+        var renderer = new com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent();
+        assertEq(helper, "it starts at the main hand",
+                com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.MAIN_HAND, renderer.slot());
+
+        renderer.setSlot(com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.CONTAINER);
+        renderer.setContainerSlot(17);
+        CompoundTag tag = renderer.serialize();
+        assertEq(helper, "the slot is written by name", "container", tag.getString("slot"));
+        assertEq(helper, "and the index beside it", 17, tag.getInt("containerSlot"));
+
+        var reloaded = (com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent)
+                roundTrip(helper, renderer);
+        assertEq(helper, "the slot came back",
+                com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.CONTAINER, reloaded.slot());
+        assertEq(helper, "and the index", 17, reloaded.containerSlot());
+        helper.succeed();
+    }
+
+    /** The block renderer carries a whole state, not just which block it is. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void blockRendererCarriesTheWholeState(GameTestHelper helper) {
+        registerTypes();
+        var renderer = new com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent();
+        assertTrue(helper, "nothing is chosen to begin with", renderer.blockState() == null);
+
+        // ⚠️ A state that is NOT the block's default: an accessor that wrote only the block id would
+        // round-trip a default-state test perfectly and lose every property an author set.
+        var state = net.minecraft.world.level.block.Blocks.OAK_LOG.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS,
+                        net.minecraft.core.Direction.Axis.X);
+        renderer.setBlockState(state);
+
+        var reloaded = (com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent)
+                roundTrip(helper, renderer);
+        assertEq(helper, "the state came back", state, reloaded.blockState());
+        assertEq(helper, "the property with it", net.minecraft.core.Direction.Axis.X,
+                reloaded.blockState().getValue(
+                        net.minecraft.world.level.block.RotatedPillarBlock.AXIS));
+
+        // and back to nothing, which LDLib2 writes as a null rather than dropping the field
+        reloaded.setBlockState(null);
+        var cleared = (com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent)
+                roundTrip(helper, reloaded);
+        assertTrue(helper, "clearing it survives too", cleared.blockState() == null);
+        helper.succeed();
+    }
+
+    /**
      * {@code deepCopy} is a copy, not a share: it goes through the same NBT and then re-mints every
      * uuid, so an instance's rig has to point at its own bones rather than the template's.
      */

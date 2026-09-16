@@ -1178,6 +1178,52 @@ public final class EsFixtures {
         return writePrefab("ColliderSubject", root);
     }
 
+    /** The item this fixture puts in an {@code item_renderer}, and what a scenario looks for. */
+    public static final net.minecraft.world.item.Item FIXTURE_ITEM =
+            net.minecraft.world.item.Items.DIAMOND_SWORD;
+    /** The state its {@code block_renderer} carries — gold, because a scenario counts its pixels. */
+    public static final net.minecraft.world.level.block.Block FIXTURE_BLOCK =
+            net.minecraft.world.level.block.Blocks.GOLD_BLOCK;
+
+    /**
+     * <b>One of each of the three renderers that draw the game's own geometry</b> — an item the
+     * author chose, a block state, and whatever the wearer is holding.
+     *
+     * <p>No model and no mover, for the reason {@link #createColliderPrefab} gives: what this is for
+     * is geometry that needs no mesh of ours to hang off, and an imported rig would bring a scale
+     * with it that every offset here would then be measured in.
+     *
+     * <p>⚠️ Spread across three positions and a metre up. They overlap at the origin otherwise —
+     * each of these draws a unit-sized model centred on its object — and "the block drew" would be
+     * unanswerable from a photograph of three things in the same place.
+     */
+    public static ResourceLocation createItemRendererPrefab() {
+        ESObject root = new ESObject("ItemSubject");
+
+        ESObject prop = new ESObject("Prop");
+        prop.transform().localPosition().set(-1.2f, 1f, 0f);
+        var item = new com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent();
+        item.setStack(new net.minecraft.world.item.ItemStack(FIXTURE_ITEM));
+        prop.addComponent(item);
+        root.addChild(prop);
+
+        ESObject carried = new ESObject("Carried");
+        carried.transform().localPosition().set(1.2f, 1f, 0f);
+        var block = new com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent();
+        block.setBlockState(FIXTURE_BLOCK.defaultBlockState());
+        carried.addComponent(block);
+        root.addChild(carried);
+
+        ESObject hand = new ESObject("Hand");
+        hand.transform().localPosition().set(0f, 2.2f, 0f);
+        var worn = new com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent();
+        worn.setSlot(com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.MAIN_HAND);
+        hand.addComponent(worn);
+        root.addChild(hand);
+
+        return writePrefab("ItemSubject", root);
+    }
+
     /**
      * <b>The fox demo: locomotion, a tail that swings, and three hurt volumes.</b>
      *
