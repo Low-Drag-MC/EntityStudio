@@ -235,11 +235,13 @@ MUTATIONS = [
      "        dest.set(pose.matrix(joint));\n"),
 
     # ---- the VFX framework (doc 27 §9): anchors, the per-tree registry, the tree's destroy hook
+    # re-anchored 2026-09-16: the body fallback moved above the entity one and became the first
+    # answer rather than the last, so that it carries the body's rotation — see BoneAnchor.world.
     ("*BoneAnchorTest*",
      "a bone the rig lacks leaves the effect at the origin instead of on the body",
      "src/main/java/com/lowdragmc/entitystudio/client/fx/BoneAnchor.java",
-     "        return body != null && ObjectAnchor.worldOf(body, dest, scratch, partialTicks);\n",
-     "        return false;\n"),
+     "        if (body != null && ObjectAnchor.worldOf(body, dest, scratch, partialTicks)) {\n",
+     "        if (false) {\n"),
 
     # ---- the in-game stutter (doc 27 §9.6): the frame's partial ticks have to reach the host
     # matrix, or an attached effect sits at the tick's position while the body is drawn between ticks
