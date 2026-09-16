@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Nullable;
 import java.io.File;
 import java.io.FileInputStream;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -61,9 +60,11 @@ public final class ESTextureCache {
     }
 
     private static ResourceLocation load(String textureName) {
-        // must mirror SourceCache's texture file naming
-        String fileName = textureName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
-        File file = findTexture(fileName);
+        // ⚠️ The name goes to the lookup AS THE MODEL SPELLS IT. Reducing it to ASCII here first
+        // is what made a texture called 大黑蜘蛛 unfindable: the importer writes 大黑蜘蛛.png
+        // (AssetNames.fileSafe keeps letters of any script), the lookup asked for ____.png, and
+        // the spider rendered untextured — which reads as a material or shader fault, not a name.
+        File file = findTexture(textureName);
         if (file == null) {
             // debug, not warn: misses retry every 2s (import races resolve themselves)
             EntityStudio.LOGGER.debug("Preview texture '{}' not found in any cache", textureName);
@@ -71,8 +72,12 @@ public final class ESTextureCache {
         }
         try (var in = new FileInputStream(file)) {
             NativeImage image = NativeImage.read(in);
+            // …and only HERE is it reduced, because a ResourceLocation cannot hold anything else.
+            // Qualified by the file's path, or two non-ASCII names would reduce to one location
+            // and the second registration would replace the first (AssetNames.asciiPath).
             ResourceLocation location = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID,
-                    "preview/" + file.getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_"));
+                    "preview/" + com.lowdragmc.entitystudio.core.io.AssetNames.asciiPath(
+                            file.getName(), file.getAbsolutePath()));
             Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(image));
             return location;
         } catch (Exception e) {
@@ -90,19 +95,19 @@ public final class ESTextureCache {
      * which for an uppercase name is "on Windows but not on Linux", and for a non-ASCII one is
      * nowhere. The symptom is an untextured model, which reads as a shader or material problem.
      *
-     * <p>The raw name is still tried, because a cache written before this is still on somebody's
-     * disk and the file in it may legitimately be named that way.
+     * <p>The raw name and the ASCII form this used to write are still tried, because a cache
+     * written before either fix is still on somebody's disk — {@code AssetNames.fileCandidates}
+     * is that whole order, in one place, so the two sides cannot drift apart again.
      */
     @Nullable
-    private static File findTexture(String fileName) {
+    private static File findTexture(String textureName) {
         File cacheRoot = new File(LDLib2.getAssetsDir(), "entitystudio/cache");
         File[] uuidDirs = cacheRoot.listFiles(File::isDirectory);
         if (uuidDirs == null) return null;
-        String safe = com.lowdragmc.entitystudio.core.io.AssetNames.fileSafe(fileName);
+        var stems = com.lowdragmc.entitystudio.core.io.AssetNames.fileCandidates(textureName);
         for (File uuidDir : uuidDirs) {
             File texturesDir = new File(uuidDir, "textures");
-            for (String stem : safe.equals(fileName) ? new String[]{safe}
-                    : new String[]{safe, fileName}) {
+            for (String stem : stems) {
                 for (String candidate : new String[]{stem, stem + ".png", stem + ".jpg"}) {
                     File file = new File(texturesDir, candidate);
                     if (file.isFile()) return file;

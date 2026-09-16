@@ -114,6 +114,52 @@ class AssetNamesTest {
         assertEquals("SKIN_A", AssetNames.fileSafe("SKIN_A"));
     }
 
+    /**
+     * <b>Asking for a file goes through the rule that wrote it, first.</b>
+     *
+     * <p>The fault: {@code ESTextureCache} reduced the name to lowercase ASCII <i>before</i> it
+     * looked, so a texture called {@code 大黑蜘蛛} was searched for as {@code ____} while the
+     * importer had written {@code 大黑蜘蛛.png}. Every model with a non-ASCII texture name rendered
+     * untextured, which reads as a material or shader problem and sent the search nowhere near a
+     * file name. The older forms stay in the list — a cache on disk from before is still a cache —
+     * but they come after.
+     */
+    @Test
+    void theCurrentNameIsAskedForFirstAndTheOldOnesStillWork() {
+        assertEquals("大黑蜘蛛", AssetNames.fileCandidates("大黑蜘蛛").getFirst());
+        assertTrue(AssetNames.fileCandidates("大黑蜘蛛").contains("____"),
+                "a cache written by the old ASCII rule must still be found");
+
+        assertEquals("Merlin", AssetNames.fileCandidates("Merlin").getFirst());
+        assertTrue(AssetNames.fileCandidates("Merlin").contains("merlin"),
+                "and the lowercased one it used to be written as");
+
+        assertEquals(java.util.List.of("skin_a"), AssetNames.fileCandidates("skin_a"),
+                "a name the rules agree on is asked for once");
+    }
+
+    /**
+     * Two textures whose names are both non-ASCII get two different {@code ResourceLocation}s.
+     *
+     * <p>A location can only hold {@code [a-z0-9_.-/]}, so the name has to be reduced there — and
+     * the reduction maps every all-Chinese name onto the same underscores. Registering a texture
+     * under a location that exists REPLACES it, so without a qualifier two models would share one
+     * skin, each one looking right depending on which loaded last.
+     */
+    @Test
+    void reducedTextureNamesDoNotCollide() {
+        String one = AssetNames.asciiPath("大黑蜘蛛.png", "/cache/aaaa/textures/大黑蜘蛛.png");
+        String two = AssetNames.asciiPath("小白蜘蛛.png", "/cache/bbbb/textures/小白蜘蛛.png");
+        assertNotEquals(one, two);
+        for (String path : new String[]{one, two}) {
+            for (char c : path.toCharArray()) {
+                assertTrue((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'
+                                || c == '.' || c == '-' || c == '/',
+                        "'" + path + "' is not a legal ResourceLocation path");
+            }
+        }
+    }
+
     /** Nothing comes back containing something a filesystem would refuse. */
     @Test
     void theResultIsAlwaysUsable() {

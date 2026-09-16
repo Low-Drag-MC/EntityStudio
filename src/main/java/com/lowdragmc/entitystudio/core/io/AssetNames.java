@@ -48,6 +48,49 @@ public final class AssetNames {
      * {@code Armature|mixamo.com|Layer0} still becomes {@code Armature_mixamo.com_Layer0}, because
      * {@code |} really is illegal.
      */
+    /**
+     * The file-name stems an asset of this name may be on disk under, best first.
+     *
+     * <p>One rule writes the file ({@link #fileSafe}) and this is how the other side asks for it
+     * back, so the two cannot drift apart. The later entries are for caches written before that
+     * rule: the raw name, and the lowercasing ASCII allowlist this used to be. A cache on
+     * somebody's disk from before is still a valid cache.
+     *
+     * <p>⚠️ Asking through the CURRENT rule has to come first, and the fault this was written for
+     * is what happens when the caller applies the old rule before asking: a texture called
+     * {@code 大黑蜘蛛} became {@code ____} before the lookup ever started, the file on disk was
+     * {@code 大黑蜘蛛.png}, and the model rendered untextured — which reads as a broken material
+     * or a broken shader, not as a name.
+     */
+    public static java.util.List<String> fileCandidates(String name) {
+        java.util.List<String> stems = new java.util.ArrayList<>(3);
+        for (String candidate : new String[]{fileSafe(name), name, legacyAscii(name)}) {
+            if (!candidate.isEmpty() && !stems.contains(candidate)) {
+                stems.add(candidate);
+            }
+        }
+        return stems;
+    }
+
+    /** What this class was before it was a blocklist — kept only to find caches written by it. */
+    private static String legacyAscii(String name) {
+        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
+    }
+
+    /**
+     * An ASCII path segment for a file name, kept distinct from its neighbours by {@code qualifier}.
+     *
+     * <p>Minecraft's {@code ResourceLocation} takes {@code [a-z0-9_.-/]} and nothing else, so a
+     * texture file called {@code 大黑蜘蛛.png} cannot be registered under its own name and has to be
+     * reduced. ⚠️ <b>That reduction both loses the name and collides:</b> every all-Chinese name
+     * reduces to the same run of underscores, and registering a texture under a location that
+     * already exists REPLACES it — two models would quietly share one skin. Hashing something that
+     * IS unique (the file's path) into the segment is what keeps them apart.
+     */
+    public static String asciiPath(String fileName, String qualifier) {
+        return Integer.toHexString(qualifier.hashCode()) + "_" + legacyAscii(fileName);
+    }
+
     public static String fileSafe(String name) {
         StringBuilder out = new StringBuilder(name.length());
         for (int i = 0; i < name.length(); i++) {
