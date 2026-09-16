@@ -661,6 +661,22 @@ public abstract class MovementComponent extends ESComponent
             return false;
         }
         if (op == MontageMoveIntentBlock.CANCEL) {
+            // ⚠️⚠️⚠️ <b>A START already asked for on this tick wins, whichever order they arrive
+            // in.</b> One request carries one of these, so two decisions in a tick have to resolve
+            // somehow, and last-writer-wins was chosen on the argument that the only sequence that
+            // happens is CANCEL then START (a montage interrupted by the next one's play), where
+            // START cancels first anyway. There is a second sequence, and it is the reverse: a
+            // montage cut short by its own cancel window ends AFTER the montage that cut it has
+            // started, so the attack's START went in and the dodge's CANCEL wiped it. The travel
+            // then existed on the owner and not on the server, the walking mode turned the player's
+            // held key into movement on the server alone, and the correction pushed that walk back
+            // — "按住w，shift闪身，狂点鼠标 还是有概率触发边平A边移动".
+            //
+            // START is the stronger statement of the two: it means "replace whatever is running",
+            // so it already contains the cancel. Dropping the CANCEL loses nothing.
+            if (montageRequested && montageRequest.isStart()) {
+                return true;
+            }
             montageRequest.cancel();
         } else {
             montageRequest.start(montageRef, startPosition, playRate);

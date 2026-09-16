@@ -310,6 +310,55 @@ public class MontageMoverGameTest {
     }
 
     /**
+     * <b>A montage START asked for on a tick survives a CANCEL asked for on the same one.</b>
+     *
+     * <p>⚠️⚠️⚠️ One request carries at most one montage decision, so two in a tick have to resolve,
+     * and last-writer-wins was chosen because the sequence anyone thought about is CANCEL then START
+     * — a montage interrupted by the next one's play — where the START cancels first anyway. The
+     * reverse sequence exists and nothing covered it: a montage cut short by its own <b>cancel
+     * window</b> reports that it ended <i>after</i> the montage that cut it has already started, so
+     * the new travel went in and the old montage's exit wiped it.
+     *
+     * <p>What that costs is not a montage, it is the travel. The owner had the body carried and the
+     * server did not, so the server's walking mode turned the player's held key into movement the
+     * owner never made and the correction pushed it onto them. Reported as "按住w，shift闪身，狂点鼠标
+     * 还是有概率触发边平A边移动": hold a direction so the dodge is cut by its cancel window, and mash
+     * so an attack lands on that exact tick.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageStartSurvivesACancelAskedForOnTheSameTick(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        // ⚠️ A mover that rides its own request stream AND has something producing input: those are
+        // both halves of what requestMontageMove answers for, and the shape a driving player has.
+        // Without the producer it declines and the caller queues the move itself — a different code
+        // path, and the one this test is not about.
+        component.owner().addComponent(
+                new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+
+        assertTrue(helper, "the stream took the start",
+                mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 0f, 1f));
+        assertTrue(helper, "and it took the cancel that arrived after it",
+                mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, "", 0f, 1f));
+        tick(pigOf);
+        assertTrue(helper, "the travel the START asked for is carrying the body: "
+                + mover.state().layered.moves(), montageMove(mover) != null);
+
+        // ⚠️ and a CANCEL on a tick of its own still ends it — the rule is about one tick, not
+        // about cancels being ignored
+        assertTrue(helper, "a cancel of its own",
+                mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, "", 0f, 1f));
+        tick(pigOf);
+        assertTrue(helper, "which ended it", montageMove(mover) == null);
+        helper.succeed();
+    }
+
+    /**
      * <b>A montage ending takes the travel it anchored, and nothing else.</b>
      *
      * <p>⚠️⚠️⚠️ Found in a player's log, not by reading. The server stands down from carrying a
