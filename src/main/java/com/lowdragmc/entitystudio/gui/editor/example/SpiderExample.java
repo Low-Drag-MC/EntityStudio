@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
+import com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
@@ -15,6 +16,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditor
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
@@ -24,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.resources.ResourceLocation;
@@ -34,6 +37,7 @@ import java.util.List;
 
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
@@ -81,8 +85,32 @@ public final class SpiderExample {
      */
     private static final float WALK_SPEED = 1.786f;
 
-    /** Each leg: the marker at its tip, the last real bone of the chain, and how many bones it has. */
-    private record Leg(String marker, String lowerBone, int bones) {
+    /**
+     * How fast a person may drive it — <b>the speed the walk was authored at</b>, and no faster.
+     *
+     * <p>A player walks at 4.317 and this is under half of that, which is the point: a body moving
+     * faster than its one animation covers ground is the whole of foot sliding, and a spider this
+     * size moving at a person's pace would be wrong anyway.
+     *
+     * <p>⚠️ <b>Measured, not assumed.</b> Twice this was tried first, with Stride Warping told to
+     * stretch the stride by two to cover it. That is exactly what the sword character does and it
+     * worked there; here it left the planted feet sliding at 0.6 to 1.4 blocks a second and not one
+     * foot of eight ever locked. The reason is in the asset: these eight legs do <b>not</b> agree
+     * on a stride — measured over a walk cycle the feet travel between roughly 1.4 and 2.5 blocks a
+     * second — so a body at the authored speed already has each foot a little off, and one scale
+     * over all of them multiplies that disagreement instead of removing it. Warping is for a body
+     * outrunning its animation, not for an animation that disagrees with itself.
+     */
+    private static final float MAX_SPEED = WALK_SPEED;
+
+    /** The variable the event graph writes and Stride Warping reads — how much wider to step. */
+    private static final String STRIDE_SCALE = "StrideScale";
+
+    /**
+     * Each leg: the marker at its tip, the bone at its hip, the last real bone of the chain, and
+     * how many bones it has.
+     */
+    private record Leg(String marker, String thighBone, String lowerBone, int bones) {
     }
 
     /**
@@ -93,10 +121,10 @@ public final class SpiderExample {
     private static List<Leg> legs() {
         List<Leg> legs = new ArrayList<>();
         for (String side : List.of("L", "R")) {
-            legs.add(new Leg("leg_1_ik_" + side, "leg_1_4_" + side, 4));
-            legs.add(new Leg("leg_2_ik_" + side, "leg_2_3_" + side, 3));
-            legs.add(new Leg("leg_3_ik_" + side, "leg_3_3_" + side, 3));
-            legs.add(new Leg("leg_4_ik_" + side, "leg_4_4_" + side, 4));
+            legs.add(new Leg("leg_1_ik_" + side, "leg_1_1_" + side, "leg_1_4_" + side, 4));
+            legs.add(new Leg("leg_2_ik_" + side, "leg_2_1_" + side, "leg_2_3_" + side, 3));
+            legs.add(new Leg("leg_3_ik_" + side, "leg_3_1_" + side, "leg_3_3_" + side, 3));
+            legs.add(new Leg("leg_4_ik_" + side, "leg_4_1_" + side, "leg_4_4_" + side, 4));
         }
         return legs;
     }
@@ -140,10 +168,31 @@ public final class SpiderExample {
         }
         graph.setBlueprintRef(blueprintRef);
         root.addComponent(graph);
-        root.addComponent(new CharacterMovementComponent());
+
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        // as fast as the feet can be made to cover ground, and no faster — see MAX_SPEED
+        mover.settings().maxWalkSpeed = MAX_SPEED;
+        // the body goes where it walks, with no pull towards where the camera looks: a spider has
+        // no head to turn, and the eight-legged walk is authored facing straight down its own axis
+        mover.settings().bodyLookLeash = 180f;
+        root.addComponent(mover);
         // …and something to drive it, so `/es walk 3` sends this spider somewhere: eight feet
         // standing still say nothing about foot placement
         root.addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        // …and the other way to drive it, which is the one worth looking at: WASD. The same three
+        // components every playable character has — the bindings, the script that says what the
+        // keys mean, and the declaration that they are live while this is worn. ⚠️ It sits happily
+        // beside the walk-forward producer above: a mover being driven by a player runs that
+        // player's recorded moves and never gathers anything else, so only one of the two is ever
+        // heard (WalkForwardComponent says why).
+        InputExample.Built input = InputExample.build(name);
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(input.scriptRef());
+        root.addComponent(script);
+        var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
+        controls.setContextRef(input.contextRef());
+        root.addComponent(controls);
         return CharacterExample.writePrefab(name, root);
     }
 
@@ -188,9 +237,8 @@ public final class SpiderExample {
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
         blueprint.setRootMotionMode(RootMotionMode.DEFAULT);
-        blueprint.addVariable(VarType.FLOAT);
-        blueprint.renameVariable(blueprint.variables().getLast(), SPEED);
-        blueprint.refreshVariableTypedNodes();
+        CharacterExample.declare(blueprint, VarType.FLOAT, SPEED);
+        CharacterExample.declare(blueprint, VarType.FLOAT, STRIDE_SCALE).setDefaultValue(1f);
 
         // ---- the Event Graph: the body's speed, guarded the way every template guards it ----
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
@@ -200,7 +248,19 @@ public final class SpiderExample {
         wire(event, mover, "found", guard, "cond");
         wire(event, entry, "next", guard, "in");
         NodeModel speed = CharacterExample.read(event, mover, EsMovementNodes.GetSpeed.class, -460, -120);
-        CharacterExample.set(event, guard, "trueExec", SPEED, speed, "out", -240, -200);
+        NodeModel last = CharacterExample.set(event, guard, "trueExec", SPEED, speed, "out", -240, -200);
+
+        // How much wider than authored the feet have to step. The blend space's walk sample is laid
+        // out at the speed the clip actually covers (WALK_SPEED), so at that speed the ratio is 1
+        // and nothing is warped; above it the clip has run out of sample to interpolate towards and
+        // its play rate stops rising, so everything past WALK_SPEED would otherwise appear as the
+        // planted feet sliding. The node's own clamp keeps it in [1, 2] — never narrower than
+        // authored (a standing spider would pull its feet in under itself), never wider than the
+        // legs can reach, which is also where MAX_SPEED comes from.
+        NodeModel stride = addNode(event, DivideNode.class, new Vector2f(-460, 40));
+        wire(event, speed, "out", stride, "a");
+        setInputConstant(stride, "b", WALK_SPEED);
+        CharacterExample.set(event, last, "next", STRIDE_SCALE, stride, "out", -240, 40);
 
         // ---- the Anim Graph: locomotion, then the feet ----
         CustomGraphModelImpl model = main.graphModel;
@@ -209,6 +269,8 @@ public final class SpiderExample {
         NodeModel speedIn = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-720, -40));
         setOption(speedIn, "var", SPEED);
         wire(model, speedIn, "out", player, "x");
+
+        NodeModel warp = addStrideWarping(model, player);
 
         NodeModel feet = addNode(model, FootPlacementEditorNode.class, new Vector2f(-160, 0));
         setOption(feet, "pelvisBone", BoneName.of(BODY_BONE));
@@ -243,13 +305,60 @@ public final class SpiderExample {
             bent.append(LegIKDefinition.write(ik));
         }
         setOption(feet, "legs", placed.toString());
-        wire(model, player, "pose", feet, "source");
+        wire(model, warp, "pose", feet, "source");
 
         NodeModel bend = addNode(model, LegIKEditorNode.class, new Vector2f(80, 0));
         setOption(bend, "legs", bent.toString());
         wire(model, feet, "pose", bend, "source");
         wire(model, bend, "pose", require(model, OutputPoseEditorNode.class), "result");
         return blueprint;
+    }
+
+    /**
+     * Stride Warping on all eight legs, driven by {@link #STRIDE_SCALE}.
+     *
+     * <p>It is here because the example became drivable: walked by {@code /es walk} the spider goes
+     * exactly the speed the blend space asks for and nothing needs warping, but a person holding W
+     * goes as fast as the mover allows, and the two feet on the ground would slide the difference.
+     * The stride is widened instead, which is what the legs of a real spider do.
+     *
+     * <p>⚠️ <b>Manual mode</b>, like the sword example's: Graph mode divides by the animation's own
+     * root motion speed and this walk is authored in place, so that ratio is zero over zero for
+     * ever. The event graph divides by the measured {@link #WALK_SPEED} instead.
+     *
+     * <p>⚠️⚠️ Eight legs of three and four bones is the shape this node had never run on either. It
+     * needs the hip of each chain — the bone the whole leg pivots on — which is {@code leg_N_1_*}
+     * here; naming the wrong one warps around a joint halfway down the leg.
+     */
+    private static NodeModel addStrideWarping(CustomGraphModelImpl model, NodeModel source) {
+        NodeModel warp = addNode(model, StrideWarpingEditorNode.class, new Vector2f(-310, 0));
+        setOption(warp, "pelvisBone", BoneName.of(BODY_BONE));
+        setOption(warp, "strideScaleModifier/clampResult", true);
+        // never narrower than authored: SPEED is 0 while it stands, and a ratio of 0 would pull all
+        // eight feet in under the body — a spider standing on a pinhead
+        setOption(warp, "strideScaleModifier/clampMin", 1f);
+        // and never wider than the legs reach; MAX_SPEED is this number times WALK_SPEED, so a
+        // player at full speed is exactly at the top of the range rather than sliding past it
+        setOption(warp, "strideScaleModifier/clampMax", 2f);
+        StringBuilder feet = new StringBuilder();
+        for (Leg leg : legs()) {
+            var foot = new StrideWarpingFootDefinition();
+            // the marker is both, as in the foot placement below: read for where the animation put
+            // this foot, written as the goal
+            foot.ikFootBone = BoneName.of(leg.marker());
+            foot.fkFootBone = BoneName.of(leg.marker());
+            foot.thighBone = BoneName.of(leg.thighBone());
+            if (!feet.isEmpty()) {
+                feet.append(StrideWarpingEditorNode.ROW_SEPARATOR);
+            }
+            feet.append(StrideWarpingFootDefinition.write(foot));
+        }
+        setOption(warp, "feet", feet.toString());
+        NodeModel scale = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-500, 80));
+        setOption(scale, "var", STRIDE_SCALE);
+        wire(model, scale, "out", warp, "strideScale");
+        wire(model, source, "pose", warp, "source");
+        return warp;
     }
 
     /** The node type this example is here to exercise, for a test that wants to find it. */

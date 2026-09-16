@@ -270,9 +270,10 @@ public class ClientCommands {
             } else if (which == Which.SPIDER) {
                 prefab = com.lowdragmc.entitystudio.gui.editor.example.SpiderExample
                         .install("Spider").toString();
-                next = "spawn it and send it somewhere: /es spawn " + prefab + "  then  /es walk 2 — "
-                        + "eight feet on the ground is what there is to look at, so walk it over a "
-                        + "slab step and watch the body settle between them";
+                next = "wear it and drive it: /es mount @s body " + prefab + " replace  then F5 and "
+                        + "WASD — eight feet on the ground is what there is to look at, so walk it "
+                        + "over a slab step and watch the body settle between them. Or leave it to "
+                        + "itself: /es spawn " + prefab + "  then  /es walk 2";
             } else if (which == Which.SWORD) {
                 var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 prefab = built.prefabRef().toString();
