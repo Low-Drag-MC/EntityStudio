@@ -675,6 +675,13 @@ public abstract class MovementComponent extends ESComponent
         if (request == null || request.isEmpty()) {
             return;
         }
+        Entity host = hostEntity();
+        ServerPrediction stream = peekPrediction();
+        // the seq this is running for: the server's queue names the move it just took, and a
+        // predicting client is running the one it just minted
+        MoveDebug.montageEvent(host != null && host.level().isClientSide ? "client ran" : "server ran",
+                stream != null ? stream.lastAppliedSeq() : nextSeq - 1,
+                request.op, request.montageRef, true);
         boolean changed = state.layered.cancel(MontageRootMotionMove.TYPE);
         if (request.isStart()) {
             var montage = env.assets == null ? null : env.assets.montage(request.montageRef);
@@ -1222,6 +1229,8 @@ public abstract class MovementComponent extends ESComponent
             // once, on this request: the block is an event, and a request that does not carry it
             // means "no change", so the ticks after it say nothing
             intentBuilder.block(MontageMoveIntentBlock.TYPE).copyFrom(montageRequest);
+            MoveDebug.montageEvent("client sent", nextSeq, montageRequest.op,
+                    montageRequest.montageRef, true);
             montageRequest.reset();
             montageRequested = false;
         }

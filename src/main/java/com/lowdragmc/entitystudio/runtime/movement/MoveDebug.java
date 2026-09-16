@@ -117,6 +117,30 @@ public final class MoveDebug {
         return "NOTHING UPSTREAM — same mode, same playhead, same facing, different answer";
     }
 
+    /**
+     * A one-shot montage event, at both ends of its journey.
+     *
+     * <p>⚠️⚠️⚠️ The blind spot this closes: a correction that reports the server had no montage
+     * carrying the body cannot say <b>why</b>. "The client never asked" and "the client asked and
+     * the ask was lost" call for opposite fixes, and the correction line looks identical either
+     * way. One line where the request is put on a tick, one where a side acts on it, both naming
+     * the same {@code seq} — a request that appears once has gone missing between them, and a
+     * request that never appears at all was never made.
+     */
+    static void montageEvent(String where, int seq, int op, String ref, boolean acted) {
+        if (!logCorrections) {
+            return;
+        }
+        EntityStudio.LOGGER.info("[es][{}] montage event seq={} op={} acted={} ref={}",
+                where, seq, op == 1 ? "START" : op == 2 ? "CANCEL" : "NONE", acted, shortRef(ref));
+    }
+
+    /** The tail of an asset path — the whole thing is a directory nobody reading a log needs. */
+    private static String shortRef(String ref) {
+        int slash = ref == null ? -1 : ref.lastIndexOf('/');
+        return ref == null ? "" : slash < 0 ? ref : ref.substring(slash + 1);
+    }
+
     /** The client has put itself back and replayed. {@code jumped} is what the body visibly moved. */
     static void clientCorrected(int seq, double jumped, Entity entity, MovementComponent mover) {
         clientCorrections++;
