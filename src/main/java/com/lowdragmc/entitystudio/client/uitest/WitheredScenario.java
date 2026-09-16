@@ -110,6 +110,12 @@ public class WitheredScenario implements UIScenario {
     /** The worst {@code Speed} seen during a chain, and the fewest montage moves carried at once. */
     private static final String ATTACK_DRIVE = "es.withered.attack_drive";
 
+    /** How many times the mashing poll has run, so it can alternate press and release. */
+    private static final String MASH_POLLS = "es.withered.mash_polls";
+
+    /** Every section the light chain was seen in, in the order it was seen. */
+    private static final String SECTION_TRACE = "es.withered.section_trace";
+
     /** Where the view started, and how much it swung in total — the control on the scripted mouse. */
     private static final String SPUN_FROM = "es.withered.spun_from";
     private static final String SPUN_TOTAL = "es.withered.spun_total";
@@ -1013,6 +1019,55 @@ public class WitheredScenario implements UIScenario {
                         + MoveDebug.clientCorrections());
                 return corrections == 0;
             });
+        });
+
+        // ⚠️⚠️⚠️ What a player actually does, and what every check above carefully avoids doing:
+        // mash the button. Reported: "我一直狂点鼠标 … 本来combo是3段abc可以直接跳过其中一个或两个".
+        // Every other attack check here clicks once, waits, and looks — which exercises the chain
+        // one deliberate press at a time and can never see what happens when presses arrive faster
+        // than the chain advances.
+        s.group("mashing the button walks the chain in order and never skips a stage", g -> {
+            g.timeoutMs(10_000).waitUntil("nothing is playing", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances == null || instances.isEmpty();
+            });
+            g.settleMs(400).step("stand still and start recording", ctx -> {
+                release(ctx);
+                ctx.put(SECTION_TRACE, new java.util.ArrayList<String>());
+                ctx.put(MASH_POLLS, 0);
+            });
+            g.timeoutMs(15_000).waitUntil("mash it until the chain is over", ctx -> {
+                // ⚠️ Press and RELEASE, alternating: the attack is bound to Started, so a button
+                // held down is one press however long it is held. Holding it was the first attempt
+                // and it advanced the chain exactly once — which looks like the chain being stuck
+                // rather than like the test never mashing anything.
+                int poll = ctx.<Integer>get(MASH_POLLS) + 1;
+                ctx.put(MASH_POLLS, poll);
+                if ((poll & 1) == 0) {
+                    release(ctx);
+                } else {
+                    HeldKeys.raw(WitheredInputExample.ATTACK_KEY);
+                }
+                java.util.List<String> seen = ctx.get(SECTION_TRACE);
+                String section = lightSection(ctx);
+                if (!section.isEmpty() && (seen.isEmpty() || !seen.get(seen.size() - 1).equals(section))) {
+                    seen.add(section);
+                }
+                return seen.size() >= WitheredSet.WITHERED.lightStages().size() || seen.size() > 6;
+            });
+            g.step("stop mashing", ctx -> release(ctx));
+            g.check("the sections it visited were 1, 2, 3 with nothing skipped", ctx -> {
+                java.util.List<String> seen = ctx.get(SECTION_TRACE);
+                ctx.log("mashing walked the chain through " + seen);
+                for (int i = 0; i < seen.size(); i++) {
+                    if (!String.valueOf(i + 1).equals(seen.get(i))) {
+                        return false;
+                    }
+                }
+                return seen.size() == WitheredSet.WITHERED.lightStages().size();
+            });
+            g.settleMs(2_500).step("let it finish", ctx -> release(ctx));
         });
 
         s.teardown("give the keyboard back", ctx -> release(ctx));

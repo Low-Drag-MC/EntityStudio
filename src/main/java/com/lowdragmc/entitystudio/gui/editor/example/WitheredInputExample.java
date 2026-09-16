@@ -156,6 +156,19 @@ public final class WitheredInputExample {
     static final String KEY = "key";
     static final String SECTION = "section";
     static final String JUMP = "jump";
+    /**
+     * The section the <b>client</b> linked from, carried so the server links the same pair.
+     *
+     * <p>⚠️⚠️⚠️ A link is stored against the section it starts at, so a {@code Set Next Section}
+     * needs two names and only one of them used to travel. The server filled the other in from its
+     * own playhead, on the argument that the two copies are a round trip apart while a stage lasts
+     * half a second — true when a player presses once and watches, false when they mash: a press
+     * landing near a boundary finds the server already in the next stage, and the pair becomes
+     * {@code 1 → 3} (a stage skipped) or {@code 2 → 2} (a stage repeated). Reported as "本来combo是
+     * 3段abc可以直接跳过其中一个或两个". Sending both names removes the assumption rather than
+     * widening it.
+     */
+    static final String FROM = "from";
 
     /**
      * Whether the stage that is playing is inside its {@code ComboWindow}.
@@ -278,7 +291,8 @@ public final class WitheredInputExample {
         // to wire — see SwordInputExample.declareRpcs.
         NodeModel dodgeRpc = entry(model, RPC_DODGE, key(), section());
         NodeModel lightRpc = entry(model, RPC_LIGHT, key(), section(),
-                new EventParams.Param(JUMP, TypeHandles.BOOL));
+                new EventParams.Param(JUMP, TypeHandles.BOOL),
+                new EventParams.Param(FROM, TypeHandles.STRING));
 
         var window = (VariableDeclarationModelBase) model.createVariable(COMBO_WINDOW_VAR,
                 Boolean.class, false, VariableKind.LOCAL);
@@ -464,6 +478,8 @@ public final class WitheredInputExample {
         setInputConstant(ask, EventParams.portId(0), 0);
         wire(model, nextName, "out", ask, EventParams.portId(1));
         setInputConstant(ask, EventParams.portId(2), true);
+        // the same "from" this copy just linked against, so the server links the identical pair
+        wire(model, chain.position(), "section", ask, EventParams.portId(3));
     }
 
     /**
@@ -530,11 +546,9 @@ public final class WitheredInputExample {
         wire(model, lightRpc, EventParams.portId(2), which, "cond");
         NodeModel link = InputExample.montageNode(model, EsMontageNodes.MontageSetNextSection.class,
                 lightMontage, 760, ly);
-        // ⚠️ The section the SERVER's own copy is in, not one the client sent. A link is stored
-        // against a section, and the two copies are a round trip apart — but the stages are more
-        // than half a second long, so "which stage" is the same answer on both ends while "exactly
-        // where in it" is not.
-        wire(model, chain.position(), "section", link, "from");
+        // ⚠️⚠️ BOTH names come from the client — see FROM. Filling this one in from the server's own
+        // playhead assumed the two copies were in the same stage, which mashing breaks.
+        wire(model, lightRpc, EventParams.portId(3), link, "from");
         wire(model, lightRpc, EventParams.portId(1), link, "to");
         wire(model, which, "trueExec", link, "trigger");
         NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
