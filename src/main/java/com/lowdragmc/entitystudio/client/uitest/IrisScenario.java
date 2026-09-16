@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -78,6 +80,11 @@ public class IrisScenario implements UIScenario {
     /** The frame with the subject in it, to diff against the frame after it is taken away. */
     private static final String WITH_SUBJECT = "iris_with_subject";
     private static final String WITHOUT_SUBJECT = "iris_without_subject";
+    /** Where the subject actually is, so the camera is aimed at it rather than near it. */
+    private static final String SUBJECT_POS = "iris_subject_pos";
+    /** Counters sampled while the subject is still there — see {@link #captureWith}. */
+    private static final String SHADOW_DRAWS = "iris_shadow_draws";
+    private static final String SHADOW_ENTRIES = "iris_shadow_entries";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -232,6 +239,122 @@ public class IrisScenario implements UIScenario {
                 .check("and it was lit, not a silhouette in the dark",
                         IrisScenario::litLikeItsSurroundings));
 
+        // ----------------------------------------------------------------- the shadow map
+        //
+        // ⚠️⚠️⚠️ This section exists because a claim was made without measuring it. Iris does not
+        // fire RenderLevelStageEvent during the shadow pass on NeoForge — true — and the conclusion
+        // drawn from that was "so our meshes cast no shadow". Wrong: only the batched flush lives on
+        // that event, and under a shader pack batching is off, so every draw comes from the entity
+        // renderer instead — which ShadowRenderer DOES call (renderEntities, via
+        // EntityRenderDispatcher). Whether a shadow lands is therefore a question about pixels, and
+        // it is asked here rather than reasoned about.
+        //
+        // ⭐ The subject is held in the air and the camera looks DOWN at the ground under it, so the
+        // shadow falls on pixels the subject itself does not cover. That separation is the whole
+        // design: with the subject overlapping its own shadow, "something changed" cannot tell the
+        // two apart.
+
+        s.step("author a character to cast a shadow", ctx -> ctx.put(EsFixtures.SUBJECT_PREFAB,
+                        EsFixtures.createSubjectPrefab()))
+                // ⚠️ ABSOLUTE positions, computed from where the subject will be. Every earlier
+                // section teleports the player relative to where it already was, and by here those
+                // offsets have accumulated into a viewpoint nobody chose — the first version of this
+                // step framed an empty hillside.
+                .server("spawn it and pick a time of day that throws a shadow sideways", sc -> {
+                    var source = sc.player().createCommandSourceStack()
+                            .withPermission(4).withSuppressedOutput();
+                    sc.server().getCommands().performPrefixedCommand(source,
+                            "es spawn " + sc.get(EsFixtures.SUBJECT_PREFAB));
+                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+                    // ⚠️ Not midday: the sun overhead puts the shadow directly under the subject,
+                    // where the subject is drawn too. Mid-morning throws it sideways onto ground
+                    // the subject does not cover, which is the only way to see it as its own thing.
+                    sc.server().getCommands().performPrefixedCommand(source, "time set 2000");
+                })
+                .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
+                // ⚠️⚠️ Framed from where the SUBJECT actually is, read off the entity, not from an
+                // offset applied to wherever the player happened to end up. Two versions of this
+                // step framed empty hillsides before the position was simply logged and looked at.
+                .step("find it, and say where it is", ctx -> {
+                    var subject = EsUiTest.studioEntity(ctx);
+                    ctx.require("the subject reached the client", subject != null);
+                    ctx.log(String.format("subject at %.2f %.2f %.2f, camera at %.2f %.2f %.2f",
+                            subject.getX(), subject.getY(), subject.getZ(),
+                            ctx.mc().player.getX(), ctx.mc().player.getY(), ctx.mc().player.getZ()));
+                    ctx.put(SUBJECT_POS,
+                            new double[]{subject.getX(), subject.getY(), subject.getZ()});
+                })
+                // ⚠️⚠️ A CONTROL, and the scenario is worth nothing here without it. "Our character
+                // casts no shadow" has two completely different causes with one symptom: the pack or
+                // the settings have shadows off, or the pack has them on and we are the ones missing
+                // from the shadow map. A stone pillar beside the subject separates them in one
+                // screenshot — vanilla geometry that Iris shadows without our involvement.
+                .server("stand a control pillar beside it", sc -> {
+                    double[] at = sc.get(SUBJECT_POS);
+                    var source = sc.player().createCommandSourceStack()
+                            .withPermission(4).withSuppressedOutput();
+                    int x = (int) Math.floor(at[0]) + 2;
+                    int y = (int) Math.floor(at[1]);
+                    int z = (int) Math.floor(at[2]);
+                    for (int i = 0; i < 3; i++) {
+                        sc.server().getCommands().performPrefixedCommand(source,
+                                "setblock " + x + " " + (y + i) + " " + z + " minecraft:stone");
+                    }
+                })
+                // ⚠️ A control on the CONTROL. The first version of the step below framed the subject
+                // from above and it came out as a pale triangle rather than a fox, which could mean
+                // either "our geometry is wrong here" or "that is what a fox looks like from above".
+                // Shooting the identical framing the character section uses — known good — answers
+                // which, in the same run, without changing anything else.
+                .server("first, the framing that is known to work", sc -> {
+                    double[] at = sc.get(SUBJECT_POS);
+                    sc.player().connection.teleport(at[0], at[1] + 1, at[2] - 6, 0f, 0f);
+                })
+                .settleMs(800)
+                .screenshot("29_same_subject_known_framing")
+                .server("stand off from it and look slightly down", sc -> {
+                    double[] at = sc.get(SUBJECT_POS);
+                    // yaw 0 faces +Z, so standing back along -Z looks straight at it; the pitch is
+                    // atan(2 / 6) so the line of sight lands on the subject with ground beyond it
+                    sc.player().connection.teleport(at[0], at[1] + 2, at[2] - 6, 0f, 18f);
+                })
+                .settleMs(1200)
+                .step("remember the frame with it casting", IrisScenario::captureWith)
+                .screenshot("30_shadow_under_pack");
+
+        EsUiTest.clearSubjects(s);
+        s.step("and the frame with nothing to cast", IrisScenario::captureWithout)
+                .screenshot("31_shadow_gone");
+
+        s.group("the character is in the pack's shadow map", g -> g
+                // ⭐ The decisive one, and it is a counter rather than a pixel on purpose: a shadow
+                // lands on ground the subject may also cover, in a colour the pack chooses. Whether
+                // Iris ASKED US TO DRAW into its shadow map is a fact, and this is it.
+                .check("Iris drew us into the shadow map", ctx -> {
+                    int shadow = ctx.get(SHADOW_DRAWS);
+                    int reached = ctx.get(SHADOW_ENTRIES);
+                    ctx.log("while it was there: the shadow pass reached us " + reached
+                            + " time(s) and drew " + shadow);
+                    ctx.log("pack shadow pass = " + IrisCompat.hasShadowPass()
+                            + ", shadow.entities = " + IrisCompat.shadowRendersEntities()
+                            + ", entity shadow distance x" + IrisCompat.entityShadowDistanceMul());
+                    // ⚠️⚠️ A pack that asks for no entity shadows never calls an entity renderer, so
+                    // "we were never asked" and "we declined" are the same zero here. Only the pack
+                    // can tell them apart, so the pack is asked.
+                    //
+                    // ⚠️ It is `shadow.entities`, NOT whether a shadow-entity program exists —
+                    // measured: rethinking-voxels reports the program present and the directive off,
+                    // because Iris compiles every ShaderKey from fallback sources. The first version
+                    // of this branched on the program and would have failed exactly as before.
+                    if (!IrisCompat.shadowRendersEntities()) {
+                        ctx.log("this pack asks for no entities in its shadow map — a zero here is "
+                                + "its answer, not ours");
+                        return reached == 0 && shadow == 0;
+                    }
+                    return shadow > 0;
+                })
+                .check("something changed when it was taken away", IrisScenario::visiblePixels));
+
         s.step("report what the pack asked for that we approximate", ctx -> {
             if (IrisCompat.degradations().isEmpty()) {
                 ctx.log("no degradations recorded");
@@ -258,6 +381,25 @@ public class IrisScenario implements UIScenario {
      */
     private static void captureWithout(TestContext ctx) {
         ctx.put(WITHOUT_SUBJECT, EsUiTest.screenSnapshot());
+    }
+
+    /**
+     * ⚠️⚠️⚠️ The counters are read <b>here</b>, while the subject is still in the world — not in the
+     * check below, which runs after it has been taken away. Reading them there gave "the shadow pass
+     * reached us 0 times" and "0 dispatched, 0 skipped", both perfectly true of a frame with nothing
+     * in it, and both about to be reported as a defect in the renderer.
+     */
+    private static void captureWith(TestContext ctx) {
+        ctx.put(WITH_SUBJECT, EsUiTest.screenSnapshot());
+        ctx.put(SHADOW_DRAWS, IrisDrawCall.shadowDrawsLastFrame());
+        ctx.put(SHADOW_ENTRIES, IrisDrawCall.shadowEntriesLastFrame());
+        var pool = DeformScheduler.pool();
+        ctx.log("with the subject present — shadow pass reached us "
+                + IrisDrawCall.shadowEntriesLastFrame() + " time(s), drew "
+                + IrisDrawCall.shadowDrawsLastFrame() + "; pool " + pool.used() + " vertices in "
+                + pool.slotCount() + " slot(s), " + DeformScheduler.dispatchedLastFrame()
+                + " dispatched, " + DeformScheduler.skippedLastFrame() + " skipped");
+        logPaths(ctx);
     }
 
     private static boolean visiblePixels(TestContext ctx) {

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -123,6 +124,11 @@ public final class ESClientRuntime {
         SortedMeshes.endFrame();    // and the depth-sorted index buffers, on the same rule
         RenderPaths.endFrame();
         DeformScheduler.endFrame();
+        // ⚠️ The shadow pass runs BEFORE this stage in the same frame, so its count is complete by
+        // now. That it can be rolled from here at all is the point: the shadow pass has no event of
+        // its own on NeoForge, but the draws it makes are ours and they are counted where they
+        // happen (doc 37 §2.3).
+        IrisDrawCall.endFrame();
 
         // and the collider outlines, on the same switch as vanilla's hitboxes. They own their own
         // flush and depth state, because they own the switch they only make sense under.

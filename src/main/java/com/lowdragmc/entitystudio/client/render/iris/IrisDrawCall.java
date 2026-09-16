@@ -34,7 +34,52 @@ public final class IrisDrawCall {
 
     private static final Matrix4f MODEL_VIEW = new Matrix4f();
 
+    /**
+     * Draws that went out while Iris was building the shadow map, this frame and last.
+     *
+     * <p>⚠️⚠️⚠️ <b>Counted rather than inferred, because inferring it produced a wrong answer that
+     * reached a design document.</b> Iris does not fire {@code RenderLevelStageEvent} in the shadow
+     * pass on NeoForge — true, and from it the conclusion "so our meshes cast no shadow" was drawn,
+     * which is false: only the batched flush lives on that event, and under a shader pack batching
+     * is off, so every draw comes from the entity renderer — which {@code ShadowRenderer} calls
+     * through {@code EntityRenderDispatcher}.
+     *
+     * <p>Pixels cannot answer this cleanly either: a shadow lands on ground the subject may also
+     * cover, under a pack that decides for itself how dark it is. Whether we were <i>asked to draw
+     * into the shadow map</i> is a fact about this frame, and this is it.
+     */
+    private static int shadowDraws;
+    private static int shadowDrawsLastFrame;
+    /** Times this method was ENTERED during the shadow pass, whether or not a draw came out of it. */
+    private static int shadowEntries;
+    private static int shadowEntriesLastFrame;
+
     private IrisDrawCall() {
+    }
+
+    /** How many of our draws went into the shadow map last frame. */
+    public static int shadowDrawsLastFrame() {
+        return shadowDrawsLastFrame;
+    }
+
+    /**
+     * How many times the shadow pass reached this method last frame.
+     *
+     * <p>⚠️ Separate from {@link #shadowDrawsLastFrame()} because the two failures are different
+     * problems with the same symptom. Zero entries means Iris never asked us — its entity list, its
+     * shadow frustum, or the pack's {@code shadowEntities}. Entries without draws means we were
+     * asked and declined, which is ours.
+     */
+    public static int shadowEntriesLastFrame() {
+        return shadowEntriesLastFrame;
+    }
+
+    /** Rolls the counters, from the same place {@code RenderPaths} rolls its own. */
+    public static void endFrame() {
+        shadowDrawsLastFrame = shadowDraws;
+        shadowEntriesLastFrame = shadowEntries;
+        shadowDraws = 0;
+        shadowEntries = 0;
     }
 
     /**
@@ -48,6 +93,9 @@ public final class IrisDrawCall {
                                boolean skinned, @Nullable DeformPool.Slot slot, PoseStack.Pose pose,
                                DrawMaterial material, int packedLight, int packedOverlay,
                                int sortedIndices) {
+        if (IrisCompat.isShadowPass()) {
+            shadowEntries++;
+        }
         // A skinned mesh reaches a pack's program as final vertices or not at all: its vertex shader
         // has no palette, no joints and no idea the geometry moves. DeformPolicy forces caching on
         // under a pack precisely so this is reachable, but the pool can still be full.
@@ -106,6 +154,9 @@ public final class IrisDrawCall {
         int geometryVertex = slot != null ? slot.offset() : 0;
         boolean drawn = IrisMeshCache.get(mesh, data).draw(section, shader.getId(), geometrySource,
                 geometryVertex, packedLight, packedOverlay, sortedIndices);
+        if (drawn && IrisCompat.isShadowPass()) {
+            shadowDraws++;
+        }
 
         shader.clear();
         minecraft.gameRenderer.overlayTexture().teardownOverlayColor();

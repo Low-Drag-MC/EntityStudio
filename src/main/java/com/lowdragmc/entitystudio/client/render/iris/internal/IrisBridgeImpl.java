@@ -4,9 +4,11 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisBridge;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.gl.blending.DepthColorStorage;
+import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
+import net.irisshaders.iris.shaderpack.properties.PackShadowDirectives;
 import net.irisshaders.iris.shadows.ShadowRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.jetbrains.annotations.Nullable;
@@ -33,6 +35,40 @@ public final class IrisBridgeImpl implements IrisBridge {
         // is in use, which is the same answer here, but this is the value Iris itself branches on
         // and it cannot drift from what the shadow renderer is actually doing.
         return ShadowRenderer.ACTIVE;
+    }
+
+    @Override
+    public boolean hasShadowPass() {
+        return Iris.getPipelineManager().getPipelineNullable()
+                instanceof IrisRenderingPipeline pipeline && pipeline.hasShadowRenderTargets();
+    }
+
+    @Override
+    public boolean hasShadowEntityProgram() {
+        WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
+        return pipeline instanceof ShaderRenderingPipeline shaderPipeline
+                && shaderPipeline.getShaderMap().getShader(ShaderKey.SHADOW_ENTITIES_CUTOUT) != null;
+    }
+
+    @Override
+    public boolean shadowRendersEntities() {
+        PackShadowDirectives directives = shadowDirectives();
+        return directives != null && directives.shouldRenderEntities();
+    }
+
+    @Override
+    public float entityShadowDistanceMul() {
+        PackShadowDirectives directives = shadowDirectives();
+        return directives == null ? 0f : directives.getEntityShadowDistanceMul();
+    }
+
+    /** The active pack's shadow directives for the dimension being rendered, or null. */
+    @Nullable
+    private static PackShadowDirectives shadowDirectives() {
+        return Iris.getCurrentPack()
+                .map(pack -> pack.getProgramSet(Iris.lastDimension))
+                .map(set -> set.getPackDirectives().getShadowDirectives())
+                .orElse(null);
     }
 
     @Override
