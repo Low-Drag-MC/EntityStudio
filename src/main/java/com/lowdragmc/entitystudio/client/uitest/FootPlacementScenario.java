@@ -251,8 +251,15 @@ public class FootPlacementScenario implements UIScenario {
             }
             if (apart > mostApart) {
                 mostApart = apart;
-                pelvisDropWhenApart = pelvis;
                 climbedWhenApart = climbed;
+            }
+            // ⚠️ The lowest the pelvis went across every frame the feet were on different steps, not
+            // its height on the one frame they were furthest apart. Half a dozen frames tie for
+            // furthest — a whole stride holds the two feet a step apart — and the first of them is
+            // the one where the spring has not come down yet: -0.03 against -0.15 two frames later,
+            // which made this check pass or fail on which frame the walk happened to start.
+            if (apart >= DIFFERENT_STEPS) {
+                pelvisDropWhenApart = Math.min(pelvisDropWhenApart, pelvis);
             }
             if (climbed < 0.25 && apart < 0.05f) {
                 flatPelvisMin = Math.min(flatPelvisMin, pelvis);
@@ -557,11 +564,11 @@ public class FootPlacementScenario implements UIScenario {
             // staircase changes with every stride, and a foot reaching for the next step up is
             // rightly short of it — MaxExtensionRatio pulls it back — until the body follows.
             g.timeoutMs(20_000).waitUntil("it is half way up, the node read every frame so far", ctx -> sampleClimb(ctx) > 1.5);
-            EsUiTest.frameSubject(g, 3.0, 1.0, 3.0, 135f, 15f);
+            frameFromBehind(g, 2.6, 2.4, 2.0, 22f);
             g.screenshot("19_half_way_up");
             g.timeoutMs(20_000).waitUntil("it climbs the four steps, the node read every frame on the way", ctx -> sampleClimb(ctx) > 3.2);
             g.step("say what the climb looked like", ctx -> ctx.log(String.valueOf(ctx.<Stats>get(STATS))));
-            EsUiTest.frameSubject(g, 3.0, 1.0, 3.0, 135f, 15f);
+            frameFromBehind(g, 2.6, 2.4, 2.0, 22f);
             g.screenshot("20_climbing");
             g.check("on flat ground the pelvis stayed where the animation had it", ctx -> {
                 Stats stats = ctx.get(STATS);
@@ -760,6 +767,43 @@ public class FootPlacementScenario implements UIScenario {
             Stats stats = ctx.get(STATS);
             return stats != null && stats.kneeForward[0] > 0 && stats.kneeForward[1] > 0
                     && stats.kneeBack[0] * 10 <= stats.kneeForward[0] && stats.kneeBack[1] * 10 <= stats.kneeForward[1];
+        });
+    }
+
+    /**
+     * The spectator put behind and above the subject, looking down the way it walks.
+     *
+     * <p>⚠️ Three rounds of screenshots were taken of a character whose legs were behind stone, and
+     * the two bugs that got past them were bugs about legs. A fixed diagonal has one of the other
+     * three staircases in the way; from the side, the flight itself is a wall and the feet are
+     * behind it. From behind, every step between the camera and the feet is a lower one, so the
+     * feet and the steps they stand on are what the picture is of.
+     *
+     * <p>Over one shoulder rather than straight behind: from straight behind, the body is in front
+     * of its own feet.
+     *
+     * @param back how far behind the subject, in blocks
+     * @param side how far to its right, which is what gets the body out of the way
+     * @param up   how far above its feet
+     */
+    private static void frameFromBehind(ScenarioBuilder g, double back, double side, double up, float pitch) {
+        g.server("stand behind and above the subject, where its feet can be seen", sc -> {
+            for (var entity : sc.level().getEntities().getAll()) {
+                if (entity instanceof com.lowdragmc.entitystudio.runtime.entity.StudioEntity studio) {
+                    double yaw = Math.toRadians(studio.getYRot());
+                    // a body at yaw faces (-sin yaw, 0, cos yaw), and its right is (cos yaw, 0, sin yaw)
+                    double fx = -Math.sin(yaw);
+                    double fz = Math.cos(yaw);
+                    double x = studio.getX() - fx * back + Math.cos(yaw) * side;
+                    double z = studio.getZ() - fz * back + Math.sin(yaw) * side;
+                    // look back at it: the camera's own forward is the way from here to there
+                    double dx = studio.getX() - x;
+                    double dz = studio.getZ() - z;
+                    float look = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                    sc.player().connection.teleport(x, studio.getY() + up, z, look, pitch);
+                    return;
+                }
+            }
         });
     }
 
