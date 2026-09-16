@@ -116,8 +116,7 @@ public class WitheredScenario implements UIScenario {
     /** Every section the light chain was seen in, in the order it was seen. */
     private static final String SECTION_TRACE = "es.withered.section_trace";
 
-    /** Where the view started, and how much it swung in total — the control on the scripted mouse. */
-    private static final String SPUN_FROM = "es.withered.spun_from";
+    /** How much the view swung in total — the control on the scripted mouse. */
     private static final String SPUN_TOTAL = "es.withered.spun_total";
 
     /** How far one attack carried the body with nothing held, and with forward held. */
@@ -986,8 +985,6 @@ public class WitheredScenario implements UIScenario {
                 MoveDebug.reset();
                 // on for the run, so a red here comes with the line that says what diverged
                 MoveDebug.logCorrections = true;
-                LocalPlayer player = ctx.mc().player;
-                ctx.put(SPUN_FROM, player == null ? 0f : player.getYRot());
                 ctx.put(SPUN_TOTAL, 0f);
             });
             // walking while turning, both ways, as a person does

@@ -704,13 +704,18 @@ public abstract class MovementComponent extends ESComponent
         if (request == null || request.isEmpty()) {
             return;
         }
-        Entity host = hostEntity();
-        ServerPrediction stream = peekPrediction();
-        // the seq this is running for: the server's queue names the move it just took, and a
-        // predicting client is running the one it just minted
-        MoveDebug.montageEvent(host != null && host.level().isClientSide ? "client ran" : "server ran",
-                stream != null ? stream.lastAppliedSeq() : nextSeq - 1,
-                request.op, request.montageRef, true);
+        // ⚠️ Behind the switch, not merely formatted behind it: this is the movement tick, and
+        // resolving the host entity and the request stream to hand to a logger nobody turned on is
+        // work done every montage decision of every mover for ever.
+        if (MoveDebug.logCorrections) {
+            Entity host = hostEntity();
+            ServerPrediction stream = peekPrediction();
+            // the seq this is running for: the server's queue names the move it just took, and a
+            // predicting client is running the one it just minted
+            MoveDebug.montageEvent(host != null && host.level().isClientSide ? "client ran" : "server ran",
+                    stream != null ? stream.lastAppliedSeq() : nextSeq - 1,
+                    request.op, request.montageRef);
+        }
         // ⚠️⚠️ A START replaces whatever is running, so it cancels by kind; a CANCEL ends the one
         // montage it names — see MontageMoveIntentBlock.cancel(String). An exit that arrives after
         // the next montage has already started must not take the newcomer's travel with it.
@@ -747,10 +752,16 @@ public abstract class MovementComponent extends ESComponent
         if (ref == null || ref.isEmpty()) {
             return state.layered.cancel(MontageRootMotionMove.TYPE);
         }
+        // ⚠️ Backwards over the group's own list rather than over a copy of it. This runs on the
+        // movement tick, and a copy here would be an allocation per cancel on exactly the path
+        // MoveSolver.Scratch exists to keep free of them; going backwards is what makes removing
+        // while indexing safe.
         boolean removed = false;
-        for (var move : List.copyOf(state.layered.moves())) {
-            if (move instanceof MontageRootMotionMove montage && ref.equals(montage.montageRef)) {
-                removed |= state.layered.cancel(move);
+        var moves = state.layered.moves();
+        for (int i = moves.size() - 1; i >= 0; i--) {
+            if (moves.get(i) instanceof MontageRootMotionMove montage
+                    && ref.equals(montage.montageRef)) {
+                removed |= state.layered.cancel(moves.get(i));
             }
         }
         return removed;
@@ -1284,8 +1295,6 @@ public abstract class MovementComponent extends ESComponent
             // once, on this request: the block is an event, and a request that does not carry it
             // means "no change", so the ticks after it say nothing
             intentBuilder.block(MontageMoveIntentBlock.TYPE).copyFrom(montageRequest);
-            MoveDebug.montageEvent("client sent", nextSeq, montageRequest.op,
-                    montageRequest.montageRef, true);
             montageRequest.reset();
             montageRequested = false;
         }

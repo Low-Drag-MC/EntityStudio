@@ -709,10 +709,12 @@ GAMETEST_MUTATIONS = [
      "        if (request.isStart()) {\n",
      "        if (false) {\n"),
 
+    # re-anchored 2026-09-16: a CANCEL now names the montage it ends, so the one line both ops
+    # went through became a choice between them — see MontageMoveIntentBlock.cancel(String).
     ("a cancel request is ignored",
      "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java",
-     "        boolean changed = state.layered.cancel(MontageRootMotionMove.TYPE);\n",
-     "        boolean changed = false;\n"),
+     "                : cancelTravelOf(request.montageRef);\n",
+     "                : false;\n"),
 
     ("a predicted montage on the authority still queues its own move",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",

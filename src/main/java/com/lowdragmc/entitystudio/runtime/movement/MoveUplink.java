@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -48,6 +48,17 @@ final class MoveUplink {
         MoveBatch batch = new MoveBatch(new ArrayList<>(recent),
                 entity.getX(), entity.getY(), entity.getZ(),
                 state.yaw, state.modeId, MoveBatch.trackOf(state));
+        // ⚠️ Logged HERE and not where the block was attached. A request is numbered twice — the
+        // gather counts its own gathers, and what goes on the wire is the backend's tick — so a
+        // "sent" line taken at the gather names a sequence the server has never heard of. Read
+        // against the server's line it looks like a systematic off-by-one in the protocol, which
+        // is exactly how it was misread once.
+        if (MoveDebug.logCorrections) {
+            var block = move.peek(MontageMoveIntentBlock.TYPE);
+            if (block != null && !block.isEmpty()) {
+                MoveDebug.montageEvent("client sent", move.seq(), block.op, block.montageRef);
+            }
+        }
         buffer.clear();
         batch.write(buffer);
         PacketDistributor.sendToServer(new MovePayloads.Input(buffer.toByteArray()));

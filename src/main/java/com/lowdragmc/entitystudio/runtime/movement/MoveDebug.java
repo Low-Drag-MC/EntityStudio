@@ -127,12 +127,9 @@ public final class MoveDebug {
      * the same {@code seq} — a request that appears once has gone missing between them, and a
      * request that never appears at all was never made.
      */
-    static void montageEvent(String where, int seq, int op, String ref, boolean acted) {
-        if (!logCorrections) {
-            return;
-        }
-        EntityStudio.LOGGER.info("[es][{}] montage event seq={} op={} acted={} ref={}",
-                where, seq, op == 1 ? "START" : op == 2 ? "CANCEL" : "NONE", acted, shortRef(ref));
+    static void montageEvent(String where, int seq, int op, String ref) {
+        EntityStudio.LOGGER.info("[es][{}] montage event seq={} op={} ref={}",
+                where, seq, op == 1 ? "START" : op == 2 ? "CANCEL" : "NONE", shortRef(ref));
     }
 
     /** The tail of an asset path — the whole thing is a directory nobody reading a log needs. */
