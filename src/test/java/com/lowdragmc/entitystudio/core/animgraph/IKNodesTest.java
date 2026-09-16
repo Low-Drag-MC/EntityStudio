@@ -213,6 +213,90 @@ class IKNodesTest {
         assertEquals(45f, Math.toDegrees(twist.angle()), 0.5f, "the animation's twist about the bone survives");
     }
 
+    /**
+     * {@code bMaintainEffectorRelRot} replaces the end bone's <b>whole</b> transform with
+     * {@code EndBoneLocalTransform * LowerLimbCSTransform} ({@code AnimNode_TwoBoneIK.cpp:187}), so
+     * the end hangs off the solved shin at the length the animation gave it. ⚠️ Keeping the solved
+     * position and only taking the rotation agrees with that exactly while the limb is not
+     * stretched, which is every other test here — stretch it and Unreal's end bone stays short of
+     * the target while ours reached it.
+     */
+    @Test
+    void theEndBoneKeepsItsOwnLengthUnderAStretchedLimb() {
+        Rig rig = Rig.ankle();
+        Graph g = new Graph(rig, rig.clip());
+        g.twoBoneIK("foot", "", Map.of("allowStretching", true, "startStretchRatio", 0.5f, "maxStretchScale", 2f,
+                "maintainEffectorRelRot", true,
+                "pin.effectorLocation", new float[]{0f, -0.2f, 0f},   // 1.2 below the hips: past a 1.0 leg
+                "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        ModelPose pose = g.pose();
+        Vector3f knee = rig.position(pose, "shin");
+        Vector3f foot = rig.position(pose, "foot");
+        assertEquals(0.5f, knee.distance(foot), 1e-3f,
+                "the end bone stayed its own length below the knee: knee " + knee + " foot " + foot);
+        assertTrue(foot.y > -0.2f + 1e-3f, "so it does not reach the stretched target: " + foot);
+    }
+
+    /**
+     * {@code BCS_ParentBoneSpace} carries a rotation, and it is the parent bone's: Unreal composes
+     * the whole transform ({@code InOutBoneSpaceTM *= ParentTM}, {@code AnimationRuntime.cpp:2560})
+     * from an identity, so what comes out is {@code ParentTM}'s own rotation. ⚠️ Left at the
+     * identity — as it was — {@code TakeRotationFromEffectorSpace} pinned the end bone to the rig's
+     * axes, which looks right only while the parent happens to be unrotated.
+     */
+    @Test
+    void anEffectorInParentBoneSpaceCarriesItsParentsRotation() {
+        Rig rig = Rig.ankle();
+        // the hips, which the IK bone hangs from, turned 40° about z by the animation
+        Graph g = new Graph(rig, rig.clip(track("hips", TrackPath.ROTATION, 0f, 0f, 0.34202014f, 0.93969262f)));
+        g.twoBoneIK("foot", "", Map.of("effectorLocationSpace", "ParentBoneSpace", "effectorTarget", "ik_foot",
+                "takeRotationFromEffectorSpace", true, "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        ModelPose pose = g.pose();
+        Quaternionf foot = pose.matrix(rig.skeleton.indexOf("foot")).getUnnormalizedRotation(new Quaternionf()).normalize();
+        Quaternionf hips = pose.matrix(rig.skeleton.indexOf("hips")).getUnnormalizedRotation(new Quaternionf()).normalize();
+        assertEquals(1f, Math.abs(foot.dot(hips)), 1e-3f,
+                "the foot turned with the bone its target hangs from: foot " + foot + " hips " + hips);
+    }
+
+    /**
+     * ⚠️ The test above cannot see the switch at all, and neither could any other: with the twist
+     * axis lying <b>along</b> the limb, the rotation from the old limb direction to the new one has
+     * its axis perpendicular to both, so it never carries a twist about that axis, and removing one
+     * is a no-op on every input. A bone that twists about an axis across the limb — the way a rig
+     * laid out along X does — is where the switch has anything to remove.
+     */
+    @Test
+    void theTwistSwitchOnlyShowsOnALimbAcrossItsTwistAxis() {
+        Vector3f axis = new Vector3f(1f, 0f, 0f);
+        float[] outOfPlane = {0.3f, 0.2f, 0.3f};   // out of the plane the leg hangs in, so the swing twists
+
+        Rig rig = Rig.ankle();
+        Graph allowed = new Graph(rig, rig.clip());
+        allowed.twoBoneIK("foot", "", Map.of("allowTwist", true, "twistAxis", new float[]{1f, 0f, 0f},
+                "pin.effectorLocation", outOfPlane, "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        ModelPose allowedPose = allowed.pose();
+        assertVector(0.3f, 0.2f, 0.3f, rig.position(allowedPose, "foot"), "it reaches either way");
+        float withTwist = twistDegrees(rig, allowedPose, axis);
+        assertTrue(withTwist > 5f, "the solve put a twist about the bone's own axis into the thigh: " + withTwist);
+
+        Rig other = Rig.ankle();
+        Graph removed = new Graph(other, other.clip());
+        removed.twoBoneIK("foot", "", Map.of("allowTwist", false, "twistAxis", new float[]{1f, 0f, 0f},
+                "pin.effectorLocation", outOfPlane, "pin.jointTargetLocation", new float[]{0f, 0.5f, 1f}));
+        ModelPose removedPose = removed.pose();
+        assertVector(0.3f, 0.2f, 0.3f, other.position(removedPose, "foot"), "and still reaches with it taken out");
+        assertEquals(0f, twistDegrees(other, removedPose, axis), 0.5f, "but the thigh keeps none of it");
+    }
+
+    /** How far a bone is twisted about {@code axis}, in degrees. */
+    private static float twistDegrees(Rig rig, ModelPose pose, Vector3f axis) {
+        Quaternionf bone = pose.matrix(rig.skeleton.indexOf("thigh")).getUnnormalizedRotation(new Quaternionf()).normalize();
+        Quaternionf swing = new Quaternionf();
+        Quaternionf twist = new Quaternionf();
+        com.lowdragmc.entitystudio.core.ik.IkMath.toSwingTwist(bone, axis, swing, twist);
+        return (float) Math.toDegrees(twist.angle());
+    }
+
     // ------------------------------------------------------------------ Leg IK
 
     @Test

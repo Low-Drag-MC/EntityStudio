@@ -65,6 +65,11 @@ public class LegIKEditorNode extends SkeletalControlEditorNode {
         return ids;
     }
 
+    /** Every {@link com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings} field — for the guard test. */
+    public static List<String> settingsFields() {
+        return SETTINGS_FIELDS;
+    }
+
     // ---- the legs, as a list
 
     /**

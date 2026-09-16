@@ -173,6 +173,11 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
         return ids;
     }
 
+    /** Every {@link com.lowdragmc.entitystudio.core.animgraph.control.ObserveBoneSettings} field — for the guard test. */
+    public static List<String> settingsFields() {
+        return SETTINGS_FIELDS;
+    }
+
     @Override
     public List<BoneRef> boneReferences() {
         return List.of(new BoneRef("bone", "es.node.option.bone_to_observe", bone()));

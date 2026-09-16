@@ -1608,6 +1608,57 @@ public final class AnimGraphGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⚠️ Each of these nodes lists its settings class's top-level fields <b>by hand</b>, while the
+     * compiler reads the same class <b>reflectively</b>. The two drift silently: add a
+     * {@code @Configurable} field and forget the list, and there is no Inspector row, the option is
+     * never persisted, and the compiler reads the default for ever — no error anywhere. Anim
+     * Dynamics has had this gate since its own round ({@code everyAnimDynamicsPropertyIsInACategoryWithTips});
+     * the six skeletal control nodes had none, and three of them carried a javadoc promising a guard
+     * test that did not exist.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everySkeletalControlSettingsFieldHasAHomeInTheInspector(GameTestHelper helper) {
+        assertEveryFieldListed(helper, "ObserveBoneSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.ObserveBoneSettings.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ObserveBoneEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "ModifyBoneSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.ModifyBoneSettings.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "TwoBoneIKSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.TwoBoneIKSettings.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "LegIKSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "LookAtSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "FootPlacementSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementSettings.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.settingsFields());
+        helper.succeed();
+    }
+
+    /** Both directions: every field of the class is listed once, and every name listed is a field. */
+    private static void assertEveryFieldListed(GameTestHelper helper, String label, Class<?> settings,
+                                               List<String> listed) {
+        java.util.Set<String> fields = new java.util.LinkedHashSet<>();
+        for (var field : settings.getFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            fields.add(field.getName());
+            assertEq(helper, label + "." + field.getName() + " has a row in exactly one category",
+                    1, (int) listed.stream().filter(field.getName()::equals).count());
+        }
+        assertTrue(helper, label + " has fields to check", !fields.isEmpty());
+        for (String name : listed) {
+            assertTrue(helper, label + " has no field called " + name, fields.contains(name));
+        }
+    }
+
     /** The same guarantee as for Observe Bone, for the three IK-line nodes' tables, categories and enums. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

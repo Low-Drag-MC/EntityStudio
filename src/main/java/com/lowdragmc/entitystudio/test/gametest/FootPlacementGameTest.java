@@ -113,21 +113,49 @@ public final class FootPlacementGameTest {
                 probe.sweepColumn(worldX(helper, 2, 0.5), worldZ(helper), base + 0.5, base - 0.5, 0f, hit, normal));
         assertEq(helper, "where it started, as a penetrating sweep reports", base + 0.5f, hit.y, EPS);
 
-        // the float entry the node calls: whatever the float made of the coordinates out here — a
-        // whole block off, at ten million — it answers exactly what the scan answers for the same numbers
-        Vector3f start = new Vector3f((float) worldX(helper, 2, 0.5), base + 2.5f, (float) worldZ(helper));
+        // ⚠️ The float entry is the one GroundProbe exposes, and out here it cannot name a column:
+        // at ten million blocks a float holds no fraction left, so the column it rounds to is not the
+        // one these doubles name. That is the whole reason sweepColumn takes doubles and the node
+        // calls it. What is asserted, then, is that the float entry still lands on a real top — the
+        // start is the middle column of five, whose neighbours are built too, so a hit is owed
+        // whichever way the rounding goes — and that the scan handed the float's own numbers agrees.
+        // An earlier version compared the two results with no demand that either hit, which passed
+        // with both of them missing.
+        Vector3f start = new Vector3f((float) worldX(helper, 4, 0.5), base + 2.5f, (float) worldZ(helper));
+        // ⚠️ Which column those floats name is not knowable in advance — it depends on where the test
+        // world happened to put this structure — so put a block under wherever they do land, and then
+        // the float entry owes a hit at a height this test chose. Asserting that it hits one of the
+        // columns built above would be a coin toss on the rounding, and comparing it against the scan
+        // with no demand that either hit passes with both of them missing, which is what it did.
+        // ⚠️ straight into the level at its world position: going through the helper's relative
+        // coordinates puts the structure's rotation between the write and the read, and the block
+        // lands in a different column on the runs where that rotation is not zero
+        BlockPos landed = BlockPos.containing(start.x, base, start.z);
+        helper.getLevel().setBlock(landed, Blocks.STONE.defaultBlockState(), 3);
+        for (int up = 1; up <= 2; up++) {
+            helper.getLevel().setBlock(landed.above(up), Blocks.AIR.defaultBlockState(), 3);
+        }
         boolean viaFloat = probe.sweep(start, DOWN, 3f, 0f, hit, normal);
         float floatY = hit.y;
-        boolean viaScan = probe.sweepColumn(start.x, start.z, base + 2.5, base - 0.5, 0f, hit, normal);
-        assertEq(helper, "the float sweep delegates to the scan", viaScan, viaFloat);
-        if (viaScan) {
-            assertEq(helper, "and lands where the scan lands", hit.y, floatY, EPS);
-        }
+        assertTrue(helper, "the float entry finds the block put under it", viaFloat);
+        assertEq(helper, "on top of it", base + 1f, floatY, EPS);
+        assertTrue(helper, "and the scan, handed the float's own numbers, finds it too",
+                probe.sweepColumn(start.x, start.z, base + 2.5, base - 0.5, 0f, hit, normal));
+        assertEq(helper, "at the same height", hit.y, floatY, EPS);
 
-        assertEq(helper, "on the ground is the pig's own answer", pig.onGround(), probe.isOnGround());
+        // ⚠️ Not the pig's own onGround. The node asks the mover whether the body is walking
+        // (Unreal's IsMovingOnGround), and a client's copy of a mover-driven body has vanilla's flag
+        // false on nine frames in ten of a walk — the defect doc 36 §9.6 records. The game thread
+        // pushes its answer in once a frame and the worker reads that; so push both answers.
+        probe.setGrounded(true);
+        assertTrue(helper, "the probe answers the snapshot the game thread gave it", probe.isOnGround());
+        probe.setGrounded(false);
+        assertTrue(helper, "and answers the other one", !probe.isOnGround());
+
         Vector3f floor = new Vector3f();
         assertTrue(helper, "the floor is known", probe.floorLocation(floor));
-        assertEq(helper, "at the pig's feet", (float) pig.getY(), floor.y, EPS);
+        assertEq(helper, "at the height this test put the body", (float) helper.absolutePos(new BlockPos(1, 2, 1)).getY(),
+                floor.y, 0.51f);
         helper.succeed();
     }
 
@@ -135,11 +163,6 @@ public final class FootPlacementGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aFrameOfProbingAllocatesNothing(GameTestHelper helper) {
-        var bean = java.lang.management.ManagementFactory.getThreadMXBean();
-        if (!(bean instanceof com.sun.management.ThreadMXBean threads) || !threads.isThreadAllocatedMemoryEnabled()) {
-            helper.succeed();   // this JVM cannot measure per-thread allocation
-            return;
-        }
         int storey = 14;
         buildColumns(helper, storey);
         var pig = pig(helper, new BlockPos(1, 2, 1));
@@ -151,11 +174,23 @@ public final class FootPlacementGameTest {
         double[] xs = {worldX(helper, 2, 0.5), worldX(helper, 3, 0.5), worldX(helper, 4, 0.25), worldX(helper, 4, 0.75),
                 worldX(helper, 5, 0.5), worldX(helper, 6, 0.5)};
         // the warm-up bakes the partial shapes' tables and lets the JIT see the path
+        int hits = 0;
         for (int i = 0; i < 3000; i++) {
-            probe.sweepColumn(xs[i % xs.length], z, base + 2.5, base - 0.5, 0.05f, hit, normal);
+            if (probe.sweepColumn(xs[i % xs.length], z, base + 2.5, base - 0.5, 0.05f, hit, normal)) {
+                hits++;
+            }
         }
-        assertTrue(helper, "the slab, the stair and the fence have tables: " + BlockColumnProbe.bakedStates(),
-                BlockColumnProbe.bakedStates() >= 3);
+        // ⚠️ The gate on the warm-up has to be this run's own doing. Counting the baked shape tables
+        // does not qualify: they live in a static map, another test in the same JVM fills it, and a
+        // scan that returned early without touching a block would still find it full. Five of the
+        // six columns hold something, so five sixths of the sweeps owe a hit.
+        assertEq(helper, "the warm-up really scanned the columns (tables baked: "
+                + BlockColumnProbe.bakedStates() + ")", 2500, hits);
+        var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (!(bean instanceof com.sun.management.ThreadMXBean threads) || !threads.isThreadAllocatedMemoryEnabled()) {
+            helper.succeed();   // this JVM cannot measure per-thread allocation; the scan above still ran
+            return;
+        }
         long thread = Thread.currentThread().threadId();
         long before = threads.getThreadAllocatedBytes(thread);
         for (int i = 0; i < 1000; i++) {

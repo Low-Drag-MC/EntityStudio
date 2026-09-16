@@ -39,6 +39,27 @@ class TrsPlaneTest {
         assertVector(viaMatrix, inPlaceB.transformPosition(new Vector3f(p)));
     }
 
+    /**
+     * ⚠️ Unreal's inverse scales before it rotates:
+     * {@code InvTranslation = InvRotation * (InvScale3D * -Translation)}
+     * ({@code TransformNonVectorized.h:309}). Only a <b>non-uniform</b> scale can tell that apart
+     * from rotating first, and every rig in this project is uniformly scaled — so without this test
+     * the order is free. What it pins is Unreal's answer, which under a rotated non-uniform scale is
+     * not the exact inverse; Unreal's own composition has the same gap, and {@link Trs#invert} says
+     * why it is copied rather than corrected.
+     */
+    @Test
+    void theInverseScalesBeforeItRotates() {
+        Trs a = new Trs();
+        a.translation.set(1f, 0f, 0f);
+        a.rotation.rotationZ((float) Math.toRadians(90));
+        a.scale.set(2f, 1f, 1f);
+        Trs inverse = new Trs().invert(a);
+        // -T scaled by (1/2, 1, 1) is (-0.5, 0, 0), turned back by -90° about z: (0, 0.5, 0).
+        // Rotating first would have given (0, 1, 0) — the same number the old order produced.
+        assertVector(new Vector3f(0f, 0.5f, 0f), inverse.translation);
+    }
+
     @Test
     void theInverseUndoesAndRelativeRecoversTheChild() {
         Trs a = sample(1f, 2f, 3f, 30f, 2f);

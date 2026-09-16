@@ -1,8 +1,12 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.gui.editor.example.SwordInputExample;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewFloor;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
@@ -49,6 +53,11 @@ public class FootPlacementScenario implements UIScenario {
     private static final String NAME = "HfManFeet";
     private static final String BUILT = "es.feet.built";
     private static final String PREVIEW_STATE = "es.feet.preview_state";
+    private static final String FEET_ON_FLOOR = "es.feet.feet_on_floor";
+    /** Where the editor half lifts the preview floor to, so the feet have somewhere to follow it to. */
+    private static final float RAISED_FLOOR_Y = 0.25f;
+    private static final com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe RAISED_FLOOR =
+            com.lowdragmc.entitystudio.core.animgraph.control.GroundProbe.flat(RAISED_FLOOR_Y);
     private static final String GIZMO_WAS_ON = "es.feet.gizmo_was_on";
     private static final String FLOOR_WAS_ON = "es.feet.floor_was_on";
     private static final String START_Y = "es.feet.start_y";
@@ -62,6 +71,15 @@ public class FootPlacementScenario implements UIScenario {
     private static final float SINK_ALLOWED = 0.1f + 0.05f;
     /** The node's default {@code MaxOffset}, which the example leaves alone. */
     private static final float PELVIS_MAX_OFFSET = 0.5f;
+    /**
+     * Blocks per second a body has to reach for the sprint to have happened. A walk on this
+     * character measures about 4.3 and a sprint about 5.6, so this sits between them.
+     */
+    private static final float SPRINTING_SPEED = 5f;
+    /** Frames the ground under a foot has to hold still before its height is held against the node. */
+    private static final int SETTLED_FRAMES = 5;
+    /** {@code ES_FEET_DEMO=1}: the walks three times as long, for a person watching the window. */
+    private static final float STRETCH = System.getenv("ES_FEET_DEMO") == null ? 1f : 3f;
     /** The blocks the staircase climbs (two half-block steps each), and the landing after them. */
     private static final int STAIR_STEPS = 4;
     private static final int LANDING = 3;
@@ -90,6 +108,29 @@ public class FootPlacementScenario implements UIScenario {
         final int[] deepFrames = new int[2];
         final int[] plantedFrames = new int[2];
         final float[] bestPlantedError = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
+        /**
+         * ⚠️ The liveness gate every group needs. Without it a node that never finds the ground
+         * leaves every other reading at its starting value — no frames, no feet, nothing to be
+         * below a limit — and a whole group of checks passes on an empty sample.
+         */
+        final int[] groundFoundFrames = new int[2];
+        /**
+         * The worst a planted foot stood over its own step, over frames where the ground under it
+         * had held still. ⚠️ <b>Logged, not asserted</b>: measured it is 0.50, one whole step, and
+         * that is the scenario working. "The animation's height above the ground" is the animation's
+         * height above the ik root plane, and that plane rides the step the body stands on while a
+         * planted foot may be a step below it — which is exactly what this walk is for. Kept as a
+         * reading because it says how far apart the two steps under the character were.
+         */
+        final float[] worstPlantedError = new float[2];
+        private final float[] lastImpact = {Float.NaN, Float.NaN};
+        private final int[] steadyGround = new int[2];
+        /** How many frames went into {@link #worstPlantedError} — the gate that keeps it from being empty. */
+        final int[] settledPlantedFrames = new int[2];
+        /** How far the pelvis moved at its most, either way — the reading that says it still works. */
+        float pelvisMovedMax;
+        /** The fastest the body went, to tell a sprint from a walk. */
+        float bodySpeedMax;
         float mostApart;
         float pelvisDropWhenApart;
         double climbedWhenApart;
@@ -144,7 +185,9 @@ public class FootPlacementScenario implements UIScenario {
                 speedSum[i] += speed;
             }
             var motion = entity.getDeltaMovement();
-            bodySpeedSum += (float) Math.hypot(motion.x, motion.z) * 20f;
+            float bodySpeed = (float) Math.hypot(motion.x, motion.z) * 20f;
+            bodySpeedSum += bodySpeed;
+            bodySpeedMax = Math.max(bodySpeedMax, bodySpeed);
             float pelvisNow = worldY(instance, bound.pelvisOut(new Vector3f())) - worldY(instance, bound.pelvisIn(new Vector3f()));
             // ⚠️ Past MaxOffset the springs are absorbing a jump of the capsule — Unreal shifts the
             // pelvis and plant-plane interpolators by the jump and lets them settle, and while they
@@ -154,6 +197,7 @@ public class FootPlacementScenario implements UIScenario {
             if (absorbing) {
                 absorbingFrames++;
             }
+            pelvisMovedMax = Math.max(pelvisMovedMax, Math.abs(pelvisNow));
             float[] impactY = new float[2];
             for (int i = 0; i < 2; i++) {
                 FootPlacementNode.Leg leg = bound.leg(i);
@@ -173,10 +217,20 @@ public class FootPlacementScenario implements UIScenario {
                 if (over < -0.3f) {
                     deepFrames[i]++;
                 }
+                if (leg.groundFound()) {
+                    groundFoundFrames[i]++;
+                }
+                steadyGround[i] = Float.isNaN(lastImpact[i]) || Math.abs(impactY[i] - lastImpact[i]) > 1e-3f
+                        ? 0 : steadyGround[i] + 1;
+                lastImpact[i] = impactY[i];
                 if (leg.plantType() != FootPlacementNode.PlantType.Unplanted) {
                     plantedFrames[i]++;
                     if (!absorbing) {
                         minOver[i] = Math.min(minOver[i], over);
+                        if (steadyGround[i] >= SETTLED_FRAMES) {
+                            worstPlantedError[i] = Math.max(worstPlantedError[i], Math.abs(over - leg.distanceToPlant()));
+                            settledPlantedFrames[i]++;
+                        }
                     }
                     bestPlantedError[i] = Math.min(bestPlantedError[i], Math.abs(over - leg.distanceToPlant()));
                 }
@@ -279,7 +333,11 @@ public class FootPlacementScenario implements UIScenario {
                     + " deepFrames=" + java.util.Arrays.toString(deepFrames)
                     + " deepest=" + java.util.Arrays.toString(deepest)
                     + " planted=" + java.util.Arrays.toString(plantedFrames)
+                    + " groundFound=" + java.util.Arrays.toString(groundFoundFrames)
                     + " bestPlantedError=" + java.util.Arrays.toString(bestPlantedError)
+                    + " worstPlantedError=" + java.util.Arrays.toString(worstPlantedError)
+                    + " settledPlanted=" + java.util.Arrays.toString(settledPlantedFrames)
+                    + " pelvisMovedMax=" + pelvisMovedMax + " bodySpeedMax=" + bodySpeedMax
                     + " mostApart=" + mostApart + " (climbed " + climbedWhenApart + ", pelvis " + pelvisDropWhenApart + ")"
                     + " flatPelvisMin=" + flatPelvisMin
                     + " kneeForward=" + java.util.Arrays.toString(kneeForward) + " kneeBack=" + java.util.Arrays.toString(kneeBack)
@@ -348,22 +406,48 @@ public class FootPlacementScenario implements UIScenario {
                 }
                 return ok;
             });
-            g.check("and each IK foot keeps the height the animation gave it over the floor", ctx -> {
+            // ⚠️ Over a floor at the rig's origin plane, "where the animation put the foot" and
+            // "where the ground says the foot goes" are the same number, so any assertion about the
+            // placed foot reads the same on a node that does nothing at all. Move the floor instead:
+            // the feet have to come up with it, and a pass-through leaves them where they were.
+            g.step("remember where the feet are, then raise the floor a quarter of a block", ctx -> {
                 AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
-                FootPlacementNode.Bound bound = bound(driver);
-                if (bound == null || driver.instance() == null) {
+                ctx.put(FEET_ON_FLOOR, feetY(driver));
+                driver.setPreviewGround(() -> RAISED_FLOOR);
+            });
+            g.timeoutMs(20_000).waitUntil("the probe meets the floor at its new height", ctx -> {
+                FootPlacementNode.Bound bound = bound(EsUiTest.previewDriver(ctx));
+                if (bound == null || !bothOnGround(bound)) {
+                    return false;
+                }
+                for (int i = 0; i < bound.legCount(); i++) {
+                    if (Math.abs(bound.leg(i).impact(new Vector3f()).y - RAISED_FLOOR_Y) > 1e-3f) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            g.settleMs(600).check("and both feet came up with it, by the height it moved", ctx -> {
+                AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
+                float[] before = ctx.get(FEET_ON_FLOOR);
+                float[] now = feetY(driver);
+                if (before == null || now == null) {
                     return false;
                 }
                 boolean ok = true;
-                for (int i = 0; i < bound.legCount(); i++) {
-                    FootPlacementNode.Leg leg = bound.leg(i);
-                    float footY = worldY(driver.instance(), leg.correctedFoot(new Vector3f()));
-                    float expected = leg.impact(new Vector3f()).y + leg.distanceToPlant();
-                    ctx.log("leg " + i + ": the foot at y " + footY + ", the ground at " + leg.impact(new Vector3f()).y
-                            + " plus the animation's " + leg.distanceToPlant());
-                    ok &= Math.abs(footY - expected) < 0.05f;
+                for (int i = 0; i < now.length; i++) {
+                    float rose = now[i] - before[i];
+                    ctx.log("foot " + i + " was at " + before[i] + ", now at " + now[i] + ": up by " + rose);
+                    ok &= Math.abs(rose - RAISED_FLOOR_Y) < 0.05f;
                 }
                 return ok;
+            });
+            g.step("put the floor back down", ctx ->
+                    EsUiTest.previewDriver(ctx).setPreviewGround(PreviewFloor::probe));
+            g.timeoutMs(20_000).waitUntil("and the feet are back on the origin plane", ctx -> {
+                FootPlacementNode.Bound bound = bound(EsUiTest.previewDriver(ctx));
+                return bound != null && bothOnGround(bound)
+                        && Math.abs(bound.leg(0).impact(new Vector3f()).y) < 1e-3f;
             });
             g.step("switch the floor off", ctx -> EditorPrefs.setFlag(EditorPrefs.SHOW_FLOOR, false));
             g.timeoutMs(20_000).waitUntil("and the feet have no ground to find", ctx -> {
@@ -496,22 +580,47 @@ public class FootPlacementScenario implements UIScenario {
                 Stats stats = ctx.get(STATS);
                 return stats != null && stats.frames > 3 * stats.airborneFrames;
             });
+            g.check("both feet found ground to stand on", ctx -> {
+                Stats stats = ctx.get(STATS);
+                return stats != null && stats.groundFoundFrames[0] > 0 && stats.groundFoundFrames[1] > 0;
+            });
             g.check("along the way the two feet stood on different steps", ctx -> {
                 Stats stats = ctx.get(STATS);
                 return stats != null && stats.frames > 0 && stats.mostApart >= DIFFERENT_STEPS;
             });
+            // ⚠️ The best frame, not the worst, and it is worth saying why the obvious tightening is
+            // wrong. Measured over settled ground the worst frame is 0.50 — one whole step — because
+            // "the animation's height above the ground" is the animation's height above the ik root
+            // plane, which rides the step the body stands on, while a planted foot may be a step
+            // below it. Straddling two steps is the whole point of this walk, so that difference is
+            // the scenario working, not the node failing. The gates that carry weight here are the
+            // three below: nothing absorbed, nothing sunk, and the pelvis actually moving.
             g.check("a foot that planted on a step stood on it, the animation's height above it", ctx -> {
                 Stats stats = ctx.get(STATS);
                 return stats != null && stats.plantedFrames[0] > 0 && stats.plantedFrames[1] > 0
+                        && stats.settledPlantedFrames[0] > 10 && stats.settledPlantedFrames[1] > 10
                         && stats.bestPlantedError[0] < 0.1f && stats.bestPlantedError[1] < 0.1f;
+            });
+            // ⚠️ This is the check that has to stay honest, because the frames it reads are chosen by
+            // the thing it is testing: a pelvis past MaxOffset is a capsule jump being absorbed, and
+            // those frames are left out of minOver. Let the pelvis regress and every step frame
+            // becomes an absorbing one, minOver never gets a sample, and "no foot sank" passes on an
+            // empty set — the bug doc 36 §9.6 chased would come back green. So the count of absorbed
+            // frames is itself the assertion: on half-block steps the pelvis follows the body and
+            // there are none.
+            g.check("no step was taken with the pelvis hanging past its MaxOffset", ctx -> {
+                Stats stats = ctx.get(STATS);
+                return stats != null && stats.frames > 0 && stats.absorbingFrames == 0;
             });
             g.check("and no foot ever sank into its step past what the trace settings allow", ctx -> {
                 Stats stats = ctx.get(STATS);
-                return stats != null && stats.minOver[0] >= -SINK_ALLOWED && stats.minOver[1] >= -SINK_ALLOWED;
+                return stats != null && stats.plantedFrames[0] > 0 && stats.plantedFrames[1] > 0
+                        && stats.minOver[0] >= -SINK_ALLOWED && stats.minOver[1] >= -SINK_ALLOWED;
             });
             g.check("and the pelvis came down when the feet were furthest apart", ctx -> {
                 Stats stats = ctx.get(STATS);
-                return stats != null && stats.pelvisDropWhenApart < -0.05f;
+                return stats != null && stats.pelvisDropWhenApart < -0.05f
+                        && stats.pelvisMovedMax > 0.05f;
             });
             EsUiTest.esCommand(g, "walk 0");
         });
@@ -519,16 +628,20 @@ public class FootPlacementScenario implements UIScenario {
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es clear"));
 
         // ---- worn by the player: the way a person tests it, W on flat ground ----
-        s.server("stand the player on open ground, clear of the stairs, facing +Z", sc -> {
+        s.server("stand the player on open ground, clear of the stairs, facing north", sc -> {
             var player = sc.player();
             double x = player.getX() + 40, z = player.getZ();
             int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
             sc.level().getChunk(bx >> 4, bz >> 4);
             int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
-            player.connection.teleport(x, y, z, 0f, 0f);
+            // north (yaw 180), the way the report's F3 had it — a rig turned a half turn from the
+            // NPC's, so nothing that only cancels at one yaw gets to hide
+            player.connection.teleport(x, y, z, 180f, 0f);
             player.setDeltaMovement(0, 0, 0);
         });
-        s.setGameMode(GameType.SURVIVAL)
+        // ⚠️ Creative, not survival: the mode a person building a staircase to test on is in — and the
+        // sword scenario already walks the worn character in survival
+        s.setGameMode(GameType.CREATIVE)
                 .server("wear the character", sc -> sc.server().getCommands().performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es mount @s body " + built(sc).prefabRef() + " replace"));
@@ -546,32 +659,124 @@ public class FootPlacementScenario implements UIScenario {
                 ctx.put(STATS, new Stats());
             });
             g.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
-            g.timeoutMs(15_000).waitUntil("it has walked three blocks, the node read every frame", ctx -> sampleWalk(ctx) > 3.0);
+            g.timeoutMs(15_000).waitUntil("it has walked three blocks, the node read every frame", ctx -> sampleWalk(ctx) > 3.0 * STRETCH);
             g.screenshot("30_worn_walking");
-            g.timeoutMs(15_000).waitUntil("and six", ctx -> sampleWalk(ctx) > 6.0);
+            g.timeoutMs(15_000).waitUntil("and six", ctx -> sampleWalk(ctx) > 6.0 * STRETCH);
             g.step("let go of W", ctx -> HeldKeys.release(ctx.mc().player));
             g.step("say what the walk looked like", ctx -> ctx.log(String.valueOf(ctx.<Stats>get(STATS))));
-            g.check("the node saw the body standing the whole way", ctx -> {
+            checksForAWalkOnFlatGround(g, "worn and walking");
+            g.check("the walk was a walk, not a stand still", ctx -> {
                 Stats stats = ctx.get(STATS);
-                return stats != null && stats.frames > 3 * stats.airborneFrames;
+                return stats != null && stats.bodySpeedMax > 3f;
             });
-            g.check("the pelvis stayed where the animation had it", ctx -> {
+        });
+        // ---- the way the report came in: blade out, W, then sprinting ----
+        s.group("armed, walking and sprinting on flat ground", g -> {
+            g.step("press R", ctx -> HeldKeys.raw(SwordInputExample.DRAW_KEY));
+            g.settleMs(150).step("let go of R", ctx -> HeldKeys.release(ctx.mc().player));
+            g.timeoutMs(10_000).waitUntil("the blade is out and the draw is over", ctx -> {
+                AnimationBlueprintComponent blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                return blueprint != null && paramOf(blueprint, SwordCharacterExample.ARMED) > 0.5f
+                        && blueprint.montages().instances().isEmpty();
+            });
+            g.step("remember where it stands", ctx -> rememberStart(ctx));
+            g.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
+            g.timeoutMs(15_000).waitUntil("it has walked three blocks, blade out", ctx -> sampleWalk(ctx) > 3.0 * STRETCH);
+            g.screenshot("40_armed_walking");
+            g.timeoutMs(15_000).waitUntil("and six", ctx -> sampleWalk(ctx) > 6.0 * STRETCH);
+            g.step("let go of W", ctx -> HeldKeys.release(ctx.mc().player));
+            g.step("say what the armed walk looked like", ctx -> ctx.log("armed walk " + ctx.<Stats>get(STATS)));
+            checksForAWalkOnFlatGround(g, "armed and walking");
+            g.step("remember where it stands again", ctx -> rememberStart(ctx));
+            g.step("hold W and sprint", ctx -> {
+                HeldKeys.forward(ctx.mc().player);
+                ClientKeys.hold(KeySpec.vanilla("key.sprint"), 1f);
+            });
+            g.timeoutMs(15_000).waitUntil("it has sprinted three blocks", ctx -> sampleWalk(ctx) > 3.0 * STRETCH);
+            g.screenshot("41_armed_sprinting");
+            g.timeoutMs(15_000).waitUntil("and eight", ctx -> sampleWalk(ctx) > 8.0 * STRETCH);
+            g.step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+            g.step("say what the sprint looked like", ctx -> ctx.log("armed sprint " + ctx.<Stats>get(STATS)));
+            checksForAWalkOnFlatGround(g, "armed and sprinting");
+            // ⚠️ Without this the group is a second walk wearing the word "sprint": the sprint key
+            // goes through the input context and the mover's SPRINT flag, and nothing else here
+            // would notice that chain coming apart.
+            g.check("armed and sprinting, the body really was sprinting", ctx -> {
                 Stats stats = ctx.get(STATS);
-                return stats != null && stats.groundedFlat > 0 && stats.flatPelvisMin > -0.1f;
+                return stats != null && stats.bodySpeedMax > SPRINTING_SPEED;
             });
-            g.check("no foot sank into the ground", ctx -> {
-                Stats stats = ctx.get(STATS);
-                return stats != null && stats.minOver[0] >= -SINK_ALLOWED && stats.minOver[1] >= -SINK_ALLOWED;
+            // a person does not walk in a straight line: A turns the body a quarter, W turns it back
+            g.step("remember where it stands once more", ctx -> rememberStart(ctx));
+            g.step("hold A", ctx -> HeldKeys.left(ctx.mc().player));
+            g.timeoutMs(15_000).waitUntil("it has gone three blocks to the left", ctx -> sampleWalk(ctx) > 3.0 * STRETCH);
+            g.screenshot("42_armed_turning");
+            // ⚠️ Let go of A first: pressing only adds an override, so W on top of A would leave the
+            // two halves of the input disagreeing and the body going diagonally, not turning back.
+            g.step("let go of A and hold W instead", ctx -> {
+                HeldKeys.release(ctx.mc().player);
+                HeldKeys.forward(ctx.mc().player);
             });
-            g.check("the knees bent forward", ctx -> {
-                Stats stats = ctx.get(STATS);
-                return stats != null && stats.kneeForward[0] > 0 && stats.kneeForward[1] > 0
-                        && stats.kneeBack[0] * 10 <= stats.kneeForward[0] && stats.kneeBack[1] * 10 <= stats.kneeForward[1];
-            });
+            g.timeoutMs(15_000).waitUntil("and three more forward", ctx -> sampleWalk(ctx) > 5.0 * STRETCH);
+            g.step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+            g.step("say what the turns looked like", ctx -> ctx.log("armed turning " + ctx.<Stats>get(STATS)));
+            checksForAWalkOnFlatGround(g, "armed and turning");
         });
         s.server("take the character off", sc -> sc.server().getCommands().performPrefixedCommand(
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es unmount @s body"));
         s.step("first person again", ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The checks a walk on flat ground gets, with the gates that stop them passing on nothing.
+     *
+     * <p>⚠️ Every reading here starts at a value that already satisfies its own limit: no frames
+     * means no foot under the ground, no pelvis out of place and no knee the wrong way round. So
+     * each one first demands that the node read something — frames with the body standing, and both
+     * feet finding ground under them. A node that never finds the ground used to pass this whole
+     * group on an empty sample.
+     *
+     * <p>Planted frames are deliberately not demanded: at the speed a player walks this character's
+     * stride cannot keep up, its feet slide, and the node never locks one (doc 36 §9.6, "留下的").
+     * When that is fixed, this is where the demand belongs.
+     */
+    private static void checksForAWalkOnFlatGround(ScenarioBuilder g, String what) {
+        g.check(what + ": the node saw the body standing, and both feet found the ground", ctx -> {
+            Stats stats = ctx.get(STATS);
+            return stats != null && stats.frames > 0 && stats.frames > 3 * stats.airborneFrames
+                    && stats.groundFoundFrames[0] > 0 && stats.groundFoundFrames[1] > 0;
+        });
+        // both ways, not just downwards: flat ground is the one place the pelvis has nothing to do,
+        // so anything it does here — up or down — is the solve going wrong
+        g.check(what + ": the pelvis stayed where the animation had it", ctx -> {
+            Stats stats = ctx.get(STATS);
+            return stats != null && stats.groundedFlat > 0 && stats.pelvisMovedMax < 0.1f;
+        });
+        g.check(what + ": no foot sank into the ground", ctx -> {
+            Stats stats = ctx.get(STATS);
+            return stats != null && stats.minOverAny[0] < Float.POSITIVE_INFINITY
+                    && stats.minOverAny[0] >= -SINK_ALLOWED && stats.minOverAny[1] >= -SINK_ALLOWED;
+        });
+        g.check(what + ": the knees bent forward, as knees do", ctx -> {
+            Stats stats = ctx.get(STATS);
+            return stats != null && stats.kneeForward[0] > 0 && stats.kneeForward[1] > 0
+                    && stats.kneeBack[0] * 10 <= stats.kneeForward[0] && stats.kneeBack[1] * 10 <= stats.kneeForward[1];
+        });
+    }
+
+    private static void rememberStart(TestContext ctx) {
+        var player = ctx.mc().player;
+        ctx.put(START_Y, player.getY());
+        ctx.put(START_POS, new Vector3f((float) player.getX(), 0f, (float) player.getZ()));
+        ctx.put(STATS, new Stats());
+    }
+
+    private static float paramOf(AnimationBlueprintComponent blueprint, String variable) {
+        var instance = blueprint.instance();
+        if (instance == null) {
+            return -1f;
+        }
+        int slot = instance.paramIndex(variable);
+        return slot < 0 ? -1f : instance.getParam(slot);
     }
 
     /** One frame of the player's walk into the statistics; how far it has walked, or -1 with nothing to read. */
@@ -652,6 +857,20 @@ public class FootPlacementScenario implements UIScenario {
     /** A component-space point's height in the world, through the rig's matrix. */
     private static float worldY(AnimGraphInstance instance, Vector3f componentSpace) {
         return instance.rigToWorld().transformPosition(componentSpace).y;
+    }
+
+    /** Every IK foot the node solved, in world Y, or null with nothing to read yet. */
+    @Nullable
+    private static float[] feetY(@Nullable AnimationBlueprintComponent driver) {
+        FootPlacementNode.Bound bound = bound(driver);
+        if (bound == null || driver == null || driver.instance() == null) {
+            return null;
+        }
+        float[] out = new float[bound.legCount()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = worldY(driver.instance(), bound.leg(i).correctedFoot(new Vector3f()));
+        }
+        return out;
     }
 
 }

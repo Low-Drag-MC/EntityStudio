@@ -461,8 +461,58 @@ MUTATIONS = [
     (FEET,
      "the pelvis is not kept between the legs' limits",
      FEET_NODE,
-     "        pelvisOffsetZ = pelvisOffsetZ < minOffsetMax ? minOffsetMax : Math.min(pelvisOffsetZ, maxOffsetMin);",
+     "        pelvisOffsetZ = Math.max(Math.min(pelvisOffsetZ, maxOffsetMin), minOffsetMax);",
      ""),
+    # ⚠️ No entry for "the crossed bounds hand the tie to the other argument". It cannot be killed
+    # because it cannot happen: each leg's desired offset is inside its own max, so the minimum over
+    # the legs keeps desiredOffsetMin <= maxOffsetMin, minToMax >= 0, and Johansen's blend lands
+    # inside [desiredOffsetMin, maxOffsetMin]. When the bounds cross, that is already below
+    # minOffsetMax, so both spellings take the lower bound. Written as Unreal writes it anyway.
+    (NODES,
+     "the twist the solve puts into the limb is kept even when the author asked for none",
+     TWO_BONE_NODE,
+     "        if (!settings.allowTwist) {",
+     "        if (false) {"),
+    (FEET,
+     "a moving foot's heel is lifted as far as a planted one's",
+     FEET_NODE,
+     "                    float maxPullTowardsHip = Math.min(leg.footLength, remaining) * leg.alignmentAlpha;",
+     "                    float maxPullTowardsHip = Math.min(leg.footLength, remaining);"),
+    (FEET,
+     "the mover's own floor is ignored when the probe finds nothing",
+     FEET_NODE,
+     "            if (!s.probe.floorLocation(floor)) {",
+     "            if (true) {"),
+    (FEET,
+     "a swinging foot may cross into the other one's side",
+     FEET_NODE,
+     "            footUnalignedCS.translation.add(leg.separatingPlaneOffset);",
+     ""),
+    (FEET,
+     "walking up a slope counts as a sudden move of the body",
+     FEET_NODE,
+     "                if (Math.abs(s.approachDirWS.dot(s.smoothCapsuleGroundNormalWS)) > DELTA) {\n"
+     "                    s.p0.set(lastLocation, s.smoothCapsuleGroundNormalWS).intersect(location, s.approachDirWS, adjustedLast);\n"
+     "                } else {\n"
+     "                    adjustedLast.set(location);\n"
+     "                }",
+     "                adjustedLast.set(lastLocation);"),
+    (FEET,
+     "the foot is not turned onto the ground's plane at all",
+     FEET_NODE,
+     "        Quaternionf planeDelta = IkMath.findBetweenNormals(ikRootPlane.normal, plantPlaneWS.normal, s.q0);",
+     "        Quaternionf planeDelta = s.q0.identity();"),
+    (FEET,
+     "the ankle keeps the whole twist the ground's tilt puts into it",
+     FEET_NODE,
+     "        Quaternionf reduced = s.q7.identity().slerp(s.q6, plant.ankleTwistReduction);",
+     "        Quaternionf reduced = s.q7.identity();"),
+    (FEET,
+     "the ground's normal snaps instead of springing",
+     FEET_NODE,
+     "        Vector3f springNormal = s.v4.set(lastPlane.normal);\n"
+     "        sprung.transform(springNormal);",
+     "        Vector3f springNormal = s.v4.set(plane.normal);"),
     (FEET,
      "a leg's maximum offset is its desired one",
      FEET_NODE,
@@ -575,6 +625,10 @@ MUTATIONS = [
 
 # label, path, old, new — each is one full GameTest run
 GAMETEST_MUTATIONS = [
+    ("a settings field the editor forgot to give a row to, so it never persists and the compiler reads its default",
+     EDITOR + "animgraph/nodes/FootPlacementEditorNode.java",
+     "    static final List<String> SETTINGS_FIELDS = List.of(\"pelvisBone\", \"ikFootRootBone\", \"plantSpeedMode\");",
+     "    static final List<String> SETTINGS_FIELDS = List.of(\"pelvisBone\", \"ikFootRootBone\");"),
     ("a nested table's options are read under the wrong prefix, so every nested value is its default",
      OPTIONS,
      "            String key = prefix.isEmpty() ? field.getName() : prefix + NESTED + field.getName();",

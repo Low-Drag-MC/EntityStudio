@@ -83,6 +83,13 @@ public class FootPlacementEditorNode extends SkeletalControlEditorNode {
         return ids;
     }
 
+    /** Every {@link FootPlacementSettings} field this node gives a home to — for the guard test. */
+    public static List<String> settingsFields() {
+        List<String> fields = new ArrayList<>(SETTINGS_FIELDS);
+        fields.addAll(TABLE_FIELDS);
+        return fields;
+    }
+
     // ---- the legs, as a list (the same caching as Leg IK's, for the same reason)
 
     private List<FootPlacementLegDefinition> legsCache = List.of();
