@@ -34,44 +34,14 @@ public final class MoveIntentBlocks {
     private MoveIntentBlocks() {
     }
 
+    @SuppressWarnings("unchecked")
     public static synchronized <T extends MoveIntentBlock> MoveIntentBlockType<T> register(
             String id, Supplier<T> factory, ESStateSchema<T> schema) {
-        return register(id, factory, schema, false);
-    }
-
-    /**
-     * Registers a block that is a <b>one-shot event</b> rather than a standing value.
-     *
-     * <p>The difference is what happens when a request is not simulated. Every other block is
-     * <i>absolute</i> — "the stick is here, crouch is held" — so a request that never runs costs
-     * nothing, because the next one restates the whole truth. An event says "this happened, once",
-     * and the requests after it deliberately say nothing about it
-     * ({@code MovementComponent.gatherInput}: <i>"the block is an event, and a request that does
-     * not carry it means no change"</i>). Lose that one request and the event is gone for ever —
-     * and unlike a position, nothing pulls it back, because a correction restores where a body was
-     * and not what it was asked to do.
-     *
-     * <p>⚠️⚠️⚠️ Measured, from a real session: the server's queue drops its oldest request when it
-     * overflows, which silently destroyed the {@code es:montage_move} START of an attack. The
-     * server then had no montage carrying the body while the client did, so the walk kept turning
-     * the held keys into travel on one side only — "一边平A一边移动" — and the correction that
-     * followed pushed that walk back onto the client. Seven of ten corrections in one session were
-     * this. {@link MoveIntent#carryEventsFrom} is what stops it.
-     */
-    public static synchronized <T extends MoveIntentBlock> MoveIntentBlockType<T> registerEvent(
-            String id, Supplier<T> factory, ESStateSchema<T> schema) {
-        return register(id, factory, schema, true);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static synchronized <T extends MoveIntentBlock> MoveIntentBlockType<T> register(
-            String id, Supplier<T> factory, ESStateSchema<T> schema, boolean oneShot) {
         MoveIntentBlockType<?> existing = BY_ID.get(id);
         if (existing != null) {
             return (MoveIntentBlockType<T>) existing;
         }
-        MoveIntentBlockType<T> type = new MoveIntentBlockType<>(id, factory, schema, BY_INDEX.size(),
-                oneShot);
+        MoveIntentBlockType<T> type = new MoveIntentBlockType<>(id, factory, schema, BY_INDEX.size());
         BY_ID.put(id, type);
         BY_INDEX.add(type);
         List<MoveIntentBlockType<?>> resorted = new ArrayList<>(BY_INDEX);

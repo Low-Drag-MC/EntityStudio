@@ -73,7 +73,7 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
                     .build();
 
     public static final MoveIntentBlockType<MontageMoveIntentBlock> TYPE =
-            MoveIntentBlocks.registerEvent("es:montage_move", MontageMoveIntentBlock::new, SCHEMA);
+            MoveIntentBlocks.register("es:montage_move", MontageMoveIntentBlock::new, SCHEMA);
 
     /**
      * This request's slice, or the shared defaults when it carries none — <b>read only</b>, as

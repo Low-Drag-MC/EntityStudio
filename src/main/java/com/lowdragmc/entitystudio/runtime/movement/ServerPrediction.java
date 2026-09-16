@@ -141,18 +141,8 @@ public final class ServerPrediction {
                 move.sanitise();
                 pending.put(move.seq(), move);
             }
-            // ⚠️⚠️⚠️ Skipping the oldest is right — a client too far ahead is better caught up with
-            // than followed — but its EVENTS have to survive the skip. A request's values are
-            // absolute and the next one restates them; an event happened once and nothing ever
-            // says it again, so dropping the request that carried one destroys it. Measured: this
-            // is what left the server with no montage carrying an attack while the client had one,
-            // seven times in a single session. See MoveIntent.carryEventsFrom.
             while (pending.size() > MAX_PENDING) {
-                Map.Entry<Integer, MoveIntent> skipped = pending.pollFirstEntry();
-                Map.Entry<Integer, MoveIntent> survivor = pending.firstEntry();
-                if (skipped != null && survivor != null) {
-                    survivor.getValue().carryEventsFrom(skipped.getValue());
-                }
+                pending.pollFirstEntry();
             }
             // the claim belongs to the newest move in the message, because that is the one the
             // client had applied when it measured itself

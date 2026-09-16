@@ -28,28 +28,13 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
     private final int index;
     private final ESStateSchema<T> schema;
     private final T defaults;
-    private final boolean oneShot;
 
-    MoveIntentBlockType(String id, Supplier<T> factory, ESStateSchema<T> schema, int index,
-                        boolean oneShot) {
+    MoveIntentBlockType(String id, Supplier<T> factory, ESStateSchema<T> schema, int index) {
         this.id = id;
         this.factory = factory;
         this.schema = schema;
         this.index = index;
-        this.oneShot = oneShot;
         this.defaults = factory.get();
-    }
-
-    /**
-     * Whether this block is an event that happens once — see
-     * {@link MoveIntentBlocks#registerEvent}.
-     *
-     * <p>What reads it is anything that may decline to simulate a request: a one-shot block has to
-     * be carried on to whichever request <i>is</i> simulated, where an absolute one can simply be
-     * superseded.
-     */
-    public boolean oneShot() {
-        return oneShot;
     }
 
     /** Namespaced and stable — {@code "es:character"}, {@code "mymod:parry"}. */

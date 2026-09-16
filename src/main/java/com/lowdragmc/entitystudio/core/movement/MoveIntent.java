@@ -220,39 +220,6 @@ public final class MoveIntent {
         return index < blocks.length ? (T) blocks[index] : null;
     }
 
-    /**
-     * <b>Takes over the one-shot events of a request that will never be simulated.</b>
-     *
-     * <p>Called when something decides to skip {@code dropped} — the server's queue overflowing is
-     * the case that exists today. Skipping the <i>values</i> of a request costs at most one tick of
-     * accuracy, and a correction exists for that; skipping its <b>events</b> loses them outright,
-     * because the requests after one deliberately say nothing about it and nothing ever restates
-     * them. See {@link MoveIntentBlocks#registerEvent}.
-     *
-     * <p>⚠️ An event this request <i>already</i> carries wins. The dropped one is older, and two
-     * events of the same kind in one tick is the newer one superseding the older exactly as it
-     * would have if both had been simulated in order — a montage START followed by a CANCEL must
-     * not come out as a START.
-     */
-    public void carryEventsFrom(MoveIntent dropped) {
-        for (MoveIntentBlockType<?> type : MoveIntentBlocks.sorted()) {
-            if (!type.oneShot()) {
-                continue;
-            }
-            MoveIntentBlock theirs = dropped.peekAt(type.index());
-            if (theirs == null || peekAt(type.index()) != null) {
-                continue;
-            }
-            block(type).copyFrom(theirs);
-        }
-    }
-
-    /** The slice at a registered index, without needing its static type. */
-    @Nullable
-    private MoveIntentBlock peekAt(int index) {
-        return index < blocks.length ? blocks[index] : null;
-    }
-
     /** Same request, different number — what redundant resends of one tick's input are. */
     public MoveIntent withSeq(int seq) {
         MoveIntent copy = copy();
