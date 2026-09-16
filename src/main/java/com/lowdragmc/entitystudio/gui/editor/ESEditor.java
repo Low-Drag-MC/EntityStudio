@@ -160,6 +160,8 @@ public class ESEditor extends Editor {
         this.leftWindow.getLeftTop().addView(hierarchyView);
         this.centerWindow.getLeftTop().addView(sceneView);
         hierarchyView.setEditor(this);
+        // the library current with its files the moment a person is about to work in it
+        com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.checkAll();
         // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
         // because a proxy belongs to one document and the preview panels build adapters of their own.
         sceneView.adapter.setOnSelect(this::onObjectSelected);

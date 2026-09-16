@@ -32,6 +32,7 @@ public class ClientCommands {
         return List.of(
                 (LiteralArgumentBuilder<S>) exampleCommand(),
                 (LiteralArgumentBuilder<S>) spikesCommand(),
+                (LiteralArgumentBuilder<S>) feetLogCommand(),
                 (LiteralArgumentBuilder<S>) createLiteral("entitystudio_editor").executes(context -> {
                     if (Platform.getMinecraftServer() != null && !Platform.getMinecraftServer().isSingleplayer()) {
                         context.getSource().sendFailure(Component.literal("This command can only be used in singleplayer"));
@@ -55,6 +56,22 @@ public class ClientCommands {
                     return 1;
                 })
         );
+    }
+
+    /** {@code /entitystudio_feetlog [seconds]} — see {@link FeetLog}. */
+    private static LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack> feetLogCommand() {
+        return createLiteral("entitystudio_feetlog")
+                .executes(context -> {
+                    FeetLog.armFor(10);
+                    return 1;
+                })
+                .then(com.mojang.brigadier.builder.RequiredArgumentBuilder
+                        .<net.minecraft.commands.CommandSourceStack, Integer>argument("seconds",
+                                com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 120))
+                        .executes(context -> {
+                            FeetLog.armFor(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "seconds"));
+                            return 1;
+                        }));
     }
 
     /**
@@ -217,6 +234,10 @@ public class ClientCommands {
                                 + "written in Java, for comparison"));
                 return 1;
             }
+            // the file on disk first — an example is built from the model as it is now, not as it
+            // was when the library last looked (SourceCache.checkAll says why that differs)
+            int checked = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.checkAll();
+            source.sendSystemMessage(Component.literal("[es] checked " + checked + " source model(s) against their files"));
             String prefab;
             String next;
             // ⚠️ How it is meant to be worn. `replace` is CONTROL, so the prefab DRIVES the body and

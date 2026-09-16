@@ -137,6 +137,59 @@ public final class SourceCache {
         }
     }
 
+    /**
+     * Every source in the library checked against its file, and re-parsed where the file changed —
+     * Unreal's auto-reimport, done at the moments a person would expect the library to be current:
+     * opening the editor, building an example.
+     *
+     * <p>⚠️ Without this the check only ran when the source panel was asked (a double-click on the
+     * tile), and nothing else ever asked: a corrected {@code hf_man.glb} sat on disk for an evening
+     * while every character built from the library kept the old file's feet, and the scenarios,
+     * which do ask, stayed green.
+     *
+     * <p>⚠️⚠️ <b>A stamp, not a hash.</b> {@link #ensureParsed} decides by content, which means
+     * reading every byte of every model — tens to hundreds of megabytes across a real library, on
+     * the thread that is drawing the editor. Here the file's length and timestamp are compared
+     * against what the cache recorded when it was built, and only a source whose stamp moved is
+     * opened at all. A cache written before the stamp existed has none, and is read once to gain
+     * one. Editing a file without moving either is the case this misses, and the source panel's own
+     * double-click is still there for it.
+     *
+     * @return how many sources were checked
+     */
+    public static int checkAll() {
+        int[] checked = {0};
+        com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.forEachEntry(
+                com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE, (name, model) -> {
+                    checked[0]++;
+                    if (!stampMatches(model)) {
+                        ensureParsed(model);
+                    }
+                });
+        return checked[0];
+    }
+
+    /**
+     * Whether the source file is the same length and age the cache was built from — the cheap half
+     * of {@link #ensureParsed}'s question, answered without opening the model.
+     */
+    private static boolean stampMatches(SourceModel source) {
+        init();
+        File file = new File(sourcesDir(), source.fileName());
+        if (!file.isFile()) {
+            return false;
+        }
+        try {
+            CompoundTag manifest = NbtIo.read(new File(cacheDir(source.uuid()), "manifest.nbt").toPath());
+            return manifest != null
+                    && manifest.contains("fileLength")
+                    && manifest.getLong("fileLength") == file.length()
+                    && manifest.getLong("fileModified") == file.lastModified();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Parses (or re-parses when stale) a source into its cache. */
     public static List<ImportIssue> ensureParsed(SourceModel source) {
         init();   // first import must show up too, even before the source panel was built
@@ -236,6 +289,9 @@ public final class SourceCache {
             manifest.putString("sourceHash", sourceHash);
             manifest.putInt("settingsHash", settingsHash);
             manifest.putString("fileName", source.fileName());
+            // the stamp {@link #checkAll} looks at before it decides to read the file at all
+            manifest.putLong("fileLength", file.length());
+            manifest.putLong("fileModified", file.lastModified());
             // per-mesh material binding (slot -> material asset name): import metadata, NOT
             // part of the mesh asset — meshes are pure geometry. Consumed by PrefabBuilder.
             CompoundTag bindings = new CompoundTag();

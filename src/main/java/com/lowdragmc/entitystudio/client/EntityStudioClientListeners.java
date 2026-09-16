@@ -57,5 +57,6 @@ public class EntityStudioClientListeners {
         var level = net.minecraft.client.Minecraft.getInstance().level;
         StudioProfiler.onFrame(level == null ? 0
                 : com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.activeCount(level));
+        FeetLog.onFrame();
     }
 }
