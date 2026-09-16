@@ -46,19 +46,41 @@ public final class BoneAnchor implements FxAnchor {
         return bone;
     }
 
+    /**
+     * The named bone, else <b>the animated body's own transform</b> — position and orientation both.
+     *
+     * <p>⚠️⚠️⚠️ The body fallback used to be two different answers depending on where the effect
+     * was playing, and one of them threw the orientation away. In a world it was
+     * {@code dest.translation(entity centre)} — a pure-translation matrix, so the rotation was not
+     * merely the entity's but <b>identity</b>: an attached effect with no bone followed the body
+     * around and never turned with it. In a preview, which has no entity, the very same notify took
+     * the {@link ObjectAnchor} path and got a full transform. So "attached, no bone" meant one thing
+     * while authoring and another in the game, and neither was written down.
+     *
+     * <p>It is one answer now, and it is Unreal's: {@code GetSocketTransform} with no socket returns
+     * the <b>component's</b> transform, rotation included, and a skeletal mesh component's origin is
+     * where the body stands rather than its centre. The animated object is that component.
+     *
+     * <p>⚠️ Two consequences worth knowing before reaching for it: an effect with no bone now turns
+     * with the body, and it sits at the body's origin rather than half its height up. Both are what
+     * the preview has always shown.
+     */
     @Override
     public boolean world(Matrix4f dest, float partialTicks) {
         if (!bone.isEmpty() && bones.boneWorld(bone, dest, partialTicks)) {
             return true;
         }
+        if (body != null && ObjectAnchor.worldOf(body, dest, scratch, partialTicks)) {
+            return true;
+        }
         if (host != null) {
-            // the body's centre where the body is drawn this frame: the interpolated position, half
-            // the height up — the bounding box itself is at the tick's position
+            // nothing animated to ask — a script naming a bone on a body with no tree. The entity's
+            // own placement, which at least carries where it is
             Vec3 at = host.getPosition(partialTicks);
             dest.translation((float) at.x, (float) at.y + host.getBbHeight() / 2f, (float) at.z);
             return true;
         }
-        return body != null && ObjectAnchor.worldOf(body, dest, scratch, partialTicks);
+        return false;
     }
 
     @Override

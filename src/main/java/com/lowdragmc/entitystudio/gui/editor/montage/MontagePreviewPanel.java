@@ -340,13 +340,20 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 // playhead to the end of the montage from wherever the author was looking.
                 if (playingAsset != null) {
                     if (state.loopPlayback()) {
-                        // Persona's transport loop: a chain that leads nowhere starts over
+                        // ⚠️⚠️ Back to where this run STARTED, not to zero. A montage is a set of
+                        // sections an author previews one at a time, and starting over at the top
+                        // meant that previewing the second or third stage of a chain was
+                        // impossible: it played once and then looped the first stage for ever.
                         fxScrub.looped(state.clearFxOnLoop());
-                        restartAt(montages, asset, 0f, false);
+                        restartAt(montages, asset, playedFrom, false);
                         return;
                     }
-                    // blended out at the end of a chain that leads nowhere — Persona stops there too
-                    state.setPlayhead(state.document.duration());
+                    // ⚠️⚠️⚠️ The end of the SECTION that ran out, which is where the runtime parks
+                    // it — MontageInstance.advance, "ran off the end with nowhere to go: park just
+                    // inside the last section". The montage's whole duration is a different place
+                    // whenever the chain ended anywhere but the last section, and showing the
+                    // author a pose the game will never hold is the worst thing a preview can do.
+                    state.setPlayhead(endOfRun(asset));
                 }
                 state.setPlaying(false);
                 playingAsset = null;
@@ -364,9 +371,26 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 fxScrub.looped(state.clearFxOnLoop());
             }
             lastInstancePosition = instance.position();
+            lastInstanceSection = instance.currentSectionIndex();
             lastPlacedPosition = instance.position();   // the driver carried the body here itself
             state.setPlayhead(instance.position());
         } else if (instance != null) {
+            // ⚠️⚠️⚠️ A montage that has begun blending out is not something to scrub — it is on its
+            // way to contributing nothing, and its weight is what decides whether the body is posed
+            // at all. Dragging the playhead across the end of a chain leaves exactly that: an
+            // instance still valid enough for setPosition to move, with a weight already on its way
+            // to zero, so the number and the effects follow the drag (both are driven by the
+            // playhead) and the POSE stops answering. That is "拖动时间标…动画不更新（vfx是正常采样
+            // 更新的）".
+            //
+            // ⚠️ And it does not recover on its own: the blend finishes on elapsed time, a paused
+            // preview hands it none, so the instance never terminates and the branch below that
+            // would have rebuilt it is never reached. Rebuilding here is what a scrub means — show
+            // me the pose at this time.
+            if (instance.isStopped()) {
+                restartAt(montages, asset, state.playhead(), true);
+                return;
+            }
             if (Math.abs(instance.position() - state.playhead()) > MontageDocument.TIME_EPSILON) {
                 montages.setPosition(state.playhead(), null);
             }
@@ -389,6 +413,24 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
     /** The montage position the body currently stands for; what a scrub moves it from. */
     private float lastPlacedPosition;
+
+    /** Where the run in progress began — what a transport loop comes back to. */
+    private float playedFrom;
+    /** The section the instance was last seen in, so its end is known once the instance is gone. */
+    private int lastInstanceSection = -1;
+
+    /**
+     * Where a run that ran out of links leaves the playhead: the end of the section it was in.
+     *
+     * <p>Falls back to the whole asset when the section is not known — a run that never reported
+     * one — because a playhead past the end is worse than a playhead at it.
+     */
+    private float endOfRun(Montage asset) {
+        if (lastInstanceSection < 0 || lastInstanceSection >= asset.sectionCount()) {
+            return state.document.duration();
+        }
+        return Math.min(asset.sectionEnd(lastInstanceSection), state.document.duration());
+    }
 
     /**
      * Stands the body where root motion would have carried it by {@code position}: Ignore keeps it
@@ -466,6 +508,10 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             lastPlacedPosition = position;
         }
         lastInstancePosition = position;
+        // ⚠️ Where this run began, so a transport loop can come back to it — see followTransport.
+        // Not zero: an author previewing the third stage of a chain means to watch the third stage.
+        playedFrom = position;
+        lastInstanceSection = asset.sectionIndexFromPosition(position);
         state.setPlayhead(position);
         if (asset.length() > 0f && asset.hasValidSlotSetup()) {
             followPreviewSlot(asset);

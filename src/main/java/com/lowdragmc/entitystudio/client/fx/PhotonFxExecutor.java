@@ -106,7 +106,18 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         resetFinishedNotification();
         runtime = fx.createRuntime();
         if (anchor.world(anchorMatrix, ClientFrames.partialTicks())) {
-            place(runtime.getRoot());
+            // ⚠️⚠️⚠️ At FULL weight, whatever {@link #follow} says. The two questions the follow
+            // weight used to answer are different ones: "do I keep up with the anchor from now on"
+            // and "where do I begin". Taking the spawn through the blend meant an effect the author
+            // had not attached began at zero weight — its placement lerped all the way back to the
+            // runtime root's own origin — so the anchor AND the author's offset, rotation and scale
+            // were all multiplied away, and the effect sat at the tree's origin no matter what was
+            // typed into it. That is "如果不勾选attached，就不能设置transform了".
+            //
+            // Unreal spawns an unattached emitter AT the socket's transform and leaves it there
+            // ({@code SpawnEmitterAttached} with {@code bAutoAttach} false is still spawned at the
+            // socket); only following afterwards is what attaching buys.
+            place(runtime.getRoot(), 1f);
         }
         runtime.emit(this, delay);
     }
@@ -152,7 +163,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         if (!anchor.world(anchorMatrix, partialTicks)) {
             return;
         }
-        place(fxObject);
+        place(fxObject, follow);
     }
 
     /**
@@ -160,10 +171,10 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      * author's — and the whole thing is taken by {@link #follow}, so a half-attached effect sits
      * halfway between where it let go and where the anchor has got to.
      */
-    private void place(IFXObject root) {
+    private void place(IFXObject root, float weight) {
         anchorMatrix.transformPosition(offset, position);
         anchorMatrix.getNormalizedRotation(orientation).mul(rotation);
-        if (follow < 1f) {
+        if (weight < 1f) {
             if (!holding) {
                 // the first frame of a partial follow: remember where it is, or the blend would have
                 // nothing to come from and would snap to the anchor
@@ -171,8 +182,8 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
                 releasedOrientation.set(root.transform().localRotation());
                 holding = true;
             }
-            position.set(released).lerp(position, follow);
-            orientation.set(releasedOrientation.slerp(orientation, follow, new Quaternionf()));
+            position.set(released).lerp(position, weight);
+            orientation.set(releasedOrientation.slerp(orientation, weight, new Quaternionf()));
         } else {
             holding = false;
         }
