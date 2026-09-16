@@ -320,6 +320,11 @@ public class DeformVerifyScenario implements UIScenario {
                     ctx.log("pool: " + DeformScheduler.pool().used() + " of "
                             + DeformScheduler.pool().capacity() + " vertices, "
                             + DeformScheduler.pool().slotCount() + " slot(s)");
+                    // ⚠️ The ceiling itself is not reachable from here — it takes thousands of
+                    // subjects — so the number is logged rather than asserted. What that catches is
+                    // the setting being wired to nothing, which would read as the wrong figure.
+                    ctx.log("pool budget: " + (DeformPool.budgetBytes() >> 20) + " MiB ("
+                            + DeformPool.budgetBytes() / 16 + " vertices)");
                     return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) > 0;
                 })
                 // ⚠️⚠️⚠️ THE CLAIM THIS WHOLE DESIGN RESTS ON, and until now it was only ever

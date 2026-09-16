@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.render.deform;
 
+import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
@@ -38,13 +39,20 @@ import java.util.Map;
 public final class DeformPool implements AutoCloseable {
 
     /**
-     * How much VRAM deformed geometry may hold, before it starts turning subjects away.
+     * How much VRAM deformed geometry may hold, before it starts turning subjects away —
+     * {@code ESClientConfig}, default 64 MiB.
      *
-     * <p>64 MB is four million vertices — about two hundred twenty-thousand-vertex characters, or
+     * <p>64 MiB is four million vertices: about two hundred twenty-thousand-vertex characters, or
      * two thousand foxes. For scale, Unreal's own visualisation calls a <i>single</i> mesh over
      * 10 MB red.
+     *
+     * <p>⚠️ Read per call rather than cached, because it is a setting now. Lowering it does not
+     * shrink a pool that has already grown — {@link #ensureCapacity} only ever grows — so a change
+     * lands when the pool is next released, which is world unload or re-import.
      */
-    public static final int BUDGET_BYTES = 64 << 20;
+    public static int budgetBytes() {
+        return ESClientConfig.deformPoolBudgetBytes();
+    }
 
     /** Frames a slot survives without being asked for, before its space goes back. */
     private static final int KEEP_FRAMES = 60;
@@ -144,7 +152,7 @@ public final class DeformPool implements AutoCloseable {
         if (allocator.largestFree() >= vertices) {
             return;
         }
-        int budgetVertices = BUDGET_BYTES / MeshStreams.GEOMETRY_STRIDE;
+        int budgetVertices = budgetBytes() / MeshStreams.GEOMETRY_STRIDE;
         if (allocator.capacity() >= budgetVertices) {
             return;   // at the budget: whoever does not fit is turned away
         }

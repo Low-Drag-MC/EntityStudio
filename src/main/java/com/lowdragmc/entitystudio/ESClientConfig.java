@@ -1,0 +1,58 @@
+package com.lowdragmc.entitystudio;
+
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+/**
+ * Client settings — things about this machine's video memory, not about the world.
+ *
+ * <p>A {@code CLIENT} config, so it lives in the player's own {@code config/} and never travels:
+ * two players in one world may have very different cards, and nothing here changes what anybody
+ * sees, only what it costs them.
+ */
+public final class ESClientConfig {
+
+    public static final ModConfigSpec SPEC;
+    private static final ModConfigSpec.IntValue DEFORM_POOL_BUDGET_MIB;
+
+    /** What {@link #deformPoolBudgetBytes()} answers before the config file has been read. */
+    private static final int DEFAULT_BUDGET_MIB = 64;
+
+    static {
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        builder.comment("Rendering").push("rendering");
+        DEFORM_POOL_BUDGET_MIB = builder
+                .comment("Video memory, in MiB, for cached deformed vertices.",
+                        "",
+                        "A skinned character whose vertices are cached costs 16 bytes per vertex"
+                                + " here — about 2400 small mobs or 200 detailed characters at 64.",
+                        "A character that does not fit is not dropped: it skins in the vertex shader"
+                                + " instead, which looks identical.",
+                        "",
+                        "This matters most with a shader pack, where caching is not optional — the"
+                                + " pack's own entity program cannot skin, so a character that does"
+                                + " not fit is drawn without the pack's shading.",
+                        "Takes effect on the next world load.")
+                .defineInRange("deformPoolBudgetMiB", DEFAULT_BUDGET_MIB, 16, 4096);
+        builder.pop();
+        SPEC = builder.build();
+    }
+
+    private ESClientConfig() {
+    }
+
+    /**
+     * The deformation pool's ceiling in bytes.
+     *
+     * <p>⚠️ Read through a guard rather than directly: a config value throws until its file has
+     * loaded, and this is reachable from a render path that a test can reach earlier than that.
+     */
+    public static int deformPoolBudgetBytes() {
+        int mib = DEFAULT_BUDGET_MIB;
+        try {
+            mib = DEFORM_POOL_BUDGET_MIB.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            // not loaded yet — the default is the same number the file would have said
+        }
+        return mib << 20;
+    }
+}

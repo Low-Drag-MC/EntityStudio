@@ -97,7 +97,8 @@ public final class IrisDrawCall {
         // under a pack precisely so this is reachable, but the pool can still be full.
         if (skinned && slot == null) {
             IrisCompat.degrade("skinned_without_slot", "a skinned mesh could not get a deformation "
-                    + "pool slot, so it is drawn unshaded — raise the pool budget");
+                    + "pool slot, so it is drawn without the pack's shading — raise "
+                    + "rendering.deformPoolBudgetMiB in entitystudio-client.toml");
             return false;
         }
         ShaderInstance shader = IrisCompat.entityShader(material.blends());
