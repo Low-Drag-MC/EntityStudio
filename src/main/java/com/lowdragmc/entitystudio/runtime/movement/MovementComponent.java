@@ -677,7 +677,7 @@ public abstract class MovementComponent extends ESComponent
             if (montageRequested && montageRequest.isStart()) {
                 return true;
             }
-            montageRequest.cancel();
+            montageRequest.cancel(montageRef);
         } else {
             montageRequest.start(montageRef, startPosition, playRate);
         }
@@ -711,7 +711,12 @@ public abstract class MovementComponent extends ESComponent
         MoveDebug.montageEvent(host != null && host.level().isClientSide ? "client ran" : "server ran",
                 stream != null ? stream.lastAppliedSeq() : nextSeq - 1,
                 request.op, request.montageRef, true);
-        boolean changed = state.layered.cancel(MontageRootMotionMove.TYPE);
+        // ⚠️⚠️ A START replaces whatever is running, so it cancels by kind; a CANCEL ends the one
+        // montage it names — see MontageMoveIntentBlock.cancel(String). An exit that arrives after
+        // the next montage has already started must not take the newcomer's travel with it.
+        boolean changed = request.isStart()
+                ? state.layered.cancel(MontageRootMotionMove.TYPE)
+                : cancelTravelOf(request.montageRef);
         if (request.isStart()) {
             var montage = env.assets == null ? null : env.assets.montage(request.montageRef);
             if (montage == null) {
@@ -728,6 +733,27 @@ public abstract class MovementComponent extends ESComponent
         if (changed) {
             markStateDirty();
         }
+    }
+
+    /**
+     * Ends the montage travel {@code ref} names, or all of it when {@code ref} is empty.
+     *
+     * <p>⚠️ By reference rather than by identity, unlike the component's own book-keeping: the two
+     * ends build their own move objects from the same request, so there is no shared object to
+     * compare — the name is the only thing both sides agree on, and it is enough to tell a dodge's
+     * travel from an attack's.
+     */
+    private boolean cancelTravelOf(String ref) {
+        if (ref == null || ref.isEmpty()) {
+            return state.layered.cancel(MontageRootMotionMove.TYPE);
+        }
+        boolean removed = false;
+        for (var move : List.copyOf(state.layered.moves())) {
+            if (move instanceof MontageRootMotionMove montage && ref.equals(montage.montageRef)) {
+                removed |= state.layered.cancel(move);
+            }
+        }
+        return removed;
     }
 
     public void stopMovementImmediately() {

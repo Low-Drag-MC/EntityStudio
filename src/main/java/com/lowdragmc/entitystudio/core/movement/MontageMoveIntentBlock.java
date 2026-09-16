@@ -115,10 +115,26 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         return this;
     }
 
-    /** Fills this in as a CANCEL. */
+    /** Fills this in as a CANCEL of whatever montage travel is running. */
     public MontageMoveIntentBlock cancel() {
+        return cancel("");
+    }
+
+    /**
+     * Fills this in as a CANCEL of <b>one named montage's</b> travel.
+     *
+     * <p>⚠️⚠️⚠️ A cancel that names nothing ends whatever is running, and what is running is very
+     * often no longer the thing the sender meant. A montage cut short by its own cancel window
+     * reports that it ended one or more ticks <i>after</i> the montage that cut it has started, so
+     * the dodge's exit ended the attack's travel — on both ends, identically, which is why it
+     * produced no correction to notice it by and simply left the player walking through their own
+     * attack. Naming it makes an exit that arrives late a no-op instead.
+     *
+     * <p>{@code ""} still means "whatever is running", for a caller that genuinely means that.
+     */
+    public MontageMoveIntentBlock cancel(String ref) {
         op = CANCEL;
-        montageRef = "";
+        montageRef = ref == null ? "" : ref;
         startPosition = 0f;
         playRate = 1f;
         return this;

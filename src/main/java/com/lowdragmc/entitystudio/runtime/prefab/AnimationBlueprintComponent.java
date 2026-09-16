@@ -638,7 +638,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (mover == null) {
                 return;
             }
-            if (byRequest && mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, "", 0f, 1f)) {
+            // ⚠️ Named, so that an exit arriving after the next montage has started is a no-op
+            // rather than a theft — see MontageMoveIntentBlock.cancel(String).
+            if (byRequest && mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, assetRef, 0f, 1f)) {
                 // ends on both ends on the tick the request names; the montage's own end reaches
                 // the server k ticks after it happened here, and must not be what ends the move
                 carriedMove = null;

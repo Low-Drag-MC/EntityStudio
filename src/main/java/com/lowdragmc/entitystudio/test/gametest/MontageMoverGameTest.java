@@ -359,6 +359,50 @@ public class MontageMoverGameTest {
     }
 
     /**
+     * <b>A montage's exit arriving a tick late does not take the next montage's travel.</b>
+     *
+     * <p>⚠️⚠️⚠️ The same invariant as {@link #aMontageEndingTakesOnlyTheTravelItAnchored}, one layer
+     * down: that one is about the copy that queued a move itself, this one is about the request
+     * stream, where a CANCEL used to name nothing at all and so ended whatever was running.
+     *
+     * <p>It is the half of "边平A边移动" that survived every earlier fix, and it survived precisely
+     * because it goes wrong <b>identically on both ends</b> — the request is the same request, so
+     * the two agree, no correction is issued, and nothing in the movement logs shows it. What a
+     * player sees is an attack with no lunge that their held key walks them through.
+     *
+     * <p>The sequence: a dodge is cut short by its cancel window on the tick the attack starts, so
+     * the attack's START rides tick N and the dodge's own exit is reported on N+1.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLateExitDoesNotCancelTheMontageThatReplacedIt(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+
+        // the attack's travel, installed by its own request
+        tickWith(mover, startRequest(1, 0f));
+        MontageRootMotionMove attack = montageMove(mover);
+        assertTrue(helper, "the attack's travel is carrying the body", attack != null);
+
+        // and now the dodge — a DIFFERENT montage — reports that it ended, one tick late
+        MoveIntent late = new MoveIntent(2);
+        late.block(MontageMoveIntentBlock.TYPE).cancel("some_other_dodge");
+        tickWith(mover, late);
+        assertTrue(helper, "the attack's travel survived somebody else's exit: "
+                + mover.state().layered.moves(), montageMove(mover) != null);
+
+        // ⚠️ and the attack's OWN exit still ends it, or this would be a fix that never cancels
+        MoveIntent mine = new MoveIntent(3);
+        mine.block(MontageMoveIntentBlock.TYPE).cancel(MONTAGE_REF);
+        tickWith(mover, mine);
+        assertTrue(helper, "its own exit ended it", montageMove(mover) == null);
+        helper.succeed();
+    }
+
+    /**
      * <b>A montage ending takes the travel it anchored, and nothing else.</b>
      *
      * <p>⚠️⚠️⚠️ Found in a player's log, not by reading. The server stands down from carrying a
