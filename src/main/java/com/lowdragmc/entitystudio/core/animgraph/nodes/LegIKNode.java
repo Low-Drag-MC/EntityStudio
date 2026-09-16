@@ -321,8 +321,14 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
         // both forwards made perpendicular to hip→foot: (Z × X) × Z
         perpendicular(footAxisZ, fkForward, s.d);
         perpendicular(footAxisZ, ikForward, s.d);
-        IkMath.safeNormalize(fkForward);
-        IkMath.safeNormalize(ikForward);
+        // ⚠️ Not normalised, because Unreal does not normalise them either
+        // (AnimNode_LegIK.cpp:818-822 hands the double cross product straight on). A double cross
+        // product of unit vectors is as long as the sine of the angle between them, and
+        // FindBetweenNormals, which assumes unit input, turns by less than the full angle when it is
+        // shorter — so Unreal's knee twist correction is gentler than the geometry asks for.
+        // Normalising first would correct that and make this leg turn further than the same leg
+        // turns in Unreal, which is not a difference worth having in the one correction that already
+        // put this character's knees on backwards (doc 36 §9.6).
         return rotateLegByDeltaNormals(fkForward, ikForward, leg, s);
     }
 

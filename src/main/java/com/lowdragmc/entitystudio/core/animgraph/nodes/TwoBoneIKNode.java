@@ -205,8 +205,15 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
             if (effectorInBoneSpace && settings.takeRotationFromEffectorSpace) {
                 s.endRot.set(s.effectorRot);
             } else if (settings.maintainEffectorRelRot) {
-                // EndBoneLocal × LowerLimbCS: the end keeps its local rotation under the moved shin
+                // ⚠️ The whole transform, not only the rotation: Unreal writes
+                // {@code EndBoneCSTransform = EndBoneLocalTransform * LowerLimbCSTransform}
+                // (AnimNode_TwoBoneIK.cpp:187), so the end bone hangs off the solved shin at the
+                // length the animation gave it. Keeping the solved position instead only agreed
+                // while the limb was not stretched — with AllowStretching on and the target out of
+                // reach, Unreal's end bone stays short of the target and ours reached it.
                 s.jointRot.mul(s.endLocalRot, s.endRot);
+                s.endPos.set(s.endLocalPos).mul(s.jointScale);
+                s.jointRot.transform(s.endPos).add(s.jointPos);
             }
             out.add(end).translationRotateScale(s.endPos, s.endRot, s.endScale);
         }
@@ -234,7 +241,16 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
                     model.matrix(parent).transformPosition(outPos);
                 }
                 if (outRot != null) {
-                    outRot.identity();
+                    // ⚠️ The parent's own rotation, not the identity. Unreal composes the whole
+                    // transform — {@code InOutBoneSpaceTM *= ParentTM} (AnimationRuntime.cpp:2560) —
+                    // and the input rotation is the identity, so what comes out is the parent's.
+                    // Left at the identity, TakeRotationFromEffectorSpace pinned the end bone to the
+                    // rig's own axes instead of turning with the bone the target hangs from.
+                    if (parent >= 0) {
+                        model.matrix(parent).getUnnormalizedRotation(outRot).normalize();
+                    } else {
+                        outRot.identity();
+                    }
                 }
             }
             case WorldSpace -> {

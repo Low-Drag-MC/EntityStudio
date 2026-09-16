@@ -40,7 +40,14 @@ public final class FootPlacementPelvisSettings {
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float heelLiftRatio = 0.5f;
 
-    /** Unreal's {@code PelvisHeightMode}. */
+    /**
+     * Unreal's {@code PelvisHeightMode}. ⚠️ <b>Read by nothing</b>, here or in Unreal: 5.8 declares
+     * the enum and the field ({@code AnimNode_FootPlacement.h:335, :397}) and never looks at either
+     * — {@code SolvePelvis} takes every leg whatever it says. Carried so a blueprint written here
+     * still means the same thing there, and so the setting does not quietly reappear the day Unreal
+     * starts reading it. Same treatment as {@code separationStiffness} in the interpolation
+     * settings, and for the same reason.
+     */
     @Configurable(name = "es.foot_placement.pelvis_height_mode", tips = "es.foot_placement.pelvis_height_mode.tips")
     public PelvisHeightMode pelvisHeightMode = PelvisHeightMode.AllLegs;
 

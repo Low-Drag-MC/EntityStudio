@@ -105,18 +105,25 @@ public final class Trs {
         return this;
     }
 
-    /** {@code this = source⁻¹}. */
+    /**
+     * {@code this = source⁻¹} — Unreal's {@code FTransform::Inverse}:
+     * {@code InvTranslation = InvRotation * (InvScale3D * -Translation)}
+     * ({@code TransformNonVectorized.h:309}), which is <b>scale first, then rotation</b>.
+     *
+     * <p>⚠️ Under a non-uniform scale that is not the exact inverse of this transform — applying it
+     * gives {@code R⁻¹(S⁻¹(q - T))} where the true inverse is {@code S⁻¹(R⁻¹(q - T))} — and Unreal
+     * has the same gap, for the same reason: its transform composition is not closed over a rotated
+     * non-uniform scale either. Copied as it stands rather than corrected, so a rig behaves here the
+     * way the same rig behaves in Unreal. Every bone in this project's rigs is uniformly scaled,
+     * where the two agree exactly.
+     */
     public Trs invert(Trs source) {
         float isx = safeReciprocal(source.scale.x);
         float isy = safeReciprocal(source.scale.y);
         float isz = safeReciprocal(source.scale.z);
-        float tx = -source.translation.x;
-        float ty = -source.translation.y;
-        float tz = -source.translation.z;
         rotation.set(source.rotation).conjugate();
-        translation.set(tx, ty, tz);
+        translation.set(-source.translation.x * isx, -source.translation.y * isy, -source.translation.z * isz);
         rotation.transform(translation);
-        translation.mul(isx, isy, isz);
         scale.set(isx, isy, isz);
         return this;
     }

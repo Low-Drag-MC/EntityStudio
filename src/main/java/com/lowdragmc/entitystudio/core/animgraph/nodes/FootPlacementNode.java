@@ -567,8 +567,21 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         float divisor = minToAvg + minToMax;
         float pelvisOffsetZ = Math.abs(divisor) < IkMath.KINDA_SMALL
                 ? desiredOffsetMin : desiredOffsetMin + (minToAvg * minToMax) / divisor;
-        // the hips kept from over-compression — Unreal's Clamp, lower bound first
-        pelvisOffsetZ = pelvisOffsetZ < minOffsetMax ? minOffsetMax : Math.min(pelvisOffsetZ, maxOffsetMin);
+        // The hips kept inside what every leg can take — Unreal's
+        // FMath::Clamp(PelvisOffsetZ, MinOffsetMax, MaxOffsetMin) (:1974), spelled the way Unreal
+        // spells it: Max(Min(X, MaxValue), MinValue) (UnrealMathUtility.h:594).
+        //
+        // The two bounds do cross — one foot far enough above the other and the high leg's
+        // compression bound rises past the low leg's extension bound, with no offset suiting both —
+        // and Unreal's spelling hands that tie to the lower argument, so the high leg keeps its pose
+        // and the low leg over-extends for the heel lift and the pull towards the hip to clean up.
+        // ⚠️ But the tie never reaches here: each leg's desired offset lies inside its own maximum,
+        // so the minimum taken over the legs keeps desiredOffsetMin <= maxOffsetMin, minToMax >= 0,
+        // and the blend above lands inside [desiredOffsetMin, maxOffsetMin] — already below
+        // minOffsetMax whenever the bounds cross. Both spellings therefore return the same number;
+        // this one is here because it is Unreal's. Measured, not assumed: the mutation that swaps it
+        // for "X < min ? min : min(X, max)" survives the whole suite (tools/mutate_ik.py says why).
+        pelvisOffsetZ = Math.max(Math.min(pelvisOffsetZ, maxOffsetMin), minOffsetMax);
         pelvisOffsetDelta.fma(-pelvisOffsetZ, APPROACH_CS);
         s.pelvisCS.translation.add(pelvisOffsetDelta);
     }
@@ -827,7 +840,6 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
     /** {@code ProcessFootAlignment}: the lock, the plant plane, and the foot aligned onto it. */
     private void processFootAlignment(Bound s, Leg leg, Matrix4f rigToWorld, float dt) {
         FootPlacementPlantSettings plant = settings.plantSettings;
-        FootPlacementInterpolationSettings interp = settings.interpolationSettings;
         if (plant.reconstructWorldPlantFromVelocity) {
             // last frame's plant in the rig, minus what the character's velocity moved it
             leg.alignedFootWS.mul(s.componentToWorld, leg.alignedFootCS);

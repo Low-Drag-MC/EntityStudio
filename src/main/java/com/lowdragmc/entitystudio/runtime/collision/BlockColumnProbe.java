@@ -32,6 +32,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * writes only). A read that races a write sees either the old block or the new one, never a torn
  * one — and a foot planted on the wrong block for a frame is the whole of the harm.
  *
+ * <p>⚠️ That argument covers the <b>bit storage</b>, not the <b>palette</b> in front of it: growing
+ * the palette is ordinary writes, ordered before the storage write but published to nobody, so a
+ * racing reader can be handed an id the palette does not yet admit to having. {@link #blockAt} says
+ * what is done about it. The two readings of the entity — {@code floorLocation} and
+ * {@code velocity} — are safe for the same reason as the chunk array: {@code Vec3} is final all the
+ * way down and the game thread replaces it whole.
+ *
  * <p>⚠️ The <b>server</b> chunk source is not like that: off its thread it parks the caller on the
  * main thread and allocates a future to do it. So this probe is installed for a client level only
  * ({@code AnimationBlueprintComponent}); a server-side graph keeps {@link GroundProbe#NONE}.
@@ -145,6 +152,29 @@ public final class BlockColumnProbe implements GroundProbe {
      * {@code bottom}, or {@link #NOTHING}. A surface above {@code top} — the probe starting inside a
      * block — counts as a hit at {@code top}, which is where a sweep that starts penetrating reports.
      */
+    /**
+     * One block, read from the worker, with the one race the class note cannot argue away turned
+     * into air.
+     *
+     * <p>⚠️ The "old block or the new one, never a torn one" argument holds for the bit storage,
+     * whose {@code long[]} the game thread swaps as a unit. It does <b>not</b> hold for the palette
+     * in front of it: {@code PalettedContainer.set} grows the palette with ordinary writes
+     * ({@code LinearPalette} writes {@code values[size]} and then {@code size++}) before it writes
+     * the storage, and nothing publishes those writes to this thread. Placing a block of a kind that
+     * section has never held, on the tick a foot is probing it, can hand the reader an id the
+     * palette does not admit to having yet — {@code MissingPaletteEntryException}, wrapped into a
+     * {@code ReportedException}. Cheaper than a lock, and no worse than a foot on the wrong block
+     * for a frame: read it as air. Without this the throw escapes to the parallel evaluator's
+     * catch-all, which drops that entity's whole pose for the frame and says so once, ever.
+     */
+    private BlockState blockAt(BlockPos.MutableBlockPos at) {
+        try {
+            return level.getBlockState(at);
+        } catch (Exception e) {
+            return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        }
+    }
+
     private double highestTop(double x, double z, double top, double bottom) {
         int bx = Mth.floor(x);
         int bz = Mth.floor(z);
@@ -154,7 +184,7 @@ public final class BlockColumnProbe implements GroundProbe {
         int toY = Mth.floor(bottom);
         for (int y = fromY; y >= toY; y--) {
             pos.set(bx, y, bz);
-            BlockState state = level.getBlockState(pos);
+            BlockState state = blockAt(pos);
             if (state.isAir()) {
                 continue;
             }

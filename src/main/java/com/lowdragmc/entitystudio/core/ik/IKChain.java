@@ -222,11 +222,11 @@ public final class IKChain {
                 // too straight to tell: the remembered direction, re-oriented as the hinge turned
                 Vector3f currentBase = c;   // hipToKnee is not needed past this point
                 hingeRotationAxis.cross(hipToFootDir, currentBase);
-                Vector3f cachedBaseUnit = d.set(cachedBase);
-                Vector3f currentBaseUnit = currentBase;
-                IkMath.safeNormalize(cachedBaseUnit);
-                IkMath.safeNormalize(currentBaseUnit);
-                IkMath.findBetweenNormals(cachedBaseUnit, currentBaseUnit, q);
+                // ⚠️ Handed on as they come, the way Unreal hands on its own
+                // HingeRotationAxis ^ HipToFootDir (AnimNode_LegIK.cpp:389-391): FindBetweenNormals
+                // wants unit vectors and turns by less than the full angle when given shorter ones,
+                // and that under-turn is part of how the remembered bend direction behaves there.
+                IkMath.findBetweenNormals(cachedBase, currentBase, q);
                 bendDir.set(cachedReal);
                 q.transform(bendDir);
             }

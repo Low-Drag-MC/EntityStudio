@@ -1333,7 +1333,7 @@
   "es.foot_placement.heel_lift_ratio": "Heel Lift Ratio",
   "es.foot_placement.heel_lift_ratio.tips": "1 lifts the heel before dropping the pelvis to reach a pose, 0 drops the pelvis first - Unreal's HeelLiftRatio.",
   "es.foot_placement.pelvis_height_mode": "Pelvis Height Mode",
-  "es.foot_placement.pelvis_height_mode.tips": "Which legs decide how far the pelvis drops - Unreal's PelvisHeightMode. All Legs for ground that is flat or nearly so; All Planted Feet lets the weight-bearing leg set it; the third prefers the front foot uphill.",
+  "es.foot_placement.pelvis_height_mode.tips": "Which legs would decide how far the pelvis drops - Unreal's PelvisHeightMode. WARNING: nothing reads it, here or in Unreal 5.8, which declares the same setting and solves every leg whatever it is set to. Kept so a blueprint saved here still opens there. Changing it does nothing.",
   "es.foot_placement.pelvis_height_mode.AllLegs": "All Legs",
   "es.foot_placement.pelvis_height_mode.AllPlantedFeet": "All Planted Feet",
   "es.foot_placement.pelvis_height_mode.FrontPlantedFeetUphill_FrontFeetDownhill": "Front Planted Feet Uphill, Front Feet Downhill",
