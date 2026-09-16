@@ -106,6 +106,11 @@ public final class SpiderExample {
     /** The variable the event graph writes and Stride Warping reads — how much wider to step. */
     private static final String STRIDE_SCALE = "StrideScale";
 
+    /** Far enough back to see all six feet at once: the legs alone span six blocks. */
+    private static final float CAMERA_DISTANCE = 11f;
+    /** …and above them, or the camera looks along the floor and the feet are edge-on. */
+    private static final float CAMERA_HEIGHT = 2f;
+
     /**
      * Each leg: the marker at its tip, the bone at its hip, the last real bone of the chain, and
      * how many bones it has.
@@ -114,14 +119,20 @@ public final class SpiderExample {
     }
 
     /**
-     * The eight legs, front pair to back. ⚠️ The pairs differ in length — {@code leg_1} and
-     * {@code leg_4} are four bones, {@code leg_2} and {@code leg_3} are three — and a number that
-     * said otherwise would have Leg IK solving a chain that stops short of the hip.
+     * The six legs that walk on the ground, front pair to back.
+     *
+     * <p>⚠️ <b>{@code leg_1} is not a leg.</b> The front pair are the arms — measured in the file
+     * they reach 3.1 units out in front of the body and the walk carries them a third of a block
+     * above the floor all cycle — and a foot placement told to plant them would be reaching for
+     * ground under a hand that is not meant to touch any. They stay the animation's.
+     *
+     * <p>⚠️⚠️ The remaining pairs differ in length — {@code leg_4} is four bones, {@code leg_2} and
+     * {@code leg_3} are three — and a number that said otherwise would have Leg IK solving a chain
+     * that stops short of the hip.
      */
     private static List<Leg> legs() {
         List<Leg> legs = new ArrayList<>();
         for (String side : List.of("L", "R")) {
-            legs.add(new Leg("leg_1_ik_" + side, "leg_1_1_" + side, "leg_1_4_" + side, 4));
             legs.add(new Leg("leg_2_ik_" + side, "leg_2_1_" + side, "leg_2_3_" + side, 3));
             legs.add(new Leg("leg_3_ik_" + side, "leg_3_1_" + side, "leg_3_3_" + side, 3));
             legs.add(new Leg("leg_4_ik_" + side, "leg_4_1_" + side, "leg_4_4_" + side, 4));
@@ -144,6 +155,10 @@ public final class SpiderExample {
 
     /** Writes the blend space, the blueprint and the prefab, and hands back the prefab's id. */
     public static ResourceLocation install(String name, SourceModel source, String sourceRef) {
+        // ⚠️ First, because everything below is built from what this re-imports: this model is
+        // authored facing −Z (its mouth bone sits there) and the importer's default flip turns it
+        // round, so it walks backwards down its own path — see CharacterExample.authoredFacingForward
+        source = CharacterExample.authoredFacingForward(source);
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the spider source produced no tree");
@@ -193,6 +208,13 @@ public final class SpiderExample {
         var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
+        // …and something to see it with. The default third-person camera sits 4 blocks back, which
+        // is INSIDE this animal: measured in the file its legs reach 3.1 units from the body, so a
+        // person wearing it sees a wall of leg and none of the feet the example is about.
+        var camera = new com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent();
+        camera.distance = CAMERA_DISTANCE;
+        camera.heightOffset = CAMERA_HEIGHT;
+        root.addComponent(camera);
         return CharacterExample.writePrefab(name, root);
     }
 

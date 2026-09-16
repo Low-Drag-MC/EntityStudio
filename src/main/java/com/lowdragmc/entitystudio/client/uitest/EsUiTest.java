@@ -171,7 +171,7 @@ public final class EsUiTest {
      * the renderer or the mover rather than as an import setting.
      */
     private static final Set<String> AUTHORED_FACING_FORWARD =
-            Set.of("mc_man.glb", "mc_man_fist.glb", "hf_man.glb", "withered.glb");
+            Set.of("mc_man.glb", "mc_man_fist.glb", "hf_man.glb", "withered.glb", "spider.glb");
 
     /**
      * Sources that are not brought to {@code ESObject.AUTHORED_HEIGHT}, and what they are brought to

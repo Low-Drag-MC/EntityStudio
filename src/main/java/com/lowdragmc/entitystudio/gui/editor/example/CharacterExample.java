@@ -1281,6 +1281,64 @@ public final class CharacterExample {
 
     // ---- writing into the project ----
 
+    /**
+     * The same source with the importer's <b>180° flip turned off</b>, re-imported if it was on.
+     *
+     * <p>{@code rotateY180} is a fact about the file: Minecraft's own models face −Z and the
+     * renderer turns them to +Z, so an export authored −Z-forward — which is what Blender's glTF
+     * exporter produces — is <b>already right</b> and comes in back to front if it gets the flip.
+     * The default is on because most exports need it, and there is nothing in the file to tell
+     * them apart, so it is a per-source setting with an inspector row.
+     *
+     * <p>⚠️ <b>An example knows this about its own model, and a person should not have to.</b>
+     * Wrong, it is not subtle and it is not obviously an import setting either: the body walks
+     * where it is going while its animation plays backwards, which reads as a broken blend space.
+     * It cost exactly that on the spider — the mouth bone sits at −Z in the file and it got the
+     * flip anyway.
+     *
+     * @return the source to build from — the same one when the setting was already right
+     */
+    public static SourceModel authoredFacingForward(SourceModel source) {
+        if (!source.settings().rotateY180()) {
+            return source;
+        }
+        SourceModel fixed = new SourceModel(source.fileName(), source.uuid(),
+                source.settings().facingAuthoredForward());
+        // the cache is keyed on (content, settings), so this re-parses — everything derived from
+        // the old setting (skeleton, meshes, every clip) is baked the wrong way round
+        com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.ensureParsed(fixed);
+        for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
+            if (entry.getValue().uuid().equals(source.uuid())) {
+                var provider = sourceFileProvider();
+                if (provider != null) {
+                    provider.addResource(entry.getKey(), fixed);
+                }
+                break;
+            }
+        }
+        // …and the library has just been rewritten under whoever asks next
+        AssetLookup.invalidate();
+        EntityStudio.LOGGER.info("[studio] {} is authored facing forward — re-imported without the 180° flip",
+                source.fileName());
+        return fixed;
+    }
+
+    /** The provider that owns the library's source files, so a corrected one can be written back. */
+    @Nullable
+    private static com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider<SourceModel> sourceFileProvider() {
+        var instance = SourceModelResource.INSTANCE.getResourceInstance();
+        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
+            for (var providers : byType.values()) {
+                for (var candidate : providers) {
+                    if (candidate instanceof com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider<?>) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     static SourceModel findSource(String name) {
         for (var entry : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {
             if (entry.getValue().equalsIgnoreCase(name)) {
