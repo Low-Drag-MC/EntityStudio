@@ -497,6 +497,17 @@ public final class AnimGraphCompiler {
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.FootPlacementNode(
                         skeletalControlLinks(index, node, visited, building), settings, legs, nextStateSlot());
             }
+            case NodeTypeIds.STRIDE_WARPING -> {
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingSettings();
+                SettingsOptions.read(node, "", settings);
+                var warpFeet = rowsOption(node, "feet",
+                        com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition::parse);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode(
+                        skeletalControlLinks(index, node, visited, building), settings, warpFeet,
+                        vectorPin(index, node, "strideDirection", 0f, 0f, -1f, visited),
+                        valuePin(index, node, "strideScale", 1f, visited),
+                        valuePin(index, node, "locomotionSpeed", 0f, visited), nextStateSlot());
+            }
             case NodeTypeIds.LOOK_AT -> {
                 var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings();
                 SettingsOptions.read(node, "", settings);

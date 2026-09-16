@@ -751,6 +751,9 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "animgraph registry has Look At",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.class));
+        assertTrue(helper, "animgraph registry has Stride Warping",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.class));
         assertTrue(helper, "rule registry has Result",
                 TransitionRuleGraph.NODE_REGISTRY.getNodeClasses().contains(RuleResultEditorNode.class));
         assertTrue(helper, "rule registry has State Time",
@@ -1638,6 +1641,9 @@ public final class AnimGraphGameTest {
         assertEveryFieldListed(helper, "FootPlacementSettings",
                 com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementSettings.class,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "StrideWarpingSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingSettings.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.settingsFields());
         helper.succeed();
     }
 

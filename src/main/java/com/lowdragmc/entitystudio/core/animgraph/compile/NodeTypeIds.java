@@ -89,6 +89,15 @@ public final class NodeTypeIds {
      */
     public static final String FOOT_PLACEMENT = "anim.foot_placement";
     /**
+     * The stride scaled so the feet cover the ground the body covers (Unreal's Stride Warping).
+     * {@code StrideWarpingSettings}' fields, its four nested tables joined with
+     * {@link SettingsOptions#NESTED} ({@code floorNormal/mode}, {@code pelvisSolver/pelvisAlpha});
+     * option {@code feet} as one String of {@code ;}-separated {@code StrideWarpingFootDefinition}
+     * rows; vector pin {@code strideDirection}; value pins {@code strideScale} and
+     * {@code locomotionSpeed}; the shared skeletal control options.
+     */
+    public static final String STRIDE_WARPING = "anim.stride_warping";
+    /**
      * One bone turned to point an axis at a target (Unreal's Look At). Option {@code bone};
      * {@code LookAtSettings}' fields (its two axes nested: {@code lookAtAxis/axis}); vector pin
      * {@code lookAtLocation}; the shared skeletal control options.

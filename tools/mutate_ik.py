@@ -67,6 +67,8 @@ TRS = "*TrsPlaneTest*"
 FEET = "*FootPlacementNodeTest*"
 LOOK = "*LookAtNodeTest*"
 LOOK_NODE = CORE + "nodes/LookAtNode.java"
+STRIDE = "*StrideWarpingNodeTest*"
+STRIDE_NODE = CORE + "nodes/StrideWarpingNode.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -468,6 +470,42 @@ MUTATIONS = [
     # the legs keeps desiredOffsetMin <= maxOffsetMin, minToMax >= 0, and Johansen's blend lands
     # inside [desiredOffsetMin, maxOffsetMin]. When the bounds cross, that is already below
     # minOffsetMax, so both spellings take the lower bound. Written as Unreal writes it anyway.
+    # ---- Stride Warping
+    (STRIDE,
+     "the stride scale is ignored and the feet stay where the animation put them",
+     STRIDE_NODE,
+     "        ikFoot.sub(scaleOrigin).mul(s.actualStrideScale).add(scaleOrigin);",
+     "        ikFoot.sub(scaleOrigin).add(scaleOrigin);"),
+    (STRIDE,
+     "every foot is scaled about the same point instead of one under its own thigh",
+     STRIDE_NODE,
+     "        scaleOrigin.fma(-along, s.strideDirectionCS);",
+     ""),
+    (STRIDE,
+     "the thigh is not dropped onto the floor, so the scaling origin rides up the leg",
+     STRIDE_NODE,
+     "            planeOrigin.set(foot.thighCS).fma(t, s.gravityCS);",
+     "            planeOrigin.set(foot.thighCS);"),
+    (STRIDE,
+     "the stride direction is not laid flat on the floor",
+     STRIDE_NODE,
+     "            s.v1.cross(s.floorNormalCS, s.strideDirectionCS);",
+     "            s.v1.set(s.strideDirectionCS);"),
+    (STRIDE,
+     "Graph mode takes the animation's speed over the body's instead of the other way round",
+     STRIDE_NODE,
+     "                    ? 1f : locomotionSpeed.eval(instance) / rootMotionSpeed;",
+     "                    ? 1f : rootMotionSpeed / Math.max(locomotionSpeed.eval(instance), 1e-4f);"),
+    (STRIDE,
+     "the warped stride is not written back into the root motion, so the body and the feet disagree",
+     STRIDE_NODE,
+     "            instance.scaleRootMotion(s.actualStrideScale);",
+     ""),
+    (STRIDE,
+     "a warped foot may reach further from its thigh than the animation's leg did",
+     STRIDE_NODE,
+     "                foot.ikFootCS.translation.set(adjustedThighLocation).fma(fkLength, targetDir);",
+     ""),
     (NODES,
      "the twist the solve puts into the limb is kept even when the author asked for none",
      TWO_BONE_NODE,

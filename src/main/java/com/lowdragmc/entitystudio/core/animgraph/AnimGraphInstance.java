@@ -578,6 +578,21 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         System.arraycopy(rootMotion, 0, dest, 0, 4);
     }
 
+    /**
+     * The root motion of the last update multiplied by {@code factor} — Unreal's
+     * {@code RootMotionProvider::OverrideRootMotion} as Stride Warping uses it
+     * ({@code AnimNode_StrideWarping.cpp:224}), where a node that made the feet cover more ground
+     * has to say so, or the body and the feet disagree by exactly the amount it warped.
+     *
+     * <p>⚠️ Only the translation. Unreal scales the translation of the delta and leaves its rotation
+     * alone, and the yaw here is that rotation.
+     */
+    public void scaleRootMotion(float factor) {
+        rootMotion[0] *= factor;
+        rootMotion[1] *= factor;
+        rootMotion[2] *= factor;
+    }
+
     /** Advances the graph: event graph, time, weights, transitions, value pins, event collection. */
     /**
      * Opt-in stopwatch for the Event Graph alone.
