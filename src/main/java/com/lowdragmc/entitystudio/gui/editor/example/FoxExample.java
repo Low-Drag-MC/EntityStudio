@@ -154,21 +154,16 @@ public final class FoxExample {
     }
 
     /**
-     * A clip of this source's import, by the name the importer gave it.
-     *
-     * <p>⚠️ Scoped to the source's own cache directory, like {@code CharacterExample.Clips}: clip
-     * names are an exporter's and collide across models, so a bare name lookup would happily hand
-     * back another character's "Walk".
+     * A clip of this source's import, by the name the importer gave it — scoped to this source's
+     * own cache folder and matched on the name in the path, both for the reasons in
+     * {@link CharacterExample#clipIn}.
      */
     private static String clip(String sourceUuid, String name) {
-        String marker = "/" + sourceUuid + "/";
-        for (var entry : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.listRefs(
-                com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE)) {
-            if (entry.getKey().contains(marker) && entry.getValue().equals(name)) {
-                return entry.getKey();
-            }
+        String ref = CharacterExample.clipIn(sourceUuid, name);
+        if (ref == null) {
+            throw new IllegalStateException("the fox import has no clip called '" + name + "'");
         }
-        throw new IllegalStateException("the fox import has no clip called '" + name + "'");
+        return ref;
     }
 
     private static AnimationBlueprint blueprint(String sourceRef, String blendSpaceRef) {

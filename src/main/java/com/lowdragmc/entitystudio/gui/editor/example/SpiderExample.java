@@ -174,16 +174,13 @@ public final class SpiderExample {
         }
     }
 
-    /** A clip of this source's import, scoped to its own cache folder — names collide across models. */
+    /** A clip of this source's import — see {@link CharacterExample#clipIn} for both of its rules. */
     private static String clip(String sourceUuid, String name) {
-        String marker = "/" + sourceUuid + "/";
-        for (var entry : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.listRefs(
-                com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE)) {
-            if (entry.getKey().contains(marker) && entry.getValue().equals(name)) {
-                return entry.getKey();
-            }
+        String ref = CharacterExample.clipIn(sourceUuid, name);
+        if (ref == null) {
+            throw new IllegalStateException("the spider import has no clip called '" + name + "'");
         }
-        throw new IllegalStateException("the spider import has no clip called '" + name + "'");
+        return ref;
     }
 
     private static AnimationBlueprint blueprint(String sourceRef, String blendSpaceRef) {

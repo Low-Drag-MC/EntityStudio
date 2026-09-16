@@ -495,6 +495,35 @@ public final class CharacterExample {
     // ---- clips ----
 
     /**
+     * The reference of the clip called {@code name} in ONE source's import, or {@code null} when
+     * that import has no such clip.
+     *
+     * <p>Two things this does that a bare name lookup does not, and every example needs both:
+     * <ul>
+     *   <li><b>Scoped to the source.</b> Clip names belong to whoever exported them and collide
+     *       across models — a library-wide name lookup hands back another character's walk, and
+     *       poses this rig with somebody else's skeleton.</li>
+     *   <li><b>Matched on the name in the PATH.</b> That same collision makes the library LIST
+     *       every claimant but the first as {@code "walk (spider)"}, so matching the listed name
+     *       finds the clip of whichever model sorts first and <i>nothing</i> for the rest — see
+     *       {@link AssetLookup#assetName}. This was a built spider example failing with "the
+     *       spider import has no clip called 'idle'" against a cache folder holding exactly
+     *       that file.</li>
+     * </ul>
+     */
+    @Nullable
+    public static String clipIn(String sourceUuid, String name) {
+        String marker = "/" + sourceUuid + "/";
+        for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
+            if (entry.getKey().contains(marker)
+                    && AssetLookup.assetName(entry.getKey()).equals(name)) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    /**
      * Clip references for one source model, by role, resolved once.
      *
      * <p><b>Scoped to the source's own cache folder.</b> Display names are not unique — two models
@@ -519,7 +548,10 @@ public final class CharacterExample {
                 String marker = "/" + uuid + "/";
                 for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
                     if (entry.getKey().contains(marker)) {
-                        byName.putIfAbsent(entry.getValue(), entry.getKey());
+                        // keyed by the name in the PATH, not the one the listing shows: a library
+                        // that already has this name shows this source's clip as "walk (mc_man)",
+                        // and a role asking for "walk" would find nothing — AssetLookup.assetName
+                        byName.putIfAbsent(AssetLookup.assetName(entry.getKey()), entry.getKey());
                     }
                 }
             }

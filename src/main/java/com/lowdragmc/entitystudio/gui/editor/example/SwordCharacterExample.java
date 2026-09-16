@@ -377,7 +377,9 @@ public final class SwordCharacterExample {
             String marker = "/" + sourceUuid + "/";
             for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
                 if (entry.getKey().contains(marker)) {
-                    byName.putIfAbsent(entry.getValue(), entry.getKey());
+                    // the name in the PATH — the listing renames a clip whose plain name another
+                    // source claimed first, and a role asking for "walk" would find nothing
+                    byName.putIfAbsent(AssetLookup.assetName(entry.getKey()), entry.getKey());
                 }
             }
         }

@@ -140,11 +140,17 @@ public final class EsFixtures {
         return clip == null ? -1f : clip.duration();
     }
 
-    /** A clip reference by display name, or null when the library has no such clip. */
+    /**
+     * A clip reference by name, or null when the library has no such clip.
+     *
+     * <p>By the name in the PATH: the shard library's listing renames a clip whose plain name an
+     * earlier source already claimed ("Walk (fox)"), and a fixture asking for the plain name would
+     * find nothing — see {@link AssetLookup#assetName}.
+     */
     @Nullable
-    public static String clipRef(String displayName) {
+    public static String clipRef(String name) {
         for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
-            if (entry.getValue().equalsIgnoreCase(displayName)) {
+            if (AssetLookup.assetName(entry.getKey()).equalsIgnoreCase(name)) {
                 return entry.getKey();
             }
         }

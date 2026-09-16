@@ -232,7 +232,10 @@ public final class EsUiTest {
     public static String firstRef(Resource<?> resource, @Nullable String preferredName) {
         String fallback = null;
         for (var entry : AssetLookup.listRefs(resource)) {
-            if (preferredName != null && entry.getValue().equalsIgnoreCase(preferredName)) {
+            // the name in the path, not the listed one: a name another source claimed first is
+            // listed as "name (model)" here, and the preference would silently miss its asset
+            if (preferredName != null
+                    && AssetLookup.assetName(entry.getKey()).equalsIgnoreCase(preferredName)) {
                 return entry.getKey();
             }
             if (fallback == null) {

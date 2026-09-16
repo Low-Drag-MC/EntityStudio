@@ -221,7 +221,11 @@ public final class SourceCache {
             com.lowdragmc.entitystudio.client.render.ESRenderCaches.releaseAll();
         }
         ensureDefaultPrefab(source);
-        // new/changed files are picked up by the cache providers' own rescan (container-polled)
+        // new/changed files are picked up by the cache providers' own rescan (container-polled) —
+        // but a lookup in the next half second would be answered from the index as it was BEFORE
+        // this parse (AssetLookup's refresh throttle), and "import, then build from the import" is
+        // one command away from here
+        com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.invalidate();
         return issues;
     }
 
@@ -232,7 +236,9 @@ public final class SourceCache {
         if (file.isFile() && !file.delete()) {
             EntityStudio.LOGGER.warn("Could not delete managed source file {}", file);
         }
-        // the cache providers drop the deleted folder's entries on their next rescan
+        // the cache providers drop the deleted folder's entries on their next rescan, which the
+        // throttle must not hold off until after whoever deleted this has asked again
+        com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.invalidate();
     }
 
     // ------------------------------------------------------------------

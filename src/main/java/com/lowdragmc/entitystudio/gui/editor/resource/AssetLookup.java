@@ -81,6 +81,23 @@ public final class AssetLookup {
      * It is dropped here, once, for every place that shows an asset reference.
      */
     public static String displayName(@Nullable String ref) {
+        return assetName(ref);
+    }
+
+    /**
+     * The name an asset's own PATH spells — {@code cache/<uuid>/animation/idle.es_animation.nbt}
+     * is {@code idle}, whoever else in the library is also called that.
+     *
+     * <p>⚠️ <b>This, not the name a listing hands back, is what code matches a wanted asset
+     * against.</b> The name in a listing is the name the PANEL shows, and the cache provider
+     * renames colliding plain names for the panel: the first source in uuid order keeps
+     * {@code idle} and every later one becomes {@code "idle (spider)"}. An equality test against
+     * the listed name therefore finds the asset of whichever model happens to sort first and
+     * nothing at all for the others — which is a build of the spider example failing with "the
+     * spider import has no clip called 'idle'" on a library whose spider folder has exactly that
+     * file. The path name is unaffected by who else is in the library.
+     */
+    public static String assetName(@Nullable String ref) {
         if (ref == null || ref.isEmpty()) return "";
         IResourcePath path = IResourcePath.parse(ref);
         return path != null ? stripAssetTypeSuffix(path.getResourceName()) : ref;
@@ -144,6 +161,19 @@ public final class AssetLookup {
         for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
             visitor.accept(entry.getResourceName(), entry.getResource());
         }
+    }
+
+    /**
+     * Forgets when the providers last rescanned, so the very next lookup really does look.
+     *
+     * <p>The throttle below exists because resolving references happens every frame; it also means
+     * that for half a second after something WRITES assets to disk, the library still answers from
+     * before the write. That is invisible in the editor — the panel ticks, the half second passes —
+     * and fatal to code that imports and then immediately builds from what it imported, which is
+     * exactly what {@code /entitystudio_example} does. Callers that wrote assets say so here.
+     */
+    public static synchronized void invalidate() {
+        LAST_REFRESH.clear();
     }
 
     private static synchronized <T> void refresh(Resource<T> resource) {

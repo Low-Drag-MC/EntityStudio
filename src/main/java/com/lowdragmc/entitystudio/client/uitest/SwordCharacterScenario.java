@@ -1704,10 +1704,15 @@ public class SwordCharacterScenario implements UIScenario {
         return EsUiTest.blueprintOf(ctx.mc().player);
     }
 
-    /** The reference of the skeleton asset shown under {@code name}, or {@code ""} for no such rig. */
+    /**
+     * The reference of the skeleton asset called {@code name}, or {@code ""} for no such rig.
+     *
+     * <p>By the name in its path: two imported models each having an {@code Armature} is ordinary,
+     * and the listing renames all but the first of them — {@link AssetLookup#assetName}.
+     */
     private static String namedSkeletonRef(String name) {
         for (var entry : AssetLookup.listRefs(SkeletonResource.INSTANCE)) {
-            if (name.equals(entry.getValue())) {
+            if (name.equals(AssetLookup.assetName(entry.getKey()))) {
                 return entry.getKey();
             }
         }
