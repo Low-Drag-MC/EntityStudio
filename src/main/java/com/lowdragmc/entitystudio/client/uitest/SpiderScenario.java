@@ -145,6 +145,15 @@ public class SpiderScenario implements UIScenario {
             g.timeoutMs(20_000).waitUntil("and so does the Stride Warping ahead of it",
                     ctx -> strideBound(EsUiTest.blueprintOf(ctx.mc().player)) != null);
             g.settleMs(400).screenshot("10_spider_standing");
+            // ⚠️ The box, before anything about the feet. A body wearing this is as wide as the
+            // spider's torso or the world lets it stand inside a wall — which is what the legs
+            // "fusing into the block" was, and no amount of foot placement touches it.
+            g.check("the world collides with a spider-sized body, not a player-sized one", ctx -> {
+                var player = ctx.mc().player;
+                double width = player.getBoundingBox().getXsize();
+                ctx.log("body box " + width + " wide, " + player.getBoundingBox().getYsize() + " tall");
+                return width > 2f;
+            });
             g.step("remember where it stands", ctx -> {
                 var player = ctx.mc().player;
                 ctx.put(START_POS, new Vector3f((float) player.getX(), 0f, (float) player.getZ()));

@@ -106,6 +106,26 @@ public final class SpiderExample {
     /** The variable the event graph writes and Stride Warping reads — how much wider to step. */
     private static final String STRIDE_SCALE = "StrideScale";
 
+    /**
+     * The box the world collides this animal with — <b>its body, not its legs</b>.
+     *
+     * <p>⚠️ Without one it is the host's own: a player wearing the spider is 0.6 blocks wide, so the
+     * world lets it stand with its face against a wall and three blocks of spider are then inside
+     * that wall. That is what "the legs are fused into the block" is — the <b>body</b> overlapping
+     * geometry it was never stopped from entering. Foot placement cannot help: it decides where the
+     * ends of the legs go, and it was putting them in the right place all along.
+     *
+     * <p>⚠️⚠️ Measured off the body and not off the whole animal. The legs reach 3.1 units out, and
+     * a box that wide would stop the spider six blocks short of every wall — its feet could never
+     * reach a step, which is the thing this example is for. A leg crossing the corner of a block is
+     * what a real spider's legs do; a torso inside one is not.
+     */
+    private static final float BODY_WIDTH = 2.4f;
+    private static final float BODY_HEIGHT = 1.6f;
+    private static final float BODY_EYE = 1.2f;
+    /** A block, because this animal is four of them across — it steps over what a player climbs. */
+    private static final float STEP_HEIGHT = 1f;
+
     /** Far enough back to see all six feet at once: the legs alone span six blocks. */
     private static final float CAMERA_DISTANCE = 11f;
     /** …and above them, or the camera looks along the floor and the feet are edge-on. */
@@ -211,6 +231,17 @@ public final class SpiderExample {
         // …and something to see it with. The default third-person camera sits 4 blocks back, which
         // is INSIDE this animal: measured in the file its legs reach 3.1 units from the body, so a
         // person wearing it sees a wall of leg and none of the feet the example is about.
+        // …a body the world can collide with, or three blocks of spider sit inside the wall it is
+        // standing against (BODY_WIDTH says why it is the torso's size and not the whole animal's)
+        var body = new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent();
+        for (com.lowdragmc.entitystudio.core.movement.Stance stance
+                : com.lowdragmc.entitystudio.core.movement.Stance.values()) {
+            // every stance the same: a spider has no crouch and no swimming pose, and a stance left
+            // at the default would snap the box back to a player's 0.6 the moment it was entered
+            body.set(stance, BODY_WIDTH, BODY_HEIGHT, BODY_EYE);
+        }
+        body.setStepHeight(STEP_HEIGHT, true);
+        root.addComponent(body);
         var camera = new com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent();
         camera.distance = CAMERA_DISTANCE;
         camera.heightOffset = CAMERA_HEIGHT;
