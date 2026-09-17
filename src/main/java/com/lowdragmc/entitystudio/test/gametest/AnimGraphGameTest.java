@@ -1771,6 +1771,10 @@ public final class AnimGraphGameTest {
                 com.lowdragmc.entitystudio.core.animgraph.control.AngularRangeLimit.class);
         assertTableNamedAndExplained(helper, named, "SplineControlPoint",
                 com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint.class);
+        assertTableNamedAndExplained(helper, named, "OrientationWarpingSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.OrientationWarpingSettings.class);
+        assertTableNamedAndExplained(helper, named, "WarpBoneRow",
+                com.lowdragmc.entitystudio.core.animgraph.control.WarpBoneRow.class);
         for (String key : List.of(
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.TRANSLATION_CATEGORY,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.ROTATION_CATEGORY,
@@ -1793,7 +1797,14 @@ public final class AnimGraphGameTest {
                 // RUNTIME (`RowListConfigurator` appends ".tips"), which the lang coverage test's
                 // literal scan cannot see. Both were missing until this guard was extended.
                 "es.apply_limits.limit",
-                "es.spline_ik.point")) {
+                "es.spline_ik.point",
+                "es.orientation_warping.spine_bone",
+                "es.orientation_warping.ik_foot_bone",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.SETTINGS_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.SPINE_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.FEET_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.INTERP_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.EXPERIMENTAL_CATEGORY)) {
             assertTrue(helper, key + " has a name", named.contains(key));
             assertTrue(helper, key + " says what it is for", named.contains(key + ".tips"));
         }

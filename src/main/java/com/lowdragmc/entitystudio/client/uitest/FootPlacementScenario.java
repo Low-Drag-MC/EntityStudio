@@ -417,41 +417,11 @@ public class FootPlacementScenario implements UIScenario {
             // and biased by 1 turns a control off, and this proves the example actually asked for
             // that on both controls. Without it the character's legs are fought over by the IK and
             // whatever full-body montage is playing, which is what a light attack looked like.
-            g.check("every skeletal control hands the legs to a full-body montage", ctx -> {
-                AnimGraphInstance instance = EsUiTest.previewDriver(ctx) == null
-                        ? null : EsUiTest.previewDriver(ctx).instance();
-                if (instance == null) {
-                    return false;
-                }
-                // ⚠️⚠️⚠️ EVERY skeletal control in the graph, not a list of the ones I wired. The
-                // first version of this check collected Foot Placement and Stride Warping by type
-                // and asserted there were exactly two — and stayed green while Leg IK, the node
-                // that actually turns the thigh and the shin onto the marker, ran at full alpha
-                // through every attack. Naming the types is naming what the author thought of; the
-                // claim is about the graph. Every control this example builds works on the legs, so
-                // a control here without the curve is a bug by construction — and a later one that
-                // genuinely should keep running has to come and say so here.
-                var controls = instance.nodesOf(
-                        com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.class);
-                if (controls.size() < 3) {
-                    ctx.log("expected Stride Warping, Foot Placement and Leg IK, found " + controls.size());
-                    return false;
-                }
-                boolean all = true;
-                for (var node : controls) {
-                    var alpha = node.alpha();
-                    boolean inverted = alpha.alphaInputType
-                            == com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve
-                            && alpha.alphaCurveName.equals(SwordCharacterExample.DISABLE_FOOT_IK)
-                            && alpha.alphaScaleBiasClamp.scale == -1f
-                            && alpha.alphaScaleBiasClamp.bias == 1f;
-                    ctx.log((inverted ? "hands over: " : "STILL ON: ") + node.getClass().getSimpleName()
-                            + " alpha " + alpha.alphaInputType + " curve '" + alpha.alphaCurveName
-                            + "' scale " + alpha.alphaScaleBiasClamp.scale + " bias " + alpha.alphaScaleBiasClamp.bias);
-                    all &= inverted;
-                }
-                return all;
-            });
+            // Stride Warping, Foot Placement and Leg IK on this variant; the strafing one adds
+            // Orientation Warping and asserts the same thing over in es_orientation_warping
+            g.check("every skeletal control hands the legs to a full-body montage", ctx ->
+                    EsUiTest.everyControlHandsTheLegsOver(ctx, EsUiTest.previewDriver(ctx) == null
+                            ? null : EsUiTest.previewDriver(ctx).instance(), 3));
             g.step("switch the Foot Placement gizmo on", ctx -> {
                 ctx.put(GIZMO_WAS_ON, ComponentGizmos.shown(FootPlacementGizmo.KIND));
                 ComponentGizmos.setShown(FootPlacementGizmo.KIND, true);
@@ -558,11 +528,7 @@ public class FootPlacementScenario implements UIScenario {
             StringBuilder said = new StringBuilder();
             for (var entity : sc.level().getAllEntities()) {
                 if (entity instanceof StudioEntity studio) {
-                    var mounts = studio.getExistingDataOrNull(
-                            com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
-                    said.append(said.isEmpty() ? "" : " | ").append("#").append(studio.getId())
-                            .append(" mounts=").append(mounts == null ? "ABSENT"
-                                    : mounts.isEmpty() ? "EMPTY" : String.valueOf(mounts.mounts().size()))
+                    appendMounts(said, studio)
                             .append(" watchers=").append(sc.level().getChunkSource().chunkMap
                                     .getPlayersWatching(studio).size());
                 }
@@ -927,24 +893,34 @@ public class FootPlacementScenario implements UIScenario {
      * recovers, because {@code builtFrom} is then set and the mount is never rebuilt. The first
      * version of this line printed one boolean for all four.
      */
+    /**
+     * {@code #id mounts=ABSENT|EMPTY|<n>} — the half of a subject's description both sides say the
+     * same way, separated by {@code |} from whatever is already in {@code to}. The two sides then
+     * add what only they can see: watchers on the server, tick count and runtime on the client.
+     */
+    private static StringBuilder appendMounts(StringBuilder to, StudioEntity studio) {
+        var mounts = studio.getExistingDataOrNull(
+                com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+        return to.append(to.isEmpty() ? "" : " | ").append("#").append(studio.getId())
+                .append(" mounts=").append(mounts == null ? "ABSENT"
+                        : mounts.isEmpty() ? "EMPTY" : String.valueOf(mounts.mounts().size()));
+    }
+
     private static String describeSubject(TestContext ctx) {
         StudioEntity entity = EsUiTest.studioEntity(ctx);
         if (entity == null) {
             return "no StudioEntity on the client";
         }
-        // ⚠️ EVERY StudioEntity, because EsUiTest.studioEntity returns the FIRST one in the render
-        // list — so "the subject has no runtime" and "the subject is somebody else's leftover and
-        // ours is the second in the list" produce the identical line. They need different fixes.
+        // ⚠️ EVERY StudioEntity, because EsUiTest.studioEntity picks ONE of them — the first that
+        // carries mounts, else the first there is — so "the subject has no runtime" and "the subject
+        // is somebody else's leftover and ours is further down the list" produce the identical line.
+        // They need different fixes.
         StringBuilder all = new StringBuilder();
         var level = ctx.level();
         if (level != null) {
             for (var other : level.entitiesForRendering()) {
                 if (other instanceof StudioEntity studio) {
-                    var mounts = studio.getExistingDataOrNull(
-                            com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
-                    all.append(all.isEmpty() ? "" : " | ").append("#").append(studio.getId())
-                            .append(" mounts=").append(mounts == null ? "ABSENT"
-                                    : mounts.isEmpty() ? "EMPTY" : String.valueOf(mounts.mounts().size()))
+                    appendMounts(all, studio)
                             .append(" tick=").append(studio.tickCount)
                             .append(" runtime=").append(com.lowdragmc.entitystudio.runtime.entity
                                     .ESEntityRuntime.of(studio) != null);

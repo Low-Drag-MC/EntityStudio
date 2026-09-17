@@ -909,19 +909,39 @@ MUTATIONS = [
 #: running at full alpha through every attack. The user found it by playing the game. A mutation
 #: that takes the hand-over away from ONE control, and a scenario that goes red for it, is the
 #: shape that claim needed from the start.
+#:
+#: ⚠️ Each entry names the scenario that has to go red for it. The first version of this table did
+#: not, and ``run_uitest`` defaulted to ``es_foot_placement`` with nothing able to pass anything
+#: else — so the strafing prefab's controls, which that scenario never wears, could not be covered
+#: here at all.
 UITEST_MUTATIONS = [
-    ("Leg IK keeps the legs while a full-body montage is playing",
+    ("es_foot_placement",
+     "Leg IK keeps the legs while a full-body montage is playing",
      EDITOR + "example/SwordCharacterExample.java",
      "        handOverTheLegsToFullBodyMontages(legs);\n",
      ""),
-    ("Foot Placement keeps the legs while a full-body montage is playing",
+    ("es_foot_placement",
+     "Foot Placement keeps the legs while a full-body montage is playing",
      EDITOR + "example/SwordCharacterExample.java",
      "        handOverTheLegsToFullBodyMontages(feet);\n",
      ""),
-    ("the disable curve is never written onto a full-body montage's clip",
+    ("es_foot_placement",
+     "the disable curve is never written onto a full-body montage's clip",
      EDITOR + "example/SwordCharacterExample.java",
      "        written = written.withCurve(new com.lowdragmc.entitystudio.core.clip.ClipCurve(DISABLE_FOOT_IK,",
      "        if (false) written = written.withCurve(new com.lowdragmc.entitystudio.core.clip.ClipCurve(DISABLE_FOOT_IK,"),
+    # anchored with its comment because the same call on the stride warp reads identically
+    ("es_orientation_warping",
+     "Orientation Warping keeps the legs while a full-body montage is playing",
+     EDITOR + "example/SwordCharacterExample.java",
+     "        // underneath it, which is doc 36 §9.14 all over again on a second prefab.\n"
+     "        handOverTheLegsToFullBodyMontages(warp);\n",
+     "        // underneath it, which is doc 36 §9.14 all over again on a second prefab.\n"),
+    ("es_orientation_warping",
+     "the strafing character's legs are turned to the mirror of the way it travels",
+     CORE + "nodes/OrientationWarpingNode.java",
+     "        axisVector(settings.rotationAxis, s.axis).negate();",
+     "        axisVector(settings.rotationAxis, s.axis);"),
 ]
 
 GAMETEST_MUTATIONS = [
@@ -1049,16 +1069,19 @@ def run_uitest(scenario="es_foot_placement"):
 
 
 def main_uitest(only=None):
-    table = _mod.select(UITEST_MUTATIONS, only, 0)
+    table = _mod.select(UITEST_MUTATIONS, only, 1)
     if not table:
         print("no scenario mutation label contains", repr(only))
         return
-    fails = run_uitest()
-    if fails:
-        print("ABORTED: the scenario does not pass unmutated:", *fails[:5], sep="\n  ")
-        return
-    print("baseline   green")
-    _mod.sweep(table, lambda entry: run_uitest(), lambda entry: entry)
+    # one baseline per scenario the selection touches, not one for the whole table: a mutation is
+    # only "killed" against a scenario that was green without it
+    for scenario in sorted({entry[0] for entry in table}):
+        fails = run_uitest(scenario)
+        if fails:
+            print("ABORTED:", scenario, "does not pass unmutated:", *fails[:5], sep="\n  ")
+            return
+        print("baseline   green  " + scenario)
+    _mod.sweep(table, lambda entry: run_uitest(entry[0]), lambda entry: entry[1:])
 
 
 if __name__ == "__main__":

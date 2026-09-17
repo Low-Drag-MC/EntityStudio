@@ -79,6 +79,13 @@ public class OrientationWarpingScenario implements UIScenario {
                 ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
         s.timeoutMs(30_000).waitUntil("the graph resolves and the warp is in it", ctx -> node(ctx) != null);
         s.settleMs(600).screenshot("10_standing");
+        // ⚠️ The same claim the foot placement scenario makes, on the prefab that scenario never
+        // wears: this variant has a fourth control, and a warp that kept turning the hips onto the
+        // travel underneath a full-body attack is doc 36 §9.14 happening again on a second prefab.
+        s.check("every skeletal control on this variant hands the legs over too", ctx -> {
+            var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+            return EsUiTest.everyControlHandsTheLegsOver(ctx, blueprint == null ? null : blueprint.instance(), 4);
+        });
 
         s.group("holding A walks it left while it keeps facing the camera", g -> {
             g.step("hold A", ctx -> HeldKeys.left(ctx.mc().player));

@@ -980,6 +980,54 @@ public final class EsUiTest {
      * before the mount has arrived is asking a fair question, and answering null there would trade
      * this fault for a flakier one.
      */
+    /**
+     * <b>Every skeletal control in this graph fades itself out while a full-body montage owns the
+     * body</b> — the sword example's {@code DISABLE_FOOT_IK} curve, scaled by −1 and biased by 1.
+     *
+     * <p>⚠️⚠️⚠️ <b>Every control the graph has, not a list of the ones the author wired.</b> The
+     * first version of this collected Foot Placement and Stride Warping by type and asserted there
+     * were exactly two — and stayed green while Leg IK, the node that actually turns the thigh and
+     * the shin onto the marker, ran at full alpha through every attack. Naming the types is naming
+     * what the author thought of; the claim is about the graph.
+     *
+     * <p>⚠️⚠️ Shared between the scenarios rather than living in the one that first needed it, for
+     * the same reason: a guard that only runs on the prefab it was written beside cannot see a
+     * control added to a second one. Orientation Warping was added to the strafing variant, which
+     * this check had never been pointed at.
+     *
+     * @param atLeast how many controls the graph must have, so that a graph which failed to build
+     *                its controls cannot pass by having none to object to
+     */
+    public static boolean everyControlHandsTheLegsOver(TestContext ctx,
+                                                       @Nullable com.lowdragmc.entitystudio.core.animgraph
+                                                               .AnimGraphInstance instance, int atLeast) {
+        if (instance == null) {
+            ctx.log("no graph to read the controls of");
+            return false;
+        }
+        var controls = instance.nodesOf(
+                com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.class);
+        if (controls.size() < atLeast) {
+            ctx.log("expected at least " + atLeast + " skeletal controls, found " + controls.size());
+            return false;
+        }
+        boolean all = true;
+        for (var node : controls) {
+            var alpha = node.alpha();
+            boolean inverted = alpha.alphaInputType
+                    == com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve
+                    && alpha.alphaCurveName.equals(
+                            com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample.DISABLE_FOOT_IK)
+                    && alpha.alphaScaleBiasClamp.scale == -1f
+                    && alpha.alphaScaleBiasClamp.bias == 1f;
+            ctx.log((inverted ? "hands over: " : "STILL ON: ") + node.getClass().getSimpleName()
+                    + " alpha " + alpha.alphaInputType + " curve '" + alpha.alphaCurveName
+                    + "' scale " + alpha.alphaScaleBiasClamp.scale + " bias " + alpha.alphaScaleBiasClamp.bias);
+            all &= inverted;
+        }
+        return all;
+    }
+
     @Nullable
     public static StudioEntity studioEntity(TestContext ctx) {
         var all = studioEntities(ctx);
