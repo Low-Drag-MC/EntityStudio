@@ -55,9 +55,25 @@ POLICY = "src/main/java/com/lowdragmc/entitystudio/client/render/deform/DeformPo
 SKIN = "src/main/java/com/lowdragmc/entitystudio/client/render/deform/SkinDeform.java"
 SORTED = "src/main/java/com/lowdragmc/entitystudio/client/render/mesh/SortedMeshes.java"
 BUILDER = "src/main/java/com/lowdragmc/entitystudio/gui/editor/importer/PrefabBuilder.java"
+MATERIAL = "src/main/java/com/lowdragmc/entitystudio/client/render/DrawMaterial.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
+    # ---------------------------------------------------------------- what a mode discards
+    # ⚠️ Shipped as a bug: a translucent pixel that is not discarded still writes depth, so the
+    # invisible half of every quad hid the water and the shadow behind it.
+    (["*DrawMaterialTest*"],
+     "a blending material keeps its fully transparent pixels",
+     MATERIAL,
+     "            case TRANSLUCENT, ADDITIVE -> BLEND_FLOOR;\n",
+     "            case TRANSLUCENT, ADDITIVE -> 0f;\n"),
+
+    (["*DrawMaterialTest*"],
+     "an opaque material throws pixels away like a cutout one",
+     MATERIAL,
+     "            case OPAQUE -> 0f;\n",
+     "            case OPAQUE -> cutoff;\n"),
+
     # ---------------------------------------------------------------- the vertex streams
     (["*MeshStreamsTest*"],
      "a normal is packed without clamping, so a denormalised one wraps negative",
