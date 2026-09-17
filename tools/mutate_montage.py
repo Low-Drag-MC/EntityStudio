@@ -75,10 +75,12 @@ MUTATIONS = [
      "                    int recentNext = playingForward ? nextSections[current] : prevSections[current];\n",
      "                    int recentNext = nextSections[current];\n"),
 
+    # re-anchored 2026-09-18: being cut now also closes the montage's open windows, so the latch
+    # shares its branch with closeOpenWindows().
     ("*MontagePlayerTest*",
      "stop forgets to latch interrupted",
      INSTANCE,
-     "        if (!interrupted && interrupt) {\n            interrupted = true;\n        }\n",
+     "            interrupted = true;\n",
      ""),
 
     ("*MontagePlayerTest*",

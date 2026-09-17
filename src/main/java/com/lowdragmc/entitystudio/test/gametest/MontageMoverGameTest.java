@@ -321,8 +321,8 @@ public class MontageMoverGameTest {
      *
      * <p>What that costs is not a montage, it is the travel. The owner had the body carried and the
      * server did not, so the server's walking mode turned the player's held key into movement the
-     * owner never made and the correction pushed it onto them. Reported as "按住w，shift闪身，狂点鼠标
-     * 还是有概率触发边平A边移动": hold a direction so the dodge is cut by its cancel window, and mash
+     * owner never made and the correction pushed it onto them. Reported from a held direction, a dodge
+     * and a mashed attack: hold a direction so the dodge is cut by its cancel window, and mash
      * so an attack lands on that exact tick.
      */
     @GameTest(template = "empty")
@@ -365,7 +365,7 @@ public class MontageMoverGameTest {
      * down: that one is about the copy that queued a move itself, this one is about the request
      * stream, where a CANCEL used to name nothing at all and so ended whatever was running.
      *
-     * <p>It is the half of "边平A边移动" that survived every earlier fix, and it survived precisely
+     * <p>It is the half of the walking-through-an-attack report that survived every earlier fix, precisely
      * because it goes wrong <b>identically on both ends</b> — the request is the same request, so
      * the two agree, no correction is issued, and nothing in the movement logs shows it. What a
      * player sees is an attack with no lunge that their held key walks them through.
@@ -414,7 +414,7 @@ public class MontageMoverGameTest {
      * not the one it anchored</b>. By then the owner has usually started the next attack and the
      * request stream has already installed its travel, so the old montage's exit killed the new
      * montage's move: the server walked the body with the player's held keys while the client had
-     * it carried, which is "一边平A一边移动", and the correction that followed pushed that walk onto
+     * it carried, so the body walked through its own attack, and the correction pushed that walk onto
      * the client.
      *
      * <p>It is also why an attack sometimes played on the spot and why a chain broke mid-combo —

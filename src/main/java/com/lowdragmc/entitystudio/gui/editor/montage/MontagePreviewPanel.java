@@ -391,8 +391,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             // at all. Dragging the playhead across the end of a chain leaves exactly that: an
             // instance still valid enough for setPosition to move, with a weight already on its way
             // to zero, so the number and the effects follow the drag (both are driven by the
-            // playhead) and the POSE stops answering. That is "拖动时间标…动画不更新（vfx是正常采样
-            // 更新的）".
+            // playhead) and the POSE stops answering. Reported as the pose freezing under a dragged playhead while the effects kept up.
             //
             // ⚠️ And it does not recover on its own: the blend finishes on elapsed time, a paused
             // preview hands it none, so the instance never terminates and the branch below that

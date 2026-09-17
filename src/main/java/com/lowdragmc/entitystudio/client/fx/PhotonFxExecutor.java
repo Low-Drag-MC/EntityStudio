@@ -106,17 +106,10 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         resetFinishedNotification();
         runtime = fx.createRuntime();
         if (anchor.world(anchorMatrix, ClientFrames.partialTicks())) {
-            // ⚠️⚠️⚠️ At FULL weight, whatever {@link #follow} says. The two questions the follow
-            // weight used to answer are different ones: "do I keep up with the anchor from now on"
-            // and "where do I begin". Taking the spawn through the blend meant an effect the author
-            // had not attached began at zero weight — its placement lerped all the way back to the
-            // runtime root's own origin — so the anchor AND the author's offset, rotation and scale
-            // were all multiplied away, and the effect sat at the tree's origin no matter what was
-            // typed into it. That is "如果不勾选attached，就不能设置transform了".
-            //
-            // Unreal spawns an unattached emitter AT the socket's transform and leaves it there
-            // ({@code SpawnEmitterAttached} with {@code bAutoAttach} false is still spawned at the
-            // socket); only following afterwards is what attaching buys.
+            // ⚠️⚠️ At FULL weight, whatever {@link #follow} says: the weight answers "do I keep up
+            // from now on", not "where do I begin". Spawning through it lerped an unattached effect
+            // back to the runtime root's origin, taking the anchor and the author's offset with it.
+            // Unreal spawns an unattached emitter at the socket too; following is all attaching buys.
             place(runtime.getRoot(), 1f);
         }
         runtime.emit(this, delay);

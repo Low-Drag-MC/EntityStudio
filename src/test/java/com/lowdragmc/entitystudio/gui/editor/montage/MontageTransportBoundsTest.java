@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       number, so a playhead left exactly on it is in the next section — and, far worse, is a
  *       position that ends the instant it is played from. Looping then restarted, ended
  *       immediately, and restarted again: the whole transport froze on one frame, which is what
- *       "loop完全坏了…一直播放1末尾2开头的那一帧" was.</li>
+ *       the report of looping being wholly broken, frozen on the frame between two sections, was.</li>
  * </ul>
  *
  * <p>The runtime has always parked just inside for the same reason

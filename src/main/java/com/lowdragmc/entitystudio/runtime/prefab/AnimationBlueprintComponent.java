@@ -651,7 +651,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // the owner's, and by then the owner's request stream has usually installed the travel
             // of the NEXT montage. Ending by kind took that one away — the body was carried on the
             // owner's side and walked by the player's keys here, which is what a player reported as
-            // "一边平A一边移动", and the correction that followed pushed the walk back onto them.
+            // an attack the body walked through, and the correction that followed pushed that walk onto them.
             // See aMontageEndingTakesOnlyTheTravelItAnchored.
             mover.cancelLayeredMove(carriedMove);
             carriedMove = null;

@@ -116,6 +116,15 @@ public class WitheredScenario implements UIScenario {
     /** How many press/release polls the dodge-then-mash runs for before it gives up and reports. */
     private static final int DODGE_MASH_POLLS = 80;
 
+    /**
+     * How far a light chain must carry the body, in blocks, before its lunge counts as present.
+     *
+     * <p>A healthy chain from a standstill measures about 1.45 ({@code attackTravel}); a chain whose
+     * travel went missing measures a fifth of that or less. Two thirds separates them with room on
+     * both sides, and is far above anything a stray step could contribute.
+     */
+    private static final double LUNGE_MIN = 1.0;
+
     /** How far a mashed chain out of a held dodge carried the body, free and held. */
     private static final String HELD_MASH_FREE = "es.withered.held_mash_free";
     private static final String HELD_MASH_HELD = "es.withered.held_mash_held";
@@ -854,7 +863,7 @@ public class WitheredScenario implements UIScenario {
             g.step("let go", ctx -> release(ctx));
         });
 
-        // ⚠️⚠️ The user's report: "冲刺完按平A 很低的几率会进入一边平A一边移动的状态" — attacking out of a
+        // ⚠️⚠️ Reported: attacking out of a dash occasionally leaves the character moving. Attacking out of a
         // dash sometimes leaves the character walking and attacking at once. Two things could mean:
         // the BODY keeps travelling (the dodge's layered move survived the attack that replaced it),
         // or the POSE keeps walking (the blend space under the slot is still being driven). Both are
@@ -933,7 +942,7 @@ public class WitheredScenario implements UIScenario {
             g.step("let go", ctx -> release(ctx));
         });
 
-        // ⚠️⚠️⚠️ The literal reading of "一边平A一边移动": does holding a direction through an attack
+        // ⚠️⚠️⚠️ The literal reading of the report: does holding a direction through an attack
         // move the body? Unreal answers no by construction — PhysWalking skips CalcVelocity entirely
         // while HasAnimRootMotion() (CharacterMovementComponent.cpp, the
         // `!HasAnimRootMotion() && !CurrentRootMotion.HasOverrideVelocity()` guard), so input cannot
@@ -1026,7 +1035,7 @@ public class WitheredScenario implements UIScenario {
         });
 
         // ⚠️⚠️⚠️ What a player actually does, and what every check above carefully avoids doing:
-        // mash the button. Reported: "我一直狂点鼠标 … 本来combo是3段abc可以直接跳过其中一个或两个".
+        // mash the button. Reported as a three-stage chain skipping one or two of its stages.
         // Every other attack check here clicks once, waits, and looks — which exercises the chain
         // one deliberate press at a time and can never see what happens when presses arrive faster
         // than the chain advances.
@@ -1074,7 +1083,7 @@ public class WitheredScenario implements UIScenario {
             g.settleMs(2_500).step("let it finish", ctx -> release(ctx));
         });
 
-        // ⚠️⚠️⚠️ The report, reproduced literally: "按住w，shift闪身，狂点鼠标". Three things at once,
+        // ⚠️⚠️⚠️ The report, reproduced literally: a direction held, a dodge, and the attack mashed. Three at once,
         // and every earlier group in this file has at most two of them — the dodge-into-attack
         // sweep lets go of every key, the mashing group never dodges, and the held-direction A/B
         // never cuts a dodge short. That gap is why three real defects were found and fixed by
@@ -1099,6 +1108,28 @@ public class WitheredScenario implements UIScenario {
                 ctx.log("the held run's requested move summed to " + asked
                         + " over the chain; the free run's " + ctx.<Double>get(HELD_MASH_FREE + ".asked"));
                 return asked > 5.0 && ctx.<Double>get(HELD_MASH_FREE + ".asked") < 1.0;
+            });
+            // ⚠️⚠️⚠️ The invariant is that the attack KEEPS ITS LUNGE, not that the held run stays
+            // put. Read the first reproduction the wrong way round and it looks like held travel is
+            // the fault; the numbers say otherwise — a healthy chain from a standstill carries the
+            // body about 1.45 blocks (see the group above), the held run did 1.46, and the free run
+            // did 0.19. It is the LUNGE that goes missing, intermittently, and when it does the
+            // montage plays on the spot while whatever the player is holding walks them through it.
+            // That is both reports at once: an attack that plays on the spot, and a body that walks through it.
+            g.check("the chain kept its lunge in both runs", ctx -> {
+                double free = ctx.get(HELD_MASH_FREE);
+                double held = ctx.get(HELD_MASH_HELD);
+                ctx.log("re-anchors: " + ctx.<Integer>get(HELD_MASH_FREE + ".reanchors") + " free, "
+                        + ctx.<Integer>get(HELD_MASH_HELD + ".reanchors") + " held; worst lag behind"
+                        + " the playhead: " + ctx.<Float>get(HELD_MASH_FREE + ".lag") + " free, "
+                        + ctx.<Float>get(HELD_MASH_HELD + ".lag") + " held");
+                ctx.log("out of a dodge the chain carried the body " + free + " free and " + held
+                        + " held; the fewest montage moves carrying it while an attack was live was "
+                        + ctx.<Integer>get(HELD_MASH_FREE + ".carry") + " free and "
+                        + ctx.<Integer>get(HELD_MASH_HELD + ".carry") + " held; last move free="
+                        + ctx.<String>get(HELD_MASH_FREE + ".move") + " held="
+                        + ctx.<String>get(HELD_MASH_HELD + ".move"));
+                return free >= LUNGE_MIN && held >= LUNGE_MIN;
             });
             g.check("and the chain carried it no further for it", ctx -> {
                 double free = ctx.get(HELD_MASH_FREE);
@@ -1323,6 +1354,11 @@ public class WitheredScenario implements UIScenario {
             // ⚠️ An empty array rather than null: the context stores values, not absences.
             ctx.put(into + ".from", new double[0]);
             ctx.put(into + ".live", 0);
+            ctx.put(into + ".carry", Integer.MAX_VALUE);
+            ctx.put(into + ".anchor", Float.NaN);
+            ctx.put(into + ".reanchors", 0);
+            ctx.put(into + ".lag", 0f);
+            ctx.put(into + ".move", "");
         });
         // mash from inside the dodge onwards — the presses land while it is being cut short
         g.timeoutMs(20_000).waitUntil(label + ": mash through it", ctx -> {
@@ -1353,6 +1389,39 @@ public class WitheredScenario implements UIScenario {
             double[] from = ctx.get(into + ".from");
             if (lightInstance(ctx) != null) {
                 ctx.put(into + ".live", ctx.<Integer>get(into + ".live") + 1);
+                // ⚠️ The answer to "why was the lunge missing": travel comes from a layered move,
+                // so a chain that stayed put either never had one or lost it.
+                var carrying = mover == null ? null : mover.state().layered.moves();
+                int moves = carrying == null ? 0 : (int) carrying.stream()
+                        .filter(m -> m instanceof MontageRootMotionMove).count();
+                ctx.put(into + ".carry", Math.min(ctx.<Integer>get(into + ".carry"), moves));
+                // ⚠️ The move's own words — its anchor, its rate and how far into it the extraction
+                // has got. A move that exists and carries nothing is anchored somewhere the clip
+                // has no travel left, and only these numbers say where.
+                if (carrying != null && !carrying.isEmpty()) {
+                    ctx.put(into + ".move", String.valueOf(carrying));
+                }
+                // ⚠️⚠️⚠️ The two numbers that say whether re-anchoring is the fault. A move reads
+                // the clip from {@code startPosition + elapsed}; the montage plays from its own
+                // playhead. While the two agree the travel comes out whole. If a re-anchor lands a
+                // tick late — the request rides the NEXT tick, by which time the playhead has moved
+                // on — the move is put back to ground the montage has already covered, and every
+                // press during a mash costs one tick of travel.
+                for (var move : carrying == null ? java.util.List.<Object>of() : carrying) {
+                    if (!(move instanceof MontageRootMotionMove root)) {
+                        continue;
+                    }
+                    float anchor = root.startPosition;
+                    if (Float.compare(anchor, ctx.<Float>get(into + ".anchor")) != 0) {
+                        ctx.put(into + ".anchor", anchor);
+                        ctx.put(into + ".reanchors", ctx.<Integer>get(into + ".reanchors") + 1);
+                    }
+                    var live = lightInstance(ctx);
+                    if (live != null) {
+                        float lag = live.position() - (anchor + root.elapsed);
+                        ctx.put(into + ".lag", Math.max(ctx.<Float>get(into + ".lag"), lag));
+                    }
+                }
                 if (from.length == 0 && player != null) {
                     from = new double[]{player.getX(), player.getZ()};
                     ctx.put(into + ".from", from);
@@ -1365,8 +1434,12 @@ public class WitheredScenario implements UIScenario {
             // reports an ERROR and no numbers, and the numbers are the whole point. Giving up
             // after MASH_POLLS lets the checks below say what was actually seen — including
             // "no attack ever started", which is a finding rather than a broken test.
+            // ⚠️⚠️ A chain that was seen ONCE is not a chain. The first version stopped on "an
+            // attack existed and now does not", and a mash during a dodge produces exactly that —
+            // one flash of an attack that dies immediately — so the travel was measured over a
+            // window with no attack in it and reported a confident 0.00.
             return poll >= DODGE_MASH_POLLS
-                    || (from.length == 2 && lightInstance(ctx) == null && poll > 12);
+                    || (ctx.<Integer>get(into + ".live") >= 8 && lightInstance(ctx) == null);
         });
         g.step(label + ": release", ctx -> release(ctx));
     }

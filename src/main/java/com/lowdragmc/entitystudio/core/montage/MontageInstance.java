@@ -328,6 +328,13 @@ public final class MontageInstance {
     void stop(MontageBlend blendOut, boolean interrupt) {
         if (!interrupted && interrupt) {
             interrupted = true;
+            // ⚠️⚠️ Being cut spends the windows now, not when the blend-out reaches terminate: a
+            // window offers to be cut out of, and something already has. The count is global by
+            // name, so a blending-out corpse otherwise went on answering yes and every press during
+            // it restarted the chain instead of advancing it.
+            // ⚠️ Interrupted only — a montage blending out at the end of its chain still owns its
+            // windows, which is what blendOutTriggerTime exists for.
+            closeOpenWindows();
         }
         if (!isStopped()) {
             blendStartAlpha = blend.alpha();
@@ -378,6 +385,23 @@ public final class MontageInstance {
         if (terminated) {
             return;
         }
+        closeOpenWindows();
+        terminated = true;
+        activeBlendProfile = "";   // AnimMontage.cpp:1810
+        player.queueEnded(montage, assetRef, instanceId, interrupted);
+    }
+
+    /**
+     * Ends every branching-point window this instance still has open, <b>as not reached</b>.
+     *
+     * <p>Backwards over the notify list so that nested windows close from the inside out, and only
+     * for the ones the sink says are actually open — the count they come off is shared by name
+     * across every instance, so ending one that was never begun would take somebody else's with it.
+     *
+     * <p>Called from {@link #terminate} and from an interrupted {@link #stop}; see the note there
+     * for why being cut is enough on its own.
+     */
+    private void closeOpenWindows() {
         BranchingPointSink sink = player.notifySink();
         int[] stateIndices = montage.branchingStateNotifyIndices();
         for (int i = stateIndices.length - 1; i >= 0; i--) {
@@ -386,9 +410,6 @@ public final class MontageInstance {
                 sink.end(this, event, false);
             }
         }
-        terminated = true;
-        activeBlendProfile = "";   // AnimMontage.cpp:1810
-        player.queueEnded(montage, assetRef, instanceId, interrupted);
     }
 
     /**
