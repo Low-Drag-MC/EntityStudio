@@ -564,7 +564,19 @@ public final class WitheredInputExample {
      * <p>⚠️ <b>Every way the chain can stop closes the window.</b> The notify's own End is not
      * enough: a section jumped leaves the window it was jumped out of, and a montage stopped for any
      * reason at all leaves it open for ever — after which the next click would advance a chain that
-     * is not playing. {@code On Montage Ended} deliberately carries no filter for that reason.
+     * is not playing. {@code On Montage Ended} is what covers the rest, and it fires however the
+     * chain ended, interruption included.
+     *
+     * <p>⚠️⚠️ <b>Filtered to the chain, and it was not for a round.</b> Unfiltered this meant "any
+     * montage ending closes the window", so a <b>dodge</b> finishing its blend-out shut the window
+     * of the attack that had just cut it short — and an attack out of a dodge is exactly when that
+     * happens. The chain's own end is what the line is for, and that fires however the chain ended,
+     * interruption included, so narrowing it loses nothing.
+     *
+     * <p>⚠️ Said plainly: this was found by reading while chasing a chain that would not continue
+     * out of a dodge, and it was <b>not</b> what that turned out to be (the measurement window was —
+     * see {@code WitheredScenario.DODGE_MASH_POLLS}). It is corrected here because the wide version
+     * cannot ever be right, not because a number moved.
      */
     private static void notifyBlock(CustomGraphModelImpl model, String lightMontage, Chain chain,
                                     int stages, VariableDeclarationModelBase window,
@@ -605,6 +617,7 @@ public final class WitheredInputExample {
         setWindow(model, changed, "next", false, 320, y + 400);
 
         NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, y + 600));
+        setOption(ended, "filter", lightMontage);
         NodeModel shut = setWindow(model, ended, "next", false, 320, y + 600);
         // ⚠️⚠️ <b>And the buffer with it.</b> A press made in the last stage — which has no window to
         // spend it — was remembered for {@value #ATTACK_BUFFER_SECONDS}s and then spent by the FIRST

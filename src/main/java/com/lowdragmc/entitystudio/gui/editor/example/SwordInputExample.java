@@ -771,7 +771,11 @@ public final class SwordInputExample {
         setOption(changed, "filter", montages.light());
         setWindow(model, changed, "next", window, false, 320, y + 400);
 
+        // ⚠️⚠️ Filtered to the chain, like the section change above: unfiltered this meant "any
+        // montage ending closes the window", so a dodge finishing its blend-out shut the window of
+        // the attack that had just cut it short. See WitheredInputExample.notifyBlock.
         NodeModel ended = addNode(model, EsMontageNodes.OnMontageEnded.class, new Vector2f(0, y + 600));
+        setOption(ended, "filter", montages.light());
         setWindow(model, ended, "next", window, false, 320, y + 600);
 
         // ---- the hit itself (doc 32): the Damage Window swept the blade through something

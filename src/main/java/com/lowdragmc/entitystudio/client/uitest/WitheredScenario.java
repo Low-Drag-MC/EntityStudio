@@ -113,21 +113,43 @@ public class WitheredScenario implements UIScenario {
     /** How many times the mashing poll has run, so it can alternate press and release. */
     private static final String MASH_POLLS = "es.withered.mash_polls";
 
-    /** How many press/release polls the dodge-then-mash runs for before it gives up and reports. */
-    private static final int DODGE_MASH_POLLS = 80;
+    /**
+     * How many press/release polls the dodge-then-mash runs for before it gives up and reports.
+     *
+     * <p>⚠️⚠️⚠️ <b>A poll is a frame, not a tick, and 80 of them was measuring through a keyhole.</b>
+     * At the 120 fps this client runs at, eighty polls is <b>two thirds of a second</b> — less than
+     * half of the chain's first stage — and the chain advances by {@code Set Next Section}, which
+     * queues: the section only changes at the stage's boundary, well after the run had stopped
+     * looking. So the group reported a chain that never left stage one and a lunge that had gone
+     * missing, and both were the window. Measured: the same run at eighty polls saw
+     * {@code [27:1]} and 0.73 blocks, and the numbers it was being judged against
+     * ({@link #LUNGE_MIN}) came from a full 1.3 s stage.
+     *
+     * <p>It is a safety net rather than the schedule — the run ends when the chain does, see the
+     * exit in {@code heldDodgeThenMash} — so it is generous on purpose.
+     */
+    private static final int DODGE_MASH_POLLS = 900;
 
     /**
-     * How far a light chain must carry the body, in blocks, before its lunge counts as present.
+     * How far a <b>mashed</b> light chain must carry the body, in blocks, before its lunge counts as
+     * present.
      *
-     * <p>A healthy chain from a standstill measures about 1.45 ({@code attackTravel}); a chain whose
-     * travel went missing measures a fifth of that or less. Two thirds separates them with room on
-     * both sides, and is far above anything a stray step could contribute.
+     * <p>One stage from a standstill is about 1.45 ({@code attackTravel}); a mash that walks the
+     * chain measured 7.03, 7.06 and 7.07 in the three runs of the group below, which is two full
+     * chains. Two blocks is therefore "it got past its first stage" with a wide margin either side —
+     * deliberately not close to seven, because how many chains a run completes depends on where the
+     * last press landed.
+     *
+     * <p>⚠️ It used to be 1.0 against travel measured over two thirds of a second; see
+     * {@link #DODGE_MASH_POLLS} for why that number could not mean anything.
      */
-    private static final double LUNGE_MIN = 1.0;
+    private static final double LUNGE_MIN = 2.0;
 
     /** How far a mashed chain out of a held dodge carried the body, free and held. */
     private static final String HELD_MASH_FREE = "es.withered.held_mash_free";
     private static final String HELD_MASH_HELD = "es.withered.held_mash_held";
+    /** The control: the same mash, the same held direction, with no dodge in front of it. */
+    private static final String HELD_MASH_ALONE = "es.withered.held_mash_alone";
 
     /** Every section the light chain was seen in, in the order it was seen. */
     private static final String SECTION_TRACE = "es.withered.section_trace";
@@ -1093,8 +1115,18 @@ public class WitheredScenario implements UIScenario {
         // early, through its own cancel window. So the attack starts while the dodge is being cut,
         // which is the one moment two montages are handing the body's travel between them.
         s.group("mashing an attack out of a dodge with a direction held does not drive the body", g -> {
-            heldDodgeThenMash(g, "hands off", 0f, HELD_MASH_FREE);
-            heldDodgeThenMash(g, "holding forward", 1f, HELD_MASH_HELD);
+            heldDodgeThenMash(g, "hands off", 0f, HELD_MASH_FREE, true);
+            heldDodgeThenMash(g, "holding forward", 1f, HELD_MASH_HELD, true);
+            // ⚠️⚠️⚠️ The control this group did not have, and without which its numbers cannot be
+            // read: the same mash, at the same cadence, with the same direction held, and NO dodge
+            // in front of it. Everything above varies two things at once — "out of a dodge" and
+            // "mashed" — so a chain that stopped on its first stage could be blamed on either.
+            heldDodgeThenMash(g, "no dodge", 1f, HELD_MASH_ALONE, false);
+            g.check("mashing reaches the later stages when no dodge came first", ctx -> {
+                ctx.log("no dodge:   " + mashSummary(ctx, HELD_MASH_ALONE));
+                ctx.log("after one: " + mashSummary(ctx, HELD_MASH_HELD));
+                return ctx.<java.util.List<String>>get(HELD_MASH_ALONE + ".stages").size() > 1;
+            });
             g.check("an attack actually played in both runs", ctx -> {
                 int free = ctx.get(HELD_MASH_FREE + ".live");
                 int held = ctx.get(HELD_MASH_HELD + ".live");
@@ -1129,6 +1161,16 @@ public class WitheredScenario implements UIScenario {
                         + ctx.<Integer>get(HELD_MASH_HELD + ".carry") + " held; last move free="
                         + ctx.<String>get(HELD_MASH_FREE + ".move") + " held="
                         + ctx.<String>get(HELD_MASH_HELD + ".move"));
+                ctx.log("instance:section as it went — free "
+                        + ctx.<java.util.List<String>>get(HELD_MASH_FREE + ".stages") + ", held "
+                        + ctx.<java.util.List<String>>get(HELD_MASH_HELD + ".stages")
+                        + "; the ComboWindow was open on " + ctx.<Integer>get(HELD_MASH_FREE + ".combo")
+                        + " polls free and " + ctx.<Integer>get(HELD_MASH_HELD + ".combo") + " held");
+                ctx.log("a CancelWindow was open on " + ctx.<Integer>get(HELD_MASH_FREE + ".cancel")
+                        + " polls free and " + ctx.<Integer>get(HELD_MASH_HELD + ".cancel")
+                        + " held; the chain was live but fading on "
+                        + ctx.<Integer>get(HELD_MASH_FREE + ".cut") + " free and "
+                        + ctx.<Integer>get(HELD_MASH_HELD + ".cut") + " held");
                 return free >= LUNGE_MIN && held >= LUNGE_MIN;
             });
             g.check("and the chain carried it no further for it", ctx -> {
@@ -1329,7 +1371,19 @@ public class WitheredScenario implements UIScenario {
      * movement was being <b>asked for</b> over the same span. The second is the control: two runs
      * that travel the same distance prove nothing if the held one was not actually holding.
      */
-    private static void heldDodgeThenMash(ScenarioBuilder g, String label, float forward, String into) {
+    /** Everything one mash run recorded, on one line — the numbers two runs are compared by. */
+    private static String mashSummary(TestContext ctx, String into) {
+        return "carried " + ctx.<Double>get(into) + " through "
+                + ctx.<java.util.List<String>>get(into + ".stages") + ", live "
+                + ctx.<Integer>get(into + ".live") + "/" + ctx.<Integer>get(into + ".polls")
+                + " polls, ComboWindow open " + ctx.<Integer>get(into + ".combo")
+                + ", fading " + ctx.<Integer>get(into + ".cut")
+                + ", fewest carrying " + ctx.<Integer>get(into + ".carry")
+                + ", last move " + ctx.<String>get(into + ".move");
+    }
+
+    private static void heldDodgeThenMash(ScenarioBuilder g, String label, float forward, String into,
+                                          boolean dodge) {
         g.timeoutMs(10_000).waitUntil(label + ": nothing is playing", ctx -> {
             var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
             var instances = blueprint == null ? null : blueprint.montages().instances();
@@ -1340,7 +1394,7 @@ public class WitheredScenario implements UIScenario {
         g.step(label + ": dodge while holding", ctx -> {
             LocalPlayer player = ctx.mc().player;
             if (player != null) {
-                HeldKeys.hold(player, forward, 0f, true);
+                HeldKeys.hold(player, forward, 0f, dodge);
             }
         });
         g.settleMs(120).step(label + ": shift up, direction stays", ctx -> {
@@ -1359,6 +1413,17 @@ public class WitheredScenario implements UIScenario {
             ctx.put(into + ".reanchors", 0);
             ctx.put(into + ".lag", 0f);
             ctx.put(into + ".move", "");
+            // ⚠️⚠️⚠️ What the travel number cannot tell apart. A chain that ADVANCED through its
+            // three stages and one that RESTARTED stage one over and over both come out as "less
+            // than a stage's lunge", because the stages of this flourish do not all travel the same
+            // way — so the distance alone cannot say which happened, and reading it as a missing
+            // lunge is a guess. The instance ids say it outright: one id is a chain, a new id every
+            // press is the chain being replayed from the start.
+            ctx.put(into + ".plays", new java.util.ArrayList<Integer>());
+            ctx.put(into + ".stages", new java.util.ArrayList<String>());
+            ctx.put(into + ".combo", 0);
+            ctx.put(into + ".cancel", 0);
+            ctx.put(into + ".cut", 0);
         });
         // mash from inside the dodge onwards — the presses land while it is being cut short
         g.timeoutMs(20_000).waitUntil(label + ": mash through it", ctx -> {
@@ -1387,7 +1452,30 @@ public class WitheredScenario implements UIScenario {
             // ever and every travel reading came out 0.00 — a pair of numbers that agreed
             // perfectly and measured nothing.
             double[] from = ctx.get(into + ".from");
-            if (lightInstance(ctx) != null) {
+            var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+            if (blueprint != null && blueprint.montages().isWindowOpen(WitheredExample.COMBO_WINDOW)) {
+                ctx.put(into + ".combo", ctx.<Integer>get(into + ".combo") + 1);
+            }
+            if (blueprint != null && blueprint.montages().isWindowOpen(CharacterExample.CANCEL_WINDOW)) {
+                ctx.put(into + ".cancel", ctx.<Integer>get(into + ".cancel") + 1);
+            }
+            var light = lightInstance(ctx);
+            if (light != null && !light.isPlaying()) {
+                // ⚠️ live but no longer ADVANCING: the chain has been told to stop and is fading,
+                // which is what Montage Is Playing answers no to — so canAdvance says no whatever
+                // the window says, and every press in the rest of it is buffered and lost
+                ctx.put(into + ".cut", ctx.<Integer>get(into + ".cut") + 1);
+            }
+            if (light != null) {
+                java.util.List<Integer> plays = ctx.get(into + ".plays");
+                if (plays.isEmpty() || plays.get(plays.size() - 1) != light.instanceId()) {
+                    plays.add(light.instanceId());
+                }
+                java.util.List<String> stages = ctx.get(into + ".stages");
+                String stage = light.instanceId() + ":" + light.currentSection();
+                if (stages.isEmpty() || !stages.get(stages.size() - 1).equals(stage)) {
+                    stages.add(stage);
+                }
                 ctx.put(into + ".live", ctx.<Integer>get(into + ".live") + 1);
                 // ⚠️ The answer to "why was the lunge missing": travel comes from a layered move,
                 // so a chain that stayed put either never had one or lost it.
