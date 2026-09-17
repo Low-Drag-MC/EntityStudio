@@ -1265,8 +1265,34 @@ public class MontageEditorScenario implements UIScenario {
                     view(ctx).timeline().setPlayhead(doc(ctx).duration() - 0.3f);
                     view(ctx).preview().play();
                 })
-                .waitUntil("the montage started over from the front", ctx ->
+                // ⚠️⚠️⚠️ Back to the start of the SECTION it was playing, not to the front of the
+                // montage. This assertion used to read {@code playhead() < 0.2f} and that encoded a
+                // real complaint: with the links cleared, previewing the second or third stage of a
+                // chain played it once and then looped the FIRST stage for ever, so there was no way
+                // to watch the stage you were working on. A montage is a set of sections an author
+                // previews one at a time, and "loop" means loop the one being previewed.
+                .waitUntil("the montage started the section it was in over", ctx -> {
+                    float start = doc(ctx).sections().get(1).time();
+                    float at = view(ctx).state().playhead();
+                    return view(ctx).state().isPlaying()
+                            && at >= start - EPS && at < start + 0.2f;
+                })
+                // ⚠️ And the other half, which the old assertion was only accidentally covering:
+                // a run that IS in the first section still comes back to the front. Without this,
+                // "loop to the section you are in" would be satisfied by a preview that never
+                // looped anywhere at all.
+                .step("now play from the front instead", ctx -> {
+                    view(ctx).preview().stop();
+                    view(ctx).timeline().setPlayhead(0f);
+                    view(ctx).preview().play();
+                })
+                .waitUntil("a run that began at the front comes back to the front", ctx ->
                         view(ctx).state().isPlaying() && view(ctx).state().playhead() < 0.2f)
+                .step("back to just before the end", ctx -> {
+                    view(ctx).preview().stop();
+                    view(ctx).timeline().setPlayhead(doc(ctx).duration() - 0.3f);
+                    view(ctx).preview().play();
+                })
                 .step("switch looping off, the way the loop button does", ctx -> {
                     view(ctx).preview().stop();
                     view(ctx).state().setLoopPlayback(false);
