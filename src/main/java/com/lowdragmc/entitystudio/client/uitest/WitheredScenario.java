@@ -113,6 +113,13 @@ public class WitheredScenario implements UIScenario {
     /** How many times the mashing poll has run, so it can alternate press and release. */
     private static final String MASH_POLLS = "es.withered.mash_polls";
 
+    /** How many press/release polls the dodge-then-mash runs for before it gives up and reports. */
+    private static final int DODGE_MASH_POLLS = 80;
+
+    /** How far a mashed chain out of a held dodge carried the body, free and held. */
+    private static final String HELD_MASH_FREE = "es.withered.held_mash_free";
+    private static final String HELD_MASH_HELD = "es.withered.held_mash_held";
+
     /** Every section the light chain was seen in, in the order it was seen. */
     private static final String SECTION_TRACE = "es.withered.section_trace";
 
@@ -1067,6 +1074,46 @@ public class WitheredScenario implements UIScenario {
             g.settleMs(2_500).step("let it finish", ctx -> release(ctx));
         });
 
+        // ⚠️⚠️⚠️ The report, reproduced literally: "按住w，shift闪身，狂点鼠标". Three things at once,
+        // and every earlier group in this file has at most two of them — the dodge-into-attack
+        // sweep lets go of every key, the mashing group never dodges, and the held-direction A/B
+        // never cuts a dodge short. That gap is why three real defects were found and fixed by
+        // reading rather than by reproducing, and why none of them can be said to be THIS one.
+        //
+        // <p>What holding a direction changes is not incidental: it is what makes the dodge end
+        // early, through its own cancel window. So the attack starts while the dodge is being cut,
+        // which is the one moment two montages are handing the body's travel between them.
+        s.group("mashing an attack out of a dodge with a direction held does not drive the body", g -> {
+            heldDodgeThenMash(g, "hands off", 0f, HELD_MASH_FREE);
+            heldDodgeThenMash(g, "holding forward", 1f, HELD_MASH_HELD);
+            g.check("an attack actually played in both runs", ctx -> {
+                int free = ctx.get(HELD_MASH_FREE + ".live");
+                int held = ctx.get(HELD_MASH_HELD + ".live");
+                ctx.log("an attack was live for " + free + " polls of "
+                        + ctx.<Integer>get(HELD_MASH_FREE + ".polls") + " free, and " + held + " of "
+                        + ctx.<Integer>get(HELD_MASH_HELD + ".polls") + " held");
+                return free > 0 && held > 0;
+            });
+            g.check("the held run really was asking to move the whole time", ctx -> {
+                double asked = ctx.get(HELD_MASH_HELD + ".asked");
+                ctx.log("the held run's requested move summed to " + asked
+                        + " over the chain; the free run's " + ctx.<Double>get(HELD_MASH_FREE + ".asked"));
+                return asked > 5.0 && ctx.<Double>get(HELD_MASH_FREE + ".asked") < 1.0;
+            });
+            g.check("and the chain carried it no further for it", ctx -> {
+                double free = ctx.get(HELD_MASH_FREE);
+                double held = ctx.get(HELD_MASH_HELD);
+                ctx.log("mashing out of a dodge carried the body " + free + " blocks free ("
+                        + ctx.<Integer>get(HELD_MASH_FREE + ".live") + " of "
+                        + ctx.<Integer>get(HELD_MASH_FREE + ".polls") + " polls had an attack live)"
+                        + " and " + held + " held ("
+                        + ctx.<Integer>get(HELD_MASH_HELD + ".live") + " of "
+                        + ctx.<Integer>get(HELD_MASH_HELD + ".polls") + ")");
+                return held <= free + ATTACK_TRAVEL_SLACK;
+            });
+            g.step("let go", ctx -> release(ctx));
+        });
+
         s.teardown("give the keyboard back", ctx -> release(ctx));
         s.teardown("back to first person", ctx ->
                 ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
@@ -1243,6 +1290,87 @@ public class WitheredScenario implements UIScenario {
      * both, and the action's {@code Started} is an edge. It is also why a <i>held</i> button cannot
      * chain a combo on its own — which is the behaviour wanted.
      */
+    /**
+     * A dodge taken with {@code forward} held — so the hold cuts it short through its cancel window
+     * — and the attack button mashed from that moment on, for as long as the chain runs.
+     *
+     * <p>Records how far the body travelled from the frame the first attack appeared, and how much
+     * movement was being <b>asked for</b> over the same span. The second is the control: two runs
+     * that travel the same distance prove nothing if the held one was not actually holding.
+     */
+    private static void heldDodgeThenMash(ScenarioBuilder g, String label, float forward, String into) {
+        g.timeoutMs(10_000).waitUntil(label + ": nothing is playing", ctx -> {
+            var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+            var instances = blueprint == null ? null : blueprint.montages().instances();
+            return instances == null || instances.isEmpty();
+        });
+        g.settleMs(600).step(label + ": settle", ctx -> release(ctx));
+        // the dodge, taken with the direction already down: shift and the direction together
+        g.step(label + ": dodge while holding", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            if (player != null) {
+                HeldKeys.hold(player, forward, 0f, true);
+            }
+        });
+        g.settleMs(120).step(label + ": shift up, direction stays", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            if (player != null) {
+                HeldKeys.hold(player, forward, 0f, false);
+            }
+            ctx.put(into + ".polls", 0);
+            ctx.put(into + ".asked", 0d);
+            ctx.put(into, 0d);
+            // ⚠️ An empty array rather than null: the context stores values, not absences.
+            ctx.put(into + ".from", new double[0]);
+            ctx.put(into + ".live", 0);
+        });
+        // mash from inside the dodge onwards — the presses land while it is being cut short
+        g.timeoutMs(20_000).waitUntil(label + ": mash through it", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            int poll = ctx.<Integer>get(into + ".polls") + 1;
+            ctx.put(into + ".polls", poll);
+            if (player != null) {
+                // ⚠️⚠️ RELEASE first, then put the direction back. HeldKeys.hold writes the movement
+                // keys and leaves the mouse alone, so alternating hold/raw pressed the attack once
+                // and then held it down for ever — one Started trigger, spent while the dodge was
+                // still blocking, and an attack that never played at all. 80 polls of that reported
+                // a perfectly matched pair of zeroes.
+                release(ctx);
+                HeldKeys.hold(player, forward, 0f, false);
+                if ((poll & 1) == 1) {
+                    HeldKeys.raw(WitheredInputExample.ATTACK_KEY);
+                }
+            }
+            var mover = EsUiTest.playerMover(ctx);
+            if (mover != null) {
+                ctx.put(into + ".asked", ctx.<Double>get(into + ".asked")
+                        + mover.requestedMove(new org.joml.Vector3f()).length());
+            }
+            // ⚠️ Length, not null: the context stores values rather than absences, so "not marked
+            // yet" is the empty array. Comparing it against null instead left the mark unset for
+            // ever and every travel reading came out 0.00 — a pair of numbers that agreed
+            // perfectly and measured nothing.
+            double[] from = ctx.get(into + ".from");
+            if (lightInstance(ctx) != null) {
+                ctx.put(into + ".live", ctx.<Integer>get(into + ".live") + 1);
+                if (from.length == 0 && player != null) {
+                    from = new double[]{player.getX(), player.getZ()};
+                    ctx.put(into + ".from", from);
+                }
+                if (from.length == 2) {
+                    ctx.put(into, Math.max(ctx.<Double>get(into), moved(ctx, from)));
+                }
+            }
+            // ⚠️ Bounded by polls rather than only by "the chain is over": a wait that times out
+            // reports an ERROR and no numbers, and the numbers are the whole point. Giving up
+            // after MASH_POLLS lets the checks below say what was actually seen — including
+            // "no attack ever started", which is a finding rather than a broken test.
+            return poll >= DODGE_MASH_POLLS
+                    || (from.length == 2 && lightInstance(ctx) == null && poll > 12);
+        });
+        g.step(label + ": release", ctx -> release(ctx));
+    }
+
     private static void click(ScenarioBuilder g, String label) {
         g.step(label, ctx -> HeldKeys.raw(WitheredInputExample.ATTACK_KEY));
         g.settleMs(120).step(label + " :let go", ctx -> release(ctx));
