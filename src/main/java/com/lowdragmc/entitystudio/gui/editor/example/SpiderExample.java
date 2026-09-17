@@ -120,9 +120,17 @@ public final class SpiderExample {
      * reach a step, which is the thing this example is for. A leg crossing the corner of a block is
      * what a real spider's legs do; a torso inside one is not.
      */
-    private static final float BODY_WIDTH = 2.4f;
-    private static final float BODY_HEIGHT = 1.6f;
-    private static final float BODY_EYE = 1.2f;
+    /**
+     * <p>⚠️⚠️⚠️ <b>Measured off the model, and off the torso's weights only.</b> The vertices whose
+     * dominant joint is {@code body}/{@code Root}/{@code mouth} occupy 1.60 × 1.24 × 2.91 blocks;
+     * the whole animal, legs included, is 6.20 × 1.75 × 5.02. Minecraft's box has a square footprint
+     * and cannot be either of those exactly, so this is a little wider than the torso and much
+     * narrower than the legs — close enough to keep the body out of a wall, loose enough that the
+     * feet can still reach one.
+     */
+    private static final float BODY_WIDTH = 2f;
+    private static final float BODY_HEIGHT = 1.4f;
+    private static final float BODY_EYE = 1.1f;
     /** A block, because this animal is four of them across — it steps over what a player climbs. */
     private static final float STEP_HEIGHT = 1f;
 

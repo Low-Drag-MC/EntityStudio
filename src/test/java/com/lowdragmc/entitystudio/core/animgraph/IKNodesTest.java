@@ -297,6 +297,97 @@ class IKNodesTest {
         return (float) Math.toDegrees(twist.angle());
     }
 
+    // ------------------------------------------------------------------ FABRIK
+
+    /**
+     * The whole point of the node: a chain of <b>four</b> bones reaches a goal Two Bone IK could
+     * not be pointed at, and every bone keeps its length while doing it.
+     */
+    @Test
+    void fabrikReachesAGoalWithAChainOfFourBones() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig);
+        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[]{1.2f, 0.6f, 0f}));
+        ModelPose pose = g.pose();
+
+        // within Precision (0.01) of the goal, which is what the node promises — not exactly on it
+        assertEquals(0f, rig.position(pose, "t4").distance(new Vector3f(1.2f, 0.6f, 0f)), 0.02f,
+                "the tip is on the goal");
+        assertVector(0f, 1f, 0f, rig.position(pose, "root"), "and the root never moves");
+        assertBoneLengths(rig, pose);
+    }
+
+    /**
+     * ⚠️ <b>A zero-length bone rides its parent instead of entering the chain.</b> Its length is
+     * nothing to preserve and its direction is undefined — FABRIK divides by both. This rig has a
+     * helper bone sitting exactly on {@code t2}, which is what a twist or attachment bone in the
+     * middle of a chain looks like, and the solve has to come out finite and still reach.
+     */
+    @Test
+    void fabrikCarriesAZeroLengthBoneWithItsParent() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig);
+        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[]{0.8f, 1.2f, 0.3f}));
+        ModelPose pose = g.pose();
+
+        Vector3f t2 = rig.position(pose, "t2");
+        Vector3f helper = rig.position(pose, "helper");
+        assertVector(t2.x, t2.y, t2.z, helper, "the helper stays on the bone it sits on");
+        assertTrue(Float.isFinite(helper.x) && Float.isFinite(helper.y) && Float.isFinite(helper.z));
+        assertBoneLengths(rig, pose);
+    }
+
+    /**
+     * Out of reach, the chain straightens toward the goal rather than stretching to it — which is
+     * the difference between an arm pointing at something far away and an arm made of rubber.
+     */
+    @Test
+    void fabrikOutOfReachPointsAtTheGoalWithoutStretching() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig);
+        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[]{0f, 9f, 0f}));
+        ModelPose pose = g.pose();
+
+        Vector3f tip = rig.position(pose, "t4");
+        assertVector(0f, 3f, 0f, tip, "straight up from the root, two blocks of chain long");
+        assertBoneLengths(rig, pose);
+    }
+
+    /** {@code CopyFromTarget}: the tip takes the effector's own rotation, not the chain's. */
+    @Test
+    void fabrikTipCanTakeTheEffectorsRotation() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig);
+        // the effector read in the ik-style bone space of t1, whose rotation the tip then copies
+        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[]{0.5f, 0.5f, 0f},
+                "effectorRotationSource", "CopyFromTarget"));
+        ModelPose pose = g.pose();
+
+        Quaternionf tip = pose.matrix(rig.skeleton.indexOf("t4")).getUnnormalizedRotation(new Quaternionf()).normalize();
+        // component space with no target bone means the identity: the tip faces the rig's own axes
+        assertEquals(1f, Math.abs(tip.w), EPS, "the tip took the effector's rotation, not the chain's");
+    }
+
+    /** A tip that is not below the root leaves the pose alone — Unreal refuses the same case. */
+    @Test
+    void fabrikWithATipOutsideTheRootsBranchDoesNothing() {
+        Rig rig = Rig.ankle();
+        Graph g = new Graph(rig);
+        g.fabrik("ik_foot", "thigh", Map.of("pin.effectorLocation", new float[]{2f, 2f, 0f}));
+        ModelPose pose = g.pose();
+        assertVector(0f, 0f, 0f, rig.position(pose, "ik_foot"), "the ik bone is where the bind pose has it");
+    }
+
+    /** Every bone of the tail keeps the length the bind pose gave it. */
+    private static void assertBoneLengths(Rig rig, ModelPose pose) {
+        String[] chain = {"root", "t1", "t2", "t3", "t4"};
+        float[] expected = {0.5f, 0.5f, 0.5f, 0.5f};
+        for (int i = 0; i < expected.length; i++) {
+            float length = rig.position(pose, chain[i + 1]).distance(rig.position(pose, chain[i]));
+            assertEquals(expected[i], length, 0.01f, chain[i] + "→" + chain[i + 1] + " changed length");
+        }
+    }
+
     // ------------------------------------------------------------------ Leg IK
 
     @Test
@@ -495,6 +586,25 @@ class IKNodesTest {
             return new Rig(new Skeleton(joints, bind));
         }
 
+        /**
+         * A tail: {@code root} (0,1,0) → four segments of 0.5 straight down, and a zero-length
+         * helper bone sitting exactly on the third — the shape FABRIK exists for and Two Bone IK
+         * cannot touch.
+         */
+        static Rig tail() {
+            Joint[] joints = {new Joint("root", -1), new Joint("t1", 0), new Joint("t2", 1),
+                    new Joint("helper", 2), new Joint("t3", 3), new Joint("t4", 4)};
+            LocalPose bind = new LocalPose(joints.length);
+            bind.setTranslation(0, 0f, 1f, 0f);
+            bind.setTranslation(1, 0f, -0.5f, 0f);
+            bind.setTranslation(2, 0f, -0.5f, 0f);
+            // the helper is ON t2 — zero length, the case that divides by zero if it enters the chain
+            bind.setTranslation(3, 0f, 0f, 0f);
+            bind.setTranslation(4, 0f, -0.5f, 0f);
+            bind.setTranslation(5, 0f, -0.5f, 0f);
+            return new Rig(new Skeleton(joints, bind));
+        }
+
         /** hf_man's shape: root (0,1,0) → thigh → shin (a leaf), and a marker under the root where the shin's tail is. */
         static Rig marker() {
             Joint[] joints = {new Joint("root", -1), new Joint("thigh", 0), new Joint("shin", 1), new Joint("ik", 0)};
@@ -549,6 +659,10 @@ class IKNodesTest {
 
         IRNode twoBoneIK(String ikBone, String lowerBone, Map<String, Object> options) {
             return control(NodeTypeIds.TWO_BONE_IK, with(with(options, "ikBone", ikBone), "lowerBone", lowerBone));
+        }
+
+        IRNode fabrik(String tipBone, String rootBone, Map<String, Object> options) {
+            return control(NodeTypeIds.FABRIK, with(with(options, "tipBone", tipBone), "rootBone", rootBone));
         }
 
         IRNode legIK(Map<String, Object> options, LegIKDefinition... legs) {

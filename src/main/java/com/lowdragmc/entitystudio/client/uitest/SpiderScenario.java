@@ -107,13 +107,19 @@ public class SpiderScenario implements UIScenario {
             int pz = (int) Math.floor(player.getZ());
             int py = (int) Math.floor(player.getY());
             // the player faces north (yaw 180) and walks toward −Z; its right hand is −X
+            // ⚠️ Two heights along it — a block for the walk, two for the run past it — because
+            // "how high can a foot reach" is a question about the PROBE and the leg, not about the
+            // body's box, and the only way to answer it is to walk past both and read what each
+            // foot found. The far half is deliberately taller than the probe's own window allows
+            // from ground level, so a run past it says what happens when a foot cannot reach.
             for (int dz = -30; dz <= 4; dz++) {
+                int high = dz > -8 ? 2 : 3;   // stone layers, so the tops are one and two up
                 for (int dx = -9; dx <= -2; dx++) {
-                    sc.level().setBlock(new net.minecraft.core.BlockPos(px + dx, py, pz + dz),
-                            net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
-                    for (int up = 1; up <= 3; up++) {
-                        sc.level().setBlock(new net.minecraft.core.BlockPos(px + dx, py + up, pz + dz),
-                                net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                    for (int up = 0; up <= 4; up++) {
+                        sc.level().setBlock(new net.minecraft.core.BlockPos(px + dx, py + up - 1, pz + dz),
+                                up < high
+                                        ? net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()
+                                        : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
                     }
                 }
             }

@@ -81,6 +81,12 @@ public final class NodeTypeIds {
      */
     public static final String LEG_IK = "anim.leg_ik";
     /**
+     * A chain of any length between two bones pulled onto an effector (Unreal's FABRIK). Options
+     * {@code tipBone} and {@code rootBone} (the chain's ends); {@code FabrikSettings}' fields;
+     * vector pin {@code effectorLocation}; the shared skeletal control options.
+     */
+    public static final String FABRIK = "anim.fabrik";
+    /**
      * The ground found under each foot and the IK foot bones put on it (Unreal's Foot Placement).
      * {@code FootPlacementSettings}' fields, the four nested tables joined with
      * {@link SettingsOptions#NESTED} ({@code plantSettings/lockType}); option {@code legs} as one
