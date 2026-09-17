@@ -29,6 +29,9 @@ import org.jetbrains.annotations.Nullable;
 public record DrawMaterial(ResourceLocation texture, float r, float g, float b, float a,
                            BlendMode blend, boolean twoSided, float cutoff) {
 
+    /** What every cutout and translucent entity shader in the game discards below. */
+    static final float BLEND_FLOOR = 0.1f;
+
     /**
      * What an unassigned material slot draws as: the missing texture, untinted, and the state the
      * renderer used before any of this was honoured.
@@ -61,27 +64,19 @@ public record DrawMaterial(ResourceLocation texture, float r, float g, float b, 
     }
 
     /**
-     * The alpha a pixel has to reach to survive, for a mode — <b>Minecraft's own table, shader for
-     * shader</b>.
+     * The alpha a pixel has to reach to survive, for a mode — <b>Minecraft's own table</b>.
      *
-     * <p>Every entity shader the game ships discards below {@value #BLEND_FLOOR} except the three
-     * genuinely opaque ones: {@code rendertype_entity_solid}, {@code _alpha} and {@code _no_outline}
-     * discard nothing, and <b>every cutout and every translucent one discards below
-     * {@value #BLEND_FLOOR}</b> — {@code rendertype_entity_translucent}, {@code _translucent_cull}
-     * and {@code _translucent_emissive} included. So "it blends" does not mean "it keeps its
-     * invisible pixels" here, and it never did.
+     * <p>Of the entity shaders the game ships, only the three genuinely opaque ones
+     * ({@code rendertype_entity_solid}, {@code _alpha}, {@code _no_outline}) keep every pixel; every
+     * cutout <b>and every translucent</b> one opens with {@code if (color.a < 0.1) discard;}. So "it
+     * blends" does not mean "it keeps its invisible pixels" here.
      *
-     * <p>⚠️⚠️⚠️ <b>This is the line that cost a release.</b> It used to read "a mode that does not
-     * mask discards nothing", which sent zero for translucent — and a translucent pixel that is not
-     * discarded still <b>writes depth</b>, so the invisible half of every quad punched a hole in
-     * whatever was drawn after it. What a player saw was water and the shadow under a character's
-     * own feet disappearing behind an invisible rectangle. Every glTF exported with {@code alphaMode:
-     * BLEND} is affected, which is most of them: of the nine sources in the dev library, six say
-     * BLEND, and three of those are the shipped example characters.
-     *
-     * <p>It reads as a depth bug and is not one: depth writes are right for an entity here, because
-     * that is what the game does with its own translucent entities. What was wrong is that we were
-     * the only entity shader in the game keeping a fully transparent texel.
+     * <p>⚠️⚠️⚠️ This read "a mode that does not mask discards nothing", which sent zero for
+     * translucent — and an undiscarded pixel still <b>writes depth</b>, so the invisible half of
+     * every quad hid whatever was drawn after it: the water behind a character, and the shadow under
+     * its own feet. It reads as a depth bug and is not one; depth writes are what the game does with
+     * its own translucent entities. Six of the nine glTF sources in the dev library say
+     * {@code alphaMode: BLEND}, the shipped example characters among them.
      */
     static float discardBelow(BlendMode blend, float cutoff) {
         return switch (blend) {
@@ -90,9 +85,6 @@ public record DrawMaterial(ResourceLocation texture, float r, float g, float b, 
             case TRANSLUCENT, ADDITIVE -> BLEND_FLOOR;
         };
     }
-
-    /** What every cutout and translucent entity shader in the game discards below. */
-    public static final float BLEND_FLOOR = 0.1f;
 
     /** Whether this material blends with what is behind it — what a batcher groups on. */
     public boolean blends() {
