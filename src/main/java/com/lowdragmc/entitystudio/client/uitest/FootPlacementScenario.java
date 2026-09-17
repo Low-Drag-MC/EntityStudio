@@ -551,6 +551,24 @@ public class FootPlacementScenario implements UIScenario {
                 })
                 .timeoutMs(20_000)
                 .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
+        // ⚠️ What the SERVER made of the spawn, said out loud on every run. The client-side wait
+        // below has failed with "the entity is here but carries no mounts", and that line cannot
+        // tell a replication fault from a spawn that never set the mount in the first place.
+        s.server("say what the server made of the spawn", sc -> {
+            StringBuilder said = new StringBuilder();
+            for (var entity : sc.level().getAllEntities()) {
+                if (entity instanceof StudioEntity studio) {
+                    var mounts = studio.getExistingDataOrNull(
+                            com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+                    said.append(said.isEmpty() ? "" : " | ").append("#").append(studio.getId())
+                            .append(" mounts=").append(mounts == null ? "ABSENT"
+                                    : mounts.isEmpty() ? "EMPTY" : String.valueOf(mounts.mounts().size()))
+                            .append(" watchers=").append(sc.level().getChunkSource().chunkMap
+                                    .getPlayersWatching(studio).size());
+                }
+            }
+            sc.log("server side: " + (said.isEmpty() ? "no StudioEntity at all" : said));
+        });
         // ⚠️ Four staircases, one each way: which way "forward" is for a freshly spawned body is the
         // mover's business, and a scenario that guessed it would be a scenario about the guess.
         s.server("build a staircase in front of it, whichever way it faces", sc -> {
@@ -599,6 +617,19 @@ public class FootPlacementScenario implements UIScenario {
             }
             sc.put(STEPS, ground);
         });
+        // ⚠️ The server builds the tree in the entity tick AFTER the mount arrives, so the mover is
+        // a tick or two behind the spawn. The step below reads it and throws when it is not there
+        // yet — which came out as "no studio_entity with a mover on the server" on a loaded sweep,
+        // an exception rather than a check, and therefore not a sentence about the code at all.
+        s.timeoutMs(20_000).waitUntilServer("the server has built its tree, mover and all", sc -> {
+            for (var entity : sc.level().getEntities().getAll()) {
+                if (entity instanceof StudioEntity
+                        && com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(entity) != null) {
+                    return true;
+                }
+            }
+            return false;
+        });
         s.server("give it something to steer it", sc -> {
             MovementComponent found = EsUiTest.mover(sc);
             if (found.owner() == null) {
@@ -610,20 +641,22 @@ public class FootPlacementScenario implements UIScenario {
         s.group("walking up the stairs", g -> {
             // ⚠️ 60 s, and the number has now moved twice for the same reason. This waits for a
             // character to be BUILT (every attack writes a derived clip), spawned and bound —
-            // setup, not anything being measured. 15 s went marginal when the install got heavier;
-            // 30 s held for a seven-scenario run and then errored on a full 42-scenario sweep at
-            // four shards, where every job is competing for the same disk and cores; 60 s errored
-            // on the next full sweep the same way, on a run that passed on its own.
-            // ⚠️⚠️ A wait that is only sometimes long enough is a red run that says nothing about
-            // the code — so the rule here is to make it comfortably longer than the worst measured
-            // case rather than to shave it.
+            // setup, not anything being measured. 15 s went marginal when the install got heavier,
+            // and 30 s is comfortably past the worst measured case.
+            //
+            // ⚠️⚠️⚠️ It was 60 s and then 150 s for a while, and BOTH of those were me treating a
+            // defect as slowness. The scenario was not slow: it was measuring a corpse left behind
+            // by `es clear`, which only cleared within 128 blocks (see ESCommands.clear). No timeout
+            // would ever have been long enough. Raising this number twice is what "the machine must
+            // be busy" costs when the wait cannot say what it is waiting for — which is why the
+            // predicate below now says it.
             // ⚠️⚠️⚠️ And it says WHAT it is waiting for. This wait has now expired three times at
             // three different timeouts and the report could not tell "the entity never arrived"
             // from "it has no blueprint" from "the blueprint has no instance" from "the legs never
             // resolved" — four different faults behind one message, which is why raising the number
             // was the only move available each time. One line every two seconds costs nothing on a
             // green run and names the missing half on a red one.
-            g.timeoutMs(150_000).waitUntil("the graph resolves, feet and all", ctx -> {
+            g.timeoutMs(30_000).waitUntil("the graph resolves, feet and all", ctx -> {
                 var blueprint = EsUiTest.studioBlueprint(ctx);
                 FootPlacementNode.Bound bound = bound(blueprint);
                 if (bound != null && bound.legCount() == 2 && bound.leg(0).isValid() && bound.leg(1).isValid()) {
@@ -633,7 +666,7 @@ public class FootPlacementScenario implements UIScenario {
                 int polls = seen == null ? 1 : seen + 1;
                 ctx.put(RESOLVE_POLLS, polls);
                 if (polls % 40 == 0) {
-                    ctx.log("still waiting: entity " + (EsUiTest.studioEntity(ctx) != null)
+                    ctx.log("still waiting: " + describeSubject(ctx)
                             + ", blueprint " + (blueprint != null)
                             + ", instance " + (blueprint != null && blueprint.instance() != null)
                             + ", bound " + (bound != null)
@@ -882,6 +915,76 @@ public class FootPlacementScenario implements UIScenario {
         s.server("take the character off", sc -> sc.server().getCommands().performPrefixedCommand(
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es unmount @s body"));
         s.step("first person again", ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * How far the subject got towards being a live tree, for a wait that is not being satisfied.
+     *
+     * <p>⚠️ "no blueprint" has four different causes and they need different fixes: no entity at
+     * all; an entity with no {@code ESEntityRuntime}; a runtime whose BODY mount never built a tree
+     * (the asset did not resolve — {@code sync} retries that every {@code RETRY_TICKS}); and a tree
+     * that <b>did</b> build but came out without the component, which is the one that never
+     * recovers, because {@code builtFrom} is then set and the mount is never rebuilt. The first
+     * version of this line printed one boolean for all four.
+     */
+    private static String describeSubject(TestContext ctx) {
+        StudioEntity entity = EsUiTest.studioEntity(ctx);
+        if (entity == null) {
+            return "no StudioEntity on the client";
+        }
+        // ⚠️ EVERY StudioEntity, because EsUiTest.studioEntity returns the FIRST one in the render
+        // list — so "the subject has no runtime" and "the subject is somebody else's leftover and
+        // ours is the second in the list" produce the identical line. They need different fixes.
+        StringBuilder all = new StringBuilder();
+        var level = ctx.level();
+        if (level != null) {
+            for (var other : level.entitiesForRendering()) {
+                if (other instanceof StudioEntity studio) {
+                    var mounts = studio.getExistingDataOrNull(
+                            com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+                    all.append(all.isEmpty() ? "" : " | ").append("#").append(studio.getId())
+                            .append(" mounts=").append(mounts == null ? "ABSENT"
+                                    : mounts.isEmpty() ? "EMPTY" : String.valueOf(mounts.mounts().size()))
+                            .append(" tick=").append(studio.tickCount)
+                            .append(" runtime=").append(com.lowdragmc.entitystudio.runtime.entity
+                                    .ESEntityRuntime.of(studio) != null);
+                }
+            }
+        }
+        var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
+        if (runtime == null) {
+            // ⚠️ A runtime is made by ESLevelRuntime.tick from the MOUNTS attachment, so "no
+            // runtime" is two different faults: the attachment never reached this side (a
+            // replication fault), or it did and the entity is not ticking (a tracking fault).
+            // tickCount tells them apart — a client entity that is not ticking never advances it.
+            var mounts = entity.getExistingDataOrNull(
+                    com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+            return "entity " + entity.getId() + " but no runtime"
+                    + "; mounts " + (mounts == null ? "ABSENT" : mounts.isEmpty() ? "EMPTY" : mounts.mounts().size())
+                    + ", tickCount " + entity.tickCount
+                    + ", removed " + entity.isRemoved()
+                    + ", pos " + String.format("%.1f,%.1f,%.1f", entity.getX(), entity.getY(), entity.getZ())
+                    + "; all studio entities: " + all;
+        }
+        var tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
+                entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        if (tree == null) {
+            return "entity " + entity.getId() + ", runtime, but no BODY tree (the prefab did not resolve)";
+        }
+        int[] objects = {0};
+        int[] components = {0};
+        StringBuilder kinds = new StringBuilder();
+        tree.root().forEachInSubtree(object -> {
+            objects[0]++;
+            components[0] += object.components().size();
+            for (var component : object.components()) {
+                if (kinds.length() < 300) {
+                    kinds.append(kinds.isEmpty() ? "" : ",").append(component.getClass().getSimpleName());
+                }
+            }
+        });
+        return "entity " + entity.getId() + ", BODY tree of " + objects[0] + " objects / "
+                + components[0] + " components [" + kinds + "]";
     }
 
     /**
