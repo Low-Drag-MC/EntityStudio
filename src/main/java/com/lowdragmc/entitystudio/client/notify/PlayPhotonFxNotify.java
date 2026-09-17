@@ -180,7 +180,15 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         FxPickers.addPhotonFxPicker(father, "es.notify.fx", () -> fx, this::setFx);
-        father.addConfigurator(loopingHint());
+        Configurator looping = loopingHint();
+        father.addConfigurator(looping);
+        // ⚠️⚠️⚠️ The watcher lives on the GROUP, not on the row it is watching. LDLib2 does not
+        // tick a child that is not displayed ({@code UIElement.screenTick}: {@code if
+        // (child.isActive() && child.isDisplayed())}), so a row that hides itself from its own TICK
+        // listener kills the only thing that could ever bring it back — point the picker at an FX
+        // with no looping emitter and the warning was gone for the rest of the session, however
+        // many looping ones were chosen afterwards.
+        father.addEventListener(UIEvents.TICK, e -> looping.setDisplay(hasLoopingEmitter()));
         ConfiguratorParser.createConfigurators(father, this);
     }
 
@@ -201,8 +209,9 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify
         var row = new Configurator("es.notify.fx.looping").addInlineChild(hint);
         row.setId("es_notify_fx_looping");
         row.setDisplay(hasLoopingEmitter());
-        // the picker changes the FX without rebuilding the pane, so the row follows it
-        row.addEventListener(UIEvents.TICK, e -> row.setDisplay(hasLoopingEmitter()));
+        // ⚠️ The picker changes the FX without rebuilding the pane, so the row has to follow it —
+        // but the listener that makes it follow is attached by buildConfigurator, to the group.
+        // See the note there for why it cannot live here.
         return row;
     }
 
