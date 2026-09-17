@@ -124,8 +124,9 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         boolean wasRelevant;
         boolean relevant;
         /**
-         * Whether this control actually ran on the frame just evaluated — false while its alpha is
-         * below {@code RELEVANCY_EPS} and while its bones are missing.
+         * Whether this control actually wrote bones on the frame just evaluated — false while its
+         * alpha is below {@code RELEVANCY_EPS}, while its bones are missing, and when the solver ran
+         * and chose to write nothing.
          *
          * <p>⚠️ It says nothing about a node the graph <b>did not reach</b> this frame: the flag is
          * cleared at the top of {@link #evaluate}, so a node behind a branch that was not taken
@@ -265,12 +266,17 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         if (s.actualAlpha < RELEVANCY_EPS || !s.valid) {
             return;
         }
-        s.evaluated = true;
         Skeleton skeleton = instance.binding().skeleton();
         s.model.computeFrom(skeleton, out);
         s.writes.clear();
         evaluateSkeletalControl(instance, skeleton, s, s.model, out, s.writes);
-        if (s.writes.count() > 0) {
+        // ⚠️ Settled AFTER the solve, not before it. A control the alpha let run and that then
+        // decided to write nothing — an orientation warp handed an angle of zero, a solver whose
+        // effector is already where it wants it — has not touched these bones, and "did this control
+        // own these bones this frame" is the only question anything asks this. Set before the solve
+        // it answered yes for a node that did nothing, which is what a gizmo drew arrows from.
+        s.evaluated = s.writes.count() > 0;
+        if (s.evaluated) {
             writeBack(skeleton, s, out);
         }
     }
