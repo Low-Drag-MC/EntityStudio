@@ -1051,6 +1051,15 @@ public final class SwordCharacterExample {
         NodeModel legs = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class,
                 new Vector2f(1260, 160));
         setOption(legs, "legs", bent.toString());
+        // ⚠️⚠️⚠️ Leg IK hands the legs over too, and it is the one that MATTERS. Stride Warping and
+        // Foot Placement decide where a foot should be; this node is what actually turns the thigh
+        // and the shin to put it there. Left at full alpha while the other two faded out, it went
+        // on bending both legs onto the IK marker bones every frame of an attack — and with Foot
+        // Placement no longer writing those markers, the markers held whatever the attack clip
+        // animated them to, which on hf_man is not the foot. That is the legs deforming and flying
+        // about during a light attack: the user reported it after I had called this fixed, because
+        // the check I wrote asked the two nodes I had wired whether they were wired.
+        handOverTheLegsToFullBodyMontages(legs);
         wire(model, feet, "pose", legs, "source");
         return legs;
     }

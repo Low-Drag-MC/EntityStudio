@@ -62,6 +62,7 @@ public class FootPlacementScenario implements UIScenario {
     private static final String FLOOR_WAS_ON = "es.feet.floor_was_on";
     private static final String START_Y = "es.feet.start_y";
     private static final String RESOLVE_POLLS = "es.feet.resolve_polls";
+    private static final String HAND_OVER = "es.feet.hand_over";
     private static final String START_POS = "es.feet.start_pos";
     private static final String STEPS = "es.feet.steps";
     /** What the node said of the feet and the pelvis, frame by frame, all the way up. */
@@ -416,36 +417,40 @@ public class FootPlacementScenario implements UIScenario {
             // and biased by 1 turns a control off, and this proves the example actually asked for
             // that on both controls. Without it the character's legs are fought over by the IK and
             // whatever full-body montage is playing, which is what a light attack looked like.
-            g.check("both IK controls hand the legs to a full-body montage", ctx -> {
+            g.check("every skeletal control hands the legs to a full-body montage", ctx -> {
                 AnimGraphInstance instance = EsUiTest.previewDriver(ctx) == null
                         ? null : EsUiTest.previewDriver(ctx).instance();
                 if (instance == null) {
                     return false;
                 }
-                var controls = new java.util.ArrayList<com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha>();
-                for (var node : instance.nodesOf(FootPlacementNode.class)) {
-                    controls.add(node.alpha());
-                }
-                for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class)) {
-                    controls.add(node.alpha());
-                }
-                if (controls.size() != 2) {
-                    ctx.log("expected a Foot Placement and a Stride Warping, found " + controls.size());
+                // ⚠️⚠️⚠️ EVERY skeletal control in the graph, not a list of the ones I wired. The
+                // first version of this check collected Foot Placement and Stride Warping by type
+                // and asserted there were exactly two — and stayed green while Leg IK, the node
+                // that actually turns the thigh and the shin onto the marker, ran at full alpha
+                // through every attack. Naming the types is naming what the author thought of; the
+                // claim is about the graph. Every control this example builds works on the legs, so
+                // a control here without the curve is a bug by construction — and a later one that
+                // genuinely should keep running has to come and say so here.
+                var controls = instance.nodesOf(
+                        com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.class);
+                if (controls.size() < 3) {
+                    ctx.log("expected Stride Warping, Foot Placement and Leg IK, found " + controls.size());
                     return false;
                 }
-                for (var alpha : controls) {
-                    ctx.log("alpha " + alpha.alphaInputType + " curve '" + alpha.alphaCurveName
-                            + "' scale " + alpha.alphaScaleBiasClamp.scale + " bias " + alpha.alphaScaleBiasClamp.bias);
+                boolean all = true;
+                for (var node : controls) {
+                    var alpha = node.alpha();
                     boolean inverted = alpha.alphaInputType
                             == com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve
                             && alpha.alphaCurveName.equals(SwordCharacterExample.DISABLE_FOOT_IK)
                             && alpha.alphaScaleBiasClamp.scale == -1f
                             && alpha.alphaScaleBiasClamp.bias == 1f;
-                    if (!inverted) {
-                        return false;
-                    }
+                    ctx.log((inverted ? "hands over: " : "STILL ON: ") + node.getClass().getSimpleName()
+                            + " alpha " + alpha.alphaInputType + " curve '" + alpha.alphaCurveName
+                            + "' scale " + alpha.alphaScaleBiasClamp.scale + " bias " + alpha.alphaScaleBiasClamp.bias);
+                    all &= inverted;
                 }
-                return true;
+                return all;
             });
             g.step("switch the Foot Placement gizmo on", ctx -> {
                 ctx.put(GIZMO_WAS_ON, ComponentGizmos.shown(FootPlacementGizmo.KIND));
@@ -820,9 +825,121 @@ public class FootPlacementScenario implements UIScenario {
             g.step("say what the turns looked like", ctx -> ctx.log("armed turning " + ctx.<Stats>get(STATS)));
             checksForAWalkOnFlatGround(g, "armed and turning");
         });
+        // ---- the report: standing on a half slab, left click, and the legs deform and fly ----
+        // ⚠️⚠️⚠️ This is the group that was missing. The scenario walked, climbed and sprinted, and
+        // never once played a montage — so the one thing I0–I9 claimed about montages ("a full-body
+        // montage owns the legs") had no world test at all, and the check that stood in for one
+        // asked the two nodes I had wired whether they were wired. A half slab because that is what
+        // the report was standing on, and because a foot on a slab is half a block from the ground
+        // the animation assumes — the wrongest place for a control that should have let go.
+        s.group("standing on a half slab, a light attack owns the legs", g -> {
+            g.server("put a half slab under the player and stand it on top", sc -> {
+                var player = sc.player();
+                int bx = (int) Math.floor(player.getX()), bz = (int) Math.floor(player.getZ());
+                int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        sc.level().setBlock(new BlockPos(bx + dx, y, bz + dz),
+                                Blocks.STONE_SLAB.defaultBlockState(), 3);
+                    }
+                }
+                player.connection.teleport(bx + 0.5, y + 0.5, bz + 0.5, 180f, 0f);
+                player.setDeltaMovement(0, 0, 0);
+            });
+            g.settleMs(1200).screenshot("50_on_the_slab");
+            g.step("start counting", ctx -> ctx.put(HAND_OVER, new HandOver()));
+            g.step("click", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
+            g.settleMs(150).step("and let go", ctx -> HeldKeys.release(ctx.mc().player));
+            g.timeoutMs(10_000).waitUntil("the attack starts", ctx -> {
+                AnimationBlueprintComponent blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                return blueprint != null && !blueprint.montages().instances().isEmpty();
+            });
+            g.screenshot("51_attacking_on_the_slab");
+            g.timeoutMs(15_000).waitUntil("it plays out, every frame read", ctx -> {
+                sampleAttack(ctx);
+                AnimationBlueprintComponent blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                return blueprint != null && blueprint.montages().instances().isEmpty();
+            });
+            g.step("say what the attack looked like", ctx -> ctx.log("attack " + ctx.<HandOver>get(HAND_OVER)));
+            // ⚠️ The gate first: with no frame where the curve was fully up, the check below passes
+            // on nothing at all — which is exactly how the montage claim went untested for so long.
+            g.check("the attack really did ask for the legs", ctx -> {
+                HandOver stats = ctx.get(HAND_OVER);
+                return stats != null && stats.curveUpFrames > 5 && stats.curveMax > 0.99f;
+            });
+            g.check("and no skeletal control touched them while it had them", ctx -> {
+                HandOver stats = ctx.get(HAND_OVER);
+                return stats != null && stats.conflictFrames == 0;
+            });
+            g.settleMs(800).screenshot("52_after_the_attack");
+            // and the legs come back: the hand-over is a loan, not a switch left off
+            g.timeoutMs(10_000).waitUntil("the feet find the slab again once the attack is over", ctx -> {
+                FootPlacementNode.Bound bound = bound(EsUiTest.blueprintOf(ctx.mc().player));
+                return bound != null && bound.legCount() == 2
+                        && bound.leg(0).groundFound() && bound.leg(1).groundFound();
+            });
+        });
         s.server("take the character off", sc -> sc.server().getCommands().performPrefixedCommand(
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es unmount @s body"));
         s.step("first person again", ctx -> ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * What every skeletal control did while a full-body montage owned the legs.
+     *
+     * <p>⚠️ It records the <b>names</b> of any control caught running, because "some control was
+     * still on" is not a diagnosis — three of them write the legs here and they fail differently.
+     */
+    private static final class HandOver {
+        int frames;
+        /** Frames where {@code DisableFootIK} was fully up, so no control had any business running. */
+        int curveUpFrames;
+        int conflictFrames;
+        float curveMax;
+        final java.util.LinkedHashSet<String> offenders = new java.util.LinkedHashSet<>();
+
+        @Override
+        public String toString() {
+            return "frames=" + frames + " curveUp=" + curveUpFrames
+                    + " curveMax=" + String.format("%.2f", curveMax)
+                    + " stillRunning=" + conflictFrames + " offenders=" + offenders;
+        }
+    }
+
+    /**
+     * One frame of the attack: what the disable curve reads, and which controls ran anyway.
+     *
+     * <p>The curve is read from the instance rather than inferred from any node's alpha, so the
+     * reference is the animation's own request and not one of the things being judged by it. Frames
+     * below 0.99 are skipped on purpose — that is the montage blending in or out, where a control
+     * is meant to be partly on.
+     */
+    private static void sampleAttack(TestContext ctx) {
+        AnimationBlueprintComponent blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+        AnimGraphInstance instance = blueprint == null ? null : blueprint.instance();
+        HandOver stats = ctx.get(HAND_OVER);
+        if (instance == null || stats == null) {
+            return;
+        }
+        stats.frames++;
+        float curve = instance.curveValue(SwordCharacterExample.DISABLE_FOOT_IK);
+        stats.curveMax = Math.max(stats.curveMax, curve);
+        if (curve < 0.99f) {
+            return;
+        }
+        stats.curveUpFrames++;
+        boolean any = false;
+        for (var node : instance.nodesOf(
+                com.lowdragmc.entitystudio.core.animgraph.nodes.SkeletalControlNode.class)) {
+            if (node.hasEvaluated(instance)) {
+                stats.offenders.add(node.getClass().getSimpleName() + "(alpha "
+                        + String.format("%.2f", node.actualAlpha(instance)) + ")");
+                any = true;
+            }
+        }
+        if (any) {
+            stats.conflictFrames++;
+        }
     }
 
     /**

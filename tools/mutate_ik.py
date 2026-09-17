@@ -804,6 +804,31 @@ MUTATIONS = [
 ]
 
 # label, path, old, new — each is one full GameTest run
+#: Mutations only the WORLD can see — run with
+#:
+#:     python tools/mutate_ik.py --uitest
+#:
+#: ⚠️ Why this table exists at all: the claim "a full-body montage owns the legs" (§9.10) had no
+#: world test for a whole phase. What stood in for one asked the two controls I had wired whether
+#: they were wired, and Leg IK — the node that actually turns the thigh and the shin — went on
+#: running at full alpha through every attack. The user found it by playing the game. A mutation
+#: that takes the hand-over away from ONE control, and a scenario that goes red for it, is the
+#: shape that claim needed from the start.
+UITEST_MUTATIONS = [
+    ("Leg IK keeps the legs while a full-body montage is playing",
+     EDITOR + "example/SwordCharacterExample.java",
+     "        handOverTheLegsToFullBodyMontages(legs);\n",
+     ""),
+    ("Foot Placement keeps the legs while a full-body montage is playing",
+     EDITOR + "example/SwordCharacterExample.java",
+     "        handOverTheLegsToFullBodyMontages(feet);\n",
+     ""),
+    ("the disable curve is never written onto a full-body montage's clip",
+     EDITOR + "example/SwordCharacterExample.java",
+     "        written = written.withCurve(new com.lowdragmc.entitystudio.core.clip.ClipCurve(DISABLE_FOOT_IK,",
+     "        if (false) written = written.withCurve(new com.lowdragmc.entitystudio.core.clip.ClipCurve(DISABLE_FOOT_IK,"),
+]
+
 GAMETEST_MUTATIONS = [
     ("a settings field the editor forgot to give a row to, so it never persists and the compiler reads its default",
      EDITOR + "animgraph/nodes/FootPlacementEditorNode.java",
@@ -902,9 +927,50 @@ def main_gametest(only=None):
     _mod.sweep(table, lambda entry: _mod.run_gametests(), lambda entry: entry)
 
 
+def run_uitest(scenario="es_foot_placement"):
+    """One run of the foot-placement scenario.
+
+    ⚠️ ``LDLIB2_TEST_EARLY_WINDOW=false`` in the environment — the client sub-builds do not inherit
+    Gradle properties, and without it a machine with a display opens a real window and the run
+    stalls until the watchdog kills it, with not one ``[uitest]`` line in the log.
+    """
+    import os
+    import subprocess
+    environment = dict(os.environ)
+    environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
+    proc = subprocess.run(_mod.launcher()
+                          + ["runParTest", "verifyParTest", "-PldTest=" + scenario,
+                             "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                             "--console=plain"],
+                          capture_output=True, timeout=1800, env=environment, **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    if proc.returncode == 0 and "parallel test: PASS" in text:
+        return None
+    fails = [line.strip() for line in text.splitlines()
+             if "parallel test:" in line or "[ASSERT]" in line or "ERROR -" in line]
+    return fails[:5] or ["(build failed for another reason — read the output)"]
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 0)
+    if not table:
+        print("no scenario mutation label contains", repr(only))
+        return
+    fails = run_uitest()
+    if fails:
+        print("ABORTED: the scenario does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: run_uitest(), lambda entry: entry)
+
+
 if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--gametest" in sys.argv:
         main_gametest(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
     else:
         main(only)
