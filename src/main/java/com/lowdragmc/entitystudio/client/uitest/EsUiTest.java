@@ -966,9 +966,30 @@ public final class EsUiTest {
         });
     }
 
+    /**
+     * The client's subject.
+     *
+     * <p>⚠️⚠️⚠️ A subject that <b>carries something</b>, preferred over one that does not. This used
+     * to be plainly the first one, and that is how a whole scenario came to measure a corpse: a
+     * subject left behind by something that ran earlier, its mount stripped, out of tracking range
+     * while the world was being checked for leftovers and back in range by the time the readings
+     * started. It has no runtime and never will, so every wait after it expired on a body that was
+     * never the subject — for 2998 ticks, saying only "the graph did not resolve".
+     *
+     * <p>⚠️ The fallback is still the first one: a scenario that spawns a subject and reads it
+     * before the mount has arrived is asking a fair question, and answering null there would trade
+     * this fault for a flakier one.
+     */
     @Nullable
     public static StudioEntity studioEntity(TestContext ctx) {
         var all = studioEntities(ctx);
+        for (var studio : all) {
+            var mounts = studio.getExistingDataOrNull(
+                    com.lowdragmc.entitystudio.runtime.entity.ESAttachments.MOUNTS.get());
+            if (mounts != null && !mounts.isEmpty()) {
+                return studio;
+            }
+        }
         return all.isEmpty() ? null : all.getFirst();
     }
 

@@ -85,6 +85,12 @@ public class SwimScenario implements UIScenario {
             player.connection.teleport(player.getX(), ground.getY(), player.getZ(), 0f, 0f);
         }).ticks(5);
 
+        // ⚠️ Clear FIRST. The server side of this scenario holds its subject by entity id and is
+        // safe, but every client-side check here goes through EsUiTest.studioEntity — "a subject on
+        // the client" — and a subject left behind by whatever ran before is also one of those. This
+        // scenario's three pixel assertions have been the suite's most-blamed flake, and both causes
+        // found so far were a neighbour: F3+B left on by es_spider, and this.
+        EsUiTest.clearSubjects(s);
         s.server("spawn the subject", sc -> {
             ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
             var source = sc.player().createCommandSourceStack()

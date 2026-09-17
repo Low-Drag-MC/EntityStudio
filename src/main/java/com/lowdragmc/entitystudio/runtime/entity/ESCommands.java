@@ -696,9 +696,24 @@ public final class ESCommands {
         return sent ? 1 : 0;
     }
 
+    /**
+     * Discards <b>every</b> subject in the level, not the ones near the caller.
+     *
+     * <p>⚠️ It used to clear within 128 blocks, and that radius was the cause of a test suite that
+     * had been quietly measuring the wrong entity. A subject left behind further away than that
+     * survived the clear with its mount stripped; the scenario that ran next confirmed the world was
+     * empty by asking the CLIENT — where an entity nobody is watching does not appear at all — and
+     * then spawned its own. Later the player walked into the leftover's tracking range, it arrived
+     * on the client, and "the first StudioEntity on the client" was the corpse rather than the
+     * subject. Every reading after that was of a body with no blueprint, for ever.
+     *
+     * <p>"Clear" means clear. A scenario that wants a clean world cannot be asked to also stand in
+     * the right place.
+     */
     private static int clear(CommandContext<CommandSourceStack> context) {
         int removed = 0;
-        for (StudioEntity entity : allNearby(context.getSource(), 128)) {
+        for (StudioEntity entity : context.getSource().getLevel()
+                .getEntities(ESEntities.STUDIO_ENTITY.get(), entity -> true)) {
             entity.discard();
             removed++;
         }
