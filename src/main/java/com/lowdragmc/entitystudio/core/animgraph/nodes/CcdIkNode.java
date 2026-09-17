@@ -62,8 +62,6 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
         final Vector3f effector = new Vector3f();
         float[] limits;
         boolean solvedThisFrame;
-        /** Whether the node ran this frame — see {@code FabrikNode.Bound.evaluated}. */
-        boolean evaluated;
 
         final Trs local = new Trs();
         final Trs scratchTrs = new Trs();
@@ -83,12 +81,6 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
 
         public boolean hasSolved() {
             return solvedThisFrame;
-        }
-
-        /** Whether this node evaluated this frame — what a gizmo must ask before drawing. */
-        @Override
-        public boolean hasEvaluated() {
-            return evaluated;
         }
 
         /** The solved component-space position of the chain's {@code index}-th bone, root first. */
@@ -127,7 +119,6 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
         super.reset(instance);
         Bound state = state(instance);
         state.solvedThisFrame = false;
-        state.evaluated = false;
     }
 
     @Override
@@ -191,7 +182,6 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
             }
         }
 
-        s.evaluated = true;
         s.solvedThisFrame = CcdIk.solve(s.chain, s.effector, settings.precision, settings.maxIterations,
                 settings.startFromTail, settings.enableRotationLimit, s.limits, s.scratch);
         if (s.solvedThisFrame) {

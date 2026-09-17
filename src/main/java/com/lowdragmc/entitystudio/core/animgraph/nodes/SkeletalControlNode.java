@@ -113,6 +113,23 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
          */
         boolean wasRelevant;
         boolean relevant;
+        /**
+         * Whether this control actually ran on the frame just evaluated — false while its alpha is
+         * below {@code RELEVANCY_EPS} and while its bones are missing.
+         *
+         * <p>⚠️ It says nothing about a node the graph <b>did not reach</b> this frame: the flag is
+         * cleared at the top of {@link #evaluate}, so a node behind a branch that was not taken
+         * keeps whatever it last said. Ask it of controls on the path being evaluated, which is
+         * what a skeletal control on a main graph always is.
+         *
+         * <p>⚠️ <b>This is the only honest way to ask "is this control off right now".</b> A node's
+         * own per-leg flags are written inside {@code evaluateSkeletalControl}, so a control that
+         * has stopped running keeps whatever it last said — the readout freezes at "yes, I moved
+         * the leg" exactly when the answer has become no. Asking the settings instead
+         * ({@link #alpha()}) reports what the author wired, not what the curve made of it this
+         * frame. A test that wants to assert "a full-body montage owns the legs" has to read this.
+         */
+        boolean evaluated;
         // scratch for the write-back, so a frame allocates nothing
         final Matrix4f scratch = new Matrix4f();
         final Vector3f translation = new Vector3f();
@@ -128,6 +145,11 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         /** The component-space pose the control last read, for a gizmo. */
         public ModelPose model() {
             return model;
+        }
+
+        /** Whether this control ran on the frame just evaluated — see {@link #evaluated}. */
+        public boolean hasEvaluated() {
+            return evaluated;
         }
     }
 
@@ -228,9 +250,11 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     public final void evaluate(AnimGraphInstance instance, LocalPose out) {
         source.evaluate(instance, out);
         S s = state(instance);
+        s.evaluated = false;
         if (s.actualAlpha < RELEVANCY_EPS || !s.valid) {
             return;
         }
+        s.evaluated = true;
         Skeleton skeleton = instance.binding().skeleton();
         s.model.computeFrom(skeleton, out);
         s.writes.clear();
@@ -297,6 +321,17 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     /** Unreal's {@code GetAlpha}: the strength the last update settled on — for the editor's readout and tests. */
     public float actualAlpha(AnimGraphInstance instance) {
         return state(instance).actualAlpha;
+    }
+
+    /**
+     * Whether this control ran on the frame just evaluated — {@link State#evaluated}.
+     *
+     * <p>On the base rather than on each node so a caller can ask it of <b>every</b> control in a
+     * graph without naming their types. A test that lists the node types it expects is a test of
+     * what its author remembered.
+     */
+    public boolean hasEvaluated(AnimGraphInstance instance) {
+        return state(instance).evaluated;
     }
 
     public SkeletalControlAlpha alpha() {

@@ -74,14 +74,6 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
         final Vector3f effector = new Vector3f();
         final Quaternionf effectorRot = new Quaternionf();
         boolean solved;
-        /**
-         * Whether the node ran this frame at all.
-         *
-         * <p>⚠️ Not {@link #hasSolved()}: a chain whose tip is already on its goal solves nothing
-         * and is perfectly valid to draw. A gizmo that gated on "moved" would blink off exactly
-         * when the chain is where it was asked to be.
-         */
-        boolean evaluated;
 
         // scratch
         final Vector3f oldDir = new Vector3f();
@@ -105,12 +97,6 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
         /** Whether the last evaluation actually moved anything — a reading, not a liveness gate. */
         public boolean hasSolved() {
             return solved;
-        }
-
-        /** Whether this node evaluated this frame — what a gizmo must ask before drawing. */
-        @Override
-        public boolean hasEvaluated() {
-            return evaluated;
         }
 
         /** The solved component-space position of the chain's {@code index}-th bone, root first. */
@@ -155,7 +141,6 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
         super.reset(instance);
         Bound state = state(instance);
         state.solved = false;
-        state.evaluated = false;
     }
 
     /**
@@ -228,7 +213,6 @@ public final class FabrikNode extends SkeletalControlNode<FabrikNode.Bound> {
             }
         }
 
-        s.evaluated = true;
         s.solved = Fabrik.solve(s.chain, s.effector, settings.precision, settings.maxIterations);
         if (s.solved) {
             for (int i = 0; i < s.boneCount; i++) {
