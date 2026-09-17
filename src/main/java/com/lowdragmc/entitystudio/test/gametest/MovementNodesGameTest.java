@@ -202,6 +202,15 @@ public final class MovementNodesGameTest {
                                             AnimationBlueprint blueprint,
                                             @org.jetbrains.annotations.Nullable
                                             net.minecraft.world.entity.Entity host) {
+        return runBlueprintOnTree(helper, root, blueprint, host, "Speed");
+    }
+
+    /** @param variable which of the blueprint's variables to hand back — the graph's answer. */
+    private static float runBlueprintOnTree(GameTestHelper helper, ESObject root,
+                                            AnimationBlueprint blueprint,
+                                            @org.jetbrains.annotations.Nullable
+                                            net.minecraft.world.entity.Entity host,
+                                            String variable) {
         CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
                 com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
         CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(
@@ -218,7 +227,7 @@ public final class MovementNodesGameTest {
         component.advance(1f / 20f);
         AnimGraphInstance instance = component.instance();
         assertTrue(helper, "the graph built", instance != null);
-        return instance.getParam(instance.paramIndex("Speed"));
+        return instance.getParam(instance.paramIndex(variable));
     }
 
     /**
@@ -465,5 +474,96 @@ public final class MovementNodesGameTest {
                 placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsMovementNodes
                         .SetAllowTurnDuringRootMotion.class));
         helper.succeed();
+    }
+
+    // ------------------------------------------------------------------ Calculate Direction
+
+    /**
+     * <b>Which way the body is travelling, relative to the way it faces</b> — Unreal's
+     * {@code UKismetAnimationLibrary::CalculateDirection}, and the number Orientation Warping is
+     * driven by.
+     *
+     * <p>⚠️⚠️ <b>The sign is the whole test.</b> The magnitude is 90 whichever side the character
+     * strafes to, so an implementation with its sign inverted produces a character whose legs point
+     * at the far side of its travel and every reading taken with an absolute value agrees with it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void travelToTheBodysRightIsPositiveAndToItsLeftIsNegative(GameTestHelper helper) {
+        // facing +Z (yaw 0) — Orientation.forward's own convention — the body's right is −X
+        assertEq(helper, "travelling right reads +90", 90f,
+                directionOf(helper, -4f, 0f, 0f), 0.5f);
+        assertEq(helper, "travelling left reads −90", -90f,
+                directionOf(helper, 4f, 0f, 0f), 0.5f);
+        assertEq(helper, "travelling forward reads 0", 0f,
+                directionOf(helper, 0f, 4f, 0f), 0.5f);
+        assertTrue(helper, "and travelling backwards reads a half turn either way",
+                Math.abs(Math.abs(directionOf(helper, 0f, -4f, 0f)) - 180f) < 0.5f);
+        helper.succeed();
+    }
+
+    /**
+     * And it is measured off the <b>body's</b> facing, not the world's — the difference between a
+     * blend space that strafes and one that plays the same walk whichever way the character has
+     * turned. A node that dropped the yaw would read 0 here.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theDirectionIsMeasuredOffTheBodysOwnFacing(GameTestHelper helper) {
+        // the body faces −X (yaw 90) while travelling +Z, which is 90° to its left
+        assertEq(helper, "the same world travel reads differently once the body has turned", -90f,
+                directionOf(helper, 0f, 4f, 90f), 0.5f);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ Zero while standing, not "whatever it was last frame". A body with no velocity has no
+     * direction, and holding the last one leaves a character's legs turned after it has stopped.
+     * Unreal returns 0 here too.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void astandingBodyHasNoDirectionRatherThanItsLastOne(GameTestHelper helper) {
+        assertEq(helper, "a body going nowhere reads 0", 0f,
+                directionOf(helper, 0f, 0f, 135f), EPS);
+        helper.succeed();
+    }
+
+    /** The angle {@code Calculate Direction} gives for a body moving this way while facing that way. */
+    private static float directionOf(GameTestHelper helper, float velocityX, float velocityZ, float yaw) {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.setTarget(new StationaryBody());
+        mover.state().velocity.set(velocityX, 0f, velocityZ);
+        mover.state().yaw = yaw;
+        ESObject root = new ESObject();
+        root.addComponent(mover);
+        return runBlueprintOnTree(helper, root, directionReadingBlueprint(), null, "Direction");
+    }
+
+    /** {@link #speedReadingBlueprint()} with the direction node in place of the speed one. */
+    private static AnimationBlueprint directionReadingBlueprint() {
+        AnimGraph main = new AnimGraph(true);
+        CustomGraphModelImpl pose = main.graphModel;
+        NodeModel output = findCustom(pose, OutputPoseEditorNode.class);
+        NodeModel sequence = ESGameTestHelpers.addNode(pose, SequencePlayerEditorNode.class);
+        ESGameTestHelpers.setOption(sequence, "clip", "a");
+        ESGameTestHelpers.wire(pose, sequence, "pose", output, "result");
+
+        AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Direction");
+
+        CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
+        NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
+        NodeModel owning = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
+                new Vector2f(-660, 0));
+        NodeModel direction = ESGameTestHelpers.addNode(event, EsMovementNodes.CalculateDirection.class,
+                new Vector2f(-400, 0));
+        NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(-140, 0));
+        ESGameTestHelpers.setOption(set, "var", "Direction");
+        ESGameTestHelpers.wire(event, owning, "out", direction, "target");
+        ESGameTestHelpers.wire(event, direction, "out", set, "value");
+        ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
+        return blueprint;
     }
 }
