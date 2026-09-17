@@ -92,5 +92,10 @@ public final class ESEditorGizmos {
                 ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
                 LookAtGizmo.KIND, new LookAtGizmo());
+        // and the three directions an Orientation Warp is arguing about
+        ComponentGizmos.register(
+                ESComponents.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                OrientationWarpingGizmo.KIND, new OrientationWarpingGizmo());
     }
 }

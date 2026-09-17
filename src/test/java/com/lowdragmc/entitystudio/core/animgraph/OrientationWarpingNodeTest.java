@@ -209,6 +209,64 @@ class OrientationWarpingNodeTest {
                 "half the alpha turns half of it — not a quarter, which is what applying the alpha twice gives");
     }
 
+    /**
+     * ⚠️⚠️⚠️ The rig a real glTF export gives you: a helper bone at index 0, the body's root near the
+     * end, and the IK chain sorted <b>before</b> the spine. Two faults only this shape can show.
+     *
+     * <p><b>One:</b> Unreal turns compact pose index 0 because a {@code USkeleton} has exactly one
+     * root. Ours can have several top-level bones — on {@code hf_man} index 0 is {@code bei_L} and
+     * the bone called {@code Root} is near the end — so copying the {@code 0} turns a helper nobody
+     * is skinned to and leaves the body still, with nothing logged anywhere.
+     *
+     * <p><b>Two:</b> the turns have to be applied parent first. The bones are gathered root, spine,
+     * IK foot root, feet; on a rig whose joint order disagrees with that, a bone would otherwise be
+     * turned before an ancestor whose delta it needs. On the tidy rig above the two orders happen to
+     * agree, so the sort was dead code that no test could see — a mutation that removed it survived,
+     * which is how this rig came to exist.
+     */
+    @Test
+    void itFindsTheBodyOnARigWhoseRootIsNotTheFirstBone() {
+        MessyGraph g = new MessyGraph();
+        g.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 1f,
+                "rootBone", "body_root"));
+        ModelPose pose = g.pose();
+
+        assertVector(-1f, 0f, 0f, g.forward(pose, "body_root"), "the named root turned, not bone 0");
+        assertVector(0f, 0f, -1f, g.forward(pose, "helper"), "the helper at index 0 was left alone");
+        assertVector(0f, 0f, -1f, g.forward(pose, "chest"), "and the spine still gave the turn back");
+        assertVector(-1f, 0f, 0f, g.forward(pose, "ik_foot_root"),
+                "the IK foot root — gathered after the spine but sorted before it — is round by the whole angle");
+    }
+
+    /**
+     * ⚠️⚠️ The turns must be applied <b>parent first</b>, and this is the rig that can tell.
+     *
+     * <p>The bones are gathered root, spine, IK foot root, feet — an order that happens to be
+     * parent-first on any tidy rig, which is why removing the sort passed every other test here. It
+     * stops being parent-first the moment the IK foot root is an <b>ancestor</b> of the spine and the
+     * root bone is something else: the spine is then turned against a pelvis that has not moved yet,
+     * and the chest ends up somewhere nobody asked for.
+     *
+     * <p>Not a contrived shape: {@code ikFootRootBone} is the pelvis on more than one of the shipped
+     * characters, and leaving {@link OrientationWarpingSettings#rootBone} empty — the default — puts
+     * the root at joint 0, which on a multi-root export is a helper.
+     */
+    @Test
+    void aPelvisThatIsAlsoTheIkFootRootIsTurnedBeforeTheSpineCountersIt() {
+        // ⚠️ alpha 0.5, not 0: at 0 the spine's share is 0 and it never enters the list at all, so
+        // the order it would have been in cannot be wrong. A fixture that leaves out the bone the
+        // test is about is the way the first version of this passed while the sort was deleted.
+        AncestorGraph g = new AncestorGraph();
+        g.warp(Map.of("pin.orientationAngle", 90f, "distributedBoneOrientationAlpha", 0.5f));
+        ModelPose pose = g.pose();
+        assertVector(-1f, 0f, 0f, g.forward(pose, "pelvis"),
+                "the pelvis — the IK foot root, and not under the root bone — took the whole angle");
+        assertVector(-R2, 0f, -R2, g.forward(pose, "spine_01"),
+                "the spine countered half of it, which it can only do having seen the pelvis turn first");
+        assertVector(-R2, 0f, -R2, g.forward(pose, "ik_foot_l"),
+                "and the foot ends where the body's share put it");
+    }
+
     // ------------------------------------------------------------------ fixtures
 
     private static Map<String, Object> with(Map<String, Object> options, String key, Object value) {
@@ -218,7 +276,7 @@ class OrientationWarpingNodeTest {
     }
 
     /** {@code root → spine_01 → spine_02 → chest}, and {@code root → ik_foot_root → two feet}. */
-    private static final class Graph {
+    private static class Graph {
         final Skeleton skeleton;
         final GB g = new GB(IRGraph.ANIMGRAPH);
         final IRNode out;
@@ -230,6 +288,10 @@ class OrientationWarpingNodeTest {
         private final ModelPose model;
 
         Graph() {
+            this(tidySkeleton());
+        }
+
+        private static Skeleton tidySkeleton() {
             Joint[] joints = {
                     new Joint("root", -1), new Joint("spine_01", 0), new Joint("spine_02", 1),
                     new Joint("chest", 2), new Joint("ik_foot_root", 0),
@@ -242,11 +304,16 @@ class OrientationWarpingNodeTest {
             bind.setTranslation(4, 0f, -1f, 0f);
             bind.setTranslation(5, 0.2f, 0f, 0f);
             bind.setTranslation(6, -0.2f, 0f, 0f);
-            skeleton = new Skeleton(joints, bind);
+            return new Skeleton(joints, bind);
+        }
+
+        Graph(Skeleton skeleton) {
+            this.skeleton = skeleton;
+            int joints = skeleton.jointCount();
             out = g.add(NodeTypeIds.OUTPUT_POSE);
             last = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
-            local = new LocalPose(joints.length);
-            model = new ModelPose(joints.length);
+            local = new LocalPose(joints);
+            model = new ModelPose(joints);
         }
 
         IRNode warp(Map<String, Object> options) {
@@ -318,6 +385,80 @@ class OrientationWarpingNodeTest {
         private Clip bindClip() {
             return new Clip("a", 1f, true, new com.lowdragmc.entitystudio.core.clip.Track[0],
                     Clip.NO_NOTIFIES, null);
+        }
+    }
+
+    /**
+     * A rig shaped like an export rather than like a diagram: {@code helper} at index 0 with no
+     * parent, then the IK chain, then the body's own root and its spine — so joint order and the
+     * order the node gathers its turns in disagree.
+     */
+    private static final class MessyGraph extends Graph {
+        MessyGraph() {
+            super(new Skeleton(new Joint[]{
+                    new Joint("helper", -1),            // 0 — a top-level helper, as glTF exports them
+                    new Joint("ik_foot_root", -1),      // 1 — the IK chain comes first in the file
+                    new Joint("ik_foot_l", 1),
+                    new Joint("ik_foot_r", 1),
+                    new Joint("body_root", -1),         // 4 — the bone that actually carries the body
+                    new Joint("spine_01", 4),
+                    new Joint("spine_02", 5),
+                    new Joint("chest", 6)},
+                    messyBind()));
+        }
+
+        private static LocalPose messyBind() {
+            LocalPose bind = new LocalPose(8);
+            bind.setTranslation(0, 3f, 3f, 0f);     // the helper sits off on its own
+            bind.setTranslation(1, 0f, 0f, 0f);
+            bind.setTranslation(2, 0.2f, 0f, 0f);
+            bind.setTranslation(3, -0.2f, 0f, 0f);
+            bind.setTranslation(4, 0f, 1f, 0f);
+            bind.setTranslation(5, 0f, 0.3f, 0f);
+            bind.setTranslation(6, 0f, 0.3f, 0f);
+            bind.setTranslation(7, 0f, 0.3f, 0f);
+            return bind;
+        }
+    }
+
+    /**
+     * A helper at joint 0 and a pelvis that is both the IK foot root and the spine's ancestor — so
+     * the gather order (root, spine, IK foot root, feet) is NOT parent first.
+     */
+    private static final class AncestorGraph extends Graph {
+        AncestorGraph() {
+            super(new Skeleton(new Joint[]{
+                    new Joint("helper", -1),        // 0 — where an empty rootBone lands
+                    new Joint("pelvis", -1),        // 1 — the IK foot root, above the spine
+                    new Joint("spine_01", 1),
+                    new Joint("chest", 2),
+                    new Joint("ik_foot_l", 1),
+                    new Joint("ik_foot_r", 1)},
+                    ancestorBind()));
+        }
+
+        private static LocalPose ancestorBind() {
+            LocalPose bind = new LocalPose(6);
+            bind.setTranslation(0, 3f, 3f, 0f);
+            bind.setTranslation(1, 0f, 1f, 0f);
+            bind.setTranslation(2, 0f, 0.3f, 0f);
+            bind.setTranslation(3, 0f, 0.3f, 0f);
+            bind.setTranslation(4, 0.2f, -1f, 0f);
+            bind.setTranslation(5, -0.2f, -1f, 0f);
+            return bind;
+        }
+
+        @Override
+        IRNode warp(Map<String, Object> options) {
+            Map<String, Object> all = new LinkedHashMap<>();
+            all.put("spineBones", "bone=spine_01");
+            all.put("ikFootRootBone", "pelvis");
+            all.put("ikFootBones", "bone=ik_foot_l;bone=ik_foot_r");
+            all.putAll(options);
+            warpNode = g.add(NodeTypeIds.ORIENTATION_WARPING, all);
+            g.wire(last, "pose", warpNode, "source");
+            last = warpNode;
+            return warpNode;
         }
     }
 

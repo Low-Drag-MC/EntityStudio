@@ -33,7 +33,7 @@ public class OrientationWarpingEditorNode extends SkeletalControlEditorNode {
     public static final String INTERP_CATEGORY = "es.orientation_warping.category.interpolation";
     public static final String EXPERIMENTAL_CATEGORY = "es.orientation_warping.category.experimental";
 
-    static final List<String> SETTINGS_FIELDS = List.of("mode", "rotationAxis", "ikFootRootBone",
+    static final List<String> SETTINGS_FIELDS = List.of("mode", "rotationAxis", "rootBone", "ikFootRootBone",
             "distributedBoneOrientationAlpha", "minRootMotionSpeedThreshold", "locomotionAngleDeltaThreshold");
     static final List<String> INTERP_FIELDS = List.of("rotationInterpSpeed", "maxCorrectionDegrees",
             "counterCompensateInterpolationByRootMotion", "counterCompensateInterpSpeed",

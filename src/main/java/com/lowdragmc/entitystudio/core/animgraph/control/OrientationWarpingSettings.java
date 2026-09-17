@@ -82,6 +82,22 @@ public final class OrientationWarpingSettings {
     @Configurable(name = "es.orientation_warping.spine_bones", tips = "es.orientation_warping.spine_bones.tips")
     public String spineBones = "";
 
+    /**
+     * The bone the whole turn is applied to first — the one that carries the body.
+     *
+     * <p>⚠️⚠️⚠️ <b>Unreal has no such setting and cannot need one.</b> It turns compact pose index 0,
+     * which in Unreal is always <i>the</i> root bone, because a USkeleton has exactly one. This
+     * project's skeletons come out of glTF and routinely have <b>several</b> top-level bones: on
+     * {@code hf_man} the bone at index 0 is {@code bei_L}, a helper, and the bone called {@code Root}
+     * is near the end of the list. Copying Unreal's {@code 0} there turns a helper nobody is skinned
+     * to and leaves the body where it was — a warp that does nothing, with no error anywhere.
+     *
+     * <p>Empty keeps Unreal's behaviour (joint 0), which is right for a rig with one root and is
+     * what the tests use.
+     */
+    @Configurable(name = "es.orientation_warping.root_bone", tips = "es.orientation_warping.root_bone.tips")
+    public BoneName rootBone = BoneName.EMPTY;
+
     /** The bone every IK foot hangs from — Unreal's {@code IKFootRootBone}. */
     @Configurable(name = "es.orientation_warping.ik_foot_root_bone", tips = "es.orientation_warping.ik_foot_root_bone.tips")
     public BoneName ikFootRootBone = BoneName.EMPTY;

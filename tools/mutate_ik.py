@@ -74,6 +74,8 @@ LOOK = "*LookAtNodeTest*"
 LOOK_NODE = CORE + "nodes/LookAtNode.java"
 STRIDE = "*StrideWarpingNodeTest*"
 STRIDE_NODE = CORE + "nodes/StrideWarpingNode.java"
+ORIENT_NODE = CORE + "nodes/OrientationWarpingNode.java"
+ORIENT_SUITE = "*OrientationWarpingNodeTest*"
 FABRIK_SUITE = "*FabrikTest*"
 FABRIK_SOLVER = IK + "Fabrik.java"
 FABRIK_NODE = CORE + "nodes/FabrikNode.java"
@@ -489,6 +491,77 @@ MUTATIONS = [
     # the legs keeps desiredOffsetMin <= maxOffsetMin, minToMax >= 0, and Johansen's blend lands
     # inside [desiredOffsetMin, maxOffsetMin]. When the bounds cross, that is already below
     # minOffsetMax, so both spellings take the lower bound. Written as Unreal writes it anyway.
+    # ---- Orientation Warping
+    (ORIENT_SUITE,
+     "the spine is not counter-turned, so the upper body swings round with the hips",
+     ORIENT_NODE,
+     "            addTurn(s, s.spine[i], -distributed * s.spineWeight[i]);",
+     "            addTurn(s, s.spine[i], 0f);"),
+    (ORIENT_SUITE,
+     "the whole counter-turn goes on every spine bone instead of being shared along the chain",
+     ORIENT_NODE,
+     "            addTurn(s, s.spine[i], -distributed * s.spineWeight[i]);",
+     "            addTurn(s, s.spine[i], -distributed);"),
+    (ORIENT_SUITE,
+     "the IK foot root takes the body's share instead of what the body did not",
+     ORIENT_NODE,
+     "        float ikShare = 1f - (ikUnderRoot ? rootShare : 0f);",
+     "        float ikShare = rootShare;"),
+    (ORIENT_SUITE,
+     "the IK foot root assumes it inherited the body's turn even when it is not under the root",
+     ORIENT_NODE,
+     "        float ikShare = 1f - (ikUnderRoot ? rootShare : 0f);",
+     "        float ikShare = 1f - rootShare;"),
+    (ORIENT_SUITE,
+     "the body's share goes on joint 0 rather than the bone the author named",
+     ORIENT_NODE,
+     "        addTurn(s, s.rootJoint, rootShare);",
+     "        addTurn(s, 0, rootShare);"),
+    (ORIENT_SUITE,
+     "an IK foot is not turned back, so it swings round with its root",
+     ORIENT_NODE,
+     "            addTurn(s, s.ikFeet[i], footShare);",
+     "            addTurn(s, s.ikFeet[i], 0f);"),
+    (ORIENT_SUITE,
+     "a turned ancestor's delta is not carried down, so the spine counters a root that never moved",
+     ORIENT_NODE,
+     "                if (isAncestor(skeleton, s.turns[a].joint, turn.joint)) {\n"
+     "                    s.m1.mulLocal(s.turnDelta[a]);\n"
+     "                }",
+     "                if (false) {\n"
+     "                    s.m1.mulLocal(s.turnDelta[a]);\n"
+     "                }"),
+    (ORIENT_SUITE,
+     "the turns are applied in the order they were gathered rather than parent first",
+     ORIENT_NODE,
+     "        sortTurnsByJoint(s);",
+     ""),
+    (ORIENT_SUITE,
+     "the first update interpolates from zero instead of snapping to the angle",
+     ORIENT_NODE,
+     "        if (settings.rotationInterpSpeed > 0f && !s.firstUpdate) {",
+     "        if (settings.rotationInterpSpeed > 0f) {"),
+    (ORIENT_SUITE,
+     "the angle is not clamped to the maximum correction",
+     ORIENT_NODE,
+     "        s.actualAngleRad = Math.clamp(s.actualAngleRad, -maxCorrectionRad, maxCorrectionRad);",
+     ""),
+    (ORIENT_SUITE,
+     "a manual angle of 0 or 180 degrees warps anyway instead of being refused",
+     ORIENT_NODE,
+     "            if (isNothingAngle(degrees)) {\n"
+     "                // Unreal's IsValidToEvaluate refuses the node outright for these two angles: 0 warps\n"
+     "                // by nothing and ±180 folds the character in half. Nothing is written and nothing is\n"
+     "                // remembered, so the node is as if it had not run — which is what Unreal means.\n"
+     "                return;\n"
+     "            }",
+     ""),
+    (ORIENT_SUITE,
+     "the node scales its angle by the alpha the base class already blends by",
+     ORIENT_NODE,
+     "        if (settings.scaleByGlobalBlendWeight) {",
+     "        s.actualAngleRad *= s.actualAlpha;\n"
+     "        if (settings.scaleByGlobalBlendWeight) {"),
     # ---- Stride Warping
     (STRIDE,
      "the stride scale is ignored and the feet stay where the animation put them",
