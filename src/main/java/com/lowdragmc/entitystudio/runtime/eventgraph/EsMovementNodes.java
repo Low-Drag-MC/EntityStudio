@@ -126,6 +126,53 @@ public final class EsMovementNodes {
     }
 
     /**
+     * <b>Which way the body is travelling, relative to the way it is facing</b> — degrees, positive
+     * to its right. Unreal's {@code UKismetAnimationLibrary::CalculateDirection}.
+     *
+     * <p>The number every locomotion graph needs and none can get from {@code Get Velocity} alone: a
+     * velocity is in world space and a blend space asks "forward or sideways", which is a question
+     * about the <i>body</i>. Forward is 0, right is +90, backwards is ±180.
+     *
+     * <p>It is what drives a strafe set, and it is what {@code Orientation Warping} takes as its
+     * angle: the lower body is turned by exactly the amount the travel differs from the facing, so a
+     * forward run played while strafing points its legs where the character is going.
+     *
+     * <p>⚠️ <b>Zero when standing still</b>, not "whatever it was last frame". A body with no
+     * velocity has no direction, and holding the last one keeps a character's legs turned after it
+     * has stopped. Unreal returns 0 here too.
+     */
+    @NodeAttribute(name = "es_calculate_direction", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class CalculateDirection extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            MovementView view = target(ctx, target);
+            if (view == null) {
+                ctx.setOutput("out", 0f);
+                return;
+            }
+            Vector3f velocity = view.velocity(new Vector3f());
+            velocity.y = 0f;
+            if (velocity.lengthSquared() < 1e-6f) {
+                ctx.setOutput("out", 0f);
+                return;
+            }
+            // the body's forward is -Z turned by its yaw, and this is the signed angle from it to
+            // the travel, about +Y — the same convention MoveIntent.yaw and GetActorYaw use
+            double travel = Math.toDegrees(Math.atan2(-velocity.x, velocity.z));
+            double delta = travel - view.yaw();
+            delta = ((delta + 180.0) % 360.0 + 360.0) % 360.0 - 180.0;
+            ctx.setOutput("out", (float) delta);
+        }
+    }
+
+    /**
      * <b>What is being asked of the mover</b> — Unreal's {@code GetLastInputVector()}, the vector its
      * acceleration is scaled from, and the thing a locomotion graph needs beside speed rather than
      * instead of it.

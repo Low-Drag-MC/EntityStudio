@@ -172,6 +172,15 @@ public final class SwordCharacterExample {
     /** How much wider than authored the stride has to be for the feet to cover the ground — Stride Warping's scale. */
     public static final String STRIDE_SCALE = "StrideScale";
     /**
+     * Which way the body is travelling relative to the way it faces, degrees — what the strafe
+     * variant's Orientation Warping turns the lower body by.
+     *
+     * <p>Written every frame from {@code Calculate Direction}, Unreal's own helper and the same
+     * number its locomotion graphs blend a strafe set on. Zero for the ordinary character, whose
+     * body turns to face its travel and so never differs from it.
+     */
+    public static final String LOCOMOTION_ANGLE = "LocomotionAngle";
+    /**
      * The curve a full-body montage carries to say <b>the legs are mine</b> — 1 for its whole length,
      * read by the two IK controls' alphas so they hand the legs back while it plays.
      */
@@ -311,6 +320,24 @@ public final class SwordCharacterExample {
      */
     public static Installed install(String sourceName, SwordSet set, String name,
                                     boolean orientToMovement) {
+        return install(sourceName, set, name, orientToMovement, false);
+    }
+
+    /**
+     * The same character, optionally as a <b>strafing</b> one.
+     *
+     * <p>⚠️ Strafing is not a setting on the graph — it is what happens when the body stops turning
+     * to face its travel, which is {@code orientToMovement} off: the body faces the camera. That is a
+     * property of the prefab's controls, so the two feels are two prefabs rather than two states of
+     * one. Installing both and wearing them in turn is the only way to see what Orientation Warping
+     * does, because what it fixes is only visible while strafing: without it the character slides
+     * sideways with its legs still pointing at the camera.
+     *
+     * @param strafe Orientation Warping wired into the main graph — meant for a body that does not
+     *               orient to its movement
+     */
+    public static Installed install(String sourceName, SwordSet set, String name, boolean orientToMovement,
+                                    boolean strafe) {
         SourceModel source = CharacterExample.findSource(sourceName);
         String sourceRef = CharacterExample.refOf(SourceModelResource.INSTANCE, sourceName);
         Clips clips = new Clips(source.uuid(), set);
@@ -321,7 +348,7 @@ public final class SwordCharacterExample {
         String skinRef = MaterialData.PLAYER;
         boolean jumpStates = set.hasJump() && clips.hasAll(set.jumpUp(), set.jumpDown());
 
-        AnimationBlueprint blueprint = buildBlueprint(sourceRef, clips, armedSpaceRef, jumpStates);
+        AnimationBlueprint blueprint = buildBlueprint(sourceRef, clips, armedSpaceRef, jumpStates, strafe);
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
@@ -754,7 +781,7 @@ public final class SwordCharacterExample {
     // ---- the blueprint ----
 
     private static AnimationBlueprint buildBlueprint(String sourceRef, Clips clips, String armedSpaceRef,
-                                                     boolean jumpStates) {
+                                                     boolean jumpStates, boolean strafe) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
@@ -779,10 +806,12 @@ public final class SwordCharacterExample {
         CharacterExample.declare(blueprint, VarType.FLOAT, WALK_RATE, 1f);
         // 1, for the same reason: an un-driven instance walks at the stride the clip was authored with
         CharacterExample.declare(blueprint, VarType.FLOAT, STRIDE_SCALE, 1f);
+        // 0: a body nobody is driving travels where it faces, so there is nothing to warp
+        CharacterExample.declare(blueprint, VarType.FLOAT, LOCOMOTION_ANGLE, 0f);
         blueprint.refreshVariableTypedNodes();
 
         buildEventGraph(blueprint, clips.set.walkStrideSpeed());
-        buildMainGraph(main, clips, armedSpaceRef, jumpStates);
+        buildMainGraph(main, clips, armedSpaceRef, jumpStates, strafe);
         return blueprint;
     }
 
@@ -830,6 +859,12 @@ public final class SwordCharacterExample {
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsCrouching.class, CROUCHING, -1100, 0);
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsSprinting.class, SPRINTING, -1100, 80);
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.GetActorYaw.class, FACING, -1100, 160);
+        // ⚠️ Written for both variants, read by one. Unreal's CalculateDirection: how far the travel
+        // differs from the facing. On the ordinary character the mover turns the body to face its
+        // travel, so this sits at zero and the strafe variant's node would do nothing — which is the
+        // honest reading, not a bug to hide.
+        last = CharacterExample.setFrom(event, last, mover,
+                EsMovementNodes.CalculateDirection.class, LOCOMOTION_ANGLE, -1100, 240);
 
         NodeModel breakVelocity = addNode(event, VectorNodes.Break.class, new Vector2f(-820, 300));
         wire(event, velocity, "out", breakVelocity, "in");
@@ -887,7 +922,8 @@ public final class SwordCharacterExample {
     }
 
     /** Two state machines picked by {@code Armed}, then the slot the montages play through. */
-    private static void buildMainGraph(AnimGraph main, Clips clips, String armedSpaceRef, boolean jumpStates) {
+    private static void buildMainGraph(AnimGraph main, Clips clips, String armedSpaceRef,
+                                       boolean jumpStates, boolean strafe) {
         CustomGraphModelImpl model = main.graphModel;
         Machine sheathed = machine(model, SHEATHED_MACHINE, new Vector2f(-560, -160));
         buildSheathedMachine(sheathed.graph(), clips);
@@ -939,6 +975,13 @@ public final class SwordCharacterExample {
             // sample runs them in: the first decides how far the feet reach, the second decides what
             // they land on. The other way round, the placement would be undone by the warp.
             last = addStrideWarping(model, slot, clips.set);
+            // ⚠️ Between the two, which is where Unreal's own sample puts it: how far the feet reach
+            // is decided first, then which way the lower body points, and only then what the feet
+            // land on. Warping the orientation after the placement would swing the planted feet off
+            // the ground they were just put on.
+            if (strafe) {
+                last = addOrientationWarping(model, last, clips.set);
+            }
             last = addFootPlacement(model, last, clips.set);
         }
         wire(model, last, "pose", require(model, OutputPoseEditorNode.class), "result");
@@ -964,6 +1007,54 @@ public final class SwordCharacterExample {
      * zero, and the node would hold at a scale of 1 for ever. The event graph divides instead, by a
      * number measured off the clip ({@link SwordSet#walkStrideSpeed()}).
      */
+    /**
+     * <b>Orientation Warping</b>, driven by {@link #LOCOMOTION_ANGLE}: the lower body turned onto
+     * the direction of travel while the spine turns back, so the one forward walk strafes.
+     *
+     * <p>⚠️ <b>Manual mode, like Stride Warping and for the same reason.</b> Graph mode measures the
+     * angle between the animation's own root motion and the travel, and every locomotion clip here
+     * is authored in place — there is no animated direction to measure against. The event graph
+     * computes the angle instead, from the mover, with Unreal's own {@code CalculateDirection}.
+     *
+     * <p>⚠️⚠️ <b>{@code rootBone} is named rather than left empty.</b> Empty means joint 0, which is
+     * what Unreal does and is right for a rig with one root; hf_man has several top-level bones and
+     * the first of them is a helper nobody is skinned to. Left empty here the warp would turn that
+     * helper and report success (doc 36 §9.16).
+     */
+    private static NodeModel addOrientationWarping(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
+        NodeModel warp = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                .OrientationWarpingEditorNode.class, new Vector2f(-310, 220));
+        setOption(warp, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
+        setOption(warp, "ikFootRootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
+        // Root → Torso → Chest: the two bones above the pelvis share one whole counter-turn, so the
+        // chest ends up facing the camera however far the hips came round
+        StringBuilder spine = new StringBuilder();
+        for (String bone : List.of(set.upperBodyRoot(), "Chest")) {
+            var row = new com.lowdragmc.entitystudio.core.animgraph.control.WarpBoneRow();
+            row.bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(bone);
+            if (!spine.isEmpty()) {
+                spine.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
+            }
+            spine.append(com.lowdragmc.entitystudio.core.animgraph.control.WarpBoneRow.write(row));
+        }
+        setOption(warp, "spineBones", spine.toString());
+        StringBuilder feet = new StringBuilder();
+        for (SwordSet.LegBones leg : set.legs()) {
+            var row = new com.lowdragmc.entitystudio.core.animgraph.control.WarpBoneRow();
+            row.bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
+            if (!feet.isEmpty()) {
+                feet.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
+            }
+            feet.append(com.lowdragmc.entitystudio.core.animgraph.control.WarpBoneRow.write(row));
+        }
+        setOption(warp, "ikFootBones", feet.toString());
+        NodeModel angle = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, 260));
+        setOption(angle, "var", LOCOMOTION_ANGLE);
+        wire(model, angle, "out", warp, "orientationAngle");
+        wire(model, source, "pose", warp, "source");
+        return warp;
+    }
+
     private static NodeModel addStrideWarping(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
         NodeModel warp = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.class,
                 new Vector2f(800, 320));

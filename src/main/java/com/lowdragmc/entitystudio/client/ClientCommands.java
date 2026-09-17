@@ -163,7 +163,8 @@ public class ClientCommands {
                 .then(createLiteral("skirt").executes(context -> install(context.getSource(), Which.SKIRT)))
                 .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)))
                 .then(createLiteral("leash").executes(context -> install(context.getSource(), Which.LEASH_TURN)))
-                .then(createLiteral("spider").executes(context -> install(context.getSource(), Which.SPIDER)));
+                .then(createLiteral("spider").executes(context -> install(context.getSource(), Which.SPIDER)))
+                .then(createLiteral("sword_strafe").executes(context -> install(context.getSource(), Which.SWORD_STRAFE)));
     }
 
     /**
@@ -197,7 +198,16 @@ public class ClientCommands {
          */
         LEASH_TURN,
         /** Eight legs of three and four bones, on the ground — see {@link SpiderExample}. */
-        SPIDER
+        SPIDER,
+        /**
+         * The sword character with its body locked to the camera and Orientation Warping wired in —
+         * the same character, strafing.
+         *
+         * <p>⚠️ A second prefab rather than a mode on the first, because what makes a character
+         * strafe is its controls' {@code orientRotationToMovement}, which is authored per prefab.
+         * Install both and wear them in turn: that is the A/B the node exists to win (doc 36 §9.16).
+         */
+        SWORD_STRAFE
     }
 
     private static int install(CommandSourceStack source, Which which) {
@@ -274,6 +284,18 @@ public class ClientCommands {
                         + "WASD — eight feet on the ground is what there is to look at, so walk it "
                         + "over a slab step and watch the body settle between them. Or leave it to "
                         + "itself: /es spawn " + prefab + "  then  /es walk 2";
+            } else if (which == Which.SWORD_STRAFE) {
+                // not oriented to its movement: the body stops turning to face its travel and stays on
+                // the camera — which is what makes the character strafe, and what gives Orientation
+                // Warping something to do
+                var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfManStrafe", false, true);
+                prefab = built.prefabRef().toString();
+                next = "wear it and compare: /es mount @s body " + prefab + " replace  then F5 and "
+                        + "hold A or D. The body stays on the camera and the LEGS turn to where it is "
+                        + "going. Then wear the ordinary one (/entitystudio_example sword) and hold A "
+                        + "again: same character, same animation, legs still pointing at the camera "
+                        + "while it slides sideways. F3+B draws the three directions the warp is "
+                        + "arguing about — red where the body goes, green where the legs were put";
             } else if (which == Which.SWORD) {
                 var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 prefab = built.prefabRef().toString();

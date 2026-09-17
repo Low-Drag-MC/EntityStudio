@@ -262,9 +262,11 @@ class OrientationWarpingNodeTest {
         assertVector(-1f, 0f, 0f, g.forward(pose, "pelvis"),
                 "the pelvis — the IK foot root, and not under the root bone — took the whole angle");
         assertVector(-R2, 0f, -R2, g.forward(pose, "spine_01"),
-                "the spine countered half of it, which it can only do having seen the pelvis turn first");
+                "the first spine bone gave half of it back — which it can only do having seen the pelvis turn first");
+        assertVector(0f, 0f, -1f, g.forward(pose, "chest"),
+                "and the top of the spine gave the rest, so the chest never moved");
         assertVector(-R2, 0f, -R2, g.forward(pose, "ik_foot_l"),
-                "and the foot ends where the body's share put it");
+                "while the foot ends where the body's own share put it");
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -431,27 +433,29 @@ class OrientationWarpingNodeTest {
                     new Joint("helper", -1),        // 0 — where an empty rootBone lands
                     new Joint("pelvis", -1),        // 1 — the IK foot root, above the spine
                     new Joint("spine_01", 1),
-                    new Joint("chest", 2),
+                    new Joint("spine_02", 2),
+                    new Joint("chest", 3),
                     new Joint("ik_foot_l", 1),
                     new Joint("ik_foot_r", 1)},
                     ancestorBind()));
         }
 
         private static LocalPose ancestorBind() {
-            LocalPose bind = new LocalPose(6);
+            LocalPose bind = new LocalPose(7);
             bind.setTranslation(0, 3f, 3f, 0f);
             bind.setTranslation(1, 0f, 1f, 0f);
             bind.setTranslation(2, 0f, 0.3f, 0f);
             bind.setTranslation(3, 0f, 0.3f, 0f);
-            bind.setTranslation(4, 0.2f, -1f, 0f);
-            bind.setTranslation(5, -0.2f, -1f, 0f);
+            bind.setTranslation(4, 0f, 0.3f, 0f);
+            bind.setTranslation(5, 0.2f, -1f, 0f);
+            bind.setTranslation(6, -0.2f, -1f, 0f);
             return bind;
         }
 
         @Override
         IRNode warp(Map<String, Object> options) {
             Map<String, Object> all = new LinkedHashMap<>();
-            all.put("spineBones", "bone=spine_01");
+            all.put("spineBones", "bone=spine_01;bone=spine_02");
             all.put("ikFootRootBone", "pelvis");
             all.put("ikFootBones", "bone=ik_foot_l;bone=ik_foot_r");
             all.putAll(options);

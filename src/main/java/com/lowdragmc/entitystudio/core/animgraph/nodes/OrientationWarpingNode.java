@@ -79,8 +79,11 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     /** One bone this node turns, and by how much of the angle. */
     private static final class Turn {
         int joint = -1;
-        /** The multiple of the warp angle applied to this bone; negative counter-turns. */
-        float share;
+        /**
+         * The multiple of the warp angle this bone must END UP at, counting what it inherits.
+         * {@code NaN} while a spine bone waits to be told what its ancestor reached.
+         */
+        float target;
     }
 
     public static final class Bound extends State {
@@ -518,42 +521,51 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         if (Math.abs(s.actualAngleRad) < SMALL_ANGLE_RAD) {
             return;
         }
-        float rootShare = distributed;
-        // ⚠️⚠️⚠️ What the IK foot root needs OF ITS OWN to end up round by the whole angle. Unreal
-        // writes 1 − alpha flat, because in Unreal the IK foot root is always under the one root and
-        // has therefore already inherited alpha. A glTF rig routinely puts the IK markers at the TOP
-        // level, siblings of the body's root rather than children of it — hf_man's Leg_ik_* are
-        // exactly that — and there the inheritance never happens: 1 − alpha is all the foot root
-        // ever gets, so at alpha 1 the feet do not turn at all and the character strafes with its
-        // legs still pointing forward. The two spellings agree on Unreal's shape and disagree on
-        // ours, which is the only kind of deviation worth having.
-        boolean ikUnderRoot = s.ikFootRoot.index() != s.rootJoint
-                && isAncestor(skeleton, s.rootJoint, s.ikFootRoot.index());
-        float ikShare = 1f - (ikUnderRoot ? rootShare : 0f);
-        // and what the feet give back is still only the IK chain's own share, so a foot follows the
-        // body's turn and ignores the chain's — Unreal's rule, unchanged
-        float footShare = -(1f - distributed);
-
-        // gathered in joint order so an ancestor's delta is always recorded before its descendant's
-        addTurn(s, s.rootJoint, rootShare);
+        // ⚠️⚠️⚠️ Each bone is given the orientation it must END UP with, and its own share is then
+        // whatever is left after what it inherits. Unreal instead writes the shares directly —
+        // alpha on the root, 1 − alpha on the IK foot root, and so on — which is exact only because
+        // a USkeleton has one root and everything hangs under it. A glTF rig does not oblige: on
+        // hf_man the IK foot root IS the root bone (both are {@code Root}) and the IK markers are
+        // top-level siblings of it rather than its children. Unreal's shares on that rig give the
+        // root alpha + 1 and the feet nothing, which is a character whose legs never turn.
+        //
+        // Targets, as multiples of the angle:
+        //   IK foot root  1     — the lower body faces the way the body travels. That is the node.
+        //   the root      alpha — the body's own share of getting there
+        //   spine i       what its ancestor has, less its share of one whole turn, so the top of the
+        //                 spine reaches 0 and the upper body has not moved
+        //   IK feet       alpha — a foot follows the BODY turning and ignores the IK chain's extra
+        addTarget(s, s.rootJoint, distributed);
         for (int i = 0; i < s.spineCount; i++) {
-            addTurn(s, s.spine[i], -distributed * s.spineWeight[i]);
+            addTarget(s, s.spine[i], Float.NaN);   // filled below: it needs what it inherits first
         }
-        addTurn(s, s.ikFootRoot.index(), ikShare);
+        addTarget(s, s.ikFootRoot.index(), 1f);
         for (int i = 0; i < s.ikFootCount; i++) {
-            addTurn(s, s.ikFeet[i], footShare);
+            addTarget(s, s.ikFeet[i], distributed);
         }
         sortTurnsByJoint(s);
 
+        float cumulative = 0f;
         for (int i = 0; i < s.turnCount; i++) {
             Turn turn = s.turns[i];
+            float inherited = 0f;
+            for (int a = i - 1; a >= 0; a--) {
+                if (isAncestor(skeleton, s.turns[a].joint, turn.joint)) {
+                    inherited = s.turns[a].target;   // nearest turned ancestor: its total is the offset
+                    break;
+                }
+            }
+            if (Float.isNaN(turn.target)) {
+                cumulative = Math.min(1f, cumulative + weightOf(s, turn.joint));
+                turn.target = inherited * (1f - cumulative);
+            }
             s.m1.set(model.matrix(turn.joint));
             for (int a = 0; a < i; a++) {
                 if (isAncestor(skeleton, s.turns[a].joint, turn.joint)) {
                     s.m1.mulLocal(s.turnDelta[a]);
                 }
             }
-            float angle = s.actualAngleRad * turn.share;
+            float angle = s.actualAngleRad * (turn.target - inherited);
             s.m1.getTranslation(s.pivot);
             rotationAbout(s.axis, angle, s.pivot, s.turnDelta[i], s.m2);
             s.m1.mulLocal(s.turnDelta[i]);
@@ -564,24 +576,37 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         }
     }
 
-    private static void addTurn(Bound s, int joint, float share) {
-        if (joint < 0 || Math.abs(share) < 1e-6f) {
+    /**
+     * ⚠️ One entry per bone, and a <b>later target wins</b>. A rig may name the same bone twice: on
+     * hf_man the body's root and the IK foot root are both {@code Root}. Two entries would each read
+     * the pose from before the other, because a bone is not its own ancestor. The IK foot root is
+     * added last on purpose — where the two disagree, the lower body facing its travel is the whole
+     * point of the node and the body's share is only how it gets there.
+     */
+    private static void addTarget(Bound s, int joint, float target) {
+        if (joint < 0) {
             return;
         }
-        // ⚠️ One entry per bone. A rig may name the same bone twice — the body's root and the IK
-        // foot root are the same bone on more than one of the shipped characters — and two entries
-        // for it would each read the pose from BEFORE the other, because a bone is not its own
-        // ancestor. The shares are about one axis through one point, so adding them is exact.
         for (int i = 0; i < s.turnCount; i++) {
             if (s.turns[i].joint == joint) {
-                s.turns[i].share += share;
+                s.turns[i].target = target;
                 return;
             }
         }
         Turn turn = s.turns[s.turnCount];
         turn.joint = joint;
-        turn.share = share;
+        turn.target = target;
         s.turnCount++;
+    }
+
+    /** The share of one whole counter-turn this spine bone carries, or 0 when it is not one. */
+    private static float weightOf(Bound s, int joint) {
+        for (int i = 0; i < s.spineCount; i++) {
+            if (s.spine[i] == joint) {
+                return s.spineWeight[i];
+            }
+        }
+        return 0f;
     }
 
     /** Insertion sort: the set is a handful of bones and this runs every frame. */

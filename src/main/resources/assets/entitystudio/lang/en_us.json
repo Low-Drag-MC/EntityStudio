@@ -2521,6 +2521,8 @@
   "kg.node.es_get_ground_normal.in.target": "Which mover to ask. Leave unwired to ask the one animating this entity.",
   "kg.node.es_get_ground_normal.out.out": "The contact normal of the floor found last tick; zero when not on one.",
   "kg.node.es_get_ground_normal.note.1": "What a foot-placement or slope-lean node reads. It cannot be derived from anything else, which is why it is replicated.",
+  "es_calculate_direction": "Calculate Direction",
+  "kg.node.es_calculate_direction.tooltip": "Which way the body is travelling relative to the way it is facing, in degrees - forward 0, right +90, backwards 180. Unreal's CalculateDirection. What a strafe set blends on, and the angle Orientation Warping turns the lower body by. Zero when standing still, because a body with no velocity has no direction.",
   "es_get_actor_yaw": "Get Body Yaw",
   "kg.node.es_get_actor_yaw.tooltip": "Which way the body points, in degrees.",
   "kg.node.es_get_actor_yaw.in.target": "Which mover to ask. Leave unwired to ask the one animating this entity.",
