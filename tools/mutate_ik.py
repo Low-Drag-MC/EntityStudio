@@ -101,6 +101,7 @@ MUTATIONS = [
      "        source.update(instance, weight, dt);\n"
      "        S s = state(instance);\n"
      "        s.deltaSeconds = dt;\n"
+     "        s.blendWeight = weight;\n"
      "        s.actualAlpha = 0f;\n"
      "        s.valid = false;\n"
      "        s.wasRelevant = s.relevant;\n"
@@ -110,6 +111,7 @@ MUTATIONS = [
      "        }",
      "        S s = state(instance);\n"
      "        s.deltaSeconds = dt;\n"
+     "        s.blendWeight = weight;\n"
      "        s.actualAlpha = 0f;\n"
      "        s.valid = false;\n"
      "        s.wasRelevant = s.relevant;\n"
