@@ -1699,6 +1699,18 @@ public final class AnimGraphGameTest {
                 com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings.class);
         assertTableNamedAndExplained(helper, named, "LegIKDefinition",
                 com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition.class);
+        assertTableNamedAndExplained(helper, named, "FabrikSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.FabrikSettings.class);
+        assertTableNamedAndExplained(helper, named, "CcdIkSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.CcdIkSettings.class);
+        assertTableNamedAndExplained(helper, named, "SplineIkSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.SplineIkSettings.class);
+        // ⚠️ The two row types have no settings class of their own, so `assertEveryFieldListed`
+        // cannot reach them — this is the only guard they get.
+        assertTableNamedAndExplained(helper, named, "AngularRangeLimit",
+                com.lowdragmc.entitystudio.core.animgraph.control.AngularRangeLimit.class);
+        assertTableNamedAndExplained(helper, named, "SplineControlPoint",
+                com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint.class);
         for (String key : List.of(
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.TRANSLATION_CATEGORY,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.ROTATION_CATEGORY,
@@ -1708,7 +1720,20 @@ public final class AnimGraphGameTest {
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.JOINT_TARGET_CATEGORY,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.SETTINGS_CATEGORY,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.LEGS_CATEGORY,
-                "es.leg_ik.leg")) {
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FabrikEditorNode.EFFECTOR_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FabrikEditorNode.SOLVER_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.EFFECTOR_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.SOLVER_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ApplyLimitsEditorNode.LIMITS_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.CURVE_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.TWIST_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.POINTS_CATEGORY,
+                "es.leg_ik.leg",
+                // ⚠️ These two are the row titles the list editor turns into a tooltip key at
+                // RUNTIME (`RowListConfigurator` appends ".tips"), which the lang coverage test's
+                // literal scan cannot see. Both were missing until this guard was extended.
+                "es.apply_limits.limit",
+                "es.spline_ik.point")) {
             assertTrue(helper, key + " has a name", named.contains(key));
             assertTrue(helper, key + " says what it is for", named.contains(key + ".tips"));
         }
@@ -1717,7 +1742,15 @@ public final class AnimGraphGameTest {
                 "es.node.port.scale", "es.node.port.effector_location", "es.node.port.joint_target_location",
                 "es.node.option.bone_to_modify", "es.modify_bone.bone_to_modify.tips", "es.node.option.ik_bone",
                 "es.two_bone_ik.ik_bone.tips", "es.node.option.lower_bone", "es.two_bone_ik.lower_bone.tips",
-                "es.node.option.legs", "es.gizmo.two_bone_ik", "es.gizmo.leg_ik")) {
+                "es.node.option.legs", "es.gizmo.two_bone_ik", "es.gizmo.leg_ik",
+                "es.node.fabrik", "es.node.fabrik.named", "es.node.ccdik", "es.node.ccdik.named",
+                "es.node.apply_limits", "es.node.apply_limits.named", "es.node.spline_ik",
+                "es.node.spline_ik.named", "es.node.option.tip_bone", "es.node.option.root_bone",
+                "es.node.option.start_bone", "es.node.option.end_bone", "es.node.option.limits",
+                "es.node.option.control_points", "es.gizmo.fabrik", "es.gizmo.ccdik",
+                "es.gizmo.spline_ik",
+                // the group names, which LDLib2 translates straight off @NodeAttribute(group=…)
+                "pose", "skeletal_control")) {
             assertTrue(helper, key + " is in the lang file", named.contains(key));
         }
         // every option a node exports is one it declares, and every declared table field is exported
@@ -1725,7 +1758,11 @@ public final class AnimGraphGameTest {
         for (Class<? extends Node> type : List.of(
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode.class,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.TwoBoneIKEditorNode.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class)) {
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FabrikEditorNode.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ApplyLimitsEditorNode.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.class)) {
             var node = (AnimEditorNode) ((ICustomNodeModel) addNode(graph.graphModel, type)).getNode();
             for (String id : node.exportedOptions()) {
                 assertTrue(helper, type.getSimpleName() + " declares the option it exports: " + id,
