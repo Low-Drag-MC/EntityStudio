@@ -118,21 +118,9 @@ public final class InputScaleBiasClamp {
         return outMin + (outMax - outMin) * pct;
     }
 
-    /**
-     * {@code FMath::FInterpTo}: move a fraction {@code dt × speed} of the way, arriving at once when
-     * the speed is zero or the gap is already negligible.
-     */
+    /** @see com.lowdragmc.entitystudio.core.ik.IkMath#interpTo */
     static float interpTo(float current, float target, float deltaSeconds, float speed) {
-        if (speed <= 0f) {
-            return target;
-        }
-        float distance = target - current;
-        if (distance * distance < 1e-8f) {
-            return target;
-        }
-        float step = deltaSeconds * speed;
-        float move = distance * (step < 0f ? 0f : Math.min(step, 1f));
-        return current + move;
+        return com.lowdragmc.entitystudio.core.ik.IkMath.interpTo(current, target, deltaSeconds, speed);
     }
 
     public void copyInto(InputScaleBiasClamp into) {

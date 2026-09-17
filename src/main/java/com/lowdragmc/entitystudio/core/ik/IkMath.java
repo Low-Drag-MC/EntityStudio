@@ -19,6 +19,41 @@ public final class IkMath {
     /** Unreal's {@code SMALL_NUMBER}. */
     public static final float SMALL = 1e-8f;
 
+    /**
+     * {@code FMath::FInterpTo}: move a fraction {@code dt × speed} of the way, arriving at once when
+     * the speed is zero or the gap is already negligible.
+     *
+     * <p>Here rather than beside its first caller because two unrelated controls now smooth a scalar
+     * toward a target with Unreal's curve, and a second copy of it is a second thing to get wrong.
+     */
+    public static float interpTo(float current, float target, float deltaSeconds, float speed) {
+        if (speed <= 0f) {
+            return target;
+        }
+        float distance = target - current;
+        if (distance * distance < SMALL) {
+            return target;
+        }
+        float step = deltaSeconds * speed;
+        return current + distance * (step < 0f ? 0f : Math.min(step, 1f));
+    }
+
+    /**
+     * {@code FRotator::NormalizeAxis}: an angle in degrees brought into {@code (−180, 180]}.
+     *
+     * <p>⚠️ Not {@code % 360}: that leaves 350° as 350° rather than as the −10° it is, and an angle
+     * a control then clamps or compares against a threshold answers for the long way round.
+     */
+    public static float normalizeAngleDegrees(float degrees) {
+        float wrapped = degrees % 360f;
+        if (wrapped > 180f) {
+            wrapped -= 360f;
+        } else if (wrapped <= -180f) {
+            wrapped += 360f;
+        }
+        return wrapped;
+    }
+
     private IkMath() {
     }
 

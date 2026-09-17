@@ -131,6 +131,15 @@ public final class NodeTypeIds {
      */
     public static final String LOOK_AT = "anim.look_at";
     /**
+     * The lower body turned onto the direction of travel while the spine is turned back (Unreal's
+     * Orientation Warping). {@code OrientationWarpingSettings}' fields, its bone lists as Strings of
+     * {@code ;}-separated names ({@code spineBones}, {@code ikFootBones}); value pins
+     * {@code orientationAngle}, {@code locomotionAngle} and {@code clipTime}; vector pins
+     * {@code locomotionDirection} and {@code manualRootMotionVelocity}; option {@code currentClip}
+     * naming the clip whose root motion is read ahead; the shared skeletal control options.
+     */
+    public static final String ORIENTATION_WARPING = "anim.orientation_warping";
+    /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
      * structural change.

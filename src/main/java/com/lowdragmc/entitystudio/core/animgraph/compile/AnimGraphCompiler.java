@@ -540,6 +540,23 @@ public final class AnimGraphCompiler {
                         valuePin(index, node, "strideScale", 1f, visited),
                         valuePin(index, node, "locomotionSpeed", 0f, visited), nextStateSlot());
             }
+            case NodeTypeIds.ORIENTATION_WARPING -> {
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.OrientationWarpingSettings();
+                SettingsOptions.read(node, "", settings);
+                // ⚠️ Optional, and -1 when unset rather than an error: the look-ahead is what the
+                // clip is FOR, and a node without one still warps — it just cannot see past this
+                // frame. Unreal treats its CurrentAnimAsset the same way (a null asset skips the
+                // prediction and nothing else).
+                String ahead = node.stringOption("currentClip", "");
+                int aheadSlot = ahead.isEmpty() ? -1 : clipSlots.computeIfAbsent(ahead, k -> clipSlots.size());
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.OrientationWarpingNode(
+                        skeletalControlLinks(index, node, visited, building), settings,
+                        valuePin(index, node, "orientationAngle", 0f, visited),
+                        valuePin(index, node, "locomotionAngle", 0f, visited),
+                        vectorPin(index, node, "locomotionDirection", 0f, 0f, 0f, visited),
+                        vectorPin(index, node, "manualRootMotionVelocity", 0f, 0f, 0f, visited),
+                        aheadSlot, valuePin(index, node, "clipTime", 0f, visited), nextStateSlot());
+            }
             case NodeTypeIds.LOOK_AT -> {
                 var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings();
                 SettingsOptions.read(node, "", settings);

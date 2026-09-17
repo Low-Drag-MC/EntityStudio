@@ -103,6 +103,16 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         int curveIndex = -1;
         /** Unreal's {@code ActualAlpha}: what the last update made of the pins, 0 when gated off. */
         float actualAlpha;
+        /**
+         * How much of the graph's output this node's branch is contributing — Unreal's
+         * {@code Context.GetFinalBlendWeight()}, recorded because the weight is handed to every node
+         * on the way down anyway.
+         *
+         * <p>⚠️ Not the same thing as {@link #actualAlpha}. The alpha is what the author set on this
+         * node; this is how much the branch it sits in counts for right now. A control fading out
+         * through a state transition has a full alpha and a falling weight.
+         */
+        float blendWeight;
         float deltaSeconds;
         /** {@link #isValidToEvaluate} as of the last update. */
         boolean valid;
@@ -214,6 +224,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         source.update(instance, weight, dt);
         S s = state(instance);
         s.deltaSeconds = dt;
+        s.blendWeight = weight;
         s.actualAlpha = 0f;
         s.valid = false;
         s.wasRelevant = s.relevant;

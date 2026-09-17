@@ -593,6 +593,40 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         rootMotion[2] *= factor;
     }
 
+    /**
+     * The root motion of the last update turned about {@code axis} by {@code radians} — the other
+     * half of {@code RootMotionProvider::OverrideRootMotion}, as Orientation Warping uses it
+     * ({@code AnimNode_OrientationWarping.cpp:347}).
+     *
+     * <p>A node that turned the feet onto a new direction has to turn the travel with them, or the
+     * body walks where the animation was going while the legs point where the player is going —
+     * which is the same disagreement Stride Warping's scale exists to avoid, in the other axis.
+     *
+     * <p>⚠️ <b>Only the translation</b>, exactly as Unreal does it: it calls
+     * {@code RootMotionTransformDelta.SetTranslation(...)} and leaves the delta's rotation alone.
+     * The yaw here is that rotation, and turning it as well would double the animation's own turn.
+     */
+    public void rotateRootMotion(org.joml.Vector3fc axis, float radians) {
+        if (radians == 0f) {
+            return;
+        }
+        // Rodrigues by hand rather than a JOML call on a temporary: this runs inside the per-frame
+        // evaluation, where the rule is that a frame allocates nothing (doc 08 §6).
+        float x = rootMotion[0];
+        float y = rootMotion[1];
+        float z = rootMotion[2];
+        float kx = axis.x();
+        float ky = axis.y();
+        float kz = axis.z();
+        float cos = (float) Math.cos(radians);
+        float sin = (float) Math.sin(radians);
+        float dot = kx * x + ky * y + kz * z;
+        float oneMinusCos = 1f - cos;
+        rootMotion[0] = x * cos + (ky * z - kz * y) * sin + kx * dot * oneMinusCos;
+        rootMotion[1] = y * cos + (kz * x - kx * z) * sin + ky * dot * oneMinusCos;
+        rootMotion[2] = z * cos + (kx * y - ky * x) * sin + kz * dot * oneMinusCos;
+    }
+
     /** Advances the graph: event graph, time, weights, transitions, value pins, event collection. */
     /**
      * Opt-in stopwatch for the Event Graph alone.
