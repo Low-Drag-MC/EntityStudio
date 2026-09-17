@@ -748,6 +748,9 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "animgraph registry has FABRIK",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FabrikEditorNode.class));
+        assertTrue(helper, "animgraph registry has CCDIK",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.class));
         assertTrue(helper, "animgraph registry has Foot Placement",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class));
@@ -1641,6 +1644,9 @@ public final class AnimGraphGameTest {
         assertEveryFieldListed(helper, "FabrikSettings",
                 com.lowdragmc.entitystudio.core.animgraph.control.FabrikSettings.class,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FabrikEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "CcdIkSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.CcdIkSettings.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.settingsFields());
         assertEveryFieldListed(helper, "LookAtSettings",
                 com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings.class,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.settingsFields());

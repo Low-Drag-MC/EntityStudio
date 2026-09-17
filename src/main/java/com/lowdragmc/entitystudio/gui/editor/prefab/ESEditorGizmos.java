@@ -67,6 +67,10 @@ public final class ESEditorGizmos {
                 ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
                 FabrikGizmo.KIND, new FabrikGizmo());
+        ComponentGizmos.register(
+                ESComponents.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                CcdIkGizmo.KIND, new CcdIkGizmo());
         // and where Foot Placement put each foot, on which plant plane, planted or not
         ComponentGizmos.register(
                 ESComponents.of(

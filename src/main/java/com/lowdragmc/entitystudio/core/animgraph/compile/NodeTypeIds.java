@@ -87,6 +87,13 @@ public final class NodeTypeIds {
      */
     public static final String FABRIK = "anim.fabrik";
     /**
+     * The same chain turned joint by joint instead, with a per-joint angle limit (Unreal's CCDIK).
+     * Options {@code tipBone} and {@code rootBone}; {@code CcdIkSettings}' fields — including
+     * {@code rotationLimits} as one comma-separated String of degrees, root first; vector pin
+     * {@code effectorLocation}; the shared skeletal control options.
+     */
+    public static final String CCDIK = "anim.ccdik";
+    /**
      * The ground found under each foot and the IK foot bones put on it (Unreal's Foot Placement).
      * {@code FootPlacementSettings}' fields, the four nested tables joined with
      * {@link SettingsOptions#NESTED} ({@code plantSettings/lockType}); option {@code legs} as one

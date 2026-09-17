@@ -489,6 +489,14 @@ public final class AnimGraphCompiler {
                         node.stringOption("tipBone", ""), node.stringOption("rootBone", ""), settings,
                         vectorPin(index, node, "effectorLocation", 0f, 0f, 0f, visited), nextStateSlot());
             }
+            case NodeTypeIds.CCDIK -> {
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.CcdIkSettings();
+                SettingsOptions.read(node, "", settings);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.CcdIkNode(
+                        skeletalControlLinks(index, node, visited, building),
+                        node.stringOption("tipBone", ""), node.stringOption("rootBone", ""), settings,
+                        vectorPin(index, node, "effectorLocation", 0f, 0f, 0f, visited), nextStateSlot());
+            }
             case NodeTypeIds.LEG_IK -> {
                 var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings();
                 SettingsOptions.read(node, "", settings);

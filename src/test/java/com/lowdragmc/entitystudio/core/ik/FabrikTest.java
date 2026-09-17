@@ -115,6 +115,35 @@ class FabrikTest {
         assertEquals(3f, chain.position(3).distance(chain.position(2)), EPS);
     }
 
+    /**
+     * <b>The SHAPE the chain settles into, not only its lengths and its tip.</b>
+     *
+     * <p>⚠️ The forward pass puts each link a <i>child</i>'s bone-length from that child, and the
+     * backward pass puts it its <i>own</i> length from its parent. Using one length for both is an
+     * easy slip and an invisible one: the backward pass rewrites every position anyway, so the
+     * bones still come out the right lengths and the tip still reaches — only the pose in between
+     * is different. With bones of 0.2, 2 and 0.4 the difference is a third of a block at the elbow.
+     *
+     * <p>The numbers are a measured regression pin, not a derivation: they are what this
+     * implementation produces, and they exist so that a change to the passes has to be deliberate.
+     */
+    @Test
+    void unevenBonesSettleIntoTheShapeTheTwoPassesGive() {
+        Fabrik.Chain chain = new Fabrik.Chain();
+        chain.add(new Vector3f(0f, 0f, 0f), 0f);
+        chain.add(new Vector3f(0.2f, 0f, 0f), 0.2f);
+        chain.add(new Vector3f(2.2f, 0f, 0f), 2f);
+        chain.add(new Vector3f(2.6f, 0f, 0f), 0.4f);
+
+        assertTrue(Fabrik.solve(chain, new Vector3f(0.6f, 1.8f, 0f), 0.001f, 40));
+
+        assertEquals(0.031f, chain.position(1).x, 0.01f, "the first joint");
+        assertEquals(-0.198f, chain.position(1).y, 0.01f, "the first joint");
+        assertEquals(0.937f, chain.position(2).x, 0.01f, "the elbow");
+        assertEquals(1.585f, chain.position(2).y, 0.01f, "the elbow");
+        assertEquals(0f, chain.position(3).distance(new Vector3f(0.6f, 1.8f, 0f)), 0.01f);
+    }
+
     /** Nothing comes back NaN, whatever it is asked — the one failure a pose never recovers from. */
     @Test
     void degenerateInputsDoNotProduceNaN() {

@@ -335,6 +335,13 @@ class IKNodesTest {
         assertVector(t2.x, t2.y, t2.z, helper, "the helper stays on the bone it sits on");
         assertTrue(Float.isFinite(helper.x) && Float.isFinite(helper.y) && Float.isFinite(helper.z));
         assertBoneLengths(rig, pose);
+        // ⚠️ and t2 itself must have TURNED. Letting the zero-length bone into the chain leaves the
+        // link pair t2→helper with no direction between them, the rotation rebuild skips it, and t2
+        // keeps the animation's rotation while its position moves — a bone in the right place whose
+        // mesh faces the wrong way. Positions alone cannot see that.
+        Quaternionf turned = pose.matrix(rig.skeleton.indexOf("t2"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        assertTrue(Math.abs(turned.w) < 0.99f, "t2 turned with the chain, w = " + turned.w);
     }
 
     /**
@@ -386,6 +393,63 @@ class IKNodesTest {
             float length = rig.position(pose, chain[i + 1]).distance(rig.position(pose, chain[i]));
             assertEquals(expected[i], length, 0.01f, chain[i] + "→" + chain[i + 1] + " changed length");
         }
+    }
+
+    // ------------------------------------------------------------------ CCDIK
+
+    /** The tip reaches, on the same four-bone tail FABRIK was given, and no bone stretches. */
+    @Test
+    void ccdIkReachesAGoalWithAChainOfFourBones() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig);
+        g.ccdIk("t4", "root", Map.of("pin.effectorLocation", new float[]{1.2f, 0.6f, 0f},
+                "maxIterations", 60));
+        ModelPose pose = g.pose();
+
+        assertEquals(0f, rig.position(pose, "t4").distance(new Vector3f(1.2f, 0.6f, 0f)), 0.05f,
+                "the tip is on the goal");
+        assertVector(0f, 1f, 0f, rig.position(pose, "root"), "and the root never moves");
+        assertBoneLengths(rig, pose);
+    }
+
+    /**
+     * ⚠️ <b>The per-joint limit is live with {@code enableRotationLimit} off.</b> Zero degrees per
+     * joint leaves the pose exactly as the animation had it — through the node, options and all,
+     * which is the level the setting is actually read at.
+     */
+    @Test
+    void ccdIkWithZeroPerJointLimitLeavesThePoseAlone() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig);
+        g.ccdIk("t4", "root", Map.of("pin.effectorLocation", new float[]{1.2f, 0.6f, 0f},
+                "maxIterations", 60, "rotationLimits", "0,0,0,0,0,0"));
+        ModelPose pose = g.pose();
+
+        assertVector(0f, -1f, 0f, rig.position(pose, "t4"), "the tail still hangs where it was");
+    }
+
+    /** A zero-length bone in the chain rides its parent, whole transform and all. */
+    @Test
+    void ccdIkCarriesAZeroLengthBoneWithItsParent() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig);
+        g.ccdIk("t4", "root", Map.of("pin.effectorLocation", new float[]{0.8f, 1.2f, 0.3f},
+                "maxIterations", 40));
+        ModelPose pose = g.pose();
+
+        Vector3f t2 = rig.position(pose, "t2");
+        assertVector(t2.x, t2.y, t2.z, rig.position(pose, "helper"),
+                "the helper stays on the bone it sits on");
+        assertBoneLengths(rig, pose);
+    }
+
+    /** A tip outside the root's branch is refused, as in FABRIK and in Unreal. */
+    @Test
+    void ccdIkWithATipOutsideTheRootsBranchDoesNothing() {
+        Rig rig = Rig.ankle();
+        Graph g = new Graph(rig);
+        g.ccdIk("ik_foot", "thigh", Map.of("pin.effectorLocation", new float[]{2f, 2f, 0f}));
+        assertVector(0f, 0f, 0f, rig.position(g.pose(), "ik_foot"));
     }
 
     // ------------------------------------------------------------------ Leg IK
@@ -663,6 +727,10 @@ class IKNodesTest {
 
         IRNode fabrik(String tipBone, String rootBone, Map<String, Object> options) {
             return control(NodeTypeIds.FABRIK, with(with(options, "tipBone", tipBone), "rootBone", rootBone));
+        }
+
+        IRNode ccdIk(String tipBone, String rootBone, Map<String, Object> options) {
+            return control(NodeTypeIds.CCDIK, with(with(options, "tipBone", tipBone), "rootBone", rootBone));
         }
 
         IRNode legIK(Map<String, Object> options, LegIKDefinition... legs) {

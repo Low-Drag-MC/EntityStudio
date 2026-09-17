@@ -16,6 +16,11 @@ Same runner as tools/mutate_notify.py; only the tables are ours.
   * **The readout and the gizmo.** ``ObserveBoneEditorNode.observedRows`` polls the live preview
     and ``ObserveBoneGizmo`` draws the triad; both are editor-only and only a UI scenario can see
     them (I5).
+  * **The out-of-reach shortcut in FABRIK.** ``Fabrik.solve`` branches before the loop when the
+    goal is further than the chain is long and lays the links in a straight line. Removing the
+    branch is an EQUIVALENT mutant: the iteration converges on the same straight line, it just
+    burns every iteration getting there. It is a cost difference, not a behaviour difference, so
+    there is no assertion that can kill it and no entry for it below.
   * **The rig→world push.** ``AnimationBlueprintComponent.preUpdateAnimDynamics`` hands the
     instance its world matrix every frame; the JUnit sets it by hand. Whether the runtime's matrix
     is the right one is what a World-space control in a scenario would show.
@@ -69,6 +74,11 @@ LOOK = "*LookAtNodeTest*"
 LOOK_NODE = CORE + "nodes/LookAtNode.java"
 STRIDE = "*StrideWarpingNodeTest*"
 STRIDE_NODE = CORE + "nodes/StrideWarpingNode.java"
+FABRIK_SUITE = "*FabrikTest*"
+FABRIK_SOLVER = IK + "Fabrik.java"
+FABRIK_NODE = CORE + "nodes/FabrikNode.java"
+CCDIK_SUITE = "*CcdIkTest*"
+CCDIK_SOLVER = IK + "CcdIk.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -659,6 +669,47 @@ MUTATIONS = [
      LOOK_NODE,
      "        return s.bone.isValid() && (settings.lookAtTarget.name().isEmpty() || s.target.isValid());",
      "        return s.bone.isValid();"),
+    # ---- K1/K2: the two any-length chain solvers ----
+    (FABRIK_SUITE,
+     "FABRIK converges on the tip's own distance instead of its parent's",
+     FABRIK_SOLVER,
+     "            slop = Math.abs(chain.length[tip] - chain.position[tip - 1].distance(target));",
+     "            slop = chain.position[tip].distance(target);"),
+    (FABRIK_SUITE,
+     "FABRIK's forward pass uses its own bone length instead of its child's",
+     FABRIK_SOLVER,
+     "                chain.position[i].set(child).fma(chain.length[i + 1], dir);",
+     "                chain.position[i].set(child).fma(chain.length[i], dir);"),
+    (NODES,
+     "the FABRIK node lets a zero-length bone into the chain",
+     FABRIK_NODE,
+     "            if (length > IkMath.KINDA_SMALL) {",
+     "            if (true) {"),
+    (NODES,
+     "the FABRIK node measures each bone's turn against the bone already moved",
+     FABRIK_NODE,
+     "                s.oldDir.set(s.sourcePos[to]).sub(s.sourcePos[from]);",
+     "                s.oldDir.set(s.pos[to]).sub(s.pos[from]);"),
+    ([CCDIK_SUITE, NODES],
+     "CCDIK clamps the step only when the limit is switched on",
+     CCDIK_SOLVER,
+     "        angle = Math.max(-limit, Math.min(limit, angle));",
+     "        angle = enableLimit ? Math.max(-limit, Math.min(limit, angle)) : angle;"),
+    (CCDIK_SUITE,
+     "CCDIK never accumulates a joint's spent angle",
+     CCDIK_SOLVER,
+     "            chain.angleDelta[index] += angle;",
+     "            chain.angleDelta[index] += 0f;"),
+    (CCDIK_SUITE,
+     "CCDIK sweeps from the root whatever the flag says",
+     CCDIK_SOLVER,
+     "            if (startFromTail) {",
+     "            if (false) {"),
+    ([CCDIK_SUITE, NODES],
+     "CCDIK turns a joint without carrying its children",
+     CCDIK_SOLVER,
+     "        for (int child = index + 1; child <= tip; child++) {",
+     "        for (int child = index + 1; child <= index; child++) {"),
 ]
 
 # label, path, old, new — each is one full GameTest run
