@@ -7,30 +7,22 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Draws <b>one block state</b> at its object's transform, centred on the object's origin.
  *
- * <p>Separate from {@link ItemRendererComponent} because a state is not an item: an item can say
- * "oak log" and nothing more, while a state says which way the log is turned, whether the lamp is
- * lit, which half the slab is and how full the cauldron is. Everything an author would want a block
- * on a character <i>for</i> — a shield of packed ice, a lantern, a turned log strapped to a back —
- * lives in the part an item cannot express.
+ * <p>Separate from {@link ItemRendererComponent} because a state is not an item: an item says "oak
+ * log" and nothing more, a state says which way it is turned. Everything an author wants a block on
+ * a character <i>for</i> lives in the part an item cannot express.
  *
- * <p>Drawn through Minecraft's own {@code BlockRenderDispatcher}, so a block whose look comes from a
- * block entity (a chest, a sign, a bed) draws correctly too: NeoForge routes those to the same
- * renderer that draws them as items. A block with nothing to draw — air, a block that only exists as
- * a block entity — draws nothing.
+ * <p>⭐ Drawn through {@code BlockRenderDispatcher}, so a chest, a sign and a bed draw too — NeoForge
+ * routes those to the same renderer that draws them as items.
  */
 public class BlockRendererComponent extends ESComponent {
 
     public static final String TYPE = "block_renderer";
 
     /**
-     * <b>Null until an author picks one</b>, which is also what a freshly added component draws:
-     * nothing. That is the same choice {@link MeshRendererBase} makes with an empty mesh reference,
-     * and for the same reason — arriving at a picture nobody asked for is worse than arriving at
-     * none.
+     * Null until an author picks one, which is also what a freshly added component draws: nothing.
      *
-     * <p>⚠️ Null rather than {@code Blocks.AIR.defaultBlockState()}, which is what it looks like it
-     * should be — see {@link ESComponent}'s note on field initialisers. LDLib2 persists and restores
-     * a null field as one, so nothing is lost by saying so.
+     * <p>⚠️ Null rather than {@code Blocks.AIR.defaultBlockState()} — see {@link ESComponent}'s note
+     * on field initialisers.
      */
     @Nullable
     @Configurable(name = "entitystudio.renderer.block_state",

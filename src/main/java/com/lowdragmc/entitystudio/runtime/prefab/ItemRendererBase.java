@@ -8,29 +8,19 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * What the two item renderers share: <b>a display context, and one question about where the stack
- * comes from.</b>
- *
- * <p>The geometry is Minecraft's own — an item model, with its overrides, its enchantment glint and
- * whatever custom renderer its mod gave it — so none of this mod's mesh pipeline is involved and
- * none of its settings apply. There is no instancing question and no deformation question: there is
- * one submission through the frame's vanilla buffer, exactly as a held item makes.
- *
- * <p><b>There is no draw here</b>, for the same reason {@link MeshRendererBase} has none: a renderer
- * is a fact about an object that both sides know, and drawing is a client-only consequence living in
- * {@code client/prefab/ItemDrawer}.
+ * comes from.</b> None of this mod's mesh pipeline is involved — see {@code client/prefab/
+ * VanillaDrawing}, which is also where the drawing lives.
  */
 public abstract class ItemRendererBase extends ESComponent {
 
     /**
-     * Which of the item model's authored transforms to apply before drawing.
+     * Which of the item model's authored transforms to apply first.
      *
-     * <p>Defaults to {@code none}, which is the identity: the item is drawn at unit size, centred on
-     * this object's origin, facing the way the model was authored. That makes the object's own
-     * transform the whole of where the item ends up, which is the tool an author actually has —
-     * every other value folds in a rotation and a scale Minecraft chose for a context this is not.
-     *
-     * <p>{@code thirdperson_righthand} is the one worth knowing about: it is what a held item looks
-     * like in the world, proportions included, and is what to pick when the object hangs off a hand.
+     * <p>⚠️ {@code none} by default, which is the identity — unit size, centred here, the model's own
+     * facing. That makes this object's transform the whole of where the item ends up, which is the
+     * tool an author has; every other value folds in a rotation and a scale Minecraft chose for a
+     * context this is not. {@code thirdperson_righthand} is the one worth knowing about: it is what
+     * a held item looks like in the world.
      */
     @Configurable(name = "entitystudio.renderer.display_context",
             tips = "entitystudio.renderer.display_context.tips")
@@ -45,10 +35,9 @@ public abstract class ItemRendererBase extends ESComponent {
     }
 
     /**
-     * The stack to draw this frame — {@link ItemStack#EMPTY} to draw nothing, which is ordinary.
+     * The stack to draw this frame, or {@link ItemStack#EMPTY}.
      *
-     * @param host the entity wearing this tree, or null. Null in the editor, where the drawer
-     *             substitutes the local player so that there is something to look at.
+     * @param host the entity wearing this tree, or null — see {@code VanillaDrawing.hostFor}
      */
     public abstract ItemStack stackFor(@Nullable Entity host);
 }

@@ -9,31 +9,19 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which of a host entity's item slots a renderer reads.</b>
+ * <b>Which of a host entity's item slots a renderer reads</b> — the seven equipment slots
+ * ({@link LivingEntity#getItemBySlot}), or {@link #CONTAINER}, an index into whatever inventory the
+ * entity exposes as a NeoForge {@code ItemHandler}.
  *
- * <p>Two addressing schemes in one list, because an entity has two and an author should not have to
- * know which one their entity keeps a sword in:
+ * <p>⚠️⚠️ <b>The index means a different thing on every kind of entity</b>, which is why the named
+ * slots are on this list rather than left to it: a player's 0 is the first hotbar slot, a zombie's 0
+ * is its main hand — NeoForge gives every living entity a six-slot fallback (hands then armour) when
+ * it has no inventory of its own, so the same prefab on two bodies draws two different things.
  *
- * <ul>
- *   <li>the seven <b>equipment</b> slots, read through {@link LivingEntity#getItemBySlot} — what a
- *       zombie's sword, a player's helmet and a horse's armour are;</li>
- *   <li>{@link #CONTAINER}, an index into whatever inventory the entity exposes as a NeoForge
- *       {@code ItemHandler} capability — a player's 41 slots, a chest minecart's 27, a horse's
- *       saddle bags, or whatever a modded entity registered.</li>
- * </ul>
- *
- * <p>⚠️⚠️ <b>The index means a different thing on every kind of entity</b>, which is the whole
- * reason the named slots are on this list rather than left to it. A player's 0 is the first hotbar
- * slot; a zombie's 0 is its main hand, because NeoForge gives every living entity a fallback handler
- * of six slots — hands then armour — when it has no inventory of its own. The same prefab on two
- * bodies therefore draws two different things, and only the named slots mean the same thing
- * everywhere.
- *
- * <p>⚠️⚠️ <b>And a client only knows the equipment of somebody else's entity.</b> Minecraft
- * replicates the six worn and held slots and nothing else, so on the machine that is drawing,
- * another player's hotbar and backpack are empty. What {@link #CONTAINER} reaches beyond those six
- * is therefore reliable for your own player and for entities whose mod replicates an inventory, and
- * empty for everybody else — a fact about Minecraft rather than about this renderer.
+ * <p>⚠️⚠️ <b>A client only knows the equipment of somebody else's entity.</b> Minecraft replicates
+ * the six worn and held slots and nothing else, so anything {@link #CONTAINER} reaches beyond those
+ * is reliable for your own player and empty for everybody else. A fact about Minecraft, not about
+ * this renderer.
  */
 public enum EntityItemSlot implements StringRepresentable {
 
@@ -57,10 +45,7 @@ public enum EntityItemSlot implements StringRepresentable {
         this.equipment = equipment;
     }
 
-    /**
-     * ⚠️ <b>What is written to disk.</b> LDLib2 keys a persisted enum off {@code getSerializedName()},
-     * so renaming one of these orphans the setting in every saved prefab.
-     */
+    /** ⚠️ What is written to disk — renaming one orphans the setting in every saved prefab. */
     @Override
     public String getSerializedName() {
         return id;
@@ -73,11 +58,11 @@ public enum EntityItemSlot implements StringRepresentable {
     }
 
     /**
-     * What is in this slot right now — {@link ItemStack#EMPTY} when nothing is, when the host cannot
-     * hold items, or when there is no host at all.
+     * What is in this slot right now, or {@link ItemStack#EMPTY}.
      *
-     * @param containerSlot read only by {@link #CONTAINER}; out of range is empty rather than an error,
-     *                      because the range depends on an entity the author may not have in hand
+     * @param containerSlot read only by {@link #CONTAINER}. ⚠️ Out of range is empty rather than an
+     *                      error — the range belongs to an entity the author may never have had in
+     *                      hand, and {@code InvWrapper} indexes a list, so it really does throw
      */
     public ItemStack from(@Nullable Entity host, int containerSlot) {
         if (host == null) {

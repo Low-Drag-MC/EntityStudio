@@ -32,13 +32,11 @@ import java.util.UUID;
  * the replication payload — stays an ordinary method.
  *
  * <p>⚠️⚠️ <b>A field initialiser here must not touch a Minecraft registry</b> — no
- * {@code ItemStack.EMPTY}, no {@code Blocks.AIR.defaultBlockState()}, nothing whose class
- * initialiser reaches {@code BuiltInRegistries}. {@code ESCommonComponentsTest} constructs one of
- * every shipped type in a plain JUnit JVM, and there the registries throw "Not bootstrapped".
- * Bootstrapping them from the test is not available either: NeoForge's {@code FeatureFlags} needs
- * FML's mod list, which does not exist outside a launched game. Default such a field to <b>null</b>
- * and resolve it where it is used — LDLib2 persists and restores a null field as one
- * ({@code IDirectAccessor.readField}), so the saved shape is unaffected.
+ * {@code ItemStack.EMPTY}, no {@code Blocks.AIR.defaultBlockState()}. {@code ESCommonComponentsTest}
+ * constructs one of every shipped type in a plain JUnit JVM, where those throw "Not bootstrapped",
+ * and the test side cannot fix it either: NeoForge's {@code FeatureFlags} needs FML's mod list.
+ * Default such a field to <b>null</b> and resolve it where it is used — LDLib2 persists and restores
+ * a null field as one ({@code IDirectAccessor.readField}), so the saved shape is unaffected.
  */
 public abstract class ESComponent implements IConfigurable, IPersistedSerializable, ESTarget {
 
@@ -204,13 +202,12 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * The entity this component's tree runs on, or null — the editor previews a tree with no entity,
-     * and so does one that is built and not yet adopted.
+     * The entity this component's tree runs on, or null — the editor previews a tree with no entity.
      *
-     * <p>Public because the things that need it are the client-side drawers, which are separate
-     * objects in another package: a material may name the wearer's own skin, and an item renderer
-     * reads the wearer's inventory. Both are "which body is this on", which is a question about the
-     * tree rather than about any one kind of component — so it is answered once, here.
+     * <p>Public because what needs it is the client-side drawers, which live in another package: a
+     * material may name the wearer's own skin, an item renderer reads the wearer's inventory. "Which
+     * body is this on" is a question about the tree rather than about a kind of component, so it is
+     * answered once, here.
      */
     @Nullable
     public net.minecraft.world.entity.Entity hostEntity() {
@@ -222,9 +219,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * Whether this component's tree is being <b>looked at</b> rather than played — the prefab
      * document, and every preview viewport ({@link PrefabInstance#isEditor()}).
      *
-     * <p>Public for the same reason {@link #hostEntity()} is: a drawer standing in for the missing
-     * host is allowed to do that in a preview and nowhere else, and "am I a preview" is a question
-     * about the tree rather than about a kind of component.
+     * <p>Public for the same reason {@link #hostEntity()} is: a drawer may stand in for a missing
+     * host in a preview and nowhere else.
      */
     public boolean isEditorTree() {
         PrefabInstance tree = tree();

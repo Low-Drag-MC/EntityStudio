@@ -30,26 +30,20 @@ import java.util.Set;
  * {@code client/render/iris} knows nothing about them.
  *
  * <p>⚠️ Both leave the model <b>centred on the object's origin</b>. Vanilla's item path does that
- * itself ({@code ItemRenderer.render} translates by −0.5 before either branch); the block path does
- * not — {@code renderSingleBlock} draws into the unit cube from the corner, the way a block sits in
- * the world — so the translation is applied here. The two agreeing matters more than either
- * convention: an author who swaps a block renderer for an item renderer should not have to move the
- * object.
+ * itself ({@code ItemRenderer.render} translates by −0.5 before either branch); the block path draws
+ * into the unit cube from the corner, the way a block sits in the world, so the translation is
+ * applied here. The two agreeing is what matters — swapping a block renderer for an item renderer
+ * should not move the object.
  */
 public final class VanillaDrawing {
 
     /**
-     * What has been submitted since recording was switched on, in first-use order; null while
-     * nothing records.
+     * What has been submitted since recording was switched on; null while nothing records.
      *
-     * <p>A scenario's only window into what actually reached the renderer. A screenshot shows that
-     * <i>something</i> is on the hand, and an inventory renderer pointed at the wrong slot draws the
-     * wrong item perfectly — so "which stack was submitted" has to be readable, the same way
-     * {@link MeshDrawing#recordTextures} makes "which texture was bound" readable.
-     *
-     * <p>A set of distinct submissions rather than a log of every one: the question is which, and a
-     * list would grow by one entry per component per frame for as long as a scenario forgot to
-     * switch it off.
+     * <p>A scenario's only window into what reached the renderer — a renderer pointed at the wrong
+     * slot draws the wrong item perfectly, so a screenshot cannot settle it. Same purpose as
+     * {@link MeshDrawing#recordTextures}. A set rather than a log, so that a scenario which forgot
+     * to switch it off does not grow one entry per component per frame.
      */
     @Nullable
     private static Set<String> recorded;
@@ -71,10 +65,9 @@ public final class VanillaDrawing {
      * The entity a renderer should read from and be drawn as — <b>the host, or the local player
      * while previewing</b>.
      *
-     * <p>⚠️ The substitution is a preview affordance and is gated on the tree being one
-     * ({@link ESComponent#isEditorTree()}). A tree in the world with no host draws an empty slot,
-     * which is the truth; showing whatever the person at the keyboard happens to be holding there
-     * would be a lie that only appears in some situations.
+     * <p>⚠️ The substitution is gated on the tree being a preview ({@link ESComponent#isEditorTree()}).
+     * A tree in the world with no host draws the empty slot it really has; showing whatever the
+     * person at the keyboard happens to be holding would be a lie that only appears sometimes.
      */
     @Nullable
     public static Entity hostFor(ESComponent component) {
@@ -107,14 +100,12 @@ public final class VanillaDrawing {
                 poseStack, context.bufferSource(),
                 host == null ? minecraft.level : host.level(),
                 context.packedLight(), OverlayTexture.NO_OVERLAY,
-                // vanilla's own seed for a held item: it only has to be stable per entity per
-                // context, and it is what decides which variant a randomised model picks
+                // vanilla's own seed for a held item — what decides which variant a randomised
+                // model picks; it only has to be stable per entity per context
                 (host == null ? 0 : host.getId()) + displayContext.ordinal());
         StudioProfiler.endSubmit();
         poseStack.popPose();
         if (recorded != null) {
-            // the registry key rather than toString(): what a scenario matches is the name an author
-            // typed, and nothing here should depend on how an Item prints itself
             recorded.add("item " + BuiltInRegistries.ITEM.getKey(stack.getItem())
                     + " x" + stack.getCount() + " @" + displayContext.getSerializedName());
         }
@@ -132,8 +123,8 @@ public final class VanillaDrawing {
         poseStack.translate(-0.5f, -0.5f, -0.5f);
         StudioProfiler.beginSubmit();
         // the seven-argument form; NeoForge deprecates the short one for leaving both implicit. No
-        // model data — a state standing on its own has no neighbours to ask — and a null render
-        // type, which is what makes it pick the ENTITY variant of whatever the model declares.
+        // model data — a state standing on its own has no neighbours to ask — and a null render type,
+        // which is what picks the ENTITY variant of whatever the model declares.
         Minecraft.getInstance().getBlockRenderer().renderSingleBlock(state, poseStack,
                 context.bufferSource(), context.packedLight(), OverlayTexture.NO_OVERLAY,
                 ModelData.EMPTY, null);

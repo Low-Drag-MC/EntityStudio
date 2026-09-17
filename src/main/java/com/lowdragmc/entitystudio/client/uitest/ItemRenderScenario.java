@@ -1,11 +1,19 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -14,9 +22,15 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 
@@ -24,19 +38,16 @@ import java.util.Set;
  * <b>The three renderers that draw the game's own geometry</b> — an item, a block state, and
  * whatever the wearer is holding (doc 38).
  *
- * <p>Two hosts and three questions. The <b>world</b> answers "does it reach the screen", which no
- * unit test can: these go through Minecraft's own item and block renderers into the frame's vanilla
- * buffer, and everything between the submission and a pixel belongs to the game. The <b>editor</b>
- * answers the substitution — a preview has no entity, so the local player stands in, and that branch
- * exists nowhere else. And a <b>living host</b> answers the one thing the two above share a blind
- * spot about: that an inventory renderer reads <i>the wearer's</i> slot rather than the player's.
+ * <p>Three sections, three questions nothing else answers. The <b>world</b>: does it reach the
+ * screen, which no unit test can say, because everything between the submission and a pixel belongs
+ * to the game. The <b>editor</b>: the local player standing in for the missing host, a branch that
+ * exists nowhere else. A <b>living host</b>: that an inventory renderer reads <i>the wearer's</i>
+ * slot rather than the viewer's.
  *
- * <p>⚠️ Which stack was submitted is read from {@link VanillaDrawing#recordedDraws()} rather than
- * from the picture. A renderer pointed at the wrong slot draws the wrong item perfectly, and the
- * three subjects here are a sword, a gold block and an apple precisely so that a confusion between
- * them cannot pass. The pixels are asserted too — a submission nothing rasterised is the other half
- * — but they are asserted as "something appeared", which is all a photograph can honestly say when
- * the colours belong to whatever resource pack is loaded.
+ * <p>⚠️ Which stack was submitted is read from {@link VanillaDrawing#recordedDraws()}, not from the
+ * picture — a renderer pointed at the wrong slot draws the wrong item perfectly. The four items here
+ * are all different so that a confusion between them cannot pass. The pixels are asserted too, but
+ * only as "something appeared": the colours belong to whatever resource pack is loaded.
  */
 @LDLRegisterClient(name = "es_item_render", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -47,16 +58,13 @@ public class ItemRenderScenario implements UIScenario {
     private static final String PREVIEW_OBJECT = "es.item_render.preview_object";
 
     /** What the player holds — distinct from the fixture's sword and gold block, on purpose. */
-    private static final net.minecraft.world.item.Item HELD = Items.GOLDEN_APPLE;
+    private static final Item HELD = Items.GOLDEN_APPLE;
     /** What the living host holds, distinct again, so "whose hand" is answerable from the record. */
-    private static final net.minecraft.world.item.Item HOST_HELD = Items.NETHERITE_AXE;
+    private static final Item HOST_HELD = Items.NETHERITE_AXE;
 
     /**
-     * Pixels that have to differ for "the subject appeared" to mean anything.
-     *
-     * <p>A unit-sized item and a whole block a couple of metres from the camera cover thousands;
-     * this is low enough to survive a different resource pack and high enough that a moved cloud
-     * cannot reach it on its own.
+     * Pixels that have to differ for "the subject appeared" to mean anything — low enough to survive
+     * a different resource pack, high enough that a moved cloud cannot reach it. Measured: 250k.
      */
     private static final int APPEARED_PIXELS = 2000;
 
@@ -88,14 +96,7 @@ public class ItemRenderScenario implements UIScenario {
         teardown(s);
     }
 
-    /**
-     * <b>The editor has no entity, so the local player stands in.</b>
-     *
-     * <p>The branch is two lines in {@code VanillaDrawing.hostFor} and it is the difference between
-     * a preview worth looking at and a permanently empty one. It is also gated — a tree in the world
-     * with no host draws the empty slot it really has — which is why the world section below asserts
-     * the absence as carefully as this one asserts the presence.
-     */
+    /** <b>The editor has no entity, so the local player stands in</b> — {@code VanillaDrawing.hostFor}. */
     private static void editorSection(ScenarioBuilder s) {
         s.settleMs(600).step("hang an inventory renderer off the open document", ctx -> {
             var editor = EsUiTest.editor(ctx);
@@ -113,27 +114,22 @@ public class ItemRenderScenario implements UIScenario {
         }).settleMs(900);
 
         s.group("the preview draws what the person at the keyboard is holding", g -> g
-                // ⚠️ The whole record, not a substring of it: the display context is part of what
-                // was submitted, and a drawer that ignored the author's choice and always asked for
-                // one of Minecraft's own would draw the right item at the wrong size, silently.
+                // ⚠️ The whole record, not a substring: a drawer that ignored the author's display
+                // context would draw the right item at the wrong size, silently.
                 .check("the player's item was submitted, with the author's display context", ctx -> {
                     Set<String> drawn = VanillaDrawing.recordedDraws();
                     ctx.log("submitted in the editor: " + drawn);
                     return drawn.contains("item " + key(HELD) + " x1 @none");
                 })
-                // ⚠️⚠️ The gate itself, asked directly, because nothing in the world can ask it: a
-                // tree that is mounted always has a host, so "host is missing AND this is not a
-                // preview" never arises from a spawned subject. Removing the gate therefore changed
-                // no picture in this scenario at all — a mutation sweep found exactly that — and the
-                // rule it states is the difference between a future GUI that renders a prefab and
-                // one that shows the viewer their own inventory.
+                // ⚠️⚠️ The gate asked directly, because nothing in the world can ask it: a mounted
+                // tree always has a host, so "no host AND not a preview" never arises from a spawned
+                // subject — removing the gate changed no picture here at all, which a mutation sweep
+                // found. What it protects is the next GUI that renders a prefab.
                 .check("a world tree with no host does not borrow the viewer's hand", ctx -> {
                     ESObject detached = new ESObject("Detached");
                     var worn = new InventoryRendererComponent();
                     detached.addComponent(worn);
-                    var tree = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance
-                            .in(com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.NONE)
-                            .adopt(detached);
+                    var tree = PrefabInstance.in(PrefabAssets.NONE).adopt(detached);
                     try {
                         ctx.log("host of a detached world tree: " + VanillaDrawing.hostFor(worn));
                         return VanillaDrawing.hostFor(worn) == null
@@ -142,9 +138,8 @@ public class ItemRenderScenario implements UIScenario {
                         tree.destroy();
                     }
                 })
-                // ⚠️ The container index is the one row this component builds by hand, because it
-                // means nothing for seven of the eight slots. A row that stopped appearing — or one
-                // that appeared for all of them — is invisible to every other assertion here.
+                // ⚠️ The one row this component builds by hand. A row that stopped appearing — or
+                // appeared for all eight slots — is invisible to every other assertion here.
                 .check("the container index row exists for 'container' and for nothing else", ctx -> {
                     var component = new InventoryRendererComponent();
                     int named = configuratorRows(component);
@@ -165,12 +160,10 @@ public class ItemRenderScenario implements UIScenario {
     }
 
     /**
-     * <b>The world, on a host that holds nothing</b> — a studio entity is not a living one, so it
-     * has no hand at all.
+     * <b>The world, on a host that holds nothing</b> — a studio entity is not a living one.
      *
-     * <p>Both halves are the point. The item and the block are the author's, and they draw. The
-     * inventory renderer's slot resolves to nothing, and it draws nothing — which is what makes the
-     * editor's substitution above a preview affordance rather than a rule that leaked into the game.
+     * <p>Both halves are the point: the author's item and block draw, and the inventory renderer's
+     * slot resolves to nothing, which is what keeps the editor's stand-in out of the game.
      */
     private static void worldSection(ScenarioBuilder s) {
         EsUiTest.clearSubjects(s);
@@ -188,18 +181,16 @@ public class ItemRenderScenario implements UIScenario {
             sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
         }).timeoutMs(20_000).waitUntil("the entity reaches the client",
                 ctx -> EsUiTest.studioEntity(ctx) != null);
-        // ⚠️ Further back than the default framing: this prefab is four unit-sized models spread
-        // over two and a half blocks plus a living host beside it, and the default 2.2 blocks puts
-        // half of that off the edge — which matters because these screenshots are looked at.
+        // further back than the default 2.2 blocks: four unit-sized models plus a living host beside
+        // them do not fit in it, and these screenshots are looked at
         EsUiTest.frameSubject(s, 4.0, 2.6, 4.0, 135f, 12f);
         s.settleMs(900).step("start recording what is submitted", ctx -> VanillaDrawing.recordDraws(true))
                 .settleMs(600);
 
-        // ⚠️⚠️ The photographs are taken with the renderers switched off and on again, from ONE
-        // camera. The obvious version — photograph the empty sky, then spawn — measured the camera
-        // moving to frame the subject: two and a half million pixels differed, of eight million, and
-        // it would have passed with nothing drawn at all.
-        s.step("photograph the subject, then switch its three renderers off", ctx -> {
+        // ⚠️⚠️ A/B from ONE camera, by switching the renderers off. The obvious version — photograph
+        // the empty sky, then spawn — measured the camera moving to frame the subject: 2.5M pixels
+        // of 8M differed, and it would have passed with nothing drawn at all.
+        s.step("photograph the subject, then switch its renderers off", ctx -> {
             ctx.put(SUBJECT_ON, EsUiTest.screenSnapshot());
             setRenderersEnabled(ctx, false);
         }).settleMs(600);
@@ -211,9 +202,8 @@ public class ItemRenderScenario implements UIScenario {
                     ctx.log("pixels differing with the renderers off: " + differing);
                     return differing >= APPEARED_PIXELS;
                 })
-                // ⚠️ Both display contexts, because the prefab carries the same item twice under
-                // different ones: the pair is the only thing here that can tell "the author's choice
-                // was applied" from "some choice was applied".
+                // ⚠️ Both contexts: the prefab carries the same item twice, and the pair is the only
+                // thing that tells "the author's choice was applied" from "some choice was".
                 .check("the author's item was submitted, in both of its display contexts", ctx -> {
                     Set<String> drawn = VanillaDrawing.recordedDraws();
                     ctx.log("submitted in the world: " + drawn);
@@ -231,9 +221,8 @@ public class ItemRenderScenario implements UIScenario {
                 .check("nothing was borrowed from the player's hand",
                         ctx -> VanillaDrawing.recordedDraws().stream()
                                 .noneMatch(entry -> entry.contains(key(HELD))))
-                // ⚠️ Taken here on purpose: this is the half of the A/B with the renderers OFF, and
-                // the file is named so. It used to be called "61_item_render_world" and was an empty
-                // field — a screenshot whose name says one thing and shows the other.
+                // ⚠️ Named for what it shows: this is the OFF half of the A/B. It used to be called
+                // "61_item_render_world" and was a photograph of an empty field.
                 .screenshot("61_item_render_world_renderers_off"));
 
         s.step("switch them back on", ctx -> setRenderersEnabled(ctx, true)).settleMs(600)
@@ -243,9 +232,8 @@ public class ItemRenderScenario implements UIScenario {
     /**
      * Switches every one of the three kinds on the spawned subject's client tree.
      *
-     * <p>⚠️ The client's copy, not the server's. What this is photographing is a draw, and the draw
-     * reads the tree the client built; toggling the server's would arrive a tick later through
-     * replication and make the photograph depend on when it landed.
+     * <p>⚠️ The client's copy, not the server's: the draw reads the tree the client built, and
+     * toggling the server's would arrive a tick later and make the photograph depend on when.
      */
     private static void setRenderersEnabled(TestContext ctx, boolean enabled) {
         var tree = EsUiTest.studioHandle(ctx);
@@ -268,28 +256,27 @@ public class ItemRenderScenario implements UIScenario {
      * so a prefab worn by the person holding the mouse proves nothing about a hand without also
      * moving the camera.
      *
-     * <p>⚠️ And an <b>armour stand</b> rather than a mob, which this was first written with. A
-     * zombie was created, mounted, logged — and gone from the server two seconds later, because a
-     * test world runs on peaceful and peaceful removes hostile mobs on the next tick. An armour
-     * stand is a {@code LivingEntity} with the same seven equipment slots and no difficulty to
-     * survive.
+     * <p>⚠️ An <b>armour stand</b> rather than a mob, which this was first written with: the zombie
+     * was created, mounted, logged — and gone from the server two seconds later, because a test
+     * world runs on peaceful. An armour stand is a {@code LivingEntity} with the same seven
+     * equipment slots and no difficulty to survive.
      */
     private static void livingHostSection(ScenarioBuilder s) {
         s.server("an armour stand holding an axe, beside the subject, wearing the same prefab", sc -> {
             ResourceLocation prefab = sc.get(PREFAB);
-            // ⚠️ Placed against the studio entity the camera is already framing rather than at a
-            // relative offset from the player. An entity that is not drawn submits nothing, so "is
-            // it in shot" is a precondition of the assertion rather than a detail of it.
-            net.minecraft.world.entity.Entity subject = null;
+            // ⚠️ Beside the studio entity the camera already frames, not at an offset from the
+            // player: an entity that is not drawn submits nothing, so being in shot is a
+            // precondition of the assertion rather than a detail of it.
+            Entity subject = null;
             for (var entity : sc.level().getEntities().getAll()) {
-                if (entity instanceof com.lowdragmc.entitystudio.runtime.entity.StudioEntity) {
+                if (entity instanceof StudioEntity) {
                     subject = entity;
                 }
             }
             if (subject == null) {
                 throw new IllegalStateException("the subject is not on the server");
             }
-            var stand = net.minecraft.world.entity.EntityType.ARMOR_STAND.create(sc.level());
+            var stand = EntityType.ARMOR_STAND.create(sc.level());
             if (stand == null) {
                 throw new IllegalStateException("could not create an armour stand");
             }
@@ -297,12 +284,10 @@ public class ItemRenderScenario implements UIScenario {
             stand.setNoGravity(true);
             stand.setInvulnerable(true);
             stand.setSilent(true);
-            stand.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
-                    new ItemStack(HOST_HELD));
+            stand.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(HOST_HELD));
             sc.level().addFreshEntity(stand);
             // the API rather than the command: a selector that matches nothing reports success
-            com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(stand)
-                    .addESMount(com.lowdragmc.entitystudio.runtime.entity.ESMount.body(prefab));
+            IESEntity.of(stand).addESMount(ESMount.body(prefab));
             sc.log("host #" + stand.getId() + " at " + stand.blockPosition() + " wearing " + prefab);
         }).timeoutMs(20_000).waitUntil("its tree reaches the client", ctx -> hostTree(ctx) != null)
                 .step("what the client made of it", ctx -> ctx.log(hostState(ctx)));
@@ -325,16 +310,15 @@ public class ItemRenderScenario implements UIScenario {
     }
 
     /** The client's copy of the living host's mounted tree, or null while it has not arrived. */
-    @org.jetbrains.annotations.Nullable
-    private static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance hostTree(TestContext ctx) {
+    @Nullable
+    private static PrefabInstance hostTree(TestContext ctx) {
         var level = ctx.level();
         if (level == null) {
             return null;
         }
         for (var entity : level.entitiesForRendering()) {
-            if (entity instanceof net.minecraft.world.entity.decoration.ArmorStand) {
-                var tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity,
-                        com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+            if (entity instanceof ArmorStand) {
+                var tree = ESEntityRuntime.instance(entity, ESMount.BODY);
                 if (tree != null) {
                     return tree;
                 }
@@ -351,29 +335,28 @@ public class ItemRenderScenario implements UIScenario {
         }
         StringBuilder out = new StringBuilder();
         for (var entity : level.entitiesForRendering()) {
-            if (!(entity instanceof net.minecraft.world.entity.decoration.ArmorStand)) {
+            if (!(entity instanceof ArmorStand stand)) {
                 continue;
             }
-            var studio = com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(entity);
-            out.append("host #").append(entity.getId())
+            var studio = IESEntity.of(stand);
+            out.append("host #").append(stand.getId())
                     .append(" content=").append(studio.hasESContent())
                     .append(" mounts=").append(studio.esMounts().size())
-                    .append(" mainhand=").append(((net.minecraft.world.entity.LivingEntity) entity)
-                            .getItemBySlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND))
+                    .append(" mainhand=").append(stand.getItemBySlot(EquipmentSlot.MAINHAND))
                     .append("; ");
         }
         return out.isEmpty() ? "the client sees no armour stand" : out.toString();
     }
 
     /** How many rows a component's inspector would have right now. */
-    private static int configuratorRows(com.lowdragmc.entitystudio.runtime.prefab.ESComponent component) {
-        var group = new com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup("probe");
+    private static int configuratorRows(ESComponent component) {
+        var group = new ConfiguratorGroup("probe");
         component.buildConfigurator(group);
         return group.getConfigurators().size();
     }
 
     /** An item's registry name, which is what {@code VanillaDrawing} records it under. */
-    private static String key(net.minecraft.world.item.Item item) {
+    private static String key(Item item) {
         return BuiltInRegistries.ITEM.getKey(item).toString();
     }
 
@@ -382,8 +365,8 @@ public class ItemRenderScenario implements UIScenario {
         s.step("stop recording", ctx -> VanillaDrawing.recordDraws(false))
                 .server("remove the living host", sc -> {
                     for (var entity : sc.level().getEntities().getAll()) {
-                        if (entity instanceof net.minecraft.world.entity.decoration.ArmorStand) {
-                            entity.discard();
+                        if (entity instanceof ArmorStand stand) {
+                            stand.discard();
                         }
                     }
                 });

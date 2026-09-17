@@ -353,10 +353,9 @@ public final class ComponentSerializationGameTest {
     /**
      * The item renderer carries a whole stack — <b>data components included</b>.
      *
-     * <p>⚠️ The components are the half worth asserting. An item alone would round-trip through any
-     * accessor that knew the registry; a damaged, renamed, enchanted stack is what tells you the
-     * stack codec is being used rather than an item id, and it is the difference between authoring a
-     * glowing sword and authoring "a sword".
+     * <p>⚠️ The components are the half worth asserting: an item alone round-trips through any
+     * accessor that knows the registry, while a damaged, renamed stack is what says the stack codec
+     * is in use rather than an item id.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -394,9 +393,8 @@ public final class ComponentSerializationGameTest {
      * The inventory renderer carries which slot it reads, <b>by name</b>, and the container index
      * beside it.
      *
-     * <p>⚠️ The index is persisted without being configurable — its row is built by hand, because it
-     * only exists for one of the eight choices — which is exactly the shape that silently stops
-     * being saved if the annotation is ever tidied away.
+     * <p>⚠️ The index is persisted without being configurable — its row is built by hand — which is
+     * exactly the shape that silently stops being saved if the annotation is tidied away.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

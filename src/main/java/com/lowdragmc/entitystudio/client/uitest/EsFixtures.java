@@ -1189,13 +1189,11 @@ public final class EsFixtures {
      * <b>One of each of the three renderers that draw the game's own geometry</b> — an item the
      * author chose, a block state, and whatever the wearer is holding.
      *
-     * <p>No model and no mover, for the reason {@link #createColliderPrefab} gives: what this is for
-     * is geometry that needs no mesh of ours to hang off, and an imported rig would bring a scale
-     * with it that every offset here would then be measured in.
+     * <p>No model and no mover, for the reason {@link #createColliderPrefab} gives: an imported rig
+     * would bring a scale with it that every offset here would then be measured in.
      *
-     * <p>⚠️ Spread apart and a metre up. They overlap at the origin otherwise — each of these draws
-     * a unit-sized model centred on its object — and "the block drew" would be unanswerable from a
-     * photograph of four things in the same place.
+     * <p>⚠️ Spread apart, because each of these draws a unit-sized model centred on its object and
+     * "the block drew" is unanswerable from a photograph of four things in the same place.
      */
     public static ResourceLocation createItemRendererPrefab() {
         ESObject root = new ESObject("ItemSubject");
@@ -1221,9 +1219,9 @@ public final class EsFixtures {
         hand.addComponent(worn);
         root.addChild(hand);
 
-        // ⚠️ The same item again, in the OTHER display context — the only way the setting is visible
-        // at all. Everything else here is at the default, so a drawer that ignored the author's
-        // choice would draw a perfectly good picture and this pair is what says otherwise.
+        // ⚠️ The same item again in the OTHER display context. Everything else here is at the
+        // default, so without this pair a drawer that ignored the author's choice would draw a
+        // perfectly good picture.
         ESObject held = new ESObject("HeldPose");
         held.transform().localPosition().set(0f, 0.4f, 0f);
         var posed = new com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent();

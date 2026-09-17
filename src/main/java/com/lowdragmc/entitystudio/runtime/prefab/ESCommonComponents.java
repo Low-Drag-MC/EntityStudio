@@ -66,11 +66,9 @@ public final class ESCommonComponents {
                 .category(ESComponentType.RENDERING));
         shipped(ESComponentType.of("mesh_renderer", MeshRendererComponent::new)
                 .category(ESComponentType.RENDERING));
-        // The three that draw geometry this mod does not own — an item model, a block model. Server
-        // side for the same reason as the two above: which item a character wears is a fact about the
-        // prefab, and a type a dedicated server does not know is discarded on load along with the
-        // object carrying it. Neither hook is overridden by any of them, so none of them is in any
-        // update list — an inventory renderer asks the entity at the draw, not on a tick.
+        // The three that draw geometry this mod does not own (doc 38). Both sides for the same reason
+        // as the two above. None of them overrides either hook, so none is in any update list — an
+        // inventory renderer asks the entity at the draw, not on a tick.
         shipped(ESComponentType.of(ItemRendererComponent.TYPE, ItemRendererComponent::new)
                 .category(ESComponentType.RENDERING)
                 .allowMultiple());

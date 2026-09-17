@@ -22,8 +22,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
  * <p>GameTests rather than JUnit for a harder reason than usual: {@code ItemStack.EMPTY} cannot even
  * be <i>named</i> in a plain JUnit JVM (see {@code ESComponent}), and the answers here come from a
  * real {@code LivingEntity} and a real capability lookup. What is worth pinning is the two
- * addressing schemes agreeing with the entity, and the boundaries between them: an index nothing
- * holds, an entity with no inventory at all, no entity at all.
+ * addressing schemes agreeing with the entity, and the boundaries between them.
  *
  * <p>The picture is pinned separately, by the {@code es_item_render} scenario.
  */
@@ -43,12 +42,10 @@ public final class ItemRendererGameTest {
     /**
      * The equipment slots read what the entity is wearing — <b>including on a mob</b>.
      *
-     * <p>⚠️ And the index means something different there, which is why the named slots exist. This
-     * assertion started life as "a mob exposes no container" and <b>failed</b>: NeoForge registers a
-     * fallback item handler for every living entity, so a zombie does have one — six slots of hands
-     * and armour, in an order that is nothing like the forty-one a player has. An author who wrote
-     * {@code container 0} for a player's first hotbar slot and put the prefab on a zombie would get
-     * its sword.
+     * <p>⚠️ And the index means something different there, which is why the named slots exist. The
+     * container assertion below started life as "a mob exposes no container" and <b>failed</b>:
+     * NeoForge registers a fallback handler for every living entity, so a zombie has one — six slots
+     * of hands and armour, nothing like the forty-one a player has.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -100,17 +97,13 @@ public final class ItemRendererGameTest {
                 ItemStack.matches(offhand, reading(EntityItemSlot.OFF_HAND, 0).stackFor(player)));
         assertTrue(helper, "an empty slot is empty",
                 reading(EntityItemSlot.CONTAINER, 6).stackFor(player).isEmpty());
-        // an index past the end is an ordinary answer, not an exception: the range belongs to an
-        // entity the author may never have had in hand
         assertTrue(helper, "and an index nothing has is empty too",
                 reading(EntityItemSlot.CONTAINER, 999).stackFor(player).isEmpty());
-        // ⚠️ A negative index is clamped on the way IN rather than only tolerated on the way out.
-        // Both would draw nothing, so the clamp is invisible from the picture — but it is what stops
-        // a number an author typed once from being saved into the prefab for ever.
+        // ⚠️ Clamped on the way IN, not merely tolerated on the way out: both draw nothing, so the
+        // clamp is invisible from the picture, but it is what keeps a typo out of the saved prefab.
         InventoryRendererComponent clamped = reading(EntityItemSlot.CONTAINER, -3);
         assertEq(helper, "a negative index is clamped when it is set", 0, clamped.containerSlot());
         assertTrue(helper, "and reads empty", clamped.stackFor(player).isEmpty());
-        // the enum takes any int — a caller that is not the component has to be refused too
         assertTrue(helper, "the slot itself refuses a negative index",
                 EntityItemSlot.CONTAINER.from(player, -1).isEmpty());
         helper.succeed();
@@ -119,13 +112,10 @@ public final class ItemRendererGameTest {
     /**
      * A container entity with a <b>real</b> inventory behind it, and the index that is past its end.
      *
-     * <p>⚠️ A chest minecart rather than a player, and this test exists because of a mutation that
-     * survived without it. Deleting the bounds check in {@link EntityItemSlot} changed nothing for a
-     * player or a mob: both are backed by {@code CombinedInvWrapper}, which hands an out-of-range
-     * index to an empty handler and answers EMPTY. A chest minecart is backed by {@code InvWrapper}
-     * over a {@code Container}, which indexes a list — so the missing check is an
-     * {@code IndexOutOfBoundsException} thrown out of a draw, on somebody else's entity, and nothing
-     * else in this suite could see it.
+     * <p>⚠️ This test exists because a mutation survived without it. Deleting the bounds check in
+     * {@link EntityItemSlot} changes nothing for a player or a mob — both are backed by
+     * {@code CombinedInvWrapper}, which answers EMPTY for an out-of-range index — while a chest
+     * minecart's {@code InvWrapper} indexes a list, and throws out of a draw.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

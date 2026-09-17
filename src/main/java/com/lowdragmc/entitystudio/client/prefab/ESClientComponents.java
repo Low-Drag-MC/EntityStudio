@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
+import net.minecraft.world.item.Items;
 
 /**
  * What this side does with a component type: <b>draw</b> it, and <b>depict</b> it.
@@ -76,20 +78,17 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of("prefab_instance"), Icons.PROJECT);
         ComponentIcons.register(ESComponents.of("skinned_mesh_renderer"), Icons.MESH);
         ComponentIcons.register(ESComponents.of("mesh_renderer"), Icons.MODEL);
-        // an item picture for the three that draw items and blocks — LDLib2's own "pick an item"
-        // button is an ItemStackTexture for the same reason, and no glyph in Icons says "a block"
+        // an item picture for the three that draw items and blocks: no glyph in Icons says "a block",
+        // and LDLib2's own "pick an item" button is an ItemStackTexture for the same reason
         ComponentIcons.register(ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent.TYPE),
-                new com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture(
-                        net.minecraft.world.item.Items.DIAMOND_SWORD));
+                new ItemStackTexture(Items.DIAMOND_SWORD));
         ComponentIcons.register(ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent.TYPE),
-                new com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture(
-                        net.minecraft.world.item.Items.CHEST));
+                new ItemStackTexture(Items.CHEST));
         ComponentIcons.register(ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent.TYPE),
-                new com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture(
-                        net.minecraft.world.item.Items.STONE));
+                new ItemStackTexture(Items.STONE));
         ComponentIcons.register(ESComponents.of("animation"), Icons.PLAY);
         ComponentIcons.register(ESComponents.of("animation_blueprint"), Icons.CURVE);
         ComponentIcons.register(ESComponents.of("character_movement"), Icons.MOVE);

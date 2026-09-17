@@ -6,31 +6,21 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Draws <b>whatever the wearer is carrying in one slot</b>, at its object's transform.
+ * Draws <b>whatever the wearer is carrying in one slot</b>, at its object's transform — "the sword on
+ * this character's back" as an object in the tree, parented to the bone that should carry it.
  *
- * <p>The equipment case, and the reason it is a component rather than a feature of the character:
- * "the sword on this character's back" is an object in the tree like any other, parented to whatever
- * bone should carry it, and it follows that bone because its parent does. Swap the sword in the
- * entity's hand and the drawing follows on the next frame — nothing caches the stack, because the
- * question is asked once per frame anyway and an inventory changes without telling anybody.
+ * <p>Nothing caches the stack: the slot is read at the draw, because an inventory changes without
+ * telling anybody and the question costs a lookup. An empty slot draws nothing.
  *
- * <p>Nothing is drawn when the slot is empty, which is the point: an author places this once, and a
- * character with an empty hand has an empty hand.
- *
- * <h2>In the editor there is no entity</h2>
- *
- * <p>So the drawer substitutes the local player ({@code client/prefab/ItemDrawer}) — the preview
- * shows whatever <i>you</i> are holding. That makes the row worth looking at while authoring instead
- * of permanently blank, and it is a preview substitution only: a tree in the world with no host
- * draws nothing.
- *
- * <p>⚠️ See {@link EntityItemSlot} for the one thing that will surprise an author: a client knows
- * only the equipment slots of an entity that is not its own player.
+ * <p>In the editor there is no entity, so the local player stands in — see
+ * {@code VanillaDrawing.hostFor}. ⚠️ And see {@link EntityItemSlot} for what will surprise an
+ * author: a client knows only the equipment slots of an entity that is not its own player.
  */
 public class InventoryRendererComponent extends ItemRendererBase {
 
@@ -40,11 +30,11 @@ public class InventoryRendererComponent extends ItemRendererBase {
     private EntityItemSlot slot = EntityItemSlot.MAIN_HAND;
 
     /**
-     * Which slot of the entity's inventory, when {@link #slot} is {@link EntityItemSlot#CONTAINER}.
+     * Which slot, when {@link #slot} is {@link EntityItemSlot#CONTAINER}.
      *
-     * <p>Persisted but not annotated as configurable: the row only exists for that one choice, so it
-     * is built in {@link #buildConfigurator} instead. A number box that does nothing for seven of the
-     * eight choices is exactly the kind of row this project has paid for before.
+     * <p>Persisted but not configurable: the row exists for that one choice and is built in
+     * {@link #buildConfigurator}. A number box that does nothing for seven of the eight choices is
+     * the kind of row this project has paid for before.
      */
     @Persisted
     private int containerSlot;
@@ -93,8 +83,7 @@ public class InventoryRendererComponent extends ItemRendererBase {
         row.setType(ConfigNumber.Type.INTEGER);
         row.setRange(0, Integer.MAX_VALUE);
         row.setWheel(1);
-        row.setTips(net.minecraft.network.chat.Component
-                .translatable("entitystudio.renderer.container_slot.tips"));
+        row.setTips(Component.translatable("entitystudio.renderer.container_slot.tips"));
         father.addConfigurator(row);
     }
 }
