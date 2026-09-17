@@ -1193,9 +1193,9 @@ public final class EsFixtures {
      * is geometry that needs no mesh of ours to hang off, and an imported rig would bring a scale
      * with it that every offset here would then be measured in.
      *
-     * <p>⚠️ Spread across three positions and a metre up. They overlap at the origin otherwise —
-     * each of these draws a unit-sized model centred on its object — and "the block drew" would be
-     * unanswerable from a photograph of three things in the same place.
+     * <p>⚠️ Spread apart and a metre up. They overlap at the origin otherwise — each of these draws
+     * a unit-sized model centred on its object — and "the block drew" would be unanswerable from a
+     * photograph of four things in the same place.
      */
     public static ResourceLocation createItemRendererPrefab() {
         ESObject root = new ESObject("ItemSubject");
@@ -1220,6 +1220,17 @@ public final class EsFixtures {
         worn.setSlot(com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot.MAIN_HAND);
         hand.addComponent(worn);
         root.addChild(hand);
+
+        // ⚠️ The same item again, in the OTHER display context — the only way the setting is visible
+        // at all. Everything else here is at the default, so a drawer that ignored the author's
+        // choice would draw a perfectly good picture and this pair is what says otherwise.
+        ESObject held = new ESObject("HeldPose");
+        held.transform().localPosition().set(0f, 0.4f, 0f);
+        var posed = new com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent();
+        posed.setStack(new net.minecraft.world.item.ItemStack(FIXTURE_ITEM));
+        posed.setDisplayContext(net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND);
+        held.addComponent(posed);
+        root.addChild(held);
 
         return writePrefab("ItemSubject", root);
     }

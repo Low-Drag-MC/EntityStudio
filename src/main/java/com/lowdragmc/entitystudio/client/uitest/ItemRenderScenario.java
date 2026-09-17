@@ -188,7 +188,10 @@ public class ItemRenderScenario implements UIScenario {
             sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
         }).timeoutMs(20_000).waitUntil("the entity reaches the client",
                 ctx -> EsUiTest.studioEntity(ctx) != null);
-        EsUiTest.frameSubject(s);
+        // ⚠️ Further back than the default framing: this prefab is four unit-sized models spread
+        // over two and a half blocks plus a living host beside it, and the default 2.2 blocks puts
+        // half of that off the edge — which matters because these screenshots are looked at.
+        EsUiTest.frameSubject(s, 4.0, 2.6, 4.0, 135f, 12f);
         s.settleMs(900).step("start recording what is submitted", ctx -> VanillaDrawing.recordDraws(true))
                 .settleMs(600);
 
@@ -208,11 +211,15 @@ public class ItemRenderScenario implements UIScenario {
                     ctx.log("pixels differing with the renderers off: " + differing);
                     return differing >= APPEARED_PIXELS;
                 })
-                .check("the author's item was submitted", ctx -> {
+                // ⚠️ Both display contexts, because the prefab carries the same item twice under
+                // different ones: the pair is the only thing here that can tell "the author's choice
+                // was applied" from "some choice was applied".
+                .check("the author's item was submitted, in both of its display contexts", ctx -> {
                     Set<String> drawn = VanillaDrawing.recordedDraws();
                     ctx.log("submitted in the world: " + drawn);
-                    return drawn.stream()
-                            .anyMatch(entry -> entry.contains(key(EsFixtures.FIXTURE_ITEM)));
+                    return drawn.contains("item " + key(EsFixtures.FIXTURE_ITEM) + " x1 @none")
+                            && drawn.contains("item " + key(EsFixtures.FIXTURE_ITEM)
+                                    + " x1 @thirdperson_righthand");
                 })
                 .check("and the block state with it", ctx -> {
                     String block = BuiltInRegistries.BLOCK.getKey(EsFixtures.FIXTURE_BLOCK).toString();
@@ -224,9 +231,13 @@ public class ItemRenderScenario implements UIScenario {
                 .check("nothing was borrowed from the player's hand",
                         ctx -> VanillaDrawing.recordedDraws().stream()
                                 .noneMatch(entry -> entry.contains(key(HELD))))
-                .screenshot("61_item_render_world"));
+                // ⚠️ Taken here on purpose: this is the half of the A/B with the renderers OFF, and
+                // the file is named so. It used to be called "61_item_render_world" and was an empty
+                // field — a screenshot whose name says one thing and shows the other.
+                .screenshot("61_item_render_world_renderers_off"));
 
-        s.step("switch them back on", ctx -> setRenderersEnabled(ctx, true)).settleMs(400);
+        s.step("switch them back on", ctx -> setRenderersEnabled(ctx, true)).settleMs(600)
+                .screenshot("62_item_render_world");
     }
 
     /**
@@ -310,7 +321,7 @@ public class ItemRenderScenario implements UIScenario {
                 .check("and the player's apple still was not",
                         ctx -> VanillaDrawing.recordedDraws().stream()
                                 .noneMatch(entry -> entry.contains(key(HELD))))
-                .screenshot("62_item_render_living_host"));
+                .screenshot("63_item_render_living_host"));
     }
 
     /** The client's copy of the living host's mounted tree, or null while it has not arrived. */
