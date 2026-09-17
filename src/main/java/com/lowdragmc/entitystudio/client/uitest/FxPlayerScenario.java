@@ -27,8 +27,16 @@ import java.util.List;
  * the Inspector, and a real Photon FX playing at its object in the preview — started, looped,
  * stopped, and known to the body's {@code LivePhotonFx} the whole time.
  *
- * <p>The effect is the user's {@code photon:test} (fifty ticks of particles), as the notify
- * scenario uses; the preview's particle manager is the one {@code PreviewSceneView} attaches.
+ * <p>The effect is the user's {@code photon:test}, as the notify scenario uses; the preview's
+ * particle manager is the one {@code PreviewSceneView} attaches.
+ *
+ * <p>⚠️⚠️⚠️ <b>Nothing here may assume anything about how that effect is authored.</b> It is not in
+ * the repository — {@code runs/} is ignored — so it is whatever the library on this machine holds,
+ * and the one thing this file did assume ("fifty ticks and then it is over") is false of it: it is
+ * a <b>looping</b> emitter, and Photon says in as many words that "a looping emitter never finishes
+ * on its own" ({@code FXRuntime.isFinished}). The loop section below waited for it to run out and
+ * could only ever time out. What the component promises is that a playback which has <i>ended</i> is
+ * replaced, so that is what is driven, by ending one.
  */
 @LDLRegisterClient(name = "es_fx_player", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -173,7 +181,20 @@ public class FxPlayerScenario implements UIScenario {
             }
             return false;
         });
-        // the test fx is fifty ticks long; a loop shows as a NEW instance taking the old one's place
+        // ⚠️ Ended by hand rather than waited out — see the class note. Dropping the playback is
+        // what running out would leave behind (FXRuntime.destroy invalidates it at once), and the
+        // component is not told: it has to notice on its own frame, which is the thing being tested.
+        //
+        // ⚠️⚠️ Verified by mutation rather than assumed: with {@code if (loop)} in
+        // {@code PhotonFxPlayerComponent.updateFrame} replaced by {@code if (false)}, this step
+        // times out. It is not in a mutation table because the FX line's table
+        // ({@code tools/mutate_notify.py --uitest}) runs one hard-wired scenario.
+        s.step("end the playback under it, the way running out would", ctx -> {
+            PhotonFxInstance looped = ctx.get(LOOPED);
+            looped.stop(true);
+            ctx.log("dropped " + looped + ", alive " + looped.isAlive());
+        });
+        // a loop shows as a NEW instance taking the old one's place
         s.timeoutMs(12_000).waitUntil("when it ends, another takes its place without anyone asking", ctx -> {
             PhotonFxPlayerComponent player = player(ctx);
             PhotonFxInstance now = player.fxInstance();
