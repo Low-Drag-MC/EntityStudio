@@ -84,9 +84,13 @@ class FabrikTest {
      * <b>The convergence test is the tip's parent, not the tip.</b>
      *
      * <p>The tip is pinned on the goal for the whole loop, so its distance to the goal is zero by
-     * construction — a solver that tests it exits after one iteration with the chain still
-     * stretched. This folds the chain through 180°, which needs several iterations to resolve, and
-     * then checks the lengths: with the wrong test they come out long.
+     * construction — a solver that tests it exits after ONE iteration. This folds the chain through
+     * 180°, which needs several to resolve.
+     *
+     * <p>⚠️ What catches it is the <b>distance</b> assertion, not the length one. The backward pass
+     * restores every interior length on the way out and the trailing fix-up puts the tip exactly one
+     * bone from its parent, so a one-iteration solve still has perfect lengths — it is simply
+     * nowhere near the goal.
      */
     @Test
     void theChainKeepsItsLengthsThroughAHardFold() {

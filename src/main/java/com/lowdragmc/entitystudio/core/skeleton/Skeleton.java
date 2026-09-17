@@ -99,6 +99,44 @@ public final class Skeleton {
         return i == null ? -1 : i;
     }
 
+    /**
+     * How many joints lie on the parent chain from {@code tip} up to and including {@code root},
+     * or {@code 0} if {@code tip} is not below {@code root} — which is also the answer for either
+     * end being {@code -1}, so a caller can hand the result of {@link #indexOf} straight in.
+     *
+     * <p>Every chain solver asks this, because every one of them is configured by naming the two
+     * ends of a run of bones and has to turn that into the run. Unreal's equivalent walk lives in
+     * each node's {@code InitializeBoneReferences}; here it lives once, so "not below" means the
+     * same thing in all of them.
+     */
+    public int chainLength(int tip, int root) {
+        if (tip < 0 || root < 0) {
+            return 0;
+        }
+        int depth = 0;
+        for (int at = tip; at >= 0; at = joints[at].parent()) {
+            depth++;
+            if (at == root) {
+                return depth;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Writes the chain of {@code depth} joints ending at {@code tip} into {@code into[0..depth)},
+     * <b>root first</b> — the order every solver wants, and the opposite of the walk that finds it.
+     *
+     * <p>{@code depth} is what {@link #chainLength} returned for the same tip; passing a larger one
+     * walks off the top of the rig.
+     */
+    public void fillChain(int tip, int depth, int[] into) {
+        int index = depth;
+        for (int at = tip; index > 0; at = joints[at].parent()) {
+            into[--index] = at;
+        }
+    }
+
     /** Copies the bind pose into {@code dest} (the internal bind pose is never exposed mutably). */
     public void copyBindPoseTo(LocalPose dest) {
         dest.copyFrom(bindPose);

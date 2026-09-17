@@ -130,7 +130,7 @@ class CcdIkTest {
 
     /** {@code bStartFromTail} decides which end does the work — Unreal's default is from the tail. */
     @Test
-    void startingFromTheTailLeavesTheRootJointAlmostAlone() {
+    void theSweepOrderChangesThePose() {
         CcdIk.Chain fromTail = straight(4, 1f);
         CcdIk.Chain fromRoot = straight(4, 1f);
         Vector3f goal = new Vector3f(1f, 2f, 0f);
@@ -172,15 +172,29 @@ class CcdIkTest {
                 new CcdIk.Scratch()));
     }
 
-    /** Nothing comes back NaN, including with the goal sitting on a joint. */
+    /**
+     * Nothing comes back NaN on a goal that makes a joint's own direction degenerate.
+     *
+     * <p>⚠️ <b>The solve has to actually run.</b> A goal sitting exactly on a joint makes every
+     * candidate rotation degenerate, every {@code turn} returns false, and the loop breaks after one
+     * pass — a version of this test with that goal inspected the chain it had built itself and
+     * passed with {@code turn()} replaced by {@code return false}. The goal here is behind and above
+     * the chain, so joints really do swing (and pass through the antiparallel case on the way).
+     */
     @Test
     void degenerateInputsDoNotProduceNaN() {
         CcdIk.Chain chain = straight(4, 1f);
-        CcdIk.solve(chain, new Vector3f(1f, 0f, 0f), 0.01f, 20, true, false, null, new CcdIk.Scratch());
+        float[] wide = {180f, 180f, 180f, 180f};
+
+        assertTrue(CcdIk.solve(chain, new Vector3f(-0.5f, 0.5f, 0f), 0.001f, 40, true, false, wide,
+                new CcdIk.Scratch()), "the solve moved something, so the NaN sweep means something");
+
         for (int i = 0; i < chain.count(); i++) {
             Vector3f at = chain.transform(i).translation;
             assertTrue(Float.isFinite(at.x) && Float.isFinite(at.y) && Float.isFinite(at.z),
                     "link " + i + " is " + at);
+            assertTrue(Float.isFinite(chain.transform(i).rotation.w), "link " + i + " rotation");
         }
+        assertLengthsKept(chain, 1f);
     }
 }

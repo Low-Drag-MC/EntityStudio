@@ -66,10 +66,16 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
          * bones do not point exactly down the chosen axis comes out twisted by that difference.
          */
         Quaternionf[] offsetRotations = new Quaternionf[0];
-        /** The curve's control points as the bind pose has them, before the handles move them. */
-        Vector3f[] bindPoints = new Vector3f[0];
-        Quaternionf[] bindRotations = new Quaternionf[0];
-        Vector3f[] bindScales = new Vector3f[0];
+        /**
+         * The BONES' own bind transforms, component space — one per bone.
+         *
+         * <p>⚠️ Not the same length as the curve's points: with {@code autoCalculateSpline} off
+         * there are {@code pointCount} points and any number of bones. Indexing one array with the
+         * other's index is the defect this naming exists to prevent.
+         */
+        Vector3f[] boneBindPosition = new Vector3f[0];
+        Quaternionf[] boneBindRotation = new Quaternionf[0];
+        Vector3f[] boneBindScale = new Vector3f[0];
         int pointCount;
         float originalSplineLength;
 
@@ -98,16 +104,16 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
             bones = new int[count];
             boneLengths = new float[count];
             offsetRotations = new Quaternionf[count];
-            bindPoints = new Vector3f[count];
-            bindRotations = new Quaternionf[count];
-            bindScales = new Vector3f[count];
+            boneBindPosition = new Vector3f[count];
+            boneBindRotation = new Quaternionf[count];
+            boneBindScale = new Vector3f[count];
             sourceRotation = new Quaternionf[count];
             solved = new Trs[count];
             for (int i = 0; i < count; i++) {
                 offsetRotations[i] = new Quaternionf();
-                bindPoints[i] = new Vector3f();
-                bindRotations[i] = new Quaternionf();
-                bindScales[i] = new Vector3f(1f);
+                boneBindPosition[i] = new Vector3f();
+                boneBindRotation[i] = new Quaternionf();
+                boneBindScale[i] = new Vector3f(1f);
                 sourceRotation[i] = new Quaternionf();
                 solved[i] = new Trs();
             }
@@ -115,16 +121,20 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
 
         /** The curve's own arrays, which are as long as the POINT count, not the bone count. */
         void sizePoints(int count) {
-            if (rotationKeys.length >= count && bindPoint.length >= count) {
+            if (rotationKeys.length >= count && pointBindPosition.length >= count) {
                 return;
             }
             rotationKeys = new Quaternionf[count];
             scaleKeys = new Vector3f[count];
-            bindPoint = new Vector3f[count];
+            pointBindPosition = new Vector3f[count];
+            pointBindRotation = new Quaternionf[count];
+            pointBindScale = new Vector3f[count];
             for (int i = 0; i < count; i++) {
                 rotationKeys[i] = new Quaternionf();
                 scaleKeys[i] = new Vector3f(1f);
-                bindPoint[i] = new Vector3f();
+                pointBindPosition[i] = new Vector3f();
+                pointBindRotation[i] = new Quaternionf();
+                pointBindScale[i] = new Vector3f(1f);
             }
         }
 
@@ -133,11 +143,9 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
          * as many as {@link #pointCount}, which is NOT the bone count when the author asked for
          * fewer handles than bones.
          */
-        Vector3f[] bindPoint = new Vector3f[0];
-
-        Vector3f bindPoint(int index) {
-            return bindPoint[index];
-        }
+        Vector3f[] pointBindPosition = new Vector3f[0];
+        Quaternionf[] pointBindRotation = new Quaternionf[0];
+        Vector3f[] pointBindScale = new Vector3f[0];
 
         public int boneCount() {
             return boneCount;
@@ -182,45 +190,31 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         state.boneCount = 0;
         int start = startBone.isEmpty() ? -1 : skeleton.indexOf(startBone);
         int end = endBone.isEmpty() ? -1 : skeleton.indexOf(endBone);
-        if (start < 0 || end < 0) {
-            return;
-        }
-        int depth = 0;
-        for (int at = end; at >= 0; at = skeleton.joint(at).parent()) {
-            depth++;
-            if (at == start) {
-                break;
-            }
-            if (skeleton.joint(at).parent() < 0) {
-                return;   // the end is not below the start
-            }
-        }
+        // 0 if the end is not below the start; 1 is a single bone, which has no curve to lie on
+        int depth = skeleton.chainLength(end, start);
         if (depth < 2) {
             return;
         }
         state.size(depth);
-        int index = depth;
-        for (int at = end; index > 0; at = skeleton.joint(at).parent()) {
-            state.bones[--index] = at;
-        }
+        skeleton.fillChain(end, depth, state.bones);
         state.boneCount = depth;
 
         // the chain as the bind pose has it, in component space
         for (int i = 0; i < depth; i++) {
             skeleton.bindComponentTransform(state.bones[i], state.matrix, state.scratchMatrix);
-            state.matrix.getTranslation(state.bindPoints[i]);
-            state.matrix.getUnnormalizedRotation(state.bindRotations[i]).normalize();
-            state.matrix.getScale(state.bindScales[i]);
+            state.matrix.getTranslation(state.boneBindPosition[i]);
+            state.matrix.getUnnormalizedRotation(state.boneBindRotation[i]).normalize();
+            state.matrix.getScale(state.boneBindScale[i]);
         }
         state.boneLengths[0] = 0f;
         state.offsetRotations[0].identity();
         for (int i = 1; i < depth; i++) {
-            state.vector.set(state.bindPoints[i]).sub(state.bindPoints[i - 1]);
+            state.vector.set(state.boneBindPosition[i]).sub(state.boneBindPosition[i - 1]);
             state.boneLengths[i] = state.vector.length();
             // Unreal's BoneOffsetRotation: from the direction of the bone to the axis it points
             // along, so a rig whose bones are not modelled down the chosen axis still comes out
             // facing the way it was authored
-            settings.boneAxis.of(state.bindRotations[i], state.other);
+            settings.boneAxis.of(state.boneBindRotation[i], state.other);
             if (IkMath.safeNormalize(state.vector) && IkMath.safeNormalize(state.other)) {
                 IkMath.findBetweenNormals(state.vector, state.other, state.offsetRotations[i]);
             } else {
@@ -243,31 +237,31 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         state.sizePoints(wanted);
         if (settings.autoCalculateSpline || wanted == boneCount) {
             for (int i = 0; i < boneCount; i++) {
-                state.bindPoint(i).set(state.bindPoints[i]);
-                state.rotationKeys[i].set(state.bindRotations[i]);
-                state.scaleKeys[i].set(state.bindScales[i]);
+                state.pointBindPosition[i].set(state.boneBindPosition[i]);
+                state.pointBindRotation[i].set(state.boneBindRotation[i]);
+                state.pointBindScale[i].set(state.boneBindScale[i]);
             }
             state.pointCount = boneCount;
         } else {
             // a curve through the bones, sampled evenly
             state.spline.clear();
             for (int i = 0; i < boneCount; i++) {
-                state.spline.add(state.bindPoints[i]);
+                state.spline.add(state.boneBindPosition[i]);
             }
             state.spline.build();
             float last = state.spline.totalParam();
             for (int i = 0; i < wanted; i++) {
                 float alpha = last * i / (wanted - 1);
-                state.spline.eval(alpha, state.bindPoint(i));
+                state.spline.eval(alpha, state.pointBindPosition[i]);
                 int key = Math.min(boneCount - 1, (int) alpha);
                 float within = alpha - key;
-                state.rotationKeys[i].set(state.bindRotations[key]);
+                state.pointBindRotation[i].set(state.boneBindRotation[key]);
                 if (key + 1 < boneCount) {
-                    state.rotationKeys[i].slerp(state.bindRotations[key + 1], within).normalize();
+                    state.pointBindRotation[i].slerp(state.boneBindRotation[key + 1], within).normalize();
                 }
-                state.scaleKeys[i].set(state.bindScales[key]);
+                state.pointBindScale[i].set(state.boneBindScale[key]);
                 if (key + 1 < boneCount) {
-                    state.scaleKeys[i].lerp(state.bindScales[key + 1], within);
+                    state.pointBindScale[i].lerp(state.boneBindScale[key + 1], within);
                 }
             }
             state.pointCount = wanted;
@@ -275,7 +269,7 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         // and the length of the untouched curve, which Stretch is measured against
         state.spline.clear();
         for (int i = 0; i < state.pointCount; i++) {
-            state.spline.add(state.bindPoint(i));
+            state.spline.add(state.pointBindPosition[i]);
         }
         state.spline.build();
         state.originalSplineLength = state.spline.length();
@@ -293,21 +287,26 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         s.spline.clear();
         for (int i = 0; i < s.pointCount; i++) {
             SplineControlPoint handle = i < controlPoints.size() ? controlPoints.get(i) : null;
-            s.vector.set(s.bindPoint(i));
+            // ⚠️⚠️⚠️ The POINT's bind values, not bone number i's. These are two different arrays
+            // of two different lengths: with autoCalculateSpline off there are pointCount handles
+            // and any number of bones, and the sampled keys buildControlPoints worked out at bind
+            // time are the whole reason that path exists. Reading boneBindRotation[i] here threw
+            // them away every frame and gave point i the rotation of BONE i — on a five-bone tail
+            // with two points, the tip took bone 1's rotation instead of bone 4's.
+            s.vector.set(s.pointBindPosition[i]);
             if (handle != null) {
                 s.vector.add(handle.translation);
             }
             s.spline.add(s.vector);
-            s.rotationKeys[i].set(s.bindRotations[Math.min(i, s.boneCount - 1)]);
+            s.rotationKeys[i].set(s.pointBindRotation[i]);
+            s.scaleKeys[i].set(s.pointBindScale[i]);
             if (handle != null) {
                 s.quaternion.rotationXYZ((float) Math.toRadians(handle.rotation.x),
                         (float) Math.toRadians(handle.rotation.y),
                         (float) Math.toRadians(handle.rotation.z));
                 s.quaternion.mul(s.rotationKeys[i], s.rotationKeys[i]);
                 s.rotationKeys[i].normalize();
-                s.scaleKeys[i].set(s.bindScales[Math.min(i, s.boneCount - 1)]).mul(handle.scale);
-            } else {
-                s.scaleKeys[i].set(s.bindScales[Math.min(i, s.boneCount - 1)]);
+                s.scaleKeys[i].mul(handle.scale);
             }
         }
         s.spline.build();

@@ -85,6 +85,7 @@ SPLINE_SUITE = "*SplineTest*"
 SPLINE_MATH = IK + "Spline.java"
 SPLINE_SOLVER = IK + "SplineIk.java"
 SPLINE_NODE = CORE + "nodes/SplineIkNode.java"
+CCDIK_NODE = CORE + "nodes/CcdIkNode.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -766,8 +767,40 @@ MUTATIONS = [
     (NODES,
      "Spline IK builds its curve from the animation instead of the bind pose",
      SPLINE_NODE,
-     "            s.vector.set(s.bindPoint(i));",
+     "            s.vector.set(s.pointBindPosition[i]);",
      "            model.matrix(s.bones[Math.min(i, s.boneCount - 1)]).getTranslation(s.vector);"),
+    # ---- K review round: the three tests that used to pass on a broken node ----
+    (CCDIK_SUITE,
+     "CCDIK never turns a joint at all",
+     CCDIK_SOLVER,
+     "        s.delta.fromAxisAngleRad(s.axis.x, s.axis.y, s.axis.z, angle);",
+     "        if (true) { return false; }\n"
+     "        s.delta.fromAxisAngleRad(s.axis.x, s.axis.y, s.axis.z, angle);"),
+    (NODES,
+     "the CCDIK node lets a zero-length bone into the chain",
+     CCDIK_NODE,
+     "            if (length > IkMath.KINDA_SMALL) {",
+     "            if (true) {"),
+    (NODES,
+     "the FABRIK node ignores CopyFromTarget and keeps the incoming rotation",
+     FABRIK_NODE,
+     "            case CopyFromTarget -> s.rot[tip].set(s.effectorRot);",
+     "            case CopyFromTarget -> {\n"
+     "            }"),
+    (NODES,
+     "Apply Limits composes against the unclamped parent",
+     LIMIT_NODE,
+     "            if (parentSlot >= 0) {\n"
+     "                s.parentMatrix.set(out.transform(parentSlot)).mulAffine(s.local, world);\n"
+     "            } else if (parent >= 0) {",
+     "            if (false) {\n"
+     "                s.parentMatrix.set(out.transform(parentSlot)).mulAffine(s.local, world);\n"
+     "            } else if (parent >= 0) {"),
+    (NODES,
+     "Spline IK reads each control point's bind rotation off the bone with that index",
+     SPLINE_NODE,
+     "            s.rotationKeys[i].set(s.pointBindRotation[i]);",
+     "            s.rotationKeys[i].set(s.boneBindRotation[Math.min(i, s.boneCount - 1)]);"),
 ]
 
 # label, path, old, new — each is one full GameTest run
@@ -813,7 +846,7 @@ GAMETEST_MUTATIONS = [
      "            text.append(writeValue(get(field, row)));"),
     ("an IK node's target bone is never checked against the rig",
      EDITOR + "animgraph/nodes/TwoBoneIKEditorNode.java",
-     "        if (needsBone(readStringOption(\"effectorLocationSpace\", DEFAULTS.effectorLocationSpace.name()))) {",
+     "        if (BoneControlSpace.needsBone(readStringOption(\"effectorLocationSpace\", DEFAULTS.effectorLocationSpace.name()))) {",
      "        if (false) {"),
     # ---- I2: the block column ----
     ("a partial block reads as a full one",

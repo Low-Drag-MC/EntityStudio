@@ -85,6 +85,12 @@ public final class SplineIk {
 
         for (int i = 0; i < boneCount; i++) {
             evalKeys(rotationKeys, s.alphas[i], s.splineRotation);
+            // ⚠️⚠️ Divided ONCE, deliberately. Unreal divides twice: the solver passes
+            // `SplineAlphas[i] / TotalSplineAlpha` (SplineIK.cpp:60) and `GetTwist` then does
+            // `SetAlpha(InAlpha / TotalSplineAlpha)` again (AnimNode_SplineIK.cpp:402, the second
+            // divisor arriving as the delegate's bound payload). The twist therefore never reaches
+            // its authored end value, and misses by MORE the longer the chain is — a six-bone
+            // spine told to twist 90° twists 18°, a eleven-bone one twists 9°. Doc 36 §4.
             float totalRoll = roll + (totalAlpha <= 1e-6f ? 0f : twist.at(s.alphas[i] / totalAlpha));
             rollAbout(boneAxis, totalRoll, s.rollRotation);
 

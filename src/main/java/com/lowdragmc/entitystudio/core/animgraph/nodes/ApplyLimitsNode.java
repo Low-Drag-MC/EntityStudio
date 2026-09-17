@@ -56,6 +56,9 @@ public final class ApplyLimitsNode extends SkeletalControlNode<ApplyLimitsNode.B
         final Vector3f translation = new Vector3f();
         final Vector3f scale = new Vector3f(1f);
         final Matrix4f local = new Matrix4f();
+        final Matrix4f parentMatrix = new Matrix4f();
+        /** Row indices in parent-first order — see {@code initializeBoneReferences}. */
+        int[] order = new int[0];
 
         Bound(int jointCount) {
             super(jointCount);
@@ -85,9 +88,23 @@ public final class ApplyLimitsNode extends SkeletalControlNode<ApplyLimitsNode.B
             for (int i = 0; i < state.bones.length; i++) {
                 state.bones[i] = new BoneReference();
             }
+            state.order = new int[limits.size()];
         }
         for (int i = 0; i < limits.size(); i++) {
             state.bones[i].initialize(skeleton, limits.get(i).bone.name());
+            state.order[i] = i;
+        }
+        // ⚠️ Rows are processed PARENT FIRST, whatever order the author listed them in — see the
+        // note in evaluateSkeletalControl. A joint's index is always above its parent's in this
+        // skeleton, so sorting by index is sorting by depth.
+        Integer[] byJoint = new Integer[limits.size()];
+        for (int i = 0; i < byJoint.length; i++) {
+            byJoint[i] = i;
+        }
+        java.util.Arrays.sort(byJoint, java.util.Comparator.comparingInt(
+                i -> state.bones[i].isValid() ? state.bones[i].index() : Integer.MAX_VALUE));
+        for (int i = 0; i < byJoint.length; i++) {
+            state.order[i] = byJoint[i];
         }
     }
 
@@ -105,7 +122,8 @@ public final class ApplyLimitsNode extends SkeletalControlNode<ApplyLimitsNode.B
     protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
                                            ModelPose model, LocalPose local, BoneTransforms out) {
         s.clampedCount = 0;
-        for (int i = 0; i < limits.size(); i++) {
+        for (int row = 0; row < limits.size(); row++) {
+            int i = s.order[row];
             BoneReference reference = s.bones[i];
             if (!reference.isValid()) {
                 continue;
@@ -123,14 +141,24 @@ public final class ApplyLimitsNode extends SkeletalControlNode<ApplyLimitsNode.B
                 continue;
             }
             s.clampedCount++;
-            // back to component space for the base class: the parent's matrix is still the
-            // animation's, because nothing above this bone has been written this frame
+            // Back to component space for the base class — on top of the parent's CLAMPED matrix
+            // when this node has already clamped the parent.
+            //
+            // ⚠️⚠️⚠️ Not the animation's parent matrix. The base class re-derives each written
+            // joint's local against its parent's FINAL matrix (SkeletalControlNode.writeBack), so
+            // composing against the unclamped parent and then having that division undo it leaves
+            // the child at exactly the angle it came in with: with a spine whose two bones are both
+            // limited to 30° and both animated to 60°, the first clamps and the SECOND ROW DOES
+            // NOTHING AT ALL. Measured, before this was a loop over `order`.
             local.getTranslation(joint, s.translation);
             local.getScale(joint, s.scale);
             s.local.translationRotateScale(s.translation, s.rotation, s.scale);
             int parent = skeleton.joint(joint).parent();
+            int parentSlot = parent < 0 ? -1 : out.slot(parent);
             Matrix4f world = out.add(joint);
-            if (parent >= 0) {
+            if (parentSlot >= 0) {
+                s.parentMatrix.set(out.transform(parentSlot)).mulAffine(s.local, world);
+            } else if (parent >= 0) {
                 model.matrix(parent).mulAffine(s.local, world);
             } else {
                 world.set(s.local);

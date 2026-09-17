@@ -366,15 +366,36 @@ class IKNodesTest {
     @Test
     void fabrikTipCanTakeTheEffectorsRotation() {
         Rig rig = Rig.tail();
-        Graph g = new Graph(rig);
         // the effector read in the ik-style bone space of t1, whose rotation the tip then copies
-        g.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[]{0.5f, 0.5f, 0f},
-                "effectorRotationSource", "CopyFromTarget"));
-        ModelPose pose = g.pose();
+        // ⚠️ The effector is read in the SPACE OF A TURNED BONE, so the rotation it carries is not
+        // the identity. Read in component space it would be — and then "took the effector's
+        // rotation" and "left the incoming rotation alone" produce the same answer, which is a test
+        // that cannot tell CopyFromTarget from KeepComponentSpaceRotation.
+        // ⚠️ t3 cancels t1, so the TIP comes in at the identity while the effector bone t1 is at 90°.
+        // Without the cancellation the tip inherits t1's rotation and "took the target's" and "kept
+        // its own" are the same answer — which is how the first version of this test passed with
+        // CopyFromTarget doing nothing at all.
+        Graph turned = new Graph(rig, rig.clip(
+                track("t1", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f),
+                track("t3", TrackPath.ROTATION, 0f, 0f, -0.70710677f, 0.70710677f)));
+        turned.fabrik("t4", "root", Map.of("pin.effectorLocation", new float[]{0.5f, 0.5f, 0f},
+                "effectorRotationSource", "CopyFromTarget",
+                "effectorTransformSpace", "BoneSpace", "effectorTarget", "t1"));
+        ModelPose pose = turned.pose();
 
-        Quaternionf tip = pose.matrix(rig.skeleton.indexOf("t4")).getUnnormalizedRotation(new Quaternionf()).normalize();
-        // component space with no target bone means the identity: the tip faces the rig's own axes
-        assertEquals(1f, Math.abs(tip.w), EPS, "the tip took the effector's rotation, not the chain's");
+        // ⚠️ compared against the effector bone as the ANIMATION had it, not as the pose ends up:
+        // t1 is on the chain, so the solve turns it too, and the node read the effector's space
+        // before doing so
+        Graph before = new Graph(rig, rig.clip(
+                track("t1", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f),
+                track("t3", TrackPath.ROTATION, 0f, 0f, -0.70710677f, 0.70710677f)));
+        Quaternionf target = before.pose().matrix(rig.skeleton.indexOf("t1"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+
+        Quaternionf tip = pose.matrix(rig.skeleton.indexOf("t4"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        assertEquals(1f, Math.abs(tip.dot(target)), 1e-2f,
+                "the tip took the effector bone's rotation, not the chain's");
     }
 
     /** A tip that is not below the root leaves the pose alone — Unreal refuses the same case. */
@@ -443,6 +464,18 @@ class IKNodesTest {
         assertVector(t2.x, t2.y, t2.z, rig.position(pose, "helper"),
                 "the helper stays on the bone it sits on");
         assertBoneLengths(rig, pose);
+        // ⚠️ The assertions above are both unfalsifiable on their own: the helper's bind
+        // translation is zero so its position is t2's under ANY implementation (the base class
+        // carries descendants), and turning joints cannot change bone lengths. What has teeth is
+        // the ROTATION — Unreal assigns a zero-length child its parent link's whole transform, and
+        // t2 itself has to have turned for the solve to have done anything.
+        Quaternionf t2Turn = pose.matrix(rig.skeleton.indexOf("t2"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        Quaternionf helperTurn = pose.matrix(rig.skeleton.indexOf("helper"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        assertTrue(Math.abs(t2Turn.w) < 0.99f, "t2 turned with the chain, w = " + t2Turn.w);
+        assertEquals(0f, Math.abs(t2Turn.dot(helperTurn)) - 1f, 1e-3f,
+                "the helper took its parent link's rotation too");
     }
 
     /** A tip outside the root's branch is refused, as in FABRIK and in Unreal. */
@@ -511,18 +544,45 @@ class IKNodesTest {
                 "the foot followed the shin back");
     }
 
+    /** ⚠️ REVIEW PROBE: two limited bones on one chain — does the second one still clamp? */
+    @Test
+    void applyLimitsClampsTwoBonesOnTheSameChain() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig, rig.clip(
+                track("t1", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f),
+                track("t2", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
+        g.applyLimits(Map.of(), limitOf("t1", -30f, 30f), limitOf("t2", -30f, 30f));
+        ModelPose pose = g.pose();
+
+        Quaternionf t1World = pose.matrix(rig.skeleton.indexOf("t1"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        Quaternionf t2World = pose.matrix(rig.skeleton.indexOf("t2"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        // t2's LOCAL rotation is what the limit acts on: t1World^-1 * t2World
+        Quaternionf t2Local = new Quaternionf(t1World).invert().mul(t2World).normalize();
+        float t2LocalDegrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(t2Local.w))));
+        System.out.println("PROBE t1 world " + degreesOf(t1World) + ", t2 local " + t2LocalDegrees);
+        assertEquals(30f, t2LocalDegrees, 1f, "the second limited bone was clamped too");
+    }
+
+    private static float degreesOf(Quaternionf q) {
+        return (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(q.w))));
+    }
+
     /** A name the rig does not have is skipped, and the rows beside it still apply. */
     @Test
     void applyLimitsSkipsAMissingBoneAndKeepsGoing() {
         Rig rig = Rig.ankle();
         Graph g = new Graph(rig, rig.clip(track("shin", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
-        g.applyLimits(Map.of(), limitOf("no_such_bone", 0f, 0f), limitOf("shin", -30f, 30f));
+        IRNode node = g.applyLimits(Map.of(), limitOf("no_such_bone", 0f, 0f), limitOf("shin", -30f, 30f));
         ModelPose pose = g.pose();
 
         Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
                 .getUnnormalizedRotation(new Quaternionf()).normalize();
         float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
         assertEquals(30f, degrees, 1f, "the second row still ran");
+        // and EXACTLY one row fired — the missing bone was skipped, not silently counted
+        assertEquals(1, g.applyLimitsBound(node).clampedCount(), "one row clamped, one was skipped");
     }
 
     /**
@@ -617,6 +677,11 @@ class IKNodesTest {
                 handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(1.2f, 0f, 0f),
                 handleAt(1.2f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
         ModelPose pose = g.pose();
+        // ⚠️ The liveness gate. 0.5 is the BIND spacing, so an assertion on the lengths alone
+        // passes on a node that did not run at all — a missing bone, a false isValidToEvaluate, a
+        // gated alpha all look identical to a perfectly preserved chain.
+        assertTrue(rig.position(pose, "t2").x > 0.1f,
+                "the node actually moved the chain, got " + rig.position(pose, "t2"));
         assertBoneLengths(rig, pose);
     }
 
@@ -670,6 +735,47 @@ class IKNodesTest {
 
         assertVector(0f, -1f, 0f, rig.position(g.pose(), "t4"),
                 "the curve is the bind pose's, so the tail is pulled back onto it");
+    }
+
+    /**
+     * <b>Fewer handles than bones</b> — {@code autoCalculateSpline} off, the path where the curve is
+     * approximated by {@code pointCount} points sampled along a curve through the bones.
+     *
+     * <p>⚠️ The path where a control point's index is NOT a bone's index, and the one that catches
+     * a node reading one array with the other's index. The rig's bones have distinct bind
+     * rotations, so a point that took bone {@code i}'s rotation instead of its own sampled one
+     * comes out visibly wrong at the tip.
+     */
+    @Test
+    void splineIkWithFewerHandlesThanBonesStillLaysTheChainOnTheCurve() {
+        // ⚠️ the twisted rig, not the plain one: every bone here has its OWN bind rotation, which
+        // is what makes "point 2's sampled key" and "bone 2's bind rotation" two different values
+        Rig rig = Rig.twistedTail();
+        // the rig's own bind rotation for the LAST bone, read with no node in the graph at all
+        Quaternionf bindTip = new Graph(rig).pose().matrix(rig.skeleton.indexOf("t5"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+
+        Graph g = new Graph(rig);
+        g.splineIk("root", "t5", Map.of("boneAxis", "Y", "autoCalculateSpline", false, "pointCount", 3),
+                handleAt(0f, 0f, 0f), handleAt(0.5f, 0f, 0f), handleAt(0f, 0f, 0f));
+        ModelPose pose = g.pose();
+
+        assertVector(0f, 1f, 0f, rig.position(pose, "root"), "the first bone stays put");
+        assertTrue(rig.position(pose, "t2").x > 0.05f,
+                "the chain followed the middle handle, got " + rig.position(pose, "t2"));
+        // ⚠️⚠️ And the curve's ROTATION keys are the SAMPLED ones, not bone i's.
+        //
+        // The last bone is the one that can say so on its own: the direction correction and the
+        // bind-offset are both the identity for it (SplineIk only sets them for i < last), so its
+        // final rotation IS the key at the end of the curve — which the sampled build makes the
+        // last BONE's bind rotation. Reading key i off bone i instead gives it bone 2's, and on
+        // this rig every bone's bind rotation differs by 20°, so the two are 80° apart.
+        Quaternionf tipRotation = pose.matrix(rig.skeleton.indexOf("t5"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        assertEquals(1f, Math.abs(tipRotation.dot(bindTip)), 2e-2f,
+                "the last bone took the LAST control point's key");
+        assertEquals(0.5f, rig.position(pose, "t2").distance(rig.position(pose, "t1")), 0.02f,
+                "and the bones kept their lengths");
     }
 
     /** An end bone that is not below the start bone leaves the pose alone. */
@@ -898,6 +1004,29 @@ class IKNodesTest {
             return new Rig(new Skeleton(joints, bind));
         }
 
+        /**
+         * The same tail, but with a <b>different bind rotation on every bone</b> — a quarter turn
+         * about Z more at each step.
+         *
+         * <p>⚠️ Exists because {@link #tail} cannot see a whole class of defect: all its bind
+         * rotations are the identity, so a node that reads bone 3's bind rotation where it should
+         * read control point 3's produces exactly the right answer. A fixture that makes the
+         * interesting case impossible is a fixture that certifies anything.
+         */
+        static Rig twistedTail() {
+            Joint[] joints = {new Joint("root", -1), new Joint("t1", 0), new Joint("t2", 1),
+                    new Joint("t3", 2), new Joint("t4", 3), new Joint("t5", 4)};
+            LocalPose bind = new LocalPose(joints.length);
+            bind.setTranslation(0, 0f, 1f, 0f);
+            for (int i = 1; i < joints.length; i++) {
+                bind.setTranslation(i, 0f, -0.5f, 0f);
+                // 20° about Z each, so every bone's bind rotation differs from every other's
+                float half = (float) Math.toRadians(10f);
+                bind.setRotation(i, 0f, 0f, (float) Math.sin(half), (float) Math.cos(half));
+            }
+            return new Rig(new Skeleton(joints, bind));
+        }
+
         /** hf_man's shape: root (0,1,0) → thigh → shin (a leaf), and a marker under the root where the shin's tail is. */
         static Rig marker() {
             Joint[] joints = {new Joint("root", -1), new Joint("thigh", 0), new Joint("shin", 1), new Joint("ik", 0)};
@@ -996,6 +1125,14 @@ class IKNodesTest {
                 rows.append(LegIKDefinition.write(leg));
             }
             return control(NodeTypeIds.LEG_IK, with(options, "legs", rows.toString()));
+        }
+
+        /** The live state of an Apply Limits node this graph built — for reading what it did. */
+        com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode.Bound applyLimitsBound(IRNode node) {
+            frame();
+            var nodes = instance.nodesOf(
+                    com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode.class);
+            return nodes.getFirst().bound(instance);
         }
 
         private IRNode control(String type, Map<String, Object> options) {
