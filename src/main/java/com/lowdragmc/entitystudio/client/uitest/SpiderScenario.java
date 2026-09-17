@@ -62,8 +62,17 @@ public class SpiderScenario implements UIScenario {
     private static final int LEGS = 6;
     /** The example's own {@code pelvisSettings/maxOffset}, plus the slack a spring needs. */
     private static final float PELVIS_MAX_OFFSET = 0.2f + 0.05f;
-    /** What {@code WantsToPlant} asks of a foot, from {@code FootPlacementPlantSettings}' defaults. */
-    private static final float PLANT_SPEED = 0.6f;
+    /**
+     * What {@code WantsToPlant} asks of a foot — <b>the number the example sets</b>, not the
+     * settings class's default.
+     *
+     * <p>⚠️ It was the default 0.6 while the example had already been raised to 1.2, and the two
+     * silently disagreeing made the log lie: {@code planted} comes from the node and more than
+     * doubled, while {@code slow}/{@code wanted} next to it did not move at all, because they were
+     * still counting against 0.6. A readout that models the code instead of reading it is a readout
+     * that goes stale the first time anybody tunes anything.
+     */
+    private static final float PLANT_SPEED = 1.2f;
     private static final float PLANT_DISTANCE = 0.1f;
     /**
      * What the second group raises the mover's ceiling to — twice what the example ships with, so
@@ -192,11 +201,12 @@ public class SpiderScenario implements UIScenario {
                 }
                 return true;
             });
-            // ⚠️ <b>Not "every foot plants".</b> Measured on this asset, the six legs that touch
-            // the floor come down to between 0.27 and 0.70 blocks a second at the slowest — the
-            // walk's own feet do not agree on a stride (see SpiderExample.MAX_SPEED), so the
-            // plant threshold of 0.6 catches some of them some of the time and that is the truth
-            // about the animation rather than a fault in the node. What IS asserted is that the
+            // ⚠️ <b>Not "every foot plants".</b> The walk's own feet do not agree on a stride (see
+            // SpiderExample.MAX_SPEED), so the plant threshold catches some of them some of the
+            // time and that is the truth about the animation rather than a fault in the node.
+            // Measured at the shipped threshold of 1.2, each leg is locked for 78–135 frames of 360
+            // (it was 30–48 at 0.6, which is what the feet drifting forward looked like).
+            // What IS asserted is that the
             // four middle legs come to REST relative to the ground, which is what a body moving at
             // the speed its animation walks at means, and what sliding would destroy.
             g.check("the legs that touch the floor come to rest on it", ctx -> {

@@ -344,6 +344,20 @@ public final class SpiderExample {
         // starts only 0.75 above the foot finds nothing there — the foot is then the animation's for
         // those frames, which reads as one leg of eight not knowing where the ground is.
         setOption(feet, "traceSettings/startOffset", -2f);
+        // ⚠️ And further DOWN than a biped's too, which the first version left at the default 1.
+        // A body this wide straddles terrain a biped never stands on: with one block of reach below
+        // the foot, a leg swung out over a two-deep hole finds nothing, and that leg is handed back
+        // to the animation — hanging in the air over the hole while the other five are on rock.
+        setOption(feet, "traceSettings/endOffset", 2f);
+        // ⚠️⚠️⚠️ The plant window, and the reason the feet were seen to drift forward. Measured over
+        // 360 frames of walking: each foot is NEAR the ground for ~75% of them and judged SLOW
+        // enough to lock for only ~11% (39/360). The binding constraint is the speed, not the
+        // distance — for the other 89% the foot is handed back to the animation, which slides it.
+        // 0.6 blocks/s is a biped's number; this walk carries its feet faster than that for most of
+        // the stride. ⚠️ Not raised further than this on purpose: the threshold is what separates a
+        // stance foot from a swinging one, and a swinging foot that gets locked is a leg stretched
+        // backwards from the body.
+        setOption(feet, "plantSettings/speedThreshold", 1.2f);
         StringBuilder placed = new StringBuilder();
         StringBuilder bent = new StringBuilder();
         for (Leg leg : legs()) {
