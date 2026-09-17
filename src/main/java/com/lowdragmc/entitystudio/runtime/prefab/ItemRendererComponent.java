@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import lombok.NonNull;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -23,9 +24,9 @@ public class ItemRendererComponent extends ItemRendererBase {
      * would load the item registry as the component is constructed — see {@link ESComponent}'s note
      * on field initialisers.
      */
-    @Nullable
+    @NonNull
     @Configurable(name = "entitystudio.renderer.item", tips = "entitystudio.renderer.item.tips")
-    private ItemStack stack;
+    private ItemStack stack = ItemStack.EMPTY;
 
     @Override
     public String type() {
@@ -33,12 +34,12 @@ public class ItemRendererComponent extends ItemRendererBase {
     }
 
     /** What the author chose, or null for "nothing chosen". ⚠️ Not a copy: do not write to it. */
-    @Nullable
+    @NonNull
     public ItemStack stack() {
         return stack;
     }
 
-    public void setStack(@Nullable ItemStack stack) {
+    public void setStack(@NonNull ItemStack stack) {
         this.stack = stack;
     }
 
