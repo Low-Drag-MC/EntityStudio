@@ -66,7 +66,7 @@ import java.util.function.Function;
  *
  * <p>Every length is in <b>blocks</b>, whatever units the model was exported in.
  */
-@NodeAttribute(name = "es.node.anim_dynamics", group = "pose", graphTypes = AnimGraph.class)
+@NodeAttribute(name = "es.node.anim_dynamics", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class AnimDynamicsEditorNode extends AnimEditorNode {
 
     /** The defaults an author starts from — the solver's own, so the two cannot drift. */

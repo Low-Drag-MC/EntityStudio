@@ -22,7 +22,7 @@ import java.util.List;
  * <p>The two bones are on the body (the chain's ends), the effector is a vector pin, and the
  * Inspector carries Unreal's two categories — End Effector and Solver.
  */
-@NodeAttribute(name = "es.node.fabrik", group = "pose", graphTypes = AnimGraph.class)
+@NodeAttribute(name = "es.node.fabrik", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class FabrikEditorNode extends SkeletalControlEditorNode {
 
     private static final FabrikSettings DEFAULTS = new FabrikSettings();

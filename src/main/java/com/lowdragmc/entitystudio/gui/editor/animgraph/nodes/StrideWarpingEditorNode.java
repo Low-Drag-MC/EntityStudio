@@ -25,7 +25,7 @@ import java.util.List;
  * divides by the animation's own. The feet travel as one String option of {@code ;}-separated rows,
  * the way every list on these nodes does, titled by their IK foot bone.
  */
-@NodeAttribute(name = "es.node.stride_warping", group = "pose", graphTypes = AnimGraph.class)
+@NodeAttribute(name = "es.node.stride_warping", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class StrideWarpingEditorNode extends SkeletalControlEditorNode {
 
     private static final StrideWarpingSettings DEFAULTS = new StrideWarpingSettings();

@@ -19,7 +19,7 @@ import java.util.List;
  * a vector pin, and Unreal's two categories — Target (the bone looked at) and Skeletal Control
  * (the axes, the clamp, the interpolation) — in the Inspector.
  */
-@NodeAttribute(name = "es.node.look_at", group = "pose", graphTypes = AnimGraph.class)
+@NodeAttribute(name = "es.node.look_at", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class LookAtEditorNode extends SkeletalControlEditorNode {
 
     private static final LookAtSettings DEFAULTS = new LookAtSettings();

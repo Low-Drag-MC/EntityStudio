@@ -34,7 +34,7 @@ import java.util.Locale;
  * <p>The viewport marks the bone with a small axis triad ({@code ObserveBoneGizmo}); Unreal puts
  * its transform widget there ({@code FObserveBoneEditMode::GetWidgetLocation}).
  */
-@NodeAttribute(name = "es.node.observe_bone", group = "pose", graphTypes = AnimGraph.class)
+@NodeAttribute(name = "es.node.observe_bone", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
 
     private static final ObserveBoneSettings DEFAULTS = new ObserveBoneSettings();

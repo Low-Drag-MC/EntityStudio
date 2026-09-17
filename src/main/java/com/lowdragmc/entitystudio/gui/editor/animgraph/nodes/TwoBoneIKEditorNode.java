@@ -24,7 +24,7 @@ import java.util.List;
  * parents are the limb), or the shin when the IK bone is a marker sitting at the shin's tail
  * rather than a joint of the leg — hf_man's {@code Leg_ik_L} with {@code Leg_L} (doc 36 §4).
  */
-@NodeAttribute(name = "es.node.two_bone_ik", group = "pose", graphTypes = AnimGraph.class)
+@NodeAttribute(name = "es.node.two_bone_ik", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class TwoBoneIKEditorNode extends SkeletalControlEditorNode {
 
     private static final TwoBoneIKSettings DEFAULTS = new TwoBoneIKSettings();

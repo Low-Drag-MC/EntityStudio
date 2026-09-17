@@ -23,7 +23,7 @@ import java.util.List;
  * <p>The legs travel as one String option of {@code ;}-separated rows, the way Leg IK's do, and a
  * row is titled by its FK foot bone.
  */
-@NodeAttribute(name = "es.node.foot_placement", group = "pose", graphTypes = AnimGraph.class)
+@NodeAttribute(name = "es.node.foot_placement", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class FootPlacementEditorNode extends SkeletalControlEditorNode {
 
     private static final FootPlacementSettings DEFAULTS = new FootPlacementSettings();

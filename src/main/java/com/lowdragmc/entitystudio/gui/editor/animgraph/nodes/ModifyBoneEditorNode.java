@@ -22,7 +22,7 @@ import java.util.List;
  * <p>Every mode starts at {@code Ignore}, as Unreal's does: a freshly placed node changes nothing
  * until a channel is switched on, so wiring one in cannot move a bone by accident.
  */
-@NodeAttribute(name = "es.node.modify_bone", group = "pose", graphTypes = AnimGraph.class)
+@NodeAttribute(name = "es.node.modify_bone", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class ModifyBoneEditorNode extends SkeletalControlEditorNode {
 
     private static final ModifyBoneSettings DEFAULTS = new ModifyBoneSettings();

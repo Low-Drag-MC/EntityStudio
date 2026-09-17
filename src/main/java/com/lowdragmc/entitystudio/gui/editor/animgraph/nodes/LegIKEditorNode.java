@@ -21,7 +21,7 @@ import java.util.List;
  * <p>The legs travel as one String option of {@code ;}-separated rows, the way the Anim Dynamics
  * lists do, and are edited by the list in the Legs category. A row is titled by its FK foot bone.
  */
-@NodeAttribute(name = "es.node.leg_ik", group = "pose", graphTypes = AnimGraph.class)
+@NodeAttribute(name = "es.node.leg_ik", group = "pose/skeletal_control", graphTypes = AnimGraph.class)
 public class LegIKEditorNode extends SkeletalControlEditorNode {
 
     private static final LegIKSettings DEFAULTS = new LegIKSettings();
