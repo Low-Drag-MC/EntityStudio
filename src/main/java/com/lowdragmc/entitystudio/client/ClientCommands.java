@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
@@ -31,6 +32,7 @@ public class ClientCommands {
     public static <S> List<LiteralArgumentBuilder<S>> createClientCommands() {
         return List.of(
                 (LiteralArgumentBuilder<S>) exampleCommand(),
+                (LiteralArgumentBuilder<S>) spikesCommand(),
                 (LiteralArgumentBuilder<S>) createLiteral("entitystudio_editor").executes(context -> {
                     if (Platform.getMinecraftServer() != null && !Platform.getMinecraftServer().isSingleplayer()) {
                         context.getSource().sendFailure(Component.literal("This command can only be used in singleplayer"));
@@ -45,6 +47,71 @@ public class ClientCommands {
                     return 1;
                 })
         );
+    }
+
+    /**
+     * <b>{@code /entitystudio_spikes [ms|off]} — records frames that took too long, and what this
+     * mod was doing during them.</b>
+     *
+     * <p>⚠️⚠️⚠️ It exists because a slow frame was <b>unobservable</b>. Everything
+     * {@link StudioProfiler} reports is divided by the frame count, so one 200 ms frame in a window
+     * of two hundred moves every number by a millisecond — the hitch a player can see has no reading
+     * anywhere. F3 shows that a frame was slow; nothing showed <i>whose</i> it was.
+     *
+     * <p>⭐ <b>What it answers first is "is it us".</b> Each line carries the whole frame's wall clock
+     * and our share of it side by side, so a 180 ms frame with 0.9 ms of EntityStudio in it ends the
+     * investigation on this side — that is a collection, a chunk, or a shader being compiled.
+     *
+     * <p><b>Off unless asked</b>, and off is not a cheaper path through the same code: the recording
+     * hangs off {@code StudioProfiler.onFrame}, which returns on its {@code enabled} flag before
+     * reaching any of it. With no threshold set, this file changes nothing about a frame.
+     */
+    @SuppressWarnings("unchecked")
+    private static LiteralArgumentBuilder<CommandSourceStack> spikesCommand() {
+        return ((LiteralArgumentBuilder<CommandSourceStack>) createLiteral("entitystudio_spikes"))
+                .executes(context -> report(context.getSource()))
+                .then(com.mojang.brigadier.builder.LiteralArgumentBuilder
+                        .<CommandSourceStack>literal("off")
+                        .executes(context -> {
+                            StudioProfiler.watchSpikes(0);
+                            context.getSource().sendSystemMessage(
+                                    Component.literal("[es] frame spikes: off"));
+                            return 1;
+                        }))
+                .then(com.mojang.brigadier.builder.RequiredArgumentBuilder
+                        .<CommandSourceStack, Double>argument("ms",
+                                com.mojang.brigadier.arguments.DoubleArgumentType.doubleArg(1))
+                        .executes(context -> {
+                            double ms = com.mojang.brigadier.arguments.DoubleArgumentType
+                                    .getDouble(context, "ms");
+                            StudioProfiler.watchSpikes(ms);
+                            context.getSource().sendSystemMessage(Component.literal(
+                                    "[es] frame spikes: watching for frames over " + ms
+                                            + " ms. Play until it stutters, then run "
+                                            + "/entitystudio_spikes to read them back."));
+                            return 1;
+                        }));
+    }
+
+    private static int report(CommandSourceStack source) {
+        var spikes = StudioProfiler.spikes();
+        if (!StudioProfiler.watchingSpikes() && spikes.isEmpty()) {
+            source.sendSystemMessage(Component.literal(
+                    "[es] frame spikes: off. /entitystudio_spikes <ms> to start — 50 is a good "
+                            + "first threshold on a 60 fps target."));
+            return 0;
+        }
+        if (spikes.isEmpty()) {
+            source.sendSystemMessage(Component.literal(
+                    "[es] frame spikes: watching, nothing over the threshold yet."));
+            return 1;
+        }
+        source.sendSystemMessage(Component.literal(
+                "[es] " + spikes.size() + " slow frame(s), worst first:"));
+        for (var spike : spikes) {
+            source.sendSystemMessage(Component.literal("  " + spike));
+        }
+        return spikes.size();
     }
 
     /**

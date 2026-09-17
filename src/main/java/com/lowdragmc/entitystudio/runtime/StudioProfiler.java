@@ -196,6 +196,137 @@ public final class StudioProfiler {
     private static long skinStart;
     private static long submitStart;
 
+    // ---- frame spikes: the one thing a window average cannot show ----
+    //
+    // ⚠️⚠️⚠️ Everything above is accumulated and then DIVIDED BY THE FRAME COUNT. A single 200 ms
+    // frame in a window of two hundred moves the average by one millisecond and is, to every reading
+    // this class offers, invisible. That is why an intermittent hitch had no way of being looked at:
+    // not because it was hard to reproduce, but because nothing recorded it when it did happen.
+
+    /** Nanoseconds a frame may take before it is recorded; 0 is off, which is the default. */
+    private static volatile long spikeThresholdNanos;
+    private static final Spike[] SPIKES = new Spike[16];
+    private static int spikeCount;
+    private static int spikeNext;
+    private static long lastFrameAtNanos;
+    // the accumulators as they were at the previous frame boundary, so a spike can be attributed to
+    // ITS frame rather than to the window
+    private static long prevPass;
+    private static long prevWait;
+    private static long prevSkin;
+    private static long prevSubmit;
+    private static long prevPrep;
+    private static long prevEval;
+    private static long prevDraws;
+
+    /**
+     * One frame that took too long, and what EntityStudio was doing during it.
+     *
+     * <p>⭐ <b>{@link #wallMs} is the whole frame and {@link #ourMs} is our share of it</b>, and the
+     * first question this exists to answer is which of the two the problem is in. A 180 ms frame
+     * with {@code ourMs} at 0.9 is not an EntityStudio problem — it is a garbage collection, a chunk
+     * being built, a shader being compiled — and knowing that costs one line instead of an evening.
+     */
+    public record Spike(double wallMs, double ourMs, double passMs, double waitMs, double skinMs,
+                        double submitMs, double prepMs, double evalMs, int entities, long drawCalls) {
+        @Override
+        public String toString() {
+            return String.format("%.1f ms frame, ours %.2f ms [pass %.2f wait %.2f skin %.2f "
+                            + "submit %.2f | prep %.2f eval %.2f] entities=%d draws=%d",
+                    wallMs, ourMs, passMs, waitMs, skinMs, submitMs, prepMs, evalMs, entities, drawCalls);
+        }
+    }
+
+    /**
+     * Starts recording frames slower than {@code thresholdMs} — and the profiler with it, because a
+     * spike with no breakdown only says that something was slow.
+     *
+     * <p>{@code thresholdMs <= 0} stops both. Nothing here is on by default and nothing here runs
+     * when it is off: {@link #onFrame} returns on {@code enabled} before it reaches any of it.
+     *
+     * <p>⚠️ <b>Off clears what was recorded</b>, as starting does. Reading the frames back does not
+     * need it switched off — the report is available while it watches — so the alternative would
+     * only leave a stale list that reads as a live one.
+     */
+    public static void watchSpikes(double thresholdMs) {
+        spikeThresholdNanos = 0;
+        synchronized (SPIKES) {
+            spikeCount = 0;
+            spikeNext = 0;
+        }
+        lastFrameAtNanos = 0;
+        if (thresholdMs <= 0) {
+            stop();
+            return;
+        }
+        start();
+        spikeThresholdNanos = (long) (thresholdMs * 1_000_000L);
+    }
+
+    public static boolean watchingSpikes() {
+        return spikeThresholdNanos > 0;
+    }
+
+    /** The recorded spikes, worst first. Empty when nothing has been over the threshold. */
+    public static java.util.List<Spike> spikes() {
+        java.util.List<Spike> out = new java.util.ArrayList<>();
+        synchronized (SPIKES) {
+            for (int i = 0; i < spikeCount; i++) {
+                out.add(SPIKES[i]);
+            }
+        }
+        out.sort((a, b) -> Double.compare(b.wallMs(), a.wallMs()));
+        return out;
+    }
+
+    /**
+     * Records this frame if it was slow, and remembers where the accumulators stood either way.
+     *
+     * <p>⚠️ Deltas are floored at zero: {@link #sampleAndReset} can land between two frames and
+     * take the accumulators back to nothing, and a spike reporting negative milliseconds would be
+     * read as a bug in the thing being measured.
+     */
+    private static void recordFrame(int entitiesAnimated) {
+        long now = System.nanoTime();
+        long pass = passNanos;
+        long wait = waitNanos;
+        long skin = skinNanos;
+        long submit = submitNanos;
+        long prep = PREP_NANOS.get();
+        long eval = EVAL_NANOS.get();
+        long draws = drawCalls;
+        if (lastFrameAtNanos != 0) {
+            long wall = now - lastFrameAtNanos;
+            if (wall > spikeThresholdNanos) {
+                double passMs = ms(pass - prevPass);
+                double waitMs = ms(wait - prevWait);
+                double skinMs = ms(skin - prevSkin);
+                double submitMs = ms(submit - prevSubmit);
+                Spike spike = new Spike(wall / 1_000_000.0,
+                        passMs + waitMs + skinMs + submitMs, passMs, waitMs, skinMs, submitMs,
+                        ms(prep - prevPrep), ms(eval - prevEval),
+                        entitiesAnimated, Math.max(0, draws - prevDraws));
+                synchronized (SPIKES) {
+                    SPIKES[spikeNext] = spike;
+                    spikeNext = (spikeNext + 1) % SPIKES.length;
+                    spikeCount = Math.min(spikeCount + 1, SPIKES.length);
+                }
+            }
+        }
+        lastFrameAtNanos = now;
+        prevPass = pass;
+        prevWait = wait;
+        prevSkin = skin;
+        prevSubmit = submit;
+        prevPrep = prep;
+        prevEval = eval;
+        prevDraws = draws;
+    }
+
+    private static double ms(long nanos) {
+        return Math.max(0L, nanos) / 1_000_000.0;
+    }
+
     private StudioProfiler() {
     }
 
@@ -420,6 +551,9 @@ public final class StudioProfiler {
         }
         frames++;
         peakEntities = Math.max(peakEntities, entitiesAnimated);
+        if (spikeThresholdNanos > 0) {
+            recordFrame(entitiesAnimated);
+        }
     }
 
     /** Averages the frame clock for the window so far, then starts a new one. */
