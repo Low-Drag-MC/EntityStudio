@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.animgraph;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.control.AngularRangeLimit;
 import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -452,6 +453,113 @@ class IKNodesTest {
         assertVector(0f, 0f, 0f, rig.position(g.pose(), "ik_foot"));
     }
 
+    // ------------------------------------------------------------------ Apply Limits
+
+    private static AngularRangeLimit limitOf(String bone, float minZ, float maxZ) {
+        AngularRangeLimit limit = new AngularRangeLimit();
+        limit.bone = BoneName.of(bone);
+        limit.limitMin.set(-180f, -180f, minZ);
+        limit.limitMax.set(180f, 180f, maxZ);
+        return limit;
+    }
+
+    /** A bone turned past its range is pulled back to the edge of it. */
+    @Test
+    void applyLimitsClampsABoneToItsRange() {
+        Rig rig = Rig.ankle();
+        // the animation turns the shin 90° about Z; the limit allows 30
+        Graph g = new Graph(rig, rig.clip(track("shin", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
+        g.applyLimits(Map.of(), limitOf("shin", -30f, 30f));
+        ModelPose pose = g.pose();
+
+        Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
+        assertEquals(30f, degrees, 1f, "the shin was pulled back to the edge of its range");
+    }
+
+    /** A bone inside its range is not touched at all. */
+    @Test
+    void applyLimitsLeavesABoneInsideItsRangeAlone() {
+        Rig rig = Rig.ankle();
+        Graph g = new Graph(rig, rig.clip(track("shin", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
+        g.applyLimits(Map.of(), limitOf("shin", -120f, 120f));
+        ModelPose pose = g.pose();
+
+        Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
+        assertEquals(90f, degrees, 1f, "the animation's ninety degrees are still there");
+    }
+
+    /**
+     * ⚠️ <b>The children come along.</b> Clamping a joint moves everything below it, and the base
+     * class's re-walk is what makes that true — a limit that pulled a bone back and left its foot
+     * where the animation had it would tear the leg apart.
+     */
+    @Test
+    void applyLimitsCarriesTheBonesBelowTheClampedOne() {
+        Rig rig = Rig.ankle();
+        Graph g = new Graph(rig, rig.clip(track("shin", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
+        g.applyLimits(Map.of(), limitOf("shin", 0f, 0f));   // pinned to the bind pose
+        ModelPose pose = g.pose();
+
+        // with the shin back at its bind rotation the foot hangs straight below it again
+        Vector3f shin = rig.position(pose, "shin");
+        assertVector(shin.x, shin.y - 0.5f, shin.z, rig.position(pose, "foot"),
+                "the foot followed the shin back");
+    }
+
+    /** A name the rig does not have is skipped, and the rows beside it still apply. */
+    @Test
+    void applyLimitsSkipsAMissingBoneAndKeepsGoing() {
+        Rig rig = Rig.ankle();
+        Graph g = new Graph(rig, rig.clip(track("shin", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
+        g.applyLimits(Map.of(), limitOf("no_such_bone", 0f, 0f), limitOf("shin", -30f, 30f));
+        ModelPose pose = g.pose();
+
+        Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
+        assertEquals(30f, degrees, 1f, "the second row still ran");
+    }
+
+    /**
+     * The offset moves the whole range, so a limit can sit somewhere other than the bind pose.
+     *
+     * <p>A range of exactly zero pins the bone to its bind rotation; the same range offset by 30°
+     * pins it 30° away instead. ⚠️ Unreal drives this from a pin per frame and we do not (doc 36
+     * §4) — the value is authored, but it is the same arithmetic.
+     */
+    @Test
+    void applyLimitsMovesTheWholeRangeByTheOffset() {
+        Rig rig = Rig.ankle();
+        Graph g = new Graph(rig, rig.clip(track("shin", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
+        AngularRangeLimit pinned = limitOf("shin", 0f, 0f);
+        pinned.offset.set(0f, 0f, 30f);
+        g.applyLimits(Map.of(), pinned);
+        ModelPose pose = g.pose();
+
+        Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
+        assertEquals(30f, degrees, 1f, "the range of zero was moved to thirty degrees");
+    }
+
+    /** Half an alpha pulls the bone half way back, like every other skeletal control. */
+    @Test
+    void applyLimitsAtHalfAlphaClampsHalfWay() {
+        Rig rig = Rig.ankle();
+        Graph g = new Graph(rig, rig.clip(track("shin", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
+        g.applyLimits(Map.of("pin.alpha", 0.5f), limitOf("shin", -30f, 30f));
+        ModelPose pose = g.pose();
+
+        Quaternionf shin = pose.matrix(rig.skeleton.indexOf("shin"))
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        float degrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(shin.w))));
+        assertEquals(60f, degrees, 2f, "half way between the animation's 90 and the limit's 30");
+    }
+
     // ------------------------------------------------------------------ Leg IK
 
     @Test
@@ -731,6 +839,17 @@ class IKNodesTest {
 
         IRNode ccdIk(String tipBone, String rootBone, Map<String, Object> options) {
             return control(NodeTypeIds.CCDIK, with(with(options, "tipBone", tipBone), "rootBone", rootBone));
+        }
+
+        IRNode applyLimits(Map<String, Object> options, AngularRangeLimit... rows) {
+            StringBuilder packed = new StringBuilder();
+            for (AngularRangeLimit row : rows) {
+                if (!packed.isEmpty()) {
+                    packed.append(';');
+                }
+                packed.append(AngularRangeLimit.write(row));
+            }
+            return control(NodeTypeIds.APPLY_LIMITS, with(options, "limits", packed.toString()));
         }
 
         IRNode legIK(Map<String, Object> options, LegIKDefinition... legs) {

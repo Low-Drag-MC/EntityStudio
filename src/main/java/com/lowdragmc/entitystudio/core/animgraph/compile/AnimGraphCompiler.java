@@ -497,6 +497,12 @@ public final class AnimGraphCompiler {
                         node.stringOption("tipBone", ""), node.stringOption("rootBone", ""), settings,
                         vectorPin(index, node, "effectorLocation", 0f, 0f, 0f, visited), nextStateSlot());
             }
+            case NodeTypeIds.APPLY_LIMITS -> {
+                var rows = rowsOption(node, "limits",
+                        com.lowdragmc.entitystudio.core.animgraph.control.AngularRangeLimit::parse);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode(
+                        skeletalControlLinks(index, node, visited, building), rows, nextStateSlot());
+            }
             case NodeTypeIds.LEG_IK -> {
                 var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings();
                 SettingsOptions.read(node, "", settings);

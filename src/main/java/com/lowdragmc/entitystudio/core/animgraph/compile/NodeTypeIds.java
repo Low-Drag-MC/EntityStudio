@@ -94,6 +94,13 @@ public final class NodeTypeIds {
      */
     public static final String CCDIK = "anim.ccdik";
     /**
+     * Bones held within a range of their bind pose (Unreal's Apply Limits). Option {@code limits}
+     * as one String of {@code ;}-separated {@code AngularRangeLimit} rows; the shared skeletal
+     * control options. No pins: Unreal's {@code AngularOffsets} array pin is an authored field on
+     * each row here (doc 36 §4).
+     */
+    public static final String APPLY_LIMITS = "anim.apply_limits";
+    /**
      * The ground found under each foot and the IK foot bones put on it (Unreal's Foot Placement).
      * {@code FootPlacementSettings}' fields, the four nested tables joined with
      * {@link SettingsOptions#NESTED} ({@code plantSettings/lockType}); option {@code legs} as one

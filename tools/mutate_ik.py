@@ -79,6 +79,8 @@ FABRIK_SOLVER = IK + "Fabrik.java"
 FABRIK_NODE = CORE + "nodes/FabrikNode.java"
 CCDIK_SUITE = "*CcdIkTest*"
 CCDIK_SOLVER = IK + "CcdIk.java"
+LIMIT_MATH = IK + "AngularLimit.java"
+LIMIT_NODE = CORE + "nodes/ApplyLimitsNode.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -710,6 +712,27 @@ MUTATIONS = [
      CCDIK_SOLVER,
      "        for (int child = index + 1; child <= tip; child++) {",
      "        for (int child = index + 1; child <= index; child++) {"),
+    # ---- K3: Apply Limits ----
+    (NODES,
+     "Apply Limits measures the delta the other way round",
+     LIMIT_MATH,
+     "        Quaternionf delta = scratch.delta.set(ref).mul(scratch.inverse.set(inOut).invert());",
+     "        Quaternionf delta = scratch.delta.set(inOut).mul(scratch.inverse.set(ref).invert());"),
+    (NODES,
+     "Apply Limits puts the clamped delta back without inverting it",
+     LIMIT_MATH,
+     "        inOut.set(scratch.clamped).invert().mul(ref).normalize();",
+     "        inOut.set(scratch.clamped).mul(ref).normalize();"),
+    (NODES,
+     "Apply Limits ignores the offset that moves the range",
+     LIMIT_NODE,
+     "            s.min.set(limit.limitMin).add(limit.offset);",
+     "            s.min.set(limit.limitMin);"),
+    (NODES,
+     "Apply Limits writes the clamped bone without carrying its children",
+     LIMIT_NODE,
+     "            Matrix4f world = out.add(joint);",
+     "            Matrix4f world = new Matrix4f();"),
 ]
 
 # label, path, old, new — each is one full GameTest run

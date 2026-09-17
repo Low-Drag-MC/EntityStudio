@@ -751,6 +751,9 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "animgraph registry has CCDIK",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.class));
+        assertTrue(helper, "animgraph registry has Apply Limits",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ApplyLimitsEditorNode.class));
         assertTrue(helper, "animgraph registry has Foot Placement",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class));
