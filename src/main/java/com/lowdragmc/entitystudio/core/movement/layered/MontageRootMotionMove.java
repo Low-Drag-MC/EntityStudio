@@ -31,8 +31,8 @@ import java.util.List;
  * body carried by this and a mesh posed by the graph travel the same distance.
  *
  * <p><b>It ends with its montage.</b> Every tick it asks the mesh whether that montage is still
- * playing and stops being if it is not — {@link #montageStillPlaying}, and the reason nothing else
- * has to remember to end it.
+ * there and stops being if it is not — {@link #montageStillThere}, and the reason nothing else has
+ * to remember to end it.
  *
  * <p>Two things it does not know, on purpose:
  * <ul>
@@ -104,7 +104,7 @@ public final class MontageRootMotionMove extends LayeredMove {
      * The move for a montage that just started playing.
      *
      * <p>Its duration is how long the montage has left at this rate — the backstop behind
-     * {@link #montageStillPlaying}, for a body whose mesh cannot be asked at all.
+     * {@link #montageStillThere}, for a body whose mesh cannot be asked at all.
      *
      * @param montageLength the asset's length, seconds
      */
@@ -137,7 +137,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         if (dt <= 0f || !bind(env.assets)) {
             return false;
         }
-        if (!montageStillPlaying(env)) {
+        if (!montageStillThere(env)) {
             duration = 0f;   // finished as of this tick; the group drops it on the next one
             return false;
         }
@@ -157,9 +157,11 @@ public final class MontageRootMotionMove extends LayeredMove {
     }
 
     /**
-     * <b>Whether the montage this travel belongs to is still playing on the body's mesh</b> —
-     * Unreal's {@code FLayeredMove_AnimRootMotion::GenerateMove} opens with the same question and
-     * ends itself when the answer is no ({@code AnimRootMotionLayeredMove.cpp:42-64}).
+     * <b>Whether the montage this travel belongs to is still on the body's mesh</b> — Unreal's
+     * {@code FLayeredMove_AnimRootMotion::GenerateMove} opens with the same question and ends itself
+     * when the answer is no ({@code AnimRootMotionLayeredMove.cpp:42-64}). Named for what it asks
+     * rather than for Unreal's line, because the second bullet below is a deliberate difference and
+     * a method called {@code ...StillPlaying} would be the wrong promise.
      *
      * <p><b>It is what makes this move the montage's dependant rather than something a message has to
      * come and switch off.</b> Every other way of ending it is somebody telling it to: the player's
@@ -190,7 +192,7 @@ public final class MontageRootMotionMove extends LayeredMove {
      *
      * <p>⚠️ Not asked while resimulating — see {@link MoveEnv#resimulating}.
      */
-    private boolean montageStillPlaying(MoveEnv env) {
+    private boolean montageStillThere(MoveEnv env) {
         if (env.resimulating || env.montages == null) {
             return true;
         }
@@ -203,7 +205,7 @@ public final class MontageRootMotionMove extends LayeredMove {
 
     /**
      * Whether this copy of the move has ever seen its montage on the mesh — see
-     * {@link #montageStillPlaying}.
+     * {@link #montageStillThere}.
      *
      * <p>Transient, and deliberately not carried by {@link #copy()} or the wire: it is an
      * observation this machine made, not part of the state that rolls back, and the one thing a

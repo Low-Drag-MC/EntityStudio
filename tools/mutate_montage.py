@@ -62,7 +62,7 @@ MUTATIONS = [
     ("*MontageRootMotionMoveTest*",
      "a montage's travel never asks whether the montage is still there",
      TRAVEL,
-     "        if (!montageStillPlaying(env)) {\n",
+     "        if (!montageStillThere(env)) {\n",
      "        if (false) {\n"),
 
     ("*MontageRootMotionMoveTest*",

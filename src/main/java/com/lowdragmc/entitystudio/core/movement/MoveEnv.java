@@ -153,7 +153,7 @@ public final class MoveEnv {
      *
      * <p>Unreal's {@code MoverComp->GetPrimaryVisualComponent()->GetAnimInstance()}, which
      * {@code FLayeredMove_AnimRootMotion::GenerateMove} asks every tick so that a montage's travel
-     * ends when the montage does — see {@code MontageRootMotionMove.montageStillPlaying}. Beside
+     * ends when the montage does — see {@code MontageRootMotionMove.montageStillThere}. Beside
      * {@link #assets} rather than folded into it because they answer different questions: one is the
      * library an asset is resolved from, the other is the runtime playing it.
      *
