@@ -215,9 +215,15 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         s.size(spineNames.length, footNames.length);
         s.ikFootRoot.initialize(skeleton, settings.ikFootRootBone.name());
         // empty means Unreal's compact index 0 — see OrientationWarpingSettings.rootBone for why a
-        // rig out of glTF may need to say which bone that is
-        int named = settings.rootBone.name().isEmpty() ? -1 : skeleton.indexOf(settings.rootBone.name());
-        s.rootJoint = named < 0 ? 0 : named;
+        // rig out of glTF may need to say which bone that is.
+        // ⚠️ A name the rig does NOT have is a different thing from no name at all, and must not
+        // land on the same joint 0: on a rig with several top-level bones that is a helper nobody is
+        // skinned to, so a bone renamed in Blender would leave the node reporting an angle,
+        // answering hasEvaluated() and turning something invisible. Every other bone here refuses
+        // the node when it cannot be found; this one now does too.
+        s.rootJoint = settings.rootBone.name().isEmpty()
+                ? 0
+                : skeleton.indexOf(settings.rootBone.name());
 
         s.spineCount = 0;
         for (String name : spineNames) {
@@ -320,7 +326,7 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         // read its own property; this hook is handed no instance, so a pin cannot be evaluated in
         // it — and a version of this that "read" the pin anyway got 0 every time and disabled the
         // node for ever. The angle check is in evaluate, where the pin exists.
-        return s.spineCount != 0 && s.ikFootRoot.isValid() && s.ikFootCount != 0;
+        return s.rootJoint >= 0 && s.spineCount != 0 && s.ikFootRoot.isValid() && s.ikFootCount != 0;
     }
 
     /** Unreal's {@code IsInvalidWarpingAngleDegrees}: 0 and ±180 both warp by nothing. */
@@ -344,7 +350,23 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
     protected void evaluateSkeletalControl(AnimGraphInstance instance, Skeleton skeleton, Bound s,
                                            ModelPose model, LocalPose local, BoneTransforms out) {
         float dt = s.deltaSeconds;
-        axisVector(settings.rotationAxis, s.axis);
+        // ⚠️⚠️⚠️ NEGATED, and this is the whole reason the node turns the way a player expects.
+        //
+        // The angle is the one Calculate Direction and Unreal both produce: positive means the body
+        // is travelling to its RIGHT. Unreal is left-handed with Z up, so a positive rotation about
+        // its up axis carries forward (+X) towards right (+Y) and the two agree for free. This
+        // project is right-handed with Y up, and a rig faces −Z with its right at +X — so a positive
+        // rotation about +Y carries forward towards the body's LEFT, the mirror of what was asked.
+        //
+        // Renaming Unreal's axis Z → Y answers "about which axis" and leaves "in which direction"
+        // wrong, which is a warp that turns the legs to the far side of the travel — and looks, from
+        // behind, exactly like a warp that works, because the magnitude is right.
+        //
+        // Negating here rather than at each use is deliberate: every angle in this node is read and
+        // written about this vector (signedAngle, rotateAxis, rotationAbout, rotateRootMotion), so
+        // one negation turns the node's whole public convention over at once and cannot be applied
+        // an odd number of times. Flattening is unaffected — a plane has no handedness.
+        axisVector(settings.rotationAxis, s.axis).negate();
         s.usedFutureRootMotion = false;
         s.graphDriven = settings.mode == WarpingEvaluationMode.Graph;
 
@@ -546,6 +568,8 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
         sortTurnsByJoint(s);
 
         float cumulative = 0f;
+        float spineBase = 0f;
+        int previousSpine = -1;
         for (int i = 0; i < s.turnCount; i++) {
             Turn turn = s.turns[i];
             float inherited = 0f;
@@ -556,8 +580,25 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
                 }
             }
             if (Float.isNaN(turn.target)) {
+                // ⚠️⚠️ Measured from what the spine hangs under, NOT from the bone above it.
+                //
+                // Unreal takes −angle × alpha × weight off EVERY spine bone, so each one gives back
+                // its own share of the SAME whole turn. Written as targets that is
+                // base × (1 − running total of the weights), where base is the orientation at the
+                // top of the chain. Using the bone above instead multiplies the fractions together:
+                // three bones at a third each come out 2/3, 2/9, 0 instead of 2/3, 1/3, 0 — the
+                // middle of the spine short by a third of its share, the ends right.
+                //
+                // ⚠️ Two bones is the one length where the two agree (½ × ½ = 1 − ½), and two bones
+                // is what a fixture reaches for, so this is invisible until a rig has three. Unreal's
+                // own mannequin has spine_01..03.
+                if (previousSpine < 0 || !isAncestor(skeleton, previousSpine, turn.joint)) {
+                    cumulative = 0f;        // a second chain under the same root starts its own
+                    spineBase = inherited;
+                }
                 cumulative = Math.min(1f, cumulative + weightOf(s, turn.joint));
-                turn.target = inherited * (1f - cumulative);
+                turn.target = spineBase * (1f - cumulative);
+                previousSpine = turn.joint;
             }
             s.m1.set(model.matrix(turn.joint));
             for (int a = 0; a < i; a++) {
@@ -627,13 +668,16 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
                 .mulAffine(scratch.translation(-pivot.x, -pivot.y, -pivot.z), dest);
     }
 
-    /** Unreal's {@code GetAxisVector}, with its Z read as this project's Y. */
-    private static void axisVector(BoneAxis axis, Vector3f dest) {
-        switch (axis) {
+    /**
+     * Unreal's {@code GetAxisVector}, with its Z read as this project's Y — the axis itself, before
+     * the handedness correction its one caller applies.
+     */
+    private static Vector3f axisVector(BoneAxis axis, Vector3f dest) {
+        return switch (axis) {
             case X -> dest.set(1f, 0f, 0f);
             case Z -> dest.set(0f, 0f, 1f);
             default -> dest.set(0f, 1f, 0f);
-        }
+        };
     }
 
     /** Drops whatever part of {@code v} lies along the axis — Unreal flattens both inputs. */

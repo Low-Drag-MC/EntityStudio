@@ -89,19 +89,27 @@ public class OrientationWarpingScenario implements UIScenario {
                         && Math.abs(Math.abs(bound.appliedAngleDegrees()) - STRAFE_ANGLE) < 25f;
             });
             g.screenshot("20_strafing_left");
+            // ⚠️ Against the body's OWN travel, read here rather than against STRAFE_ANGLE: the
+            // wait above already knows the magnitude is 90, so comparing to 90 again would be its
+            // echo. What is unproven until here is that the node turned the legs the way the body
+            // is going and not the mirror of it — a sign the wait cannot see.
             g.check("the node applied the angle the body is actually travelling at", ctx -> {
                 var bound = bound(ctx);
                 if (bound == null) {
                     return false;
                 }
-                ctx.log("applied " + bound.appliedAngleDegrees() + "°, target " + bound.targetAngleDegrees());
-                return Math.abs(Math.abs(bound.appliedAngleDegrees()) - STRAFE_ANGLE) < 25f;
+                float travelling = travelDegrees(ctx);
+                ctx.log("applied " + bound.appliedAngleDegrees() + "°, target " + bound.targetAngleDegrees()
+                        + ", travelling at " + travelling + "°");
+                return Math.abs(wrap(bound.appliedAngleDegrees() - travelling)) < 25f;
             });
-            g.check("the lower body came round onto the travel", ctx ->
-                    turnedDegrees(ctx, SwordSet.HF_MAN.pelvisBone()) > 45f);
+            g.check("the lower body came round onto the travel, on the side it is travelling", ctx -> {
+                float turned = turnedDegrees(ctx, SwordSet.HF_MAN.pelvisBone());
+                return Math.abs(turned) > 45f && Math.signum(turned) == Math.signum(travelDegrees(ctx));
+            });
             // ⚠️ The gate: a character that had simply spun round would pass everything above.
             g.check("and the chest did not, which is what makes it a warp", ctx ->
-                    turnedDegrees(ctx, "Chest") < 25f);
+                    Math.abs(turnedDegrees(ctx, "Chest")) < 25f);
             g.step("let go", ctx -> HeldKeys.release(ctx.mc().player));
         });
 
@@ -113,27 +121,63 @@ public class OrientationWarpingScenario implements UIScenario {
                 ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
     }
 
-    /** How far a bone's forward has been turned off the body's facing, degrees. */
+    /**
+     * How far a bone's forward has been turned off the body's facing — <b>signed</b>, positive to
+     * the body's right, the same convention as {@code Calculate Direction} and the angle the node
+     * reports.
+     *
+     * <p>⚠️⚠️ <b>{@link Float#NaN} when it cannot be read</b>, never 0. The gate this feeds is
+     * "the chest did NOT turn", i.e. {@code < 25}, and a helper that answered 0 for a bone it could
+     * not find would make that gate pass on a rig with no chest at all — the loudest assertion in
+     * the scenario, satisfied by measuring nothing. NaN fails every comparison, so an unreadable
+     * bone is red on both sides.
+     */
     private static float turnedDegrees(TestContext ctx, String bone) {
         var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
         var bound = bound(ctx);
         if (blueprint == null || bound == null) {
-            return 0f;
+            return Float.NaN;
         }
         var pose = bound.model();
         int joint = blueprint.instance().binding().skeleton().indexOf(bone);
         if (joint < 0) {
-            return 0f;
+            return Float.NaN;
         }
         var forward = pose.matrix(joint).transformDirection(new org.joml.Vector3f(0f, 0f, -1f));
         forward.y = 0f;
         if (forward.lengthSquared() < 1e-6f) {
-            return 0f;
+            return Float.NaN;
         }
         forward.normalize();
-        float degrees = (float) Math.toDegrees(Math.atan2(-forward.x, -forward.z));
+        // atan2(x, −z): the rig faces −Z with its right at +X, so this is positive to the right —
+        // the convention Calculate Direction, the node's angle and travelDegrees all use
+        float degrees = (float) Math.toDegrees(Math.atan2(forward.x, -forward.z));
         ctx.log(bone + " is turned " + degrees + "° off the body's facing");
-        return Math.abs(degrees);
+        return degrees;
+    }
+
+    /**
+     * The direction the body is actually travelling, in degrees off its own facing — the scenario's
+     * own answer to the question {@code Calculate Direction} answers inside the graph, computed from
+     * the host's velocity so that the node's number has something independent to be checked against.
+     * NaN while it is not moving.
+     */
+    private static float travelDegrees(TestContext ctx) {
+        var player = ctx.mc().player;
+        if (player == null) {
+            return Float.NaN;
+        }
+        var velocity = player.getDeltaMovement();
+        if (velocity.x * velocity.x + velocity.z * velocity.z < 1e-6) {
+            return Float.NaN;
+        }
+        double travel = Math.toDegrees(Math.atan2(-velocity.x, velocity.z));
+        return wrap((float) (travel - player.getYRot()));
+    }
+
+    /** Degrees folded into −180…180, so that a difference either side of the seam is small. */
+    private static float wrap(float degrees) {
+        return (float) (((degrees + 180.0) % 360.0 + 360.0) % 360.0 - 180.0);
     }
 
     private static OrientationWarpingNode node(TestContext ctx) {
