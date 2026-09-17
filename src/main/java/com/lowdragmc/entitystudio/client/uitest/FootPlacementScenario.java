@@ -61,6 +61,7 @@ public class FootPlacementScenario implements UIScenario {
     private static final String GIZMO_WAS_ON = "es.feet.gizmo_was_on";
     private static final String FLOOR_WAS_ON = "es.feet.floor_was_on";
     private static final String START_Y = "es.feet.start_y";
+    private static final String RESOLVE_POLLS = "es.feet.resolve_polls";
     private static final String START_POS = "es.feet.start_pos";
     private static final String STEPS = "es.feet.steps";
     /** What the node said of the feet and the pelvis, frame by frame, all the way up. */
@@ -602,13 +603,38 @@ public class FootPlacementScenario implements UIScenario {
         });
         EsUiTest.frameSubject(s);
         s.group("walking up the stairs", g -> {
-            // ⚠️ 30 s, not 15: this waits for a character to be built, spawned and bound, which is
-            // setup rather than anything being measured, and three shards building one at the same
-            // time made 15 marginal — it errored on one run of the seven and passed on the next.
-            // A wait that is only sometimes long enough is a red run that says nothing.
-            g.timeoutMs(30_000).waitUntil("the graph resolves, feet and all", ctx -> {
-                FootPlacementNode.Bound bound = bound(EsUiTest.studioBlueprint(ctx));
-                return bound != null && bound.legCount() == 2 && bound.leg(0).isValid() && bound.leg(1).isValid();
+            // ⚠️ 60 s, and the number has now moved twice for the same reason. This waits for a
+            // character to be BUILT (every attack writes a derived clip), spawned and bound —
+            // setup, not anything being measured. 15 s went marginal when the install got heavier;
+            // 30 s held for a seven-scenario run and then errored on a full 42-scenario sweep at
+            // four shards, where every job is competing for the same disk and cores; 60 s errored
+            // on the next full sweep the same way, on a run that passed on its own.
+            // ⚠️⚠️ A wait that is only sometimes long enough is a red run that says nothing about
+            // the code — so the rule here is to make it comfortably longer than the worst measured
+            // case rather than to shave it.
+            // ⚠️⚠️⚠️ And it says WHAT it is waiting for. This wait has now expired three times at
+            // three different timeouts and the report could not tell "the entity never arrived"
+            // from "it has no blueprint" from "the blueprint has no instance" from "the legs never
+            // resolved" — four different faults behind one message, which is why raising the number
+            // was the only move available each time. One line every two seconds costs nothing on a
+            // green run and names the missing half on a red one.
+            g.timeoutMs(150_000).waitUntil("the graph resolves, feet and all", ctx -> {
+                var blueprint = EsUiTest.studioBlueprint(ctx);
+                FootPlacementNode.Bound bound = bound(blueprint);
+                if (bound != null && bound.legCount() == 2 && bound.leg(0).isValid() && bound.leg(1).isValid()) {
+                    return true;
+                }
+                Integer seen = ctx.get(RESOLVE_POLLS);
+                int polls = seen == null ? 1 : seen + 1;
+                ctx.put(RESOLVE_POLLS, polls);
+                if (polls % 40 == 0) {
+                    ctx.log("still waiting: entity " + (EsUiTest.studioEntity(ctx) != null)
+                            + ", blueprint " + (blueprint != null)
+                            + ", instance " + (blueprint != null && blueprint.instance() != null)
+                            + ", bound " + (bound != null)
+                            + ", legs " + (bound == null ? -1 : bound.legCount()));
+                }
+                return false;
             });
             g.step("remember where it stands", ctx -> {
                 ctx.put(START_Y, (double) EsUiTest.studioEntity(ctx).getY());

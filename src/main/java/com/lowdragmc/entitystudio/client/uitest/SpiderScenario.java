@@ -51,6 +51,8 @@ public class SpiderScenario implements UIScenario {
     private static final String PREFAB = "es.spider.prefab";
     private static final String START_POS = "es.spider.start";
     private static final String STATS = "es.spider.stats";
+    /** Which of the NPC's legs has found ground at any point so far — see the wait that fills it. */
+    private static final String NPC_GROUNDED = "es.spider.npc_grounded";
     /**
      * Six, and a count that says so — a rig that lost a leg must not read as a passing run.
      *
@@ -158,7 +160,11 @@ public class SpiderScenario implements UIScenario {
                 var player = ctx.mc().player;
                 double width = player.getBoundingBox().getXsize();
                 ctx.log("body box " + width + " wide, " + player.getBoundingBox().getYsize() + " tall");
-                return width > 2f;
+                // ⚠️ Not "> BODY_WIDTH": the example's own number IS 2.0, and an assertion at the
+                // exact value it is testing for fails on equality. What this is distinguishing is a
+                // spider-sized box from the player's 0.6, so it asks for a number no player box can
+                // reach and no plausible spider box can miss.
+                return width > 1.5f;
             });
             g.step("remember where it stands", ctx -> {
                 var player = ctx.mc().player;
@@ -327,24 +333,51 @@ public class SpiderScenario implements UIScenario {
             g.settleMs(1500);
             frameFromBehind(g, 4, 2.2, 1.8, 14f);
             g.screenshot("60_spider_npc_walking");
-            // ⚠️ Waited for, not sampled once: a leg at the top of its swing over the ledge's edge
-            // legitimately has nothing under it for a frame or two, and a single snapshot of that
-            // is a red run on a body that is working. The wait is the assertion — it fails loudly
-            // if the six never line up.
-            g.timeoutMs(10_000).waitUntil("the loose one walks on all six of its legs too", ctx -> {
+            // ⚠️⚠️⚠️ Six legs OVER TIME, not six legs in one frame. The first version waited for
+            // one frame in which all six had ground at once, and that is hostage to gait: this
+            // body walks a ledge, a leg at the top of its swing over the edge legitimately has
+            // nothing under it, and with six legs out of phase the moment when none of them is
+            // mid-swing may simply never come. It expired at 10 s and again at 30 s, on runs that
+            // passed on their own — which reads as a slow client and is nothing of the kind.
+            // What the claim actually is — "it walks on all six" — is that every leg finds ground
+            // at SOME point, and that is what this now waits for.
+            g.timeoutMs(30_000).waitUntil("the loose one walks on all six of its legs too", ctx -> {
                 FootPlacementNode.Bound bound = bound(EsUiTest.studioBlueprint(ctx));
                 if (bound == null || bound.legCount() != LEGS) {
                     return false;
                 }
+                boolean[] ever = ctx.get(NPC_GROUNDED);
+                if (ever == null) {
+                    ever = new boolean[LEGS];
+                    ctx.put(NPC_GROUNDED, ever);
+                }
                 int found = 0;
+                StringBuilder missing = new StringBuilder();
                 for (int i = 0; i < LEGS; i++) {
-                    if (bound.leg(i).groundFound()) {
+                    ever[i] |= bound.leg(i).groundFound();
+                    if (ever[i]) {
                         found++;
+                    } else {
+                        missing.append(missing.isEmpty() ? "" : ", ").append(i);
                     }
+                }
+                // ⚠️ And it says WHICH leg never found ground — a red run that only says "six legs"
+                // cannot tell a body walking on five from a graph that never came up at all.
+                if (found < LEGS) {
+                    ctx.log("legs still without ground: " + missing);
                 }
                 return found == LEGS;
             });
         });
+
+        // ⚠️ Hand the client back the way it was found. Scenarios in one job share a client, and
+        // F3+B is GLOBAL: left on, every screenshot a later scenario takes has white hitbox lines
+        // through it. Measured — es_swim's three pixel assertions failed in a sweep and passed on
+        // its own, which reads as a flaky neighbour and is nothing of the kind. Every other
+        // scenario that turns this on turns it off again (ColliderOutline, Ribbon); this one did
+        // not.
+        s.step("turn F3+B back off", ctx -> ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+        EsUiTest.clearSubjects(s);
     }
 
     /** Stands the camera behind and above the spawned spider, where all eight legs are in shot. */
