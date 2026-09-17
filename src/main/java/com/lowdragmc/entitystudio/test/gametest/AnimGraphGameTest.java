@@ -766,6 +766,9 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "animgraph registry has Stride Warping",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.class));
+        assertTrue(helper, "animgraph registry has Orientation Warping",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OrientationWarpingEditorNode.class));
         assertTrue(helper, "rule registry has Result",
                 TransitionRuleGraph.NODE_REGISTRY.getNodeClasses().contains(RuleResultEditorNode.class));
         assertTrue(helper, "rule registry has State Time",
@@ -1665,7 +1668,64 @@ public final class AnimGraphGameTest {
         assertEveryFieldListed(helper, "StrideWarpingSettings",
                 com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingSettings.class,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.settingsFields());
+        assertEveryControlDiscovered(helper);
         helper.succeed();
+    }
+
+    /**
+     * The same guarantee for <b>every</b> skeletal control in the registry, found rather than listed.
+     *
+     * <p>⚠️⚠️⚠️ The block above is a hand-written list of ten, and a list is what its author
+     * remembered. The eleventh control shipped with no row check at all and the suite stayed green —
+     * the same shape as the check that asked the two nodes I had wired whether they were wired
+     * (doc 36 §9.14). This walks the node registry instead, so a control cannot be added without
+     * being checked.
+     *
+     * <p>The convention it relies on is the one all of them already follow: a control with a
+     * settings table holds it in a {@code static DEFAULTS} field and lists its fields from a
+     * {@code static settingsFields()}. A control with no table (Apply Limits, which is nothing but
+     * a row list) has neither and is skipped — but a control with one and not the other is the
+     * mistake this is here to catch.
+     */
+    private static void assertEveryControlDiscovered(GameTestHelper helper) {
+        int checked = 0;
+        for (Class<?> nodeClass : com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph.NODE_REGISTRY
+                .getNodeClasses()) {
+            if (!com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SkeletalControlEditorNode.class
+                    .isAssignableFrom(nodeClass)) {
+                continue;
+            }
+            java.lang.reflect.Field defaults = null;
+            for (var field : nodeClass.getDeclaredFields()) {
+                if ("DEFAULTS".equals(field.getName())
+                        && java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                    defaults = field;
+                }
+            }
+            java.lang.reflect.Method fields = null;
+            try {
+                fields = nodeClass.getDeclaredMethod("settingsFields");
+            } catch (NoSuchMethodException ignored) {
+                // a control with no settings table — see the note above
+            }
+            if (defaults == null && fields == null) {
+                continue;
+            }
+            assertTrue(helper, nodeClass.getSimpleName()
+                    + " has a DEFAULTS table and a settingsFields() listing it, or neither",
+                    defaults != null && fields != null);
+            try {
+                @SuppressWarnings("unchecked")
+                List<String> listed = (List<String>) fields.invoke(null);
+                assertEveryFieldListed(helper, nodeClass.getSimpleName(), defaults.getType(), listed);
+                checked++;
+            } catch (ReflectiveOperationException e) {
+                assertTrue(helper, nodeClass.getSimpleName() + " settingsFields() is readable: " + e, false);
+            }
+        }
+        // ⚠️ The gate: a registry that answered with nothing would pass every assertion above.
+        assertTrue(helper, "the registry actually held skeletal controls to check, found " + checked,
+                checked >= 10);
     }
 
     /** Both directions: every field of the class is listed once, and every name listed is a field. */
