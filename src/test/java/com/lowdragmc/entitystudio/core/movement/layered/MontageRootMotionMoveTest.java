@@ -86,6 +86,14 @@ class MontageRootMotionMoveTest {
         };
     }
 
+    /** Runs a stopped montage's blend-out out, so that its instance is let go. */
+    private static void drain(MontagePlayer montages) {
+        for (int step = 0; step < 20 && !montages.instances().isEmpty(); step++) {
+            montages.advance(0.05f);
+        }
+        assertTrue(montages.instances().isEmpty(), "the montage has gone");
+    }
+
     /** A player that can resolve the given clips — what the mesh of the body is running. */
     static MontagePlayer player(Clip... clips) {
         return new MontagePlayer(name -> {
@@ -285,14 +293,6 @@ class MontageRootMotionMoveTest {
         assertTrue(group.isEmpty(), "the move ended itself, with nobody having cancelled it");
     }
 
-    /** Runs a stopped montage's blend-out out, so that its instance is let go. */
-    private static void drain(MontagePlayer montages) {
-        for (int step = 0; step < 20 && !montages.instances().isEmpty(); step++) {
-            montages.advance(0.05f);
-        }
-        assertTrue(montages.instances().isEmpty(), "the montage has gone");
-    }
-
     /**
      * ⚠️⚠️ The other side of it, and the reason this is not simply Unreal's line transcribed.
      *
@@ -350,6 +350,13 @@ class MontageRootMotionMoveTest {
         assertEquals(4f, out.velocity.x, EPS, "the replayed tick carries the body as the first run did");
         generate(group, 0.05f);
         assertFalse(group.isEmpty(), "and the replay has not ended a move the original run kept");
+
+        // ⚠️ The control, in the same fixture: it is the flag keeping this move alive and not some
+        // accident of the montage still being findable — the tick after the replay ends it.
+        env.resimulating = false;
+        assertNull(generate(group, 0.05f));
+        generate(group, 0.05f);
+        assertTrue(group.isEmpty(), "the first tick that is not a replay ends it");
     }
 
     /**

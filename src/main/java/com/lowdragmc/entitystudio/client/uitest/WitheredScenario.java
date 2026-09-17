@@ -1142,12 +1142,14 @@ public class WitheredScenario implements UIScenario {
                 return asked > 5.0 && ctx.<Double>get(HELD_MASH_FREE + ".asked") < 1.0;
             });
             // ⚠️⚠️⚠️ The invariant is that the attack KEEPS ITS LUNGE, not that the held run stays
-            // put. Read the first reproduction the wrong way round and it looks like held travel is
-            // the fault; the numbers say otherwise — a healthy chain from a standstill carries the
-            // body about 1.45 blocks (see the group above), the held run did 1.46, and the free run
-            // did 0.19. It is the LUNGE that goes missing, intermittently, and when it does the
-            // montage plays on the spot while whatever the player is holding walks them through it.
-            // That is both reports at once: an attack that plays on the spot, and a body that walks through it.
+            // put. Read the report the wrong way round and it looks like held travel is the fault;
+            // the numbers say otherwise — a chain out of a dodge carries the body 7.03 with the
+            // keys down and 7.06 with them up, and a mash with no dodge in front of it does 7.07.
+            // What a player reports as "the attack plays on the spot and I walk through it" is the
+            // lunge going missing, not the keys adding anything.
+            //
+            // ⚠️ Those three numbers replaced 1.46 / 0.19 / "about 1.45", which were taken over
+            // two thirds of a second and are what made this check unreadable — DODGE_MASH_POLLS.
             g.check("the chain kept its lunge in both runs", ctx -> {
                 double free = ctx.get(HELD_MASH_FREE);
                 double held = ctx.get(HELD_MASH_HELD);
@@ -1357,31 +1359,15 @@ public class WitheredScenario implements UIScenario {
     }
 
     /**
-     * One click: the press and the release as two steps.
-     *
-     * <p>⚠️ Two steps because a key that goes down and up inside one of them is one frame's worth of
-     * both, and the action's {@code Started} is an edge. It is also why a <i>held</i> button cannot
-     * chain a combo on its own — which is the behaviour wanted.
-     */
-    /**
      * A dodge taken with {@code forward} held — so the hold cuts it short through its cancel window
      * — and the attack button mashed from that moment on, for as long as the chain runs.
      *
      * <p>Records how far the body travelled from the frame the first attack appeared, and how much
      * movement was being <b>asked for</b> over the same span. The second is the control: two runs
      * that travel the same distance prove nothing if the held one was not actually holding.
+     *
+     * @param dodge false for the control run, which mashes the same way with nothing in front of it
      */
-    /** Everything one mash run recorded, on one line — the numbers two runs are compared by. */
-    private static String mashSummary(TestContext ctx, String into) {
-        return "carried " + ctx.<Double>get(into) + " through "
-                + ctx.<java.util.List<String>>get(into + ".stages") + ", live "
-                + ctx.<Integer>get(into + ".live") + "/" + ctx.<Integer>get(into + ".polls")
-                + " polls, ComboWindow open " + ctx.<Integer>get(into + ".combo")
-                + ", fading " + ctx.<Integer>get(into + ".cut")
-                + ", fewest carrying " + ctx.<Integer>get(into + ".carry")
-                + ", last move " + ctx.<String>get(into + ".move");
-    }
-
     private static void heldDodgeThenMash(ScenarioBuilder g, String label, float forward, String into,
                                           boolean dodge) {
         g.timeoutMs(10_000).waitUntil(label + ": nothing is playing", ctx -> {
@@ -1391,7 +1377,7 @@ public class WitheredScenario implements UIScenario {
         });
         g.settleMs(600).step(label + ": settle", ctx -> release(ctx));
         // the dodge, taken with the direction already down: shift and the direction together
-        g.step(label + ": dodge while holding", ctx -> {
+        g.step(label + (dodge ? ": dodge while holding" : ": take the direction, no dodge"), ctx -> {
             LocalPlayer player = ctx.mc().player;
             if (player != null) {
                 HeldKeys.hold(player, forward, 0f, dodge);
@@ -1413,14 +1399,16 @@ public class WitheredScenario implements UIScenario {
             ctx.put(into + ".reanchors", 0);
             ctx.put(into + ".lag", 0f);
             ctx.put(into + ".move", "");
-            // ⚠️⚠️⚠️ What the travel number cannot tell apart. A chain that ADVANCED through its
-            // three stages and one that RESTARTED stage one over and over both come out as "less
-            // than a stage's lunge", because the stages of this flourish do not all travel the same
-            // way — so the distance alone cannot say which happened, and reading it as a missing
-            // lunge is a guess. The instance ids say it outright: one id is a chain, a new id every
-            // press is the chain being replayed from the start.
-            ctx.put(into + ".plays", new java.util.ArrayList<Integer>());
+            // ⚠️⚠️⚠️ What the travel number cannot tell apart, and the reason this group was read
+            // wrong for a day. A chain that ADVANCED through its stages and one that RESTARTED
+            // stage one over and over both come out as "less than a stage's lunge" — the stages of
+            // this flourish do not all travel the same way — so the distance alone cannot say which
+            // happened. `instance:section` says it outright: one id walking 1, 2, 3 is a chain; a
+            // new id on every press is the chain being replayed from its start; one id stuck on 1
+            // is what a window too short to reach a section boundary looks like.
             ctx.put(into + ".stages", new java.util.ArrayList<String>());
+            // and the two gates the chain is advanced through, so a stalled chain can be told from a
+            // shut window without guessing which it was
             ctx.put(into + ".combo", 0);
             ctx.put(into + ".cancel", 0);
             ctx.put(into + ".cut", 0);
@@ -1461,16 +1449,11 @@ public class WitheredScenario implements UIScenario {
             }
             var light = lightInstance(ctx);
             if (light != null && !light.isPlaying()) {
-                // ⚠️ live but no longer ADVANCING: the chain has been told to stop and is fading,
-                // which is what Montage Is Playing answers no to — so canAdvance says no whatever
-                // the window says, and every press in the rest of it is buffered and lost
+                // there but fading: the chain is still listed, and Montage Is Playing — which the
+                // script's "can I advance" reads — already answers no for it
                 ctx.put(into + ".cut", ctx.<Integer>get(into + ".cut") + 1);
             }
             if (light != null) {
-                java.util.List<Integer> plays = ctx.get(into + ".plays");
-                if (plays.isEmpty() || plays.get(plays.size() - 1) != light.instanceId()) {
-                    plays.add(light.instanceId());
-                }
                 java.util.List<String> stages = ctx.get(into + ".stages");
                 String stage = light.instanceId() + ":" + light.currentSection();
                 if (stages.isEmpty() || !stages.get(stages.size() - 1).equals(stage)) {
@@ -1532,6 +1515,24 @@ public class WitheredScenario implements UIScenario {
         g.step(label + ": release", ctx -> release(ctx));
     }
 
+    /** Everything one mash run recorded, on one line — the numbers two runs are compared by. */
+    private static String mashSummary(TestContext ctx, String into) {
+        return "carried " + ctx.<Double>get(into) + " through "
+                + ctx.<java.util.List<String>>get(into + ".stages") + ", live "
+                + ctx.<Integer>get(into + ".live") + "/" + ctx.<Integer>get(into + ".polls")
+                + " polls, ComboWindow open " + ctx.<Integer>get(into + ".combo")
+                + ", fading " + ctx.<Integer>get(into + ".cut")
+                + ", fewest carrying " + ctx.<Integer>get(into + ".carry")
+                + ", last move " + ctx.<String>get(into + ".move");
+    }
+
+    /**
+     * One click: the press and the release as two steps.
+     *
+     * <p>⚠️ Two steps because a key that goes down and up inside one of them is one frame's worth of
+     * both, and the action's {@code Started} is an edge. It is also why a <i>held</i> button cannot
+     * chain a combo on its own — which is the behaviour wanted.
+     */
     private static void click(ScenarioBuilder g, String label) {
         g.step(label, ctx -> HeldKeys.raw(WitheredInputExample.ATTACK_KEY));
         g.settleMs(120).step(label + " :let go", ctx -> release(ctx));

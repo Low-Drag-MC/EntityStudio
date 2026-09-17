@@ -1872,13 +1872,17 @@ public abstract class MovementComponent extends ESComponent
      * <p>This tree's, not the entity's: a sword hanging off a hand plays its own montages and a
      * montage of the <i>character's</i> travel must not be ended by one of them finishing. The
      * lookup is the boundary-respecting one, so a nested prefab's is out of reach for the same
-     * reason. Cached by structure epoch like {@link #bodyShape()}.
+     * reason.
      *
      * <p>⚠️ From the tree's <b>root</b>, not from this component's own object, which is the one
      * difference from {@link #bodyShape()}: a body shape belongs to whatever object carries the
      * mover, while the blueprint is the tree's and is usually above it. Searching from here would
      * find nothing on a mover mounted below the root — and find nothing <i>quietly</i>, since a
      * mover with no montages to ask simply never ends a travel early.
+     *
+     * <p>Cached by the root it was found under <b>and</b> that root's structure epoch: an epoch is
+     * only unique within one object, so keying on the number alone would keep a previous tree's
+     * blueprint across a re-adoption whenever the two happened to agree.
      */
     @Nullable
     private com.lowdragmc.entitystudio.core.montage.MontagePlayer montagePlayer() {
@@ -1888,9 +1892,10 @@ public abstract class MovementComponent extends ESComponent
             return null;
         }
         int epoch = root.structureEpoch();
-        if (epoch != blueprintEpoch) {
+        if (root != blueprintOf || epoch != blueprintEpoch) {
             blueprint = root.getComponentInChildren(
                     com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+            blueprintOf = root;
             blueprintEpoch = epoch;
         }
         var found = blueprint;
@@ -1899,6 +1904,8 @@ public abstract class MovementComponent extends ESComponent
 
     @Nullable
     private transient com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent blueprint;
+    @Nullable
+    private transient ESObject blueprintOf;
     private transient int blueprintEpoch = -1;
 
     // the tree's library, in the shape a montage root-motion move reads; rebuilt only when the
