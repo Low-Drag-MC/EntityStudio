@@ -78,13 +78,23 @@ public class OrientationWarpingEditorNode extends SkeletalControlEditorNode {
                     .withDefaultValue("")
                     .showInInspectorOnly().withoutConfigurator().build();
         }
-        // ⚠️ A clip REFERENCE, not a picker: this is Unreal's CurrentAnimAsset, which its own graph
-        // wires by hand. What it is for is the look-ahead (targetTime), and a node without one still
-        // warps — it just cannot see past the frame it is on.
+        // Unreal's CurrentAnimAsset, which its own graph wires by hand. What it is for is the
+        // look-ahead (targetTime), and a node without one still warps — it just cannot see past the
+        // frame it is on. ⚠️ It needs a row of its own: an option with neither a pin nor a
+        // configurator is one an author can never set, and targetTime, preferFutureRootMotion and
+        // the whole look-ahead branch are reachable only through it.
         context.addOption("currentClip", TypeHandles.STRING)
-                .withDisplayName(Component.translatable("es.orientation_warping.current_clip"))
+                .withDisplayName(Component.empty())
                 .withDefaultValue("")
-                .showInInspectorOnly().withoutConfigurator().build();
+                .withConfigurable((value, type) -> com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
+                        group.addConfigurator(new com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator<>(
+                                "es.orientation_warping.current_clip",
+                                () -> value.getValue() instanceof String s ? s : "",
+                                value::setValue,
+                                com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE,
+                                com.lowdragmc.entitystudio.core.clip.Clip.class,
+                                ref -> com.lowdragmc.lowdraglib2.gui.texture.Icons.FILE))))
+                .showInInspectorOnly().build();
     }
 
     @Override
@@ -162,6 +172,11 @@ public class OrientationWarpingEditorNode extends SkeletalControlEditorNode {
     @Override
     public List<BoneRef> boneReferences() {
         List<BoneRef> refs = new ArrayList<>();
+        // ⚠️ rootBone is here for the reason the setting exists at all: a name that resolves to
+        // nothing falls back to joint 0, which on a rig with several top-level bones is a helper
+        // nobody is skinned to — the node then reports an angle and turns something invisible.
+        // Unvalidated, a typo and an empty box produce the same silent success.
+        refs.add(new BoneRef("rootBone", "es.orientation_warping.root_bone", boneOption("rootBone")));
         refs.add(new BoneRef("ikFootRootBone", "es.orientation_warping.ik_foot_root_bone",
                 boneOption("ikFootRootBone")));
         for (WarpBoneRow row : spineBones()) {

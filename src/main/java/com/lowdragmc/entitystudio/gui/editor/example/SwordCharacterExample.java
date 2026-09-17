@@ -1026,6 +1026,11 @@ public final class SwordCharacterExample {
                 .OrientationWarpingEditorNode.class, new Vector2f(-310, 220));
         setOption(warp, "rootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
         setOption(warp, "ikFootRootBone", com.lowdragmc.entitystudio.core.skeleton.BoneName.of(set.pelvisBone()));
+        // ⚠️ This one turns the pelvis, the spine and both IK markers — every bone a full-body
+        // montage claims — so it hands them over like the other three controls do. Left out, an
+        // attack played while strafing keeps having its legs pulled onto the travel direction
+        // underneath it, which is doc 36 §9.14 all over again on a second prefab.
+        handOverTheLegsToFullBodyMontages(warp);
         // Root → Torso → Chest: the two bones above the pelvis share one whole counter-turn, so the
         // chest ends up facing the camera however far the hips came round
         StringBuilder spine = new StringBuilder();
