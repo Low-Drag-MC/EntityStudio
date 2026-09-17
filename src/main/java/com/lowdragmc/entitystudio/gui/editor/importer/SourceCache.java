@@ -78,14 +78,10 @@ public final class SourceCache {
     private static <T> void attach(Resource<T> resource, String kind) {
         long started = System.nanoTime();
         var instance = resource.getResourceInstance();
-        long built = System.nanoTime();
         var provider = new CacheResourceProvider<>(instance, kind);
-        long scanned = System.nanoTime();
         instance.addBuiltinProvider(provider);
-        EntityStudio.LOGGER.info("[studio]   {} {} in {} ms (instance {} ms, scan {} ms, attach {} ms)",
-                provider.size(), kind, (System.nanoTime() - started) / 1_000_000,
-                (built - started) / 1_000_000, (scanned - built) / 1_000_000,
-                (System.nanoTime() - scanned) / 1_000_000);
+        EntityStudio.LOGGER.info("[studio]   {} {} in {} ms", provider.size(), kind,
+                (System.nanoTime() - started) / 1_000_000);
     }
 
     public static File sourcesDir() {
