@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import net.minecraft.network.chat.Component;
@@ -39,10 +38,9 @@ public class StrideWarpingEditorNode extends SkeletalControlEditorNode {
             List.of("orientStrideDirectionUsingFloorNormal", "compensateIkUsingFkThighRotation", "clampIkUsingFkLimits");
     static final List<String> TABLE_FIELDS =
             List.of("floorNormalDirection", "gravityDirection", "strideScaleModifier", "pelvisSolver");
-    /** The rows of a list travel as ONE string option, separated by {@code ;}. */
-    public static final String ROW_SEPARATOR = AnimDynamicsEditorNode.ROW_SEPARATOR;
-
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
+    private final RowListOption<StrideWarpingFootDefinition> footRows = new RowListOption<>(
+            this, "feet", StrideWarpingFootDefinition::parse, StrideWarpingFootDefinition::write);
 
     @Override
     public String irTypeId() {
@@ -117,40 +115,15 @@ public class StrideWarpingEditorNode extends SkeletalControlEditorNode {
         return fields;
     }
 
-    // ---- the feet, as a list (the same caching as Leg IK's, for the same reason)
-
-    private List<StrideWarpingFootDefinition> feetCache = List.of();
-    private String feetCacheFor = null;
+    // ---- the feet, as a list
 
     public List<StrideWarpingFootDefinition> feet() {
-        String packed = readStringOption("feet", "");
-        if (!packed.equals(feetCacheFor)) {
-            List<StrideWarpingFootDefinition> parsed = new ArrayList<>();
-            for (String part : packed.split(ROW_SEPARATOR)) {
-                if (!part.isBlank()) {
-                    parsed.add(StrideWarpingFootDefinition.parse(part.trim()));
-                }
-            }
-            feetCache = parsed;
-            feetCacheFor = packed;
-        }
-        return feetCache;
+        return footRows.get();
     }
 
     /** Written by the list editor: the rows it now holds, packed back into the option. */
     public void setFeet(List<StrideWarpingFootDefinition> feet) {
-        StringBuilder packed = new StringBuilder();
-        for (StrideWarpingFootDefinition foot : feet) {
-            if (!packed.isEmpty()) {
-                packed.append(ROW_SEPARATOR);
-            }
-            packed.append(StrideWarpingFootDefinition.write(foot));
-        }
-        feetCache = new ArrayList<>(feet);
-        feetCacheFor = packed.toString();
-        if (getNodeModel() instanceof NodeModel model) {
-            setOptions(model, java.util.Map.of("feet", feetCacheFor));
-        }
+        footRows.set(feet);
     }
 
     @Override

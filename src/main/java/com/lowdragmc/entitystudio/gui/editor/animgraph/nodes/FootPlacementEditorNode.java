@@ -3,11 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition;
 import com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementSettings;
-import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import net.minecraft.network.chat.Component;
 
@@ -35,9 +33,9 @@ public class FootPlacementEditorNode extends SkeletalControlEditorNode {
     public static final String PELVIS_CATEGORY = "es.foot_placement.category.pelvis";
     static final List<String> SETTINGS_FIELDS = List.of("pelvisBone", "ikFootRootBone", "plantSpeedMode");
     static final List<String> TABLE_FIELDS = List.of("plantSettings", "interpolationSettings", "traceSettings", "pelvisSettings");
-    public static final String ROW_SEPARATOR = AnimDynamicsEditorNode.ROW_SEPARATOR;
-
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
+    private final RowListOption<FootPlacementLegDefinition> legRows = new RowListOption<>(
+            this, "legs", FootPlacementLegDefinition::parse, FootPlacementLegDefinition::write);
 
     @Override
     public String irTypeId() {
@@ -90,51 +88,22 @@ public class FootPlacementEditorNode extends SkeletalControlEditorNode {
         return fields;
     }
 
-    // ---- the legs, as a list (the same caching as Leg IK's, for the same reason)
-
-    private List<FootPlacementLegDefinition> legsCache = List.of();
-    private String legsCacheFor = null;
+    // ---- the legs, as a list
 
     public List<FootPlacementLegDefinition> legs() {
-        String packed = readStringOption("legs", "");
-        if (!packed.equals(legsCacheFor)) {
-            List<FootPlacementLegDefinition> parsed = new ArrayList<>();
-            for (String part : packed.split(ROW_SEPARATOR)) {
-                if (!part.isBlank()) {
-                    parsed.add(FootPlacementLegDefinition.parse(part.trim()));
-                }
-            }
-            legsCache = parsed;
-            legsCacheFor = packed;
-        }
-        return legsCache;
+        return legRows.get();
     }
 
     /** Written by the list editor: the rows it now holds, packed back into the option. */
     public void setLegs(List<FootPlacementLegDefinition> legs) {
-        StringBuilder packed = new StringBuilder();
-        for (FootPlacementLegDefinition leg : legs) {
-            if (!packed.isEmpty()) {
-                packed.append(ROW_SEPARATOR);
-            }
-            packed.append(FootPlacementLegDefinition.write(leg));
-        }
-        legsCache = new ArrayList<>(legs);
-        legsCacheFor = packed.toString();
-        if (getNodeModel() instanceof NodeModel model) {
-            setOptions(model, java.util.Map.of("legs", legsCacheFor));
-        }
-    }
-
-    private String bone(String optionId) {
-        return rawOption(optionId) instanceof BoneName bone ? bone.name() : "";
+        legRows.set(legs);
     }
 
     @Override
     public List<BoneRef> boneReferences() {
         List<BoneRef> refs = new ArrayList<>();
-        refs.add(new BoneRef("pelvisBone", "es.foot_placement.pelvis_bone", bone("pelvisBone")));
-        refs.add(new BoneRef("ikFootRootBone", "es.foot_placement.ik_foot_root_bone", bone("ikFootRootBone")));
+        refs.add(new BoneRef("pelvisBone", "es.foot_placement.pelvis_bone", boneOption("pelvisBone")));
+        refs.add(new BoneRef("ikFootRootBone", "es.foot_placement.ik_foot_root_bone", boneOption("ikFootRootBone")));
         for (FootPlacementLegDefinition leg : legs()) {
             refs.add(new BoneRef("legs", "es.foot_placement.fk_foot_bone", leg.fkFootBone.name()));
             refs.add(new BoneRef("legs", "es.foot_placement.ik_foot_bone", leg.ikFootBone.name()));

@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import net.minecraft.network.chat.Component;
 
@@ -28,10 +27,9 @@ public class LegIKEditorNode extends SkeletalControlEditorNode {
     public static final String SETTINGS_CATEGORY = "es.leg_ik.category.settings";
     public static final String LEGS_CATEGORY = "es.leg_ik.category.legs";
     static final List<String> SETTINGS_FIELDS = List.of("reachPrecision", "maxIterations", "softPercentLength", "softAlpha");
-    /** The rows of a list travel as ONE string option, separated by {@code ;} — see {@link AnimDynamicsEditorNode#ROW_SEPARATOR}. */
-    public static final String ROW_SEPARATOR = AnimDynamicsEditorNode.ROW_SEPARATOR;
-
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
+    private final RowListOption<LegIKDefinition> legRows =
+            new RowListOption<>(this, "legs", LegIKDefinition::parse, LegIKDefinition::write);
 
     @Override
     public String irTypeId() {
@@ -72,43 +70,13 @@ public class LegIKEditorNode extends SkeletalControlEditorNode {
 
     // ---- the legs, as a list
 
-    /**
-     * ⚠️ The SAME objects for as long as the option has not changed underneath them — the list
-     * editor rebuilds its rows whenever the list it is handed differs from the one it has, and a
-     * fresh parse of an unchanged string is a list of new objects (see {@link AnimDynamicsEditorNode}).
-     */
-    private List<LegIKDefinition> legsCache = List.of();
-    private String legsCacheFor = null;
-
     public List<LegIKDefinition> legs() {
-        String packed = readStringOption("legs", "");
-        if (!packed.equals(legsCacheFor)) {
-            List<LegIKDefinition> parsed = new ArrayList<>();
-            for (String part : packed.split(ROW_SEPARATOR)) {
-                if (!part.isBlank()) {
-                    parsed.add(LegIKDefinition.parse(part.trim()));
-                }
-            }
-            legsCache = parsed;
-            legsCacheFor = packed;
-        }
-        return legsCache;
+        return legRows.get();
     }
 
     /** Written by the list editor: the rows it now holds, packed back into the option. */
     public void setLegs(List<LegIKDefinition> legs) {
-        StringBuilder packed = new StringBuilder();
-        for (LegIKDefinition leg : legs) {
-            if (!packed.isEmpty()) {
-                packed.append(ROW_SEPARATOR);
-            }
-            packed.append(LegIKDefinition.write(leg));
-        }
-        legsCache = new ArrayList<>(legs);
-        legsCacheFor = packed.toString();
-        if (getNodeModel() instanceof NodeModel model) {
-            setOptions(model, java.util.Map.of("legs", legsCacheFor));
-        }
+        legRows.set(legs);
     }
 
     @Override

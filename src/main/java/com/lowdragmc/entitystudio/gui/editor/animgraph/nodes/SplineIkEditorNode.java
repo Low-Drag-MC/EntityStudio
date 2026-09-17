@@ -3,11 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint;
 import com.lowdragmc.entitystudio.core.animgraph.control.SplineIkSettings;
-import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import net.minecraft.network.chat.Component;
 
@@ -31,10 +29,10 @@ public class SplineIkEditorNode extends SkeletalControlEditorNode {
     static final List<String> CURVE_FIELDS = List.of("boneAxis", "autoCalculateSpline", "pointCount",
             "stretch", "offset");
     static final List<String> TWIST_FIELDS = List.of("roll", "twistStart", "twistEnd", "twistBlend");
-    /** The rows of a list travel as ONE string option, separated by {@code ;}. */
-    public static final String ROW_SEPARATOR = AnimDynamicsEditorNode.ROW_SEPARATOR;
 
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
+    private final RowListOption<SplineControlPoint> points =
+            new RowListOption<>(this, "controlPoints", SplineControlPoint::parse, SplineControlPoint::write);
 
     @Override
     public String irTypeId() {
@@ -90,38 +88,12 @@ public class SplineIkEditorNode extends SkeletalControlEditorNode {
 
     // ---- the control points, as a list
 
-    /** ⚠️ The same objects while the option has not changed — see {@code LegIKEditorNode.legs}. */
-    private List<SplineControlPoint> pointsCache = List.of();
-    private String pointsCacheFor = null;
-
     public List<SplineControlPoint> controlPoints() {
-        String packed = readStringOption("controlPoints", "");
-        if (!packed.equals(pointsCacheFor)) {
-            List<SplineControlPoint> parsed = new ArrayList<>();
-            for (String part : packed.split(ROW_SEPARATOR)) {
-                if (!part.isBlank()) {
-                    parsed.add(SplineControlPoint.parse(part.trim()));
-                }
-            }
-            pointsCache = parsed;
-            pointsCacheFor = packed;
-        }
-        return pointsCache;
+        return points.get();
     }
 
-    public void setControlPoints(List<SplineControlPoint> points) {
-        StringBuilder packed = new StringBuilder();
-        for (SplineControlPoint point : points) {
-            if (!packed.isEmpty()) {
-                packed.append(ROW_SEPARATOR);
-            }
-            packed.append(SplineControlPoint.write(point));
-        }
-        pointsCache = new ArrayList<>(points);
-        pointsCacheFor = packed.toString();
-        if (getNodeModel() instanceof NodeModel model) {
-            setOptions(model, java.util.Map.of("controlPoints", pointsCacheFor));
-        }
+    public void setControlPoints(List<SplineControlPoint> replacement) {
+        points.set(replacement);
     }
 
     @Override
@@ -132,9 +104,5 @@ public class SplineIkEditorNode extends SkeletalControlEditorNode {
 
     public String startBone() {
         return boneOption("startBone");
-    }
-
-    private String boneOption(String id) {
-        return rawOption(id) instanceof BoneName bone ? bone.name() : "";
     }
 }

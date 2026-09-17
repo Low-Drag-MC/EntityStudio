@@ -989,7 +989,7 @@ public final class SwordCharacterExample {
             foot.fkFootBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.marker());
             foot.thighBone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(leg.thigh());
             if (!feet.isEmpty()) {
-                feet.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.ROW_SEPARATOR);
+                feet.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
             }
             feet.append(com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition.write(foot));
         }
@@ -1040,8 +1040,8 @@ public final class SwordCharacterExample {
             // leg's noise picks the bend, and a knee that lands bent backwards is what that looks like.
             ik.hingeRotationAxis = com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis.X;
             if (!placed.isEmpty()) {
-                placed.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.ROW_SEPARATOR);
-                bent.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode.ROW_SEPARATOR);
+                placed.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
+                bent.append(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption.SEPARATOR);
             }
             placed.append(com.lowdragmc.entitystudio.core.animgraph.control.FootPlacementLegDefinition.write(placement));
             bent.append(com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition.write(ik));

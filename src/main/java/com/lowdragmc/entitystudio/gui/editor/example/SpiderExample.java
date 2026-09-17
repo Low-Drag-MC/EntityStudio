@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditor
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
@@ -359,8 +360,8 @@ public final class SpiderExample {
             ik.lowerBone = BoneName.of(leg.lowerBone());
             ik.numBonesInLimb = leg.bones();
             if (!placed.isEmpty()) {
-                placed.append(FootPlacementEditorNode.ROW_SEPARATOR);
-                bent.append(LegIKEditorNode.ROW_SEPARATOR);
+                placed.append(RowListOption.SEPARATOR);
+                bent.append(RowListOption.SEPARATOR);
             }
             placed.append(FootPlacementLegDefinition.write(placement));
             bent.append(LegIKDefinition.write(ik));
@@ -410,7 +411,7 @@ public final class SpiderExample {
             foot.fkFootBone = BoneName.of(leg.marker());
             foot.thighBone = BoneName.of(leg.thighBone());
             if (!feet.isEmpty()) {
-                feet.append(StrideWarpingEditorNode.ROW_SEPARATOR);
+                feet.append(RowListOption.SEPARATOR);
             }
             feet.append(StrideWarpingFootDefinition.write(foot));
         }

@@ -72,13 +72,8 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     /** The defaults an author starts from — the solver's own, so the two cannot drift. */
     private static final AnimDynamicsSettings DEFAULTS = new AnimDynamicsSettings();
 
-    /**
-     * The rows of a list travel as ONE string option, separated by {@code ;} — which no bone name
-     * and no number contains. A list option would read better and the toolkit has no type handle for
-     * one: its options are the scalars a pin can carry. The row format is already a codec
-     * ({@code AnimPhysSphericalLimit.write}), so this is the same text the compiler reads.
-     */
-    public static final String ROW_SEPARATOR = ";";
+    /** @see RowListOption#SEPARATOR */
+    public static final String ROW_SEPARATOR = RowListOption.SEPARATOR;
 
     /**
      * <b>One category of the Inspector</b> — Unreal's details-panel categories, in Unreal's order.
@@ -405,23 +400,10 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     }
 
     private static <T> List<T> parse(String packed, Function<String, T> row) {
-        List<T> rows = new ArrayList<>();
-        for (String part : packed.split(ROW_SEPARATOR)) {
-            if (!part.isBlank()) {
-                rows.add(row.apply(part.trim()));
-            }
-        }
-        return rows;
+        return RowListOption.parse(packed, row);
     }
 
     private static <T> String pack(List<T> rows, Function<T, String> row) {
-        StringBuilder packed = new StringBuilder();
-        for (T item : rows) {
-            if (!packed.isEmpty()) {
-                packed.append(ROW_SEPARATOR);
-            }
-            packed.append(row.apply(item));
-        }
-        return packed.toString();
+        return RowListOption.pack(rows, row);
     }
 }
