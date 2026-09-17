@@ -243,23 +243,43 @@ public final class MontagePose {
     /** One montage's pose at its playhead: every slot track's clip, over the bind pose. */
     private static boolean samplePose(MontageEvalState state, Skeleton skeleton, RootMotionMode mode,
                                       LocalPose dest, Cache cache) {
+        return sampleAt(state.instance(), state.position(), skeleton, mode, dest, cache);
+    }
+
+    /**
+     * <b>One montage's pose at any position, not just the one it is playing at.</b>
+     *
+     * <p>The same arithmetic {@link #samplePose} does — it is now the caller that says <i>when</i>.
+     * Public because an editor needs to ask "what did the body look like at that moment" about a
+     * moment that has passed: an effect notify that is not attached to anything is placed once,
+     * from the pose at the instant it fired, and a scrub replays it long after the playhead has
+     * moved on. Asking the live pose there puts the effect wherever the playhead happens to be, so
+     * dragging the timeline drags the effect with it.
+     *
+     * <p>⚠️ Reads {@code instance} and writes nothing to it: the playhead, the blend, the section
+     * links and the notify state are all left exactly as they were. That is the whole reason this
+     * exists rather than "move the montage, look, move it back" — the second one is indistinguishable
+     * from playing for anything watching.
+     */
+    public static boolean sampleAt(MontageInstance instance, float at, Skeleton skeleton,
+                                   RootMotionMode mode, LocalPose dest, Cache cache) {
         skeleton.copyBindPoseTo(dest);
-        Montage montage = state.montage();
+        Montage montage = instance.montage();
         boolean any = false;
         for (int slotIndex = 0; slotIndex < montage.slotTrackCount(); slotIndex++) {
             MontageSlotTrack track = montage.slotTrack(slotIndex);
-            float position = Math.max(0f, Math.min(state.position(), track.length()));
+            float position = Math.max(0f, Math.min(at, track.length()));
             int segmentIndex = track.segmentIndexAt(position);
             if (segmentIndex < 0) {
                 continue;
             }
-            Clip clip = state.instance().clip(slotIndex, segmentIndex);
+            Clip clip = instance.clip(slotIndex, segmentIndex);
             if (clip == null) {
                 continue;
             }
             MontageSegment segment = track.segments().get(segmentIndex);
             float time = sampleTime(clip, segment.animPositionAt(position));
-            Bound bound = cache.bind(clip, skeleton, state.instance().baseClip(slotIndex, segmentIndex));
+            Bound bound = cache.bind(clip, skeleton, instance.baseClip(slotIndex, segmentIndex));
             if (bound.additive() != null) {
                 // an additive segment contributes a delta; travel has no meaning on one
                 bound.additive().sample(time, dest, bound.cursors());

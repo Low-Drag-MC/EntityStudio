@@ -42,6 +42,20 @@ public final class PreviewFxScrub {
         @Nullable
         BoneLocator bones();
 
+        /**
+         * The pose <b>as it was at {@code seconds}</b> of the montage being previewed, or null when
+         * this preview cannot sample one.
+         *
+         * <p>⚠️ What a replayed effect has to be placed from. The live pose stands for the playhead,
+         * and a replay is putting back something that happened earlier — so an effect that does not
+         * follow anything was being placed from a pose it never fired in, and dragging the timeline
+         * dragged it around with it. See {@link MontagePoseAt}.
+         */
+        @Nullable
+        default BoneLocator bonesAt(float seconds) {
+            return null;
+        }
+
         /** The animated object — what an effect with no bone falls back to. */
         @Nullable
         ESObject body();
@@ -162,8 +176,18 @@ public final class PreviewFxScrub {
                     return;
                 }
                 PlaysPhotonFx plays = spawn.effect();
+                // ⚠️⚠️⚠️ An effect that does not follow anything is placed ONCE, and the moment it
+                // is placed from is the moment it fired — not the moment the playhead is at now.
+                // The two are the same only when the scrub happens to be sitting on the notify, so
+                // an unattached effect used to slide along the bone as the timeline was dragged,
+                // which is nothing the montage does when it is played.
+                //
+                // ⚠️ Only for an unattached one, and not as a special case: an attached effect is
+                // re-placed every frame from the live pose by its own executor, so handing it a
+                // pose from the past would be overwritten on the next frame anyway.
+                BoneLocator at = plays.attached() ? bones : scene.bonesAt(spawn.at());
                 PhotonFxInstance replayed = FxSpawns.spawn(fx.level(), plays.fx(),
-                        new BoneAnchor(bones, plays.bone(), null, scene.body()),
+                        new BoneAnchor(at == null ? bones : at, plays.bone(), null, scene.body()),
                         plays.attached(), plays.locationOffset(), plays.rotationOffset(), plays.scale(),
                         new PhotonFxSource.Script(SCRUB_TAG), scene.tree(), PreviewFxTimeline.seedOf(spawn));
                 if (replayed != null) {

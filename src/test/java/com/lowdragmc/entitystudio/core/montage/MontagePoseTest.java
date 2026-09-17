@@ -299,4 +299,53 @@ class MontagePoseTest {
         assertEquals(2f, out.getTranslation(ROOT, new Vector3f()).x, 1e-4f,
                 "nothing extracting it: half a second of the travel is in the pose");
     }
+
+    /**
+     * <b>A montage can be sampled at a time it is not playing at, without moving it.</b>
+     *
+     * <p>⚠️⚠️⚠️ What the editor's effect scrub needs. An effect notify that is not attached to
+     * anything is placed <b>once</b>, from the pose at the instant it fired — but a scrub replays it
+     * long after the playhead has moved on, and asking the live pose there placed it wherever the
+     * playhead happened to be. Dragging the timeline dragged the effect along the bone with it,
+     * which is nothing the montage does when it is played.
+     *
+     * <p>{@code spineClock} makes the assertion readable: the spine's x <i>is</i> the clip second
+     * times ten, so a pose sampled at 0.3 s that reads 3 was sampled at 0.3 s.
+     *
+     * <p>⚠️ And the instance is <b>untouched</b> — the second half of this test. Sampling by driving
+     * the montage there and back would fire notifies, accumulate root motion and disturb the blend,
+     * once per replayed effect per frame of a drag.
+     */
+    @Test
+    void aMontageCanBePosedAtATimeItIsNotPlayingAtAndIsLeftWhereItWas() {
+        Clip clip = spineClock("clock");
+        MontagePlayer player = MontagePlayerTest.player(
+                new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
+        player.play(over(clip, 0f), 1f, 0f, true);
+        player.advance(0.8f);
+        MontageInstance instance = player.instances().get(0);
+        float playhead = instance.position();
+        assertEquals(0.8f, playhead, 1e-3f, "the fixture is where the rest of this assumes");
+        // ⚠️ Remembered rather than asserted to a value: by 0.8 s of a 1 s montage this fixture is
+        // already auto-blending out, which has nothing to do with sampling. What has to hold is
+        // that sampling changes NOTHING, whatever state it found.
+        boolean wasStopped = instance.isStopped();
+        int wasSection = instance.currentSectionIndex();
+
+        LocalPose out = new LocalPose(3);
+        MontagePose.Cache cache = new MontagePose.Cache();
+        assertTrue(MontagePose.sampleAt(instance, 0.3f, skeleton(), RootMotionMode.DEFAULT, out, cache));
+        assertEquals(3f, spineX(out), 1e-4f, "sampled at 0.3 s, not at the playhead");
+
+        // a different time gives a different pose — without which the first assertion would pass on
+        // a sampler that ignored its argument and happened to be right once
+        assertTrue(MontagePose.sampleAt(instance, 0.6f, skeleton(), RootMotionMode.DEFAULT, out, cache));
+        assertEquals(6f, spineX(out), 1e-4f, "and the argument is what decides");
+
+        // ⚠️ and the montage never moved
+        assertEquals(playhead, instance.position(), 1e-6f, "sampling moved the playhead");
+        assertEquals(wasStopped, instance.isStopped(), "sampling changed whether it was stopping");
+        assertEquals(wasSection, instance.currentSectionIndex(), "sampling moved it to another section");
+        assertTrue(instance.isValid(), "sampling terminated the instance");
+    }
 }

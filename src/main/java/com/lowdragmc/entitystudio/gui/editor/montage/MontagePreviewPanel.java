@@ -312,6 +312,11 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         }
 
         @Override
+        public com.lowdragmc.entitystudio.core.notify.BoneLocator bonesAt(float seconds) {
+            return MontagePreviewPanel.this.bonesAt(seconds);
+        }
+
+        @Override
         public ESObject body() {
             return MontagePreviewPanel.this.body();
         }
@@ -821,6 +826,32 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         AnimationBlueprintComponent current = driver;
         return current == null ? null : current.boneLocator();
     }
+
+    /**
+     * The pose the montage being previewed held at {@code seconds}, without moving anything.
+     *
+     * <p>⚠️ Sampled off the live instance's <b>asset and clip bindings</b> at another position —
+     * {@link MontagePoseAt} — rather than by driving the instance there and back. Driving it would
+     * fire notifies, accumulate root motion and disturb the blend, once per replayed effect per
+     * frame of a drag.
+     */
+    @Nullable
+    private com.lowdragmc.entitystudio.core.notify.BoneLocator bonesAt(float seconds) {
+        AnimationBlueprintComponent current = driver;
+        if (current == null) {
+            return null;
+        }
+        List<MontageInstance> live = current.montages().instances();
+        if (live.isEmpty()) {
+            return null;
+        }
+        return com.lowdragmc.entitystudio.client.notify.MontagePoseAt.of(live.get(0), seconds,
+                current.poseSkeleton(), current.poseRoot(), poseAtCache);
+    }
+
+    /** The clip bindings and cursors {@link #bonesAt} samples through, kept across frames. */
+    private final com.lowdragmc.entitystudio.core.montage.MontagePose.Cache poseAtCache =
+            new com.lowdragmc.entitystudio.core.montage.MontagePose.Cache();
 
     /**
      * <b>The body an FX or a gizmo hangs off</b> — the object the driver sits on, which is the one
