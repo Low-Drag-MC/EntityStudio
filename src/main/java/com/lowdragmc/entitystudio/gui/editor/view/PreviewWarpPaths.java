@@ -82,11 +82,11 @@ public final class PreviewWarpPaths {
             int colour = window.contains(playhead) ? ACTIVE : AHEAD;
             float start = Math.max(playhead, window.start());
             int steps = Math.max(1, Math.round((window.end() - start) / STEP));
-            at(montage, lookup, playhead, start, origin, rotation, travel, scratch, from);
+            at(montage, lookup, windows, playhead, start, origin, rotation, travel, scratch, from);
             PreviewSkeletonLines.marker(lines, pose, from, colour);
             for (int i = 1; i <= steps; i++) {
                 float time = start + (window.end() - start) * i / steps;
-                at(montage, lookup, playhead, time, origin, rotation, travel, scratch, to);
+                at(montage, lookup, windows, playhead, time, origin, rotation, travel, scratch, to);
                 PreviewSkeletonLines.segment(lines, pose, from, to, colour);
                 from.set(to);
             }
@@ -96,12 +96,20 @@ public final class PreviewWarpPaths {
         }
     }
 
-    /** Where the body would stand at {@code time}, having stood at {@code origin} at {@code playhead}. */
-    private static void at(Montage montage, MontageRootMotion.SegmentClips clips, float playhead, float time,
+    /**
+     * Where the body would stand at {@code time}, having stood at {@code origin} at {@code playhead}.
+     *
+     * <p>⚠️ Through {@link MotionWarping#travelScaled} and not a bare accumulate, because that is
+     * what the preview moves the body with: a Root Motion Scale window makes the body cover more
+     * ground than the animation holds, and a path drawn without it is a path the body then fails to
+     * follow — the one mistake a line drawn beside a moving character cannot hide.
+     */
+    private static void at(Montage montage, MontageRootMotion.SegmentClips clips, List<WarpWindow> windows,
+                           float playhead, float time,
                            Vector3f origin, Quaternionf rotation, float[] travel, Vector3f scratch, Vector3f dest) {
         Arrays.fill(travel, 0f);
         if (time > playhead) {
-            MontageRootMotion.accumulate(montage, clips, playhead, time, travel, scratch);
+            MotionWarping.travelScaled(montage, clips, playhead, time, windows, travel, scratch);
         }
         dest.set(travel[0], 0f, travel[2]).rotate(rotation).add(origin);
     }

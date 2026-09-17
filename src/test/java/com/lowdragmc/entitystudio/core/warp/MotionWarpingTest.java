@@ -26,6 +26,37 @@ class MotionWarpingTest {
         return SkewWarpModifier.builder().warpTargetName(target).warpRotation(false).build();
     }
 
+    /**
+     * <b>What the montage editor's preview travels by.</b> A Root Motion Scale window multiplies the
+     * travel under it and nothing else, and the range has to be broken at its edges — scaling a
+     * whole scrub because it happens to touch a window would move the body by a distance no play of
+     * the montage produces.
+     */
+    @Test
+    void aScaleWindowStretchesOnlyTheTravelUnderneathIt() {
+        // four blocks of travel over a second, with the middle half of it doubled
+        NotifyEvent doubled = WarpFixtures.window(0, 0.25f, 0.5f, new ScaleModifier(1f, 1f, 2f));
+        Clip clip = WarpFixtures.travel("c", 1f, 0f, 0f, 4f, doubled);
+        Montage montage = WarpFixtures.montage(Clip.NO_NOTIFIES, clip);
+        var clips = WarpFixtures.clipsOf(clip);
+        List<WarpWindow> windows = MotionWarping.scan(montage, clips);
+        assertEquals(1, windows.size());
+
+        float[] out = new float[4];
+        MotionWarping.travelScaled(montage, clips, 0f, 1f, windows, out, new org.joml.Vector3f());
+        // 1 before the window, 2 inside it doubled to 4, 1 after — six, not the eight a whole-range
+        // scale would give and not the four an ignored window would
+        assertEquals(6f, out[2], EPS, "only the piece inside the window is stretched");
+
+        float[] outside = new float[4];
+        MotionWarping.travelScaled(montage, clips, 0.75f, 1f, windows, outside, new org.joml.Vector3f());
+        assertEquals(1f, outside[2], EPS, "a range entirely past the window is untouched");
+
+        float[] inside = new float[4];
+        MotionWarping.travelScaled(montage, clips, 0.25f, 0.75f, windows, inside, new org.joml.Vector3f());
+        assertEquals(4f, inside[2], EPS, "and one entirely inside it is doubled");
+    }
+
     @Test
     void theScanFindsWindowsOnTheMontageAndInsideItsClips() {
         // a clip with its own window, played at double speed from 0.5 s in, after a plain clip

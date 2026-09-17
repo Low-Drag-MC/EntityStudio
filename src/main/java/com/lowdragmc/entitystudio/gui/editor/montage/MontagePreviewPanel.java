@@ -13,6 +13,9 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
+import com.lowdragmc.entitystudio.core.warp.MotionWarping;
+import com.lowdragmc.entitystudio.core.warp.ScaleModifier;
+import com.lowdragmc.entitystudio.core.warp.WarpWindow;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
@@ -500,9 +503,17 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             return out;
         }
         boolean backwards = to < from;
+        float low = backwards ? to : from;
+        float high = backwards ? from : to;
         List<com.lowdragmc.entitystudio.core.montage.MontageSegment> segments = asset.slotTrack(0).segments();
-        MontageRootMotion.accumulate(asset, i -> resolveClip(segments.get(i).clipName()),
-                backwards ? to : from, backwards ? from : to, out, new Vector3f());
+        MontageRootMotion.SegmentClips clips = i ->
+                i >= 0 && i < segments.size() ? resolveClip(segments.get(i).clipName()) : null;
+
+        // ⚠️ The Root Motion Scale windows are applied, so the preview covers the ground the world
+        // would — see MotionWarping.travelScaled for why a Skew Warp cannot be, and why this is the
+        // one modifier a preview can honour.
+        MotionWarping.travelScaled(asset, clips, low, high,
+                MotionWarping.scan(asset, clips), out, new Vector3f());
         if (backwards) {
             for (int i = 0; i < 4; i++) {
                 out[i] = -out[i];

@@ -116,6 +116,59 @@ public final class MotionWarping {
     }
 
     /**
+     * <b>The travel between two track positions with the scale windows over it applied</b> —
+     * {@link MontageRootMotion#accumulate} broken at every window edge in between, so no piece of
+     * the range is half inside a window, and each piece multiplied by the windows that hold it.
+     *
+     * <p>⚠️ <b>Scale windows only.</b> A {@link SkewWarp} bends the travel onto a warp target, so it
+     * cannot be answered from the montage alone — its answer depends on where the target is, which
+     * is a property of the world the body is in and not of the asset. A scale needs nothing but the
+     * window, which is why this can be told without a component, a mover or a target: it is what the
+     * montage editor's preview travels by, and what its warp paths are drawn along.
+     *
+     * @param from must not be after {@code to}; a caller scrubbing backwards negates the result
+     * @param out  {@code [dx, dy, dz, dyaw]}, overwritten
+     */
+    public static void travelScaled(Montage montage, MontageRootMotion.SegmentClips clips,
+                                    float from, float to, List<WarpWindow> windows,
+                                    float[] out, org.joml.Vector3f scratch) {
+        java.util.Arrays.fill(out, 0f);
+        if (to <= from) {
+            return;
+        }
+        java.util.TreeSet<Float> cuts = new java.util.TreeSet<>();
+        for (WarpWindow window : windows) {
+            if (!(window.modifier() instanceof ScaleModifier)) {
+                continue;
+            }
+            for (float edge : new float[]{window.start(), window.end()}) {
+                if (edge > from && edge < to) {
+                    cuts.add(edge);
+                }
+            }
+        }
+        cuts.add(to);
+        float[] piece = new float[4];
+        float previous = from;
+        for (float cut : cuts) {
+            java.util.Arrays.fill(piece, 0f);
+            MontageRootMotion.accumulate(montage, clips, previous, cut, piece, scratch);
+            float middle = (previous + cut) * 0.5f;
+            for (WarpWindow window : windows) {
+                if (window.contains(middle) && window.modifier() instanceof ScaleModifier scale) {
+                    piece[0] *= scale.scale.x;
+                    piece[1] *= scale.scale.y;
+                    piece[2] *= scale.scale.z;
+                }
+            }
+            for (int i = 0; i < 4; i++) {
+                out[i] += piece[i];
+            }
+            previous = cut;
+        }
+    }
+
+    /**
      * Every warp window on a montage, in scan order: the montage's own notify track, then the
      * <b>first</b> slot track's segments' clip notifies with their times converted to track time.
      *
