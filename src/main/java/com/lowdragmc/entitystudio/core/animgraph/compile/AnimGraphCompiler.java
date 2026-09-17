@@ -503,6 +503,16 @@ public final class AnimGraphCompiler {
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.ApplyLimitsNode(
                         skeletalControlLinks(index, node, visited, building), rows, nextStateSlot());
             }
+            case NodeTypeIds.SPLINE_IK -> {
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.control.SplineIkSettings();
+                SettingsOptions.read(node, "", settings);
+                var points = rowsOption(node, "controlPoints",
+                        com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint::parse);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.SplineIkNode(
+                        skeletalControlLinks(index, node, visited, building),
+                        node.stringOption("startBone", ""), node.stringOption("endBone", ""), settings,
+                        points, nextStateSlot());
+            }
             case NodeTypeIds.LEG_IK -> {
                 var settings = new com.lowdragmc.entitystudio.core.animgraph.control.LegIKSettings();
                 SettingsOptions.read(node, "", settings);

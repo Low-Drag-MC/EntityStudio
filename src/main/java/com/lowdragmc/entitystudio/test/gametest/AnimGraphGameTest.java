@@ -754,6 +754,9 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "animgraph registry has Apply Limits",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ApplyLimitsEditorNode.class));
+        assertTrue(helper, "animgraph registry has Spline IK",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.class));
         assertTrue(helper, "animgraph registry has Foot Placement",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class));
@@ -1650,6 +1653,9 @@ public final class AnimGraphGameTest {
         assertEveryFieldListed(helper, "CcdIkSettings",
                 com.lowdragmc.entitystudio.core.animgraph.control.CcdIkSettings.class,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CcdIkEditorNode.settingsFields());
+        assertEveryFieldListed(helper, "SplineIkSettings",
+                com.lowdragmc.entitystudio.core.animgraph.control.SplineIkSettings.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SplineIkEditorNode.settingsFields());
         assertEveryFieldListed(helper, "LookAtSettings",
                 com.lowdragmc.entitystudio.core.animgraph.control.LookAtSettings.class,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode.settingsFields());

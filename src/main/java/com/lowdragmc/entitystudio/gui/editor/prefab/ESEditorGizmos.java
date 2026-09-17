@@ -71,6 +71,12 @@ public final class ESEditorGizmos {
                 ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
                 CcdIkGizmo.KIND, new CcdIkGizmo());
+        // ⚠️ Not optional, this one: a Spline IK's curve IS the thing being authored, and a handle
+        // dragged with no curve drawn is a number typed blind.
+        ComponentGizmos.register(
+                ESComponents.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
+                SplineIkGizmo.KIND, new SplineIkGizmo());
         // and where Foot Placement put each foot, on which plant plane, planted or not
         ComponentGizmos.register(
                 ESComponents.of(

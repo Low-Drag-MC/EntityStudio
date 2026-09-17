@@ -101,6 +101,13 @@ public final class NodeTypeIds {
      */
     public static final String APPLY_LIMITS = "anim.apply_limits";
     /**
+     * A run of bones laid along a curve the author shapes (Unreal's Spline IK). Options
+     * {@code startBone}, {@code endBone}; {@code SplineIkSettings}' fields; option
+     * {@code controlPoints} as one String of {@code ;}-separated {@code SplineControlPoint} rows,
+     * each an OFFSET from the bind pose's point; the shared skeletal control options.
+     */
+    public static final String SPLINE_IK = "anim.spline_ik";
+    /**
      * The ground found under each foot and the IK foot bones put on it (Unreal's Foot Placement).
      * {@code FootPlacementSettings}' fields, the four nested tables joined with
      * {@link SettingsOptions#NESTED} ({@code plantSettings/lockType}); option {@code legs} as one

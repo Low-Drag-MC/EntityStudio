@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.control.AngularRangeLimit;
 import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
+import com.lowdragmc.entitystudio.core.animgraph.control.SplineControlPoint;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.LegIKNode;
@@ -560,6 +561,126 @@ class IKNodesTest {
         assertEquals(60f, degrees, 2f, "half way between the animation's 90 and the limit's 30");
     }
 
+    // ------------------------------------------------------------------ Spline IK
+
+    private static SplineControlPoint handleAt(float x, float y, float z) {
+        SplineControlPoint point = new SplineControlPoint();
+        point.translation.set(x, y, z);
+        return point;
+    }
+
+    /**
+     * <b>Every handle at zero changes nothing.</b> The curve starts as the chain's own bind pose,
+     * so a freshly added node is safe to drop into a working graph — and a node that moved the
+     * chain on the frame it was added would be unusable for exactly that reason.
+     */
+    @Test
+    void splineIkWithUntouchedHandlesLeavesTheChainWhereItWas() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig);
+        g.splineIk("root", "t4", Map.of("boneAxis", "Y"),
+                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+        ModelPose pose = g.pose();
+
+        assertVector(0f, 1f, 0f, rig.position(pose, "root"));
+        assertVector(0f, -1f, 0f, rig.position(pose, "t4"), "the tail still hangs straight down");
+        assertBoneLengths(rig, pose);
+    }
+
+    /** A handle moved sideways bends the chain through it, and the bones keep their lengths. */
+    @Test
+    void splineIkBendsTheChainThroughAMovedHandle() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig);
+        g.splineIk("root", "t4", Map.of("boneAxis", "Y"),
+                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0.6f, 0f, 0f),
+                handleAt(0.6f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+        ModelPose pose = g.pose();
+
+        assertVector(0f, 1f, 0f, rig.position(pose, "root"), "the first bone stays put");
+        assertTrue(rig.position(pose, "t2").x > 0.1f,
+                "the middle of the chain followed the handle, got " + rig.position(pose, "t2"));
+        assertBoneLengths(rig, pose);
+    }
+
+    /**
+     * ⚠️ <b>Stretch 0 keeps the bone lengths, so a chain shorter than its curve stops early.</b>
+     * This is the setting most likely to be misread as a bug: bending a curve makes it longer, and
+     * without stretch the last bone no longer reaches the end of it.
+     */
+    @Test
+    void splineIkWithoutStretchKeepsBoneLengthsOnALongerCurve() {
+        Rig rig = Rig.tail();
+        Graph g = new Graph(rig);
+        g.splineIk("root", "t4", Map.of("boneAxis", "Y", "stretch", 0f),
+                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(1.2f, 0f, 0f),
+                handleAt(1.2f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+        ModelPose pose = g.pose();
+        assertBoneLengths(rig, pose);
+    }
+
+    /** And stretch 1 lets them grow so the chain covers the whole curve. */
+    @Test
+    void splineIkWithStretchLetsTheBonesGrow() {
+        Rig rig = Rig.tail();
+        Graph tight = new Graph(rig);
+        tight.splineIk("root", "t4", Map.of("boneAxis", "Y", "stretch", 0f),
+                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(1.2f, 0f, 0f),
+                handleAt(1.2f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+        Graph stretched = new Graph(rig);
+        stretched.splineIk("root", "t4", Map.of("boneAxis", "Y", "stretch", 1f),
+                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(1.2f, 0f, 0f),
+                handleAt(1.2f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+
+        // ⚠️ Measured as "how far down the curve the chain got", NOT as "the last bone is longer".
+        // Each step walks a STRAIGHT LINE of the bone's length from the previous bone and takes
+        // where that crosses the curve — a chord, not an arc — so on a curve that bends hard the
+        // chain covers less curve than its own length, and a stretched chain piles its last bones
+        // up on the end rather than spacing them evenly. That is Unreal's algorithm, not a fault,
+        // and an assertion about the last bone's length reads it as one.
+        Vector3f curveEnd = new Vector3f(0f, -1f, 0f);   // where the bind pose leaves the tip
+        float tightGap = rig.position(tight.pose(), "t4").distance(curveEnd);
+        float stretchedGap = rig.position(stretched.pose(), "t4").distance(curveEnd);
+        assertTrue(stretchedGap < tightGap - 0.1f,
+                "the stretched chain reaches further down the curve: " + stretchedGap
+                        + " left against " + tightGap);
+    }
+
+    /**
+     * <b>⚠️ At full alpha the node REPLACES the animation on its chain.</b>
+     *
+     * <p>The curve is built from the <b>bind pose</b>, not from the incoming pose, so a chain the
+     * animation has bent is pulled back onto the rig's own shape. That is the node's contract and
+     * the thing an author has to know before putting one downstream of a walk cycle — and it is
+     * invisible in every test whose animation happens to match the bind pose.
+     */
+    @Test
+    void splineIkOverridesWhateverTheAnimationDidToTheChain() {
+        Rig rig = Rig.tail();
+        // the animation swings t2 ninety degrees about Z, which throws the rest of the tail sideways
+        Graph animated = new Graph(rig, rig.clip(track("t2", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
+        Vector3f bentTip = rig.position(animated.pose(), "t4");
+        assertTrue(Math.abs(bentTip.x) > 0.5f, "the animation really did bend it, got " + bentTip);
+
+        Graph g = new Graph(rig, rig.clip(track("t2", TrackPath.ROTATION, 0f, 0f, 0.70710677f, 0.70710677f)));
+        g.splineIk("root", "t4", Map.of("boneAxis", "Y"),
+                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f),
+                handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f), handleAt(0f, 0f, 0f));
+
+        assertVector(0f, -1f, 0f, rig.position(g.pose(), "t4"),
+                "the curve is the bind pose's, so the tail is pulled back onto it");
+    }
+
+    /** An end bone that is not below the start bone leaves the pose alone. */
+    @Test
+    void splineIkWithAnEndOutsideTheStartsBranchDoesNothing() {
+        Rig rig = Rig.ankle();
+        Graph g = new Graph(rig);
+        g.splineIk("thigh", "ik_foot", Map.of(), handleAt(1f, 1f, 0f), handleAt(1f, 1f, 0f));
+        assertVector(0f, 0f, 0f, rig.position(g.pose(), "ik_foot"));
+    }
+
     // ------------------------------------------------------------------ Leg IK
 
     @Test
@@ -850,6 +971,20 @@ class IKNodesTest {
                 packed.append(AngularRangeLimit.write(row));
             }
             return control(NodeTypeIds.APPLY_LIMITS, with(options, "limits", packed.toString()));
+        }
+
+        IRNode splineIk(String startBone, String endBone, Map<String, Object> options,
+                        SplineControlPoint... points) {
+            StringBuilder packed = new StringBuilder();
+            for (SplineControlPoint point : points) {
+                if (!packed.isEmpty()) {
+                    packed.append(';');
+                }
+                packed.append(SplineControlPoint.write(point));
+            }
+            Map<String, Object> all = with(with(with(options, "startBone", startBone),
+                    "endBone", endBone), "controlPoints", packed.toString());
+            return control(NodeTypeIds.SPLINE_IK, all);
         }
 
         IRNode legIK(Map<String, Object> options, LegIKDefinition... legs) {

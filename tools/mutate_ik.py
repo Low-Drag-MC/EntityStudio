@@ -81,6 +81,10 @@ CCDIK_SUITE = "*CcdIkTest*"
 CCDIK_SOLVER = IK + "CcdIk.java"
 LIMIT_MATH = IK + "AngularLimit.java"
 LIMIT_NODE = CORE + "nodes/ApplyLimitsNode.java"
+SPLINE_SUITE = "*SplineTest*"
+SPLINE_MATH = IK + "Spline.java"
+SPLINE_SOLVER = IK + "SplineIk.java"
+SPLINE_NODE = CORE + "nodes/SplineIkNode.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
@@ -733,6 +737,37 @@ MUTATIONS = [
      LIMIT_NODE,
      "            Matrix4f world = out.add(joint);",
      "            Matrix4f world = new Matrix4f();"),
+    # ---- K4: Spline IK ----
+    (SPLINE_SUITE,
+     "the spline gives its end points a tangent instead of leaving them stationary",
+     SPLINE_MATH,
+     "                tangent[i].set(0f, 0f, 0f);   // stationary endpoints, as Unreal sets them",
+     "                tangent[i].set(point[Math.min(count - 1, i + 1)]).sub(point[Math.max(0, i - 1)]).mul(0.5f);"),
+    (SPLINE_SUITE,
+     "the spline walks by parameter instead of by distance",
+     SPLINE_MATH,
+     "                return linearParam[i] + (linearParam[i + 1] - linearParam[i]) * within;",
+     "                return linearParam[i];"),
+    (NODES,
+     "Spline IK spaces the bones evenly along the parameter instead of by their lengths",
+     SPLINE_SOLVER,
+     "                s.alphas[i] = position.findParamAtFirstSphereIntersection(s.previous, step, s.cursor);",
+     "                s.alphas[i] = totalAlpha * i / Math.max(1, boneCount - 1);"),
+    (NODES,
+     "Spline IK ignores the stretch setting",
+     SPLINE_SOLVER,
+     "                : (originalSplineLength + (totalLength - originalSplineLength) * stretch) / originalSplineLength;",
+     "                : 1f;"),
+    (NODES,
+     "Spline IK sends a zero-length bone to the end of the curve, as Unreal does",
+     SPLINE_SOLVER,
+     "                s.alphas[i] = s.alphas[i - 1];",
+     "                s.alphas[i] = position.findParamAtFirstSphereIntersection(s.previous, step, s.cursor);"),
+    (NODES,
+     "Spline IK builds its curve from the animation instead of the bind pose",
+     SPLINE_NODE,
+     "            s.vector.set(s.bindPoint(i));",
+     "            model.matrix(s.bones[Math.min(i, s.boneCount - 1)]).getTranslation(s.vector);"),
 ]
 
 # label, path, old, new — each is one full GameTest run
