@@ -148,6 +148,35 @@ public final class MoveEnv {
     @org.jetbrains.annotations.Nullable
     public com.lowdragmc.entitystudio.core.montage.MontageAssets assets;
 
+    /**
+     * What this body's mesh is actually playing, or null where nothing on the tree plays montages.
+     *
+     * <p>Unreal's {@code MoverComp->GetPrimaryVisualComponent()->GetAnimInstance()}, which
+     * {@code FLayeredMove_AnimRootMotion::GenerateMove} asks every tick so that a montage's travel
+     * ends when the montage does — see {@code MontageRootMotionMove.montageStillPlaying}. Beside
+     * {@link #assets} rather than folded into it because they answer different questions: one is the
+     * library an asset is resolved from, the other is the runtime playing it.
+     *
+     * <p>Not world state, on the same terms as {@link #assets}.
+     */
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.core.montage.MontagePlayer montages;
+
+    /**
+     * True while ticks that have already been simulated are being re-run — Unreal's
+     * {@code FMoverTimeStep::bIsResimulating}.
+     *
+     * <p><b>What it gates is anything a move reads from outside the state it rolls back.</b> The
+     * mesh's montages are exactly that: a replay restores the mover to how it was at tick N, but the
+     * montage player is where it is now, so "is my montage still playing" answers for the present and
+     * would end a move that was alive at the tick being replayed. Unreal guards the same question the
+     * same way, and Epic's own comment above it admits the pair can drift.
+     *
+     * <p>Beside {@link #assets} rather than on {@link MoveInput} deliberately: an input is recorded
+     * and replayed verbatim, so a flag living there would describe the original run for ever.
+     */
+    public boolean resimulating;
+
     public void reset() {
         gravity = VANILLA_GRAVITY;
         descentGravity = VANILLA_GRAVITY;
@@ -183,6 +212,8 @@ public final class MoveEnv {
 
     public void copyFrom(MoveEnv other) {
         assets = other.assets;
+        montages = other.montages;
+        resimulating = other.resimulating;
         gravity = other.gravity;
         descentGravity = other.descentGravity;
         groundFriction = other.groundFriction;

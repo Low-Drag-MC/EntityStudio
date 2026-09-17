@@ -31,7 +31,7 @@ public final class StandaloneBackend implements MoveBackend {
         if (target == null) {
             return;   // nothing to push: an editor preview, or a tree with no host
         }
-        mover.sampleEnv(entity);
+        mover.sampleEnv(entity, false);
         MoveInput input = mover.consumeInput();
         input.tick = entity.tickCount;
         mover.solve(input, target);

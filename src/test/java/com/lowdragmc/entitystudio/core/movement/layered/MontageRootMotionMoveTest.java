@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageAssets;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
@@ -83,6 +84,18 @@ class MontageRootMotionMoveTest {
                 return null;
             }
         };
+    }
+
+    /** A player that can resolve the given clips — what the mesh of the body is running. */
+    static MontagePlayer player(Clip... clips) {
+        return new MontagePlayer(name -> {
+            for (Clip clip : clips) {
+                if (clip.name().equals(name)) {
+                    return clip;
+                }
+            }
+            return null;
+        });
     }
 
     private MoveMixMode generate(LayeredMoveGroup group, float dt) {
@@ -233,6 +246,130 @@ class MontageRootMotionMoveTest {
         MontageRootMotionMove back = (MontageRootMotionMove) decoded.moves().getFirst();
         assertSame(FinishVelocity.Mode.MAINTAIN, back.finish.mode);
         assertEquals(0f, back.finish.velocity.length(), 0f);
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>The move is the montage's dependant</b> — Unreal's
+     * {@code FLayeredMove_AnimRootMotion::GenerateMove} opens by asking the mesh whether its montage
+     * is still playing and ends itself when it is not ({@code AnimRootMotionLayeredMove.cpp:42-64}).
+     *
+     * <p>Without it a move outlives its montage whenever the cancel that was meant to end it does not
+     * arrive, or arrives late, or names something else — and a body carried by travel nobody is
+     * animating is the drift a player reports as an attack they walked through.
+     */
+    @Test
+    void aMoveWhoseMontageIsNoLongerPlayingEndsItselfWithNobodyCancellingIt() {
+        Clip lunge = lunge("lunge", 4f, true);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
+        MontagePlayer montages = player(lunge);
+        env.montages = montages;
+        montages.play(asset, "lib:m", 1f, 0f, true);
+
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        state.yaw = 180f;   // facing −z: the model's +x is the world's +x
+        generate(group, 0.05f);
+        assertEquals(4f, out.velocity.x, EPS, "while the montage plays, its travel carries the body");
+
+        // cut in its own cancel window, the way a combo cuts the swing before it: nothing tells the
+        // move, because the thing that would have is a message on its way to somebody else's machine
+        montages.stop(0.2f, asset);
+        generate(group, 0.05f);
+        assertEquals(4f, out.velocity.x, EPS, "a montage blending out still carries the body");
+        assertFalse(group.isEmpty());
+
+        drain(montages);
+        assertNull(generate(group, 0.05f), "and once it has gone, no contribution");
+        generate(group, 0.05f);
+        assertTrue(group.isEmpty(), "the move ended itself, with nobody having cancelled it");
+    }
+
+    /** Runs a stopped montage's blend-out out, so that its instance is let go. */
+    private static void drain(MontagePlayer montages) {
+        for (int step = 0; step < 20 && !montages.instances().isEmpty(); step++) {
+            montages.advance(0.05f);
+        }
+        assertTrue(montages.instances().isEmpty(), "the montage has gone");
+    }
+
+    /**
+     * ⚠️⚠️ The other side of it, and the reason this is not simply Unreal's line transcribed.
+     *
+     * <p>Unreal queues the move in the same call that played the montage and only when it started, so
+     * "no montage" there can only ever mean "it has ended". Ours is queued from the owner's
+     * <b>request</b>, and on the server that request and the montage's own RPC are two messages: the
+     * travel can be installed a tick before the montage it belongs to exists here. A check without
+     * this would delete every predicted montage's travel on the server, one tick after it arrived.
+     */
+    @Test
+    void itWaitsForAMontageThatHasNotReachedThisSideYetRatherThanEnding() {
+        Clip lunge = lunge("lunge", 4f, true);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
+        MontagePlayer montages = player(lunge);
+        env.montages = montages;   // resolving, but playing nothing yet
+
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        state.yaw = 180f;
+        generate(group, 0.05f);
+        assertEquals(4f, out.velocity.x, EPS, "it carries the body from the tick it was asked to");
+        assertFalse(group.isEmpty(), "and waits for the montage rather than ending on its absence");
+
+        montages.play(asset, "lib:m", 1f, 0.05f, true);
+        generate(group, 0.05f);
+        assertFalse(group.isEmpty());
+        assertEquals(4f, out.velocity.x, EPS);
+    }
+
+    /**
+     * ⚠️⚠️⚠️ A replayed tick may not ask. The mover is put back to how it was at tick N and re-run,
+     * but the <b>montages are where they are now</b> — so the question answers for the present, and a
+     * move that was alive at N would be deleted by every correction that replayed past it. Unreal
+     * guards the same read with {@code !TimeStep.bIsResimulating}.
+     */
+    @Test
+    void aReplayedTickDoesNotEndTheMoveOnAMontageThatHasSinceStopped() {
+        Clip lunge = lunge("lunge", 4f, true);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
+        MontagePlayer montages = player(lunge);
+        env.montages = montages;
+        montages.play(asset, "lib:m", 1f, 0f, true);
+
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        state.yaw = 180f;
+        generate(group, 0.05f);
+        montages.stop(0.2f, asset);
+        drain(montages);
+
+        env.resimulating = true;
+        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, generate(group, 0.05f));
+        assertEquals(4f, out.velocity.x, EPS, "the replayed tick carries the body as the first run did");
+        generate(group, 0.05f);
+        assertFalse(group.isEmpty(), "and the replay has not ended a move the original run kept");
+    }
+
+    /**
+     * ⚠️ A mover whose tree plays no montages at all — a flying sword, every test above this one —
+     * keeps its travel. "Nothing to ask" is not "it has ended"; Unreal ends the move in that case,
+     * because a Mover component with no skeletal mesh has no business running a montage's root
+     * motion, while here the travel can be queued by a request against a library alone.
+     */
+    @Test
+    void withNoMontagePlayerToAskTheTravelIsLeftAlone() {
+        Clip lunge = lunge("lunge", 4f, true);
+        env.assets = library(montage(lunge), lunge);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        state.yaw = 180f;
+        for (int tick = 0; tick < 4; tick++) {
+            generate(group, 0.05f);
+        }
+        assertFalse(group.isEmpty());
+        assertEquals(4f, out.velocity.x, EPS);
     }
 
     /** Nothing in the way: whatever the solver asks for is what happens. */

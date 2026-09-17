@@ -1851,11 +1851,55 @@ public abstract class MovementComponent extends ESComponent
     // it hands back a recorded input instead of taking a fresh one, and it runs the pair many times
     // for one real tick.
 
-    /** Reads the world into this tick's {@link MoveEnv}. */
-    void sampleEnv(Entity entity) {
+    /**
+     * Reads the world into this tick's {@link MoveEnv}.
+     *
+     * @param resimulating whether this is a tick being re-run rather than lived through — see
+     *                     {@link MoveEnv#resimulating}
+     */
+    void sampleEnv(Entity entity, boolean resimulating) {
         MoveEnvSampler.sample(entity, env, settings);
         env.assets = montageAssets();
+        env.montages = montagePlayer();
+        env.resimulating = resimulating;
     }
+
+    /**
+     * The montages of the animation this mover's own tree plays, or null where it plays none —
+     * Unreal's {@code MoverComp->GetPrimaryVisualComponent()}, which a montage's travel asks every
+     * tick whether it is still wanted.
+     *
+     * <p>This tree's, not the entity's: a sword hanging off a hand plays its own montages and a
+     * montage of the <i>character's</i> travel must not be ended by one of them finishing. The
+     * lookup is the boundary-respecting one, so a nested prefab's is out of reach for the same
+     * reason. Cached by structure epoch like {@link #bodyShape()}.
+     *
+     * <p>⚠️ From the tree's <b>root</b>, not from this component's own object, which is the one
+     * difference from {@link #bodyShape()}: a body shape belongs to whatever object carries the
+     * mover, while the blueprint is the tree's and is usually above it. Searching from here would
+     * find nothing on a mover mounted below the root — and find nothing <i>quietly</i>, since a
+     * mover with no montages to ask simply never ends a travel early.
+     */
+    @Nullable
+    private com.lowdragmc.entitystudio.core.montage.MontagePlayer montagePlayer() {
+        var tree = owner() == null ? null : owner().tree();
+        ESObject root = tree == null ? null : tree.root();
+        if (root == null) {
+            return null;
+        }
+        int epoch = root.structureEpoch();
+        if (epoch != blueprintEpoch) {
+            blueprint = root.getComponentInChildren(
+                    com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+            blueprintEpoch = epoch;
+        }
+        var found = blueprint;
+        return found == null || !found.isActive() ? null : found.montages();
+    }
+
+    @Nullable
+    private transient com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent blueprint;
+    private transient int blueprintEpoch = -1;
 
     // the tree's library, in the shape a montage root-motion move reads; rebuilt only when the
     // tree's resolver changes, which is never in practice and once on a test's re-adoption

@@ -54,9 +54,37 @@ MONTAGE_EDITOR = "es_montage_editor"
 SWORD = "es_sword"
 MONTAGE = "src/main/java/com/lowdragmc/entitystudio/core/montage/Montage.java"
 POSE = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePose.java"
+TRAVEL = "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/MontageRootMotionMove.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
+    # ---- the travel ending with the montage it belongs to (Mover's AnimRootMotionLayeredMove) ----
+    ("*MontageRootMotionMoveTest*",
+     "a montage's travel never asks whether the montage is still there",
+     TRAVEL,
+     "        if (!montageStillPlaying(env)) {\n",
+     "        if (false) {\n"),
+
+    ("*MontageRootMotionMoveTest*",
+     "travel whose montage has not reached this side yet ends on its absence",
+     TRAVEL,
+     "        return !sawMontagePlaying;\n",
+     "        return false;\n"),
+
+    ("*MontageRootMotionMoveTest*",
+     "a replayed tick ends the travel of a montage that has stopped since",
+     TRAVEL,
+     "        if (env.resimulating || env.montages == null) {\n",
+     "        if (env.montages == null) {\n"),
+
+    # ⚠️ The decision the blend-out costs: Unreal's own question ends the travel the moment the
+    # montage is told to stop, which the two ends do not reach on the same tick.
+    ("*MontageRootMotionMoveTest*",
+     "the travel ends the moment its montage is told to stop",
+     TRAVEL,
+     "        if (env.montages.hasInstanceOf(montage)) {\n",
+     "        if (env.montages.isPlaying(montage)) {\n"),
+
     (["*ClipNotifyWindowTest*", "*MontagePlayerTest*", "*AnimGraphInstanceTest*"],
      "playing backwards crosses no point notify",
      CLIP,
@@ -717,6 +745,12 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java",
      "                : cancelTravelOf(request.montageRef);\n",
      "                : false;\n"),
+
+    # the wiring the unit table cannot reach: which montages a mover's travel is asked about
+    ("a mover never finds the montages of its own tree",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java",
+     "        env.montages = montagePlayer();\n",
+     "        env.montages = null;\n"),
 
     ("a predicted montage on the authority still queues its own move",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",

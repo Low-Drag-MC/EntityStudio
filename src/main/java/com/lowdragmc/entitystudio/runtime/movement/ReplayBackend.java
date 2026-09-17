@@ -98,7 +98,7 @@ public final class ReplayBackend implements MoveBackend {
         input.tick = frame.tick;
         frame.input.copyFrom(input);
 
-        mover.sampleEnv(entity);
+        mover.sampleEnv(entity, false);
         mover.solve(input, target);
     }
 
@@ -131,7 +131,7 @@ public final class ReplayBackend implements MoveBackend {
             if (!isAtOrAfter(at, index)) {
                 continue;
             }
-            mover.sampleEnv(entity);
+            mover.sampleEnv(entity, true);
             mover.solve(frames[at].input, target);
         }
         return true;
@@ -180,7 +180,7 @@ public final class ReplayBackend implements MoveBackend {
                 continue;
             }
             frames[at].before.capture(mover, entity);
-            mover.sampleEnv(entity);
+            mover.sampleEnv(entity, true);
             mover.solve(frames[at].input, target);
         }
         return true;

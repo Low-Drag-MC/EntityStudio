@@ -570,10 +570,59 @@ public class MontageMoverGameTest {
             receiveAndTick(mover, new MoveIntent(seq));
         }
         assertTrue(helper, "the montage has run out", component.montages().instances().isEmpty());
-        assertTrue(helper, "and its end here did not take the move — the owner's cancel does, on the owner's tick",
-                montageMove(mover) != null);
-        receiveAndTick(mover, cancelRequest(27));
-        assertTrue(helper, "which it now did", montageMove(mover) == null);
+        // ⚠️ The owner's cancel is still what ends this move whenever one arrives — it is applied on
+        // the tick the owner named, and this copy's montage ends k ticks of flight later. But a move
+        // that could only be ended from outside outlived its montage every time that message did not
+        // come, so the montage's absence ends it as well: the backstop, not the schedule.
+        assertTrue(helper, "and the montage took its travel with it, with no cancel having arrived",
+                montageMove(mover) == null);
+        helper.succeed();
+    }
+
+    /**
+     * <b>The travel ends with the montage it belongs to, and nothing has to say so</b> — Unreal's
+     * {@code FLayeredMove_AnimRootMotion::GenerateMove} asks the mesh whether its montage is still
+     * playing and ends itself when it is not ({@code AnimRootMotionLayeredMove.cpp:42-64}).
+     *
+     * <p>⚠️⚠️⚠️ The interruption is the case that matters, because it is the one where the message
+     * goes astray. A montage cut in its own cancel window reports its end on the copy that cut it;
+     * the other copy hears about it a round trip later, by which time the request stream has moved
+     * on. Everything this file tests above is that exit being delivered to the right move at the
+     * right tick — this is the move not needing it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void travelEndsWhenItsMontageIsCutEvenIfNoCancelEverArrives(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        receiveAndTick(mover, new MoveIntent(1));
+
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, 42);   // a key: predicted
+        receiveAndTick(mover, startRequest(2, 0f));
+        assertTrue(helper, "the owner's request installed the travel", montageMove(mover) != null);
+        double x0 = pigOf.getX();
+        for (int seq = 3; seq < 8; seq++) {
+            receiveAndTick(mover, new MoveIntent(seq));
+        }
+        assertTrue(helper, "which is carrying the body: " + (pigOf.getX() - x0), pigOf.getX() - x0 < -0.2);
+
+        // cut, the way a combo cuts the swing before it — and no cancel request is ever sent
+        assertTrue(helper, "the montage is cut", component.montages().stopInstance(id, 0.2f));
+        // its blend-out still carries the body: the travel ends with the instance, not with the
+        // moment it was told to stop — see MontagePlayer.hasInstanceOf
+        for (int seq = 8; seq < 16; seq++) {
+            receiveAndTick(mover, new MoveIntent(seq));
+        }
+        assertTrue(helper, "the montage has gone", component.montages().instances().isEmpty());
+        assertTrue(helper, "the travel went with it: " + mover.state().layered.moves(),
+                montageMove(mover) == null);
+        double atCut = pigOf.getX();
+        receiveAndTick(mover, new MoveIntent(16));
+        receiveAndTick(mover, new MoveIntent(17));
+        assertEq(helper, "and the body stopped being carried", 0f, (float) (pigOf.getX() - atCut), 0.05f);
         helper.succeed();
     }
 

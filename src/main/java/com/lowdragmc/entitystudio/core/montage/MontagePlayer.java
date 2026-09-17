@@ -470,6 +470,33 @@ public final class MontagePlayer {
         return activeInstance(montage) != null;
     }
 
+    /**
+     * <b>Whether an instance of {@code montage} is still around at all</b> — a blending-out one
+     * included, which is the whole of what separates this from {@link #isActive}.
+     *
+     * <p>Unreal has no such question, because it has nothing that needs one: {@code Montage_IsActive}
+     * and {@code Montage_IsPlaying} both go through {@code GetActiveInstanceForMontage}, which passes
+     * over an instance that has been told to stop. This exists for {@code MontageRootMotionMove},
+     * which ends itself when its montage has gone, and for which "told to stop" is <b>too early a
+     * moment to agree on</b>: the two ends of a connection advance their montages on different clocks
+     * (a client's on the frame, a server's on the tick, doc 24 §4.3), so they reach a blend-out a
+     * fraction of a tick apart — and a travel that ended on different ticks on the two ends is a
+     * disagreement about where the body is, which is a correction. An instance's <i>existence</i> is
+     * what {@link MontageReplication} actually lists, and by the time one is gone the montage's own
+     * exit has long since been delivered.
+     */
+    public boolean hasInstanceOf(@Nullable Montage montage) {
+        if (montage == null) {
+            return !instances.isEmpty();
+        }
+        for (int i = instances.size() - 1; i >= 0; i--) {
+            if (sameMontage(instances.get(i).montage(), montage)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** {@code Montage_GetCurrentSection}: empty when nothing matches. */
     public String currentSection(@Nullable Montage montage) {
         MontageInstance instance = target(montage);
