@@ -56,10 +56,18 @@ public final class SourceCache {
             // getter — the getter then re-runs its initializer and recurses until the stack dies.
             // Short-circuiting the re-entrant init() is what breaks that cycle.
             initialized = true;
+            // ⚠️ Timed and said out loud, once. Attaching is not a registration: each provider's
+            // constructor scans every source's cache folder and DECODES every file of its kind, so
+            // this call is where a library's whole weight lands — on whichever thread first asks for
+            // an asset, which in a world is the render thread drawing a character. It is the only
+            // stall of its size in the mod and it had no number anywhere.
+            long started = System.nanoTime();
             attach(SkeletonResource.INSTANCE, "skeleton");
             attach(MeshResource.INSTANCE, "mesh");
             attach(MaterialResource.INSTANCE, "material");
             attach(ClipResource.INSTANCE, "animation");
+            EntityStudio.LOGGER.info("[studio] asset library built in {} ms",
+                    (System.nanoTime() - started) / 1_000_000);
             // prefabs are deliberately NOT here: they are not a browsable resource but the editor's
             // document, opened through File > Open and named by a ResourceLocation (PrefabLoader).
             // They were a resource because the project used to be something else, and the cost was
@@ -68,8 +76,16 @@ public final class SourceCache {
     }
 
     private static <T> void attach(Resource<T> resource, String kind) {
+        long started = System.nanoTime();
         var instance = resource.getResourceInstance();
-        instance.addBuiltinProvider(new CacheResourceProvider<>(instance, kind));
+        long built = System.nanoTime();
+        var provider = new CacheResourceProvider<>(instance, kind);
+        long scanned = System.nanoTime();
+        instance.addBuiltinProvider(provider);
+        EntityStudio.LOGGER.info("[studio]   {} {} in {} ms (instance {} ms, scan {} ms, attach {} ms)",
+                provider.size(), kind, (System.nanoTime() - started) / 1_000_000,
+                (built - started) / 1_000_000, (scanned - built) / 1_000_000,
+                (System.nanoTime() - scanned) / 1_000_000);
     }
 
     public static File sourcesDir() {

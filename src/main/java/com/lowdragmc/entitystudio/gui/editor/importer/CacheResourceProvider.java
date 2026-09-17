@@ -51,8 +51,30 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     private final String kind;
     private final String resourceSuffix;
 
-    private final Map<IResourcePath, T> contents = new LinkedHashMap<>();
+    /**
+     * <b>Decoded values, filled on demand</b> — not the list of what exists, which is
+     * {@link #known}.
+     *
+     * <p>⚠️⚠️⚠️ It used to be filled by the scan, so attaching this provider decoded every file of
+     * its kind. Measured on the dev library: <b>11.8 s on the render thread</b>, of which 10.8 s was
+     * 261 animation clips at ~41 ms each — and the scan runs from
+     * {@code EditorAssetBridge.LibraryResolver.ensureLibrary}, which is reached by the <i>first
+     * asset a character resolves</i>. So joining a world wearing a prefab froze the client for
+     * eleven seconds to decode 260 clips it was not going to play.
+     *
+     * <p>Concurrent because the decode now happens on whichever thread asked, while the scan runs on
+     * the screen tick.
+     */
+    private final Map<IResourcePath, T> contents = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<File, Long> resourcesLastModified = new LinkedHashMap<>();
+    /**
+     * Every file of this kind, in scan order — <b>what exists</b>, as opposed to what has been
+     * decoded. An immutable snapshot replaced by the scan, so a reader on another thread never walks
+     * a map the scan is writing to.
+     */
+    private volatile Map<IResourcePath, File> known = Map.of();
+    /** {@link #known}'s order, kept separately because an immutable map does not promise one. */
+    private volatile java.util.List<IResourcePath> order = java.util.List.of();
     /**
      * Display-name overrides for plain-name collisions across sources: the first file (sorted
      * uuid order) keeps the plain name — legacy name references stay valid — and later ones
@@ -61,6 +83,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     private final Map<IResourcePath, String> displayNames = new LinkedHashMap<>();
     /** uuid dir → source model display name, rebuilt lazily on misses. */
     private final Map<String, String> sourceNamesByUuid = new HashMap<>();
+    /** Whether {@link #sourceName} has already paid for a full listing during this scan. */
+    private boolean sourceNamesListedThisScan;
 
     public CacheResourceProvider(ResourceInstance<T> resourceInstance, String kind) {
         this.resourceInstance = resourceInstance;
@@ -101,14 +125,41 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         return false;
     }
 
-    @Override
-    public boolean hasResource(IResourcePath key) {
-        return contents.containsKey(key);
+    /** How many files of this kind the cache holds — what the startup log reports. */
+    public int size() {
+        return order.size();
     }
 
     @Override
+    public boolean hasResource(IResourcePath key) {
+        return known.containsKey(key);
+    }
+
+    /**
+     * The asset at {@code path}, decoded the first time it is asked for.
+     *
+     * <p>⚠️ A file that fails to decode is <b>dropped from the listing</b> rather than retried on
+     * every call: that is what the eager scan did (it only recorded a file whose decode succeeded),
+     * and without it a corrupt clip would be re-read and re-logged by every frame that resolves it.
+     * The next scan picks it up again if it changes on disk.
+     */
+    @Override
     public @Nullable T getResource(IResourcePath path) {
-        return contents.get(path);
+        T decoded = contents.get(path);
+        if (decoded != null) {
+            return decoded;
+        }
+        File file = known.get(path);
+        if (file == null) {
+            return null;
+        }
+        T read = readResourceFromFile(file);
+        if (read == null) {
+            forget(path, file);
+            return null;
+        }
+        T raced = contents.putIfAbsent(path, read);
+        return raced != null ? raced : read;
     }
 
     /**
@@ -138,12 +189,24 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         return fileName.substring(0, fileName.length() - resourceSuffix.length());
     }
 
-    /** The source model's display name for a cache uuid folder (falls back to a uuid prefix). */
+    /**
+     * The source model's display name for a cache uuid folder (falls back to a uuid prefix).
+     *
+     * <p>⚠️⚠️ <b>Listing costs a full decode of every source model</b>, and this used to do it once
+     * per uuid it had not seen — nine passes on the dev library, which was <b>most of what the scan
+     * still cost</b> after the decoding was made lazy (849 ms of 869). Once per scan is enough: a
+     * uuid imported while the game is running gets its prefix for one screen tick and its real name
+     * on the next.
+     */
     private String sourceName(String uuid) {
         String cached = sourceNamesByUuid.get(uuid);
         if (cached != null) {
             return cached;
         }
+        if (sourceNamesListedThisScan) {
+            return uuid.length() > 8 ? uuid.substring(0, 8) : uuid;
+        }
+        sourceNamesListedThisScan = true;
         try {
             var instance = com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE
                     .getResourceInstance();
@@ -232,9 +295,14 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     @Override
     public boolean checkAndUpdateResourceProvider() {
         try {
+            sourceNamesListedThisScan = false;
             var changed = false;
             var found = new HashSet<File>();
             var claimedNames = new HashMap<String, File>();
+            // built fresh and published at the end, so a reader on another thread only ever sees a
+            // complete list — see the note on `known`
+            var paths = new HashMap<IResourcePath, File>();
+            var ordered = new java.util.ArrayList<IResourcePath>();
             var uuidDirs = cacheRoot.listFiles(File::isDirectory);
             if (uuidDirs != null) {
                 Arrays.sort(uuidDirs, Comparator.comparing(File::getName));
@@ -258,18 +326,19 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                                 changed = true;
                             }
                         }
-                        var known = resourcesLastModified.get(file);
-                        if (known != null && known == file.lastModified()) {
-                            found.add(file);
+                        found.add(file);
+                        paths.put(path, file);
+                        ordered.add(path);
+                        var seen = resourcesLastModified.get(file);
+                        long stamp = file.lastModified();
+                        if (seen != null && seen == stamp) {
                             continue;
                         }
-                        var resource = readResourceFromFile(file);
-                        if (resource != null) {
-                            contents.put(path, resource);
-                            resourcesLastModified.put(file, file.lastModified());
-                            changed = true;
-                            found.add(file);
-                        }
+                        // new, or rewritten on disk: forget what was decoded from the old bytes.
+                        // ⚠️ Nothing is read here — see the note on `contents`.
+                        contents.remove(path);
+                        resourcesLastModified.put(file, stamp);
+                        changed = true;
                     }
                 }
             }
@@ -283,6 +352,10 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                 }
                 changed = true;
             }
+            // published together and only after the walk, so `known.get(path)` and the listing
+            // always agree with each other
+            known = Map.copyOf(paths);
+            order = java.util.List.copyOf(ordered);
             if (changed) {
                 resourceInstance.clearCache();
             }
@@ -309,8 +382,58 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         return null;
     }
 
+    /**
+     * Drops a file that would not decode, so nothing lists it and nothing re-reads it — see
+     * {@link #getResource}. The next scan re-adds it if it changes on disk.
+     */
+    private void forget(IResourcePath path, File file) {
+        var paths = new LinkedHashMap<IResourcePath, File>(known);
+        if (paths.remove(path) == null) {
+            return;
+        }
+        var ordered = new java.util.ArrayList<>(order);
+        ordered.remove(path);
+        known = Map.copyOf(paths);
+        order = java.util.List.copyOf(ordered);
+        resourcesLastModified.remove(file);
+    }
+
+    /**
+     * Every file of this kind, <b>decoding each only if its value is actually taken</b>.
+     *
+     * <p>{@code ResourceInstance.listAllResourceEntries} walks this and keeps only the keys, and
+     * {@code AssetLookup.findByRef}'s name fallback compares {@link #getResourceName} — so the
+     * browser and a by-name lookup both run over the whole library without reading a single file.
+     */
     @Override
     public @NotNull Iterator<Map.Entry<IResourcePath, T>> iterator() {
-        return contents.entrySet().iterator();
+        var paths = order.iterator();
+        return new Iterator<>() {
+            @Override
+            public boolean hasNext() {
+                return paths.hasNext();
+            }
+
+            @Override
+            public Map.Entry<IResourcePath, T> next() {
+                IResourcePath path = paths.next();
+                return new Map.Entry<>() {
+                    @Override
+                    public IResourcePath getKey() {
+                        return path;
+                    }
+
+                    @Override
+                    public T getValue() {
+                        return getResource(path);
+                    }
+
+                    @Override
+                    public T setValue(T value) {
+                        throw new UnsupportedOperationException("the cache is read-only");
+                    }
+                };
+            }
+        };
     }
 }
