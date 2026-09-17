@@ -63,14 +63,19 @@ public final class ESEditorGizmos {
                 ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
                 LegIKGizmo.KIND, new LegIKGizmo());
+        // the two point-reaching chain solvers share one drawing, in two colours
         ComponentGizmos.register(
                 ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                FabrikGizmo.KIND, new FabrikGizmo());
+                "es.gizmo.fabrik", new ChainSolverGizmo<>("es.gizmo.fabrik",
+                        com.lowdragmc.entitystudio.core.animgraph.nodes.FabrikNode.class,
+                        (node, instance) -> node.bound(instance), 0xFF8CFF5A));
         ComponentGizmos.register(
                 ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.TYPE),
-                CcdIkGizmo.KIND, new CcdIkGizmo());
+                "es.gizmo.ccdik", new ChainSolverGizmo<>("es.gizmo.ccdik",
+                        com.lowdragmc.entitystudio.core.animgraph.nodes.CcdIkNode.class,
+                        (node, instance) -> node.bound(instance), 0xFF5AC8FF));
         // ⚠️ Not optional, this one: a Spline IK's curve IS the thing being authored, and a handle
         // dragged with no curve drawn is a number typed blind.
         ComponentGizmos.register(

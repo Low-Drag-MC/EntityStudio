@@ -101,24 +101,16 @@ public class TwoBoneIKEditorNode extends SkeletalControlEditorNode {
         refs.add(new BoneRef("ikBone", "es.node.option.ik_bone", ikBone()));
         refs.add(new BoneRef("lowerBone", "es.node.option.lower_bone", boneOption("lowerBone")));
         // the two target bones are read only for the spaces that need one
-        if (needsBone(readStringOption("effectorLocationSpace", DEFAULTS.effectorLocationSpace.name()))) {
+        if (BoneControlSpace.needsBone(readStringOption("effectorLocationSpace", DEFAULTS.effectorLocationSpace.name()))) {
             refs.add(new BoneRef("effectorTarget", "es.two_bone_ik.effector_target", boneOption("effectorTarget")));
         }
-        if (needsBone(readStringOption("jointTargetLocationSpace", DEFAULTS.jointTargetLocationSpace.name()))) {
+        if (BoneControlSpace.needsBone(readStringOption("jointTargetLocationSpace", DEFAULTS.jointTargetLocationSpace.name()))) {
             refs.add(new BoneRef("jointTarget", "es.two_bone_ik.joint_target", boneOption("jointTarget")));
         }
         return refs;
     }
 
-    private static boolean needsBone(String space) {
-        return BoneControlSpace.BoneSpace.name().equals(space) || BoneControlSpace.ParentBoneSpace.name().equals(space);
-    }
-
     public String ikBone() {
         return boneOption("ikBone");
-    }
-
-    private String boneOption(String id) {
-        return rawOption(id) instanceof BoneName bone ? bone.name() : "";
     }
 }

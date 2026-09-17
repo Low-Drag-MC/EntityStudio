@@ -49,10 +49,7 @@ public class LegIKGizmo implements IComponentGizmo<AnimationBlueprintComponent> 
                 for (int link = 0; link < leg.numBones() - 1; link++) {
                     legs.add(new Pair<>(leg.position(link, new Vector3f()), leg.position(link + 1, new Vector3f())));
                 }
-                Vector3f goal = leg.ikFoot(new Vector3f());
-                goals.add(new Pair<>(new Vector3f(goal).sub(CROSS, 0f, 0f), new Vector3f(goal).add(CROSS, 0f, 0f)));
-                goals.add(new Pair<>(new Vector3f(goal).sub(0f, CROSS, 0f), new Vector3f(goal).add(0f, CROSS, 0f)));
-                goals.add(new Pair<>(new Vector3f(goal).sub(0f, 0f, CROSS), new Vector3f(goal).add(0f, 0f, CROSS)));
+                GizmoLines.cross(goals, leg.ikFoot(new Vector3f()), CROSS);
             }
         }
         if (legs.isEmpty()) {

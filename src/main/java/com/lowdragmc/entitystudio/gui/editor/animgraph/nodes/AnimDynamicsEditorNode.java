@@ -392,10 +392,6 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
         return boneOption("rootBone");
     }
 
-    private String boneOption(String id) {
-        return rawOption(id) instanceof BoneName bone ? bone.name() : "";
-    }
-
     /**
      * Writes one option's value.
      *

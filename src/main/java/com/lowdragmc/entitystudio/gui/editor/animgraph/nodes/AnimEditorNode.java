@@ -197,6 +197,17 @@ public abstract class AnimEditorNode extends Node {
         return raw instanceof Number number ? number.intValue() : fallback;
     }
 
+    /**
+     * A bone-valued option's name, or {@code ""} when it is unset.
+     *
+     * <p>Here rather than copied into every node that has a bone on its body: nine of them had the
+     * identical three-line body, and a tenth would have made it ten.
+     */
+    public String boneOption(String optionId) {
+        return rawOption(optionId) instanceof com.lowdragmc.entitystudio.core.skeleton.BoneName bone
+                ? bone.name() : "";
+    }
+
     public String readStringOption(String optionId, String fallback) {
         Object raw = rawOption(optionId);
         return raw instanceof String s ? s : fallback;

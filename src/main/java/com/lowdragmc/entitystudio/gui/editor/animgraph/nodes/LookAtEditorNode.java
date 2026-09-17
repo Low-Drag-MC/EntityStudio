@@ -93,8 +93,4 @@ public class LookAtEditorNode extends SkeletalControlEditorNode {
     public String bone() {
         return boneOption("bone");
     }
-
-    private String boneOption(String id) {
-        return rawOption(id) instanceof BoneName bone ? bone.name() : "";
-    }
 }

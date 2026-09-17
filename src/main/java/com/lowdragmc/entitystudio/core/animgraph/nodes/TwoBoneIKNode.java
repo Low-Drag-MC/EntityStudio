@@ -133,14 +133,10 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
         if (state.chain.count < 3) {
             return false;
         }
-        if (needsBone(settings.effectorLocationSpace) && !state.effectorBone.isValid()) {
+        if (settings.effectorLocationSpace.needsBone() && !state.effectorBone.isValid()) {
             return false;
         }
-        return !needsBone(settings.jointTargetLocationSpace) || state.jointTargetBone.isValid();
-    }
-
-    private static boolean needsBone(BoneControlSpace space) {
-        return space == BoneControlSpace.ParentBoneSpace || space == BoneControlSpace.BoneSpace;
+        return !settings.jointTargetLocationSpace.needsBone() || state.jointTargetBone.isValid();
     }
 
     @Override
@@ -174,7 +170,7 @@ public final class TwoBoneIKNode extends SkeletalControlNode<TwoBoneIKNode.Bound
         }
 
         // the goals, into component space
-        boolean effectorInBoneSpace = needsBone(settings.effectorLocationSpace);
+        boolean effectorInBoneSpace = settings.effectorLocationSpace.needsBone();
         targetTransform(instance, skeleton, model, settings.effectorLocationSpace, s.effectorBone,
                 s.effectorPin, s.effector, s.effectorRot, s);
         targetTransform(instance, skeleton, model, settings.jointTargetLocationSpace, s.jointTargetBone,

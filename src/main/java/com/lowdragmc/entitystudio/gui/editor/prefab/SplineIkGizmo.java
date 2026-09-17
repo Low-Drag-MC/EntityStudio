@@ -61,7 +61,7 @@ public class SplineIkGizmo implements IComponentGizmo<AnimationBlueprintComponen
                     previous = new Vector3f(at);
                 }
                 for (int i = 0; i < spline.count(); i++) {
-                    cross(handles, spline.point(i));
+                    GizmoLines.cross(handles, spline.point(i), CROSS);
                 }
             }
             Vector3f previousBone = bound.bonePosition(0, new Vector3f());
@@ -80,12 +80,6 @@ public class SplineIkGizmo implements IComponentGizmo<AnimationBlueprintComponen
         RenderBufferUtils.drawEdges(context.poseStack(), buffer, handles, HANDLE);
         RenderBufferUtils.drawEdges(context.poseStack(), buffer, chain, CHAIN);
         context.poseStack().popPose();
-    }
-
-    private static void cross(List<Pair<Vector3f, Vector3f>> into, Vector3f at) {
-        into.add(new Pair<>(new Vector3f(at).sub(CROSS, 0f, 0f), new Vector3f(at).add(CROSS, 0f, 0f)));
-        into.add(new Pair<>(new Vector3f(at).sub(0f, CROSS, 0f), new Vector3f(at).add(0f, CROSS, 0f)));
-        into.add(new Pair<>(new Vector3f(at).sub(0f, 0f, CROSS), new Vector3f(at).add(0f, 0f, CROSS)));
     }
 
     @Override

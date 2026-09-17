@@ -87,21 +87,13 @@ public class CcdIkEditorNode extends SkeletalControlEditorNode {
         List<BoneRef> refs = new ArrayList<>();
         refs.add(new BoneRef("tipBone", "es.node.option.tip_bone", tipBone()));
         refs.add(new BoneRef("rootBone", "es.node.option.root_bone", boneOption("rootBone")));
-        if (needsBone(readStringOption("effectorLocationSpace", DEFAULTS.effectorLocationSpace.name()))) {
+        if (BoneControlSpace.needsBone(readStringOption("effectorLocationSpace", DEFAULTS.effectorLocationSpace.name()))) {
             refs.add(new BoneRef("effectorTarget", "es.ccdik.effector_target", boneOption("effectorTarget")));
         }
         return refs;
     }
 
-    private static boolean needsBone(String space) {
-        return BoneControlSpace.BoneSpace.name().equals(space) || BoneControlSpace.ParentBoneSpace.name().equals(space);
-    }
-
     public String tipBone() {
         return boneOption("tipBone");
-    }
-
-    private String boneOption(String id) {
-        return rawOption(id) instanceof BoneName bone ? bone.name() : "";
     }
 }

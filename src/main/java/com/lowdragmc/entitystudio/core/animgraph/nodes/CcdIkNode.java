@@ -47,7 +47,7 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
         this.effectorLocation = effectorLocation;
     }
 
-    public static final class Bound extends State {
+    public static final class Bound extends State implements SolvedChain {
         int[] bones = new int[0];
         int boneCount;
         /** For each bone, the chain link it belongs to; a zero-length bone shares its parent's. */
@@ -62,6 +62,8 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
         final Vector3f effector = new Vector3f();
         float[] limits;
         boolean solvedThisFrame;
+        /** Whether the node ran this frame — see {@code FabrikNode.Bound.evaluated}. */
+        boolean evaluated;
 
         final Trs local = new Trs();
         final Trs scratchTrs = new Trs();
@@ -74,6 +76,7 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
             super(jointCount);
         }
 
+        @Override
         public int boneCount() {
             return boneCount;
         }
@@ -82,11 +85,19 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
             return solvedThisFrame;
         }
 
+        /** Whether this node evaluated this frame — what a gizmo must ask before drawing. */
+        @Override
+        public boolean hasEvaluated() {
+            return evaluated;
+        }
+
         /** The solved component-space position of the chain's {@code index}-th bone, root first. */
+        @Override
         public Vector3f bonePosition(int index, Vector3f dest) {
             return dest.set(solved[index].translation);
         }
 
+        @Override
         public Vector3f effector(Vector3f dest) {
             return dest.set(effector);
         }
@@ -114,7 +125,9 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
     @Override
     protected void reset(AnimGraphInstance instance) {
         super.reset(instance);
-        state(instance).solvedThisFrame = false;
+        Bound state = state(instance);
+        state.solvedThisFrame = false;
+        state.evaluated = false;
     }
 
     @Override
@@ -124,24 +137,12 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
         state.effectorBone.initialize(skeleton, settings.effectorTarget.name());
         int tip = tipBone.isEmpty() ? -1 : skeleton.indexOf(tipBone);
         int root = rootBone.isEmpty() ? -1 : skeleton.indexOf(rootBone);
-        if (tip < 0 || root < 0) {
+        int depth = skeleton.chainLength(tip, root);   // 0 if the tip is not below the root
+        if (depth == 0) {
             return;
         }
-        int depth = 0;
-        for (int at = tip; at >= 0; at = skeleton.joint(at).parent()) {
-            depth++;
-            if (at == root) {
-                break;
-            }
-            if (skeleton.joint(at).parent() < 0) {
-                return;   // the tip is not below the root
-            }
-        }
         state.size(depth);
-        int index = depth;
-        for (int at = tip; index > 0; at = skeleton.joint(at).parent()) {
-            state.bones[--index] = at;
-        }
+        skeleton.fillChain(tip, depth, state.bones);
         state.boneCount = depth;
     }
 
@@ -150,11 +151,7 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
         if (state.boneCount < 3 || settings.precision <= 0f) {
             return false;
         }
-        return !needsBone(settings.effectorLocationSpace) || state.effectorBone.isValid();
-    }
-
-    private static boolean needsBone(BoneControlSpace space) {
-        return space == BoneControlSpace.ParentBoneSpace || space == BoneControlSpace.BoneSpace;
+        return !settings.effectorLocationSpace.needsBone() || state.effectorBone.isValid();
     }
 
     @Override
@@ -194,6 +191,7 @@ public final class CcdIkNode extends SkeletalControlNode<CcdIkNode.Bound> {
             }
         }
 
+        s.evaluated = true;
         s.solvedThisFrame = CcdIk.solve(s.chain, s.effector, settings.precision, settings.maxIterations,
                 settings.startFromTail, settings.enableRotationLimit, s.limits, s.scratch);
         if (s.solvedThisFrame) {

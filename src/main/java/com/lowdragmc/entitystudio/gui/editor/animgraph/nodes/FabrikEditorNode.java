@@ -90,21 +90,13 @@ public class FabrikEditorNode extends SkeletalControlEditorNode {
         List<BoneRef> refs = new ArrayList<>();
         refs.add(new BoneRef("tipBone", "es.node.option.tip_bone", tipBone()));
         refs.add(new BoneRef("rootBone", "es.node.option.root_bone", boneOption("rootBone")));
-        if (needsBone(readStringOption("effectorTransformSpace", DEFAULTS.effectorTransformSpace.name()))) {
+        if (BoneControlSpace.needsBone(readStringOption("effectorTransformSpace", DEFAULTS.effectorTransformSpace.name()))) {
             refs.add(new BoneRef("effectorTarget", "es.fabrik.effector_target", boneOption("effectorTarget")));
         }
         return refs;
     }
 
-    private static boolean needsBone(String space) {
-        return BoneControlSpace.BoneSpace.name().equals(space) || BoneControlSpace.ParentBoneSpace.name().equals(space);
-    }
-
     public String tipBone() {
         return boneOption("tipBone");
-    }
-
-    private String boneOption(String id) {
-        return rawOption(id) instanceof BoneName bone ? bone.name() : "";
     }
 }
