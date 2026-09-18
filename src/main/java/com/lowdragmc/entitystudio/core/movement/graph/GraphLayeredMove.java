@@ -88,6 +88,16 @@ public final class GraphLayeredMove extends LayeredMove {
         }
     }
 
+    /**
+     * Fills in one of the graph's exposed parameters <b>by name</b> — what a caller who queued the
+     * move by reference has.
+     *
+     * @return whether the graph declares one by that name
+     */
+    public boolean setParameter(String name, float... values) {
+        return bound != null && bound.setParameter(parameters, name, values);
+    }
+
     @Override
     public LayeredMoveType<?> type() {
         return TYPE;

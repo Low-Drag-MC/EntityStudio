@@ -65,6 +65,7 @@ public final class ESAssetKinds {
     public static final String INPUT_CONTEXT_ID = "input_context";
     public static final String SCRIPT_ID = "script";
     public static final String MONTAGE_ID = "montage";
+    public static final String MOVE_GRAPH_ID = "move_graph";
 
     public static final ESAssetKind MESH = register(MESH_ID);
     public static final ESAssetKind MATERIAL = register(MATERIAL_ID);
@@ -80,6 +81,8 @@ public final class ESAssetKinds {
     public static final ESAssetKind SCRIPT = register(SCRIPT_ID);
     /** A montage (doc 24 §4.1) — see {@code MontageResource}. */
     public static final ESAssetKind MONTAGE = register(MONTAGE_ID);
+    /** An authored layered move — see {@code MoveGraphResource}. */
+    public static final ESAssetKind MOVE_GRAPH = register(MOVE_GRAPH_ID);
 
     private ESAssetKinds() {
     }

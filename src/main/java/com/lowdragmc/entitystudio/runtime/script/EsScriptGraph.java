@@ -139,6 +139,7 @@ public class EsScriptGraph extends BlueprintGraph {
             public CompoundTag serializeNBT(HolderLookup.Provider provider) {
                 EventParams.mirrorCallers(this);
                 EsScriptNodes.mirrorRpcCallers(this);
+                EsMovementNodes.mirrorMoveGraphCallers(this);
                 return super.serializeNBT(provider);
             }
 

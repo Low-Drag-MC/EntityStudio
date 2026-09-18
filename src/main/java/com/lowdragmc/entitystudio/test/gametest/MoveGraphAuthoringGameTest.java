@@ -22,7 +22,13 @@ import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNo
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache;
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.animal.Pig;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
@@ -362,6 +368,54 @@ public final class MoveGraphAuthoringGameTest {
         assertTrue(helper, "it hangs: " + nearTheTop + " of " + slices + " slices near the top, "
                         + "against the " + Math.round(parabola * slices) + " a parabola would give",
                 nearTheTop >= Math.round(cubic * slices) - 1);
+        helper.succeed();
+    }
+
+    /**
+     * <b>What the node does to the move it queues</b> — the parameters an author fills in, by name.
+     *
+     * <p>This is the half of {@code Queue Layered Move} that is testable without a library: the
+     * graph says which parameters it has, the node turns a pin into one by name, and a name the
+     * graph does not have is refused rather than dropped.
+     *
+     * <p>⚠️⚠️ <b>Running it on a body is NOT tested here, and that is not an omission.</b> A
+     * {@code GraphLayeredMove} looks its graph up <b>by reference</b> every tick, through the
+     * resolver on whichever side it is running — which is what lets it replicate as a name rather
+     * than as a program. A graph compiled inside a test and never put in a library resolves to
+     * nothing there, the move contributes nothing, and the lent mover hands itself back: the pig
+     * simply does not move, with no error anywhere. The world path belongs where a library exists,
+     * which is {@code es_launch}.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theNodeFillsInTheParametersTheGraphDeclares(GameTestHelper helper) {
+        var asset = MoveGraphResource.INSTANCE.serializeGraphResource(KnockUpExample.graph().graph());
+        CompiledMoveGraph graph = new MoveGraphCache().get("es:test/queued_knock_up", asset);
+        assertTrue(helper, "the example compiled", graph != null);
+        assertEq(helper, "it exposes the height parameter", 1, graph.parameters().size());
+        assertEq(helper, "named as the author declared it", KnockUpExample.HEIGHT,
+                graph.parameters().getFirst().name());
+
+        GraphLayeredMove move = GraphLayeredMove.of(graph);
+        assertTrue(helper, "an override lands on a parameter the graph declares",
+                move.setParameter(KnockUpExample.HEIGHT, 4f));
+        assertTrue(helper, "and a name it does not declare is refused rather than ignored",
+                !move.setParameter("nosuch", 1f));
+
+        // and the override is what the arc is built from, not the declared default of 2.5
+        MoveEnv env = new MoveEnv();
+        env.moveGraphs = ref -> graph;
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(move);
+        ProposedMove out = new ProposedMove();
+        group.generate(new MoveState(), input, env, new MoveSettings(), out);
+        // peak = 8 * height / duration, sampled half a slice in
+        float expected = 8f * 4f / KnockUpExample.DURATION;
+        assertTrue(helper, "the first tick climbs at the overridden height's rate, got "
+                        + out.velocity.y + " against about " + expected,
+                Math.abs(out.velocity.y - expected) < expected * 0.15f);
         helper.succeed();
     }
 

@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio.core.movement.graph;
 
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * <b>An authored movement graph, compiled</b> — the in-memory artifact a
@@ -79,11 +82,25 @@ public final class CompiledMoveGraph {
     private final float defaultDuration;
     private final FinishVelocity finish;
 
+    /**
+     * One parameter an author may fill in when queueing this move, and where it lands.
+     *
+     * <p>⚠️ Kept because <b>the caller names it</b>: a script node queueing this graph offers one
+     * pin per parameter and has to turn "height" into an offset in the block. The slot is the
+     * offset from the start of the parameter block, not from the start of the table — state lives
+     * past the end of it and is nobody's to override.
+     */
+    public record Parameter(String name, VarType type, int slot) {
+    }
+
+    /** What a caller may fill in, in the order the author declared them. */
+    private final List<Parameter> parameters;
+
     public CompiledMoveGraph(String ref, ExprProgram generate, @Nullable ExprProgram start,
                              @Nullable ExprProgram finished, String[] modes,
                              float[] defaultParameters, float[] defaultState,
                              MoveMixMode mixMode, int priority, float defaultDuration,
-                             FinishVelocity finish) {
+                             FinishVelocity finish, List<Parameter> parameters) {
         int stateCount = defaultState.length;
         int expected = MoveGraphResult.SIZE + stateCount;
         if (generate.resultWidth() != expected) {
@@ -111,14 +128,44 @@ public final class CompiledMoveGraph {
         this.defaultDuration = defaultDuration;
         this.finish = new FinishVelocity();
         this.finish.copyFrom(finish);
+        this.parameters = List.copyOf(parameters);
     }
 
     public String ref() {
         return ref;
     }
 
+    /** ⚠️ Slots, not variables — a vector parameter is three of these. */
     public int parameterCount() {
         return defaultParameters.length;
+    }
+
+    /** What a caller may fill in, in the order the author declared them. */
+    public List<Parameter> parameters() {
+        return parameters;
+    }
+
+    /**
+     * Writes one named parameter into a block from {@link #newParameters()}.
+     *
+     * <p>⚠️ Silently does nothing for a name this graph does not declare, and that is deliberate:
+     * a caller's pins are mirrored from the graph it named, so a mismatch means the graph was
+     * edited under a saved call — a case the <b>caller</b> reports, naming both. Throwing here
+     * would take down a script for an authoring mistake in another file.
+     *
+     * @param values how many are read depends on the parameter's width; extra are ignored
+     * @return whether anything was written
+     */
+    public boolean setParameter(float[] block, String name, float... values) {
+        for (Parameter parameter : parameters) {
+            if (!parameter.name().equals(name)) {
+                continue;
+            }
+            int width = Math.min(parameter.type().width(), values.length);
+            System.arraycopy(values, 0, block, parameter.slot(), width);
+            return width > 0;
+        }
+        return false;
     }
 
     public int stateCount() {

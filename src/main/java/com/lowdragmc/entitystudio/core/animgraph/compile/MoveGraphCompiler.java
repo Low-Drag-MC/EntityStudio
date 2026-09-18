@@ -152,10 +152,16 @@ public final class MoveGraphCompiler {
         for (int slot = 0; slot < stateSlots; slot++) {
             defaultState[slot] = table.slotDefault(parameterSlots + slot);
         }
+        // the parameter half of the table, by name — what a caller queueing this graph may fill in
+        List<CompiledMoveGraph.Parameter> exposed = new ArrayList<>(firstStateVariable);
+        for (int variable = 0; variable < firstStateVariable; variable++) {
+            exposed.add(new CompiledMoveGraph.Parameter(table.name(variable), table.type(variable),
+                    table.slotOf(variable)));
+        }
         return new CompiledMoveGraph(ref, generateProgram, startProgram, finishedProgram,
                 settings.modes(), defaults, defaultState,
                 settings.mixMode(), settings.priority(), settings.defaultDuration(),
-                settings.finish());
+                settings.finish(), exposed);
     }
 
     // ---- Generate Move ----

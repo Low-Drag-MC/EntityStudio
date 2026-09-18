@@ -251,6 +251,8 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
         AssetPickers.register(ESAssetKinds.MONTAGE, MontageResource.INSTANCE,
                 Montage.class, ref -> Icons.FILE);
+        AssetPickers.register(ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE,
+                CompoundTag.class, ref -> Icons.NODE);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

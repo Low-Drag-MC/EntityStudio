@@ -1,6 +1,10 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphDocument;
+import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -115,9 +119,19 @@ public class LaunchScenario implements UIScenario {
     /** Seconds the script waits after it starts, so the pig has settled before it is thrown. */
     private static final float DELAY = 1.5f;
 
-    /** How many readings to take of one flight, and how far apart. Seven at half a second covers 3s. */
-    private static final int SAMPLES_PER_FLIGHT = 7;
-    private static final int SAMPLE_MS = 500;
+    /**
+     * How many readings to take of one flight, and how far apart. Fifteen at a fifth of a second
+     * covers 3s.
+     *
+     * <p>⚠️⚠️ It was seven at half a second, and that was <b>too coarse to measure what it claims
+     * to</b>. The arc is authored now rather than a curve that literally holds at the top
+     * ({@code KnockUpExample}): a cubic is merely slow near its root, spending about 45% of the
+     * flight there against a parabola's 18%. Over seven samples that is 3 against 2 — a real
+     * difference the sampling could barely see, and the count sat one sample from the assertion
+     * either way. Denser samples separate the same two arcs as roughly 7 against 3.
+     */
+    private static final int SAMPLES_PER_FLIGHT = 15;
+    private static final int SAMPLE_MS = 200;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -129,8 +143,8 @@ public class LaunchScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
         s.settleMs(800).step("author the two launch scripts: one that hangs, one that does not", ctx -> {
-            ctx.put(PREFAB_HANG, writeLaunchPrefab("LaunchHang", HANG));
-            ctx.put(PREFAB_FLAT, writeLaunchPrefab("LaunchFlat", 0f));
+            ctx.put(PREFAB_HANG, writeLaunchPrefab("LaunchHang", true));
+            ctx.put(PREFAB_FLAT, writeLaunchPrefab("LaunchFlat", false));
             ctx.log("hanging " + ctx.get(PREFAB_HANG) + ", flat " + ctx.get(PREFAB_FLAT));
         }).step("close the editor", ctx -> ctx.mc().setScreen(null));
 
@@ -202,10 +216,10 @@ public class LaunchScenario implements UIScenario {
                 int near = ctx.get(HANG_TICKS);
                 int total = ctx.get(SAMPLES);
                 ctx.log(near + " of " + total + " samples were within " + NEAR + " of the peak");
-                // A hang of a half holds the body at the peak from a quarter of the way in to three
-                // quarters, which is five of these seven readings. Four is the bar, so one sample
-                // landing on a ramp is not a failure.
-                return near >= 4;
+                // The cubic is within a tenth of its peak for about 45% of the flight, which over
+                // fifteen readings covering three of the four seconds is around seven. Five is the
+                // bar, so a sample or two landing on a ramp is not a failure.
+                return near >= 5;
             });
         });
 
@@ -247,10 +261,11 @@ public class LaunchScenario implements UIScenario {
                 int hanging = ctx.get(HANG_TICKS);
                 int flat = ctx.get(FLAT_TICKS);
                 ctx.log("hanging " + hanging + " samples at the top against " + flat + " with no hang");
-                // A parabola is within a tenth of a block of its peak only for the eighth of its
-                // duration around the apex, which at half-second samples over four seconds is one
-                // reading. The hanging one is five.
-                return hanging >= flat * 2 && flat <= 2;
+                // ⚠️ The two arcs are the SAME drawing with and without one multiply — see
+                // KnockUpExample.graph(boolean). A parabola is within a tenth of its peak for about
+                // 18% of its flight against the cubic's 45%, so over fifteen readings this is
+                // roughly 3 against 7. Half again is the bar.
+                return hanging >= flat * 3 / 2 && flat <= 5;
             });
         });
     }
@@ -339,7 +354,7 @@ public class LaunchScenario implements UIScenario {
      * <p>⚠️ {@code Launch Entity}'s {@code target} is left unwired, which outside a hit means
      * <b>this script's own body</b>. That is the pin rule under test as much as the arc is.
      */
-    private static ResourceLocation writeLaunchPrefab(String name, float hang) {
+    private static ResourceLocation writeLaunchPrefab(String name, boolean hang) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -354,12 +369,19 @@ public class LaunchScenario implements UIScenario {
         GraphAuthoring.setInputConstant(delay, "duration", DELAY);
         GraphAuthoring.wire(model, authority, "authority", delay, "trigger");
 
-        NodeModel launch = GraphAuthoring.addNode(model, EsMovementNodes.LaunchEntity.class,
+        // ⚠️⚠️ The move is an ASSET now, not a node's pins: this writes the drawing an author would
+        // have made and the script names it. Which is the whole of M3 — the arc lives in a graph a
+        // person can open, and the script has one generic node for running it.
+        MoveGraphDocument drawing = KnockUpExample.graph(hang).duration(DURATION);
+        String graphRef = CharacterExample.writeAsset(MoveGraphResource.INSTANCE, name + "Arc",
+                MoveGraphResource.INSTANCE.serializeGraphResource(drawing.graph()));
+
+        NodeModel launch = GraphAuthoring.addNode(model, EsMovementNodes.QueueLayeredMove.class,
                 new Vector2f(780, 0));
-        GraphAuthoring.setInputConstant(launch, "height", HEIGHT);
-        GraphAuthoring.setInputConstant(launch, "distance", 0f);
-        GraphAuthoring.setInputConstant(launch, "duration", DURATION);
-        GraphAuthoring.setInputConstant(launch, "hang", hang);
+        // ⚠️ The option first: setting it redefines the node, and the height pin below does not
+        // exist until the graph it mirrors has been named
+        GraphAuthoring.setOption(launch, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION, graphRef);
+        GraphAuthoring.setInputConstant(launch, EventParams.portId(0), HEIGHT);
         GraphAuthoring.wire(model, delay, "completed", launch, "trigger");
 
         String scriptRef = CharacterExample.writeAsset(ScriptResource.INSTANCE, name,

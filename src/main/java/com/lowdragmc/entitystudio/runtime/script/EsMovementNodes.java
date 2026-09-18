@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
+import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
@@ -10,6 +12,8 @@ import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -18,11 +22,22 @@ import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>What a script does to a body's movement</b> — the graph's way into
@@ -42,13 +57,17 @@ import org.joml.Vector3f;
  * it. Gate the graph on {@code Has Authority}, or run it from a hit, which already arrives on the
  * side that owns the fight.
  *
- * <h2>⚠️ One node per kind, where Unreal has one node for all of them</h2>
+ * <h2>⚠️⚠️⚠️ One node, not one per kind</h2>
  *
- * <p>{@code UMoverComponent::K2_QueueLayeredMove} is a single wildcard node taking any
- * {@code FLayeredMoveBase} struct, because Unreal gets struct pins from USTRUCT for free. Ours are
- * separate nodes with typed pins: this toolkit's strength is a named pin with its own default and
- * its own tooltip, and a wildcard struct would have to be authored through a dynamic-pin set with
- * none of that. The concept is identical — the difference is only how it is drawn.
+ * <p>This used to be four nodes — Launch, Push and so on — each a Java {@link LayeredMove} with its
+ * pins spelled out, and that was the wrong shape: it made the framework's one extension point
+ * ("author a move") reachable only by writing Java, while the graph an author could actually draw
+ * had no way in. Every new kind of move meant another node.
+ *
+ * <p>{@link QueueLayeredMove} is the way in, and it matches
+ * {@code UMoverComponent::K2_QueueLayeredMove}: one node, given a move by reference, with the
+ * parameters that move declares mirrored onto it as pins. A new kind of move is a new <b>asset</b>,
+ * drawn in the editor, and nothing here changes.
  */
 public class EsMovementNodes {
 
@@ -117,150 +136,177 @@ public class EsMovementNodes {
     }
 
     /**
-     * <b>Throws a body along an arc</b> — a knock-up, a launcher pad, a pounce.
-     *
-     * <p>{@link JumpToMove}, so the landing point is decided here and gravity cannot move it. What
-     * makes it a <i>knock-up</i> rather than a jump is {@link LaunchEntity#hang}: for that fraction
-     * of the duration the body sits at the top of the arc, which is the window a combo has to land
-     * the next hit in.
+     * Before a script is written out, every {@link QueueLayeredMove} writes down the parameters it
+     * is drawn against — the same thing {@code EventParams.mirrorCallers} does for a caller of a
+     * custom event, and for the same reason: a load builds one node at a time, so a node whose pins
+     * come from <b>another file</b> must carry a copy or it comes back with none of them and drops
+     * every wire that was on them.
      */
-    @NodeAttribute(name = "es_launch_entity", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class LaunchEntity extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        /** Who to launch; unwired, the target of the hit this run is answering. */
-        @InputPort
-        public Entity target;
-
-        /** How high the arc goes at its peak, in blocks. */
-        @InputPort
-        public float height = 2f;
-
-        /** How far it travels along {@code direction}, in blocks. Zero is straight up and down. */
-        @InputPort
-        public float distance = 0f;
-
-        /**
-         * Seconds the whole arc takes — and, because the move overrides the body's own movement for
-         * all of it, exactly how long the victim is not in control.
-         */
-        @InputPort
-        public float duration = 0.8f;
-
-        /**
-         * Which way it travels. Unwired or zero, the body's own facing.
-         *
-         * <p>For a knock-up away from the attacker, wire the victim's position minus the attacker's;
-         * the vertical part is ignored, because an arc's height is {@code height}.
-         */
-        @InputPort
-        public Vector3f direction = new Vector3f();
-
-        /**
-         * How much of the duration is spent hanging at the top, 0 to 1.
-         *
-         * <p>0 is a plain parabola — up and straight back down, which is a jump. 0.5 holds the body
-         * at the peak for half the move. Built into {@link JumpToMove#timeMapping}, so an author who
-         * wants a shape this cannot express writes the curve from Java.
-         */
-        @InputPort
-        public float hang = 0.4f;
-
-        /** Whether the launch started: false on a client, or on a body nothing is driving. */
-        @OutputPort
-        public boolean launched;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            Entity entity = victim(ctx);
-            JumpToMove move = new JumpToMove();
-            move.jumpHeight = Math.max(0f, ctx.getInput("height", Float.class, 2f));
-            move.jumpDistance = ctx.getInput("distance", Float.class, 0f);
-            move.duration = Math.max(1e-3f, ctx.getInput("duration", Float.class, 0.8f));
-            move.timeMapping = JumpToMove.hangCurve(ctx.getInput("hang", Float.class, 0.4f));
-
-            // ⚠️ An arc with no extent is not an arc, and it is emphatically not "hold this body
-            // still for the duration" — which is what queueing it would do, because the move
-            // overrides the velocity for as long as it runs. Answering "no" is what lets a launch
-            // height come off a notify's payload and be ZERO for the stages that do not launch,
-            // with no branch in the graph to say so.
-            if (move.jumpHeight <= 0f && move.jumpDistance == 0f) {
-                ctx.setOutput("launched", false);
-                ctx.flow("next");
-                return;
+    public static void mirrorMoveGraphCallers(@Nullable GraphModel model) {
+        if (model == null) {
+            return;
+        }
+        // a plain copy, not List.copyOf: the node list keeps a null hole where a deleted node was
+        for (var node : new ArrayList<>(model.getNodeModels())) {
+            if (!(node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof QueueLayeredMove caller
+                    && node instanceof NodeModel nodeModel)) {
+                continue;
             }
-
-            Vector3f aim = ctx.getInput("direction", Vector3f.class, null);
-            if (aim != null && (aim.x != 0f || aim.z != 0f)) {
-                move.useBodyYaw = false;
-                move.jumpYaw = Orientation.yawOf(aim.x, aim.z);
+            String ref = caller.graphRef();
+            if (MoveGraphAssets.compiled(ref) == null) {
+                continue;   // nothing resolves it here; keep whatever copy it already carries
             }
-            ctx.setOutput("launched", queue(entity, move, "Launch Entity"));
-            ctx.flow("next");
+            String packed = EventParams.write(MoveGraphAssets.parameters(ref, ""));
+            if (!packed.equals(caller.mirror())) {
+                GraphAuthoring.setOption(nodeModel, QueueLayeredMove.MIRROR_OPTION, packed);
+            }
         }
     }
 
     /**
-     * <b>Pushes a body for a while</b> — a knockback, a wind volume, a conveyor, a dash.
+     * <b>Runs an authored movement graph on a body</b> — Unreal's
+     * {@code UMoverComponent::K2_QueueLayeredMove}, and the only node that needs to exist for
+     * movement.
      *
-     * <p>{@link LinearVelocityMove}, whose three useful shapes are all here in the pins: a duration
-     * of 0 is a one-tick shove, a duration with {@code ADDITIVE_VELOCITY} is a push a walking body
-     * can fight, and a duration with {@code OVERRIDE_VELOCITY} is a dash it cannot.
+     * <p>The move is an <b>asset</b>: a graph somebody drew, carrying its own mix mode, priority,
+     * duration and finish velocity. The parameters it declares appear here as pins, so a knock-up
+     * graph with a {@code height} parameter gives this node a {@code height} pin — which is the
+     * whole point, and what makes a Java node per kind of move unnecessary.
+     *
+     * <p>⚠️ Through {@link TemporaryMovers}, so it works on a body that has no mover of its own: a
+     * vanilla pig is lent one for the length of the move and has it taken away afterwards. That is
+     * what lets a knock-up hang on anything rather than only on our own characters — vanilla's
+     * {@code aiStep} subtracts gravity every tick with no seam to suspend it.
      */
-    @NodeAttribute(name = "es_push_entity", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class PushEntity extends AnnotatedNode {
+    @NodeAttribute(name = "es_queue_layered_move", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class QueueLayeredMove extends AnnotatedNode {
+
+        /** The movement graph asset to run. */
+        public static final String GRAPH_OPTION = "graph";
+        /**
+         * Hidden: the parameters this call was drawn against, packed.
+         *
+         * <p>⚠️⚠️ Without it the pins exist only while the asset resolves, so a saved script opened
+         * on a machine whose library has not loaded — or a dedicated server — comes back with its
+         * parameter pins <b>gone and the wires with them</b>. {@code CallCustomEvent} carries one
+         * for exactly this and the note there says what it cost to learn.
+         */
+        public static final String MIRROR_OPTION = "mirror";
 
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
 
-        /** Who to push; unwired, the target of the hit this run is answering. */
+        /** Who to move; unwired, the target of the hit this run is answering, else the script's body. */
         @InputPort
         public Entity target;
 
-        /** Blocks per second — <b>not</b> per tick, which is what {@code Entity.getDeltaMovement} is. */
-        @InputPort
-        public Vector3f velocity = new Vector3f();
-
-        /** Seconds. 0 is a single tick, which is what a knockback is. */
-        @InputPort
-        public float duration = 0f;
-
-        /** Whether the push fades to nothing over its duration. A wind volume does; a dash does not. */
-        @InputPort
-        public boolean fadeOut = false;
-
         /**
-         * How it combines with what the body's own movement mode wanted — Unreal's
-         * {@code EMoveMixMode}.
+         * <b>Whether to queue it at all.</b> Defaults to yes.
          *
-         * <p>⚠️ An additive push is skipped entirely while any overriding move is running, rather
-         * than being added on top of it. So a wind volume does not nudge a body that is being
-         * knocked back: the shove is the answer, not a starting point.
+         * <p>⚠️⚠️ Not the same thing as the graph's {@code Contributed} pin, and the difference is
+         * the reason this exists. Contributed silences a move that is <b>already running</b> — it
+         * still holds its slot, and on a body with no mover of its own it still holds the
+         * <b>lent one</b>. This decides whether anything is queued in the first place.
+         *
+         * <p>Queueing a move that will do nothing is not free and not invisible: the body is driven
+         * by us for the move's duration, so vanilla's own knockback, its AI and its pathing are all
+         * suspended while a silent move runs out. A melee script that queues a knock-up on every
+         * swing and lets a height of zero sort it out takes every mob it touches away from vanilla
+         * for a second. Unreal makes the caller branch before {@code K2_QueueLayeredMove} for the
+         * same reason; this is that branch, as a pin.
          */
-        @Option
-        public MoveMixMode mixMode = MoveMixMode.ADDITIVE_VELOCITY;
+        @InputPort
+        public boolean condition = true;
 
+        /** Whether it started: false on a client, on a body nothing can drive, or on a bad reference. */
         @OutputPort
-        public boolean pushed;
+        public boolean queued;
+
+        String graphRef() {
+            return optionValue(GRAPH_OPTION, String.class, "");
+        }
+
+        /** The parameters this call was last drawn against — see {@link #MIRROR_OPTION}. */
+        String mirror() {
+            return optionValue(MIRROR_OPTION, String.class, "");
+        }
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            ctx.addOption(GRAPH_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group ->
+                            group.addConfigurator(InspectorFields.assetRef("es.node.option.move_graph",
+                                    ESAssetKinds.MOVE_GRAPH,
+                                    () -> value.getValue() instanceof String ref ? ref : "",
+                                    value::setValue))))
+                    .build();
+            ctx.addOption(MIRROR_OPTION, TypeHandles.STRING)
+                    .withDefaultValue("")
+                    .withoutConfigurator()
+                    .build();
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            EsLatentNodes.defineParameterInputs(ctx,
+                    MoveGraphAssets.parameters(graphRef(), optionValue(MIRROR_OPTION, String.class, "")));
+        }
 
         @Override
         public void execute(ExecContext ctx) {
-            Vector3f perSecond = ctx.getInput("velocity", Vector3f.class, null);
-            LinearVelocityMove move = LinearVelocityMove.push(
-                    perSecond == null ? new Vector3f() : perSecond,
-                    Math.max(0f, ctx.getInput("duration", Float.class, 0f)),
-                    mixMode == null ? MoveMixMode.ADDITIVE_VELOCITY : mixMode);
-            move.fadeOut = Boolean.TRUE.equals(ctx.getInput("fadeOut", Boolean.class, false));
-            ctx.setOutput("pushed", queue(victim(ctx), move, "Push Entity"));
+            if (!Boolean.TRUE.equals(ctx.getInput("condition", Boolean.class, true))) {
+                ctx.setOutput("queued", false);
+                ctx.flow("next");
+                return;
+            }
+            String ref = ctx.getOption(GRAPH_OPTION, String.class, "");
+            CompiledMoveGraph graph = MoveGraphAssets.compiled(ref);
+            if (graph == null) {
+                WarnOnce.warn("queue-layered-move-missing:" + ref,
+                        "[es] Queue Layered Move names '{}', which no library here has or which does "
+                                + "not compile — see the warning naming its errors.", ref);
+                ctx.setOutput("queued", false);
+                ctx.flow("next");
+                return;
+            }
+            GraphLayeredMove move = GraphLayeredMove.of(graph);
+            List<EventParams.Param> declared =
+                    MoveGraphAssets.parameters(ref, ctx.getOption(MIRROR_OPTION, String.class, ""));
+            for (int i = 0; i < declared.size(); i++) {
+                apply(move, declared.get(i), ctx.getInputRaw(EventParams.portId(i)), ref);
+            }
+            ctx.setOutput("queued", queue(victim(ctx), move, "Queue Layered Move"));
             ctx.flow("next");
         }
+
+        /**
+         * ⚠️ A pin whose name the graph no longer declares is said out loud, once. It means the
+         * asset was edited under a saved script — the mirror kept the pin so the wire survived, and
+         * silently dropping what it carries is how "I set the height and nothing happened" starts.
+         */
+        private static void apply(GraphLayeredMove move, EventParams.Param param,
+                                  @Nullable Object value, String ref) {
+            boolean set = switch (value) {
+                case Vector3f vector -> move.setParameter(param.name(), vector.x, vector.y, vector.z);
+                case Number number -> move.setParameter(param.name(), number.floatValue());
+                case Boolean flag -> move.setParameter(param.name(), flag ? 1f : 0f);
+                case null, default -> true;   // nothing wired and no constant: the author's default
+            };
+            if (!set) {
+                WarnOnce.warn("queue-layered-move-param:" + ref + ":" + param.name(),
+                        "[es] Queue Layered Move has a '{}' pin that '{}' no longer declares — the "
+                                + "graph was edited under this script, and what the pin carries is "
+                                + "dropped. Re-pick the asset on the node to refresh its pins.",
+                        param.name(), ref);
+            }
+        }
     }
+
 
     /**
      * <b>Ends the pushes a body is under.</b> A parry that cancels a knock-up, a cleanse, a landing

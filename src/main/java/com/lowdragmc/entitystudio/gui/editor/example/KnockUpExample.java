@@ -59,6 +59,17 @@ public final class KnockUpExample {
     }
 
     public static MoveGraphDocument graph() {
+        return graph(true);
+    }
+
+    /**
+     * @param hangs cubes {@code s} when true. False is the <b>control</b>: the same drawing without
+     *              the two multiplies, which is a plain parabola through the same height in the same
+     *              time — a hop. Comparing the two isolates exactly the cube, which is what makes
+     *              the hang; the peak coefficient differs because the integral does
+     *              ({@code ∫s dt = T/4} against {@code ∫s³ dt = T/8}).
+     */
+    public static MoveGraphDocument graph(boolean hangs) {
         MoveGraphDocument document = new MoveGraphDocument()
                 // ⚠️ OVERRIDE_VELOCITY, not ADDITIVE: a knock-up has to beat whatever the walking
                 // mode proposes, or a body that is holding a direction walks out of its own arc.
@@ -100,26 +111,30 @@ public final class KnockUpExample {
         NodeModel s = add(model, ExprEditorNodes.Sub.class, -400, 0);
         GraphAuthoring.setInputConstant(s, "a", 1f);
         GraphAuthoring.wire(model, twoN, "out", s, "b");
-        NodeModel s2 = add(model, ExprEditorNodes.Mul.class, -260, -40);
-        GraphAuthoring.wire(model, s, "out", s2, "a");
-        GraphAuthoring.wire(model, s, "out", s2, "b");
-        NodeModel s3 = add(model, ExprEditorNodes.Mul.class, -120, 0);
-        GraphAuthoring.wire(model, s2, "out", s3, "a");
-        GraphAuthoring.wire(model, s, "out", s3, "b");
+        NodeModel shape = s;
+        if (hangs) {
+            NodeModel s2 = add(model, ExprEditorNodes.Mul.class, -260, -40);
+            GraphAuthoring.wire(model, s, "out", s2, "a");
+            GraphAuthoring.wire(model, s, "out", s2, "b");
+            NodeModel s3 = add(model, ExprEditorNodes.Mul.class, -120, 0);
+            GraphAuthoring.wire(model, s2, "out", s3, "a");
+            GraphAuthoring.wire(model, s, "out", s3, "b");
+            shape = s3;
+        }
 
-        // ---- peak = 8 * height / duration, so `height` means blocks ----
+        // ---- peak = (8 or 4) * height / duration, so `height` means blocks either way ----
         NodeModel height = add(model, GetVariableEditorNodes.GetFloat.class, -700, 180);
         GraphAuthoring.setOption(height, "var", HEIGHT);
         NodeModel scaled = add(model, ExprEditorNodes.Mul.class, -540, 180);
         GraphAuthoring.wire(model, height, "out", scaled, "a");
-        GraphAuthoring.setInputConstant(scaled, "b", 8f);
+        GraphAuthoring.setInputConstant(scaled, "b", hangs ? 8f : 4f);
         NodeModel peak = add(model, ExprEditorNodes.Div.class, -400, 180);
         GraphAuthoring.wire(model, scaled, "out", peak, "a");
         GraphAuthoring.wire(model, duration, "out", peak, "b");
 
         NodeModel vy = add(model, ExprEditorNodes.Mul.class, -120, 180);
         GraphAuthoring.wire(model, peak, "out", vy, "a");
-        GraphAuthoring.wire(model, s3, "out", vy, "b");
+        GraphAuthoring.wire(model, shape, "out", vy, "b");
 
         // ---- keep the horizontal, replace the vertical ----
         NodeModel velocity = reading(model, MoveReadingEditorNodes.Vector.class, "velocity", -700, 320);
@@ -130,8 +145,20 @@ public final class KnockUpExample {
         GraphAuthoring.wire(model, vy, "out", together, "y");
         GraphAuthoring.wire(model, split, "z", together, "z");
 
-        GraphAuthoring.wire(model, together, "out",
-                GraphAuthoring.require(model, MoveResultEditorNodes.Proposed.class), "velocity");
+        NodeModel proposal = GraphAuthoring.require(model, MoveResultEditorNodes.Proposed.class);
+        GraphAuthoring.wire(model, together, "out", proposal, "velocity");
+
+        // ---- and nothing at all when the height is zero ----
+        //
+        // ⚠️⚠️ Not an optimisation. Under OVERRIDE_VELOCITY a height of zero proposes a velocity of
+        // zero, which is not "no arc" — it is <b>hold this body perfectly still for the duration</b>,
+        // and a victim frozen in mid-stride looks far more broken than one that was not thrown.
+        // Callers rely on it: the sword example reads its height off a notify payload, so every
+        // stage of the chain queues this move and the ones that do not launch carry a zero.
+        NodeModel launches = add(model, ExprEditorNodes.Gt.class, -120, 320);
+        GraphAuthoring.wire(model, height, "out", launches, "a");
+        GraphAuthoring.setInputConstant(launches, "b", 0f);
+        GraphAuthoring.wire(model, launches, "out", proposal, "contributed");
         return document;
     }
 

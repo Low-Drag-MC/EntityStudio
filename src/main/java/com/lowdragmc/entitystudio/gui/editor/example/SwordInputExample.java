@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
@@ -371,7 +372,13 @@ public final class SwordInputExample {
         y += 700;
         serverBlock(model, rpcs, montages, y);
         y += 1400;
-        notifyBlock(model, montages, light, window, buffer, y);
+        // ⚠️ The knock-up is an ASSET the script names, not a node's pins: it is KnockUpExample's
+        // drawing, shortened to the beat a combo needs — long enough to be one, short enough that
+        // the victim is staggered rather than removed.
+        String knockUp = CharacterExample.writeAsset(MoveGraphResource.INSTANCE, "SwordKnockUp",
+                MoveGraphResource.INSTANCE.serializeGraphResource(
+                        KnockUpExample.graph().duration(0.9f).graph()));
+        notifyBlock(model, montages, light, window, buffer, knockUp, y);
         y += 1400;
         bufferBlock(model, buffer, y);
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -719,7 +726,7 @@ public final class SwordInputExample {
 
     private static void notifyBlock(CustomGraphModelImpl model, Montages montages, LightState light,
                                     VariableDeclarationModelBase window,
-                                    VariableDeclarationModelBase buffer, float y) {
+                                    VariableDeclarationModelBase buffer, String knockUp, float y) {
         NodeModel opened = addNode(model, EsMontageNodes.OnMontageNotifyBegin.class, new Vector2f(0, y));
         setOption(opened, "filter", COMBO_WINDOW);
         NodeModel isOpen = setWindow(model, opened, "next", window, true, 320, y);
@@ -813,28 +820,35 @@ public final class SwordInputExample {
         // ---- and the knock-up, off the same window's payload
         //
         // ⚠️⚠️ NO branch, and that is the point of reading the height off the notify: every stage of
-        // the chain runs these two nodes, and the ones that do not launch carry a zero — which
-        // Launch Entity answers by doing nothing. Which swing throws a body into the air is then an
-        // edit on the montage beside its animation (SwordCharacterExample.FINISHER_LAUNCH), exactly
-        // as the damage above it is, rather than a shape in this graph that has to be found and
-        // understood before it can be changed.
+        // the chain runs these two nodes, and the ones that do not launch carry a zero — which the
+        // graph answers by not contributing (its Contributed pin is "height above zero"). Which
+        // swing throws a body into the air is then an edit on the montage beside its animation
+        // (SwordCharacterExample.FINISHER_LAUNCH), exactly as the damage above it is, rather than a
+        // shape in this graph that has to be found and understood before it can be changed.
         //
         // ⚠️ Behind the same authority branch as the damage. A layered move a client started on its
         // own is one the next correction removes, so the victim would twitch and drop.
-        NodeModel throwUp = addNode(model, EsMovementNodes.LaunchEntity.class,
+        NodeModel throwUp = addNode(model, EsMovementNodes.QueueLayeredMove.class,
                 new Vector2f(1000, y + 800));
+        // ⚠️ The asset first: naming it is what gives this node its height pin.
+        setOption(throwUp, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION, knockUp);
         NodeModel height = addNode(model, EsCombatNodes.GetHitPayload.class,
                 new Vector2f(660, y + 1000));
         setInputConstant(height, "key", CharacterExample.LAUNCH_KEY);
         setInputConstant(height, "fallback", 0f);
         wire(model, damage, "next", throwUp, "trigger");
         wire(model, hit, "target", throwUp, "target");
-        wire(model, height, "number", throwUp, "height");
-        // Held at the top for most of the arc — the window the next hit of a chain lands in, and
-        // what separates a knock-up from a body that is simply thrown. A little under a second: long
-        // enough to be a beat, short enough that the victim is staggered rather than removed.
-        setInputConstant(throwUp, "hang", 0.45f);
-        setInputConstant(throwUp, "duration", 0.9f);
+        wire(model, height, "number", throwUp, EventParams.portId(0));
+        // ⚠️⚠️ And nothing is queued at all on a stage that carries no height. Letting the move run
+        // and stay silent is NOT the same: a queued move drives the body for its duration, so every
+        // mob a light swing touched would be taken away from vanilla — no knockback, no AI — for a
+        // second, with nothing on screen to say why.
+        NodeModel launches = addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
+                new Vector2f(830, y + 1000));
+        wire(model, height, "number", launches, "a");
+        setInputConstant(launches, "b", 0f);
+        wire(model, launches, "out", throwUp, "condition");
     }
 
     // ---- pieces ----

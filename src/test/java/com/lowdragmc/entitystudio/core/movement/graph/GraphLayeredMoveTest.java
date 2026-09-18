@@ -76,9 +76,11 @@ class GraphLayeredMoveTest {
 
     private CompiledMoveGraph compile(String ref, ExprProgram generate, int stateCount,
                                       int parameterCount) {
+        // no named parameters: these graphs are hand-assembled programs, and naming the slots is
+        // the compiler's job — what is under test here is the runtime contract above it
         return library.add(new CompiledMoveGraph(ref, generate, null, null, new String[0],
                 new float[parameterCount], new float[stateCount],
-                MoveMixMode.OVERRIDE_VELOCITY, 0, 0.5f, new FinishVelocity()));
+                MoveMixMode.OVERRIDE_VELOCITY, 0, 0.5f, new FinishVelocity(), List.of()));
     }
 
     /**
