@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -183,7 +185,13 @@ public final class MoveReadingEditorNodes {
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addOutputPort("out", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.value"))
+                    .withTooltips(Tooltips.of("es.node.move.value.port"))
                     .build();
+        }
+
+        @Override
+        public UIElement createDescriptionUI() {
+            return MoveResultEditorNodes.description("es.node.move.value.desc");
         }
     }
 
@@ -210,7 +218,13 @@ public final class MoveReadingEditorNodes {
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addOutputPort("out", AnimTypeHandles.VECTOR)
                     .withDisplayName(Component.translatable("es.node.port.value"))
+                    .withTooltips(Tooltips.of("es.node.move.vector.port"))
                     .build();
+        }
+
+        @Override
+        public UIElement createDescriptionUI() {
+            return MoveResultEditorNodes.description("es.node.move.vector.desc");
         }
     }
 }

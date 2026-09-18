@@ -10,6 +10,10 @@ import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -45,6 +49,22 @@ import java.util.function.Supplier;
 public final class MoveResultEditorNodes {
 
     private MoveResultEditorNodes() {
+    }
+
+    /**
+     * The paragraph the node library shows beside a selected node — {@link Node#createDescriptionUI}.
+     *
+     * <p>⚠️ Worth having on every node here and not only the complicated ones. These nodes are the
+     * whole vocabulary of a graph type nobody has seen before: "Set State" means nothing until
+     * somebody says that a movement graph is a pure function and that this is how it remembers
+     * anything.
+     */
+    static UIElement description(String key) {
+        TextElement text = new TextElement();
+        text.textStyle(style -> style.textWrap(TextWrap.WRAP))
+                .setText(Component.translatable(key).getString())
+                .layout(layout -> layout.widthPercent(100));
+        return text;
     }
 
     // ---- the settings' editors ----
@@ -182,8 +202,14 @@ public final class MoveResultEditorNodes {
             // ⚠️ Blank display name on all three: the row draws the option's own label AND the
             // configurator draws its name, so leaving it produces "mixMode Mix Mode". The reading
             // picker next door already had to do this.
+            // ⚠️ It reads "Request Mode", not "Mode" — see the lang entry. It does not say what mode
+            // the move runs in; it asks the mover to SWITCH, which is a different and much larger
+            // thing, and a row labelled "Mode" beside a move reads as the first.
+            // ⚠️ The label stays on the configurator rather than moving to a display name here, or
+            // the row draws it twice.
             context.addOption("mode", TypeHandles.STRING)
                     .withDisplayName(Component.empty())
+                    .withTooltips(Tooltips.of("es.move.setting.mode.tips"))
                     .withDefaultValue("")
                     .withConfigurable((value, type) -> IConfigurable.create(group ->
                             group.addConfigurator(search("es.move.setting.mode", value,
@@ -194,6 +220,7 @@ public final class MoveResultEditorNodes {
             // a bare text box, where a typo fell back to the default without a word.
             context.addOption("mixMode", TypeHandles.STRING)
                     .withDisplayName(Component.empty())
+                    .withTooltips(Tooltips.of("es.move.setting.mix_mode.tips"))
                     .withDefaultValue(MoveMixMode.ADDITIVE_VELOCITY.name())
                     .withConfigurable((value, type) -> IConfigurable.create(group ->
                             group.addConfigurator(choice("es.move.setting.mix_mode", value,
@@ -202,13 +229,16 @@ public final class MoveResultEditorNodes {
                     .build();
             context.addOption("priority", TypeHandles.INT)
                     .withDisplayName(Component.translatable("es.move.setting.priority"))
+                    .withTooltips(Tooltips.of("es.move.setting.priority.tips"))
                     .withDefaultValue(0).build();
             /// Seconds; 0 is one tick and negative is until cancelled — {@code LayeredMove.duration}.
             context.addOption("duration", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.move.setting.duration"))
+                    .withTooltips(Tooltips.of("es.move.setting.duration.tips"))
                     .withDefaultValue(0f).build();
             context.addOption("finishMode", TypeHandles.STRING)
                     .withDisplayName(Component.empty())
+                    .withTooltips(Tooltips.of("es.move.setting.finish_mode.tips"))
                     .withDefaultValue(FinishVelocity.Mode.MAINTAIN.name())
                     .withConfigurable((value, type) -> IConfigurable.create(group ->
                             group.addConfigurator(choice("es.move.setting.finish_mode", value,
@@ -235,6 +265,7 @@ public final class MoveResultEditorNodes {
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("velocity", AnimTypeHandles.VECTOR)
                     .withDisplayName(Component.translatable("es.node.port.velocity"))
+                    .withTooltips(Tooltips.of("es.node.port.velocity.tips"))
                     .build();
             // ⚠️ Declared defaults, and not only so the pins read sensibly: a port without one
             // carries no editable constant, so a number typed into it has nowhere to live and never
@@ -242,16 +273,25 @@ public final class MoveResultEditorNodes {
             // class note on why that way round.
             context.addInputPort("yaw", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.turn_yaw"))
+                    .withTooltips(Tooltips.of("es.node.port.turn_yaw.tips"))
                     .withDefaultValue(0f).build();
             context.addInputPort("pitch", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.turn_pitch"))
+                    .withTooltips(Tooltips.of("es.node.port.turn_pitch.tips"))
                     .withDefaultValue(0f).build();
             context.addInputPort("roll", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.turn_roll"))
+                    .withTooltips(Tooltips.of("es.node.port.turn_roll.tips"))
                     .withDefaultValue(0f).build();
             context.addInputPort("contributed", TypeHandles.BOOL)
                     .withDisplayName(Component.translatable("es.node.port.contributed"))
+                    .withTooltips(Tooltips.of("es.node.port.contributed.tips"))
                     .withDefaultValue(true).build();
+        }
+
+        @Override
+        public UIElement createDescriptionUI() {
+            return description("es.node.move.proposed.desc");
         }
     }
 
@@ -273,15 +313,36 @@ public final class MoveResultEditorNodes {
             return List.of("var");
         }
 
+        /**
+         * Which of the two this is, for the description and the pin's tip.
+         *
+         * <p>⚠️ Derived from {@link #irTypeId()} rather than declared again: the four classes are
+         * two behaviours × two widths, and a second place saying which behaviour is a second place
+         * to get it wrong.
+         */
+        private String descriptionKey() {
+            return NodeTypeIds.MOVE_SET_STATE.equals(irTypeId())
+                    ? "es.node.move.set_state.desc" : "es.node.move.initial_state.desc";
+        }
+
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("var", TypeHandles.STRING).withDefaultValue("").build();
+            context.addOption("var", TypeHandles.STRING)
+                    .withDisplayName(Component.translatable("es.move.setting.var"))
+                    .withTooltips(Tooltips.of("es.move.setting.var.tips"))
+                    .withDefaultValue("").build();
+        }
+
+        @Override
+        public UIElement createDescriptionUI() {
+            return description(descriptionKey());
         }
 
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             var value = context.addInputPort("value", valueType())
-                    .withDisplayName(Component.translatable("es.node.port.value"));
+                    .withDisplayName(Component.translatable("es.node.port.value"))
+                    .withTooltips(Tooltips.of(descriptionKey() + ".port"));
             if (valueType() == TypeHandles.FLOAT) {
                 // a pin without a declared default carries no editable constant; vectors have none
                 // anywhere in this editor, so a vector is wired rather than typed
