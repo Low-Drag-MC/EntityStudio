@@ -149,9 +149,21 @@ public final class PrefabAssets {
             return ref;
         }
 
-        /** A fresh copy of the named prefab, so it has its own mutable state. */
+        /**
+         * A fresh copy of the named prefab, so it has its own mutable state.
+         *
+         * <p>⚠️ {@link BuiltInPrefabs} first, and it <b>shadows</b> a file of the same id: an id the
+         * engine builds in code is one it relies on, so a file that happened to take the name would
+         * break the engine rather than override it. Answered here, in the one default both sides
+         * share, rather than in each {@link #prefabTemplate} — there is no side on which a built-in
+         * should be missing.
+         */
         @Nullable
         default ESObject instantiate(ResourceLocation ref) {
+            ESObject builtIn = BuiltInPrefabs.instantiate(ref);
+            if (builtIn != null) {
+                return builtIn;
+            }
             ESObject template = prefabTemplate(ref);
             return template == null ? null : template.deepCopy();
         }

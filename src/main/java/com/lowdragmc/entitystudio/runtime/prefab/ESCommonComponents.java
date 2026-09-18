@@ -92,6 +92,17 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of("character_movement", CharacterMovementComponent::new)
                 .category(ESComponentType.MOVEMENT)
                 .tickOrder(ESComponentType.TickOrder.MOVEMENT));
+        // ⚠️ Registered like any other even though no author ever places one: it arrives on the
+        // built-in tree TemporaryMovers lends to a body with no mover of its own, and a component
+        // type a side does not know is discarded on load — taking every object underneath it with
+        // it. After movement, so it sees the group the mover has just ticked rather than last
+        // tick's, which is the difference between handing a body back on the right tick and a tick
+        // late, every time.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.movement.TemporaryMoverComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.movement.TemporaryMoverComponent::new)
+                .category(ESComponentType.MOVEMENT)
+                .tickOrder(ESComponentType.TickOrder.MOVEMENT));
         // How much room the body takes up, per stance — the one box Minecraft moves and pushes,
         // sized by the prefab rather than by the host's class (doc 28 §3). Does not tick: the mover
         // reads it after its own simulation and the size event reads it when the entity refreshes.

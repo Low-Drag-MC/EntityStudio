@@ -1,0 +1,78 @@
+package com.lowdragmc.entitystudio.runtime.prefab;
+
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/**
+ * <b>Prefabs the mod itself builds, addressed like any other</b> — a {@code ResourceLocation} that
+ * resolves to a tree made in code rather than to a file in the project library.
+ *
+ * <p>A mount carries a name and each side resolves it against its own library ({@link ESMount}).
+ * That is exactly right for content an author made and useless for a prefab the <i>engine</i> needs
+ * — {@code TemporaryMovers}' mover-only tree, which has to exist on a fresh install, on a dedicated
+ * server with no assets, and inside a GameTest world. Writing it into the project library on first
+ * use would put a synthetic prefab in an author's file list and still leave a client that had never
+ * run the code without it.
+ *
+ * <p>So the library gains one lookup in front of it: {@link PrefabAssets.Resolver#instantiate} asks
+ * here first. A built-in shadows a file of the same id, which is deliberate — an id in this registry
+ * is a name the engine relies on, and a file that happened to take it would break the engine rather
+ * than override it.
+ *
+ * <h2>⚠️ Registered eagerly on both dists, for the reason {@code LayeredMoves} documents</h2>
+ *
+ * <p>Registration by class-load cannot be relied on: which classes a side has touched depends on
+ * what that side has happened to <i>do</i>, and a mount arrives before anything has done anything.
+ * A client that had not loaded the class would fail to build the tree, retry, and end up with a
+ * mount the server has and it does not — which presents as the two sides disagreeing about whether
+ * a body is being driven, silently. {@link #bootstrap()} is called from common setup, and
+ * {@code BuiltInPrefabsBootstrapTest} checks the list is complete.
+ */
+public final class BuiltInPrefabs {
+
+    private static final Map<ResourceLocation, Supplier<ESObject>> BY_ID = new LinkedHashMap<>();
+
+    private BuiltInPrefabs() {
+    }
+
+    /**
+     * <b>Every built-in, so that both ends of a connection have the same set.</b> Idempotent.
+     */
+    public static synchronized void bootstrap() {
+        // Named rather than scanned, like LayeredMoves.bootstrap: an annotation scan needs the mod
+        // list, and a list somebody has to edit is a list that fails loudly when they forget.
+        com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers.register();
+    }
+
+    /**
+     * Declares a built-in.
+     *
+     * <p>The supplier is called <b>once per instantiation</b> and must hand back a fresh tree — the
+     * caller owns and mutates it. Registering twice under one id keeps the first, so a class
+     * initialiser that runs twice cannot split one prefab in two.
+     */
+    public static synchronized void register(ResourceLocation id, Supplier<ESObject> build) {
+        BY_ID.putIfAbsent(id, build);
+    }
+
+    /** A fresh tree for this id, or null when nothing registered one. */
+    @Nullable
+    public static synchronized ESObject instantiate(ResourceLocation id) {
+        Supplier<ESObject> build = id == null ? null : BY_ID.get(id);
+        return build == null ? null : build.get();
+    }
+
+    public static synchronized boolean has(@Nullable ResourceLocation id) {
+        return id != null && BY_ID.containsKey(id);
+    }
+
+    /** The ids registered, for the completeness guard and for a diagnostic. */
+    public static synchronized Set<ResourceLocation> ids() {
+        return Set.copyOf(BY_ID.keySet());
+    }
+}

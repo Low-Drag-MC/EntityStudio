@@ -45,6 +45,11 @@ public class EntityStudio {
                     // so a name that registers lazily shifts every other name's bit on one machine
                     // and not the other. See MoveFlags.bootstrap.
                     com.lowdragmc.entitystudio.core.movement.MoveFlags.bootstrap();
+                    // ⚠️ And a fifth of the same shape, one level up: a prefab the ENGINE builds in
+                    // code is addressed by name like any other, so a side that has not registered it
+                    // cannot build the tree a mount names — and the two ends then disagree about
+                    // whether a body is being driven. See BuiltInPrefabs.bootstrap.
+                    com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs.bootstrap();
                     // ⚠️ And a fifth, whose failure is the loudest: an rpc argument type's ID is
                     // folded into the schema digest, and a digest mismatch makes the receiver drop
                     // EVERY remote call on that entity — the Java ones too — with one warning. See

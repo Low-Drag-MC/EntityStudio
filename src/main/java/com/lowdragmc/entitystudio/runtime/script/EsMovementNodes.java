@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -61,29 +62,6 @@ public class EsMovementNodes {
     public static void init() {
     }
 
-    /**
-     * The mover in charge of a body, or null with one warning.
-     *
-     * <p>⚠️ <b>{@code drivingMover}, not "any mover on it"</b>: a pair of wings mounted without
-     * {@code CONTROL} still runs a {@code MovementComponent} that describes the body perfectly and
-     * may not push it. Queueing a launch onto that one would be a move that ticks, replicates and
-     * moves nothing, which is the hardest kind of nothing to debug.
-     */
-    @Nullable
-    private static MovementComponent moverOf(@Nullable Entity entity, String node) {
-        if (entity == null) {
-            return null;
-        }
-        MovementComponent mover = DrivenEntities.drivingMover(entity);
-        if (mover == null) {
-            WarnOnce.warn("movement-node-no-mover:" + node,
-                    "[es] {} did nothing: {} is not driven by an EntityStudio mover, so it has no "
-                            + "movement state to put a layered move into. Vanilla bodies are moved by "
-                            + "vanilla physics.", node, entity.getType().getDescriptionId());
-        }
-        return mover;
-    }
-
     /** Who the node was aimed at: the pin, else the target of the hit this run is answering. */
     @Nullable
     private static Entity victim(ExecContext ctx) {
@@ -99,6 +77,11 @@ public class EsMovementNodes {
     /**
      * Queues a move on the server, refusing on a client — see the class note.
      *
+     * <p>⚠️ Through {@link TemporaryMovers}, so it works on a body that has no mover of its own: a
+     * vanilla zombie is lent one for the length of the move and has it taken away afterwards. That
+     * is the whole reason a knock-up can hang on anything rather than only on our own characters —
+     * vanilla's {@code aiStep} subtracts gravity every tick with no seam to suspend it.
+     *
      * @return whether it started
      */
     private static boolean queue(@Nullable Entity entity, LayeredMove move, String node) {
@@ -112,8 +95,13 @@ public class EsMovementNodes {
                             + "graph on Has Authority.", node);
             return false;
         }
-        MovementComponent mover = moverOf(entity, node);
-        return mover != null && mover.queueLayeredMove(move);
+        boolean started = TemporaryMovers.start(entity, move);
+        if (!started) {
+            WarnOnce.warn("movement-node-no-mover:" + node,
+                    "[es] {} did nothing to {}: it has no EntityStudio mover and cannot be lent one.",
+                    node, entity.getType().getDescriptionId());
+        }
+        return started;
     }
 
     /**
@@ -300,7 +288,9 @@ public class EsMovementNodes {
             Entity entity = victim(ctx);
             int ended = 0;
             if (entity != null && !entity.level().isClientSide()) {
-                MovementComponent mover = moverOf(entity, "Cancel Movement Effects");
+                // the driving mover only: a body with none has nothing to cancel, and lending it one
+                // in order to cancel nothing would be the opposite of what this node is for
+                MovementComponent mover = DrivenEntities.drivingMover(entity);
                 if (mover != null) {
                     ended = mover.state().layered.size();
                     mover.clearLayeredMoves();

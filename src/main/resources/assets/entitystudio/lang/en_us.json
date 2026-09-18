@@ -149,6 +149,7 @@
   "input_context": "Input Context",
   "walk_forward": "Walk Forward",
   "character_movement": "Character Movement",
+  "temporary_mover": "Temporary Mover",
   "body_shape": "Body Shape",
   "animation": "Animation",
   "entitystudio.renderer.mesh": "Mesh",
