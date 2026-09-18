@@ -62,6 +62,13 @@ public final class AbilityCodec {
         if (settings.hasCooldown()) {
             tag.putString("cooldown", settings.cooldownEffect());
         }
+        if (!settings.additionalCosts().isEmpty()) {
+            net.minecraft.nbt.ListTag extras = new net.minecraft.nbt.ListTag();
+            for (String ref : settings.additionalCosts()) {
+                extras.add(net.minecraft.nbt.StringTag.valueOf(ref));
+            }
+            tag.put("additionalCosts", extras);
+        }
         return tag;
     }
 
@@ -73,6 +80,19 @@ public final class AbilityCodec {
                 TagNbt.readTags(tag, "cancelTags"),
                 TagNbt.readTags(tag, "blockTags"),
                 tag.getString("cost"),
-                tag.getString("cooldown"));
+                tag.getString("cooldown"),
+                readStrings(tag, "additionalCosts"));
+    }
+
+    private static java.util.List<String> readStrings(CompoundTag tag, String key) {
+        net.minecraft.nbt.ListTag list = tag.getList(key, net.minecraft.nbt.Tag.TAG_STRING);
+        java.util.List<String> values = new java.util.ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            String value = list.getString(i);
+            if (!value.isEmpty()) {
+                values.add(value);
+            }
+        }
+        return values;
     }
 }

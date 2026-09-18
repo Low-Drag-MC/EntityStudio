@@ -1,12 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
@@ -78,16 +73,6 @@ public final class EsAbilityGraphNodes {
      */
     @NodeAttribute(name = "es_ability_activate", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class OnActivate extends AnnotatedNode {
-        /** Option ids — also what {@link #settingsOf} and {@link #applySettings} read and write. */
-        public static final String ASSET_TAGS = "assetTags";
-        public static final String REQUIRE_TAGS = "requireTags";
-        public static final String IGNORE_TAGS = "ignoreTags";
-        public static final String OWNED_TAGS = "ownedTags";
-        public static final String CANCEL_TAGS = "cancelTags";
-        public static final String BLOCK_TAGS = "blockTags";
-        public static final String COST = "cost";
-        public static final String COOLDOWN = "cooldown";
-
         @ExecOutputPort
         public ExecutionFlow next;
         /** What it was granted at — the same number every scalable magnitude in an effect reads. */
@@ -95,35 +80,14 @@ public final class EsAbilityGraphNodes {
         public int level;
 
         /**
-         * ⚠️⚠️ <b>The ability's gates are edited here and stored on the asset.</b>
+         * ⚠️ <b>No options.</b> The ability's class defaults — its tags, its cost, its cooldown —
+         * are the <b>asset's</b>, and they live on {@code AbilityDocument} and are edited in the
+         * ability editor's Details pane, exactly as Unreal's are.
          *
-         * <p>Unreal puts them on the ability's class defaults, reached from the Blueprint editor's
-         * Details panel; this node is the same thing one click cheaper — select the node that <i>is</i>
-         * the ability's entry and its details are the ability's details.
-         *
-         * <p>⚠️ The node is a <b>view</b>, not the storage: {@code AbilityResource} lifts these into
-         * the asset's payload on save and pushes them back on load. That is what LDLib2's
-         * {@code serializeGraphResource} pair exists for ("resources that wrap the model in extra
-         * data — settings, fixed-node metadata"), and it means an ability whose entry node was
-         * deleted still has its gates, still enforces them, and says out loud that it has no way in.
+         * <p>They were options on this node for one commit, which was wrong twice over: an asset's
+         * properties hung off a node an author is free to delete, and nothing about a graph node
+         * says "these apply before the graph runs at all" — which is the one thing a gate is.
          */
-        @Override
-        protected void onDefineExtraOptions(
-                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext ctx) {
-            ctx.addOption(ASSET_TAGS, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
-            ctx.addOption(REQUIRE_TAGS, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
-            ctx.addOption(IGNORE_TAGS, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
-            ctx.addOption(OWNED_TAGS, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
-            ctx.addOption(CANCEL_TAGS, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
-            ctx.addOption(BLOCK_TAGS, EsTagTypeHandles.TAG_CONTAINER).withDefaultValue("").build();
-            ctx.addOption(COST, EsAssetTypeHandles
-                    .of(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.EFFECT))
-                    .withDefaultValue("").build();
-            ctx.addOption(COOLDOWN, EsAssetTypeHandles
-                    .of(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.EFFECT))
-                    .withDefaultValue("").build();
-        }
-
         @Override
         public void execute(ExecContext ctx) {
             AbilityActivation activation = activationOf(ctx);
@@ -131,52 +95,6 @@ public final class EsAbilityGraphNodes {
             ctx.flow("next");
         }
 
-        private String option(String id) {
-            return optionValue(id, String.class, "");
-        }
-
-        /** What the author has typed on this node, as the record the runtime enforces. */
-        public AbilitySettings settings() {
-            return new AbilitySettings(
-                    GameplayTagContainer.parse(option(ASSET_TAGS)),
-                    new GameplayTagRequirements(GameplayTagContainer.parse(option(REQUIRE_TAGS)),
-                            GameplayTagContainer.parse(option(IGNORE_TAGS)), null),
-                    GameplayTagContainer.parse(option(OWNED_TAGS)),
-                    GameplayTagContainer.parse(option(CANCEL_TAGS)),
-                    GameplayTagContainer.parse(option(BLOCK_TAGS)),
-                    option(COST), option(COOLDOWN));
-        }
-
-        /**
-         * The gates of {@code graph}'s entry node, or {@link AbilitySettings#NONE} when it has none.
-         *
-         * <p>⚠️ The <b>first</b> entry when a graph somehow has two. A second {@code Activate
-         * Ability} is already a graph that runs its ability twice, which is a different complaint;
-         * what must not also happen is that which set of gates applies depends on save order.
-         */
-        public static AbilitySettings settingsOf(EsAbilityGraph graph) {
-            for (NodeModel node : graph.entriesOf(OnActivate.class)) {
-                if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof OnActivate entry) {
-                    return entry.settings();
-                }
-            }
-            return AbilitySettings.NONE;
-        }
-
-        /** Puts stored gates back on the entry node, so the editor shows what the asset enforces. */
-        public static void applySettings(EsAbilityGraph graph, AbilitySettings settings) {
-            for (NodeModel node : graph.entriesOf(OnActivate.class)) {
-                GraphAuthoring.setOption(node, ASSET_TAGS, settings.assetTags().write());
-                GraphAuthoring.setOption(node, REQUIRE_TAGS, settings.activationRequirements().require().write());
-                GraphAuthoring.setOption(node, IGNORE_TAGS, settings.activationRequirements().ignore().write());
-                GraphAuthoring.setOption(node, OWNED_TAGS, settings.activationOwnedTags().write());
-                GraphAuthoring.setOption(node, CANCEL_TAGS, settings.cancelAbilitiesWithTag().write());
-                GraphAuthoring.setOption(node, BLOCK_TAGS, settings.blockAbilitiesWithTag().write());
-                GraphAuthoring.setOption(node, COST, settings.costEffect());
-                GraphAuthoring.setOption(node, COOLDOWN, settings.cooldownEffect());
-                return;
-            }
-        }
     }
 
     /**

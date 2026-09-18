@@ -1,0 +1,199 @@
+package com.lowdragmc.entitystudio.gui.editor.ability;
+
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
+import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.lowdraglib2.Platform;
+import org.joml.Vector2f;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import net.minecraft.nbt.CompoundTag;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>An {@code es_ability}'s class defaults, while an author is editing them</b> — Unreal's Details
+ * panel on a Gameplay Ability Blueprint.
+ *
+ * <p>⚠️⚠️ <b>These belong to the asset, not to a node.</b> They lived on the {@code Activate
+ * Ability} node's options for one commit, which was the cheap way and the wrong shape twice over:
+ * Unreal's are class defaults on the ability, and an author who deleted the entry node lost the only
+ * place they could be edited. An ability is a <b>document</b> — a graph <i>and</i> the rules around
+ * it — exactly as an Animation Blueprint is, and it gets the same editor: the graph on the left, a
+ * Details pane on the right.
+ *
+ * <p>The mutable twin of {@link AbilitySettings}, the way {@code EffectDocument} is the mutable twin
+ * of an effect: containers are held as their packed text so the tag rows can edit them in place, and
+ * {@link #toSettings()} is what the runtime gets.
+ */
+public class AbilityDocument implements IConfigurable {
+
+    /**
+     * The graph half of the document — the <b>live</b> graph the editor is editing, not a tag.
+     *
+     * <p>⚠️ Live, because the save button has to be able to serialise whatever the canvas looks like
+     * right now. {@code GraphEditorView} keeps its {@code Graph} private, so the document is where
+     * both halves of an ability can be reached from at once — the same arrangement the Animation
+     * Blueprint's document has, for the same reason.
+     */
+    private EsAbilityGraph graph = freshGraph();
+
+    private String assetTags = "";
+    private String requireTags = "";
+    private String ignoreTags = "";
+    private String ownedTags = "";
+    private String cancelTags = "";
+    private String blockTags = "";
+    private String costEffect = "";
+    private String cooldownEffect = "";
+    private final List<String> additionalCosts = new ArrayList<>();
+
+    /**
+     * Told whenever a Details row is edited, so the document's one Save button lights up.
+     *
+     * <p>⚠️ Per setter rather than one event on the pane: LDLib2 has no "something in this inspector
+     * changed" event, and {@code BlendSpaceEditorView} already wraps its setters this way. A row
+     * added later that forgets to call it is a row whose edit is silently lost on close, which is
+     * why every one of them goes through {@link #changed}.
+     */
+    private Runnable onChanged = () -> { };
+
+    public AbilityDocument() {
+    }
+
+    public AbilityDocument setOnChanged(Runnable onChanged) {
+        this.onChanged = onChanged == null ? () -> { } : onChanged;
+        return this;
+    }
+
+    private <T> java.util.function.Consumer<T> changed(java.util.function.Consumer<T> setter) {
+        return value -> {
+            setter.accept(value);
+            onChanged.run();
+        };
+    }
+
+    public static AbilityDocument of(AbilityDef def) {
+        AbilityDocument document = new AbilityDocument();
+        if (def.hasGraph()) {
+            document.graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), def.graph());
+        }
+        document.setSettings(def.settings());
+        return document;
+    }
+
+    /**
+     * A graph with its {@code Activate Ability} entry already in it — Unreal's new ability Blueprint
+     * comes with {@code Event ActivateAbility} for the same reason: an ability with no entry is not
+     * a blank slate, it is an ability that can never run.
+     *
+     * <p>⚠️ Here and not in {@code EsAbilityGraph}'s constructor, which is also what LDLib2 reaches
+     * for when it builds a <b>local subgraph</b> — injecting there is how {@code EsEventGraph} ended
+     * up with a stray undeletable Entry node inside every function an author wrote.
+     */
+    private static EsAbilityGraph freshGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        GraphAuthoring.addNode(graph.graphModel, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        return graph;
+    }
+
+    public void setSettings(AbilitySettings settings) {
+        assetTags = settings.assetTags().write();
+        requireTags = settings.activationRequirements().require().write();
+        ignoreTags = settings.activationRequirements().ignore().write();
+        ownedTags = settings.activationOwnedTags().write();
+        cancelTags = settings.cancelAbilitiesWithTag().write();
+        blockTags = settings.blockAbilitiesWithTag().write();
+        costEffect = settings.costEffect();
+        cooldownEffect = settings.cooldownEffect();
+        additionalCosts.clear();
+        additionalCosts.addAll(settings.additionalCosts());
+    }
+
+    public AbilitySettings toSettings() {
+        return new AbilitySettings(
+                GameplayTagContainer.parse(assetTags),
+                new GameplayTagRequirements(GameplayTagContainer.parse(requireTags),
+                        GameplayTagContainer.parse(ignoreTags), null),
+                GameplayTagContainer.parse(ownedTags),
+                GameplayTagContainer.parse(cancelTags),
+                GameplayTagContainer.parse(blockTags),
+                costEffect, cooldownEffect, List.copyOf(additionalCosts));
+    }
+
+    /** The live graph — what the editor loads and what {@link #toPayload} serialises. */
+    public EsAbilityGraph graph() {
+        return graph;
+    }
+
+    /** The whole asset payload — what the editor's Save writes and the runtime reads. */
+    public CompoundTag toPayload() {
+        return AbilityCodec.write(new AbilityDef("",
+                graph.graphModel.serializeNBT(Platform.getFrozenRegistry()), toSettings()));
+    }
+
+    public static AbilityDocument fromPayload(CompoundTag payload) {
+        return of(AbilityCodec.read("", payload));
+    }
+
+    /**
+     * The Details pane, grouped the way Unreal groups them — because the grouping <i>is</i> the
+     * explanation: what this ability is, what it needs, what it holds, what it does to others, and
+     * what it costs.
+     */
+    @Override
+    public void buildConfigurator(ConfiguratorGroup father) {
+        ConfiguratorGroup tags = new ConfiguratorGroup("es.ability.group.tags", false);
+        tags.addConfigurators(
+                new GameplayTagContainerConfigurator("es.ability.asset_tags",
+                        () -> assetTags, changed(value -> assetTags = value), true),
+                new GameplayTagContainerConfigurator("es.ability.owned_tags",
+                        () -> ownedTags, changed(value -> ownedTags = value), true));
+        father.addConfigurators(tags);
+
+        ConfiguratorGroup activation = new ConfiguratorGroup("es.ability.group.activation", false);
+        activation.addConfigurators(
+                new GameplayTagContainerConfigurator("es.ability.require_tags",
+                        () -> requireTags, changed(value -> requireTags = value), true),
+                new GameplayTagContainerConfigurator("es.ability.ignore_tags",
+                        () -> ignoreTags, changed(value -> ignoreTags = value), true));
+        father.addConfigurators(activation);
+
+        ConfiguratorGroup others = new ConfiguratorGroup("es.ability.group.others", false);
+        others.addConfigurators(
+                new GameplayTagContainerConfigurator("es.ability.cancel_tags",
+                        () -> cancelTags, changed(value -> cancelTags = value), true),
+                new GameplayTagContainerConfigurator("es.ability.block_tags",
+                        () -> blockTags, changed(value -> blockTags = value), true));
+        father.addConfigurators(others);
+
+        ConfiguratorGroup costs = new ConfiguratorGroup("es.ability.group.costs", false);
+        costs.addConfigurators(
+                AssetPickers.row("es.ability.cost", ESAssetKinds.EFFECT,
+                        () -> costEffect, changed(value -> costEffect = value)),
+                AssetPickers.row("es.ability.cooldown", ESAssetKinds.EFFECT,
+                        () -> cooldownEffect, changed(value -> cooldownEffect = value)));
+        // ⚠️ A list, because Unreal's ability has exactly one cost effect and every project that
+        // ships one grows a second kind of cost (an item, a charge, a durability). Each is an
+        // effect, so each is checked and spent by the same two loops.
+        ArrayConfiguratorGroup<String> extra = new ArrayConfiguratorGroup<>(
+                "es.ability.additional_costs", false, () -> additionalCosts,
+                (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, changed(setter)),
+                true);
+        extra.setAddDefault(() -> "");
+        extra.setCanAdd(true);
+        extra.setCanRemove(true);
+        costs.addConfigurators(extra);
+        father.addConfigurators(costs);
+    }
+}

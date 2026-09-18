@@ -649,24 +649,23 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
      * would still be a guess the moment anything else modifies the same attribute in between.
      */
     public boolean canAfford(AbilitySettings settings) {
-        if (!settings.hasCost()) {
-            return true;
-        }
-        EffectDef cost = resolveEffect(settings.costEffect());
-        if (cost == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-cost-missing-" + settings.costEffect(),
-                    "[es] an ability's cost names '%s', which is not an effect in the library — it "
-                            + "is treated as free", settings.costEffect());
-            return true;
-        }
-        EffectSpec spec = new EffectSpec(cost, 1, EffectContext.NONE, attributes);
-        for (EffectModifier modifier : cost.modifiers()) {
-            if (modifier.op() != ModOp.ADD_BASE) {
+        for (String ref : settings.allCosts()) {
+            EffectDef cost = resolveEffect(ref);
+            if (cost == null) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-cost-missing-" + ref,
+                        "[es] an ability's cost names '%s', which is not an effect in the library — "
+                                + "it is treated as free", ref);
                 continue;
             }
-            String id = modifier.attribute().id();
-            if (attributes.current(id) + spec.magnitudeOf(modifier, attributes) < 0f) {
-                return false;
+            EffectSpec spec = new EffectSpec(cost, 1, EffectContext.NONE, attributes);
+            for (EffectModifier modifier : cost.modifiers()) {
+                if (modifier.op() != ModOp.ADD_BASE) {
+                    continue;
+                }
+                String id = modifier.attribute().id();
+                if (attributes.current(id) + spec.magnitudeOf(modifier, attributes) < 0f) {
+                    return false;
+                }
             }
         }
         return true;
@@ -712,7 +711,12 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         if (isOnCooldown(settings) || !canAfford(settings)) {
             return false;
         }
-        applyCommitEffect(settings.costEffect());
+        // ⚠️ Every cost, then the cooldown — the extras are not a special case, they are the same
+        // loop. An ability whose stamina cost applied and whose charge cost did not would be paid
+        // for twice as often as it should be.
+        for (String ref : settings.allCosts()) {
+            applyCommitEffect(ref);
+        }
         applyCommitEffect(settings.cooldownEffect());
         return true;
     }

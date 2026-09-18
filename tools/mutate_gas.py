@@ -343,13 +343,19 @@ GAMETEST_MUTATIONS = [
 
     # ---- M4: the gates. Each of these is an ability that runs when it should not, or costs
     # nothing when it should — and every one of them reads from outside as "it just works".
+    ("only the first cost is checked and paid, so an ability with a second kind of cost gets it free",
+     "src/main/java/com/lowdragmc/entitystudio/core/ability/AbilitySettings.java",
+     "        java.util.List<String> all = new java.util.ArrayList<>(additionalCosts.size() + 1);",
+     "        if (true) {\n            return hasCost() ? java.util.List.of(costEffect) : java.util.List.of();\n        }\n"
+     "        java.util.List<String> all = new java.util.ArrayList<>(additionalCosts.size() + 1);"),
+
     ("an ability runs when it cannot pay for itself",
      ASC,
      "        if (!canAfford(settings)) {\n            return false;\n        }",
      "        { }"),
     ("the cost is checked and never spent, so every ability is free",
      ASC,
-     "        applyCommitEffect(settings.costEffect());",
+     "        for (String ref : settings.allCosts()) {\n            applyCommitEffect(ref);\n        }",
      "        { }"),
     ("committing does not start the cooldown",
      ASC,
@@ -519,7 +525,7 @@ UITEST_MUTATIONS = [
     ("es_gas",
      "the swing's cost is never spent, so it is free",
      ASC,
-     "        applyCommitEffect(settings.costEffect());",
+     "        for (String ref : settings.allCosts()) {\n            applyCommitEffect(ref);\n        }",
      "        { }"),
     ("es_gas",
      "an ability never holds the tags it declares, so nothing can be interlocked against it",

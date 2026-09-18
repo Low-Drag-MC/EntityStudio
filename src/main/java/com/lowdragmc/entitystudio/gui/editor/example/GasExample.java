@@ -256,7 +256,7 @@ public final class GasExample {
      * joins the interlock by writing the same tag.
      */
     private static AbilitySettings swingGates(String costRef) {
-        return new AbilitySettings(
+        return AbilitySettings.of(
                 GameplayTagContainer.parse(SWING_TAG), // what it IS, for anything that cancels it
                 new GameplayTagRequirements(new GameplayTagContainer(),
                         GameplayTagContainer.parse(CASTING_TAG), null),
@@ -266,7 +266,7 @@ public final class GasExample {
 
     /** The poison's: it holds {@value #CASTING_TAG} for as long as it is winding up. */
     private static AbilitySettings poisonGates() {
-        return new AbilitySettings(
+        return AbilitySettings.of(
                 GameplayTagContainer.parse(POISON_ABILITY_TAG),
                 new GameplayTagRequirements(),
                 GameplayTagContainer.parse(CASTING_TAG),

@@ -53,6 +53,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
  * @param blockAbilitiesWithTag  abilities that cannot start while it runs
  * @param costEffect             the effect applied to the caster on commit, or empty
  * @param cooldownEffect         the effect whose duration is the cooldown, or empty
+ * @param additionalCosts        further effects paid alongside the cost — see the field note
  */
 public record AbilitySettings(GameplayTagContainer assetTags,
                               GameplayTagRequirements activationRequirements,
@@ -60,11 +61,46 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                               GameplayTagContainer cancelAbilitiesWithTag,
                               GameplayTagContainer blockAbilitiesWithTag,
                               String costEffect,
-                              String cooldownEffect) {
+                              String cooldownEffect,
+                              java.util.List<String> additionalCosts) {
 
     /** No gates at all — what an ability has until an author says otherwise. */
     public static final AbilitySettings NONE = new AbilitySettings(
-            null, null, null, null, null, "", "");
+            null, null, null, null, null, "", "", null);
+
+    /** The six-argument form, for an ability with one cost and no extras. */
+    public static AbilitySettings of(GameplayTagContainer assetTags,
+                                     GameplayTagRequirements activationRequirements,
+                                     GameplayTagContainer activationOwnedTags,
+                                     GameplayTagContainer cancelAbilitiesWithTag,
+                                     GameplayTagContainer blockAbilitiesWithTag,
+                                     String costEffect, String cooldownEffect) {
+        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
+                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect, null);
+    }
+
+    /**
+     * Every effect this ability pays on commit: the cost and the extras, in that order.
+     *
+     * <p>⚠️ One list rather than a special case, because the check and the payment are the same two
+     * loops either way — and Unreal's single {@code CostGameplayEffectClass} is the thing every
+     * project that ships one immediately outgrows (an item, a charge, a durability point).
+     */
+    public java.util.List<String> allCosts() {
+        if (additionalCosts.isEmpty()) {
+            return hasCost() ? java.util.List.of(costEffect) : java.util.List.of();
+        }
+        java.util.List<String> all = new java.util.ArrayList<>(additionalCosts.size() + 1);
+        if (hasCost()) {
+            all.add(costEffect);
+        }
+        for (String extra : additionalCosts) {
+            if (!extra.isEmpty()) {
+                all.add(extra);
+            }
+        }
+        return all;
+    }
 
     public AbilitySettings {
         assetTags = assetTags == null ? new GameplayTagContainer() : assetTags;
@@ -77,6 +113,7 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                 ? new GameplayTagContainer() : blockAbilitiesWithTag;
         costEffect = costEffect == null ? "" : costEffect;
         cooldownEffect = cooldownEffect == null ? "" : cooldownEffect;
+        additionalCosts = additionalCosts == null ? java.util.List.of() : java.util.List.copyOf(additionalCosts);
     }
 
     public boolean hasCost() {
@@ -91,6 +128,6 @@ public record AbilitySettings(GameplayTagContainer assetTags,
     public boolean isEmpty() {
         return assetTags.isEmpty() && activationRequirements.isEmpty() && activationOwnedTags.isEmpty()
                 && cancelAbilitiesWithTag.isEmpty() && blockAbilitiesWithTag.isEmpty()
-                && !hasCost() && !hasCooldown();
+                && !hasCost() && !hasCooldown() && additionalCosts.isEmpty();
     }
 }

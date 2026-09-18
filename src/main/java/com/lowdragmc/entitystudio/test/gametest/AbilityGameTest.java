@@ -83,6 +83,8 @@ public class AbilityGameTest {
             case END_MARK_REF -> endMark();
             case CANCEL_MARK_REF -> cancelMark();
             case COST_REF -> costFive();
+            case ARMOUR_COST_REF -> EffectDef.instant(ARMOUR_COST_REF,
+                    EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f));
             case COOLDOWN_REF -> cooldown();
             default -> null;
         };
@@ -427,6 +429,8 @@ public class AbilityGameTest {
 
     private static final String COST_REF = "estest:ability_cost";
     private static final String COOLDOWN_REF = "estest:ability_cooldown";
+    /** A second kind of cost, on an attribute the stamina cost does not touch. */
+    private static final String ARMOUR_COST_REF = "estest:ability_cost_armour";
     private static final String CASTING = "state.casting";
     private static final String ON_COOLDOWN = "cooldown.swing";
     private static final String SWING_TAG = "ability.swing";
@@ -455,7 +459,7 @@ public class AbilityGameTest {
 
     private static AbilitySettings gates(String cost, String cooldown, String require, String ignore,
                                          String owned, String cancel, String block) {
-        return new AbilitySettings(
+        return AbilitySettings.of(
                 com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(SWING_TAG),
                 new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(
                         com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(require),
@@ -491,6 +495,43 @@ public class AbilityGameTest {
         assertTrue(helper, "the fifth is refused", !f.system.tryActivateAbility(handle));
         assertEq(helper, "with no health lost to it", 16f, health(f), EPS);
         assertTrue(helper, "and the grant left ready, not stuck", !f.system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>An ability can cost more than one thing, and all of them are checked and all of them
+     * are paid.</b>
+     *
+     * <p>Unreal ships a single {@code CostGameplayEffectClass}; every project that uses it grows a
+     * second kind of cost (an item, a charge, a durability point), and each of those is an effect
+     * too. So the extras are not a special case — they join the same two loops.
+     *
+     * <p>The assertion that matters is the <b>refusal</b>: the body can afford the stamina and
+     * cannot afford the armour, and an implementation that only looked at the first cost would let
+     * it through and then apply both, going negative on one of them.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyCostIsCheckedAndEveryCostIsPaid(GameTestHelper helper) {
+        Fixture f = fixture(helper, true);
+        ticks(f.pig, 2);
+        AbilitySettings twoCosts = new AbilitySettings(
+                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(SWING_TAG),
+                null, null, null, null, COST_REF, "", java.util.List.of(ARMOUR_COST_REF));
+        int handle = f.system.grantAbility(gated(twoCosts), 1);
+
+        // armour starts at 0, and the extra cost takes one — so nothing can afford it
+        assertEq(helper, "no armour to spend", 0f, f.system.attribute(AttributeSets.ARMOR), EPS);
+        assertTrue(helper, "so the ability is refused, even though the stamina is there",
+                !f.system.tryActivateAbility(handle));
+        assertEq(helper, "and the stamina it COULD pay was not taken", 20f,
+                f.system.attribute(AttributeSets.STAMINA), EPS);
+        assertEq(helper, "nor did it do its job", 20f, health(f), EPS);
+
+        f.system.attributes().setBase(AttributeSets.ARMOR, 3f);
+        assertTrue(helper, "with armour to spend it goes", f.system.tryActivateAbility(handle));
+        assertEq(helper, "and paid the stamina", 15f, f.system.attribute(AttributeSets.STAMINA), EPS);
+        assertEq(helper, "and the armour", 2f, f.system.attribute(AttributeSets.ARMOR), EPS);
         helper.succeed();
     }
 
