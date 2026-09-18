@@ -72,7 +72,7 @@ public final class EsMontageNodes {
     public static final String MONTAGE_FILTER_OPTION = "montage";
 
     /** What every montage entry node answers, so a component can index and filter them. */
-    public interface MontageEntry {
+    public interface MontageEntry extends ScriptHostedEntry {
         Kind kind();
 
         /**

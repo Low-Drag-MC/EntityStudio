@@ -61,7 +61,7 @@ public final class EsTagNodes {
     }
 
     /** What every tag entry answers, so the component can index it. */
-    public interface TagEntry {
+    public interface TagEntry extends ScriptHostedEntry {
         /** The tag this entry is limited to — hierarchically; empty hears every tag. */
         String filter();
     }

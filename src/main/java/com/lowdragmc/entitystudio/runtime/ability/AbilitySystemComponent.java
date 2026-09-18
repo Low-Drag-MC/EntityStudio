@@ -105,6 +105,13 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
     private List<String> abilityRefs = new ArrayList<>();
 
     private final List<AbilitySpec> abilities = new ArrayList<>(0);
+    /**
+     * The activation running under each grant — Unreal's {@code FGameplayAbilitySpec::ActiveInstance}.
+     *
+     * <p>⚠️ By handle rather than by ability id, for the reason the handle exists at all: a body can
+     * be granted the same ability twice, and the two run and end independently.
+     */
+    private final Map<Integer, AbilityActivation> activations = new HashMap<>(0);
     private int nextHandle = 1;
 
     private final GameplayTagCountContainer localTags = new GameplayTagCountContainer();
@@ -455,10 +462,12 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         if (spec == null) {
             return false;
         }
-        // ⚠️ Ended first: an ability revoked while running would otherwise leave whatever it had
-        // claimed — in M4, its blocked tags — held by a spec nothing can reach any more.
+        // ⚠️ Ended first, and as a CANCEL: an ability revoked while running was taken away rather
+        // than finished, and its On End has to be able to tell — it is the same distinction a
+        // dispelled buff makes. Without this it would also leave whatever it had claimed held by a
+        // spec nothing can reach any more.
         if (spec.isActive()) {
-            endAbility(handle);
+            endAbility(handle, true);
         }
         return abilities.remove(spec);
     }
@@ -527,20 +536,21 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
     }
 
     /**
-     * Runs a granted ability.
+     * Runs a granted ability: makes an {@link AbilityActivation} and enters its graph at
+     * {@code Activate Ability}.
      *
-     * <p>M1's gates are the two that need nothing else to exist: the handle has to name a grant, and
-     * the ability must not already be running. Unreal's other six — cooldown, cost, the tag sets,
-     * input blocking, the author's own override — are M4, and each is a check in this method when
-     * the thing it checks exists.
+     * <p>M4's gates so far are the two that need nothing else to exist: the handle has to name a
+     * grant, and the ability must not already be running. Unreal's others — cooldown, cost, the tag
+     * sets, input blocking, the author's own override — are each a check in this method when the
+     * thing it checks exists.
      *
-     * <p>⚠️ Refusing a re-activation is Unreal's default too ({@code retriggerInstancedAbility} is
+     * <p>⚠️ Refusing a re-activation is Unreal's default too ({@code bRetriggerInstancedAbility} is
      * off): an ability that restarts itself on every press is a specific thing a designer asks for,
      * not what a mashed key should do.
      *
-     * <p>⚠️⚠️ <b>Activation does not end it.</b> The body must call {@code End Ability}, as Unreal's
-     * must — an ability that ended when its flow returned could not wait for anything, and waiting
-     * is what most of them do.
+     * <p>⚠️⚠️ <b>Activation does not end it.</b> The graph must reach {@code End Ability}, as
+     * Unreal's must — an ability that ended when its flow returned could not wait for anything, and
+     * waiting is what most of them do.
      *
      * @return true if it started
      */
@@ -549,31 +559,77 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         if (spec == null || spec.isActive()) {
             return false;
         }
+        AbilityActivation activation = AbilityActivation.of(this, spec);
+        if (activation == null || !activation.hasEntry()) {
+            // ⚠️ Said out loud and refused rather than "activated" with nothing to run. An ability
+            // that reports success and does nothing is the hardest failure in this layer to find:
+            // it looks exactly like a working ability whose effect did not apply.
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-no-entry-" + spec.def().id(),
+                    "[es] the ability '%s' has no Activate Ability entry in its graph, so there is "
+                            + "nothing to run — open the asset and add one", spec.def().id());
+            return false;
+        }
         spec.setActive(true);
-        String event = spec.def().event();
-        if (!event.isEmpty()) {
-            ScriptComponent script = owner() == null ? null : owner().getComponent(ScriptComponent.class);
-            if (script == null) {
-                // ⚠️ Said out loud: an ability whose body names an event on a script that is not
-                // there does nothing at all, and looks exactly like one that was never activated.
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-no-script-" + spec.def().id(),
-                        "[es] the ability '%s' runs the event '%s', but its body has no Script "
-                                + "component to run it on", spec.def().id(), event);
-            } else {
-                script.callEvent(event);
-            }
+        activations.put(handle, activation);
+        activation.start();
+        // ⚠️ Read back rather than assumed: an ability whose whole body is "apply an effect and end"
+        // has already finished by the time start() returns, and saying it is still running would
+        // block the next press forever.
+        if (activation.hasEnded()) {
+            finish(handle);
         }
         return true;
     }
 
-    /** Ends a running ability. @return true if it was running */
+    /**
+     * Ends a running ability — the outside's route in ({@code End Ability} named on another body,
+     * a revoke, a cancel by tag). The graph's own {@code End Ability} goes through the activation.
+     *
+     * @return true if it was running
+     */
     public boolean endAbility(int handle) {
+        return endAbility(handle, false);
+    }
+
+    /**
+     * @param cancelled whether something took it away rather than it finishing — what the graph's
+     *                  {@code On End Ability} reads
+     */
+    public boolean endAbility(int handle, boolean cancelled) {
         AbilitySpec spec = ability(handle);
         if (spec == null || !spec.isActive()) {
             return false;
         }
-        spec.setActive(false);
+        AbilityActivation activation = activations.get(handle);
+        if (activation != null) {
+            activation.end(cancelled);
+        }
+        finish(handle);
         return true;
+    }
+
+    /**
+     * What the activation calls when its <b>own</b> graph ended it — the other direction of
+     * {@link #endAbility}, and the reason the two are separate: the graph has already run its end
+     * entries by then, and running them twice is what a single method would do.
+     */
+    void onActivationEnded(AbilityActivation activation) {
+        finish(activation.spec().handle());
+    }
+
+    /** Drops the activation and marks the grant ready again. Safe to call twice. */
+    private void finish(int handle) {
+        activations.remove(handle);
+        AbilitySpec spec = ability(handle);
+        if (spec != null) {
+            spec.setActive(false);
+        }
+    }
+
+    /** The activation running under a grant, or null when it is not running. */
+    @Nullable
+    public AbilityActivation activation(int handle) {
+        return activations.get(handle);
     }
 
     /** Every attribute this body has, with its base and current values. */

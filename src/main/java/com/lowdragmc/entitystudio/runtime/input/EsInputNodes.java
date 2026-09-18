@@ -202,7 +202,8 @@ public final class EsInputNodes {
      * Without it, a plain button bound to {@code Started} would never fire at all.
      */
     @NodeAttribute(name = "es_input_action", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class InputActionEvent extends AnnotatedNode {
+    public static class InputActionEvent extends AnnotatedNode
+            implements com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {

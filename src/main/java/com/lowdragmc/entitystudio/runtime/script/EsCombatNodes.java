@@ -72,7 +72,7 @@ public final class EsCombatNodes {
     }
 
     /** What every hit entry answers, so a component can index and filter them. */
-    public interface HitEntry {
+    public interface HitEntry extends ScriptHostedEntry {
         /** The window name this entry is limited to; empty for any. */
         String filter();
     }

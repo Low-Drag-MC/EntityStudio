@@ -90,7 +90,7 @@ public final class EsScriptNodes {
      * means here: a component switched off and on again has begun play again.
      */
     @NodeAttribute(name = "es_begin_play", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class BeginPlay extends AnnotatedNode {
+    public static class BeginPlay extends AnnotatedNode implements ScriptHostedEntry {
 
         @ExecOutputPort
         public ExecutionFlow next;
@@ -103,7 +103,7 @@ public final class EsScriptNodes {
 
     /** Runs once when the component stops running — Unreal's {@code EndPlay}. Pairs with {@link BeginPlay}. */
     @NodeAttribute(name = "es_end_play", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class EndPlay extends AnnotatedNode {
+    public static class EndPlay extends AnnotatedNode implements ScriptHostedEntry {
 
         @ExecOutputPort
         public ExecutionFlow next;
@@ -119,7 +119,7 @@ public final class EsScriptNodes {
      * rather than the frame. A graph with none of these costs its component nothing per tick.
      */
     @NodeAttribute(name = "es_tick", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class Tick extends AnnotatedNode {
+    public static class Tick extends AnnotatedNode implements ScriptHostedEntry {
 
         @ExecOutputPort
         public ExecutionFlow next;
@@ -934,7 +934,7 @@ public final class EsScriptNodes {
     // ---- remote calls: what a ScriptComponent's rpc table is made of (doc 24 §6.2) ----
 
     /** What the three rpc entries have in common, for {@link ScriptComponent} to index them by. */
-    public interface RpcEntry {
+    public interface RpcEntry extends ScriptHostedEntry {
         String rpcName();
 
         RpcKind rpcKind();

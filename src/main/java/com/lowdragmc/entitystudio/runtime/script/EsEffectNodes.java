@@ -213,25 +213,29 @@ public final class EsEffectNodes {
         }
 
         /**
-         * Where the effect came from: this body as instigator and causer, and the hit it is
-         * answering if it is answering one.
+         * Where the effect came from: this body as instigator and causer, the ability the run is
+         * inside when it is inside one, and the hit it is answering if it is answering one.
          *
-         * <p>⚠️ {@code abilityId} is left <b>empty</b> rather than guessed. An ability's body is a
-         * custom event, and a latent one returns and resumes later — so "the ability this run is
-         * inside" is only knowable for the synchronous part of it, and a context that named the
-         * right ability for an instant effect and the wrong one for a waiting effect would be worse
-         * than one that says nothing. It becomes knowable in M4, where an activation is an object
-         * with a lifetime rather than a call.
+         * <p>⚠️⚠️ <b>The ability is read off the run's activation, and that is why it is right
+         * across a wait.</b> While an ability's body was a custom event on the character's script
+         * there was no honest answer here — the run that resumed after a montage or a delay had no
+         * way back to "which ability am I inside", so the field was left empty rather than filled
+         * with the wrong one. An activation has a lifetime and is the run's latent host, so the
+         * effect a cast applies three seconds later still names the ability that cast it, which is
+         * what "slain by" and every aggro rule are written against.
          */
         private static EffectContext contextFrom(@Nullable AbilitySystemComponent source,
                                                  @Nullable ScriptContext context) {
             net.minecraft.world.entity.Entity body = bodyOf(source);
             com.lowdragmc.entitystudio.runtime.combat.Hit hit =
                     context == null ? null : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
+            String ability = context != null
+                    && context.latent() instanceof com.lowdragmc.entitystudio.runtime.ability.AbilityActivation activation
+                    ? activation.spec().def().id() : "";
             // ⚠️ instigator == causer here and will not always be: the causer is what physically did
             // it, which for a thrown weapon is the projectile. The day a projectile applies an effect
             // it names itself here, and everything downstream already reads the two apart.
-            return EffectContext.from(body, body).withHit(hit);
+            return EffectContext.from(body, body).withAbility(ability).withHit(hit);
         }
 
         /**

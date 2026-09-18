@@ -82,7 +82,7 @@ public final class EsMotionWarpingNodes {
     }
 
     /** What every warp event entry answers, so the component can index and filter it. */
-    public interface WarpEntry {
+    public interface WarpEntry extends ScriptHostedEntry {
         WarpEventKind kind();
 
         /** The warp target name this entry is limited to; empty hears every window. */
@@ -127,7 +127,7 @@ public final class EsMotionWarpingNodes {
     }
 
     /** What an entry with an event name answers. */
-    public interface EventEntry {
+    public interface EventEntry extends ScriptHostedEntry {
         String event();
     }
 

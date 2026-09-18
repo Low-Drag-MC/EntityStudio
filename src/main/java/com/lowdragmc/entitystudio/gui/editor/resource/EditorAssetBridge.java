@@ -147,13 +147,17 @@ public final class EditorAssetBridge {
             return document == null ? null : document.toDef(ref);
         }
 
-        /** The same, for abilities — built from the document so a preview sees the current edit. */
+        /**
+         * The same, for abilities — read out of the asset's stored tag, so an ability activated in
+         * the editor runs the graph the author has just saved.
+         */
         @Nullable
         @Override
         public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
             ensureLibrary();
-            var document = AssetLookup.findByRef(AbilityResource.INSTANCE, ref);
-            return document == null ? null : document.toDef(ref);
+            CompoundTag stored = AssetLookup.findByRef(AbilityResource.INSTANCE, ref);
+            return stored == null ? null
+                    : com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.read(ref, stored);
         }
 
         @Nullable
@@ -345,8 +349,10 @@ public final class EditorAssetBridge {
                 com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator::new);
         AssetPickers.register(ESAssetKinds.EFFECT, EffectResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument.class, ref -> Icons.FILE);
-        AssetPickers.register(ESAssetKinds.ABILITY, AbilityResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument.class, ref -> Icons.FILE);
+        // ⚠️ CompoundTag, like a script and a blueprint: an ability asset IS a graph now, and a
+        // graph resource's stored value is its tag.
+        AssetPickers.register(ESAssetKinds.ABILITY, AbilityResource.INSTANCE, CompoundTag.class,
+                ref -> Icons.NODE);
         AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument.class,
                 ref -> Icons.FILE);

@@ -183,8 +183,12 @@ public final class MontageScriptGameTest {
         // sized for the frame clock — 3.4× slack, enough for a montage running at half speed to
         // still arrive "on time".
         until(helper, pig, "the damage window opened at 0.2 s", () -> "DamageWindow".equals(runner.variable("window")), 6);
-        // a server entity: the montage advances a twentieth of a second per tick, so 0.2 s is four ticks
-        assertTrue(helper, "not before its instant: " + frames, frames >= 4);
+        // A server entity: the montage advances a twentieth of a second per tick, so 0.2 s is four
+        // advances. ⚠️ Three COUNTED ticks, because one of the four can happen before the count
+        // starts: the fixture mounts the prefab with a tick of its own, and the component is on its
+        // tree from that tick rather than from a second one adopted afterwards. What pins the 0.2 s
+        // is the position assertion below, which reads the montage's own clock instead of the test's.
+        assertTrue(helper, "not before its instant: " + frames, frames >= 3);
         assertTrue(helper, "Tick reads the montage as playing", Boolean.TRUE.equals(runner.variable("playing")));
         assertTrue(helper, "and its position, in section A: " + runner.variable("position") + " " + runner.variable("current"),
                 // the script's own Tick ran before the montage's on the tick the window opened,

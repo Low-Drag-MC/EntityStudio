@@ -149,7 +149,20 @@ public final class MoverPrefabs {
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveBody(
             Entity entity, int flags, java.util.function.Supplier<ESObject> build) {
-        PrefabAssets.installServer(new BuiltResolver(build));
+        return giveBody(entity, flags, PrefabAssets.NONE, build);
+    }
+
+    /**
+     * The same, with a <b>library</b> behind the prefab — so the tree the entity ticks is also the
+     * tree that resolves the test's assets.
+     *
+     * <p>⚠️ See {@link BuiltResolver} for why that matters and what it cost to find out.
+     */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveBody(
+            Entity entity, int flags, PrefabAssets.Resolver assets,
+            java.util.function.Supplier<ESObject> build) {
+        PrefabAssets.installServer(new BuiltResolver(build, assets));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, flags));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MOUNT);
@@ -241,48 +254,95 @@ public final class MoverPrefabs {
         PrefabAssets.installServer(new MoverResolver(tune));
     }
 
-    /** A library with exactly one prefab in it, built by whatever the caller handed over. */
-    private record BuiltResolver(java.util.function.Supplier<ESObject> build)
+    /**
+     * A library with exactly one prefab in it, built by whatever the caller handed over — and, for
+     * everything that is not that prefab, whatever library the caller handed over with it.
+     *
+     * <p>⚠️⚠️ <b>The delegation is what makes a mounted tree usable at all.</b> Without it a test
+     * that needed its own assets had to mount the body and then <i>re-adopt</i> the same root into a
+     * second {@code PrefabInstance} carrying the right library — and that second tree is not the one
+     * {@code ESEntityRuntime} ticks, so <b>its timers never advance</b>. Components still ticked
+     * (the ticking list was built from the mounted tree's objects), so the only symptom was that
+     * every latent node inside it waited for ever: a {@code Delay} that never completed, an ability
+     * task that never came back, with no warning anywhere. Found by the first ability that tried to
+     * wind up.
+     */
+    private record BuiltResolver(java.util.function.Supplier<ESObject> build, PrefabAssets.Resolver inner)
             implements PrefabAssets.Resolver {
 
         @Override
         public ESObject prefabTemplate(ResourceLocation ref) {
-            return REF.equals(ref) ? build.get() : null;
+            return REF.equals(ref) ? build.get() : inner.prefabTemplate(ref);
         }
 
         @Override
         public Mesh mesh(String ref) {
-            return null;
+            return inner.mesh(ref);
         }
 
         @Override
         public MaterialData material(String ref) {
-            return null;
+            return inner.material(ref);
         }
 
         @Override
         public Clip clip(String ref) {
-            return null;
+            return inner.clip(ref);
         }
 
         @Override
         public Skeleton skeleton(String ref) {
-            return null;
+            return inner.skeleton(ref);
         }
 
         @Override
         public BlendSpace blendSpace(String ref) {
-            return null;
+            return inner.blendSpace(ref);
         }
 
         @Override
         public CompoundTag blueprintIr(String ref) {
-            return null;
+            return inner.blueprintIr(ref);
         }
 
         @Override
         public CompoundTag blueprintEventGraph(String ref) {
-            return null;
+            return inner.blueprintEventGraph(ref);
+        }
+
+        @Override
+        public CompoundTag script(String ref) {
+            return inner.script(ref);
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+            return inner.montage(ref);
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
+            return inner.effect(ref);
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
+            return inner.ability(ref);
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
+            return inner.attributeSet(ref);
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.runtime.input.InputActionDef inputAction(String ref) {
+            return inner.inputAction(ref);
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.runtime.input.InputContextDef inputContext(String ref) {
+            return inner.inputContext(ref);
         }
     }
 

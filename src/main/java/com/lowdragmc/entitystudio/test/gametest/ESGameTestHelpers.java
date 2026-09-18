@@ -607,18 +607,21 @@ public final class ESGameTestHelpers {
                 AnimGraphFrontend.translate(blueprint));
         CompoundTag eventTag = blueprint.eventGraph().graphModel.serializeNBT(
                 com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
-        var instance = MoverPrefabs.giveBody(entity, () -> {
-            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
-            var fresh = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
-            fresh.setSkeletonRef("s");
-            root.addComponent(fresh);
-            decorate.accept(root);
-            return root;
-        });
+        // ⚠️⚠️ The library goes in with the mount rather than being swapped in afterwards. This used
+        // to re-adopt the same root into a second PrefabInstance carrying `assets`, which left the
+        // component on a tree that ESEntityRuntime does not tick — so its TIMERS never advanced and
+        // every latent node inside it waited for ever, silently. See MoverPrefabs.BuiltResolver.
+        var instance = MoverPrefabs.giveBody(entity,
+                com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.CONTROL_ONLY, assets, () -> {
+                    var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+                    var fresh = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
+                    fresh.setSkeletonRef("s");
+                    root.addComponent(fresh);
+                    decorate.accept(root);
+                    return root;
+                });
         var component = instance.root().getComponent(
                 com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
-        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(assets)
-                .host(entity).controlledBy(() -> true).adopt(instance.root());
         component.setLiveIr(() -> ir);
         component.setLiveEventGraph(() -> eventTag);
         if (resolve) {

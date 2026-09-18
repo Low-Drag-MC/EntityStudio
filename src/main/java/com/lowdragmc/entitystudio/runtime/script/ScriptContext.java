@@ -39,13 +39,17 @@ public final class ScriptContext {
     private final float deltaSeconds;
     @Nullable
     private final Object extra;
+    /** ⚠️ See {@link #latent()} — null means "derive it from the component", which is the old rule. */
+    @Nullable
+    private final LatentHost latentHost;
 
     private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
-                          @Nullable Object extra) {
+                          @Nullable Object extra, @Nullable LatentHost latentHost) {
         this.owner = owner;
         this.component = component;
         this.deltaSeconds = deltaSeconds;
         this.extra = extra;
+        this.latentHost = latentHost;
     }
 
     /**
@@ -58,12 +62,28 @@ public final class ScriptContext {
      */
     public static ScriptContext of(@Nullable ESObject owner, @Nullable ESComponent component,
                                    float deltaSeconds, @Nullable Object extra) {
-        return new ScriptContext(owner, component, deltaSeconds, extra);
+        return new ScriptContext(owner, component, deltaSeconds, extra, null);
+    }
+
+    /**
+     * The same, for a run whose latent host is <b>not</b> the component that started it — an
+     * ability activation (doc 33 §4.4).
+     *
+     * <p>⚠️⚠️ Why this had to become its own field. A waiting node comes back through the run's
+     * latent host, and that host used to be read off the component; but an ability's waits have to
+     * come back into the <b>ability's</b> graph and have to be swept up when the ability ends, and
+     * the activation is what knows both. Deriving it from the component would resume an ability's
+     * {@code Wait Delay} in the character's script, where the node it names does not exist.
+     */
+    public static ScriptContext of(@Nullable ESObject owner, @Nullable ESComponent component,
+                                   float deltaSeconds, @Nullable Object extra,
+                                   @Nullable LatentHost latentHost) {
+        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost);
     }
 
     /** A context with nothing behind it but the extra — what a test's stub host gets. */
     public static ScriptContext standalone(@Nullable Object extra, float deltaSeconds) {
-        return new ScriptContext(null, null, deltaSeconds, extra);
+        return new ScriptContext(null, null, deltaSeconds, extra, null);
     }
 
     // ---- what the run is on ----
@@ -175,12 +195,14 @@ public final class ScriptContext {
     }
 
     /**
-     * The host a latent node waits on and comes back through — the script component this run
-     * belongs to — or null for a run nothing can resume (a notify script, a standalone run).
+     * The host a latent node waits on and comes back through: the one the run was given, else the
+     * script component this run belongs to, else null for a run nothing can resume (a notify script,
+     * a standalone run).
      */
     @Nullable
     public LatentHost latent() {
-        return component instanceof LatentHost host ? host : null;
+        return latentHost != null ? latentHost
+                : component instanceof LatentHost host ? host : null;
     }
 
     @Override

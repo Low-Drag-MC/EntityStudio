@@ -66,6 +66,20 @@ public final class EsScriptRunner {
      */
     @Nullable
     public static EsScriptRunner of(@Nullable CompoundTag graphTag) {
+        return of(graphTag, EsScriptGraph::new);
+    }
+
+    /**
+     * The same, for a graph type that is not a plain script — today {@code EsAbilityGraph}, whose
+     * library is the script's plus the ability's.
+     *
+     * <p>⚠️ The factory rather than a class: a graph's constructor is what loads its node families
+     * into the registry, so "which type" has to be decided by calling one, not by reflection over a
+     * class that may never have been touched.
+     */
+    @Nullable
+    public static EsScriptRunner of(@Nullable CompoundTag graphTag,
+                                    java.util.function.Supplier<? extends EsScriptGraph> factory) {
         if (graphTag == null || graphTag.isEmpty()) {
             return null;
         }
@@ -73,7 +87,7 @@ public final class EsScriptRunner {
             // Straight to the graph model rather than through GraphResource: the resource API's
             // signatures name editor GUI types, and a prefab carrying a script has to load on a
             // dedicated server too — where it now runs as well.
-            EsScriptGraph graph = new EsScriptGraph();
+            EsScriptGraph graph = factory.get();
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
             return new EsScriptRunner(graph);
         } catch (Exception e) {

@@ -144,6 +144,24 @@ public class GasScenario implements UIScenario {
                 .step("let go of H", ctx -> HeldKeys.release(ctx.mc().player))
                 .settleMs(400);
 
+        // ⚠️⚠️ The wind-up, in the world. 400 ms after the press and the ability's own graph is
+        // still inside its 0.75 s Wait — so it is RUNNING and nothing has happened yet. That pair of
+        // readings is the whole difference between an ability and a function call, and it is the one
+        // the first cut of this layer could not produce: an ability whose body was a custom event on
+        // the character's script had nowhere to wait.
+        s.check("the ability is winding up, and nothing has landed", ctx -> {
+            AbilitySystemComponent system = serverSystem(ctx);
+            var built = built(ctx);
+            var spec = system == null || built == null ? null
+                    : system.abilityNamed(built.poisonAbilityRef());
+            var activation = spec == null ? null : system.activation(spec.handle());
+            ctx.log("poison ability " + (spec == null ? "-" : spec.isActive() ? "running" : "ready")
+                    + ", waiting " + (activation != null && activation.isWaiting())
+                    + ", health " + health(ctx));
+            return spec != null && spec.isActive() && activation != null && activation.isWaiting()
+                    && Math.abs(health(ctx) - (START - 3 * DAMAGE)) < 1e-3f;
+        });
+
         float afterFirstBite = START - 3 * DAMAGE - DAMAGE;
         s.timeoutMs(10_000).waitUntil("the poison bit once on application",
                 ctx -> Math.abs(health(ctx) - afterFirstBite) < 1e-3f);

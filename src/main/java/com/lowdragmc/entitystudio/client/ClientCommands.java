@@ -302,9 +302,13 @@ public class ClientCommands {
                         + "body applies an effect that takes one health, and /es attr @s reads what is "
                         + "left. Press G again while it is still running and nothing happens — that "
                         + "refusal is the ability system doing its job, not a lost keystroke. Then "
-                        + "press H once and read /es attr @s for five seconds: a poison that bites "
-                        + "once a second, holds the tag " + GasExample.POISONED_TAG + " while it is "
-                        + "on, and stacks three deep if you press H again";
+                        + "press H once and read /es attr @s: for the first three quarters of a "
+                        + "second the ability reads [waiting] and nothing has happened - that is its "
+                        + "own graph sitting in a Wait, and a second press is refused while it does "
+                        + "- and then a poison lands that bites once a second for five, holds the "
+                        + "tag " + GasExample.POISONED_TAG + " while it is on, and stacks three "
+                        + "deep. Both abilities are assets: open GasSwing or GasEnvenom in the "
+                        + "editor and the graph you see IS the ability";
             } else if (which == Which.SWORD_STRAFE) {
                 // not oriented to its movement: the body stops turning to face its travel and stays on
                 // the camera — which is what makes the character strafe, and what gives Orientation

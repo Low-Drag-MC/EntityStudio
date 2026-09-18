@@ -212,7 +212,13 @@ public final class ESCommands {
                 }
             }
             for (var spec : system.abilities()) {
-                line.append("  ").append(spec.def().id()).append(spec.isActive() ? "[active]" : "[ready]");
+                line.append("  ").append(spec.def().id());
+                var activation = system.activation(spec.handle());
+                // ⚠️ Three states, not two. "Active" alone cannot tell a wind-up from an ability
+                // whose graph reached a dead end and will never end itself — and those are opposite
+                // bugs with the same symptom, which is that the key stops working.
+                line.append(!spec.isActive() ? "[ready]"
+                        : activation != null && activation.isWaiting() ? "[waiting]" : "[active]");
             }
             // ⚠️ Effects and tags after the numbers, because "why is it going down" is the question
             // an attribute listing raises and cannot answer: a damage-over-time is three seconds of

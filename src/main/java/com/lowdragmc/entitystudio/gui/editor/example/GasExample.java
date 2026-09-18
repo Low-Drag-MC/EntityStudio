@@ -2,11 +2,12 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
-import com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
@@ -25,6 +26,8 @@ import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -74,8 +77,6 @@ public final class GasExample {
 
     /** G: not a key any other example in this folder binds, and not one Minecraft uses. */
     public static final String SWING_KEY = "key.keyboard.g";
-    /** The custom event the ability's body is. */
-    public static final String SWING_EVENT = "Swing";
     /** What the client asks the server for when the key goes down. */
     public static final String RPC_SWING = "Swing";
     /** The script variable the client sets when the key fires — see {@link #script}. */
@@ -87,8 +88,16 @@ public final class GasExample {
 
     /** H: the second key, which applies something that lasts. */
     public static final String POISON_KEY = "key.keyboard.h";
-    public static final String POISON_EVENT = "Poison";
     public static final String RPC_POISON = "Poison";
+    /**
+     * The poison ability's wind-up — a real wait, inside the ability's own graph.
+     *
+     * <p>⚠️ It is what makes an ability something other than a function call, and the reading every
+     * assertion about M4 hangs on: for these seconds the ability is <b>running</b>, the effect has
+     * <b>not</b> landed, and a second press is refused. Long enough that a scenario can see all
+     * three between two polls, short enough that a person pressing H does not think it broke.
+     */
+    public static final float CAST_SECONDS = 0.75f;
     /** The tag the poison holds while it is on, so {@code /es attr} and any gate can see it. */
     public static final String POISONED_TAG = "state.poisoned";
     /**
@@ -122,18 +131,22 @@ public final class GasExample {
      */
     public static Built install(String name) {
         String effectRef = writeAsset(EffectResource.INSTANCE, name + "Damage", damage());
-        String abilityRef = writeAsset(AbilityResource.INSTANCE, name + "Swing", swing());
+        // ⚠️ Through AbilityCodec, not the bare graph: an es_ability's stored payload WRAPS its graph
+        // (so the gates can sit beside it), and writing the model straight in produces a file the
+        // editor opens as an empty ability and the server activates to nothing.
+        String abilityRef = writeAsset(AbilityResource.INSTANCE, name + "Swing",
+                AbilityCodec.write(AbilityDef.of("", abilityGraph(effectRef, 0f))));
         String actionRef = writeAsset(InputActionResource.INSTANCE, name + "Swing",
                 new InputActionDef().valueType(InputValueType.BOOL));
         String poisonEffectRef = writeAsset(EffectResource.INSTANCE, name + "Poison", poison());
         String poisonAbilityRef = writeAsset(AbilityResource.INSTANCE, name + "Envenom",
-                ability(POISON_EVENT));
+                AbilityCodec.write(AbilityDef.of("", abilityGraph(poisonEffectRef, CAST_SECONDS))));
         String poisonActionRef = writeAsset(InputActionResource.INSTANCE, name + "Envenom",
                 new InputActionDef().valueType(InputValueType.BOOL));
         String contextRef = writeAsset(InputContextResource.INSTANCE, name + "Keys",
                 keys(actionRef, poisonActionRef));
         String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script",
-                script(actionRef, abilityRef, effectRef, poisonActionRef, poisonAbilityRef, poisonEffectRef));
+                script(actionRef, abilityRef, poisonActionRef, poisonAbilityRef));
 
         ESObject root = new ESObject(name);
         AbilitySystemComponent system = new AbilitySystemComponent();
@@ -203,14 +216,52 @@ public final class GasExample {
         return document;
     }
 
-    private static AbilityDocument swing() {
-        return ability(SWING_EVENT);
-    }
+    /**
+     * <b>The ability itself, as its own graph</b> — the asset an author double-clicks:
+     *
+     * <pre>
+     *   [Event Activate Ability] → (Delay castSeconds) → Apply Effect → End Ability
+     * </pre>
+     *
+     * <p>⚠️⚠️ <b>This is the part that used to live in the character's script</b>, as a Custom Event
+     * block the ability asset named by string. Moving it here is the whole of M4's first change, and
+     * what it buys is visible in this one method: the wait below is an <b>ability's</b> wait, so
+     * cancelling the ability sweeps it up, {@code On End Ability} can undo what it started, and the
+     * character's script no longer has six abilities' bodies in it reading one another's variables.
+     *
+     * <p>⚠️ The delay is a real cast time, not decoration: it is the smallest thing that makes an
+     * ability something other than a function call, and it is what makes "it is still running, so
+     * the second press does nothing" observable rather than instantaneous.
+     *
+     * @param effectRef   what it applies when it lands
+     * @param castSeconds the wind-up; {@code 0} for an ability that lands at once
+     */
+    private static CompoundTag abilityGraph(String effectRef, float castSeconds) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
 
-    private static AbilityDocument ability(String event) {
-        AbilityDocument document = new AbilityDocument();
-        document.setEvent(event);
-        return document;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel applyAfter = activate;
+        String applyPin = "next";
+        if (castSeconds > 0f) {
+            NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(340, 0));
+            setInputConstant(wait, "duration", castSeconds);
+            wire(model, activate, "next", wait, "trigger");
+            applyAfter = wait;
+            applyPin = "completed";
+        }
+
+        NodeModel apply = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(680, 0));
+        setInputConstant(apply, EsEffectNodes.EFFECT_PIN, effectRef);
+        // ⚠️ The level the effect is applied at is the ability's, wired from the entry — Unreal's
+        // MakeOutgoingSpec(class, GetAbilityLevel(), context). Wired rather than left at 1 because
+        // "the same ability at level 5 hits harder" is the reason the pin exists at all.
+        wire(model, activate, "level", apply, "level");
+        wire(model, applyAfter, applyPin, apply, "trigger");
+
+        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(1020, 0));
+        wire(model, apply, "next", end, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /**
@@ -228,43 +279,47 @@ public final class GasExample {
     }
 
     /**
-     * Two keys, three blocks each, and which side each block runs on is the whole lesson:
+     * <b>The character's script is now two blocks per key, not three</b>, and which side each runs
+     * on is the whole lesson:
      *
      * <pre>
      *   [client]  On Input Action(Swing).started  →  Call Server RPC("Swing")
-     *   [server]  Server RPC entry("Swing")       →  Activate Ability(Swing)
-     *   [server]  Custom Event(Swing)             →  Apply Effect(Damage)  →  End Ability(Swing)
+     *   [server]  Server RPC entry("Swing")       →  Try Activate Ability(Swing)
      * </pre>
+     *
+     * <p>⚠️⚠️ <b>The third block is gone, and that is M4.</b> It used to be
+     * {@code Custom Event(Swing) → Apply Effect → End Ability} sitting right here, in the
+     * <i>character's</i> graph, with the ability asset naming it by string. It lives in the ability
+     * now ({@link #abilityGraph}). What this file keeps is the only part that is genuinely the
+     * character's business: which key asks for which ability.
      *
      * <p>⚠️⚠️ <b>The key cannot apply the effect itself.</b> Input happens on the copy a player is
      * sitting at, and an attribute is the server's answer — a client that changed its own would be
      * overwritten by the next update, having shown a wrong number in between. So the press asks, and
-     * the server decides. This is the shape doc 33 §4.4 describes and the one M4's prediction
-     * replaces: it will run the ability locally <i>as well</i>, under a key the server can reject.
+     * the server decides. This is the shape doc 33 §4.4 describes and the one prediction replaces:
+     * it will run the ability locally <i>as well</i>, under a key the server can reject.
      *
      * <p>⚠️ And the second separation, which is the ability system's own: the RPC does not apply the
-     * effect either. It activates the <b>ability</b>, and the ability's body is what applies it —
-     * which is why a second press while the first is still running does nothing, and why every gate
-     * M4 adds (a cost, a cooldown, a tag that blocks it) lands in one place rather than in every
-     * graph that presses a key.
+     * effect either. It activates the <b>ability</b>, and the ability's own graph is what applies it
+     * — which is why a second press while the first is still winding up does nothing, and why every
+     * gate still to come (a cost, a cooldown, a tag that blocks it) lands on the ability rather than
+     * in every graph that presses a key.
      */
-    private static CompoundTag script(String actionRef, String abilityRef, String effectRef,
-                                      String poisonActionRef, String poisonAbilityRef,
-                                      String poisonEffectRef) {
+    private static CompoundTag script(String actionRef, String abilityRef,
+                                      String poisonActionRef, String poisonAbilityRef) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        chain(model, actionRef, abilityRef, effectRef, RPC_SWING, SWING_EVENT, PRESSED_VAR, 0f);
-        // ⚠️ The second key is the same three blocks with different names — which is the point: an
-        // ability that applies a five-second poison is not a different KIND of thing from one that
-        // takes a health, it is the same graph pointed at an effect with a duration on it.
-        chain(model, poisonActionRef, poisonAbilityRef, poisonEffectRef, RPC_POISON, POISON_EVENT,
-                POISONED_VAR, 1100f);
+        chain(model, actionRef, abilityRef, RPC_SWING, PRESSED_VAR, 0f);
+        // ⚠️ The second key is the same two blocks with different names — which is the point: an
+        // ability that winds up and poisons is not a different KIND of thing from one that takes a
+        // health at once, it is another asset the same press asks for.
+        chain(model, poisonActionRef, poisonAbilityRef, RPC_POISON, POISONED_VAR, 700f);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** One key → one server request → one ability → one effect, laid out below {@code y}. */
+    /** One key → one server request → one ability, laid out below {@code y}. */
     private static void chain(CustomGraphModelImpl model, String actionRef, String abilityRef,
-                              String effectRef, String rpc, String event, String pressedVar, float y) {
+                              String rpc, String pressedVar, float y) {
 
         // ⚠️ The entry first: a call node's argument pins ARE the entry's declaration, so an entry
         // built after its caller would leave the caller with no pins (SwordInputExample says the
@@ -292,14 +347,5 @@ public final class GasExample {
         NodeModel activate = addNode(model, EsAbilityNodes.ActivateAbility.class, new Vector2f(340, y + 320));
         setInputConstant(activate, EsAbilityNodes.ABILITY_PIN, abilityRef);
         wire(model, entry, "next", activate, "trigger");
-
-        NodeModel body = addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, y + 640));
-        setOption(body, "name", event);
-        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(340, y + 640));
-        setInputConstant(hurt, EsEffectNodes.EFFECT_PIN, effectRef);
-        wire(model, body, "next", hurt, "trigger");
-        NodeModel end = addNode(model, EsAbilityNodes.EndAbility.class, new Vector2f(680, y + 640));
-        setInputConstant(end, EsAbilityNodes.ABILITY_PIN, abilityRef);
-        wire(model, hurt, "next", end, "trigger");
     }
 }

@@ -1,0 +1,203 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
+import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
+import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
+import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>The nodes only an ability has</b> — the entries an activation is run from, and the calls that
+ * act on the activation itself (doc 33 §4.4).
+ *
+ * <p>Every one of them is declared against {@link EsAbilityGraph} rather than {@link EsScriptGraph},
+ * which is the whole reason that type exists: {@code End Ability} in a character's {@code On Tick}
+ * has no activation to end, and a node that compiles, runs and does nothing is the failure this
+ * layer is least able to afford.
+ *
+ * <p>⚠️ Everything <i>else</i> an ability graph can do — apply an effect, read an attribute, ask
+ * about a tag, play a montage, branch, do arithmetic — is the script library, which
+ * {@link EsAbilityGraph#getSupportNodes()} includes whole. An ability is not a different language.
+ */
+public final class EsAbilityGraphNodes {
+
+    public static final String GROUP = "es_ability_graph";
+
+    private EsAbilityGraphNodes() {
+    }
+
+    /** Class-load trigger — {@link EsAbilityGraph}'s constructor calls it. */
+    public static void init() {
+    }
+
+    /**
+     * The activation this run belongs to, or null when the graph is being run by something else —
+     * the editor drawing a pin, a test driving the graph directly.
+     *
+     * <p>⚠️ Read off the run's <b>latent host</b> rather than its {@code extra}. The extra is taken:
+     * it carries the resume marker for a waiting node and the arguments for a custom event, so an
+     * ability's nodes would stop finding their activation the moment the run came back from a wait
+     * — which is precisely the run in which they most need it.
+     */
+    @Nullable
+    static AbilityActivation activationOf(ExecContext ctx) {
+        return activationOf(EsScriptEnv.contextOf(ctx));
+    }
+
+    @Nullable
+    static AbilityActivation activationOf(EvalContext ctx) {
+        return activationOf(EsScriptEnv.contextOf(ctx));
+    }
+
+    @Nullable
+    private static AbilityActivation activationOf(@Nullable ScriptContext context) {
+        return context != null && context.latent() instanceof AbilityActivation activation
+                ? activation : null;
+    }
+
+    /**
+     * <b>Event Activate Ability</b> — where an ability begins. Unreal's {@code Event
+     * ActivateAbility}, and the node a new {@code es_ability} is created holding.
+     *
+     * <p>⚠️⚠️ <b>Reaching this pin does not commit the ability and returning from it does not end
+     * it.</b> Both are Unreal's contract and both are the point: an ability that ended when its flow
+     * returned could not wait for anything, and waiting — for a montage, for a target, for the key
+     * to come back up — is what most abilities do. An activation that never reaches
+     * {@code End Ability} stays running and goes on blocking whatever it blocks, which is a sharp
+     * edge Unreal also leaves sharp.
+     */
+    @NodeAttribute(name = "es_ability_activate", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class OnActivate extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** What it was granted at — the same number every scalable magnitude in an effect reads. */
+        @OutputPort
+        public int level;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            ctx.setOutput("level", activation == null ? 1 : activation.level());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Event On End Ability</b> — Unreal's {@code Event OnEndAbility}, run once when the
+     * activation finishes however it finished.
+     *
+     * <p>⚠️ <b>One entry with a flag, not two entries.</b> Unreal folds cancellation into this node
+     * as {@code WasCancelled}, and the reason is that almost everything an ability has to undo — a
+     * tag it took, a camera it moved, a mover it owns — has to be undone <b>both</b> ways. Two
+     * separate entries make "undo it whatever happened" the thing an author has to remember to write
+     * twice, and the half they forget is always the interrupted one.
+     */
+    @NodeAttribute(name = "es_ability_ended", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class OnEnd extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** True when something took it away rather than the ability finishing of its own accord. */
+        @OutputPort
+        public boolean wasCancelled;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            // ⚠️ Read off the run's extra rather than a pin, because an end has no caller inside
+            // the graph: the activation sets it before entering here.
+            AbilityActivation activation = activationOf(ctx);
+            ctx.setOutput("wasCancelled", activation != null && activation.wasCancelled());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>End Ability</b> — the ability says it is finished. Unreal's {@code EndAbility}.
+     *
+     * <p>⚠️ Not the same node as the script's {@code End Ability}, which ends an ability <i>named</i>
+     * on another body. This one ends the activation it is inside and takes no argument, because
+     * inside an ability there is exactly one thing "this ability" can mean.
+     */
+    @NodeAttribute(name = "es_ability_end_self", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class EndSelf extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            if (activation != null) {
+                activation.end(false);
+            }
+            // ⚠️ The flow continues. Unreal's EndAbility does not stop the node chain either — the
+            // ability is over, but the statements after the call still run, and an author relying on
+            // that is relying on Unreal's behaviour.
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Cancel Ability</b> — the ability gives up. The same end as {@link EndSelf} with
+     * {@code wasCancelled} set, which is what {@link OnEnd} reads.
+     */
+    @NodeAttribute(name = "es_ability_cancel_self", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class CancelSelf extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            if (activation != null) {
+                activation.end(true);
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Get Ability Level</b> — Unreal's {@code GetAbilityLevel}. Pure, so a magnitude or a branch
+     * can read it without an exec wire.
+     *
+     * <p>Reads {@code 1} outside an activation, which is what the editor's pin preview is and what a
+     * spec granted without a level would say.
+     */
+    @NodeAttribute(name = "es_ability_get_level", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class GetLevel extends AnnotatedNode {
+        @OutputPort
+        public int level;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            ctx.setOutput("level", activation == null ? 1 : activation.level());
+        }
+    }
+
+    /**
+     * <b>Is Ability Ending</b> — true once something has ended this activation.
+     *
+     * <p>The reading a chain that is still unwinding needs: a wait that resumes after the ability was
+     * cancelled finds this true, and an author who wants "do nothing more if it is over" has a pin
+     * to branch on rather than a symptom to guess at.
+     */
+    @NodeAttribute(name = "es_ability_is_ending", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class IsEnding extends AnnotatedNode {
+        @OutputPort
+        public boolean ending;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            ctx.setOutput("ending", activation != null && activation.hasEnded());
+        }
+    }
+}
