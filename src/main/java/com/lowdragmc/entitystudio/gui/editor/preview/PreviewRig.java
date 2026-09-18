@@ -19,7 +19,9 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -96,6 +98,15 @@ public final class PreviewRig {
         List<PoseSourceComponent> sources = modelRoot.getComponentsInChildren(PoseSourceComponent.class, new ArrayList<>());
         PoseSourceComponent poseSource = sources.isEmpty() ? null : sources.get(0);
         String own = skeletonRefOf(poseSource);
+        if (own.isEmpty()) {
+            // ⚠️⚠️⚠️ A subject that came with no pose source at all. PrefabBuilder writes an
+            // AnimationComponent only for a source that imported CLIPS, and the rig went with it, so a
+            // model imported with Import Animations off arrived here with geometry and no skeleton
+            // reference — and everything downstream then quietly did nothing: no skeleton on the
+            // driver, no compiled graph, no AnimGraphInstance, and every gizmo that asks the graph a
+            // question drew nothing. The rig was in the import the whole time.
+            own = skeletonRefOf(subject);
+        }
         return new Built(tree, root, modelRoot, poseSource, override.isEmpty() ? own : override, own);
     }
 
@@ -170,6 +181,11 @@ public final class PreviewRig {
             host.removeComponent(original);
         }
         host.addComponent(driver);
+        if (original == null) {
+            // ⚠️ Nothing to take the rig OVER from — see the note in build(). After addComponent,
+            // because binding a bone needs the component to know its owner.
+            bindByName(driver, built);
+        }
         if (original != null && !built.skeletonRef().isEmpty() && !built.skeletonRef().equals(built.subjectSkeletonRef())) {
             rebind.accept(AssetLookup.findByRef(SkeletonResource.INSTANCE, built.skeletonRef()));
         }
@@ -201,6 +217,25 @@ public final class PreviewRig {
                 return "";
             }
         }
+    }
+
+    /**
+     * Points a driver at a rig it has nothing to inherit from: the root joint's object, then one
+     * object per joint by name — {@code PrefabBuilder.bindRenderer}'s rule, from the other end.
+     */
+    private static void bindByName(PoseSourceComponent driver, Built built) {
+        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, built.skeletonRef());
+        if (skeleton == null || skeleton.jointCount() == 0) {
+            return;
+        }
+        Map<String, ESObject> byName = new HashMap<>();
+        ESObject.collectByName(built.modelRoot(), byName);
+        driver.setRootBone(byName.get(skeleton.joint(0).name()));
+        ESObject[] bones = new ESObject[skeleton.jointCount()];
+        for (int i = 0; i < bones.length; i++) {
+            bones[i] = byName.get(skeleton.joint(i).name());
+        }
+        driver.setBones(bones);
     }
 
     private static String skeletonRefOf(@Nullable PoseSourceComponent source) {
