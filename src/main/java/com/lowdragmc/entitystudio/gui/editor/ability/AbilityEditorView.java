@@ -88,11 +88,14 @@ public class AbilityEditorView extends View {
         // any edit in the Details pane dirties the document's one Save button
         document.setOnChanged(graphEditor::markAsDirty);
         graphEditor.loadGraph(document.graph(), onSaved);
-        // ⚠️ The Details pane is shown from the start and never emptied: unlike the Animation
+        // ⚠️⚠️ The Details pane is shown from the start and never emptied: unlike the Animation
         // Blueprint's inspector, which follows a selection, this one always inspects the same thing —
         // the ability. There is nothing else it could show, and a pane that is blank until you click
         // the right node is how the class defaults got lost the first time.
-        inspector.inspect(document, null, () -> { });
+        //
+        // ⚠️ On ADDED rather than in the constructor, which is also what the ABP does: a pane that
+        // is re-docked gets its contents back, and nothing here depends on construction order.
+        addEventListener(UIEvents.ADDED, e -> inspector.inspect(document, null, () -> { }));
     }
 
     private static View pane(String name, com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon,
@@ -122,5 +125,10 @@ public class AbilityEditorView extends View {
 
     public AbilityGraphEditorView graphEditor() {
         return graphEditor;
+    }
+
+    /** The Details pane — for the client autotest harness, which asserts what it is showing. */
+    public Inspector inspector() {
+        return inspector;
     }
 }
