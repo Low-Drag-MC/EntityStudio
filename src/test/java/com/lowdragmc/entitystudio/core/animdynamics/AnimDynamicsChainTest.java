@@ -124,6 +124,60 @@ class AnimDynamicsChainTest {
     }
 
     /**
+     * ⭐⭐⭐ <b>A simulated chain is still the same bones.</b>
+     *
+     * <p>The joints are held by {@code positionNailed}, so every bone has to come out of the solver
+     * the length it went in at: a chain is a rig, not a rope, and a skinned mesh stretches with it.
+     * Checked on the <b>pose</b> rather than on the bodies, because that is what the renderer and
+     * every other reader sees.
+     *
+     * <p>⚠️⚠️⚠️ <b>At garment scale, which is where this stops being free.</b> The angular spring is an
+     * explicit force integrated per substep and a body's inertia goes with the <i>square</i> of its
+     * bone, so the same constant that is gentle on a tail is violent on a hem and the chain comes
+     * apart. Measured on this fixture at 32 blocks/s², as a multiple of the bone it should be:
+     *
+     * <pre>
+     *   bone 0.16, 60 Hz:   spring 30 → 1.02x    45 → 1.54x    60 → 8.8x
+     *   bone 0.16, 120 Hz:  spring 30 → 1.01x    45 → 1.00x    60 → 1.00x
+     *   bone 0.10, 60 Hz:   spring 15 → 1.05x    30 → 14.5x
+     *   bone 0.10, 120 Hz:  spring 30 → 1.01x
+     * </pre>
+     *
+     * <p>So the cure for a chain that comes apart is a shorter step, not a softer spring — which is
+     * why the skirt example's twelve chains run at 120 Hz. This test pins the two corners that recipe
+     * stands on; the ones above it are a note rather than an assertion, because asserting that
+     * something explodes would freeze the wart.
+     */
+    @Test
+    void aSimulatedChainKeepsItsBoneLengthsAtGarmentScale() {
+        for (float bone : new float[]{0.16f, 0.10f}) {
+            Skeleton rig = buildSkeleton(bone);
+            LocalPose localPose = new LocalPose(4);
+            ModelPose modelPose = new ModelPose(4);
+            rig.copyBindPoseTo(localPose);
+            modelPose.computeFrom(rig, localPose);
+
+            AnimDynamicsSettings settings = free();
+            settings.angularSpringConstant = 30f;
+            settings.substepHz = 120;
+            AnimDynamicsChain chain = new AnimDynamicsChain();
+            assertTrue(chain.build(rig, modelPose, "tail1", "tail3", true, settings, bodies));
+            for (int i = 0; i < 180; i++) {
+                modelPose.computeFrom(rig, localPose);
+                chain.step(1f / 60f, modelPose, settings, new Vector3f(0f, -32f, 0f),
+                        NONE, NONE, NONE, null);
+                chain.writeInto(rig, modelPose, localPose);
+            }
+            for (int i = 2; i <= 3; i++) {
+                float length = modelPose.matrix(i).getTranslation(new Vector3f())
+                        .distance(modelPose.matrix(i - 1).getTranslation(new Vector3f()));
+                assertEquals(bone, length, bone * 0.05f,
+                        "bone " + i + " of a " + bone + " chain came out " + length + " long");
+            }
+        }
+    }
+
+    /**
      * ⭐⭐⭐ <b>It falls.</b>
      *
      * <p>The one behaviour the whole feature is: a chain held out sideways, with nothing holding it

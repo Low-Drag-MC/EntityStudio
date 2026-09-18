@@ -3,6 +3,7 @@
     python tools/mutate_animdynamics.py             # the JUnit table — the solver and the sim, seconds each
     python tools/mutate_animdynamics.py --gametest  # authoring -> IR -> solver (~25 s per entry)
     python tools/mutate_animdynamics.py --uitest    # the scenario table (~2 min per entry)
+    python tools/mutate_animdynamics.py --skirt     # the skirt recipe: twelve chains of cloth (~2 min per entry)
     python tools/mutate_animdynamics.py --ride      # worn by the player, walked and turned; the editor's lists (~90 s per entry)
 
 The solver is arithmetic over arrays, which is the whole reason it is not a physics engine: almost
@@ -588,6 +589,112 @@ UITEST_MUTATIONS = [
 
 ]
 
+# ⚠️ `es_skirt`: twelve chains on one imported character (doc 29 §7). The entries are about the
+# RECIPE rather than the solver — what a person authoring cloth has to get right, and what happens
+# when they do not.
+SKIRT_MUTATIONS = [
+    # ⚠️⚠️⚠️ THE one. Past a garment's ceiling the spring beats the joint constraint: the links
+    # separate and the skirt hangs past the character's feet, five times its own length. Every SHAPE
+    # assertion stays green while that happens — a stretched skirt is still a skirt shape — so what
+    # has to redden here is the bone length check, and if it does not, that check is not doing its
+    # job. ⚠️ 240 rather than 60: 60 is unstable at the DEFAULT substep rate, but at the 120 Hz this
+    # recipe authors there is enough headroom that it survives. The cliff is four times further out.
+    ("the spring is turned up past what a garment's bones can take",
+     EDITOR + "example/SkirtExample.java",
+     "    public static final float SPRING = 3f;",
+     "    public static final float SPRING = 240f;"),
+
+    # ⚠️⚠️ One limit for every link is a chain of identical joints, and a chain of identical joints
+    # hinges at the waist and comes along in one piece rather than draping.
+    ("every link of a panel is limited the same, so it swings as one board",
+     EDITOR + "example/SkirtExample.java",
+     "    public static final float SWING_AT_WAIST = 8f;",
+     "    public static final float SWING_AT_WAIST = 50f;"),
+
+    ("the swing limits are authored but the rows all come out of one prototype",
+     EDITOR + "example/SkirtExample.java",
+     "            body.boundBone = BoneName.of(chain.bones().get(i));",
+     "            body.boundBone = BoneName.of(chain.root());"),
+
+    # ⚠️ Zero rather than a different sensible value. 0.9 against Unreal's 0.7 is not observable at
+    # this spring — measured, 0.238 against 0.251 of the swing left after a second and a half — so an
+    # entry that changed it would be a permanent survivor. No damping at all is a chain that rings.
+    ("nothing damps the cloth, so it rings instead of settling",
+     EDITOR + "example/SkirtExample.java",
+     "    public static final float ANGULAR_DAMPING = 0.7f;",
+     "    public static final float ANGULAR_DAMPING = 0f;"),
+
+    ("the chains run at the default rate rather than a cloth rate",
+     EDITOR + "example/SkirtExample.java",
+     "    public static final int SUBSTEP_HZ = 120;",
+     "    public static final int SUBSTEP_HZ = 60;"),
+
+    ("the substep rate is authored but never exported to the node",
+     EDITOR + "example/SkirtExample.java",
+     '            setOption(panel, "substepHz", SUBSTEP_HZ);',
+     "            ;"),
+
+    # the knob that separates cloth from a tail: at Unreal's zero a steady walk injects nothing at
+    # all and the skirt hangs exactly as it does standing still
+    ("the body's speed does not stream the panels back",
+     EDITOR + "example/SkirtExample.java",
+     "    public static final float VEL_SCALE = 2f;",
+     "    public static final float VEL_SCALE = 0f;"),
+
+    ("turning on the spot is invisible to the simulation",
+     EDITOR + "example/SkirtExample.java",
+     "    public static final float SPIN_ALPHA = 1f;",
+     "    public static final float SPIN_ALPHA = 0f;"),
+
+    # ⚠️ The ceiling is what makes the alpha safe to leave on, and it is also what decides whether a
+    # pirouette is a flare or a rounding error: the push goes with the SQUARE of the rate, so halving
+    # the cap quarters it. 3 rad/s is what an alpha of 0.5 used to give, and it measured 4 degrees.
+    ("the turn rate is capped low enough that a pirouette does nothing",
+     EDITOR + "example/SkirtExample.java",
+     "    public static final float MAX_SPIN = 6f;",
+     "    public static final float MAX_SPIN = 3f;"),
+
+    # ⚠️ Bigger rather than absent: balls that are gone leave the clearance check with nothing to
+    # measure, which reddens it for the wrong reason. Balls that already contain a panel shove the
+    # skirt out of shape on the first frame and never stop, which is the real authoring mistake.
+    ("the thigh balls are wide enough to already contain the panels",
+     EDITOR + "example/SkirtExample.java",
+     "                    new AnimPhysSphericalLimit(thigh, 0f, 0.28f, 0f, 0.10f, false)));",
+     "                    new AnimPhysSphericalLimit(thigh, 0f, 0.28f, 0f, 0.30f, false)));"),
+
+    ("the panels may curl about their own axis, as a cone lets them",
+     EDITOR + "example/SkirtExample.java",
+     "        body.angularConstraintType = AnimPhysAngularConstraintType.Angular;",
+     "        body.angularConstraintType = AnimPhysAngularConstraintType.Cone;"),
+
+    # the three per-file import facts, each of which is silent when it is wrong
+    ("the model is flipped, as most exports need and this one does not",
+     EDITOR + "example/SkirtExample.java",
+     "            false,      // rotateY180",
+     "            true,       // rotateY180"),
+
+    ("the height is fitted automatically, on a file whose tallest mesh is a leg",
+     EDITOR + "example/SkirtExample.java",
+     "            0f);        // fitHeight",
+     "            1.9f);      // fitHeight"),
+]
+
+# ⚠️⚠️ TRIED AND REMOVED, with the reason, because a permanent survivor is worse than a written gap:
+#
+#   "a mesh that belongs to nobody is imported along with the character" — deleting the
+#   `scene_prop_skipped` gate in `GltfImporter`. `skirt.glb` is the only source in this project with a
+#   scene prop in it (a loose sphere and a cube left in the Blender scene), and `es_skirt` does assert
+#   that none arrives — but the mutation cannot reach it. `SourceCache.ensureParsed` re-imports on a
+#   change of (file content, import settings) and on nothing else, so mutating the IMPORTER leaves the
+#   cache from the previous run standing and the scenario reads thirteen meshes either way. Anything
+#   that only shows up at import time is out of reach of every scenario in this repository for the
+#   same reason.
+#
+#   The entry it replaced — "the loose Blender primitives are drawn along with the character", which
+#   deleted a `dropLooseGeometry` call in the recipe — survived too, and that one was a real finding:
+#   the importer had already left them out, so the recipe's own line had never done anything. It is
+#   deleted now.
+
 # ⚠️ Tried and REMOVED, because they are no longer distinguishable rather than because they are
 # covered: "the authored lengths are not converted into the rig's model units" (copyScaledInto ->
 # copyInto) and "a limit sphere is placed in authored blocks rather than model units". Both multiply
@@ -682,6 +789,19 @@ def main_uitest(only=None):
     _mod.sweep(table, lambda entry: run_uitest(), lambda entry: entry)
 
 
+def main_skirt(only=None):
+    table = _mod.select(SKIRT_MUTATIONS, only, 0)
+    if not table:
+        print("no skirt mutation label contains", repr(only))
+        return
+    fails = run_uitest("es_skirt")
+    if fails:
+        print("ABORTED: the skirt scenario does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: run_uitest("es_skirt"), lambda entry: entry)
+
+
 def main_ride(only=None):
     table = _mod.select(RIDE_MUTATIONS, only, 0)
     if not table:
@@ -699,6 +819,8 @@ if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--uitest" in sys.argv:
         main_uitest(only)
+    elif "--skirt" in sys.argv:
+        main_skirt(only)
     elif "--ride" in sys.argv:
         main_ride(only)
     elif "--gametest" in sys.argv:

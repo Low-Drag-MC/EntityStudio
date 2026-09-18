@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
@@ -115,8 +116,8 @@ public class ClientCommands {
     }
 
     /**
-     * <b>{@code /entitystudio_example <character|sword|ribbon>} — builds an example into the open
-     * project</b>, and says what to do with it.
+     * <b>{@code /entitystudio_example <character|sword|withered|ribbon|skirt>} — builds an example
+     * into the open project</b>, and says what to do with it.
      *
      * <p>Why a command exists at all: {@code CharacterExample.install} and its sword counterpart are
      * what the two example characters <i>are</i> — a recipe over the imported model rather than a
@@ -134,7 +135,8 @@ public class ClientCommands {
                 .then(createLiteral("character").executes(context -> install(context.getSource(), Which.CHARACTER)))
                 .then(createLiteral("sword").executes(context -> install(context.getSource(), Which.SWORD)))
                 .then(createLiteral("withered").executes(context -> install(context.getSource(), Which.WITHERED)))
-                .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)));
+                .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)))
+                .then(createLiteral("skirt").executes(context -> install(context.getSource(), Which.SKIRT)));
     }
 
     /**
@@ -149,18 +151,41 @@ public class ClientCommands {
          * The physics ribbon. ⚠️ The only one that needs <b>no imported source</b>: its rig and its mesh
          * are built from code, so it works in an empty project (see {@link RibbonExample}).
          */
-        RIBBON
+        RIBBON,
+        /**
+         * The skirt: twelve Anim Dynamics chains on one rig — see {@link SkirtExample}. ⚠️ The only
+         * one that <b>registers its own source</b>: the file has three per-file import facts that a
+         * person would otherwise have to answer in the Resources panel, and getting any of them wrong
+         * is silent.
+         */
+        SKIRT
     }
 
     private static int install(CommandSourceStack source, Which which) {
         try {
             String prefab;
             String next;
+            // ⚠️ How it is meant to be worn. `replace` is CONTROL, so the prefab DRIVES the body and
+            // the player's own keys stop moving them — right for the three characters, and for the two
+            // physics subjects it means standing still for ever while W is held.
+            String mount = "replace";
             if (which == Which.RIBBON) {
                 prefab = RibbonExample.install("Ribbon").toString();
+                mount = "additive";
                 next = "spawn it and send it somewhere: /es spawn " + prefab + "  then  /es walk 4 — "
                         + "the ribbon has no animation at all, so everything it does is the solver "
                         + "reacting to the body being carried";
+            } else if (which == Which.SKIRT) {
+                prefab = SkirtExample.install("Skirt").toString();
+                // `skin` = HIDE_HOST_RENDER and nothing else: you are drawn as this character and you
+                // still walk with your own keys, which is what makes the skirt answer to real movement
+                mount = "skin";
+                next = "wear it and move — walking and strafing stream the panels back, stopping throws "
+                        + "them forward, jumping drops them, and turning on the spot flares them. It "
+                        + "has no animation at all, so everything the skirt does is the twelve chains. "
+                        + "F3+B draws every body and its arm; opening the SkirtPhysics blueprint in "
+                        + "the editor and putting " + SkirtExample.ALPHA + " to 0 turns the whole "
+                        + "thing off for comparison";
             } else if (which == Which.SWORD) {
                 var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", 180f);
                 prefab = built.prefabRef().toString();
@@ -203,7 +228,8 @@ public class ClientCommands {
                 next = "WASD walks, space jumps, left click attacks";
             }
             source.sendSystemMessage(Component.literal("[es] built " + prefab));
-            source.sendSystemMessage(Component.literal("[es] wear it:  /es mount @s body " + prefab + " replace"));
+            source.sendSystemMessage(Component.literal(
+                    "[es] wear it:  /es mount @s body " + prefab + " " + mount));
             source.sendSystemMessage(Component.literal("[es] or spawn one to look at:  /es spawn " + prefab));
             source.sendSystemMessage(Component.literal("[es] then: " + next));
             return 1;

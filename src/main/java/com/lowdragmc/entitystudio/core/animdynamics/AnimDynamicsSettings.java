@@ -106,6 +106,20 @@ public final class AnimDynamicsSettings {
      * <p>⚠️ A momentum per radian per second, so it is not a fraction and has no natural maximum:
      * turn it up until the chain follows the animation as closely as the look wants, then take it
      * back until it swings again.
+     *
+     * <p>⚠️⚠️⚠️ <b>Its usable ceiling depends on how long the bones are, and past that the chain comes
+     * apart rather than merely stiffening.</b> This is an explicit force integrated per substep and a
+     * body's inertia goes with the <b>square</b> of its bone, so the same number that is gentle on a
+     * tail is violent on a hem: the joint constraint cannot take the velocity back within its
+     * iterations and the links separate. Measured on a three-link chain at Minecraft's gravity
+     * ({@code AnimDynamicsChainTest.aSimulatedChainKeepsItsBoneLengthsAtGarmentScale}), as a multiple
+     * of the bone length it should be: a 0.16-block bone at the default 60 Hz is 1.02× at 30, 1.54× at
+     * 45 and <b>8.8×</b> at 60; a 0.10-block bone is 14.5× at 30.
+     *
+     * <p>⭐ <b>The cure is a shorter step, not a softer spring</b>: the same chains at
+     * {@link #substepHz} = 120 are within 1% of their own length all the way to 60. Turning this up
+     * past about 30 buys very little hold either way, so a garment wants 120 Hz and a moderate
+     * constant rather than the other way round.
      */
     @Configurable(name = "es.anim_dynamics.angular_spring_constant", tips = "es.anim_dynamics.angular_spring_constant.tips")
     @ConfigNumber(range = {0, 500}, wheel = 1)
@@ -244,6 +258,11 @@ public final class AnimDynamicsSettings {
      * <p>⚠️ A variable step makes a chain behave differently on a faster machine, which is the one
      * thing secondary motion must not do — it is judged entirely by eye. Unreal's default is the same
      * 60, with the same debt accounting (see {@code AnimDynamicsChain}).
+     *
+     * <p>⭐ <b>Short bones want a shorter step.</b> 60 is a rate for limbs; cloth authored as bones is
+     * a sixth of a block a link, and at that size the angular spring goes unstable well inside its own
+     * range — see {@link #angularSpringConstant} for the measurements. Doubling this to 120 costs one
+     * more solver pass and moves that cliff out past anything an author would type.
      */
     @Configurable(name = "es.anim_dynamics.substep_hz", tips = "es.anim_dynamics.substep_hz.tips")
     @ConfigNumber(range = {15, 240}, wheel = 5)
