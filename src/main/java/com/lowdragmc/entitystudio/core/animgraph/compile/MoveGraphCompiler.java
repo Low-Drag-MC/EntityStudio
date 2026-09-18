@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -125,6 +126,11 @@ public final class MoveGraphCompiler {
         int parameterSlots = stateVariables == 0 ? table.slotCount()
                 : table.slotOf(firstStateVariable);
         int stateSlots = table.slotCount() - parameterSlots;
+
+        checkStateWrites(graph, table, firstStateVariable, report);
+        if (report.hasErrors()) {
+            return null;
+        }
 
         var generateProgram = compileGenerate(graph, table, firstStateVariable, parameterSlots,
                 stateSlots, settings, report);
@@ -310,6 +316,49 @@ public final class MoveGraphCompiler {
                 continue;
             }
             roots.add(root(index, compiler, setter, "value", slot, width, 0f, report));
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>Both ways a state write can go nowhere, said out loud.</b>
+     *
+     * <p>{@link #nodeFor} takes the first node naming a variable and {@link #addStateRoots} only
+     * looks for variables that were declared, so without this pass two mistakes compile cleanly and
+     * do nothing:
+     *
+     * <ul>
+     *   <li><b>Two nodes writing one variable</b> — one of them silently wins. Easy to reach now
+     *       that a variable can be written by a scalar node or a vector one, which sit beside each
+     *       other in the palette and differ only in their pin.</li>
+     *   <li><b>A write naming a variable that does not exist</b> — a typo, or a rename that left
+     *       the node behind. Nothing looks for it, so nothing misses it.</li>
+     * </ul>
+     *
+     * <p>Both read on screen as "I set it and nothing happened", which is the hardest kind of
+     * nothing to chase.
+     */
+    private static void checkStateWrites(IRGraph graph, ParameterTable table,
+                                         int firstStateVariable, CompileReport report) {
+        List<String> declared = new ArrayList<>();
+        for (int variable = firstStateVariable; variable < table.variableCount(); variable++) {
+            declared.add(table.name(variable));
+        }
+        for (String typeId : new String[]{NodeTypeIds.MOVE_SET_STATE, NodeTypeIds.MOVE_INITIAL_STATE}) {
+            String label = NodeTypeIds.MOVE_SET_STATE.equals(typeId) ? "Set State" : "Initial State";
+            Set<String> seen = new HashSet<>();
+            for (IRNode node : graph.nodes()) {
+                if (!typeId.equals(node.typeId())) {
+                    continue;
+                }
+                String name = node.stringOption("var", "");
+                if (!declared.contains(name)) {
+                    report.error(node.id(), "this " + label + " writes '" + name
+                            + "', which this graph does not declare. Its state variables: " + declared);
+                } else if (!seen.add(name)) {
+                    report.error(node.id(), "'" + name + "' is written by more than one "
+                            + label + " node, and only one of them could take effect");
+                }
+            }
         }
     }
 

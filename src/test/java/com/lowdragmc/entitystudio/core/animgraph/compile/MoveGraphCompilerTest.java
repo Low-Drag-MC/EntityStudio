@@ -333,6 +333,38 @@ class MoveGraphCompilerTest {
                 () -> "unhelpful message: " + report.errors());
     }
 
+    /**
+     * ⚠️ Two nodes writing one state variable is a refusal, because only one of them could win and
+     * nothing on screen would say which.
+     */
+    @Test
+    void twoNodesWritingOneStateVariableIsARefusal() {
+        IRNode proposed = node(NodeTypeIds.MOVE_PROPOSED, Map.of());
+        wire(reading("velocity"), "out", proposed, "velocity");
+        node(NodeTypeIds.MOVE_SET_STATE, Map.of("var", "count"));
+        node(NodeTypeIds.MOVE_SET_STATE, Map.of("var", "count"));
+        assertNull(compile(graph(),
+                table(new String[]{"count"}, new VarType[]{VarType.FLOAT}, new float[]{0f}), 1));
+        assertTrue(report.errors().toString().contains("more than one"),
+                () -> "unhelpful message: " + report.errors());
+    }
+
+    /**
+     * ⚠️ And so is writing a variable the graph never declared — a typo, or a rename that left the
+     * node behind. Nothing would have looked for it, so nothing would have missed it.
+     */
+    @Test
+    void writingAVariableThatDoesNotExistIsARefusal() {
+        IRNode proposed = node(NodeTypeIds.MOVE_PROPOSED, Map.of());
+        wire(reading("velocity"), "out", proposed, "velocity");
+        node(NodeTypeIds.MOVE_SET_STATE, Map.of("var", "conut"));
+        assertNull(compile(graph(),
+                table(new String[]{"count"}, new VarType[]{VarType.FLOAT}, new float[]{0f}), 1));
+        assertTrue(report.errors().toString().contains("conut")
+                        && report.errors().toString().contains("count"),
+                () -> "it should name the typo and the real ones: " + report.errors());
+    }
+
     /** A reading nothing is called is a compile error, not a silent zero. */
     @Test
     void anUnknownReadingIsACompileError() {
