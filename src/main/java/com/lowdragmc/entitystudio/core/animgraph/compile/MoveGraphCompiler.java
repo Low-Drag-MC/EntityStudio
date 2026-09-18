@@ -64,6 +64,51 @@ public final class MoveGraphCompiler {
     }
 
     /**
+     * <b>Compiles a graph that carries its own settings</b> — the ordinary path, and the one an
+     * asset takes.
+     *
+     * <p>They live as options on the {@code Proposed Move} node rather than beside the graph, which
+     * is what lets a movement graph be one graph and nothing else — see
+     * {@code MoveResultEditorNodes.Proposed}. The {@code modes} list is derived from what that node
+     * actually asks for, so a graph naming one mode declares one mode.
+     */
+    @Nullable
+    public static CompiledMoveGraph compile(String ref, IRGraph graph, ParameterTable table,
+                                            int stateVariables, CompileReport report) {
+        IRNode proposed = single(graph, NodeTypeIds.MOVE_PROPOSED, "Proposed Move", report);
+        if (proposed == null) {
+            return null;
+        }
+        return compile(ref, graph, table, stateVariables, settingsOf(proposed), report);
+    }
+
+    /** The settings an author filled in on the proposal. */
+    public static Settings settingsOf(IRNode proposed) {
+        MoveMixMode mixMode = MoveMixMode.ADDITIVE_VELOCITY;
+        String named = proposed.stringOption("mixMode", mixMode.name());
+        for (MoveMixMode candidate : MoveMixMode.values()) {
+            if (candidate.name().equals(named)) {
+                mixMode = candidate;
+                break;
+            }
+        }
+        FinishVelocity finish = new FinishVelocity();
+        String finishMode = proposed.stringOption("finishMode", FinishVelocity.Mode.MAINTAIN.name());
+        if (FinishVelocity.Mode.SET.name().equals(finishMode)) {
+            finish.settleAt(proposed.floatOption("finishX", 0f),
+                    proposed.floatOption("finishY", 0f), proposed.floatOption("finishZ", 0f));
+        } else if (FinishVelocity.Mode.CLAMP.name().equals(finishMode)) {
+            finish.clampTo(proposed.floatOption("finishClamp", 0f));
+        }
+        // the modes it declares are the ones it asks for: a list beside the graph would be a second
+        // place to keep in step, and the only consumer is the check that the name is one of them
+        String mode = proposed.stringOption("mode", "");
+        String[] modes = mode.isEmpty() ? new String[0] : new String[]{mode};
+        return new Settings(mixMode, proposed.intOption("priority", 0),
+                proposed.floatOption("duration", 0f), finish, modes);
+    }
+
+    /**
      * @param table   the graph's variables: its parameters first, then its state
      * @param stateVariables how many of {@code table}'s variables are state rather than parameters
      * @return the compiled graph, or null when {@code report} has errors in it

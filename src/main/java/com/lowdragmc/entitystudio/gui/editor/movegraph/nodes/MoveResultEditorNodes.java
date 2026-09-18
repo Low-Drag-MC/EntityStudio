@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.movegraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
@@ -52,9 +54,21 @@ public final class MoveResultEditorNodes {
 
         @Override
         public List<String> exportedOptions() {
-            return List.of("mode");
+            return List.of("mode", "mixMode", "priority", "duration", "finishMode",
+                    "finishX", "finishY", "finishZ", "finishClamp");
         }
 
+        /**
+         * <b>The move's own settings live here</b> — its mix mode, its priority, how long it lasts
+         * and what it leaves behind.
+         *
+         * <p>⚠️ On this node rather than in a document beside the graph, which is the call
+         * {@code RuleResultEditorNode} already makes for a transition: "the rule graph is the
+         * transition's editing surface, so its Result node is their natural home". The same is true
+         * here, and it buys something concrete — a movement graph is then <b>one graph and nothing
+         * else</b>, so it is a stock {@code GraphResource} and the whole editor comes with it
+         * instead of being written again.
+         */
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
             // ⚠️ An option rather than a pin: it names one of the modes this graph declares, and a
@@ -62,6 +76,19 @@ public final class MoveResultEditorNodes {
             // Blank asks for nothing, which is what almost every move wants — see
             // MoveGraphResult.MODE.
             context.addOption("mode", TypeHandles.STRING).withDefaultValue("").build();
+            // ⚠️ Stored by NAME, like the transition's blend mode: an enum ordinal moves the day the
+            // list grows, and this one is persisted.
+            context.addOption("mixMode", TypeHandles.STRING)
+                    .withDefaultValue(MoveMixMode.ADDITIVE_VELOCITY.name()).build();
+            context.addOption("priority", TypeHandles.INT).withDefaultValue(0).build();
+            /// Seconds; 0 is one tick and negative is until cancelled — {@code LayeredMove.duration}.
+            context.addOption("duration", TypeHandles.FLOAT).withDefaultValue(0f).build();
+            context.addOption("finishMode", TypeHandles.STRING)
+                    .withDefaultValue(FinishVelocity.Mode.MAINTAIN.name()).build();
+            context.addOption("finishX", TypeHandles.FLOAT).withDefaultValue(0f).build();
+            context.addOption("finishY", TypeHandles.FLOAT).withDefaultValue(0f).build();
+            context.addOption("finishZ", TypeHandles.FLOAT).withDefaultValue(0f).build();
+            context.addOption("finishClamp", TypeHandles.FLOAT).withDefaultValue(0f).build();
         }
 
         @Override

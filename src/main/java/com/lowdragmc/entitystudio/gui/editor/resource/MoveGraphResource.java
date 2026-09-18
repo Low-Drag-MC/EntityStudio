@@ -1,30 +1,64 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
-import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
+import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
-import net.minecraft.core.HolderLookup;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResource;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.IGraphReferenceResolver;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * The library's shelf for authored movement graphs — a layered move somebody drew.
+ * <b>An authored layered move</b> — the library's shelf for a movement graph.
  *
- * <p>Shaped exactly like {@code AnimationBlueprintResource}, including the reason it is a plain
- * {@link Resource} over {@code CompoundTag} rather than a {@code GraphResource}: the document is a
- * container whose graph is local to it, and the runtime wants only the {@code ir} segment inside —
- * see {@code MoveGraphCodec}.
+ * <p>A {@link GraphResource}, so the editor comes with it: double-clicking one opens LDLib2's
+ * standard graph editor — node library, variables panel, save-back — with no bespoke container.
+ * {@code ScriptResource} makes the same call and states the rule this follows: an Animation
+ * Blueprint has a container of its own because it is a <i>document</i> with several graphs and a
+ * table beside them; <b>a movement graph is one graph</b>, so the stock path is not merely adequate,
+ * it is the right shape. What makes that true here is that the move's settings live on its
+ * {@code Proposed Move} node rather than beside the graph.
+ *
+ * <h2>⚠️⚠️ The saved tag carries the compiled IR as well as the document</h2>
+ *
+ * <p>{@link #serializeGraphResource} writes three segments, and the split is the one design doc 07
+ * §7 draws for an Animation Blueprint:
+ *
+ * <ul>
+ *   <li>{@code graph} — the editor's node models. Only the editor reads it.</li>
+ *   <li>{@code ir} — the translated form. <b>Only this is read at run time</b>, which is what lets a
+ *       dedicated server run an authored move at all: it has no editor and no node classes to
+ *       deserialise one with.</li>
+ *   <li>{@code variables} — what the graph declares, as the machine needs it: name, type, default,
+ *       and whether it is state. See {@code MoveGraphCache}.</li>
+ * </ul>
+ *
+ * <p>A translation failure costs the {@code ir} segment and not the document, so a graph that does
+ * not compile can still be opened and fixed — readers must tolerate it being absent.
  */
-public class MoveGraphResource extends Resource<CompoundTag> {
+public class MoveGraphResource extends GraphResource<MoveGraph> {
 
     public static final MoveGraphResource INSTANCE = new MoveGraphResource();
 
-    private MoveGraphResource() {
+    public static final String GRAPH_TAG = "graph";
+    public static final String IR_TAG = "ir";
+    public static final String VARIABLES_TAG = "variables";
+
+    protected MoveGraphResource() {
     }
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.RIGHT;
+        return ESIcons.BLUEPRINT;
     }
 
     @Override
@@ -32,19 +66,116 @@ public class MoveGraphResource extends Resource<CompoundTag> {
         return "move_graph";
     }
 
+    /** A new one arrives with its Proposed Move node already placed — see {@link MoveGraph}. */
     @Override
-    public Tag serializeResource(CompoundTag value, HolderLookup.Provider provider) {
-        return value;
+    public MoveGraph createGraph() {
+        return new MoveGraph();
+    }
+
+    @Override
+    public CompoundTag serializeGraphResource(MoveGraph graph) {
+        CompoundTag root = new CompoundTag();
+        root.put(GRAPH_TAG, graph.graphModel.serializeNBT(Platform.getFrozenRegistry()));
+        IRGraph ir = AnimGraphFrontend.translateStandalone(graph.graphModel, MoveGraph.IR_TYPE);
+        root.put(IR_TAG, AnimGraphIRCodec.write(ir));
+        root.put(VARIABLES_TAG, variablesOf(graph, ir));
+        return root;
+    }
+
+    @Override
+    public MoveGraph deserializeGraphResource(CompoundTag tag, @Nullable IGraphReferenceResolver resolver) {
+        // false: the saved graph brings its own Proposed Move, and placing a second would be a
+        // second proposal — which the compiler refuses, on a document nobody touched
+        MoveGraph graph = new MoveGraph(false);
+        if (tag.get(GRAPH_TAG) instanceof CompoundTag graphTag) {
+            graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
+        }
+        graph.restoreFixedNodesAfterDeserialize();
+        return graph;
     }
 
     /**
-     * Copies, for the reason {@code AnimationBlueprintResource} gives at length: with both halves
-     * of the duplicate path as identity, a copy and its original would be registered under two
-     * paths as the <b>same tag instance</b>, and a reference to the copy would resolve to the
-     * original's path.
+     * What the graph declares, flattened for the runtime.
+     *
+     * <p>⚠️⚠️ <b>A variable is state if something writes it</b> — if a {@code Set State} or
+     * {@code Initial State} node names it. There is no flag to set and none to get wrong: a
+     * parameter is a slot nothing writes and a state variable is one {@code Generate Move} answers
+     * with, so the graph already says which is which by its shape.
      */
-    @Override
-    public CompoundTag deserializeResource(Tag nbt, HolderLookup.Provider provider) {
-        return nbt instanceof CompoundTag tag ? tag.copy() : new CompoundTag();
+    private static ListTag variablesOf(MoveGraph graph, IRGraph ir) {
+        java.util.Set<String> written = new java.util.HashSet<>();
+        for (IRNode node : ir.nodes()) {
+            if (NodeTypeIds.MOVE_SET_STATE.equals(node.typeId())
+                    || NodeTypeIds.MOVE_INITIAL_STATE.equals(node.typeId())) {
+                written.add(node.stringOption("var", ""));
+            }
+        }
+        ListTag declared = new ListTag();
+        for (var variable : graph.getVariables()) {
+            VarType type = varTypeOf(variable.getDataType());
+            if (type == null) {
+                // a type the movement machine cannot carry — it runs on floats. The graph reading
+                // such a variable reports it as unknown BY NAME, which is the useful message.
+                continue;
+            }
+            CompoundTag tag = new CompoundTag();
+            String name = variable.getName();
+            tag.putString("name", name);
+            tag.putString("type", type.id());
+            tag.putBoolean("state", written.contains(name));
+            tag.put("defaults", defaultsOf(variable, type));
+            declared.add(tag);
+        }
+        return declared;
+    }
+
+    /**
+     * A declared variable's default, flattened to one float per slot.
+     *
+     * <p>⚠️ Read rather than assumed to be zero, which is what this did for one run: a parameter an
+     * author gave a value to came out of a save as nothing, so a move that was queued without
+     * overriding it did nothing at all. It is also the value {@code CompiledMoveGraph.newParameters}
+     * hands a fresh activation, so it is the one a caller who names nothing gets.
+     */
+    private static ListTag defaultsOf(com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.IVariable
+                                              variable, VarType type) {
+        ListTag defaults = new ListTag();
+        Object value = variable.tryGetDefaultValue(Object.class).result().orElse(null);
+        if (type == VarType.VECTOR) {
+            org.joml.Vector3f vector = value instanceof org.joml.Vector3f v ? v : null;
+            defaults.add(net.minecraft.nbt.FloatTag.valueOf(vector == null ? 0f : vector.x));
+            defaults.add(net.minecraft.nbt.FloatTag.valueOf(vector == null ? 0f : vector.y));
+            defaults.add(net.minecraft.nbt.FloatTag.valueOf(vector == null ? 0f : vector.z));
+            return defaults;
+        }
+        float scalar = value instanceof Number number ? number.floatValue()
+                : value instanceof Boolean flag && flag ? 1f : 0f;
+        defaults.add(net.minecraft.nbt.FloatTag.valueOf(scalar));
+        return defaults;
+    }
+
+    /**
+     * The movement machine's type for one the toolkit declared.
+     *
+     * <p>⚠️ Null for anything else, and that is the whole type rule: {@code ExprProgram} runs on
+     * floats, so a variable that is not a number, a flag or a vector cannot be carried at all.
+     * {@link MoveGraph#getSupportTypes} keeps those from being declarable in the first place; this
+     * is the second gate, for an asset that came from somewhere else.
+     */
+    @Nullable
+    private static VarType varTypeOf(java.lang.reflect.Type declared) {
+        if (declared == Float.class || declared == float.class) {
+            return VarType.FLOAT;
+        }
+        if (declared == Integer.class || declared == int.class) {
+            return VarType.INT;
+        }
+        if (declared == Boolean.class || declared == boolean.class) {
+            return VarType.BOOL;
+        }
+        if (declared == org.joml.Vector3f.class) {
+            return VarType.VECTOR;
+        }
+        return null;
     }
 }

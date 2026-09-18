@@ -203,7 +203,8 @@ public final class MoveGraphAuthoringGameTest {
         GraphAuthoring.wire(model, next, "out", setTicks, "value");
 
         // through the file form and back, with nothing of the editor in between
-        var asset = com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphCodec.write(document);
+        var asset = com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource.INSTANCE
+                .serializeGraphResource(document.graph());
         var cache = new com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache();
         CompiledMoveGraph loaded = cache.get("es:test/saved", asset);
         assertTrue(helper, "the saved asset compiled on the runtime's side", loaded != null);

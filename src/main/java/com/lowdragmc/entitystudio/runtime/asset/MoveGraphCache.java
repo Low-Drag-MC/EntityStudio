@@ -75,8 +75,7 @@ public final class MoveGraphCache {
                 types.toArray(new VarType[0]), flat);
 
         CompileReport report = new CompileReport();
-        CompiledMoveGraph graph = MoveGraphCompiler.compile(ref, ir, table, stateVariables,
-                settings(asset), report);
+        CompiledMoveGraph graph = MoveGraphCompiler.compile(ref, ir, table, stateVariables, report);
         if (graph == null) {
             // ⚠️ Said, and said with the reasons: a move that resolves to nothing is inert, and an
             // inert move is indistinguishable on screen from one that was never queued.
@@ -128,27 +127,4 @@ public final class MoveGraphCache {
         }
     }
 
-    private static MoveGraphCompiler.Settings settings(CompoundTag asset) {
-        MoveMixMode mixMode = MoveMixMode.ADDITIVE_VELOCITY;
-        for (MoveMixMode candidate : MoveMixMode.values()) {
-            if (candidate.name().equals(asset.getString("mixMode"))) {
-                mixMode = candidate;
-                break;
-            }
-        }
-        FinishVelocity finish = new FinishVelocity();
-        CompoundTag finishTag = asset.getCompound("finish");
-        if (FinishVelocity.Mode.SET.name().equals(finishTag.getString("mode"))) {
-            finish.settleAt(finishTag.getFloat("x"), finishTag.getFloat("y"), finishTag.getFloat("z"));
-        } else if (FinishVelocity.Mode.CLAMP.name().equals(finishTag.getString("mode"))) {
-            finish.clampTo(finishTag.getFloat("clamp"));
-        }
-        ListTag modesTag = asset.getList("modes", Tag.TAG_STRING);
-        String[] modes = new String[modesTag.size()];
-        for (int i = 0; i < modes.length; i++) {
-            modes[i] = modesTag.getString(i);
-        }
-        return new MoveGraphCompiler.Settings(mixMode, asset.getInt("priority"),
-                asset.getFloat("duration"), finish, modes);
-    }
 }

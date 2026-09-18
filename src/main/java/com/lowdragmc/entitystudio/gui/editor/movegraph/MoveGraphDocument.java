@@ -76,14 +76,6 @@ public class MoveGraphDocument {
         this.graph = new MoveGraph(initialize);
     }
 
-    // ---- Basic Settings: what an author fills in beside the graph ----
-
-    private MoveMixMode mixMode = MoveMixMode.ADDITIVE_VELOCITY;
-    private int priority;
-    private float defaultDuration;
-    private final FinishVelocity finish = new FinishVelocity();
-    private final List<String> modes = new ArrayList<>();
-
     public MoveGraph graph() {
         return graph;
     }
@@ -105,6 +97,13 @@ public class MoveGraphDocument {
         } else {
             variables.add(firstStateVariable(), variable);
         }
+        // ⚠️⚠️ Declared on the GRAPH as well, not only here. The editor's variables panel writes to
+        // the graph and the resource reads the graph, so a document that kept its own list would be
+        // a second declaration only code could make — and a graph built in code would come out of a
+        // save with no variables at all. One place; this list is the ordering on top of it.
+        graph.graphModel.createVariable(variable.name(),
+                com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles.forVarType(variable.type()),
+                variable.defaults().length == 1 ? variable.defaults()[0] : null, null);
         return this;
     }
 
@@ -121,48 +120,44 @@ public class MoveGraphDocument {
         return variables.size() - firstStateVariable();
     }
 
-    public MoveGraphDocument mixMode(MoveMixMode mixMode) {
-        this.mixMode = mixMode;
+    /**
+     * The settings, written where they live — <b>options on the Proposed Move node</b>.
+     *
+     * <p>⚠️ Not fields here. They used to be, and then a graph an author drew in the editor and one
+     * built from code were two different things: the editor edits the node, so a document holding
+     * its own copy would be a second answer that only code could set. One place, and this is a
+     * convenience over it.
+     */
+    private MoveGraphDocument setting(String option, Object value) {
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(
+                com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require(graph.graphModel,
+                        com.lowdragmc.entitystudio.gui.editor.movegraph.nodes
+                                .MoveResultEditorNodes.Proposed.class),
+                option, value);
         return this;
     }
 
+    public MoveGraphDocument mixMode(MoveMixMode mixMode) {
+        return setting("mixMode", mixMode.name());
+    }
+
     public MoveGraphDocument priority(int priority) {
-        this.priority = priority;
-        return this;
+        return setting("priority", priority);
     }
 
     /** Seconds; 0 is one tick and negative is until cancelled — {@code LayeredMove.duration}. */
     public MoveGraphDocument duration(float seconds) {
-        this.defaultDuration = seconds;
-        return this;
+        return setting("duration", seconds);
     }
 
-    public FinishVelocity finish() {
-        return finish;
+    /** What the body keeps when the move ends — {@code FinishVelocity}. */
+    public MoveGraphDocument stopsOnFinish() {
+        return setting("finishMode", FinishVelocity.Mode.SET.name());
     }
 
-    /** The movement modes this graph may ask for, which its Proposed Move node names one of. */
+    /** The movement mode this graph asks for, which its proposal may name. */
     public MoveGraphDocument mode(String modeId) {
-        if (!modes.contains(modeId)) {
-            modes.add(modeId);
-        }
-        return this;
-    }
-
-    public MoveMixMode mixMode() {
-        return mixMode;
-    }
-
-    public int priority() {
-        return priority;
-    }
-
-    public float duration() {
-        return defaultDuration;
-    }
-
-    public List<String> modes() {
-        return modes;
+        return setting("mode", modeId);
     }
 
     /** The variables as the machine sees them: one table, parameters first. */
@@ -197,9 +192,6 @@ public class MoveGraphDocument {
      */
     @Nullable
     public CompiledMoveGraph compile(String ref, CompileReport report) {
-        return MoveGraphCompiler.compile(ref, toIR(), table(), stateVariableCount(),
-                new MoveGraphCompiler.Settings(mixMode, priority, defaultDuration, finish,
-                        modes.toArray(new String[0])),
-                report);
+        return MoveGraphCompiler.compile(ref, toIR(), table(), stateVariableCount(), report);
     }
 }
