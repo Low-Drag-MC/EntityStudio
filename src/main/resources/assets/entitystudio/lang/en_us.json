@@ -761,6 +761,8 @@
   "es.category.structure": "Structure",
   "es.category.gameplay": "Gameplay",
   "ability_system": "Ability System",
+  "es.ability_system.attribute_sets": "Attribute Sets",
+  "es.ability_system.attribute_sets.tips": "Which groups of attributes this body is given when it loads - Unreal's Default Starting Data. es:vitals is health and stamina; es:combat is attack power, armour and move speed. Granting a set that shares an attribute with one already granted adds nothing and does not reset it, so a body carrying both keeps the health it has.",
   "es.notify.type.es.tag_window": "Tag Window",
   "es.notify.tag": "Tag",
   "es.notify.tag.tips": "The tag the body holds while the playhead is inside this window — state.uncancelable over a swing's commit, combo.window over the moment the next stage may start. Held on every copy that plays the animation; dropped by the runtime whichever way the window closes.",

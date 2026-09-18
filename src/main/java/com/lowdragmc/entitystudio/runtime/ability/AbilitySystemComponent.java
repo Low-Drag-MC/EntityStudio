@@ -1,5 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.EffectApplication;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -14,6 +20,8 @@ import com.lowdragmc.entitystudio.core.tags.TagWire;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -63,6 +71,20 @@ public class AbilitySystemComponent extends ESComponent {
     /** A registration on {@link #addTagListener}, for removal. */
     public record TagRegistration(GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {
     }
+
+    /**
+     * Which attribute sets this body is given when it loads — Unreal's {@code DefaultStartingData}
+     * ({@code AbilitySystemComponent.h:208}), except that a set is a name rather than a C++ class.
+     *
+     * <p>⚠️ Granting the same attribute twice does nothing, by design: sets overlap (everything that
+     * fights has health), and a second grant that quietly restored a boss to full health would be a
+     * bug that only appears in a boss fight. See {@link AttributeContainer#grant}.
+     */
+    @Configurable(name = "es.ability_system.attribute_sets", tips = "es.ability_system.attribute_sets.tips")
+    @ConfigList
+    private List<String> attributeSets = new ArrayList<>(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
+
+    private final AttributeContainer attributes = new AttributeContainer();
 
     private final GameplayTagCountContainer localTags = new GameplayTagCountContainer();
     private final GameplayTagCountContainer replicatedTags = new GameplayTagCountContainer();
@@ -316,6 +338,60 @@ public class AbilitySystemComponent extends ESComponent {
         }
     }
 
+    // ---- the attribute layer ----
+
+    /**
+     * Grants the configured sets. Structural rather than per-tick, so the numbers exist before the
+     * first thing that reads them — an ability gate on the first frame included.
+     */
+    @Override
+    public void onLoaded() {
+        super.onLoaded();
+        for (String id : attributeSets) {
+            AttributeSetDef set = AttributeSets.get(id);
+            if (set == null) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-set-" + id,
+                        "[es] no attribute set called '%s' — this body has none of its attributes", id);
+                continue;
+            }
+            attributes.grant(set);
+        }
+        // ⚠️ After every grant, not per set: health's ceiling is max health, and the two can arrive
+        // from different sets.
+        AttributeSets.installVitalsClamps(attributes);
+    }
+
+    /** Every attribute this body has, with its base and current values. */
+    public AttributeContainer attributes() {
+        return attributes;
+    }
+
+    /** What gameplay reads — the base seen through every modifier currently on it. */
+    public float attribute(String id) {
+        return attributes.current(id);
+    }
+
+    /**
+     * Puts {@code effect} on this body.
+     *
+     * <p>⚠️ <b>Authority only.</b> An attribute is the authority's answer and arrives at every other
+     * copy over the wire; a client that applied its own would be overwritten on the next update and
+     * would have shown a wrong number in between. Prediction is a different mechanism with its own
+     * rollback, and is M4.
+     *
+     * @return true if it applied
+     */
+    public boolean applyEffectToSelf(EffectDef effect) {
+        if (!isAuthority()) {
+            return false;
+        }
+        boolean applied = EffectApplication.apply(attributes, effect);
+        if (applied) {
+            markStateDirty();
+        }
+        return applied;
+    }
+
     // ---- replication: the replicated layer, as one field ----
 
     /**
@@ -328,7 +404,59 @@ public class AbilitySystemComponent extends ESComponent {
         super.defineState(builder);
         builder.as(AbilitySystemComponent.class)
                 .custom("tags", ESStateField.NET, AbilitySystemComponent::writeTags,
-                        AbilitySystemComponent::readTags);
+                        AbilitySystemComponent::readTags)
+                .custom("attributes", ESStateField.NET, AbilitySystemComponent::writeAttributes,
+                        AbilitySystemComponent::readAttributes);
+    }
+
+    /**
+     * Every replicated attribute, as {@code id} and <b>base</b> value.
+     *
+     * <p>⚠️⚠️ <b>The base, not the current.</b> A receiver re-evaluates the current from the base it
+     * was told and the modifiers it knows about, which is how Unreal does it
+     * ({@code GAMEPLAYATTRIBUTE_REPNOTIFY}) and the only form that survives the day a client holds
+     * modifiers of its own: sending the current instead would mean a locally-predicted buff either
+     * got counted twice or was wiped by every update.
+     *
+     * <p>⚠️ Meta attributes are never here — {@link AttributeDef#meta()} forces
+     * {@link AttributeDef#replicate()} false, because a meta attribute is a scratchpad that exists
+     * only inside one execution and has no meaning to anybody else.
+     */
+    private void writeAttributes(ESStateOut out) {
+        int count = 0;
+        for (String id : attributes.ids()) {
+            AttributeDef def = attributes.def(id);
+            if (def != null && def.replicate()) {
+                count++;
+            }
+        }
+        out.varInt(count);
+        for (String id : attributes.ids()) {
+            AttributeDef def = attributes.def(id);
+            if (def != null && def.replicate()) {
+                out.utf(id);
+                out.f32(attributes.base(id));
+            }
+        }
+    }
+
+    /**
+     * Takes the authority's bases.
+     *
+     * <p>⚠️ An attribute this copy has not got is skipped rather than created: the sets are
+     * authored on the prefab and both sides load the same one, so an id we do not know means the two
+     * sides disagree about the asset — and inventing an attribute with no definition would hide that
+     * behind a number with no bounds and no clamp.
+     */
+    private void readAttributes(ESStateIn in) {
+        int count = in.varInt();
+        for (int i = 0; i < count; i++) {
+            String id = in.utf();
+            float base = in.f32();
+            if (attributes.has(id)) {
+                attributes.setBase(id, base);
+            }
+        }
     }
 
     private void writeTags(ESStateOut out) {
