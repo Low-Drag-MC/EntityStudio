@@ -229,7 +229,7 @@ public final class GasExample {
 
         EffectComponentRow granted = new EffectComponentRow();
         granted.kind = EffectComponents.GrantTagsToTarget.KIND;
-        granted.tags = POISONED_TAG;
+        granted.tags.set(GameplayTagContainer.parse(POISONED_TAG));
         document.componentRows().add(granted);
         return document;
     }

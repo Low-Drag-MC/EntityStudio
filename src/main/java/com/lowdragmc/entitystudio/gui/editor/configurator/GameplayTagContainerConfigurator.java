@@ -44,6 +44,52 @@ public class GameplayTagContainerConfigurator extends ArrayConfiguratorGroup<Str
     private final Supplier<String> getter;
     private final Consumer<String> setter;
 
+    /**
+     * <b>The one to use</b> — over the container itself.
+     *
+     * <p>⚠️⚠️ This exists because the string form below was the only form for a while, and
+     * everything adapted <i>to</i> it: an editor document held its tags as packed text, and even
+     * {@code GameplayTagContainerAccessor} — handed a real container — wrote it out to a string to
+     * get it in here. That is the adapter pointing the wrong way. A container is the type; the text
+     * is a <b>wire format</b>, and only the things that genuinely have to hold text (a graph pin, a
+     * node option) should be speaking it.
+     *
+     * <p>⚠️ Written back <b>in place</b> when the field already holds one, because a container is
+     * mutable and something else may be holding the same object — a {@code GameplayTagRequirements}
+     * hands out its own two.
+     */
+    public static GameplayTagContainerConfigurator of(String name, Supplier<GameplayTagContainer> getter,
+                                                      Consumer<GameplayTagContainer> setter,
+                                                      boolean forceUpdate) {
+        // ⚠️ A factory, not a second constructor: Supplier<String> and Supplier<GameplayTagContainer>
+        // erase to the same signature, so the two forms cannot be overloads.
+        return new GameplayTagContainerConfigurator(name,
+                () -> {
+                    GameplayTagContainer container = getter.get();
+                    return container == null ? "" : container.write();
+                },
+                text -> {
+                    GameplayTagContainer parsed = GameplayTagContainer.parse(text);
+                    GameplayTagContainer current = getter.get();
+                    if (current == null) {
+                        setter.accept(parsed);
+                        return;
+                    }
+                    try {
+                        current.set(parsed);
+                        setter.accept(current);
+                    } catch (UnsupportedOperationException immutable) {
+                        // an immutable view — a built-in's, a record's: replace rather than write in
+                        setter.accept(parsed);
+                    }
+                },
+                forceUpdate);
+    }
+
+    /**
+     * The text form — for a <b>graph pin or a node option</b>, where the stored value really is a
+     * string ({@code EsTagTypeHandles.TAG_CONTAINER} is a custom type over {@code String}).
+     */
     public GameplayTagContainerConfigurator(String name, Supplier<String> getter, Consumer<String> setter,
                                             boolean forceUpdate) {
         super(name, false, () -> names(getter.get()),

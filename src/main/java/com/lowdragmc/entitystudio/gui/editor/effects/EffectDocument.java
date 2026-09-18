@@ -57,9 +57,15 @@ public class EffectDocument implements IConfigurable {
         public float postAdd;
         /** Set-by-caller's name, or the custom calculation's id. */
         public String name = "";
-        /** ⚠️ The packed text form, because that is what the tag container configurator edits. */
-        public String sourceTags = "";
-        public String targetTags = "";
+        /**
+         * The two tag filters — <b>containers</b>, edited in place by their rows.
+         *
+         * <p>⚠️ They were the packed text form, "because that is what the tag container configurator
+         * edits" — which had it backwards: the row speaks containers now, and text is a wire format
+         * for the things that genuinely store text.
+         */
+        public final GameplayTagContainer sourceTags = new GameplayTagContainer();
+        public final GameplayTagContainer targetTags = new GameplayTagContainer();
 
         public Row() {
         }
@@ -77,8 +83,8 @@ public class EffectDocument implements IConfigurable {
             this.preAdd = magnitude.preAdd();
             this.postAdd = magnitude.postAdd();
             this.name = magnitude.name();
-            this.sourceTags = modifier.sourceTags().write();
-            this.targetTags = modifier.targetTags().write();
+            this.sourceTags.set(modifier.sourceTags());
+            this.targetTags.set(modifier.targetTags());
         }
 
         public EffectModifier toModifier() {
@@ -90,9 +96,12 @@ public class EffectDocument implements IConfigurable {
                 case SET_BY_CALLER -> EffectMagnitude.setByCaller(name);
                 case CUSTOM -> EffectMagnitude.custom(name);
             };
+            // ⚠️ Copied, then made immutable: the modifier is shared with the runtime and this row
+            // goes on being edited, so handing it these very containers would let a built effect
+            // change under it.
             return new EffectModifier(attribute, op, magnitude,
-                    GameplayTagContainer.parse(sourceTags).immutable(),
-                    GameplayTagContainer.parse(targetTags).immutable());
+                    GameplayTagContainer.of(sourceTags.explicit()).immutable(),
+                    GameplayTagContainer.of(targetTags.explicit()).immutable());
         }
 
         public Row copy() {
@@ -358,19 +367,15 @@ public class EffectDocument implements IConfigurable {
                     set.accept(get.get());
                 }, customs.isEmpty() ? "" : customs.getFirst(), true));
 
+        // ⚠️ Containers, through the row's container form — a modifier's filters are two sets of
+        // tags, and an editor row holding them as packed text was the adapter pointing the wrong way.
         ConfiguratorGroup filters = new ConfiguratorGroup("es.effect.filters", true);
-        filters.addConfigurators(new com.lowdragmc.entitystudio.gui.editor.configurator
-                .GameplayTagContainerConfigurator("es.effect.source_tags",
-                () -> get.get().sourceTags, value -> {
-                    get.get().sourceTags = value == null ? "" : value;
-                    set.accept(get.get());
-                }, true));
-        filters.addConfigurators(new com.lowdragmc.entitystudio.gui.editor.configurator
-                .GameplayTagContainerConfigurator("es.effect.target_tags",
-                () -> get.get().targetTags, value -> {
-                    get.get().targetTags = value == null ? "" : value;
-                    set.accept(get.get());
-                }, true));
+        filters.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator
+                .GameplayTagContainerConfigurator.of("es.effect.source_tags",
+                () -> get.get().sourceTags, value -> set.accept(get.get()), true));
+        filters.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator
+                .GameplayTagContainerConfigurator.of("es.effect.target_tags",
+                () -> get.get().targetTags, value -> set.accept(get.get()), true));
         row.addConfigurators(filters);
         return row;
     }

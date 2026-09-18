@@ -48,12 +48,18 @@ public class AbilityDocument implements IConfigurable {
      */
     private EsAbilityGraph graph = freshGraph();
 
-    private String assetTags = "";
-    private String requireTags = "";
-    private String ignoreTags = "";
-    private String ownedTags = "";
-    private String cancelTags = "";
-    private String blockTags = "";
+    /**
+     * ⚠️ <b>Containers, not packed text.</b> They were text for one commit, because the row that
+     * edits them only spoke text — so an editor document held a domain object as a string and
+     * re-parsed it on every keystroke. The row takes containers now; the text form is a wire format
+     * and belongs to the things that genuinely store text (a graph pin, a node option).
+     */
+    private final GameplayTagContainer assetTags = new GameplayTagContainer();
+    private final GameplayTagContainer requireTags = new GameplayTagContainer();
+    private final GameplayTagContainer ignoreTags = new GameplayTagContainer();
+    private final GameplayTagContainer ownedTags = new GameplayTagContainer();
+    private final GameplayTagContainer cancelTags = new GameplayTagContainer();
+    private final GameplayTagContainer blockTags = new GameplayTagContainer();
     private String costEffect = "";
     private String cooldownEffect = "";
     private final List<String> additionalCosts = new ArrayList<>();
@@ -74,6 +80,18 @@ public class AbilityDocument implements IConfigurable {
     public AbilityDocument setOnChanged(Runnable onChanged) {
         this.onChanged = onChanged == null ? () -> { } : onChanged;
         return this;
+    }
+
+    /**
+     * One tag list in the Details pane.
+     *
+     * <p>⚠️ The container is edited <b>in place</b>, so the setter only has to say "something moved"
+     * — which is what lights the document's Save.
+     */
+    private com.lowdragmc.lowdraglib2.configurator.ui.Configurator tagRow(String name,
+                                                                          GameplayTagContainer container) {
+        return GameplayTagContainerConfigurator.of(name, () -> container,
+                changed(edited -> { }), true);
     }
 
     private <T> java.util.function.Consumer<T> changed(java.util.function.Consumer<T> setter) {
@@ -108,12 +126,14 @@ public class AbilityDocument implements IConfigurable {
     }
 
     public void setSettings(AbilitySettings settings) {
-        assetTags = settings.assetTags().write();
-        requireTags = settings.activationRequirements().require().write();
-        ignoreTags = settings.activationRequirements().ignore().write();
-        ownedTags = settings.activationOwnedTags().write();
-        cancelTags = settings.cancelAbilitiesWithTag().write();
-        blockTags = settings.blockAbilitiesWithTag().write();
+        // ⚠️ set(), not assignment: the containers are final and the rows hand out references to
+        // them, so replacing the objects would leave every open row editing a container nobody reads
+        assetTags.set(settings.assetTags());
+        requireTags.set(settings.activationRequirements().require());
+        ignoreTags.set(settings.activationRequirements().ignore());
+        ownedTags.set(settings.activationOwnedTags());
+        cancelTags.set(settings.cancelAbilitiesWithTag());
+        blockTags.set(settings.blockAbilitiesWithTag());
         costEffect = settings.costEffect();
         cooldownEffect = settings.cooldownEffect();
         additionalCosts.clear();
@@ -121,13 +141,15 @@ public class AbilityDocument implements IConfigurable {
     }
 
     public AbilitySettings toSettings() {
+        // ⚠️ Copies on the way out: the settings record is shared with the runtime, and handing it
+        // the containers this document goes on editing would let a saved ability change under it.
         return new AbilitySettings(
-                GameplayTagContainer.parse(assetTags),
-                new GameplayTagRequirements(GameplayTagContainer.parse(requireTags),
-                        GameplayTagContainer.parse(ignoreTags), null),
-                GameplayTagContainer.parse(ownedTags),
-                GameplayTagContainer.parse(cancelTags),
-                GameplayTagContainer.parse(blockTags),
+                GameplayTagContainer.of(assetTags.explicit()),
+                new GameplayTagRequirements(GameplayTagContainer.of(requireTags.explicit()),
+                        GameplayTagContainer.of(ignoreTags.explicit()), null),
+                GameplayTagContainer.of(ownedTags.explicit()),
+                GameplayTagContainer.of(cancelTags.explicit()),
+                GameplayTagContainer.of(blockTags.explicit()),
                 costEffect, cooldownEffect, List.copyOf(additionalCosts));
     }
 
@@ -155,26 +177,20 @@ public class AbilityDocument implements IConfigurable {
     public void buildConfigurator(ConfiguratorGroup father) {
         ConfiguratorGroup tags = new ConfiguratorGroup("es.ability.group.tags", false);
         tags.addConfigurators(
-                new GameplayTagContainerConfigurator("es.ability.asset_tags",
-                        () -> assetTags, changed(value -> assetTags = value), true),
-                new GameplayTagContainerConfigurator("es.ability.owned_tags",
-                        () -> ownedTags, changed(value -> ownedTags = value), true));
+                tagRow("es.ability.asset_tags", assetTags),
+                tagRow("es.ability.owned_tags", ownedTags));
         father.addConfigurators(tags);
 
         ConfiguratorGroup activation = new ConfiguratorGroup("es.ability.group.activation", false);
         activation.addConfigurators(
-                new GameplayTagContainerConfigurator("es.ability.require_tags",
-                        () -> requireTags, changed(value -> requireTags = value), true),
-                new GameplayTagContainerConfigurator("es.ability.ignore_tags",
-                        () -> ignoreTags, changed(value -> ignoreTags = value), true));
+                tagRow("es.ability.require_tags", requireTags),
+                tagRow("es.ability.ignore_tags", ignoreTags));
         father.addConfigurators(activation);
 
         ConfiguratorGroup others = new ConfiguratorGroup("es.ability.group.others", false);
         others.addConfigurators(
-                new GameplayTagContainerConfigurator("es.ability.cancel_tags",
-                        () -> cancelTags, changed(value -> cancelTags = value), true),
-                new GameplayTagContainerConfigurator("es.ability.block_tags",
-                        () -> blockTags, changed(value -> blockTags = value), true));
+                tagRow("es.ability.cancel_tags", cancelTags),
+                tagRow("es.ability.block_tags", blockTags));
         father.addConfigurators(others);
 
         ConfiguratorGroup costs = new ConfiguratorGroup("es.ability.group.costs", false);

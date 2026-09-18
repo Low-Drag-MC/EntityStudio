@@ -34,22 +34,10 @@ public class GameplayTagContainerAccessor extends TypesAccessor<GameplayTagConta
     public Configurator create(String name, Supplier<GameplayTagContainer> supplier,
                                Consumer<GameplayTagContainer> consumer, boolean forceUpdate,
                                @Nullable Field field, @Nullable Object owner) {
-        return new GameplayTagContainerConfigurator(name,
-                () -> supplier.get() == null ? "" : supplier.get().write(),
-                text -> {
-                    GameplayTagContainer parsed = GameplayTagContainer.parse(text);
-                    GameplayTagContainer current = supplier.get();
-                    if (current == null) {
-                        consumer.accept(parsed);
-                        return;
-                    }
-                    try {
-                        current.set(parsed);
-                        consumer.accept(current);
-                    } catch (UnsupportedOperationException immutable) {
-                        consumer.accept(parsed);
-                    }
-                },
-                forceUpdate);
+        // ⚠️ Straight through, container to container. This used to write the container out to text
+        // here and hand the row a string, because the row only spoke text — the adapter pointing the
+        // wrong way round. The in-place write and the immutable-view fallback live in the row now,
+        // once, instead of being copied by everything that has a container to show.
+        return GameplayTagContainerConfigurator.of(name, supplier, consumer, forceUpdate);
     }
 }
