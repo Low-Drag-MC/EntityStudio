@@ -55,6 +55,10 @@ public final class LayeredMoves {
         touch(MontageRootMotionMove.TYPE);
         touch(JumpImpulseMove.TYPE);
         touch(JumpToMove.TYPE);
+        // ⚠️ ONE kind for every graph an author writes — see GraphLayeredMove's class note. A kind
+        // per asset would put the library into the wire index, and the two ends deliberately hold
+        // different libraries.
+        touch(com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove.TYPE);
     }
 
     /** Forces a type's declaring class to initialise, which is what registers it. */

@@ -163,6 +163,19 @@ public final class MoveEnv {
     public com.lowdragmc.entitystudio.core.montage.MontagePlayer montages;
 
     /**
+     * Where an authored movement graph is resolved from — see
+     * {@link com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets}.
+     *
+     * <p>Beside {@link #assets} and on the same terms: a library rather than world state, carried by
+     * {@link #copyFrom} and left alone by {@link #reset()}, so a replayed tick compiles against the
+     * same graph the recorded one did. A graph-authored layered move travels as a <b>reference</b>
+     * for the reason {@code CompiledMoveGraph.ref} gives, so this is what turns that reference back
+     * into something runnable.
+     */
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphs;
+
+    /**
      * True while ticks that have already been simulated are being re-run — Unreal's
      * {@code FMoverTimeStep::bIsResimulating}.
      *
@@ -213,6 +226,7 @@ public final class MoveEnv {
     public void copyFrom(MoveEnv other) {
         assets = other.assets;
         montages = other.montages;
+        moveGraphs = other.moveGraphs;
         resimulating = other.resimulating;
         gravity = other.gravity;
         descentGravity = other.descentGravity;
