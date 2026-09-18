@@ -75,11 +75,24 @@ public final class MoveResultEditorNodes {
     /**
      * A list of suggestions that may still be typed past — see the note on {@code mode}.
      *
+     * <p>⚠️⚠️ <b>Blank is one of the candidates, and it has to be.</b> Blank is a real answer here
+     * — "do not ask for a mode" is what almost every move wants — and a list of the six shipped ids
+     * made it a <b>one-way door</b>: pick a mode by accident and there was no way back to the
+     * default the node was created with.
+     *
      * <p>⚠️ The search runs off the UI thread, which is why it checks for interruption: the query
-     * moves on while a worker is still walking the candidates.
+     * moves on while a worker is still walking the candidates. It matches the label as well as the
+     * value, so the blank entry is reachable by typing what it reads as rather than only by
+     * clearing the box.
      */
     private static SearchComponentConfigurator<String> search(String nameKey, IFieldValueConfigurable value,
-                                                              Supplier<List<String>> candidates) {
+                                                              Supplier<List<String>> suggestions) {
+        Supplier<List<String>> candidates = () -> {
+            List<String> all = new ArrayList<>();
+            all.add("");
+            all.addAll(suggestions.get());
+            return all;
+        };
         return new SearchComponentConfigurator<>(nameKey,
                 () -> value.getValue() instanceof String chosen ? chosen : "",
                 chosen -> value.setValue(chosen == null ? "" : chosen), "", true,
@@ -89,14 +102,21 @@ public final class MoveResultEditorNodes {
                         if (Thread.currentThread().isInterrupted()) {
                             return;
                         }
-                        if (candidate.toLowerCase(Locale.ROOT).contains(query)) {
+                        if (candidate.toLowerCase(Locale.ROOT).contains(query)
+                                || blankLabel().getString().toLowerCase(Locale.ROOT)
+                                .contains(query) && candidate.isEmpty()) {
                             handler.accept(candidate);
                         }
                     }
                 },
                 chosen -> chosen,
-                UIElementProvider.text(chosen -> Component.literal(
-                        chosen == null || chosen.isEmpty() ? "---" : chosen)));
+                UIElementProvider.text(chosen -> chosen == null || chosen.isEmpty()
+                        ? blankLabel() : Component.literal(chosen)));
+    }
+
+    /** What "no mode is asked for" reads as, rather than an empty row that looks like a bug. */
+    private static Component blankLabel() {
+        return Component.translatable("es.move.setting.mode.none");
     }
 
     /** {@code OVERRIDE_VELOCITY} reads as "Override Velocity" — a screaming enum is not a label. */
