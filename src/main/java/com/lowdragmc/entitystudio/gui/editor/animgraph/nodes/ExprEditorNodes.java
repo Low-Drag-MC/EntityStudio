@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -40,7 +41,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.add", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.add", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Add extends Binary {
         public Add() {
             super(TypeHandles.FLOAT, TypeHandles.FLOAT, 0f);
@@ -52,7 +53,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.sub", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.sub", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Sub extends Binary {
         public Sub() {
             super(TypeHandles.FLOAT, TypeHandles.FLOAT, 0f);
@@ -64,7 +65,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.mul", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.mul", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Mul extends Binary {
         public Mul() {
             super(TypeHandles.FLOAT, TypeHandles.FLOAT, 1f);
@@ -76,7 +77,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.gt", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.gt", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Gt extends Binary {
         public Gt() {
             super(TypeHandles.FLOAT, TypeHandles.BOOL, 0f);
@@ -88,7 +89,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.lt", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.lt", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Lt extends Binary {
         public Lt() {
             super(TypeHandles.FLOAT, TypeHandles.BOOL, 0f);
@@ -100,7 +101,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.ge", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.ge", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Ge extends Binary {
         public Ge() {
             super(TypeHandles.FLOAT, TypeHandles.BOOL, 0f);
@@ -112,7 +113,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.le", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.le", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Le extends Binary {
         public Le() {
             super(TypeHandles.FLOAT, TypeHandles.BOOL, 0f);
@@ -124,7 +125,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.eq", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.eq", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Eq extends Binary {
         public Eq() {
             super(TypeHandles.FLOAT, TypeHandles.BOOL, 0f);
@@ -136,7 +137,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.ne", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.ne", group = "compare", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Ne extends Binary {
         public Ne() {
             super(TypeHandles.FLOAT, TypeHandles.BOOL, 0f);
@@ -148,7 +149,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.and", group = "logic", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.and", group = "logic", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class And extends Binary {
         public And() {
             super(TypeHandles.BOOL, TypeHandles.BOOL, 0f);
@@ -160,7 +161,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.or", group = "logic", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.or", group = "logic", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Or extends Binary {
         public Or() {
             super(TypeHandles.BOOL, TypeHandles.BOOL, 0f);
@@ -172,7 +173,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.not", group = "logic", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.not", group = "logic", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Not extends AnimEditorNode {
         @Override
         public String irTypeId() {
@@ -187,7 +188,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.clamp", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.clamp", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Clamp extends AnimEditorNode {
         @Override
         public String irTypeId() {
@@ -206,7 +207,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.select", group = "logic", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.select", group = "logic", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Select extends AnimEditorNode {
         @Override
         public String irTypeId() {
@@ -225,7 +226,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.sqrt", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.sqrt", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Sqrt extends AnimEditorNode {
         @Override
         public String irTypeId() {
@@ -241,7 +242,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.abs", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.abs", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Abs extends AnimEditorNode {
         @Override
         public String irTypeId() {
@@ -257,7 +258,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.sin", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.sin", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Sin extends AnimEditorNode {
         @Override
         public String irTypeId() {
@@ -273,7 +274,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.cos", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.cos", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Cos extends AnimEditorNode {
         @Override
         public String irTypeId() {
@@ -289,7 +290,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.wrap_degrees", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.wrap_degrees", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class WrapDegrees extends AnimEditorNode {
         @Override
         public String irTypeId() {
@@ -305,7 +306,7 @@ public final class ExprEditorNodes {
         }
     }
 
-    @NodeAttribute(name = "es.node.expr.div", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.div", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Div extends Binary {
         public Div() {
             super(TypeHandles.FLOAT, TypeHandles.FLOAT, 1f);
@@ -318,7 +319,7 @@ public final class ExprEditorNodes {
     }
 
     /** {@code atan2(y, x)} in degrees — a 2D direction's heading. */
-    @NodeAttribute(name = "es.node.expr.atan2", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    @NodeAttribute(name = "es.node.expr.atan2", group = "math", graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Atan2 extends Binary {
         public Atan2() {
             super(TypeHandles.FLOAT, TypeHandles.FLOAT, 0f);

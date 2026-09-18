@@ -134,6 +134,8 @@ public final class MoveGraphCompiler {
         roots.add(new ExprCompiler.BlockRoot(MoveGraphResult.MODE, 1, null, null,
                 modeIndex(proposed, settings, report)));
 
+        warnIfTheTurnIsDiscarded(index, proposed, settings, report);
+
         addStateRoots(roots, index, compiler, graph, table, firstStateVariable, parameterSlots,
                 MoveGraphResult.SIZE, report);
 
@@ -172,6 +174,36 @@ public final class MoveGraphCompiler {
         }
         var result = compiler.compileBlock(roots, stateSlots);
         return result == null ? null : result.program();
+    }
+
+    /**
+     * ⚠️⚠️ <b>"I set a turn rate and nothing turns."</b>
+     *
+     * <p>{@code LayeredMoveGroup.mix} copies a source's angular rates only when its mix mode
+     * overrides <i>everything</i> — Unreal's rule, and the right one: an override of the velocity is
+     * a statement about where the body goes, not about where it looks, so a dash does not stop a
+     * player steering. But a graph that fills in Turn Yaw under such a mode has written a number
+     * that is discarded in silence, and there is nothing on screen to say so.
+     *
+     * <p>A warning rather than an error: it is a legitimate thing to leave wired while trying mix
+     * modes out, and refusing to compile would be worse than saying so.
+     */
+    private static void warnIfTheTurnIsDiscarded(GraphIndex index, IRNode proposed,
+                                                 Settings settings, CompileReport report) {
+        if (settings.mixMode().overridesEverything()
+                || settings.mixMode() == MoveMixMode.ADDITIVE_VELOCITY) {
+            return;
+        }
+        for (String turn : new String[]{"yaw", "pitch", "roll"}) {
+            boolean wired = index.singleIncoming(proposed.id(), turn, report) != null;
+            if (wired || proposed.floatOption("pin." + turn, 0f) != 0f) {
+                report.warning(proposed.id(), "this graph sets " + turn + " on its proposal, but its "
+                        + "mix mode is " + settings.mixMode() + ", which replaces the velocity and "
+                        + "leaves the turn to the movement mode — so the number is discarded. Use "
+                        + "Override All to turn the body.");
+                return;
+            }
+        }
     }
 
     private static boolean has(IRGraph graph, String typeId) {

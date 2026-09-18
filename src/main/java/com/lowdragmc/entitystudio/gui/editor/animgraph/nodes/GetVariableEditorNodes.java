@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -59,7 +60,7 @@ public final class GetVariableEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.get_var_float", group = "variable",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class GetFloat extends Base {
         @Override
         TypeHandle fallbackType() {
@@ -68,7 +69,7 @@ public final class GetVariableEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.get_var_vector", group = "variable",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class GetVector extends Base {
         @Override
         TypeHandle fallbackType() {
@@ -77,7 +78,7 @@ public final class GetVariableEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.get_var_bool", group = "variable",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class GetBool extends Base {
         @Override
         TypeHandle fallbackType() {

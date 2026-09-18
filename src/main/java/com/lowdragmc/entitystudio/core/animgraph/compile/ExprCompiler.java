@@ -141,7 +141,7 @@ final class ExprCompiler {
         List<Val> values = new ArrayList<>(roots.size());
         for (BlockRoot root : roots) {
             if (root.source() == null) {
-                values.add(constReg(root.fallback()));
+                values.add(constFill(root.fallback(), root.width()));
                 continue;
             }
             Val value = select(compileNode(root.source()), root.fromPort());
@@ -562,6 +562,27 @@ final class ExprCompiler {
         int reg = alloc();
         emitRaw(ExprProgram.OP_LOAD_CONST, constIdx, 0, reg);
         return Val.scalar(reg);
+    }
+
+    /**
+     * A value of {@code width} registers all holding {@code value}.
+     *
+     * <p>⚠️ Not {@link #constReg} for a wide slot, which is the bug this replaced: a three-wide slot
+     * filled from a one-wide constant copied the two registers <b>after</b> the constant's, and
+     * those belong to whatever the allocator handed out next. An unwired velocity pin therefore
+     * proposed the constant, then two unrelated numbers — a body drifting sideways for no visible
+     * reason, and only on graphs that left the pin alone.
+     */
+    private Val constFill(float value, int width) {
+        Val scalar = constReg(value);
+        if (width == 1) {
+            return scalar;
+        }
+        int base = allocBlock(width);
+        for (int i = 0; i < width; i++) {
+            emitRaw(ExprProgram.OP_MOV, scalar.reg(), 0, base + i);
+        }
+        return Val.wide(base, width);
     }
 
     private int emit(int op, int a, int b) {

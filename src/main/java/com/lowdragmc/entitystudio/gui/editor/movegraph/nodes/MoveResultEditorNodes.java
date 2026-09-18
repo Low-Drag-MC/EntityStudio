@@ -69,18 +69,22 @@ public final class MoveResultEditorNodes {
             context.addInputPort("velocity", AnimTypeHandles.VECTOR)
                     .withDisplayName(Component.translatable("es.node.port.velocity"))
                     .build();
+            // ⚠️ Declared defaults, and not only so the pins read sensibly: a port without one
+            // carries no editable constant, so a number typed into it has nowhere to live and never
+            // reaches the IR. The turns default to nothing and the contribution to yes — see the
+            // class note on why that way round.
             context.addInputPort("yaw", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.turn_yaw"))
-                    .build();
+                    .withDefaultValue(0f).build();
             context.addInputPort("pitch", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.turn_pitch"))
-                    .build();
+                    .withDefaultValue(0f).build();
             context.addInputPort("roll", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.turn_roll"))
-                    .build();
+                    .withDefaultValue(0f).build();
             context.addInputPort("contributed", TypeHandles.BOOL)
                     .withDisplayName(Component.translatable("es.node.port.contributed"))
-                    .build();
+                    .withDefaultValue(true).build();
         }
     }
 
@@ -107,7 +111,7 @@ public final class MoveResultEditorNodes {
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("value", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.value"))
-                    .build();
+                    .withDefaultValue(0f).build();
         }
     }
 
@@ -140,7 +144,7 @@ public final class MoveResultEditorNodes {
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("value", TypeHandles.FLOAT)
                     .withDisplayName(Component.translatable("es.node.port.value"))
-                    .build();
+                    .withDefaultValue(0f).build();
         }
     }
 }

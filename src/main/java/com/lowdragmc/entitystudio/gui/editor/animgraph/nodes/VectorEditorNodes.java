@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -30,7 +31,7 @@ public final class VectorEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.vec.make", group = "vector",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Make extends Expr {
         @Override
         public String irTypeId() {
@@ -51,7 +52,7 @@ public final class VectorEditorNodes {
 
     /** Three output pins over one value: which component a reader gets is the pin it wires from. */
     @NodeAttribute(name = "es.node.vec.break", group = "vector",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Break extends Expr {
         @Override
         public String irTypeId() {
@@ -85,7 +86,7 @@ public final class VectorEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.vec.add", group = "vector",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Add extends VectorBinary {
         @Override
         public String irTypeId() {
@@ -94,7 +95,7 @@ public final class VectorEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.vec.sub", group = "vector",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Sub extends VectorBinary {
         @Override
         public String irTypeId() {
@@ -103,7 +104,7 @@ public final class VectorEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.vec.dot", group = "vector",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Dot extends VectorBinary {
         @Override
         public String irTypeId() {
@@ -117,7 +118,7 @@ public final class VectorEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.vec.scale", group = "vector",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Scale extends Expr {
         @Override
         public String irTypeId() {
@@ -151,7 +152,7 @@ public final class VectorEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.vec.length", group = "vector",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Length extends VectorUnary {
         @Override
         public String irTypeId() {
@@ -165,7 +166,7 @@ public final class VectorEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.vec.normalize", group = "vector",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Normalize extends VectorUnary {
         @Override
         public String irTypeId() {
@@ -178,7 +179,7 @@ public final class VectorEditorNodes {
      * so a mod that registers a function gets a working node with no editor code at all.
      */
     @NodeAttribute(name = "es.node.call", group = "function",
-            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class, MoveGraph.class})
     public static class Call extends Expr {
         @Override
         public String irTypeId() {
