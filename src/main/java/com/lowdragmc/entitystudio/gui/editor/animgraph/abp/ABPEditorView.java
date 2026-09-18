@@ -4,16 +4,12 @@ import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
-import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -27,6 +23,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
@@ -188,7 +185,12 @@ public class ABPEditorView extends View {
                 deferredInspect = null;
                 inspectVariable(pending);
             }
+            chainFocus = selectedChainBone();
         });
+        // ⚠️ The viewport is told which chain is being looked at rather than going and asking: a
+        // gizmo that read the editor's selection itself would answer the same thing into a second
+        // open document (GizmoContext says so about `selected`, and this is the same rule).
+        preview.setChainFocus(() -> chainFocus);
     }
 
     /** Wraps a plain panel as a dockable pane. */
@@ -232,6 +234,29 @@ public class ABPEditorView extends View {
                 previewWindow.maximize();
             }
         }
+    }
+
+    /**
+     * The bound bone of the Anim Dynamics node the graph has selected, or {@code ""} when none is.
+     *
+     * <p>⚠️ Never {@code null}: null means "this viewport has no notion of a focused chain", which is
+     * what a prefab viewport passes ({@code GizmoContext.chainFocus}). This editor always has the
+     * notion, even while nothing is picked.
+     */
+    private String chainFocus = "";
+
+    /** Polled on the tick rather than pushed: the graph framework owns selection, and this is one read. */
+    private String selectedChainBone() {
+        if (!(graphEditor.getCurrentView() instanceof ESAnimGraphView view)) {
+            return "";
+        }
+        for (var model : view.getSelected()) {
+            if (model instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof AnimDynamicsEditorNode chain) {
+                return chain.boundBone();
+            }
+        }
+        return "";
     }
 
     /** The preview viewport's blueprint driver — used by the client autotest harness. */
@@ -485,39 +510,23 @@ public class ABPEditorView extends View {
     /**
      * Basic Settings — the blueprint's own class defaults (Unreal's Details panel on an ABP):
      * <ul>
-     *   <li><b>Preview Model</b>: which Source Model the preview viewport instantiates. Unreal keeps
-     *       the Preview Mesh on the asset for exactly this reason — the preview must not depend on
-     *       what else the user happens to have open.</li>
+     *   <li><b>Preview Subject</b>: what the preview viewport instantiates — a Source Model or a
+     *       prefab, see {@link PreviewRows}. Unreal keeps the Preview Mesh on the asset for exactly
+     *       this reason: the preview must not depend on what else the user happens to have open.</li>
      *   <li><b>Target Skeleton</b>: which rig the preview plays on and the blend profile dropdowns
      *       read their names off. Unreal's {@code UAnimBlueprint::TargetSkeleton}; blank means the
-     *       one the Preview Model imported.</li>
+     *       one the subject brings.</li>
      *   <li><b>Root Motion Mode</b>: stored on the document; see {@link RootMotionMode} for why
      *       nothing evaluates it yet.</li>
      * </ul>
      */
     public void inspectBasicSettings() {
         inspectDocument(IConfigurable.create(group -> {
-            // one subject, two ways to name it — a Source Model whole, or a Prefab as assembled —
-            // and each row clears the other
-            group.addConfigurator(new AssetRefConfigurator<>("es.abp.preview_source",
-                    blueprint::previewSource,
-                    blueprint::setPreviewSource,
-                    SourceModelResource.INSTANCE, SourceModel.class,
-                    name -> Icons.MESH));
-            group.addConfigurator(PreviewRows.prefabRow("es.abp.preview_prefab",
-                    () -> blueprint.previewSubject().prefabId(),
-                    id -> blueprint.setPreviewSubject(PreviewSubject.prefab(id))));
-            // ⚠️ Not a duplicate of the row above. A Source Model's own rig lives in cache/ and
-            // cannot be written, so per-bone tables are authored on a COPY of it — and until this
-            // row existed there was no way to tell a blueprint about the copy: masks added to it
-            // were invisible in the preview and missing from every blend profile dropdown.
-            var targetSkeleton = new AssetRefConfigurator<>("es.abp.target_skeleton",
-                    blueprint::targetSkeleton,
-                    blueprint::setTargetSkeleton,
-                    SkeletonResource.INSTANCE, Skeleton.class,
-                    name -> Icons.MODEL);
-            targetSkeleton.setTips(Component.translatable("es.abp.target_skeleton.tip"));
-            group.addConfigurator(targetSkeleton);
+            // one subject, one row — see PreviewRows for why it was two
+            group.addConfigurator(PreviewRows.subjectRow("es.preview.subject",
+                    blueprint::previewSubject, blueprint::setPreviewSubject));
+            group.addConfigurator(PreviewRows.skeletonRow("es.abp.target_skeleton",
+                    blueprint::targetSkeleton, blueprint::setTargetSkeleton));
             SelectorConfigurator<RootMotionMode> mode = new SelectorConfigurator<>("es.abp.root_motion_mode",
                     blueprint::rootMotionMode,
                     blueprint::setRootMotionMode,

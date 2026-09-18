@@ -2,15 +2,12 @@ package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -228,15 +225,10 @@ public class SkeletonDetailsPanel extends UIElement {
             // tree, every weight and everything saved come from the skeleton asset itself. Unreal
             // keeps the same field on its Skeleton for the same purpose
             // (USkeleton::PreviewSkeletalMesh, Skeleton.h:578, editor-only).
-            // One subject, two ways to name it — a Source Model whole, or a Prefab as assembled.
+            // One subject, one row — see PreviewRows for why it was two.
             // Not through the undo bracket: a view setting the sidecar keeps, not an edit to the rig.
-            father.addConfigurator(new AssetRefConfigurator<>("es.skeleton.preview_source",
-                    () -> state.document.previewSubject().sourceRef(),
-                    source -> choosePreview(PreviewSubject.source(source)),
-                    SourceModelResource.INSTANCE, SourceModel.class, name -> Icons.MESH));
-            father.addConfigurator(PreviewRows.prefabRow("es.skeleton.preview_prefab",
-                    () -> state.document.previewSubject().prefabId(),
-                    id -> choosePreview(PreviewSubject.prefab(id))));
+            father.addConfigurator(PreviewRows.subjectRow("es.preview.subject",
+                    () -> state.document.previewSubject(), this::choosePreview));
             var foreign = preview.previewOnlyBones();
             if (!foreign.isEmpty()) {
                 father.addConfigurator(previewMismatchGroup(foreign));

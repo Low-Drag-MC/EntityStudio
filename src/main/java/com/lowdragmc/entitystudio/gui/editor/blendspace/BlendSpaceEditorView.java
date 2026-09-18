@@ -13,9 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNod
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -366,14 +364,9 @@ public class BlendSpaceEditorView extends View {
     public void rebuildDetails() {
         details.clear();
         details.inspect(IConfigurable.create(father -> {
-            // one subject, two ways to name it — a Source Model whole, or a Prefab as assembled
-            father.addConfigurator(new AssetRefConfigurator<>("es.abp.preview_source",
-                    () -> document.previewSubject().sourceRef(),
-                    source -> choosePreview(PreviewSubject.source(source)),
-                    SourceModelResource.INSTANCE, SourceModel.class, name -> Icons.MESH));
-            father.addConfigurator(PreviewRows.prefabRow("es.abp.preview_prefab",
-                    () -> document.previewSubject().prefabId(),
-                    id -> choosePreview(PreviewSubject.prefab(id))));
+            // one subject, one row — see PreviewRows for why it was two
+            father.addConfigurator(PreviewRows.subjectRow("es.preview.subject",
+                    document::previewSubject, this::choosePreview));
             father.addConfigurator(ConfiguratorLayouts.shrinkLabel(new BooleanConfigurator(
                     "es.blendspace.two_dimensional",
                     document::isTwoDimensional,

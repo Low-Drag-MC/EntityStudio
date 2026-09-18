@@ -6,12 +6,8 @@ import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
-import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
-import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -143,21 +139,11 @@ public class ClipBasicSettingsPanel extends UIElement {
             //
             // ⚠️ ONE subject — a Source Model, whole as imported, or a Prefab, the character as
             // assembled — and, apart from it, the skeleton the clip is authored for when that is
-            // not the subject's own. Unreal's PreviewSkeletalMesh beside the asset's Skeleton; the
-            // two rows below are two ways to name the one subject, and each clears the other.
-            group.addConfigurator(new AssetRefConfigurator<>("es.clip.preview_model",
-                    () -> state.previewSubject().sourceRef(),
-                    ref -> state.setPreviewSubject(PreviewSubject.source(ref)),
-                    SourceModelResource.INSTANCE, SourceModel.class,
-                    ref -> Icons.MESH));
-            group.addConfigurator(PreviewRows.prefabRow("es.clip.preview_prefab",
-                    () -> state.previewSubject().prefabId(),
-                    id -> state.setPreviewSubject(PreviewSubject.prefab(id))));
-            group.addConfigurator(new AssetRefConfigurator<>("es.clip.preview_skeleton",
-                    state::previewSkeletonRef,
-                    state::setPreviewSkeletonRef,
-                    SkeletonResource.INSTANCE, com.lowdragmc.entitystudio.core.skeleton.Skeleton.class,
-                    ref -> Icons.MODEL));
+            // not the subject's own. Unreal's PreviewSkeletalMesh beside the asset's Skeleton.
+            group.addConfigurator(PreviewRows.subjectRow("es.preview.subject",
+                    state::previewSubject, state::setPreviewSubject));
+            group.addConfigurator(PreviewRows.skeletonRow("es.clip.preview_skeleton",
+                    state::previewSkeletonRef, state::setPreviewSkeletonRef));
 
             // ⚠️ Kept, and renamed to say what it does. The panel infers the subject on its own
             // when the tab opens; once it has been set by hand there is otherwise no way back to
