@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileReport;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
@@ -18,6 +19,8 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.VectorEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphDocument;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
+import com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -75,7 +78,7 @@ public final class MoveGraphAuthoringGameTest {
         MoveGraphDocument document = new MoveGraphDocument()
                 .mixMode(MoveMixMode.OVERRIDE_VELOCITY)
                 .duration(1f)
-                .declare(MoveGraphDocument.Var.parameter("speed", VarType.FLOAT, 6f));
+                .declare(MoveGraphDocument.Var.of("speed", VarType.FLOAT, 6f));
 
         CustomGraphModelImpl model = document.graph().graphModel;
         NodeModel forward = add(model, MoveReadingEditorNodes.Vector.class, 0, 0);
@@ -142,8 +145,7 @@ public final class MoveGraphAuthoringGameTest {
         // reading of zero further down would look like the compiler's fault
         var ir = document.toIR();
         var proposedIR = ir.nodes().stream()
-                .filter(node -> com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds
-                        .MOVE_PROPOSED.equals(node.typeId()))
+                .filter(node -> NodeTypeIds.MOVE_PROPOSED.equals(node.typeId()))
                 .findFirst().orElseThrow();
         assertTrue(helper, "the front end carried it: " + proposedIR.options(),
                 Math.abs(proposedIR.floatOption("pin.yaw", 0f) - 45f) < 1e-4f);
@@ -183,8 +185,10 @@ public final class MoveGraphAuthoringGameTest {
         MoveGraphDocument document = new MoveGraphDocument()
                 .mixMode(MoveMixMode.OVERRIDE_VELOCITY)
                 .duration(0.5f)
-                .declare(MoveGraphDocument.Var.parameter("lift", VarType.FLOAT, 7f))
-                .declare(MoveGraphDocument.Var.state("ticks", VarType.FLOAT, 0f));
+                // "ticks" is state and "lift" is not, and neither says so: the Set State node below
+                // is what makes the difference, which is the only place the asset reads it from
+                .declare(MoveGraphDocument.Var.of("lift", VarType.FLOAT, 7f))
+                .declare(MoveGraphDocument.Var.of("ticks", VarType.FLOAT, 0f));
 
         CustomGraphModelImpl model = document.graph().graphModel;
         NodeModel lift = add(model, GetVariableEditorNodes.GetFloat.class, 0, 0);
@@ -203,9 +207,8 @@ public final class MoveGraphAuthoringGameTest {
         GraphAuthoring.wire(model, next, "out", setTicks, "value");
 
         // through the file form and back, with nothing of the editor in between
-        var asset = com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource.INSTANCE
-                .serializeGraphResource(document.graph());
-        var cache = new com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache();
+        var asset = MoveGraphResource.INSTANCE.serializeGraphResource(document.graph());
+        var cache = new MoveGraphCache();
         CompiledMoveGraph loaded = cache.get("es:test/saved", asset);
         assertTrue(helper, "the saved asset compiled on the runtime's side", loaded != null);
         assertEq(helper, "one parameter", 1, loaded.parameterCount());
@@ -225,6 +228,72 @@ public final class MoveGraphAuthoringGameTest {
 
         // and the same instance is handed back rather than recompiled
         assertTrue(helper, "compiled once and cached", cache.get("es:test/saved", asset) == loaded);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A state variable that is a vector</b> — carried, written and read back a tick later.
+     *
+     * <p>⚠️⚠️ The table, the compiler and the asset were width-aware from the start, and the
+     * <b>editor</b> was not: {@code Set State} took a float pin and nothing else, so a vector state
+     * variable was declarable and unwritable — a slot an author could read and never fill. Written
+     * as a test of the run rather than of the node's existence, because a node with the right pin
+     * that lands in the wrong slots looks identical from the palette.
+     *
+     * <p>The graph accumulates the body's velocity into {@code drift} and proposes the total, so
+     * getting the width wrong in either direction moves the wrong numbers and the second tick says
+     * so.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aVectorStateVariableIsCarriedBetweenTicks(GameTestHelper helper) {
+        MoveGraphDocument document = new MoveGraphDocument()
+                .mixMode(MoveMixMode.OVERRIDE_VELOCITY)
+                // ⚠️ Long enough to see a second tick: the default is 0, which means ONE tick, and
+                // a move that has ended proposes nothing — which reads exactly like state that did
+                // not carry
+                .duration(1f)
+                .declare(MoveGraphDocument.Var.of("drift", VarType.VECTOR, 0f, 0f, 0f));
+
+        CustomGraphModelImpl model = document.graph().graphModel;
+        NodeModel carried = add(model, GetVariableEditorNodes.GetVector.class, 0, 0);
+        GraphAuthoring.setOption(carried, "var", "drift");
+        NodeModel velocity = add(model, MoveReadingEditorNodes.Vector.class, 0, 160);
+        GraphAuthoring.setOption(velocity, "reading", "velocity");
+        NodeModel total = add(model, VectorEditorNodes.Add.class, 200, 80);
+        GraphAuthoring.wire(model, carried, "out", total, "a");
+        GraphAuthoring.wire(model, velocity, "out", total, "b");
+        NodeModel store = add(model, MoveResultEditorNodes.SetStateVector.class, 400, 80);
+        GraphAuthoring.setOption(store, "var", "drift");
+        GraphAuthoring.wire(model, total, "out", store, "value");
+        GraphAuthoring.wire(model, total, "out", proposalOf(model), "velocity");
+
+        // through the asset, so the width survives the round trip the game actually takes
+        var asset = MoveGraphResource.INSTANCE.serializeGraphResource(document.graph());
+        CompiledMoveGraph loaded = new MoveGraphCache().get("es:test/vector_state", asset);
+        assertTrue(helper, "the saved asset compiled", loaded != null);
+        assertEq(helper, "no parameters", 0, loaded.parameterCount());
+        assertEq(helper, "one state variable, three slots wide", 3, loaded.stateCount());
+
+        MoveEnv env = new MoveEnv();
+        env.moveGraphs = ref -> loaded;
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        MoveState state = new MoveState();
+        state.velocity.set(1f, 2f, 3f);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(GraphLayeredMove.of(loaded));
+
+        ProposedMove first = new ProposedMove();
+        group.generate(state, input, env, new MoveSettings(), first);
+        assertTrue(helper, "the first tick proposes one helping, got " + first.velocity,
+                first.velocity.distance(1f, 2f, 3f) < 1e-4f);
+
+        // the second tick sees what the first stored — all three components of it
+        ProposedMove second = new ProposedMove();
+        group.generate(state, input, env, new MoveSettings(), second);
+        assertTrue(helper, "the second tick proposes two, got " + second.velocity,
+                second.velocity.distance(2f, 4f, 6f) < 1e-4f);
         helper.succeed();
     }
 

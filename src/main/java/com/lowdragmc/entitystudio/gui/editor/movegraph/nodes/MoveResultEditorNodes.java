@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
@@ -115,14 +116,18 @@ public final class MoveResultEditorNodes {
         }
     }
 
-    /** One of the graph's own variables, as it will be next tick — see {@code MoveGraphResult}. */
-    @NodeAttribute(name = "es.node.move.set_state", group = "move", graphTypes = MoveGraph.class)
-    public static class SetState extends AnimEditorNode {
+    /**
+     * The shape both state-writing nodes share: the variable's name, and one pin of its width.
+     *
+     * <p>⚠️⚠️ <b>Split by width, like the readings next door.</b> A movement graph's variables may
+     * be vectors — the table, the compiler and the asset all carry the width — so a scalar-only
+     * pin would leave a vector state variable <i>declarable but unwritable</i>: the author gets a
+     * slot they can read and nothing that can ever fill it. The palette needs the width up front,
+     * so it is the node class that carries it rather than an option.
+     */
+    private abstract static class StateWrite extends AnimEditorNode {
 
-        @Override
-        public String irTypeId() {
-            return NodeTypeIds.MOVE_SET_STATE;
-        }
+        abstract TypeHandle valueType();
 
         @Override
         public List<String> exportedOptions() {
@@ -136,9 +141,44 @@ public final class MoveResultEditorNodes {
 
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
-            context.addInputPort("value", TypeHandles.FLOAT)
-                    .withDisplayName(Component.translatable("es.node.port.value"))
-                    .withDefaultValue(0f).build();
+            var value = context.addInputPort("value", valueType())
+                    .withDisplayName(Component.translatable("es.node.port.value"));
+            if (valueType() == TypeHandles.FLOAT) {
+                // a pin without a declared default carries no editable constant; vectors have none
+                // anywhere in this editor, so a vector is wired rather than typed
+                value.withDefaultValue(0f);
+            }
+            value.build();
+        }
+    }
+
+    /** One of the graph's own variables, as it will be next tick — see {@code MoveGraphResult}. */
+    @NodeAttribute(name = "es.node.move.set_state", group = "move", graphTypes = MoveGraph.class)
+    public static class SetState extends StateWrite {
+
+        @Override
+        public String irTypeId() {
+            return NodeTypeIds.MOVE_SET_STATE;
+        }
+
+        @Override
+        TypeHandle valueType() {
+            return TypeHandles.FLOAT;
+        }
+    }
+
+    /** The same, for a variable that is a vector. */
+    @NodeAttribute(name = "es.node.move.set_state_vector", group = "move", graphTypes = MoveGraph.class)
+    public static class SetStateVector extends StateWrite {
+
+        @Override
+        public String irTypeId() {
+            return NodeTypeIds.MOVE_SET_STATE;
+        }
+
+        @Override
+        TypeHandle valueType() {
+            return AnimTypeHandles.VECTOR;
         }
     }
 
@@ -150,7 +190,7 @@ public final class MoveResultEditorNodes {
      * ticked. A variable with no node of this kind starts at its own declared default.
      */
     @NodeAttribute(name = "es.node.move.initial_state", group = "move", graphTypes = MoveGraph.class)
-    public static class InitialState extends AnimEditorNode {
+    public static class InitialState extends StateWrite {
 
         @Override
         public String irTypeId() {
@@ -158,20 +198,23 @@ public final class MoveResultEditorNodes {
         }
 
         @Override
-        public List<String> exportedOptions() {
-            return List.of("var");
+        TypeHandle valueType() {
+            return TypeHandles.FLOAT;
+        }
+    }
+
+    /** The same, for a variable that is a vector. */
+    @NodeAttribute(name = "es.node.move.initial_state_vector", group = "move", graphTypes = MoveGraph.class)
+    public static class InitialStateVector extends StateWrite {
+
+        @Override
+        public String irTypeId() {
+            return NodeTypeIds.MOVE_INITIAL_STATE;
         }
 
         @Override
-        public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("var", TypeHandles.STRING).withDefaultValue("").build();
-        }
-
-        @Override
-        public void onDefinePorts(IPortDefinitionContext context) {
-            context.addInputPort("value", TypeHandles.FLOAT)
-                    .withDisplayName(Component.translatable("es.node.port.value"))
-                    .withDefaultValue(0f).build();
+        TypeHandle valueType() {
+            return AnimTypeHandles.VECTOR;
         }
     }
 }

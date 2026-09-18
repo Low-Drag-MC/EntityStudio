@@ -103,8 +103,12 @@ public class MoveGraphEditorScenario implements UIScenario {
                     List<Class<?>> library = List.copyOf(graph(ctx).getLibrarySupportNodes());
                     boolean readings = library.contains(MoveReadingEditorNodes.Value.class)
                             && library.contains(MoveReadingEditorNodes.Vector.class);
+                    // both widths of each: a variable may be a vector, and a palette offering only
+                    // the scalar leaves a vector state variable readable and unwritable
                     boolean state = library.contains(MoveResultEditorNodes.SetState.class)
-                            && library.contains(MoveResultEditorNodes.InitialState.class);
+                            && library.contains(MoveResultEditorNodes.SetStateVector.class)
+                            && library.contains(MoveResultEditorNodes.InitialState.class)
+                            && library.contains(MoveResultEditorNodes.InitialStateVector.class);
                     boolean noSecondProposal = !library.contains(MoveResultEditorNodes.Proposed.class);
                     ctx.log(library.size() + " nodes in the palette; readings=" + readings
                             + " state=" + state + " second proposal offered=" + !noSecondProposal);
