@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
@@ -22,8 +24,9 @@ import org.jetbrains.annotations.Nullable;
  * <b>Gameplay effects and attributes in a script</b> — Unreal's
  * {@code ApplyGameplayEffectToTarget} and {@code GetNumericAttribute}, as nodes.
  *
- * <p>Two of them, which is the whole of M1's authoring surface for the layer (doc 33 §6.1b):
- * apply an effect to a body, and read a number off one.
+ * <p>Five, which is M2's authoring surface for the layer (doc 33 §6.1c): apply an effect to a body
+ * at a level, take one off by handle, take off everything matching a query — the shape a cure is —
+ * ask how many stacks of one a body is carrying, and read a number off one.
  *
  * <p>⚠️⚠️ <b>Applying is the authority's business.</b> An attribute is the server's answer and
  * reaches every other copy over the wire; a client that applied its own effect would be overwritten
@@ -73,16 +76,41 @@ public final class EsEffectNodes {
         return ScriptTargets.abilitySystem(ctx, EsScriptEnv.contextOf(ctx), node);
     }
 
+    /** The world entity a component's prefab is mounted on, or null when it is not on one. */
+    @Nullable
+    private static net.minecraft.world.entity.Entity bodyOf(@Nullable AbilitySystemComponent system) {
+        var owner = system == null ? null : system.owner();
+        PrefabInstance tree = owner == null ? null : owner.tree();
+        var runtime = tree == null ? null : tree.entity();
+        return runtime == null ? null : runtime.entity();
+    }
+
+    /** The effect a reference names, read through the tree the body belongs to. */
+    @Nullable
+    private static EffectDef resolve(AbilitySystemComponent system, String ref) {
+        PrefabInstance tree = system.owner() == null ? null : system.owner().tree();
+        return tree == null ? null : tree.assets().effect(ref);
+    }
+
     /**
-     * <b>Apply Effect</b> — puts an authored {@code es_effect} on a body.
+     * <b>Apply Effect</b> — puts an authored {@code es_effect} on a body, at a level, from here.
      *
      * <p>The effect is named by library reference, the same way {@code Play Montage} names a
      * montage, and is resolved through the tree's own asset resolver — so the server reads it off
      * disk and the editor preview sees the copy an author is currently typing into.
      *
-     * <p>⚠️ Only instant effects apply in this build; a lasting one is refused with a warning rather
-     * than applied as if it were instant, because a ten-second buff that silently became permanent
-     * looks like a balance problem rather than a missing feature.
+     * <p>⚠️⚠️ <b>This is Unreal's {@code ApplyGameplayEffectToTarget}, not {@code ToSelf}.</b> The
+     * two are the same call with the arrow pointed differently, and the difference is <i>not</i> who
+     * receives it: it is who counts as the <b>source</b>. "Damage scales with the attacker's attack
+     * power" reads the source's number, so a node that applied everything as if the receiver were
+     * also the sender would quietly make every such effect read the victim's stats. Here the source
+     * is always the script's own body and the receiver is the {@code entity}/{@code target} ladder
+     * below — so unwired, the node <i>is</i> {@code ToSelf}, with both roles landing on one body.
+     *
+     * <p>⚠️ The {@code level} is the effect's, not the ability's — Unreal's
+     * {@code MakeOutgoingSpec(class, level, context)}. Every scalable magnitude in the asset reads
+     * it, which is what makes one {@code GE_Damage} serve a level-1 and a level-20 version of the
+     * same attack.
      */
     @NodeAttribute(name = "es_apply_effect", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class ApplyEffect extends AnnotatedNode {
@@ -112,9 +140,23 @@ public final class EsEffectNodes {
          */
         @SuppressWarnings("unused")
         public String effect = "";
-        /** Whether it went on. False on a client, on a body with no ability system, or for a lasting effect. */
+        /**
+         * Which level to apply it at — 1 unless something says otherwise.
+         *
+         * <p>⚠️ Clamped up to 1 by {@code EffectSpec}: level 0 is not "no effect", it is an
+         * un-set pin, and a scalable magnitude evaluated at 0 is a silent zero.
+         */
+        @InputPort
+        public int level = 1;
+        /** Whether it went on. False on a client, on a body with no ability system, or when refused. */
         @OutputPort
         public boolean applied;
+        /**
+         * What {@code Remove Effect} takes: the active effect's handle, {@code 0} for an instant one
+         * that applied and left nothing behind, {@code -1} when it did not apply at all.
+         */
+        @OutputPort
+        public int handle;
 
         @Override
         protected void onDefineDynamicPorts(
@@ -126,9 +168,15 @@ public final class EsEffectNodes {
         public void execute(ExecContext ctx) {
             AbilitySystemComponent system = victimOf(ctx);
             String ref = ctx.getInput(EFFECT_PIN, String.class, "");
-            boolean applied = false;
+            int handle = -1;
             if (system != null && ref != null && !ref.isEmpty()) {
-                EffectDef def = resolve(system, ref);
+                // ⚠️⚠️ Resolved through the SOURCE's library, not the receiver's. The reference was
+                // typed into a graph that lives on this prefab, so the asset is this prefab's; the
+                // receiver may be a mob from another mod with no EntityStudio library at all, and
+                // looking the effect up there would make "who did I hit" decide whether the attack
+                // exists. Found by the two-body game test, where it read as "nothing happened".
+                AbilitySystemComponent source = sourceOf(ctx);
+                EffectDef def = resolve(source != null ? source : system, ref);
                 if (def == null) {
                     ESRpc.warnOnce("apply-effect-missing:" + ref,
                             "Apply Effect names '{}', which is not an effect in the library", ref);
@@ -138,11 +186,54 @@ public final class EsEffectNodes {
                             "Apply Effect ran on a client and did nothing: attributes are the "
                                     + "server's. Gate the graph on Has Authority.");
                 } else {
-                    applied = system.applyEffectToSelf(def);
+                    ScriptContext context = EsScriptEnv.contextOf(ctx);
+                    handle = system.applyEffect(new EffectSpec(def,
+                            ctx.getInput("level", Integer.class, 1),
+                            contextFrom(source, context),
+                            source == null ? null : source.attributes()), sourceId(source));
                 }
             }
-            ctx.setOutput("applied", applied);
+            ctx.setOutput("applied", handle >= 0);
+            ctx.setOutput("handle", handle);
             ctx.flow("next");
+        }
+
+        /**
+         * <b>Who is applying it</b> — the script's own body, always, never the receiver.
+         *
+         * <p>⚠️ Read off {@link ScriptContext#owner()} rather than through the {@code target} pin,
+         * which is the receiver. They are the same object in the common case and that is exactly why
+         * this has to be written down: the day they differ is the day a source-side capture starts
+         * reading the wrong stats, and nothing about the graph would look different.
+         */
+        @Nullable
+        private static AbilitySystemComponent sourceOf(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            return context == null ? null : AbilitySystems.of(context.owner());
+        }
+
+        /**
+         * Where the effect came from: this body as instigator and causer, the ability the run is
+         * inside if it is inside one, and the hit it is answering if it is answering one.
+         */
+        private static EffectContext contextFrom(@Nullable AbilitySystemComponent source,
+                                                 @Nullable ScriptContext context) {
+            net.minecraft.world.entity.Entity body = bodyOf(source);
+            com.lowdragmc.entitystudio.runtime.combat.Hit hit =
+                    context == null ? null : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
+            // ⚠️ instigator == causer here and will not always be: the causer is what physically did
+            // it, which for a thrown weapon is the projectile. The day a projectile applies an effect
+            // it names itself here, and everything downstream already reads the two apart.
+            return EffectContext.from(body, body).withHit(hit);
+        }
+
+        /**
+         * The number {@code AGGREGATE_BY_SOURCE} stacking counts by: the applier's entity id, or
+         * {@code 0} for "nobody", which is what an effect with no identifiable source gets.
+         */
+        private static int sourceId(@Nullable AbilitySystemComponent source) {
+            net.minecraft.world.entity.Entity body = bodyOf(source);
+            return body == null ? 0 : body.getId();
         }
 
         /**
@@ -174,11 +265,136 @@ public final class EsEffectNodes {
             }
             return ScriptTargets.abilitySystem(ctx, EsScriptEnv.contextOf(ctx), "Apply Effect");
         }
+    }
 
-        @Nullable
-        private static EffectDef resolve(AbilitySystemComponent system, String ref) {
-            PrefabInstance tree = system.owner() == null ? null : system.owner().tree();
-            return tree == null ? null : tree.assets().effect(ref);
+    /**
+     * <b>Remove Effect</b> — takes one off by the handle {@code Apply Effect} handed back.
+     *
+     * <p>Unreal's {@code RemoveActiveGameplayEffect}. By handle rather than by reference because
+     * that is the only form that can mean <i>this</i> one: two copies of the same asset from two
+     * casters are two active effects, and a graph that dispels "the poison" without saying which has
+     * picked one at random.
+     */
+    @NodeAttribute(name = "es_remove_effect", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class RemoveEffect extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        /** Whose; unwired, the script's own body. */
+        @InputPort
+        public ESTarget target;
+        /** The handle {@code Apply Effect} gave out. */
+        @InputPort
+        public int handle;
+        /** Whether there was one with that handle to take off. */
+        @OutputPort
+        public boolean removed;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = systemOf(ctx, "Remove Effect");
+            int handle = ctx.getInput("handle", Integer.class, 0);
+            boolean removed = false;
+            if (system != null && handle > 0) {
+                if (!system.isAuthority()) {
+                    ESRpc.warnOnce("remove-effect-client",
+                            "Remove Effect ran on a client and did nothing: the effect list is the "
+                                    + "server's. Gate the graph on Has Authority.");
+                } else {
+                    removed = system.removeEffect(handle);
+                }
+            }
+            ctx.setOutput("removed", removed);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Cure</b> — takes off every effect whose <b>asset tags</b> match a query.
+     *
+     * <p>Unreal's {@code RemoveActiveEffectsWithGrantedTags} family, and the node an antidote is
+     * made of. ⚠️ The query runs against the effect's own {@code AssetTags} component, not against
+     * what it grants the body: "cure poison" is a statement about which effects are poisons, and an
+     * effect that merely happens to grant {@code state.poisoned} while being a curse is not one.
+     */
+    @NodeAttribute(name = "es_remove_effects_matching", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class RemoveEffectsMatching extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        /** Whose; unwired, the script's own body. */
+        @InputPort
+        public ESTarget target;
+        /** How many came off. */
+        @OutputPort
+        public int removed;
+
+        @Override
+        protected void onDefineDynamicPorts(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            ctx.addInputPort(EsTagNodes.QUERY_PIN, EsTagTypeHandles.TAG_QUERY).withDefaultValue("").build();
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = systemOf(ctx, "Remove Effects Matching");
+            var query = com.lowdragmc.entitystudio.core.tags.GameplayTagQuery
+                    .tryParse(ctx.getInput(EsTagNodes.QUERY_PIN, String.class, ""));
+            int removed = 0;
+            if (system != null && query != null) {
+                if (!system.isAuthority()) {
+                    ESRpc.warnOnce("remove-effects-client",
+                            "Remove Effects Matching ran on a client and did nothing: the effect "
+                                    + "list is the server's. Gate the graph on Has Authority.");
+                } else {
+                    removed = system.effects().removeMatching(query);
+                }
+            }
+            ctx.setOutput("removed", removed);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Effect Stacks</b> — how many stacks of one effect a body is carrying, {@code 0} for none.
+     *
+     * <p>Unreal's {@code GetGameplayEffectCount}, and the "has it?" predicate as well: an author who
+     * only wants the yes/no compares it to zero, which is one node fewer than a pair that disagree
+     * about what "has" means when there are two copies of it.
+     *
+     * <p>⚠️ Pure and fine on either side — but a client's list is only what the authority last told
+     * it, which today is nothing (doc 33 §12: the active list is not on the wire until M4). A client
+     * reads 0 for an effect the server knows is there, so a client-side gate written on this reads
+     * as "not poisoned" rather than as an error. Said here because the alternative is finding it out
+     * from a UI that never lights up.
+     */
+    @NodeAttribute(name = "es_effect_stacks", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class EffectStacks extends AnnotatedNode {
+        /** Whose; unwired, the script's own body. */
+        @InputPort
+        public ESTarget target;
+        /** Which effect — the same asset pin {@code Apply Effect} carries. */
+        @SuppressWarnings("unused")
+        public String effect = "";
+        @OutputPort
+        public int stacks;
+
+        @Override
+        protected void onDefineDynamicPorts(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            defineEffectPin(ctx);
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AbilitySystemComponent system = systemOf(ctx, "Effect Stacks");
+            String ref = ctx.getInput(EFFECT_PIN, String.class, "");
+            // ⚠️ Through the component, not by comparing the reference to an id here: an id is the
+            // reference CASE-FOLDED (EffectDef.idOf), so the obvious equals() is silently false for
+            // every asset an author named with a capital letter.
+            ctx.setOutput("stacks", system == null || ref == null ? 0 : system.effectStacks(ref));
         }
     }
 

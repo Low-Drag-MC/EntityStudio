@@ -214,6 +214,26 @@ public final class ESCommands {
             for (var spec : system.abilities()) {
                 line.append("  ").append(spec.def().id()).append(spec.isActive() ? "[active]" : "[ready]");
             }
+            // ⚠️ Effects and tags after the numbers, because "why is it going down" is the question
+            // an attribute listing raises and cannot answer: a damage-over-time is three seconds of
+            // an attribute moving on its own, and without its line the reading looks like a bug.
+            for (var effect : system.active()) {
+                line.append("  ").append(effect.def().id());
+                if (effect.stacks() > 1) {
+                    line.append(" x").append(effect.stacks());
+                }
+                if (effect.def().duration()
+                        == com.lowdragmc.entitystudio.core.effects.EffectDuration.HAS_DURATION) {
+                    line.append(String.format(" %.1fs", effect.remainingSeconds()));
+                }
+                if (effect.isInhibited()) {
+                    line.append("[dormant]");
+                }
+            }
+            var owned = system.ownedTags();
+            if (!owned.isEmpty()) {
+                line.append("  tags ").append(owned);
+            }
             String text = line.toString();
             context.getSource().sendSuccess(() -> Component.literal(text), false);
             shown++;

@@ -652,4 +652,34 @@ class ActiveEffectsTest {
         body.effects.apply(new EffectSpec(scaled, 5, EffectContext.NONE, null), 0);
         assertEquals(15f, body.health(), EPS, "at level 5 it is 5");
     }
+
+    /**
+     * ⚠️⚠️ <b>A tick has to say whether it did anything.</b> Our replication is announced, not
+     * diffed: the owner marks its state dirty when told to, and a periodic effect is the one thing
+     * that moves a replicated number with nobody calling a method on the component. A tick that
+     * answered false while it executed something would leave every other copy of the body frozen at
+     * the health it had when the poison landed — with no error anywhere, because the authority's own
+     * number is right.
+     */
+    @Test
+    void aTickSaysWhetherAnythingHappened() {
+        Body body = new Body();
+        EffectDef poison = EffectDef.builder("es:poison").lasting(2.5f).every(1f, false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+
+        assertFalse(body.effects.tick(0.5f), "nothing on the body, nothing to announce");
+        body.effects.apply(EffectSpec.of(poison), 0);
+        assertFalse(body.effects.tick(0.5f), "half a second in, the clock has only moved");
+        assertTrue(body.effects.tick(0.5f), "and now it has bitten");
+        assertEquals(19f, body.health(), EPS);
+
+        assertFalse(body.effects.tick(0.5f), "quiet again between bites");
+        assertTrue(body.effects.tick(0.5f), "second bite");
+        assertEquals(18f, body.health(), EPS);
+        // ⚠️ True with no bite on it: expiry gives a lasting effect's modifiers back, which is a
+        // number moving for everyone watching just as much as a bite is.
+        assertTrue(body.effects.tick(0.5f), "and the clock running out is a change too");
+        assertTrue(body.effects.list().isEmpty(), "gone");
+        assertFalse(body.effects.tick(0.5f), "and an empty body is quiet for good");
+    }
 }

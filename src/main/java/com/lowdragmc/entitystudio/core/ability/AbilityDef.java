@@ -46,8 +46,17 @@ public record AbilityDef(String id, String event) {
             Codec.STRING.optionalFieldOf("event", "").forGetter(AbilityDef::event)
     ).apply(instance, AbilityDef::new));
 
+    /**
+     * <b>A reference, as an id</b> — case-folded; see {@code EffectDef.idOf} for why the id is not
+     * simply the reference and why every comparison has to come through a method rather than an
+     * {@code equals} on a raw string.
+     */
+    public static String idOf(String ref) {
+        return ref == null ? "" : ref.toLowerCase(Locale.ROOT);
+    }
+
     public AbilityDef {
-        id = id == null ? "" : id.toLowerCase(Locale.ROOT);
+        id = idOf(id);
         event = event == null ? "" : event;
     }
 

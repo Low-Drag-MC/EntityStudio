@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
@@ -15,7 +17,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Press the key three times and it is dead</b> — the whole of M1 (doc 33 §6.1b), in the world.
+ * <b>Press the key three times and it is dead</b> — the whole of M1 (doc 33 §6.1b), in the world,
+ * and then {@link #poison} for M2's half: an effect that lasts, ticks, tags and stacks.
  *
  * <p>Every layer under this is unit-tested and every one of them can be green while this fails,
  * because what this is about is the <b>chain</b>: a key bound to an action, an action a script
@@ -108,9 +111,153 @@ public class GasScenario implements UIScenario {
             return Math.abs(health - (START - 3 * DAMAGE)) < 1e-3f;
         });
 
+        poison(s);
+
         s.server("take it off", sc -> sc.server().getCommands().performPrefixedCommand(
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                 "es unmount @s body"));
+    }
+
+    /**
+     * <b>The second key</b> — everything M2 added, in one effect: it lasts, it bites on a clock, it
+     * holds a tag while it is on, and a second press stacks rather than starting a second copy.
+     *
+     * <p>Two runs, because they prove different things and only one of them can be exact arithmetic:
+     *
+     * <ol>
+     *   <li><b>One press, left alone to expire.</b> The total is the assertion —
+     *       {@value GasExample#POISON_BITES} health over five and a half seconds, no more and no
+     *       fewer. Fewer means a tick was swallowed by a long frame (which is what the {@code while}
+     *       in {@code ActiveEffects.tick} is there to prevent); more means it double-ticked, or that
+     *       a periodic effect's modifiers went into the aggregator as well as being executed — the
+     *       bug this line caught the first time it was run.</li>
+     *   <li><b>Two presses in quick succession.</b> Here the total is <i>not</i> deterministic (where
+     *       the second press falls inside the tick clock decides how many bites are doubled), so
+     *       nothing asserts one: what is asserted is the stack count itself, and that the next bite
+     *       after it takes exactly two — which is the stacked magnitude
+     *       ({@code bias + (magnitude − bias) × stacks}) rather than the arithmetic around it.</li>
+     * </ol>
+     */
+    private static void poison(ScenarioBuilder s) {
+        s.step("press H", ctx -> HeldKeys.raw(GasExample.POISON_KEY))
+                .settleMs(120)
+                .step("let go of H", ctx -> HeldKeys.release(ctx.mc().player))
+                .settleMs(400);
+
+        float afterFirstBite = START - 3 * DAMAGE - DAMAGE;
+        s.timeoutMs(10_000).waitUntil("the poison bit once on application",
+                ctx -> Math.abs(health(ctx) - afterFirstBite) < 1e-3f);
+        s.check("and it is ON the body, not spent", ctx -> {
+            var effect = poisonOn(ctx);
+            if (effect == null) {
+                ctx.log("nothing active; an instant effect would read exactly like this");
+                return false;
+            }
+            ctx.log("active " + effect.def().id() + " x" + effect.stacks()
+                    + ", " + effect.remainingSeconds() + "s left");
+            return effect.stacks() == 1 && effect.remainingSeconds() > 0f;
+        });
+        // ⚠️ The tag is the one thing here that no attribute reading can stand in for: a gate that
+        // refuses to let a poisoned body drink is written against this, not against health.
+        s.check("and it holds " + GasExample.POISONED_TAG + " while it is on", ctx -> {
+            AbilitySystemComponent system = serverSystem(ctx);
+            ctx.log("owned tags " + (system == null ? "-" : system.ownedTags()));
+            return system != null && system.hasTag(GameplayTag.of(GasExample.POISONED_TAG));
+        });
+        s.screenshot("30_poisoned");
+
+        float afterExpiry = START - 3 * DAMAGE - GasExample.POISON_BITES * DAMAGE;
+        s.timeoutMs(20_000).waitUntil("it ran out on its own", ctx -> poisonOn(ctx) == null);
+        s.check("having taken exactly " + GasExample.POISON_BITES + " health", ctx -> {
+            ctx.log("the server says " + health(ctx) + ", expected " + afterExpiry);
+            return Math.abs(health(ctx) - afterExpiry) < 1e-3f;
+        });
+        s.check("and the tag went with it", ctx -> {
+            AbilitySystemComponent system = serverSystem(ctx);
+            ctx.log("owned tags " + (system == null ? "-" : system.ownedTags()));
+            return system != null && !system.hasTag(GameplayTag.of(GasExample.POISONED_TAG));
+        });
+        // ⚠️⚠️ The client again, and for a reason the three presses could not raise: a periodic
+        // effect moves a replicated number with nobody calling a method on the component, and every
+        // server-side reading above stays right whether or not any of it left the server.
+        // ⚠️ What this pins is that the number arrives — NOT that the tick announced it. ESStateSync
+        // audits every component every 64 ticks and sends whatever it finds, so a body whose tick
+        // said nothing still gets here about three seconds late; a mutation of the announcement
+        // survived this check for exactly that reason. The announcement itself is asserted in
+        // AttributeGameTest, where the dirty flag is a reading rather than a race.
+        s.timeoutMs(10_000).waitUntil("and the client was told about every bite", ctx -> {
+            AbilitySystemComponent system = AbilitySystems.of(ctx.mc().player);
+            return system != null
+                    && Math.abs(system.attribute(AttributeSets.HEALTH) - afterExpiry) < 1e-3f;
+        });
+        s.check("the client agrees with the server", ctx -> {
+            AbilitySystemComponent system = AbilitySystems.of(ctx.mc().player);
+            ctx.log("client " + (system == null ? "-" : system.attribute(AttributeSets.HEALTH))
+                    + ", server " + health(ctx));
+            return system != null
+                    && Math.abs(system.attribute(AttributeSets.HEALTH) - health(ctx)) < 1e-3f;
+        });
+
+        // ---- and again, twice, for the stack ----
+        s.step("press H again", ctx -> HeldKeys.raw(GasExample.POISON_KEY))
+                .settleMs(120)
+                .step("let go of H again", ctx -> HeldKeys.release(ctx.mc().player))
+                .settleMs(200);
+        s.timeoutMs(10_000).waitUntil("the second poison is on", ctx -> poisonOn(ctx) != null);
+        s.step("press H a third time", ctx -> HeldKeys.raw(GasExample.POISON_KEY))
+                .settleMs(120)
+                .step("let go", ctx -> HeldKeys.release(ctx.mc().player))
+                .settleMs(400);
+
+        s.timeoutMs(10_000).waitUntil("the second press stacked rather than starting a second copy",
+                ctx -> {
+                    var effect = poisonOn(ctx);
+                    return effect != null && effect.stacks() == 2 && activeCount(ctx) == 1;
+                });
+        s.check("two stacks, one effect", ctx -> {
+            var effect = poisonOn(ctx);
+            ctx.log("active " + activeCount(ctx) + " effect(s), stacks "
+                    + (effect == null ? "-" : effect.stacks()));
+            return effect != null && effect.stacks() == 2 && activeCount(ctx) == 1;
+        });
+
+        // ⚠️ Read the health first and compare against that reading, not against a running total:
+        // how many bites the single-stack poison got in before the second press is exactly the thing
+        // this run cannot pin down.
+        s.step("note what it is now", ctx -> ctx.put("es.gas.before", health(ctx)));
+        s.timeoutMs(10_000).waitUntil("the next bite", ctx -> {
+            Object before = ctx.get("es.gas.before");
+            return before instanceof Float was && Math.abs(health(ctx) - was) > 1e-3f;
+        });
+        s.check("took two, not one — the stacked magnitude", ctx -> {
+            float was = ctx.get("es.gas.before") instanceof Float value ? value : Float.NaN;
+            float now = health(ctx);
+            ctx.log("from " + was + " to " + now);
+            return Math.abs((was - now) - 2 * DAMAGE) < 1e-3f;
+        });
+        s.timeoutMs(20_000).waitUntil("and it too ran out", ctx -> poisonOn(ctx) == null);
+        s.screenshot("40_poison_gone");
+    }
+
+    /**
+     * The poison on the server's copy, or null when there is none.
+     *
+     * <p>⚠️ By reference and not "the first one there": this asks for the poison rather than for
+     * whatever happens to be on the body, which is what lets the same helper answer "it went away".
+     * ⚠️⚠️ Through {@code effectNamed} rather than comparing the reference to an id here — an id is
+     * the reference <b>case-folded</b>, and the obvious {@code equals} was false for every run of
+     * this scenario until the world said so ({@code GasDemoPoison} against {@code gasdemopoison}).
+     */
+    @Nullable
+    private static ActiveEffect poisonOn(TestContext ctx) {
+        AbilitySystemComponent system = serverSystem(ctx);
+        var built = built(ctx);
+        return system == null || built == null ? null : system.effectNamed(built.poisonEffectRef());
+    }
+
+    private static int activeCount(TestContext ctx) {
+        AbilitySystemComponent system = serverSystem(ctx);
+        return system == null ? -1 : system.active().size();
     }
 
     /**

@@ -3,13 +3,21 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
+import com.lowdragmc.entitystudio.core.effects.CustomMagnitudes;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsTagNodes;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -41,8 +49,23 @@ public class EffectNodesGameTest {
     private static final String SCRIPT_REF = "estest:effect_script";
     private static final String DAMAGE_REF = "estest:damage_one";
     private static final String BUFF_REF = "estest:a_buff";
+    /**
+     * ⚠️⚠️ <b>Deliberately mixed case.</b> A definition's id is its reference <b>case-folded</b>
+     * ({@code EffectDef.idOf}), so any code that compares a typed reference to an id with a plain
+     * {@code equals} works for every all-lowercase test asset and fails for every asset an author
+     * named with a capital letter. That is exactly how it shipped: three world assertions and a
+     * script node were all comparing raw strings, and only {@code es_gas} — whose assets are called
+     * {@code GasDemoPoison} — ever said so.
+     */
+    private static final String POISON_REF = "estest:A_Poison";
     /** Names nothing in the library — a typo, or an asset renamed under a graph that still points at it. */
     private static final String MISSING_REF = "estest:no_such_effect";
+    private static final String BY_ATTACK_REF = "estest:by_attack_power";
+    private static final String STRIKE_EVENT = "strike";
+    /** What a cure asks for, and what only the poison carries. */
+    private static final String POISON_TAG = "effect.poison";
+    /** A magnitude that is nothing but the level, so that "did the level arrive" has one reading. */
+    private static final String PER_LEVEL = "estest:per_level";
 
     /** The author's first effect: one health, gone. */
     private static EffectDef damageOne() {
@@ -50,11 +73,42 @@ public class EffectNodesGameTest {
                 EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
     }
 
-    /** One this build cannot apply yet, so that "refused" is a thing the graph can observe. */
+    /** One that lasts, so "held rather than spent" is a thing the graph can observe. */
     private static EffectDef lastingBuff() {
         return EffectDef.builder(BUFF_REF).lasting(5f)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f))
                 .build();
+    }
+
+    /**
+     * One that lasts, stacks twice, carries an asset tag a cure can ask for, and whose magnitude is
+     * <b>the level</b> — so one effect answers four of M2's questions at once.
+     */
+    private static EffectDef poison() {
+        CustomMagnitudes.define(PER_LEVEL, (level, source, target, caller) -> -level);
+        return EffectDef.builder(POISON_REF).lasting(30f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_FINAL,
+                        EffectMagnitude.custom(PER_LEVEL)))
+                .component(new EffectComponents.AssetTags(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.ofNames(List.of(POISON_TAG))))
+                .build();
+    }
+
+    /**
+     * <b>Damage that scales with the attacker's attack power</b> — the one effect whose result
+     * depends on <i>whose</i> numbers were read, and therefore the only one that can tell
+     * {@code ApplyGameplayEffectToTarget} from {@code ToSelf}.
+     */
+    private static EffectDef byAttackPower() {
+        return EffectDef.instant(BY_ATTACK_REF,
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(-1f, new AttributeCapture(
+                                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(
+                                                AttributeSets.ATTACK_POWER),
+                                        AttributeCapture.Side.SOURCE,
+                                        AttributeCapture.Calculation.MAGNITUDE, true),
+                                0f, 0f)));
     }
 
     /**
@@ -95,12 +149,149 @@ public class EffectNodesGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
+    /**
+     * <b>The level pin, the stack count and the reading node, in one graph.</b>
+     *
+     * <pre>
+     *   [begin] Apply(poison, level 3) → Apply(poison, level 3) → Apply(poison, level 3)
+     *   [tick]  Effect Stacks(poison) → stacks
+     * </pre>
+     *
+     * Three applications and a limit of two, so the third is the one that proves a limit is a limit.
+     */
+    private static CompoundTag stackingScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel previous = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        for (int i = 0; i < 3; i++) {
+            NodeModel apply = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200 + i * 300, 0));
+            setInputConstant(apply, EsEffectNodes.EFFECT_PIN, POISON_REF);
+            setInputConstant(apply, "level", 3);
+            wire(model, previous, "next", apply, "trigger");
+            previous = apply;
+        }
+
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
+        NodeModel count = addNode(model, EsEffectNodes.EffectStacks.class, new Vector2f(200, 450));
+        setInputConstant(count, EsEffectNodes.EFFECT_PIN, POISON_REF);
+        NodeModel setStacks = setFrom(model, "stacks", count, "stacks", 400, 300);
+        wire(model, tick, "next", setStacks, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>Removal, both ways</b> — by the handle that came back, and by what the effect <i>is</i>.
+     *
+     * <pre>
+     *   [begin] Apply(buff) → Apply(poison) → Remove Effect(poison's handle) → Remove Effects Matching(any(effect.poison))
+     *   [tick]  Effect Stacks(poison) → stacks
+     * </pre>
+     *
+     * ⚠️ The cure runs <b>after</b> the handle has already taken the poison off, so what it reports
+     * is zero — which is the reading that separates "the query matched the poison" from "the query
+     * matched everything", and the buff surviving both is the other half of the same question.
+     *
+     * <p>⚠️⚠️ <b>The buff goes on first, on purpose.</b> With the poison first it is also the first
+     * entry in the body's list, so "took off the one it was handed" and "took off whatever was at
+     * the front" are the same removal and no assertion here can tell them apart — a mutation survived
+     * exactly that way. Second in, the handle has to be read for the right effect to come off.
+     */
+    private static CompoundTag removalScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel buff = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200, 0));
+        setInputConstant(buff, EsEffectNodes.EFFECT_PIN, BUFF_REF);
+        wire(model, begin, "next", buff, "trigger");
+
+        NodeModel poison = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(500, 0));
+        setInputConstant(poison, EsEffectNodes.EFFECT_PIN, POISON_REF);
+        wire(model, buff, "next", poison, "trigger");
+        NodeModel setHandle = setFrom(model, "handle", poison, "handle", 700, -200);
+        wire(model, poison, "next", setHandle, "trigger");
+
+        NodeModel remove = addNode(model, EsEffectNodes.RemoveEffect.class, new Vector2f(900, 0));
+        // ⚠️ Wired, not typed: the handle is a number the graph was handed, and a test that typed a
+        // literal 1 would pass for a node that ignored the pin and took off the first thing it found.
+        wire(model, poison, "handle", remove, "handle");
+        wire(model, setHandle, "next", remove, "trigger");
+        NodeModel setRemoved = setFrom(model, "removed", remove, "removed", 1100, -200);
+        wire(model, remove, "next", setRemoved, "trigger");
+
+        NodeModel cure = addNode(model, EsEffectNodes.RemoveEffectsMatching.class, new Vector2f(1300, 0));
+        setInputConstant(cure, EsTagNodes.QUERY_PIN, "any(" + POISON_TAG + ")");
+        wire(model, setRemoved, "next", cure, "trigger");
+        NodeModel setCured = setFrom(model, "cured", cure, "removed", 1500, -200);
+        wire(model, cure, "next", setCured, "trigger");
+
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
+        NodeModel count = addNode(model, EsEffectNodes.EffectStacks.class, new Vector2f(200, 450));
+        setInputConstant(count, EsEffectNodes.EFFECT_PIN, POISON_REF);
+        NodeModel setStacks = setFrom(model, "stacks", count, "stacks", 400, 300);
+        wire(model, tick, "next", setStacks, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** As {@link #removalScript}, with the cure alone and no handle to take the poison off first. */
+    private static CompoundTag cureScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel poison = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200, 0));
+        setInputConstant(poison, EsEffectNodes.EFFECT_PIN, POISON_REF);
+        wire(model, begin, "next", poison, "trigger");
+        NodeModel buff = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(500, 0));
+        setInputConstant(buff, EsEffectNodes.EFFECT_PIN, BUFF_REF);
+        wire(model, poison, "next", buff, "trigger");
+
+        NodeModel cure = addNode(model, EsEffectNodes.RemoveEffectsMatching.class, new Vector2f(800, 0));
+        setInputConstant(cure, EsTagNodes.QUERY_PIN, "any(" + POISON_TAG + ")");
+        wire(model, buff, "next", cure, "trigger");
+        NodeModel setCured = setFrom(model, "cured", cure, "removed", 1000, -200);
+        wire(model, cure, "next", setCured, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>Two bodies</b>: {@code Custom Event("strike", victim) → Apply Effect(by_attack_power) at
+     * the entity the event was handed}.
+     *
+     * <p>The one graph shape that can tell the two roles apart, and therefore the only one that can
+     * fail the question Unreal's {@code ToTarget}/{@code ToSelf} pair exists to answer.
+     */
+    private static CompoundTag strikeScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel event = addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+        setOption(event, "name", STRIKE_EVENT);
+        // ⚠️ The declaration, not just the name: the event's output pins ARE its parameters, so an
+        // event declared with none has nothing to wire the victim out of.
+        setOption(event, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("victim",
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers
+                        .fromType(net.minecraft.world.entity.Entity.class)))));
+
+        NodeModel strike = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 0));
+        setInputConstant(strike, EsEffectNodes.EFFECT_PIN, BY_ATTACK_REF);
+        wire(model, event, EventParams.portId(0), strike, "entity");
+        wire(model, event, "next", strike, "trigger");
+        NodeModel setApplied = setFrom(model, "applied", strike, "applied", 600, 0);
+        wire(model, strike, "next", setApplied, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     private record Fixture(net.minecraft.world.entity.Entity pig, ScriptComponent script,
                            AbilitySystemComponent system) {
     }
 
     private static Fixture fixture(GameTestHelper helper) {
-        CompoundTag scriptTag = script();
+        return fixture(helper, script());
+    }
+
+    private static Fixture fixture(GameTestHelper helper, CompoundTag scriptTag) {
         buildFloor(helper);
         var pig = pig(helper, new BlockPos(1, 2, 1));
         var assets = withEffects(
@@ -108,6 +299,8 @@ public class EffectNodesGameTest {
                 ref -> switch (ref) {
                     case DAMAGE_REF -> damageOne();
                     case BUFF_REF -> lastingBuff();
+                    case POISON_REF -> poison();
+                    case BY_ATTACK_REF -> byAttackPower();
                     default -> null;
                 });
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
@@ -119,6 +312,16 @@ public class EffectNodesGameTest {
         var root = component.owner();
         return new Fixture(pig, root.getComponent(ScriptComponent.class),
                 root.getComponent(AbilitySystemComponent.class));
+    }
+
+    /** A second body with an ability system and no script — something to be hit. */
+    private static Fixture victim(GameTestHelper helper) {
+        var pig = pig(helper, new BlockPos(3, 2, 3));
+        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"),
+                clipLibrary(ref -> null, ref -> null),
+                root -> root.addComponent(new AbilitySystemComponent()));
+        var root = component.owner();
+        return new Fixture(pig, null, root.getComponent(AbilitySystemComponent.class));
     }
 
     private static void ticks(net.minecraft.world.entity.Entity pig, int times) {
@@ -190,6 +393,115 @@ public class EffectNodesGameTest {
                 Boolean.FALSE.equals(f.script.runner().variable("missingApplied")));
         assertEq(helper, "so only one health was lost in the whole graph", 19f,
                 f.system.attribute(AttributeSets.HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>The level pin reaches the magnitude, and a stack limit is a limit.</b>
+     *
+     * <p>Three things at once, and each of them is invisible without the other two: the magnitude is
+     * nothing but the level, so {@code −3} says the number the graph typed arrived at the asset; the
+     * effect stacks, so {@code −6} says the stack multiplied it; and the third application is
+     * refused, so {@code −9} would say the limit did not hold.
+     *
+     * <p>⚠️ Held, not spent: the base is untouched and the current carries both stacks — which is
+     * what makes a stack count something that can go back down.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theLevelScalesTheMagnitudeAndTheLimitCapsTheStack(GameTestHelper helper) {
+        Fixture f = fixture(helper, stackingScript());
+        ticks(f.pig, 4);
+
+        assertEq(helper, "two stacks, not three", 2,
+                ((Number) f.script.runner().variable("stacks")).intValue());
+        assertEq(helper, "as one active effect", 1, f.system.effects().list().size());
+        assertEq(helper, "the level times the stacks came off the current", 14f,
+                f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "and the base never moved", 20f,
+                f.system.attributes().base(AttributeSets.HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A handle takes off exactly the effect it names</b>, and leaves the other one alone.
+     *
+     * <p>⚠️ The buff surviving is the assertion. "Remove" that removed everything would pass every
+     * reading about the poison and be the worse bug of the two: a cure that also strips your buffs
+     * looks like a balance complaint rather than a missing argument.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHandleTakesOffExactlyThatEffect(GameTestHelper helper) {
+        Fixture f = fixture(helper, removalScript());
+        ticks(f.pig, 4);
+
+        assertTrue(helper, "the handle found something to take off",
+                Boolean.TRUE.equals(f.script.runner().variable("removed")));
+        assertEq(helper, "and nothing answers to the poison any more", 0,
+                ((Number) f.script.runner().variable("stacks")).intValue());
+        // ⚠️ Zero, because the handle had already taken it off — a cure that reported 1 here would
+        // be matching something other than the effect's own asset tags.
+        assertEq(helper, "so the cure after it found nothing left to cure", 0,
+                ((Number) f.script.runner().variable("cured")).intValue());
+        assertEq(helper, "the buff is still on", 1, f.system.effects().list().size());
+        assertEq(helper, "still holding its ceiling up", 30f,
+                f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "and the health the poison was holding down came back", 20f,
+                f.system.attribute(AttributeSets.HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A cure takes off what matches its query and nothing else</b> — the antidote, as one node.
+     *
+     * <p>⚠️ Against the effect's own <b>asset</b> tags, which is what makes "cure poison" a statement
+     * about which effects are poisons rather than about which bodies look poisoned.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCureTakesOffEveryEffectWhoseAssetTagsMatch(GameTestHelper helper) {
+        Fixture f = fixture(helper, cureScript());
+        ticks(f.pig, 4);
+
+        assertEq(helper, "one effect matched the query", 1,
+                ((Number) f.script.runner().variable("cured")).intValue());
+        assertEq(helper, "and the buff, which carries no such tag, stayed", 1,
+                f.system.effects().list().size());
+        assertEq(helper, "with its ceiling still up", 30f,
+                f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "and the poison's modifier gone from the health", 20f,
+                f.system.attribute(AttributeSets.HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>Whose numbers the effect reads</b> — the question Unreal's {@code ToTarget} and
+     * {@code ToSelf} exist to separate, and the one thing about {@code Apply Effect} that no
+     * single-body test can fail.
+     *
+     * <p>The attacker's attack power is 7 and the victim's is 1, and the effect is "take the
+     * <b>source's</b> attack power". Seven means the node treated the script's own body as the
+     * source; one means it read the receiver's, which is the shape a node that only ever applied to
+     * itself would grow into and the bug that would then make every scaling effect in the game read
+     * the wrong stats — while still looking like it worked.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theSourceIsTheScriptsOwnBodyAndTheTargetIsWhoeverWasNamed(GameTestHelper helper) {
+        Fixture attacker = fixture(helper, strikeScript());
+        Fixture victim = victim(helper);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 7f);
+        victim.system.attributes().setBase(AttributeSets.ATTACK_POWER, 1f);
+        ticks(attacker.pig, 2);
+
+        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "and the node says it applied",
+                Boolean.TRUE.equals(attacker.script.runner().variable("applied")));
+        assertEq(helper, "the victim lost the ATTACKER's attack power", 13f,
+                victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "and the attacker lost nothing at all", 20f,
+                attacker.system.attribute(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 }

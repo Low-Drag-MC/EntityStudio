@@ -242,7 +242,6 @@ public final class ScriptTargets {
         return wired(node, PORT);
     }
 
-    /** Whether the named input pin of the node has a wire into it. */
     /**
      * The target's <b>ability system component</b> — what every tag, attribute, effect and ability
      * node acts through — with the one warning they all want when it is missing.
@@ -281,6 +280,7 @@ public final class ScriptTargets {
         return system;
     }
 
+    /** Whether the named input pin of the node has a wire into it. */
     public static boolean wired(@Nullable NodeModel node, String pin) {
         if (node == null) {
             return false;

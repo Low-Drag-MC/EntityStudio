@@ -243,12 +243,20 @@ public final class ActiveEffects {
      * so an effect that has just become suspended does not get one last tick out of it; and removal
      * is decided before expiry, so "cured" beats "ran out" when both happen on the same tick.
      *
+     * <p>⚠️ <b>The return value is not a nicety.</b> Our replication is announced rather than
+     * diffed, and a periodic effect is the one thing in this class that moves a replicated number
+     * without anybody calling a method on the component — so a tick that says nothing happened when
+     * it executed something leaves every client's health frozen at the moment the poison landed,
+     * with the server's copy falling away underneath it and no error anywhere.
+     *
      * @param seconds how long since the last one
+     * @return whether anything happened that the owner has to announce
      */
-    public void tick(float seconds) {
+    public boolean tick(float seconds) {
         if (active.isEmpty()) {
-            return;
+            return false;
         }
+        boolean changed = false;
         for (ActiveEffect effect : List.copyOf(active)) {
             if (!active.contains(effect)) {
                 continue;   // something earlier in this tick removed it
@@ -257,13 +265,14 @@ public final class ActiveEffects {
             var requirements = EffectComponents.first(def, EffectComponents.TargetTagRequirements.class);
 
             if (requirements != null && requirements.shouldRemove(target)) {
-                remove(effect.handle());
+                changed |= remove(effect.handle());
                 continue;
             }
             if (requirements != null) {
                 boolean shouldBeInhibited = !requirements.ongoingMet(target);
                 if (shouldBeInhibited != effect.isInhibited()) {
                     setInhibited(effect, shouldBeInhibited);
+                    changed = true;
                 }
             }
             if (effect.isInhibited()) {
@@ -281,6 +290,7 @@ public final class ActiveEffects {
                         component.onExecuted(target, effect.spec());
                     }
                     effect.setUntilNextTick(effect.untilNextTick() + period);
+                    changed = true;
                 }
             }
 
@@ -288,9 +298,11 @@ public final class ActiveEffects {
                 effect.tickDown(seconds);
                 if (effect.remainingSeconds() <= 0f) {
                     expire(effect);
+                    changed = true;
                 }
             }
         }
+        return changed;
     }
 
     /** What happens when a lasting effect's clock runs out. */

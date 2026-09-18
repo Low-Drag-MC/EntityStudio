@@ -171,4 +171,40 @@ public class AttributeGameTest {
         assertEq(helper, "and nothing moved", 20f, system.attribute(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A periodic bite has to be announced.</b> Replication here is <i>declared</i>
+     * ({@code markStateDirty}) rather than diffed, and a damage-over-time is the one thing in the
+     * whole layer that moves a replicated number with <b>nobody calling a method on the
+     * component</b> — the tick does it from inside. Miss the announcement and the authority's own
+     * number stays right while every watcher's copy is frozen at the health the body had when the
+     * poison landed.
+     *
+     * <p>⚠️⚠️ <b>Why this is asserted here and not in the world.</b> {@code ESStateSync} audits
+     * every component once every 64 ticks and sends whatever it finds, so a client watching a
+     * poisoned body <i>does</i> reach the right number eventually — within about three seconds,
+     * through the safety net, with an error in the log. A world scenario therefore cannot tell the
+     * two apart without racing the audit, and a mutation of the announcement survived exactly that
+     * way. The flag itself is the claim, and it is a reading.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPeriodicBiteIsAnnouncedRatherThanLeftToTheAudit(GameTestHelper helper) {
+        AbilitySystemComponent system = loaded();
+        EffectDef poison = EffectDef.builder("es:test_poison").lasting(30f).every(1f, false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+        system.applyEffectToSelf(poison);
+
+        system.clearStateDirty();
+        system.updateTick(0.5f);
+        assertTrue(helper, "half a period in, nothing has happened and nothing is claimed",
+                !system.isStateDirty());
+        assertEq(helper, "the health has not moved either", 20f,
+                system.attribute(AttributeSets.HEALTH), EPS);
+
+        system.updateTick(0.5f);
+        assertEq(helper, "now it has bitten", 19f, system.attribute(AttributeSets.HEALTH), EPS);
+        assertTrue(helper, "and the component said so", system.isStateDirty());
+        helper.succeed();
+    }
 }

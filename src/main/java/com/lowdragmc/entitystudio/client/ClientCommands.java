@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
+import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
@@ -294,13 +295,16 @@ public class ClientCommands {
                         + "over a slab step and watch the body settle between them. Or leave it to "
                         + "itself: /es spawn " + prefab + "  then  /es walk 2";
             } else if (which == Which.GAS) {
-                var built = com.lowdragmc.entitystudio.gui.editor.example.GasExample.install("Gas");
+                var built = GasExample.install("Gas");
                 prefab = built.prefab().toString();
                 next = "wear it and press G: /es mount @s body " + prefab + " replace  then G, three "
                         + "times. Each press asks the ability system to run the ability, the ability's "
                         + "body applies an effect that takes one health, and /es attr @s reads what is "
                         + "left. Press G again while it is still running and nothing happens — that "
-                        + "refusal is the ability system doing its job, not a lost keystroke";
+                        + "refusal is the ability system doing its job, not a lost keystroke. Then "
+                        + "press H once and read /es attr @s for five seconds: a poison that bites "
+                        + "once a second, holds the tag " + GasExample.POISONED_TAG + " while it is "
+                        + "on, and stacks three deep if you press H again";
             } else if (which == Which.SWORD_STRAFE) {
                 // not oriented to its movement: the body stops turning to face its travel and stays on
                 // the camera — which is what makes the character strafe, and what gives Orientation

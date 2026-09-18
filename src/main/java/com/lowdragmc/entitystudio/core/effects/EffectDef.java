@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -64,8 +65,23 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
                         Stacking.ExpirationPolicy stackExpiration,
                         List<String> overflowEffects, boolean denyOverflowApplication) {
 
+    /**
+     * <b>A reference, as an id</b> — case-folded, and the only correct way to compare a reference an
+     * author typed against {@link #id()}.
+     *
+     * <p>⚠️⚠️ The id <i>is</i> the reference that named it, <b>except for case</b>: a library that
+     * treats {@code Poison} and {@code poison} as one file must not hand out two different effects
+     * for them, so the id is folded here. That makes {@code def.id().equals(ref)} a comparison that
+     * is <b>true for a lowercase reference and false for the same reference typed in the editor</b>
+     * — which is a bug that only shows up on an asset somebody named with a capital letter, and it
+     * shipped twice before this method existed. Every comparison goes through here.
+     */
+    public static String idOf(@Nullable String ref) {
+        return ref == null ? "" : ref.toLowerCase(Locale.ROOT);
+    }
+
     public EffectDef {
-        id = id == null ? "" : id.toLowerCase(Locale.ROOT);
+        id = idOf(id);
         duration = duration == null ? EffectDuration.INSTANT : duration;
         durationMagnitude = durationMagnitude == null ? EffectMagnitude.ZERO : durationMagnitude;
         period = period == null ? EffectMagnitude.ZERO : period;

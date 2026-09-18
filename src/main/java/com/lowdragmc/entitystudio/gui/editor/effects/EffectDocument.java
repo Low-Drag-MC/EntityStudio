@@ -147,6 +147,23 @@ public class EffectDocument implements IConfigurable {
         this.duration = duration == null ? EffectDuration.INSTANT : duration;
     }
 
+    public void setDurationSeconds(float seconds) {
+        this.durationSeconds = seconds;
+    }
+
+    public void setPeriod(float seconds) {
+        this.period = seconds;
+    }
+
+    public void setExecuteOnApplication(boolean now) {
+        this.executeOnApplication = now;
+    }
+
+    public void setStacking(Stacking.Type type, int limit) {
+        this.stacking = type == null ? Stacking.Type.NONE : type;
+        this.stackLimit = Math.max(0, limit);
+    }
+
     /** The live rows — an editor adds to and removes from this list. */
     public List<Row> rows() {
         return rows;

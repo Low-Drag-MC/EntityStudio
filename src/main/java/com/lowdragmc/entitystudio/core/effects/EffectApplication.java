@@ -4,11 +4,13 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 
 /**
- * <b>Putting an effect on somebody.</b>
+ * <b>The instant arithmetic, for a caller that has attributes and no body.</b>
  *
- * <p>M1 knows one duration. {@link EffectDuration#INSTANT} moves base values and is finished;
- * lasting effects hold modifiers and need an active list, a clock, stacking rules and an inhibit
- * state, which is M2 (doc 33 §6.1b).
+ * <p>{@link EffectDuration#INSTANT} moves base values and is finished, which is the one case that
+ * needs nothing but a container. Everything that <b>lasts</b> holds modifiers instead and needs an
+ * active list, a clock, stacking rules and an inhibit state — that is {@link ActiveEffects}, and an
+ * effect with a duration handed to this class is turned away with a warning rather than quietly
+ * applied as if it were instant.
  */
 public final class EffectApplication {
 

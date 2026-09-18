@@ -1,4 +1,5 @@
-"""Mutation check for the gameplay ability system (doc 33 §6.1b, M1: attributes, effects, abilities).
+"""Mutation check for the gameplay ability system (doc 33 §11/§12 — M1 and M2: attributes, the
+whole effect layer, abilities).
 
     python tools/mutate_gas.py             # the JUnit table   (seconds each)
     python tools/mutate_gas.py --gametest  # the GameTest table (one full run each, ~35 s)
@@ -24,9 +25,13 @@ this one, run.
   * **The on-demand resolution's caching.** ``AssetFile.Cache`` re-reads when the file's timestamp
     moves. Only a test that writes a file twice can see that, and the effect path has no such test
     yet — what IS covered is that a reference resolves at all, and that a missing one is refused.
-  * **Lasting effects.** Everything about duration, periods, stacking and inhibition is M2. The one
-    entry here about them asserts only that this build REFUSES them rather than applying them as if
-    they were instant, which is the promise M1 actually makes.
+  * **Effect replication.** The active list is not on the wire (M4), so nothing here covers a
+    watcher seeing somebody else's buffs. What IS covered is that an attribute a periodic effect
+    moved is announced — in the GameTest table, because the world cannot see it: ``ESStateSync``
+    audits every component every 64 ticks and sends whatever it finds, so a missing announcement
+    still reaches the client ~3 s late and every world assertion passes.
+  * **Executions.** ``UGameplayEffectExecutionCalculation`` is not built; the CUSTOM magnitude is
+    its single-value form and is covered.
 """
 import pathlib
 import importlib.util
@@ -41,6 +46,7 @@ ATTR = "src/main/java/com/lowdragmc/entitystudio/core/attributes/"
 FX = "src/main/java/com/lowdragmc/entitystudio/core/effects/"
 ASC = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/AbilitySystemComponent.java"
 CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/EffectCodec.java"
+NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsEffectNodes.java"
 
 AGG_SUITE = "*AggregatorTest*"
 ATTR_SUITE = "*AttributeContainerTest*"
@@ -177,7 +183,7 @@ MUTATIONS = [
      "an unmet ongoing requirement removes the effect instead of suspending it",
      FX + "ActiveEffects.java",
      "                if (shouldBeInhibited != effect.isInhibited()) {\n"
-     "                    setInhibited(effect, shouldBeInhibited);\n                }",
+     "                    setInhibited(effect, shouldBeInhibited);\n                    changed = true;\n                }",
      "                if (shouldBeInhibited) {\n                    remove(effect.handle());\n"
      "                    continue;\n                }"),
     (ENGINE_SUITE,
@@ -244,6 +250,25 @@ MUTATIONS = [
      "        return targetTags.isEmpty() || (target != null && target.hasAll(targetTags));",
      "        return true;"),
 
+    # ---- what a tick announces, which is the only reason anybody else sees a poison ----
+    (ENGINE_SUITE,
+     "a tick that executed a periodic effect reports that nothing happened, so no other copy of the "
+     "body is ever told the number moved",
+     FX + "ActiveEffects.java",
+     "                    effect.setUntilNextTick(effect.untilNextTick() + period);\n"
+     "                    changed = true;",
+     "                    effect.setUntilNextTick(effect.untilNextTick() + period);"),
+    (ENGINE_SUITE,
+     "an effect running out is not announced, so the modifiers it gave back are given back only here",
+     FX + "ActiveEffects.java",
+     "                    expire(effect);\n                    changed = true;",
+     "                    expire(effect);"),
+    (ENGINE_SUITE,
+     "every tick announces a change, so a body with one buff on it replicates on every frame forever",
+     FX + "ActiveEffects.java",
+     "        boolean changed = false;",
+     "        boolean changed = true;"),
+
     # ---- the file format ----
     (CODEC_SUITE,
      "the operator is written by ordinal, which reordering the enum would then change the meaning of",
@@ -293,11 +318,70 @@ GAMETEST_MUTATIONS = [
     #     short-circuits before it, so that line is never reached from this path.
     # The claim is "a missing reference is not reported as success", so the mutation has to be the
     # node reporting success.
+    # ⚠️ A THIRD equivalent form, found when M2 re-anchored this: `applied = true;` used to be the
+    # local the node reports, and after the rewrite it is the node's own @OutputPort FIELD, which
+    # nothing reads — the mutant compiled, changed nothing and survived. What the node reports is the
+    # handle, so the mutation has to move that.
     ("an effect reference that resolves to nothing is reported as applied",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsEffectNodes.java",
+     NODES,
      "                if (def == null) {\n                    ESRpc.warnOnce(\"apply-effect-missing:\" + ref,",
-     "                if (def == null) {\n                    applied = true;\n"
+     "                if (def == null) {\n                    handle = 0;\n"
      "                    ESRpc.warnOnce(\"apply-effect-missing:\" + ref,"),
+
+    # ---- M2's node surface: the level, the handle, the query ----
+    ("the level pin is ignored and everything applies at level 1",
+     NODES,
+     "                            ctx.getInput(\"level\", Integer.class, 1),",
+     "                            1,"),
+    ("Apply Effect hands back a handle that is not the one it made, so nothing can be taken off again",
+     NODES,
+     "            ctx.setOutput(\"handle\", handle);",
+     "            ctx.setOutput(\"handle\", handle > 0 ? handle + 1 : handle);"),
+    ("Remove Effect takes off the first thing on the body rather than the one it was handed",
+     NODES,
+     "                    removed = system.removeEffect(handle);",
+     "                    removed = !system.effects().list().isEmpty()\n"
+     "                            && system.removeEffect(system.effects().list().get(0).handle());"),
+    ("a cure matches every effect rather than the ones its query names",
+     NODES,
+     "                    removed = system.effects().removeMatching(query);",
+     "                    removed = system.effects().list().size();\n"
+     "                    system.effects().clear();"),
+    ("Effect Stacks reports one for an effect that is on the body, however many stacks it has",
+     ASC,
+     "            if (effect.def().id().equals(wanted)) {\n                stacks += effect.stacks();\n            }",
+     "            if (effect.def().id().equals(wanted)) {\n                stacks = 1;\n            }"),
+    # ⚠️ Only an asset named with a capital letter can fail this, which is why POISON_REF in the
+    # game test is mixed case on purpose. It shipped this way.
+    ("a reference is compared to an id without case-folding, so every asset named with a capital "
+     "letter reads as 'not on the body'",
+     ASC,
+     "        String wanted = EffectDef.idOf(ref);\n        int stacks = 0;",
+     "        String wanted = ref == null ? \"\" : ref;\n        int stacks = 0;"),
+    ("a stack limit does not cap, so the third application is a third stack",
+     FX + "ActiveEffects.java",
+     "        boolean atLimit = def.stackLimit() > 0 && effect.stacks() >= def.stackLimit();",
+     "        boolean atLimit = false;"),
+    # ⚠️ These two are the ToTarget/ToSelf question, and only the two-body test can fail either:
+    # with one body the source and the receiver are the same object, so both mutants are EQUIVALENT
+    # there and every single-body assertion stays green.
+    ("the effect applies with the receiver as its own source, so a source-side capture reads the "
+     "victim's numbers",
+     NODES,
+     "                            source == null ? null : source.attributes()), sourceId(source));",
+     "                            system.attributes()), sourceId(source));"),
+    ("the effect is looked up in the RECEIVER's library, so what you hit decides whether your attack "
+     "exists",
+     NODES,
+     "                EffectDef def = resolve(source != null ? source : system, ref);",
+     "                EffectDef def = resolve(system, ref);"),
+    # ⚠️⚠️ Here rather than in the world table, where it SURVIVED: ESStateSync audits every component
+    # every 64 ticks and sends whatever it finds, so a client watching a poisoned body reaches the
+    # right number anyway, ~3 s late, through the safety net. Only the flag itself separates them.
+    ("a periodic tick is never announced, so every other copy of the body waits for the audit",
+     ASC,
+     "        if (isAuthority() && effects.tick(deltaSeconds)) {",
+     "        if (isAuthority() && effects.tick(deltaSeconds) && false) {"),
 ]
 
 
@@ -335,6 +419,49 @@ UITEST_MUTATIONS = [
      EXAMPLE,
      "        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());",
      "        { }"),
+
+    # ---- M2's half: the effect that lasts. Each of these is a different way for "the poison did
+    # nothing visible" to be true, and from the world they all look the same.
+    ("es_gas",
+     "the second key is never bound, so H reaches nothing",
+     EXAMPLE,
+     "        context.bind(new InputBinding(KeySpec.raw(POISON_KEY), new InputMappingDef(poisonActionRef)));",
+     "        { }"),
+    ("es_gas",
+     "a periodic effect's modifiers go into the aggregator as well as being executed, so every bite "
+     "is counted twice",
+     FX + "ActiveEffects.java",
+     "        if (effect.def().isPeriodic()) {\n            return;\n        }",
+     "        { }"),
+    ("es_gas",
+     "the tick clock is never wound back, so a poison bites once and then only counts down",
+     FX + "ActiveEffects.java",
+     "                    effect.setUntilNextTick(effect.untilNextTick() + period);",
+     "                    effect.setUntilNextTick(Float.MAX_VALUE);"),
+    # ⚠️ NOT here: `while` → `if` in the periodic loop. It is in the JUnit table above, where a
+    # three-second frame can be handed to tick() on purpose; in the world the server's own tick is
+    # 50 ms against a one-second period, so the loop never runs twice and the mutant is EQUIVALENT.
+    ("es_gas",
+     "an expiring effect leaves the tag it granted on the body for good",
+     FX + "EffectComponents.java",
+     "            if (!active.isInhibited()) {\n                for (GameplayTag tag : tags) {\n"
+     "                    target.removeTag(tag, 1);\n                }\n            }",
+     "            { }"),
+    ("es_gas",
+     "a second application starts a second copy rather than stacking onto the one that is there",
+     FX + "ActiveEffects.java",
+     "        ActiveEffect existing = def.stacking() == Stacking.Type.NONE ? null : findStack(def, sourceId);",
+     "        ActiveEffect existing = null;"),
+    ("es_gas",
+     "a stack does not multiply what the effect does, so two stacks bite as hard as one",
+     FX + "ActiveEffects.java",
+     "        float bias = op.bias();\n        return bias + (magnitude - bias) * stacks;",
+     "        return magnitude;"),
+    # ⚠️⚠️ NOT here: "a periodic tick is never announced". It SURVIVED in the world and the reason is
+    # worth keeping — `ESStateSync` audits every component once every 64 ticks and sends whatever it
+    # finds, so the client reaches the right health anyway, about three seconds late, with an error
+    # in the log. The scenario would have to race the audit to see it. The entry lives in the
+    # GameTest table, where the dirty flag itself is a reading.
 ]
 
 

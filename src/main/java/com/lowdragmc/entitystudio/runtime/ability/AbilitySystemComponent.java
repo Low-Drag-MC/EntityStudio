@@ -482,13 +482,48 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
     /** The first grant of the ability with this id, or null — what a script node's name resolves to. */
     @Nullable
     public AbilitySpec abilityNamed(String id) {
-        String wanted = id == null ? "" : id.toLowerCase(java.util.Locale.ROOT);
+        String wanted = AbilityDef.idOf(id);
         for (AbilitySpec spec : abilities) {
             if (spec.def().id().equals(wanted)) {
                 return spec;
             }
         }
         return null;
+    }
+
+    /**
+     * The first active effect this reference names, or null — the effect half of
+     * {@link #abilityNamed}, and for the same reason: a reference an author typed is not an id until
+     * it has been through {@link EffectDef#idOf}.
+     */
+    @Nullable
+    public ActiveEffect effectNamed(String ref) {
+        String wanted = EffectDef.idOf(ref);
+        for (ActiveEffect effect : effects.list()) {
+            if (effect.def().id().equals(wanted)) {
+                return effect;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * How many stacks of this effect the body is carrying, {@code 0} for none — Unreal's
+     * {@code GetGameplayEffectCount}.
+     *
+     * <p>⚠️ Summed over every entry, not "the first one's": two casters of the same effect under
+     * {@code AGGREGATE_BY_SOURCE} are two entries, and "how many stacks am I carrying" is one number
+     * to the body wearing them.
+     */
+    public int effectStacks(String ref) {
+        String wanted = EffectDef.idOf(ref);
+        int stacks = 0;
+        for (ActiveEffect effect : effects.list()) {
+            if (effect.def().id().equals(wanted)) {
+                stacks += effect.stacks();
+            }
+        }
+        return stacks;
     }
 
     /**
@@ -560,8 +595,10 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
     @Override
     public void updateTick(float deltaSeconds) {
         super.updateTick(deltaSeconds);
-        if (isAuthority()) {
-            effects.tick(deltaSeconds);
+        if (isAuthority() && effects.tick(deltaSeconds)) {
+            // ⚠️ A periodic effect moves a base value with nobody calling anything on this
+            // component, so this is the only announcement a damage-over-time ever gets.
+            markStateDirty();
         }
     }
 
@@ -602,9 +639,12 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
 
     @Override
     public void addTag(GameplayTag tag, int count) {
-        // ⚠️ A loose tag, not a replicated one: a tag an effect grants is re-derived on every side
-        // from the effect list, which the authority already replicates. Sending it as well would put
-        // the same tag on the body twice.
+        // ⚠️⚠️ A loose tag, not a replicated one — Unreal's arrangement, where a tag an effect
+        // grants is re-derived on each side from the replicated effect list rather than sent
+        // separately, because sending both would put the same tag on the body twice.
+        // ⚠️ <b>Our effect list is not on the wire yet</b> (M4), so until it is, a tag an effect
+        // grants lives on the authority alone: /es attr reads it, a client-side gate cannot. Left
+        // this way on purpose — the alternative is a second source of truth to unpick later.
         addLooseTag(tag, count);
     }
 
