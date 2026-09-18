@@ -54,6 +54,25 @@ public final class ExprProgram {
      */
     public static final int OP_CALL = 27;
 
+    /**
+     * {@code regs[dst] = regs[a] > 0.5 ? regs[b] : regs[dst]} — a conditional move, which is how a
+     * branch is expressed in a straight-line program.
+     *
+     * <p>Two operands rather than three, so it still fits the quad: the compiler emits the
+     * <i>else</i> value into {@code dst} first and this overwrites it when the condition holds. Both
+     * sides are therefore always evaluated, which is exactly the property that keeps the program
+     * branchless — and it is safe here because every instruction in this set is total (a zero
+     * divisor yields 0, a negative square root yields 0), so evaluating the side that will be
+     * discarded cannot fault.
+     *
+     * <p>⚠️ <b>This is what lets a movement graph express a real move.</b> Unreal's
+     * {@code FLayeredMove_RadialImpulse} is "if the body is inside the radius, push it; otherwise
+     * contribute nothing", and half of {@code MoveTo} is a speed clamp. Without a select those are
+     * not expressible at all, and with a jump they would stop being a straight-line program — which
+     * is the property that makes this safe to run inside a replayed solver.
+     */
+    public static final int OP_SELECT = 28;
+
     private final short[] ops;
     private final float[] constants;
     private final int regCount;
@@ -154,6 +173,7 @@ public final class ExprProgram {
                 case OP_ATAN2 -> (float) Math.toDegrees(Math.atan2(regs[a], regs[b]));
                 case OP_ABS -> Math.abs(regs[a]);
                 case OP_WRAP_DEGREES -> wrapDegrees(regs[a]);
+                case OP_SELECT -> regs[a] > 0.5f ? regs[b] : regs[dst];
                 case OP_CALL -> {
                     functions[a].invoke(host, regs, b, dst);
                     // the call wrote its own results; keep dst as the switch's value so the
@@ -187,5 +207,28 @@ public final class ExprProgram {
     /** Rule-graph convention: the boolean result is {@code R > 0.5}. */
     public boolean runBool(float[] params, float[] ctx, float[] regs) {
         return run(params, ctx, regs) > 0.5f;
+    }
+
+    /**
+     * Runs the program and copies its whole result — <b>for a program whose answer is a block of
+     * floats rather than one number</b>.
+     *
+     * <p>{@link #run} hands back {@code regs[resultReg]}, which is the transition rule's and the
+     * value pin's shape: one scalar, or a vector the caller reads three registers of. A movement
+     * graph's answer is neither — it is a proposed move, which is a velocity, three angular rates,
+     * whether this source contributed at all, and possibly a mode to switch to. Those travel as one
+     * {@link #resultWidth}-wide block so that the whole answer is one contiguous copy.
+     *
+     * <p>⚠️ Copied out rather than left in {@code regs} for the caller to read: the register scratch
+     * is shared between programs (a mover runs one of these per active layered move per tick), so a
+     * result read after the next program has run would be that program's.
+     *
+     * @param out where to copy {@link #resultWidth} floats; must have room from {@code outOffset}
+     */
+    public void runInto(float[] params, float[] ctx, float[] regs,
+                        @org.jetbrains.annotations.Nullable Object host,
+                        float[] out, int outOffset) {
+        run(params, ctx, regs, host);
+        System.arraycopy(regs, resultReg, out, outOffset, resultWidth);
     }
 }

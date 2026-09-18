@@ -190,4 +190,52 @@ public class ExprProgramTest {
         assertEquals(5f, run(length, new float[]{3f, 0f, 4f}), 1e-5f);
         assertEquals(0f, run(length, new float[]{0f, 0f, 0f}), 1e-6f);
     }
+
+    /**
+     * <b>A branch, in a program that has none</b> — {@link ExprProgram#OP_SELECT} is a conditional
+     * move, so the <i>else</i> value is written first and the condition overwrites it.
+     *
+     * <p>Both sides are always computed, which is the property that keeps the program straight-line
+     * and is safe because every instruction here is total: the discarded side cannot fault.
+     */
+    @Test
+    void selectIsABranchWithoutABranch() {
+        // r3 = param0 > param1 ? param0 : param1   — a max, spelled the long way round
+        ExprProgram pick = new ExprProgram(new short[]{
+                OP_LOAD_PARAM, 0, 0, 0,
+                OP_LOAD_PARAM, 1, 0, 1,
+                OP_GT, 0, 1, 2,
+                OP_MOV, 1, 0, 3,        // the else value, into the destination
+                OP_SELECT, 2, 0, 3,     // and the then value over it when the condition holds
+        }, new float[0], 4, 3);
+        assertEquals(7f, run(pick, new float[]{7f, 2f}), 1e-6f);
+        assertEquals(2f, run(pick, new float[]{-1f, 2f}), 1e-6f);
+        assertEquals(5f, run(pick, new float[]{5f, 5f}), 1e-6f, "a false condition keeps the else");
+    }
+
+    /**
+     * ⚠️ The whole answer, copied out — for a program whose result is a block rather than a number.
+     *
+     * <p>A movement graph's answer is a velocity, three angular rates and a contribution flag. The
+     * copy is what makes it safe to share one register scratch between the several programs a mover
+     * runs in a tick: a result left in the registers would be the next program's by the time anyone
+     * looked.
+     */
+    @Test
+    void aWideResultIsCopiedOutWhole() {
+        // r0..r2 = the three params, doubled; the result is all three
+        ExprProgram triple = new ExprProgram(new short[]{
+                OP_LOAD_CONST, 0, 0, 3,
+                OP_LOAD_PARAM, 0, 0, 0,
+                OP_LOAD_PARAM, 1, 0, 1,
+                OP_LOAD_PARAM, 2, 0, 2,
+                OP_MUL, 0, 3, 0,
+                OP_MUL, 1, 3, 1,
+                OP_MUL, 2, 3, 2,
+        }, new float[]{2f}, 4, 0, 3);
+
+        float[] out = new float[5];
+        triple.runInto(new float[]{1f, 2f, 3f}, NO_CTX, new float[triple.regCount()], null, out, 1);
+        assertArrayEquals(new float[]{0f, 2f, 4f, 6f, 0f}, out, 1e-6f);
+    }
 }
