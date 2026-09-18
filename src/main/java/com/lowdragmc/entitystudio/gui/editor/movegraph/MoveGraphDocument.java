@@ -9,19 +9,24 @@ import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
+import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
- * <b>One authored movement move</b>: its settings, its variables and its graph — the editor's
- * document, and the compilation unit.
+ * <b>Building a movement graph from code</b> — the same document the editor edits, without one.
  *
- * <p>Unreal's {@code ULayeredMoveLogic} carries the same three things, as class defaults, an
- * {@code FLayeredMoveActivationParams} and an {@code FLayeredMoveInstancedData}. The shape here is
- * an Animation Blueprint's rather than a class's, because that is what this editor already is: a
- * document with Basic Settings, a variable table and a graph.
+ * <p>What an author does by hand: place the nodes, declare the variables, fill in the move's
+ * settings. Everything here is a thin convenience over {@link MoveGraph} and
+ * {@link GraphAuthoring}; the graph it hands back is an ordinary one, and it is saved, loaded and
+ * compiled by exactly the paths a drawn one takes.
  *
  * <h2>⚠️ Parameters and state are one list with a line through it</h2>
  *
@@ -34,13 +39,16 @@ import java.util.List;
  *       rolled back and restored — see {@code MoveGraphResult}.</li>
  * </ul>
  *
- * <p>The parameters come first and the state after, which is what lets the compiler and the runtime
- * split one block by an index rather than by carrying two.
+ * <p>⚠️⚠️ <b>Which is which is read off the graph, never declared here</b> —
+ * {@link MoveGraphResource#stateVariablesOf}. A flag on the declaration would be a second answer
+ * to a question the saved asset already answers its own way, and the two would disagree on any
+ * graph where the author declared one thing and drew another: the test would pass on a compilation
+ * the game never performs.
  */
 public class MoveGraphDocument {
 
-    /** One declared variable. {@code state} is the line between the two halves. */
-    public record Var(String name, VarType type, float[] defaults, boolean state) {
+    /** One declared variable, and the values a fresh activation starts it at. */
+    public record Var(String name, VarType type, float[] defaults) {
 
         public Var {
             if (defaults.length != type.width()) {
@@ -50,17 +58,34 @@ public class MoveGraphDocument {
             }
         }
 
-        public static Var parameter(String name, VarType type, float... defaults) {
-            return new Var(name, type, defaults, false);
+        public static Var of(String name, VarType type, float... defaults) {
+            return new Var(name, type, defaults);
         }
 
-        public static Var state(String name, VarType type, float... defaults) {
-            return new Var(name, type, defaults, true);
+        /**
+         * The default as the toolkit's variable table stores it — one object, not a float run.
+         *
+         * <p>⚠️ A vector's used to be dropped here, because only a single float was passed along:
+         * a vector parameter an author gave a value to arrived at the runtime as (0, 0, 0). Written
+         * out as tests rather than a switch because {@link VarType} is a registry, not an enum —
+         * a type a mod adds falls through to its first number.
+         */
+        private Object defaultValue() {
+            if (type == VarType.VECTOR) {
+                return new Vector3f(defaults[0], defaults[1], defaults[2]);
+            }
+            if (type == VarType.INT) {
+                return (int) defaults[0];
+            }
+            if (type == VarType.BOOL) {
+                return defaults[0] > 0.5f;
+            }
+            return defaults[0];
         }
     }
 
     private final MoveGraph graph;
-    private final List<Var> variables = new ArrayList<>();
+    private final List<Var> declared = new ArrayList<>();
 
     public MoveGraphDocument() {
         this(true);
@@ -80,44 +105,19 @@ public class MoveGraphDocument {
         return graph;
     }
 
-    public List<Var> variables() {
-        return variables;
-    }
-
     /**
      * Declares a variable.
      *
-     * <p>⚠️ State is appended after every parameter, whatever order they were added in — the split
-     * is by index, so the two halves have to be contiguous. An author reordering the list in the
-     * editor reorders within a half.
+     * <p>⚠️⚠️ Declared on the <b>graph</b>, not only here. The editor's variables panel writes to
+     * the graph and the resource reads the graph, so a document keeping its own table would be a
+     * second declaration only code could make — and a graph built here would come out of a save
+     * with no variables at all. This list is only the declaration order on top of it.
      */
     public MoveGraphDocument declare(Var variable) {
-        if (variable.state()) {
-            variables.add(variable);
-        } else {
-            variables.add(firstStateVariable(), variable);
-        }
-        // ⚠️⚠️ Declared on the GRAPH as well, not only here. The editor's variables panel writes to
-        // the graph and the resource reads the graph, so a document that kept its own list would be
-        // a second declaration only code could make — and a graph built in code would come out of a
-        // save with no variables at all. One place; this list is the ordering on top of it.
-        graph.graphModel.createVariable(variable.name(),
-                com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles.forVarType(variable.type()),
-                variable.defaults().length == 1 ? variable.defaults()[0] : null, null);
+        declared.add(variable);
+        graph.graphModel.createVariable(variable.name(), EsTypeHandles.forVarType(variable.type()),
+                variable.defaultValue(), null);
         return this;
-    }
-
-    private int firstStateVariable() {
-        for (int i = 0; i < variables.size(); i++) {
-            if (variables.get(i).state()) {
-                return i;
-            }
-        }
-        return variables.size();
-    }
-
-    public int stateVariableCount() {
-        return variables.size() - firstStateVariable();
     }
 
     /**
@@ -125,14 +125,11 @@ public class MoveGraphDocument {
      *
      * <p>⚠️ Not fields here. They used to be, and then a graph an author drew in the editor and one
      * built from code were two different things: the editor edits the node, so a document holding
-     * its own copy would be a second answer that only code could set. One place, and this is a
-     * convenience over it.
+     * its own copy would be a second answer that only code could set.
      */
     private MoveGraphDocument setting(String option, Object value) {
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(
-                com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require(graph.graphModel,
-                        com.lowdragmc.entitystudio.gui.editor.movegraph.nodes
-                                .MoveResultEditorNodes.Proposed.class),
+        GraphAuthoring.setOption(
+                GraphAuthoring.require(graph.graphModel, MoveResultEditorNodes.Proposed.class),
                 option, value);
         return this;
     }
@@ -160,26 +157,6 @@ public class MoveGraphDocument {
         return setting("mode", modeId);
     }
 
-    /** The variables as the machine sees them: one table, parameters first. */
-    public ParameterTable table() {
-        String[] names = new String[variables.size()];
-        VarType[] types = new VarType[variables.size()];
-        List<Float> defaults = new ArrayList<>();
-        for (int i = 0; i < variables.size(); i++) {
-            Var variable = variables.get(i);
-            names[i] = variable.name();
-            types[i] = variable.type();
-            for (float value : variable.defaults()) {
-                defaults.add(value);
-            }
-        }
-        float[] flat = new float[defaults.size()];
-        for (int i = 0; i < flat.length; i++) {
-            flat[i] = defaults.get(i);
-        }
-        return new ParameterTable(names, types, flat);
-    }
-
     /** The graph as it is persisted — editor models out, {@link IRGraph} in. */
     public IRGraph toIR() {
         return AnimGraphFrontend.translateStandalone(graph.graphModel, MoveGraph.IR_TYPE);
@@ -192,6 +169,36 @@ public class MoveGraphDocument {
      */
     @Nullable
     public CompiledMoveGraph compile(String ref, CompileReport report) {
-        return MoveGraphCompiler.compile(ref, toIR(), table(), stateVariableCount(), report);
+        IRGraph ir = toIR();
+        Set<String> state = MoveGraphResource.stateVariablesOf(ir);
+        // ⚠️ Parameters first and state after, whatever order they were declared in — the two halves
+        // are split by an index, so they have to be contiguous. MoveGraphCache re-orders the same
+        // way, for the same reason and off the same rule.
+        List<Var> ordered = new ArrayList<>(declared.size());
+        declared.stream().filter(variable -> !state.contains(variable.name())).forEach(ordered::add);
+        declared.stream().filter(variable -> state.contains(variable.name())).forEach(ordered::add);
+        int stateVariables = (int) declared.stream()
+                .filter(variable -> state.contains(variable.name())).count();
+        return MoveGraphCompiler.compile(ref, ir, tableOf(ordered), stateVariables, report);
+    }
+
+    /** The variables as the machine sees them: one table, flattened to floats. */
+    private static ParameterTable tableOf(List<Var> ordered) {
+        String[] names = new String[ordered.size()];
+        VarType[] types = new VarType[ordered.size()];
+        List<Float> defaults = new ArrayList<>();
+        for (int i = 0; i < ordered.size(); i++) {
+            Var variable = ordered.get(i);
+            names[i] = variable.name();
+            types[i] = variable.type();
+            for (float value : variable.defaults()) {
+                defaults.add(value);
+            }
+        }
+        float[] flat = new float[defaults.size()];
+        for (int i = 0; i < flat.length; i++) {
+            flat[i] = defaults.get(i);
+        }
+        return new ParameterTable(names, types, flat);
     }
 }

@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurat
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
+import com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -66,6 +68,9 @@ public final class EditorAssetBridge {
 
         /** Parsed prefab trees, this side's own — see {@link PrefabLoader.Cache}. */
         private final PrefabLoader.Cache prefabs = new PrefabLoader.Cache();
+
+        /** Compiled movement graphs, this side's own — see {@link MoveGraphCache}. */
+        private final MoveGraphCache moveGraphs = new MoveGraphCache();
 
         /**
          * <b>Builds the library if nothing has yet, before answering anything.</b>
@@ -145,13 +150,10 @@ public final class EditorAssetBridge {
          */
         @Nullable
         @Override
-        public com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph moveGraph(String ref) {
+        public CompiledMoveGraph moveGraph(String ref) {
             ensureLibrary();
             return moveGraphs.get(ref, AssetLookup.findByRef(MoveGraphResource.INSTANCE, ref));
         }
-
-        private final com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache moveGraphs =
-                new com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache();
 
         @Nullable
         @Override

@@ -16,10 +16,16 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.IGraphReferenceResolver;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.IVariable;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.lang.reflect.Type;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * <b>An authored layered move</b> — the library's shelf for a movement graph.
@@ -134,21 +140,30 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
     }
 
     /**
-     * What the graph declares, flattened for the runtime.
+     * <b>Which of a graph's variables are state</b> — the single rule, and the reason it is here
+     * rather than repeated at each caller.
      *
      * <p>⚠️⚠️ <b>A variable is state if something writes it</b> — if a {@code Set State} or
      * {@code Initial State} node names it. There is no flag to set and none to get wrong: a
      * parameter is a slot nothing writes and a state variable is one {@code Generate Move} answers
-     * with, so the graph already says which is which by its shape.
+     * with, so the graph already says which is which by its shape. Anything that asks the question
+     * a second way can disagree with the asset the game actually loads, which is why
+     * {@code MoveGraphDocument} asks this.
      */
-    private static ListTag variablesOf(MoveGraph graph, IRGraph ir) {
-        java.util.Set<String> written = new java.util.HashSet<>();
+    public static Set<String> stateVariablesOf(IRGraph ir) {
+        Set<String> written = new HashSet<>();
         for (IRNode node : ir.nodes()) {
             if (NodeTypeIds.MOVE_SET_STATE.equals(node.typeId())
                     || NodeTypeIds.MOVE_INITIAL_STATE.equals(node.typeId())) {
                 written.add(node.stringOption("var", ""));
             }
         }
+        return written;
+    }
+
+    /** What the graph declares, flattened for the runtime. */
+    private static ListTag variablesOf(MoveGraph graph, IRGraph ir) {
+        Set<String> written = stateVariablesOf(ir);
         ListTag declared = new ListTag();
         for (var variable : graph.getVariables()) {
             VarType type = varTypeOf(variable.getDataType());
@@ -176,20 +191,19 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
      * overriding it did nothing at all. It is also the value {@code CompiledMoveGraph.newParameters}
      * hands a fresh activation, so it is the one a caller who names nothing gets.
      */
-    private static ListTag defaultsOf(com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.IVariable
-                                              variable, VarType type) {
+    private static ListTag defaultsOf(IVariable variable, VarType type) {
         ListTag defaults = new ListTag();
         Object value = variable.tryGetDefaultValue(Object.class).result().orElse(null);
         if (type == VarType.VECTOR) {
-            org.joml.Vector3f vector = value instanceof org.joml.Vector3f v ? v : null;
-            defaults.add(net.minecraft.nbt.FloatTag.valueOf(vector == null ? 0f : vector.x));
-            defaults.add(net.minecraft.nbt.FloatTag.valueOf(vector == null ? 0f : vector.y));
-            defaults.add(net.minecraft.nbt.FloatTag.valueOf(vector == null ? 0f : vector.z));
+            Vector3f vector = value instanceof Vector3f declared ? declared : new Vector3f();
+            defaults.add(FloatTag.valueOf(vector.x));
+            defaults.add(FloatTag.valueOf(vector.y));
+            defaults.add(FloatTag.valueOf(vector.z));
             return defaults;
         }
         float scalar = value instanceof Number number ? number.floatValue()
                 : value instanceof Boolean flag && flag ? 1f : 0f;
-        defaults.add(net.minecraft.nbt.FloatTag.valueOf(scalar));
+        defaults.add(FloatTag.valueOf(scalar));
         return defaults;
     }
 
@@ -202,7 +216,7 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
      * is the second gate, for an asset that came from somewhere else.
      */
     @Nullable
-    private static VarType varTypeOf(java.lang.reflect.Type declared) {
+    private static VarType varTypeOf(Type declared) {
         if (declared == Float.class || declared == float.class) {
             return VarType.FLOAT;
         }
