@@ -60,6 +60,29 @@ class AttributeContainerTest {
         assertEquals(0f, container.current(AttributeSets.HEALTH), EPS);
     }
 
+    /**
+     * ⚠️⚠️ <b>And on an attribute with no hook at all</b> — which is most of them.
+     *
+     * <p>Found by a surviving mutant, and worth the sentence: health is clamped twice over (the
+     * constant bound, then the bound that is another attribute, then the constant bound again on
+     * the way out), so removing the first of those three left health looking perfectly well
+     * behaved. Every attribute without a hook — attack power, armour, move speed — had no assertion
+     * on its bounds at all, and those are the ones where the single clamp is the only one.
+     */
+    @Test
+    void theConstantFloorAlsoHoldsOnAnAttributeThatHasNoHook() {
+        AttributeContainer container = vitals();
+        assertEquals(0f, container.def(AttributeSets.ATTACK_POWER).min(), EPS, "it has a floor");
+
+        container.addToBase(AttributeSets.ATTACK_POWER, -1000f);
+        assertEquals(0f, container.base(AttributeSets.ATTACK_POWER), EPS, "which the base respects");
+
+        // …and through a modifier, which is the other way in
+        container.addModifier(1, AttributeSets.ARMOR, ModOp.ADD_BASE, -50f);
+        assertEquals(0f, container.current(AttributeSets.ARMOR), EPS,
+                "a debuff cannot drive armour below its floor either");
+    }
+
     @Test
     void healthCannotBeSetAboveMaxHealth() {
         AttributeContainer container = vitals();

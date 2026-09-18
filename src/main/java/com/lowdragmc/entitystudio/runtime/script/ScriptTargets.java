@@ -243,6 +243,44 @@ public final class ScriptTargets {
     }
 
     /** Whether the named input pin of the node has a wire into it. */
+    /**
+     * The target's <b>ability system component</b> — what every tag, attribute, effect and ability
+     * node acts through — with the one warning they all want when it is missing.
+     *
+     * <p>⚠️ Here rather than three private copies. It was written three times (tags, effects,
+     * abilities) before this, and the third was the one that made the point: the answer to "a body
+     * with no ability system" has to be the same sentence everywhere, or an author debugging a
+     * prefab that is missing the component reads three different stories about it.
+     *
+     * @param node the node's display name, for the warning
+     */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent abilitySystem(
+            ExecContext ctx, @Nullable ScriptContext context, String node) {
+        return warnIfMissing(node, aimedAt(ctx, context, node));
+    }
+
+    /** {@link #abilitySystem(ExecContext, ScriptContext, String)} for a pure node. */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent abilitySystem(
+            EvalContext ctx, @Nullable ScriptContext context, String node) {
+        return warnIfMissing(node, aimedAt(ctx, context, node));
+    }
+
+    @Nullable
+    private static com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent warnIfMissing(
+            String node, @Nullable ESTarget target) {
+        var system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(target);
+        if (system == null) {
+            Object object = target == null ? null : target.targetObject();
+            com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce(
+                    "no-asc:" + node + ":" + System.identityHashCode(object),
+                    "{} asked a body with no Ability System component; it has none — add the "
+                            + "component to the prefab whose gameplay state this is meant to touch", node);
+        }
+        return system;
+    }
+
     public static boolean wired(@Nullable NodeModel node, String pin) {
         if (node == null) {
             return false;

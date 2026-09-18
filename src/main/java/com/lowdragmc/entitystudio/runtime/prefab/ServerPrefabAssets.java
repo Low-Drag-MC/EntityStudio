@@ -75,6 +75,12 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
             new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>(
                     com.lowdragmc.entitystudio.runtime.asset.EffectCodec.TYPE,
                     com.lowdragmc.entitystudio.runtime.asset.EffectCodec::read);
+    /** And an ability, for the same reason: the server decides whether one may run. */
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<
+            com.lowdragmc.entitystudio.core.ability.AbilityDef> abilities =
+            new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>(
+                    com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.TYPE,
+                    com.lowdragmc.entitystudio.runtime.asset.AbilityCodec::read);
 
     /**
      * The template tree of a prefab.
@@ -123,6 +129,13 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     @Override
     public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
         return effects.get(ref);
+    }
+
+    /** A gameplay ability, read from its file. */
+    @Nullable
+    @Override
+    public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
+        return abilities.get(ref);
     }
 
     // ---- everything below is client-only, on purpose ----

@@ -1,0 +1,151 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
+import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
+import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.InputPort;
+import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
+import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>Abilities in a script</b> — Unreal's {@code TryActivateAbilityByClass} and {@code EndAbility},
+ * as nodes.
+ *
+ * <p>An ability is named by its <b>asset id</b> rather than by handle: a handle is the runtime
+ * identity of one grant and a graph has no way to have got hold of one, while the id is what an
+ * author typed into the component's list. A body granted the same ability twice activates the first
+ * grant, which is the one an author means when there is only ever one.
+ *
+ * <p>⚠️ {@code End Ability} is not a courtesy. An ability that is never ended stays active, and the
+ * next activation is refused — so a body whose swing forgot to end it can never swing again. That is
+ * Unreal's contract and its sharp edge; making it automatic would break every ability that waits.
+ */
+public final class EsAbilityNodes {
+
+    public static final String GROUP = "es_abilities";
+
+    private EsAbilityNodes() {
+    }
+
+    /** Loaded by {@link EsScriptGraph}'s static init, like every other node family here. */
+    public static void init() {
+    }
+
+    @Nullable
+    private static AbilitySpec find(@Nullable AbilitySystemComponent system, String id, String node) {
+        if (system == null) {
+            return null;
+        }
+        AbilitySpec spec = system.abilityNamed(id);
+        if (spec == null) {
+            // ⚠️ Said out loud: "granted" and "exists" are different, and a graph activating an
+            // ability the body was never given does nothing with nothing to see.
+            ESRpc.warnOnce("ability-not-granted:" + node + ":" + id,
+                    "{} names the ability '{}', which this body has not been granted", node, id);
+        }
+        return spec;
+    }
+
+    /**
+     * <b>Activate Ability</b> — runs a granted ability, if it may run.
+     *
+     * <p>Refused when the body has not been granted it, and when it is already running. The gates
+     * that need the rest of the layer — cost, cooldown, the tag sets — arrive with M4 and are
+     * checks inside {@code tryActivateAbility}, not here.
+     */
+    @NodeAttribute(name = "es_activate_ability", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ActivateAbility extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        /** Whose; unwired, the script's own body. */
+        @InputPort
+        public ESTarget target;
+        /** The {@code es_ability} asset's id. */
+        @InputPort
+        public String ability = "";
+        /** Whether it started. False when it is not granted, or already running. */
+        @OutputPort
+        public boolean activated;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Activate Ability");
+            String id = ctx.getInput("ability", String.class, "");
+            AbilitySpec spec = find(system, id, "Activate Ability");
+            boolean activated = spec != null && system.tryActivateAbility(spec.handle());
+            ctx.setOutput("activated", activated);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>End Ability</b> — says the ability is finished, so that it may be activated again.
+     *
+     * <p>⚠️ An ability's own body calls this. See the class note for what happens when it does not.
+     */
+    @NodeAttribute(name = "es_end_ability", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class EndAbility extends AnnotatedNode {
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public String ability = "";
+        /** Whether it was running to be ended. */
+        @OutputPort
+        public boolean ended;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "End Ability");
+            String id = ctx.getInput("ability", String.class, "");
+            AbilitySpec spec = find(system, id, "End Ability");
+            ctx.setOutput("ended", spec != null && system.endAbility(spec.handle()));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Is Ability Active</b> — whether it is running right now.
+     *
+     * <p>Pure. An ability the body has not been granted reads false, which is the same answer as
+     * "granted and not running" on purpose: a graph asking whether it may swing wants one question
+     * answered, not two.
+     */
+    @NodeAttribute(name = "es_is_ability_active", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsAbilityActive extends AnnotatedNode {
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public String ability = "";
+        @OutputPort
+        public boolean active;
+        /** Whether the body has it at all — the other half of a false above. */
+        @OutputPort
+        public boolean granted;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AbilitySystemComponent system = ScriptTargets.abilitySystem(
+                    ctx, EsScriptEnv.contextOf(ctx), "Is Ability Active");
+            AbilitySpec spec = system == null ? null
+                    : system.abilityNamed(ctx.getInput("ability", String.class, ""));
+            ctx.setOutput("active", spec != null && spec.isActive());
+            ctx.setOutput("granted", spec != null);
+        }
+    }
+}

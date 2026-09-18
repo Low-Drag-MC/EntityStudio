@@ -98,6 +98,7 @@ public class EsScriptGraph extends BlueprintGraph {
         EsMovementNodes.init();
         EsControllerNodes.init();
         EsEffectNodes.init();
+        EsAbilityNodes.init();
         EsTagNodes.init();
         EsMotionWarpingNodes.init();
         EsScriptTypeHandles.init();

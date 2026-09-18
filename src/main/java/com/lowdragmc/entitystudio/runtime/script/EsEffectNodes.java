@@ -44,31 +44,12 @@ public final class EsEffectNodes {
 
     @Nullable
     private static AbilitySystemComponent systemOf(ExecContext ctx, String node) {
-        ScriptContext context = EsScriptEnv.contextOf(ctx);
-        ESTarget target = ScriptTargets.aimedAt(ctx, context, node);
-        AbilitySystemComponent system = AbilitySystems.of(target);
-        if (system == null) {
-            warnNoSystem(node, target);
-        }
-        return system;
+        return ScriptTargets.abilitySystem(ctx, EsScriptEnv.contextOf(ctx), node);
     }
 
     @Nullable
     private static AbilitySystemComponent systemOf(EvalContext ctx, String node) {
-        ScriptContext context = EsScriptEnv.contextOf(ctx);
-        ESTarget target = ScriptTargets.aimedAt(ctx, context, node);
-        AbilitySystemComponent system = AbilitySystems.of(target);
-        if (system == null) {
-            warnNoSystem(node, target);
-        }
-        return system;
-    }
-
-    private static void warnNoSystem(String node, @Nullable ESTarget target) {
-        Object object = target == null ? null : target.targetObject();
-        ESRpc.warnOnce("effect-node-no-asc:" + node + ":" + System.identityHashCode(object),
-                "{} asked a body with no Ability System component about its attributes; it has none — "
-                        + "add the component to the prefab whose numbers this is meant to change", node);
+        return ScriptTargets.abilitySystem(ctx, EsScriptEnv.contextOf(ctx), node);
     }
 
     /**

@@ -41,6 +41,8 @@ public class EffectNodesGameTest {
     private static final String SCRIPT_REF = "estest:effect_script";
     private static final String DAMAGE_REF = "estest:damage_one";
     private static final String BUFF_REF = "estest:a_buff";
+    /** Names nothing in the library — a typo, or an asset renamed under a graph that still points at it. */
+    private static final String MISSING_REF = "estest:no_such_effect";
 
     /** The author's first effect: one health, gone. */
     private static EffectDef damageOne() {
@@ -74,6 +76,14 @@ public class EffectNodesGameTest {
         wire(model, setApplied, "next", buff, "trigger");
         NodeModel setRefused = setFrom(model, "buffApplied", buff, "applied", 800, 0);
         wire(model, buff, "next", setRefused, "trigger");
+
+        // ⚠️ And one naming an effect the library has not got — a typo, or an asset that was
+        // renamed under a graph that still points at the old name
+        NodeModel missing = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(1000, 0));
+        setInputConstant(missing, "effect", MISSING_REF);
+        wire(model, setRefused, "next", missing, "trigger");
+        NodeModel setMissing = setFrom(model, "missingApplied", missing, "applied", 1200, 0);
+        wire(model, missing, "next", setMissing, "trigger");
 
         NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
         NodeModel read = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(200, 450));
@@ -153,6 +163,26 @@ public class EffectNodesGameTest {
                 Boolean.FALSE.equals(f.script.runner().variable("buffApplied")));
         assertEq(helper, "so the ceiling never moved", 20f,
                 f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A reference that names nothing is refused, and the graph can see that too.</b> Reporting
+     * it as applied is the worst of the three outcomes: the graph carries on as though the damage
+     * landed, and the only evidence is a number that did not move.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEffectReferenceThatNamesNothingIsRefused(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        ticks(f.pig, 4);
+
+        assertTrue(helper, "the real one applied",
+                Boolean.TRUE.equals(f.script.runner().variable("applied")));
+        assertTrue(helper, "and the missing one did not",
+                Boolean.FALSE.equals(f.script.runner().variable("missingApplied")));
+        assertEq(helper, "so only one health was lost in the whole graph", 19f,
+                f.system.attribute(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 }

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
@@ -20,6 +22,7 @@ import com.lowdragmc.entitystudio.core.tags.TagWire;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -85,6 +88,17 @@ public class AbilitySystemComponent extends ESComponent {
     private List<String> attributeSets = new ArrayList<>(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
 
     private final AttributeContainer attributes = new AttributeContainer();
+
+    /**
+     * Which abilities this body is granted when it loads — Unreal's {@code DefaultStartingData}
+     * again, and the thing an {@code es_ability_set} will replace when M4 brings one.
+     */
+    @Configurable(name = "es.ability_system.abilities", tips = "es.ability_system.abilities.tips")
+    @ConfigList
+    private List<String> abilityRefs = new ArrayList<>();
+
+    private final List<AbilitySpec> abilities = new ArrayList<>(0);
+    private int nextHandle = 1;
 
     private final GameplayTagCountContainer localTags = new GameplayTagCountContainer();
     private final GameplayTagCountContainer replicatedTags = new GameplayTagCountContainer();
@@ -359,6 +373,129 @@ public class AbilitySystemComponent extends ESComponent {
         // ⚠️ After every grant, not per set: health's ceiling is max health, and the two can arrive
         // from different sets.
         AttributeSets.installVitalsClamps(attributes);
+
+        for (String ref : abilityRefs) {
+            AbilityDef ability = resolveAbility(ref);
+            if (ability == null) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-ref-" + ref,
+                        "[es] no ability asset called '%s' — this body was not granted it", ref);
+                continue;
+            }
+            grantAbility(ability, 1);
+        }
+    }
+
+    // ---- the ability layer ----
+
+    @Nullable
+    private AbilityDef resolveAbility(String ref) {
+        PrefabInstance tree = owner() == null ? null : owner().tree();
+        return tree == null ? null : tree.assets().ability(ref);
+    }
+
+    /**
+     * Gives this body an ability and hands back the handle that names the grant.
+     *
+     * <p>⚠️ Granting the same ability twice gives <b>two</b> grants with two handles, on purpose: a
+     * weapon and a trinket may both grant it, and revoking one must not take the other's away. The
+     * same reason a modifier is removed by source rather than by value.
+     */
+    public int grantAbility(AbilityDef ability, int level) {
+        AbilitySpec spec = new AbilitySpec(nextHandle++, ability, level);
+        abilities.add(spec);
+        return spec.handle();
+    }
+
+    /** @return true if a grant with that handle was there to take away */
+    public boolean revokeAbility(int handle) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            return false;
+        }
+        // ⚠️ Ended first: an ability revoked while running would otherwise leave whatever it had
+        // claimed — in M4, its blocked tags — held by a spec nothing can reach any more.
+        if (spec.isActive()) {
+            endAbility(handle);
+        }
+        return abilities.remove(spec);
+    }
+
+    /** Every grant on this body, in the order they were given. */
+    public List<AbilitySpec> abilities() {
+        return List.copyOf(abilities);
+    }
+
+    /** The grant with this handle, or null. */
+    @Nullable
+    public AbilitySpec ability(int handle) {
+        for (AbilitySpec spec : abilities) {
+            if (spec.handle() == handle) {
+                return spec;
+            }
+        }
+        return null;
+    }
+
+    /** The first grant of the ability with this id, or null — what a script node's name resolves to. */
+    @Nullable
+    public AbilitySpec abilityNamed(String id) {
+        String wanted = id == null ? "" : id.toLowerCase(java.util.Locale.ROOT);
+        for (AbilitySpec spec : abilities) {
+            if (spec.def().id().equals(wanted)) {
+                return spec;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Runs a granted ability.
+     *
+     * <p>M1's gates are the two that need nothing else to exist: the handle has to name a grant, and
+     * the ability must not already be running. Unreal's other six — cooldown, cost, the tag sets,
+     * input blocking, the author's own override — are M4, and each is a check in this method when
+     * the thing it checks exists.
+     *
+     * <p>⚠️ Refusing a re-activation is Unreal's default too ({@code retriggerInstancedAbility} is
+     * off): an ability that restarts itself on every press is a specific thing a designer asks for,
+     * not what a mashed key should do.
+     *
+     * <p>⚠️⚠️ <b>Activation does not end it.</b> The body must call {@code End Ability}, as Unreal's
+     * must — an ability that ended when its flow returned could not wait for anything, and waiting
+     * is what most of them do.
+     *
+     * @return true if it started
+     */
+    public boolean tryActivateAbility(int handle) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null || spec.isActive()) {
+            return false;
+        }
+        spec.setActive(true);
+        String event = spec.def().event();
+        if (!event.isEmpty()) {
+            ScriptComponent script = owner() == null ? null : owner().getComponent(ScriptComponent.class);
+            if (script == null) {
+                // ⚠️ Said out loud: an ability whose body names an event on a script that is not
+                // there does nothing at all, and looks exactly like one that was never activated.
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-no-script-" + spec.def().id(),
+                        "[es] the ability '%s' runs the event '%s', but its body has no Script "
+                                + "component to run it on", spec.def().id(), event);
+            } else {
+                script.callEvent(event);
+            }
+        }
+        return true;
+    }
+
+    /** Ends a running ability. @return true if it was running */
+    public boolean endAbility(int handle) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null || !spec.isActive()) {
+            return false;
+        }
+        spec.setActive(false);
+        return true;
     }
 
     /** Every attribute this body has, with its base and current values. */

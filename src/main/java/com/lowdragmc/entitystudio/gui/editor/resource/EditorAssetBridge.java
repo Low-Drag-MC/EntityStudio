@@ -147,6 +147,15 @@ public final class EditorAssetBridge {
             return document == null ? null : document.toDef(ref);
         }
 
+        /** The same, for abilities — built from the document so a preview sees the current edit. */
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
+            ensureLibrary();
+            var document = AssetLookup.findByRef(AbilityResource.INSTANCE, ref);
+            return document == null ? null : document.toDef(ref);
+        }
+
         @Nullable
         @Override
         public CompoundTag blueprintIr(String ref) {

@@ -1,0 +1,244 @@
+"""Mutation check for the gameplay ability system (doc 33 §6.1b, M1: attributes, effects, abilities).
+
+    python tools/mutate_gas.py             # the JUnit table   (seconds each)
+    python tools/mutate_gas.py --gametest  # the GameTest table (one full run each, ~35 s)
+
+Same runner as tools/mutate_notify.py; only the tables are ours.
+
+Why this file exists at the same time as the code rather than after it: every number in this layer
+is invisible. A wrong aggregation formula, a stack that does not stack, an ability that quietly
+re-enters — none of them throws, none of them draws anything, and all of them look like balance.
+The only thing that distinguishes "the tests pass" from "the tests would notice" is a table like
+this one, run.
+
+⚠️ What this does NOT claim to cover, so that a green sweep is not read for more than it is:
+
+  * **The editor's inspector.** ``EffectDocument.buildConfigurator`` and ``AbilityDocument``'s row
+    build real configurators; nothing but a UI scenario sees them. The attribute picker's list
+    comes from ``AttributeSets.allAttributeIds``, which IS covered — but that the row uses it, and
+    that an author can pick from it, is not.
+  * **Replication.** ``AbilitySystemComponent.writeAttributes`` / ``readAttributes`` are exercised
+    for shape by the state schema tests, but "the number a watcher sees is the number the server
+    has" needs two clients, which is an MP scenario (M3).
+  * **The on-demand resolution's caching.** ``AssetFile.Cache`` re-reads when the file's timestamp
+    moves. Only a test that writes a file twice can see that, and the effect path has no such test
+    yet — what IS covered is that a reference resolves at all, and that a missing one is refused.
+  * **Lasting effects.** Everything about duration, periods, stacking and inhibition is M2. The one
+    entry here about them asserts only that this build REFUSES them rather than applying them as if
+    they were instant, which is the promise M1 actually makes.
+"""
+import pathlib
+import importlib.util
+import sys
+
+_notify = importlib.util.spec_from_file_location(
+    "_mutate_notify", pathlib.Path(__file__).with_name("mutate_notify.py"))
+_mod = importlib.util.module_from_spec(_notify)
+_notify.loader.exec_module(_mod)
+
+ATTR = "src/main/java/com/lowdragmc/entitystudio/core/attributes/"
+FX = "src/main/java/com/lowdragmc/entitystudio/core/effects/"
+ASC = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/AbilitySystemComponent.java"
+CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/EffectCodec.java"
+
+AGG_SUITE = "*AggregatorTest*"
+ATTR_SUITE = "*AttributeContainerTest*"
+FX_SUITE = "*EffectApplicationTest*"
+CODEC_SUITE = "*EffectCodecTest*"
+
+MUTATIONS = [
+    # ---- the aggregation formula, which every buff in the game is a term in ----
+    (AGG_SUITE,
+     "the additive multiply composes instead of adding its fractions, so 50% + 50% is 2.25",
+     ATTR + "Aggregator.java",
+     "                case MULTIPLY_ADDITIVE -> multiplicative += mod.magnitude - ModOp.MULTIPLY_ADDITIVE.bias();",
+     "                case MULTIPLY_ADDITIVE -> multiplicative *= mod.magnitude;"),
+    (AGG_SUITE,
+     "the compound multiply adds its fractions instead of composing, so it is the other multiply",
+     ATTR + "Aggregator.java",
+     "                case MULTIPLY_COMPOUND -> compound *= mod.magnitude;",
+     "                case MULTIPLY_COMPOUND -> compound += mod.magnitude - 1f;"),
+    (AGG_SUITE,
+     "the final add lands inside the multiplies, so a percentage scales a flat bonus",
+     ATTR + "Aggregator.java",
+     "        return ((base + additive) * multiplicative / division * compound) + finalAdd;",
+     "        return ((base + additive + finalAdd) * multiplicative / division * compound);"),
+    (AGG_SUITE,
+     "an override is the last one rather than the first",
+     ATTR + "Aggregator.java",
+     "                case OVERRIDE -> {\n                    return mod.magnitude;\n                }",
+     "                case OVERRIDE -> {\n                    finalAdd = mod.magnitude;\n                }"),
+    (AGG_SUITE,
+     "a divisor of zero reaches the division",
+     ATTR + "Aggregator.java",
+     "        if (Math.abs(division) < NEARLY_ZERO) {",
+     "        if (false) {"),
+    (AGG_SUITE,
+     "the compound multiply's bias is one, which a stacked modifier would then read",
+     ATTR + "ModOp.java",
+     "            case MULTIPLY_ADDITIVE, DIVIDE_ADDITIVE -> 1f;",
+     "            case MULTIPLY_ADDITIVE, DIVIDE_ADDITIVE, MULTIPLY_COMPOUND -> 1f;"),
+    (AGG_SUITE,
+     "modifiers are removed by value rather than by what put them there",
+     ATTR + "Aggregator.java",
+     "        return mods.removeIf(mod -> mod.source == source);",
+     "        return mods.removeIf(mod -> true);"),
+    (AGG_SUITE,
+     "an operator name this build does not know throws instead of degrading",
+     ATTR + "ModOp.java",
+     "        return ADD_BASE;",
+     "        throw new IllegalArgumentException(String.valueOf(name));"),
+
+    # ---- the two values, and the bounds ----
+    (ATTR_SUITE,
+     "a modifier moves the base, so removing a buff cannot put anything back",
+     ATTR + "AttributeContainer.java",
+     "        entry.aggregator.add(source, op, magnitude);",
+     "        entry.base += magnitude;"),
+    (ATTR_SUITE,
+     "the constant bounds are not applied, so health goes negative",
+     ATTR + "AttributeContainer.java",
+     "        float bounded = entry.def.clamp(value);",
+     "        float bounded = value;"),
+    (ATTR_SUITE,
+     "the attribute-valued bound is not applied, so health passes its maximum",
+     ATTR + "AttributeContainer.java",
+     "        return entry.clamp == null ? bounded : entry.def.clamp(entry.clamp.clamp(this, entry.def, bounded));",
+     "        return bounded;"),
+    (ATTR_SUITE,
+     "a ceiling moving does not drag what it bounds with it",
+     ATTR + "AttributeSets.java",
+     "                owner.recompute(value);",
+     "                { }"),
+    (ATTR_SUITE,
+     "listeners hear a change that did not happen",
+     ATTR + "AttributeContainer.java",
+     "        if (updated == entry.current) {\n            return;\n        }",
+     "        if (false) {\n            return;\n        }"),
+    (ATTR_SUITE,
+     "granting a set again resets what the body already had",
+     ATTR + "AttributeContainer.java",
+     "            if (entries.putIfAbsent(def.id(), new Entry(def)) == null) {",
+     "            if (entries.put(def.id(), new Entry(def)) == null) {"),
+    (ATTR_SUITE,
+     "a meta attribute is allowed to replicate",
+     ATTR + "AttributeDef.java",
+     "            replicate = false;",
+     "            replicate = replicate;"),
+
+    # ---- applying an effect ----
+    (FX_SUITE,
+     "an instant effect adds a modifier instead of moving the base",
+     FX + "EffectApplication.java",
+     "            target.setBase(attribute, applyToBase(target.base(attribute), modifier.op(), modifier.magnitude()));",
+     "            target.addModifier(1, attribute, modifier.op(), modifier.magnitude());"),
+    (FX_SUITE,
+     "the instant arithmetic is the aggregation one, so a 1.5 multiply adds half",
+     FX + "EffectApplication.java",
+     "            case MULTIPLY_ADDITIVE, MULTIPLY_COMPOUND -> base * magnitude;",
+     "            case MULTIPLY_ADDITIVE, MULTIPLY_COMPOUND -> base * (1f + magnitude);"),
+    (FX_SUITE,
+     "an instant divide by zero reaches the division",
+     FX + "EffectApplication.java",
+     "            case DIVIDE_ADDITIVE -> Math.abs(magnitude) < 1e-8f ? base : base / magnitude;",
+     "            case DIVIDE_ADDITIVE -> base / magnitude;"),
+    (FX_SUITE,
+     "a lasting effect is applied as if it were instant",
+     FX + "EffectApplication.java",
+     "        if (effect.duration().lasts()) {",
+     "        if (false) {"),
+    (FX_SUITE,
+     "an empty row survives into the runtime and modifies the attribute called nothing",
+     FX + "EffectDef.java",
+     "                if (modifier != null && !modifier.isEmpty()) {",
+     "                if (modifier != null) {"),
+
+    # ---- the file format ----
+    (CODEC_SUITE,
+     "the operator is written by ordinal, which reordering the enum would then change the meaning of",
+     CODEC,
+     "                    each.putString(\"op\", modifier.op().name());",
+     "                    each.putInt(\"op\", modifier.op().ordinal());"),
+    (CODEC_SUITE,
+     "an unknown operator loses its whole line rather than degrading",
+     CODEC,
+     "            modifiers.add(new EffectModifier(",
+     "            if (each.contains(\"op\") && ModOp.byName(each.getString(\"op\")) == ModOp.ADD_BASE\n"
+     "                    && !each.getString(\"op\").equals(\"ADD_BASE\")) continue;\n"
+     "            modifiers.add(new EffectModifier("),
+]
+
+GAMETEST_MUTATIONS = [
+    ("an ability that is already running may be activated again",
+     ASC,
+     "        if (spec == null || spec.isActive()) {\n            return false;\n        }\n        spec.setActive(true);",
+     "        if (spec == null) {\n            return false;\n        }\n        spec.setActive(true);"),
+    ("ending an ability does not clear the flag, so it can never run again",
+     ASC,
+     "        spec.setActive(false);\n        return true;",
+     "        return true;"),
+    ("revoking an ability leaves it running",
+     ASC,
+     "        if (spec.isActive()) {\n            endAbility(handle);\n        }",
+     "        if (false) {\n            endAbility(handle);\n        }"),
+    ("every grant of the same ability shares one handle",
+     ASC,
+     "        AbilitySpec spec = new AbilitySpec(nextHandle++, ability, level);",
+     "        AbilitySpec spec = new AbilitySpec(1, ability, level);"),
+    ("activating an ability does not run its body",
+     ASC,
+     "                script.callEvent(event);",
+     "                { }"),
+    ("a client may apply an effect, so an attribute is changed on a copy that does not decide",
+     ASC,
+     "        if (!isAuthority()) {\n            return false;\n        }\n        boolean applied = EffectApplication.apply(attributes, effect);",
+     "        boolean applied = EffectApplication.apply(attributes, effect);"),
+    # ⚠️ Two forms of this were EQUIVALENT before this one, and both are worth not repeating:
+    #   * deleting the node's `if (def == null)` branch — a null falls straight through to
+    #     `applyEffectToSelf(null)`, which refuses it anyway, so only the warning is lost and no
+    #     assertion can see a warning;
+    #   * making `EffectApplication.apply` return true for a null effect — the node's own guard
+    #     short-circuits before it, so that line is never reached from this path.
+    # The claim is "a missing reference is not reported as success", so the mutation has to be the
+    # node reporting success.
+    ("an effect reference that resolves to nothing is reported as applied",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsEffectNodes.java",
+     "                if (def == null) {\n                    ESRpc.warnOnce(\"apply-effect-missing:\" + ref,",
+     "                if (def == null) {\n                    applied = true;\n"
+     "                    ESRpc.warnOnce(\"apply-effect-missing:\" + ref,"),
+]
+
+
+def main(only=None):
+    table = _mod.select(MUTATIONS, only, 1)
+    if not table:
+        print("no mutation label contains", repr(only))
+        return
+    every = sorted({entry[0] for entry in table})
+    fails = _mod.run_tests(every)
+    if fails:
+        print("ABORTED: the suite does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: _mod.run_tests(entry[0]), lambda entry: entry[1:])
+
+
+def main_gametest(only=None):
+    table = _mod.select(GAMETEST_MUTATIONS, only, 0)
+    if not table:
+        print("no GameTest mutation label contains", repr(only))
+        return
+    fails = _mod.run_gametests()
+    if fails:
+        print("ABORTED: GameTest does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: _mod.run_gametests(), lambda entry: entry)
+
+
+if __name__ == "__main__":
+    only = _mod.argv_value("--only")
+    if "--gametest" in sys.argv:
+        main_gametest(only)
+    else:
+        main(only)

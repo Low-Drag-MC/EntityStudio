@@ -705,6 +705,74 @@ public final class ESGameTestHelpers {
         };
     }
 
+    /** Any resolver, plus gameplay abilities — what a granted ability reference resolves through. */
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver withAbilities(
+            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver inner,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.ability.AbilityDef> abilities) {
+        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
+            @Override
+            public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
+                return abilities.apply(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
+                return inner.effect(ref);
+            }
+
+            @Override
+            public CompoundTag script(String ref) {
+                return inner.script(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+                return inner.montage(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+                return inner.mesh(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+                return inner.material(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
+                return inner.clip(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+                return inner.skeleton(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+                return inner.blendSpace(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintIr(String ref) {
+                return inner.blueprintIr(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintEventGraph(String ref) {
+                return inner.blueprintEventGraph(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
+                    net.minecraft.resources.ResourceLocation id) {
+                return inner.prefabTemplate(id);
+            }
+        };
+    }
+
     /**
      * {@link #clipLibrary()} that also answers a <b>saved blueprint</b> — its compiled IR and the
      * exposed variables a component may override.

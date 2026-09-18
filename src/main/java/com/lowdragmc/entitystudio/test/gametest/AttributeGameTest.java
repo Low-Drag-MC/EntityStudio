@@ -44,11 +44,31 @@ public class AttributeGameTest {
 
     /** A tree on nothing, which is its own authority — the light fixture. */
     private static AbilitySystemComponent loaded() {
+        return loaded(new AbilitySystemComponent());
+    }
+
+    private static AbilitySystemComponent loaded(AbilitySystemComponent system) {
         ESObject root = new ESObject();
-        AbilitySystemComponent system = new AbilitySystemComponent();
         root.addComponent(system);
         PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
         return system;
+    }
+
+    /**
+     * A body that says it does not decide.
+     *
+     * <p>⚠️⚠️ <b>Why a subclass and not a client.</b> A GameTest server has no client side, so
+     * {@code isAuthority()} is true for every body in one and the refusal below could never be
+     * reached — a surviving mutant said so. What is under test here is the <b>gate</b>: given "not
+     * the authority", does applying an effect do nothing? Whether {@code isAuthority} correctly
+     * recognises a client is a different claim, and it is the same method the tag layer already
+     * relies on for its own client refusals.
+     */
+    private static final class NotTheAuthority extends AbilitySystemComponent {
+        @Override
+        public boolean isAuthority() {
+            return false;
+        }
     }
 
     @GameTest(template = "empty")
@@ -132,6 +152,23 @@ public class AttributeGameTest {
         assertTrue(helper, "so its effects apply", system.applyEffectToSelf(damageOne()));
         assertEq(helper, "which is what a GameTest's level always is", 19f,
                 system.attribute(AttributeSets.HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>And a body that is not the authority changes nothing.</b> A copy that applied its own
+     * effect would be overwritten by the next update and would have shown a wrong number in between
+     * — worse than showing a stale one, because it looks right.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void abodyThatDoesNotDecideAppliesNothing(GameTestHelper helper) {
+        AbilitySystemComponent system = loaded(new NotTheAuthority());
+        assertEq(helper, "it starts where every body starts", 20f,
+                system.attribute(AttributeSets.HEALTH), EPS);
+
+        assertTrue(helper, "the application is refused", !system.applyEffectToSelf(damageOne()));
+        assertEq(helper, "and nothing moved", 20f, system.attribute(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 }

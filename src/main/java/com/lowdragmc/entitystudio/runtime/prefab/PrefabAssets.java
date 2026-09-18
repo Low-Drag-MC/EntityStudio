@@ -215,6 +215,15 @@ public final class PrefabAssets {
             return null;
         }
 
+        /**
+         * A gameplay ability (doc 33 §4.4), by reference — something a body is granted and can then
+         * be asked to do. On demand and cached, for the reason {@link #effect} gives.
+         */
+        @Nullable
+        default com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
+            return null;
+        }
+
         /** Human-readable form of a reference, for labels. The raw reference is a fine fallback. */
         default String displayName(String ref) {
             return ref;
@@ -415,6 +424,12 @@ public final class PrefabAssets {
             @Override
             public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
                 return isBlank(ref) ? null : inner.effect(ref);
+            }
+
+            @Nullable
+            @Override
+            public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
+                return isBlank(ref) ? null : inner.ability(ref);
             }
 
             @Nullable
