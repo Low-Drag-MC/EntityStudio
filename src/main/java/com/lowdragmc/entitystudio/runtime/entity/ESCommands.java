@@ -177,6 +177,51 @@ public final class ESCommands {
     }
 
     /**
+     * <b>What a body's numbers are</b> — Unreal's {@code showdebug abilitysystem} as a listing, and
+     * the answer to "did that press do anything".
+     *
+     * <p>Both values per attribute, because the pair is the whole design: the base is what a
+     * permanent change left it at, the current is that seen through every modifier on it, and their
+     * difference <i>is</i> the buffs. A readout of one number could not tell a body that has been
+     * hurt from one that is debuffed.
+     */
+    private static int attributes(CommandContext<CommandSourceStack> context)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        int shown = 0;
+        for (net.minecraft.world.entity.Entity target
+                : net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
+            var system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(target);
+            if (system == null) {
+                context.getSource().sendSuccess(() -> Component.literal(
+                        "#" + target.getId() + " " + target.getName().getString() + ": no ability system"), false);
+                continue;
+            }
+            var attributes = system.attributes();
+            java.util.List<String> ids = new java.util.ArrayList<>(attributes.ids());
+            java.util.Collections.sort(ids);
+            StringBuilder line = new StringBuilder("#" + target.getId() + " "
+                    + target.getName().getString());
+            for (String id : ids) {
+                float base = attributes.base(id);
+                float current = attributes.current(id);
+                line.append("  ").append(id).append('=').append(current);
+                if (base != current) {
+                    // only when they differ: printing "20/20" for every attribute on every body
+                    // buries the one line that matters
+                    line.append(" (base ").append(base).append(')');
+                }
+            }
+            for (var spec : system.abilities()) {
+                line.append("  ").append(spec.def().id()).append(spec.isActive() ? "[active]" : "[ready]");
+            }
+            String text = line.toString();
+            context.getSource().sendSuccess(() -> Component.literal(text), false);
+            shown++;
+        }
+        return shown;
+    }
+
+    /**
      * <b>Where a body is being warped to</b> — Unreal's {@code a.MotionWarping.Debug} as a listing:
      * the warp targets it carries, the conditions on them, and the windows its montage move has
      * open right now, so "why did the lunge stop short" can be read off rather than guessed.
@@ -299,6 +344,9 @@ public final class ESCommands {
                 .then(Commands.literal("tags")
                         .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
                                 .executes(ESCommands::tags)))
+                .then(Commands.literal("attr")
+                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
+                                .executes(ESCommands::attributes)))
                 .then(Commands.literal("warp")
                         .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
                                 .executes(ESCommands::warp)))

@@ -387,6 +387,20 @@ public class AbilitySystemComponent extends ESComponent {
 
     // ---- the ability layer ----
 
+    /** Which abilities this body will be granted when it loads — for a prefab built in code. */
+    public void setAbilityRefs(List<String> refs) {
+        abilityRefs = new ArrayList<>(refs == null ? List.of() : refs);
+    }
+
+    public List<String> abilityRefs() {
+        return List.copyOf(abilityRefs);
+    }
+
+    /** Which attribute sets this body will be given — same, for a prefab built in code. */
+    public void setAttributeSets(List<String> sets) {
+        attributeSets = new ArrayList<>(sets == null ? List.of() : sets);
+    }
+
     @Nullable
     private AbilityDef resolveAbility(String ref) {
         PrefabInstance tree = owner() == null ? null : owner().tree();

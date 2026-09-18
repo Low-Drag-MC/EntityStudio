@@ -164,7 +164,8 @@ public class ClientCommands {
                 .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)))
                 .then(createLiteral("leash").executes(context -> install(context.getSource(), Which.LEASH_TURN)))
                 .then(createLiteral("spider").executes(context -> install(context.getSource(), Which.SPIDER)))
-                .then(createLiteral("sword_strafe").executes(context -> install(context.getSource(), Which.SWORD_STRAFE)));
+                .then(createLiteral("sword_strafe").executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
+                .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)));
     }
 
     /**
@@ -207,7 +208,15 @@ public class ClientCommands {
          * strafe is its controls' {@code orientRotationToMovement}, which is authored per prefab.
          * Install both and wear them in turn: that is the A/B the node exists to win (doc 36 §9.16).
          */
-        SWORD_STRAFE
+        SWORD_STRAFE,
+        /**
+         * <b>The gameplay layer with nothing else attached</b> — an ability system, one attribute,
+         * one effect, one ability and a key (doc 33 §6.1b, M1).
+         *
+         * <p>⚠️ No model and no animation on purpose: this is the smallest thing that shows the
+         * funnel, and every other example here is about how a character looks.
+         */
+        GAS
     }
 
     private static int install(CommandSourceStack source, Which which) {
@@ -284,6 +293,14 @@ public class ClientCommands {
                         + "WASD — eight feet on the ground is what there is to look at, so walk it "
                         + "over a slab step and watch the body settle between them. Or leave it to "
                         + "itself: /es spawn " + prefab + "  then  /es walk 2";
+            } else if (which == Which.GAS) {
+                var built = com.lowdragmc.entitystudio.gui.editor.example.GasExample.install("Gas");
+                prefab = built.prefab().toString();
+                next = "wear it and press G: /es mount @s body " + prefab + " replace  then G, three "
+                        + "times. Each press asks the ability system to run the ability, the ability's "
+                        + "body applies an effect that takes one health, and /es attr @s reads what is "
+                        + "left. Press G again while it is still running and nothing happens — that "
+                        + "refusal is the ability system doing its job, not a lost keystroke";
             } else if (which == Which.SWORD_STRAFE) {
                 // not oriented to its movement: the body stops turning to face its travel and stays on
                 // the camera — which is what makes the character strafe, and what gives Orientation

@@ -72,6 +72,17 @@ public final class EsEffectNodes {
         /** Who to put it on; unwired, the script's own body. */
         @InputPort
         public ESTarget target;
+        /**
+         * Who to put it on, as an <b>entity</b> — what a hit gives you.
+         *
+         * <p>⚠️ Unwired, the target of the hit this run is answering, if it is answering one. Same
+         * ladder as {@code Apply Damage}, and the reason is the same: inside an {@code On Hit}
+         * handler the victim is what the handler is about, and making an author wire it would make
+         * the commonest graph in the game the one with the most wires. The {@code target} pin is
+         * the fallback below that, so a graph with neither changes its own body.
+         */
+        @InputPort
+        public net.minecraft.world.entity.Entity entity;
         /** The {@code es_effect} asset's library reference. */
         @InputPort
         public String effect = "";
@@ -81,7 +92,7 @@ public final class EsEffectNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            AbilitySystemComponent system = systemOf(ctx, "Apply Effect");
+            AbilitySystemComponent system = victimOf(ctx);
             String ref = ctx.getInput("effect", String.class, "");
             boolean applied = false;
             if (system != null && ref != null && !ref.isEmpty()) {
@@ -100,6 +111,36 @@ public final class EsEffectNodes {
             }
             ctx.setOutput("applied", applied);
             ctx.flow("next");
+        }
+
+        /**
+         * The ability system the effect lands on: the {@code entity} pin, else the hit this run is
+         * answering, else the {@code target} pin (which unwired is the script's own body).
+         *
+         * <p>⚠️ An entity that was named and has no ability system answers <b>null</b> rather than
+         * falling through to the script's own body. Quietly hurting yourself because the target you
+         * pointed at cannot be hurt is the worst of the available wrong answers.
+         */
+        @Nullable
+        private static AbilitySystemComponent victimOf(ExecContext ctx) {
+            var named = ctx.getInput("entity", net.minecraft.world.entity.Entity.class, null);
+            if (named == null) {
+                ScriptContext context = EsScriptEnv.contextOf(ctx);
+                com.lowdragmc.entitystudio.runtime.combat.Hit hit =
+                        context == null ? null
+                                : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
+                named = hit == null ? null : hit.target();
+            }
+            if (named != null) {
+                AbilitySystemComponent system = AbilitySystems.of(named);
+                if (system == null) {
+                    ESRpc.warnOnce("apply-effect-victim-no-asc:" + named.getType(),
+                            "Apply Effect was aimed at a {}, which carries no Ability System "
+                                    + "component; it has no attributes to change", named.getType());
+                }
+                return system;
+            }
+            return ScriptTargets.abilitySystem(ctx, EsScriptEnv.contextOf(ctx), "Apply Effect");
         }
 
         @Nullable
