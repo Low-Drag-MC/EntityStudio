@@ -213,8 +213,15 @@ public final class EsEffectNodes {
         }
 
         /**
-         * Where the effect came from: this body as instigator and causer, the ability the run is
-         * inside if it is inside one, and the hit it is answering if it is answering one.
+         * Where the effect came from: this body as instigator and causer, and the hit it is
+         * answering if it is answering one.
+         *
+         * <p>⚠️ {@code abilityId} is left <b>empty</b> rather than guessed. An ability's body is a
+         * custom event, and a latent one returns and resumes later — so "the ability this run is
+         * inside" is only knowable for the synchronous part of it, and a context that named the
+         * right ability for an instant effect and the wrong one for a waiting effect would be worse
+         * than one that says nothing. It becomes knowable in M4, where an activation is an object
+         * with a lifetime rather than a call.
          */
         private static EffectContext contextFrom(@Nullable AbilitySystemComponent source,
                                                  @Nullable ScriptContext context) {
