@@ -509,6 +509,17 @@ public class AnimPreviewPanel extends UIElement {
         return effects;
     }
 
+    /**
+     * Which chain of the graph this viewport is looking at, by bound bone — see
+     * {@code GizmoContext.chainFocus}. The editor that owns both this panel and the graph is what
+     * knows; this panel only carries it to the viewport that draws.
+     */
+    public void setChainFocus(@Nullable Supplier<String> focus) {
+        if (adapter != null) {
+            adapter.setChainFocus(focus);
+        }
+    }
+
     @Nullable
     public AnimationBlueprintComponent driver() {
         return driver;

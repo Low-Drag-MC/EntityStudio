@@ -543,6 +543,16 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
         write("planarLimits", planarCacheFor);
     }
 
+    /**
+     * The bone this chain hangs from — Unreal's {@code BoundBone}, and the name a chain is known by.
+     * Public because it is this node's identity to the viewport, which asks which chain is selected
+     * so it can draw that one; the runtime node answers to the same name
+     * ({@code AnimDynamicsNode.rootBone}).
+     */
+    public String boundBone() {
+        return boneOption("rootBone");
+    }
+
     private String boneOption(String id) {
         return rawOption(id) instanceof BoneName bone ? bone.name() : "";
     }

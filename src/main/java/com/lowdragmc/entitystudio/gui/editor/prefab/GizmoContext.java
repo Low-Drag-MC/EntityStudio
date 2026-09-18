@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Everything an {@link IComponentGizmo} needs for one frame — {@code PrefabRenderContext} for the
@@ -15,9 +16,15 @@ import net.minecraft.client.renderer.MultiBufferSource;
  *                     ⚠️ Passed rather than looked up: a gizmo that reached for the editor's current
  *                     selection would be a stateless singleton reading global state, and would draw
  *                     the same answer into a second open document.
+ * @param chainFocus   which chain of a graph the viewport is looking at, by its bound bone —
+ *                     {@code null} where the viewport has no such notion, {@code ""} where it has
+ *                     one and nothing is picked. Only a blueprint's own preview sets it, because it
+ *                     is the only viewport where a node in a graph is the thing being tuned.
+ *                     ⚠️ Passed rather than looked up, for the same reason {@code selected} is.
  */
 public record GizmoContext(PoseStack poseStack, MultiBufferSource bufferSource,
-                           float partialTicks, boolean selected) {
+                           float partialTicks, boolean selected,
+                           @Nullable String chainFocus) {
 
     /**
      * <b>The line buffer a gizmo draws into.</b> Here rather than left to each gizmo, because the

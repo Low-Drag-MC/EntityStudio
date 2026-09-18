@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 /**
  * Keeps an LDLib2 scene graph mirroring a prefab tree (design doc 17 §3'.4).
@@ -108,6 +109,17 @@ public class PrefabSceneAdapter {
     }
 
     private boolean selectionDriven = true;
+
+    /**
+     * Which chain of a graph this viewport is looking at, by bound bone — see
+     * {@link GizmoContext#chainFocus()}. Null in every viewport but a blueprint's own preview.
+     */
+    public void setChainFocus(@Nullable Supplier<String> focus) {
+        this.chainFocus = focus;
+    }
+
+    @Nullable
+    private Supplier<String> chainFocus;
 
     /** Whether this proxy is the one that draws the whole tree — see {@link ESObjectProxy#draw}. */
     boolean isRoot(ESObjectProxy proxy) {
@@ -321,7 +333,8 @@ public class PrefabSceneAdapter {
         // the object's transform is pushed inside ComponentGizmos, around each gizmo
         ComponentGizmos.draw(object,
                 new GizmoContext(poseStack, buffers, partialTicks,
-                        !selectionDriven || isSelected(object)));
+                        !selectionDriven || isSelected(object),
+                        chainFocus == null ? null : chainFocus.get()));
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {
             gizmos(children.get(i), poseStack, buffers, partialTicks);

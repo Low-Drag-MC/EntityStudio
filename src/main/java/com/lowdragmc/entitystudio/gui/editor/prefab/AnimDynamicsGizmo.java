@@ -3,7 +3,10 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings;
 import com.lowdragmc.entitystudio.core.animdynamics.ChainOutline;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -44,6 +47,15 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
     private static final int IDLE = 0xFF7FB8FF;
     /** The limit spheres, in a colour that reads as "not part of the chain". */
     private static final int LIMIT = 0x80FF7A7A;
+    /**
+     * The bodies as <b>authored</b>, where the rig has them, for a viewport with no simulation.
+     *
+     * <p>⚠️ Its own hue rather than a paler {@link #IDLE}: "where the solver put this" and "where the
+     * rig has it" are different pictures and a reader has to tell them apart without checking whether
+     * the preview is running. ⚠️ It also has to be a colour a pixel assertion can find — white matched
+     * twenty-three thousand pixels of checkerboard floor.
+     */
+    private static final int AUTHORED = 0xFF3CFFC8;
     /** As {@code ColliderGizmo}: round enough that its edge is where an author aims. */
     private static final int SEGMENTS = 24;
 
@@ -60,6 +72,12 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
         if (instance == null || instance.animDynamicsNodes().isEmpty()) {
             return;
         }
+        // ⚠️ Which chains, and it is not "all of them": a skirt is twelve, and drawn at once they are
+        // a ball of lines over the model they are meant to be judged against. A viewport that knows
+        // which node is selected draws that one, Show All in the Gizmos menu overrides it, and a
+        // viewport with no notion of a selected node (the prefab scene) draws them all.
+        boolean all = ComponentGizmos.showAll(KIND);
+        String focus = context.chainFocus();
         var buffer = context.lines();
         context.poseStack().pushPose();
         // ⚠️⚠️ Drawn in the OWNER's space, which is already on the stack — and NOT stepped down into
@@ -73,11 +91,22 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
         // AnimationBlueprintComponent.preUpdateAnimDynamics for the same mistake avoided there.
         context.poseStack().last().pose().mul(chainFrame(component, owner));
         for (AnimDynamicsNode node : instance.animDynamicsNodes()) {
+            if (!all && focus != null && !focus.equals(node.rootBone())) {
+                continue;
+            }
             AnimDynamicsSim sim = node.sim(instance);
             AnimDynamicsChain chain = sim.chain();
             if (chain.isBuilt() && chain.bodyCount() > 0) {
                 RenderBufferUtils.drawEdges(context.poseStack(), buffer,
                         chainEdges(chain, sim.simToModel()), context.selected() ? SELECTED : IDLE);
+            } else {
+                // ⚠️⚠️ No simulation has run, so draw the bodies the AUTHOR wrote instead. The prefab
+                // editor's document does not tick animation (PrefabInstance.forEditor), so this used
+                // to draw nothing and a chain's limit spheres hung in the air beside an invisible
+                // chain. Unreal has the two views as a switch (bPreviewLive); ours falls back rather
+                // than asking, because a viewport that cannot simulate has only one to offer.
+                RenderBufferUtils.drawEdges(context.poseStack(), buffer,
+                        authoredEdges(component, node, sim.modelUnitsPerBlock()), AUTHORED);
             }
             List<Pair<Vector3f, Vector3f>> limits =
                     limitEdges(component, node.sphericalLimits(), sim.modelUnitsPerBlock());
@@ -152,6 +181,42 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
     }
 
     /**
+     * <b>The chain as the author wrote it</b>, on the bones the pose currently has — for a viewport
+     * where nothing steps the solver.
+     *
+     * <p>⚠️ Built with {@code AnimDynamicsChain.build} rather than by fitting boxes to bones here:
+     * that method <i>is</i> the fitting rule (zero extents mean "fit this bone", the joint offset is
+     * half a bone down, the long axis is whichever way the rig runs), and a second copy of it in the
+     * editor would be a picture that drifts from what it describes. It is pure arithmetic over the
+     * pose — no stepping, no state. The scratch chain is reused for every node in turn, because the
+     * edges are collected immediately and nothing outlives the call.
+     */
+    public List<Pair<Vector3f, Vector3f>> authoredEdges(AnimationBlueprintComponent component,
+                                                         AnimDynamicsNode node, float unitsPerBlock) {
+        Skeleton skeleton = component.poseSkeleton();
+        ModelPose pose = component.modelPose();
+        if (skeleton == null || pose == null || node.bodies().isEmpty()) {
+            return List.of();
+        }
+        node.settings().copyScaledInto(scratchSettings, unitsPerBlock);
+        scratchRows.clear();
+        for (var row : node.bodies()) {
+            scratchRows.add(row.scaled(unitsPerBlock));
+        }
+        if (!scratch.build(skeleton, pose, node.rootBone(), node.tipBone(), scratchSettings.chain,
+                scratchSettings, scratchRows)) {
+            return List.of();
+        }
+        return chainEdges(scratch, IDENTITY);
+    }
+
+    private final AnimDynamicsChain scratch = new AnimDynamicsChain();
+    private final AnimDynamicsSettings scratchSettings = new AnimDynamicsSettings();
+    private final List<AnimPhysBodyDefinition> scratchRows = new ArrayList<>();
+    /** The authored chain is built straight into model space, so there is nothing to come back from. */
+    private static final Matrix4f IDENTITY = new Matrix4f();
+
+    /**
      * The limit spheres, where their bones currently have them.
      *
      * <p>Read out of the pose the same way the solver reads them, so a sphere drawn here is the sphere
@@ -196,7 +261,7 @@ public class AnimDynamicsGizmo implements IComponentGizmo<AnimationBlueprintComp
      * the plane, with a short line along the normal so which side the chain is kept on can be seen.
      */
     private static List<Pair<Vector3f, Vector3f>> planeEdges(AnimationBlueprintComponent component,
-                                                             List<com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit> planes,
+                                                             List<AnimPhysPlanarLimit> planes,
                                                              float scale) {
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>();
         Skeleton skeleton = component.poseSkeleton();
