@@ -1,0 +1,131 @@
+package com.lowdragmc.entitystudio.gui.editor.movegraph;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Vector2f;
+
+import java.util.List;
+
+/**
+ * <b>A movement graph</b>: what a body's movement does, drawn — Unreal's
+ * {@code ULayeredMoveLogic}, which is {@code Blueprintable} for exactly this.
+ *
+ * <h2>⚠️⚠️⚠️ It is a pure value graph, and that is not a simplification</h2>
+ *
+ * <p>There is no execution flow here, no Delay, no RPC, no effect, nothing that touches the world.
+ * The reason is structural rather than a matter of taste: this graph is evaluated inside
+ * {@code MoveSolver.step}, whose contract is "a pure function of its arguments — no clock, no
+ * world, no RNG, no static mutable state", because client prediction is <i>restore a snapshot and
+ * replay the inputs since</i>. Every one of those exclusions is a way a replay could reach a
+ * different answer than the original run.
+ *
+ * <p>So the vocabulary is deliberately small: the readings off
+ * {@code MoveGraphContext}, the graph's own variables, arithmetic, and the result nodes below. The
+ * nearest thing in this project is a transition rule, which is a pure bool for the same reason and
+ * has three nodes. This is that, for a vector.
+ *
+ * <h2>What it compiles to</h2>
+ *
+ * <p>One graph, three programs — {@code MoveGraphCompiler}: the {@code Proposed Move} node and the
+ * {@code Set State} nodes become {@code GenerateMove}, the {@code Initial State} nodes become
+ * {@code OnStart}, and a {@code Result} node becomes {@code IsFinished}.
+ */
+public class MoveGraph extends Graph {
+
+    public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_graph"), MoveGraph.class);
+
+    /** The IR's {@code graphType} for one of these. */
+    public static final String IR_TYPE = "move_graph";
+
+    public MoveGraph() {
+        this(true);
+    }
+
+    public MoveGraph(boolean initialize) {
+        AnimTypeHandles.init();
+        if (initialize) {
+            ensureFixedProposal();
+        }
+    }
+
+    @Override
+    public List<Class<? extends Node>> getSupportNodes() {
+        return NODE_REGISTRY.getNodeClasses();
+    }
+
+    @Override
+    protected CustomGraphModelImpl createGraphModel() {
+        return new CustomGraphModelImpl(this);
+    }
+
+    /**
+     * ⚠️ Numbers, bools and vectors, and nothing else.
+     *
+     * <p>No pose, no montage, no object reference — the machine this compiles to runs on floats
+     * ({@code ExprProgram}), so a type that cannot be a float could not be carried at all. Stating
+     * the list here is what keeps a wire of the wrong kind from being drawable in the first place,
+     * rather than becoming a compile error after the fact.
+     */
+    @Override
+    public List<TypeHandle> getSupportTypes() {
+        AnimTypeHandles.init();
+        return List.of(TypeHandles.FLOAT, TypeHandles.INT, TypeHandles.BOOL, AnimTypeHandles.VECTOR);
+    }
+
+    public void restoreFixedNodesAfterDeserialize() {
+        ensureFixedProposal();
+    }
+
+    /**
+     * The Proposed Move node is fixed, like {@code AnimGraph}'s Output Pose and a rule graph's
+     * Result: a movement graph that proposes nothing is not a movement graph, and the compiler
+     * refuses one — better that the node cannot be deleted than that the refusal is a surprise.
+     */
+    private void ensureFixedProposal() {
+        boolean present = graphModel.getNodeModels().stream()
+                .anyMatch(model -> model instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof MoveResultEditorNodes.Proposed);
+        if (!present) {
+            var data = new GraphNodeCreationData(graphModel, new Vector2f(360, 0), SpawnFlags.DEFAULT, null);
+            CustomGraphModelImpl.createNodeFromData(data, MoveResultEditorNodes.Proposed.class);
+        }
+    }
+
+    @Override
+    public List<Class<? extends Node>> getLibrarySupportNodes() {
+        return super.getLibrarySupportNodes().stream()
+                .filter(node -> node != MoveResultEditorNodes.Proposed.class)
+                .toList();
+    }
+
+    @Override
+    public boolean canExecuteCommand(com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand command) {
+        if (command instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands.DeleteElementsCommand delete) {
+            return delete.elementsToDelete.stream().noneMatch(MoveGraph::isFixedNode);
+        }
+        return super.canExecuteCommand(command);
+    }
+
+    public static boolean isFixedNode(com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel model) {
+        return model instanceof ICustomNodeModel custom
+                && custom.getNode() instanceof MoveResultEditorNodes.Proposed;
+    }
+
+    /** Nothing nests below a movement graph — it is one expression island, like a rule. */
+    @Override
+    public boolean acceptsSubgraphGraph(Graph other) {
+        return false;
+    }
+}

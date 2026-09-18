@@ -67,6 +67,20 @@ public final class AnimGraphFrontend {
                 main.variables(), nested, main.rootMotionMode(), signatures);
     }
 
+    /**
+     * <b>A graph that is not a blueprint's</b> — a movement graph, which is its own compilation
+     * unit and carries no pose graph at all.
+     *
+     * <p>Here rather than in a second front-end because the translation is the same translation:
+     * an {@link AnimEditorNode} declares its IR type and the options it needs carried, its unwired
+     * pins become literals, and the wires come across as they are. What differs is only what the
+     * result is then compiled <i>by</i> — {@code MoveGraphCompiler} rather than
+     * {@code AnimGraphCompiler} — and the variable table, which a movement graph's asset owns.
+     */
+    public static IRGraph translateStandalone(GraphModel model, String graphType) {
+        return translateModel(model, graphType, null);
+    }
+
     /** {@code root} is non-null only for the blueprint's Main Anim Graph — nested bodies (state
      *  machines, state bodies, transition rules) never carry a variable table of their own. */
     private static IRGraph translateModel(GraphModel model, String graphType, @Nullable AnimationBlueprint root) {
