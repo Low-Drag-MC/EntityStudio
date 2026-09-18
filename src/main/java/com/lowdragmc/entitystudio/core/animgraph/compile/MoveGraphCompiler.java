@@ -25,19 +25,26 @@ import java.util.UUID;
  * The package is "the compilers" rather than "the animation compilers": {@code ExprCompiler} has
  * served transition rules and value pins since long before this.
  *
- * <h2>Three programs, not one</h2>
+ * <h2>Three programs out of one graph</h2>
  *
- * <p>A move graph is authored as up to three separate graphs, the way a state machine's transitions
- * each carry their own rule graph:
+ * <p>An author draws <b>one</b> graph and it compiles to three programs, each walking back from its
+ * own result nodes:
  *
  * <ul>
- *   <li><b>Generate Move</b> — required. Answers a {@link MoveGraphResult} block <i>and</i> the
- *       graph's own state after this tick, as one contiguous result.</li>
- *   <li><b>On Start</b> — optional. Answers only the state block, which is what a fresh activation
- *       begins with.</li>
- *   <li><b>Is Finished</b> — optional, and a plain rule: it reuses {@link NodeTypeIds#RESULT}, the
- *       same bool result node a transition rule ends in, because it is the same question.</li>
+ *   <li><b>{@link NodeTypeIds#MOVE_PROPOSED}</b> — required. With the {@code Set State} nodes, it
+ *       becomes {@code GenerateMove}: a {@link MoveGraphResult} block <i>and</i> the graph's own
+ *       state after this tick, as one contiguous result.</li>
+ *   <li><b>{@link NodeTypeIds#MOVE_INITIAL_STATE}</b> — optional, any number. Becomes
+ *       {@code OnStart}: what a fresh activation begins with.</li>
+ *   <li><b>{@link NodeTypeIds#RESULT}</b> — optional. Becomes {@code IsFinished}, and it is
+ *       literally the transition rule's own bool result node, because it is the same question.</li>
  * </ul>
+ *
+ * <p>One graph rather than three, which an earlier draft of this had: {@code Set State} and
+ * {@code Initial State} are two values of one variable, and splitting them across documents would
+ * hide from an author that they are about the same thing. The cost is that a subexpression two
+ * programs share is compiled into both — a few instructions, in a program that is already
+ * straight-line arithmetic.
  *
  * <h2>⚠️ A state variable nobody sets keeps its value</h2>
  *
@@ -62,8 +69,7 @@ public final class MoveGraphCompiler {
      * @return the compiled graph, or null when {@code report} has errors in it
      */
     @Nullable
-    public static CompiledMoveGraph compile(String ref, IRGraph generate, @Nullable IRGraph start,
-                                            @Nullable IRGraph finished, ParameterTable table,
+    public static CompiledMoveGraph compile(String ref, IRGraph graph, ParameterTable table,
                                             int stateVariables, Settings settings,
                                             CompileReport report) {
         int firstStateVariable = table.variableCount() - stateVariables;
@@ -75,14 +81,14 @@ public final class MoveGraphCompiler {
                 : table.slotOf(firstStateVariable);
         int stateSlots = table.slotCount() - parameterSlots;
 
-        var generateProgram = compileGenerate(generate, table, firstStateVariable, parameterSlots,
+        var generateProgram = compileGenerate(graph, table, firstStateVariable, parameterSlots,
                 stateSlots, settings, report);
         if (generateProgram == null) {
             return null;
         }
-        var startProgram = start == null ? null
-                : compileStart(start, table, firstStateVariable, parameterSlots, stateSlots, report);
-        var finishedProgram = finished == null ? null : compileFinished(finished, table, report);
+        var startProgram = compileStart(graph, table, firstStateVariable, parameterSlots,
+                stateSlots, report);
+        var finishedProgram = compileFinished(graph, table, report);
         if (report.hasErrors()) {
             return null;
         }
@@ -91,8 +97,12 @@ public final class MoveGraphCompiler {
         for (int slot = 0; slot < parameterSlots; slot++) {
             defaults[slot] = table.slotDefault(slot);
         }
+        float[] defaultState = new float[stateSlots];
+        for (int slot = 0; slot < stateSlots; slot++) {
+            defaultState[slot] = table.slotDefault(parameterSlots + slot);
+        }
         return new CompiledMoveGraph(ref, generateProgram, startProgram, finishedProgram,
-                settings.modes(), defaults, stateSlots,
+                settings.modes(), defaults, defaultState,
                 settings.mixMode(), settings.priority(), settings.defaultDuration(),
                 settings.finish());
     }
@@ -137,15 +147,40 @@ public final class MoveGraphCompiler {
     private static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram compileStart(
             IRGraph graph, ParameterTable table, int firstStateVariable, int parameterSlots,
             int stateSlots, CompileReport report) {
-        if (stateSlots == 0) {
-            return null;   // nothing to initialise, so nothing to run
+        if (stateSlots == 0 || !has(graph, NodeTypeIds.MOVE_INITIAL_STATE)) {
+            // nothing to initialise, or nobody said anything about it: the activation starts at the
+            // variables' own declared defaults, which CompiledMoveGraph fills in for a null program
+            return null;
         }
         GraphIndex index = new GraphIndex(graph, report);
         ExprCompiler compiler = new ExprCompiler(index, table, report, false, true, new HashSet<>());
         List<ExprCompiler.BlockRoot> roots = new ArrayList<>();
-        addStateRoots(roots, index, compiler, graph, table, firstStateVariable, parameterSlots, 0, report);
+        for (int variable = firstStateVariable; variable < table.variableCount(); variable++) {
+            String name = table.name(variable);
+            int slot = table.slotOf(variable) - parameterSlots;
+            int width = table.width(variable);
+            IRNode initial = nodeFor(graph, NodeTypeIds.MOVE_INITIAL_STATE, name);
+            if (initial == null) {
+                // ⚠️ The variable's DECLARED default, not zero. An author who gave a state variable
+                // a default meant it, and an activation is exactly where a default applies.
+                roots.add(new ExprCompiler.BlockRoot(slot, width, null, null,
+                        table.defaultValue(variable)));
+                continue;
+            }
+            roots.add(root(index, compiler, initial, "value", slot, width,
+                    table.defaultValue(variable), report));
+        }
         var result = compiler.compileBlock(roots, stateSlots);
         return result == null ? null : result.program();
+    }
+
+    private static boolean has(IRGraph graph, String typeId) {
+        for (IRNode node : graph.nodes()) {
+            if (typeId.equals(node.typeId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- Is Finished ----
@@ -153,8 +188,11 @@ public final class MoveGraphCompiler {
     @Nullable
     private static com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram compileFinished(
             IRGraph graph, ParameterTable table, CompileReport report) {
+        if (!has(graph, NodeTypeIds.RESULT)) {
+            return null;   // no Is Finished node: the duration decides, which is the ordinary rule
+        }
         GraphIndex index = new GraphIndex(graph, report);
-        IRNode result = single(graph, NodeTypeIds.RESULT, "Result", report);
+        IRNode result = single(graph, NodeTypeIds.RESULT, "Is Finished", report);
         if (result == null) {
             return null;
         }
@@ -186,7 +224,7 @@ public final class MoveGraphCompiler {
             String name = table.name(variable);
             int slot = blockOffset + table.slotOf(variable) - parameterSlots;
             int width = table.width(variable);
-            IRNode setter = setterFor(graph, name);
+            IRNode setter = nodeFor(graph, NodeTypeIds.MOVE_SET_STATE, name);
             if (setter == null) {
                 // unchanged: a read of itself, which is what "nobody set it" has to mean
                 roots.add(new ExprCompiler.BlockRoot(slot, width,
@@ -198,12 +236,11 @@ public final class MoveGraphCompiler {
         }
     }
 
-    /** The {@code Set State} node naming this variable, or null when the graph has none. */
+    /** The node of {@code typeId} naming this variable, or null when the graph has none. */
     @Nullable
-    private static IRNode setterFor(IRGraph graph, String name) {
+    private static IRNode nodeFor(IRGraph graph, String typeId, String name) {
         for (IRNode node : graph.nodes()) {
-            if (NodeTypeIds.MOVE_SET_STATE.equals(node.typeId())
-                    && name.equals(node.stringOption("var", ""))) {
+            if (typeId.equals(node.typeId()) && name.equals(node.stringOption("var", ""))) {
                 return node;
             }
         }

@@ -128,7 +128,10 @@ public final class LayeredMoveGroup {
     public MoveMixMode generate(MoveState state, MoveInput input, MoveEnv env,
                                 MoveSettings settings, ProposedMove out) {
         moves.removeIf(move -> {
-            if (!move.isFinished()) {
+            // ⚠️ With the frame, not without: a move whose ending is a rule rather than a duration
+            // is being asked before anything has generated this tick, so its own cached view of the
+            // world is last tick's. See LayeredMove.isFinished(state, input, env, settings).
+            if (!move.isFinished(state, input, env, settings)) {
                 return false;
             }
             gatherFinishVelocity(move);

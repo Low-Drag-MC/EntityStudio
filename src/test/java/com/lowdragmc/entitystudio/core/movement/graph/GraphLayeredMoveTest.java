@@ -77,7 +77,7 @@ class GraphLayeredMoveTest {
     private CompiledMoveGraph compile(String ref, ExprProgram generate, int stateCount,
                                       int parameterCount) {
         return library.add(new CompiledMoveGraph(ref, generate, null, null, new String[0],
-                new float[parameterCount], stateCount,
+                new float[parameterCount], new float[stateCount],
                 MoveMixMode.OVERRIDE_VELOCITY, 0, 0.5f, new FinishVelocity()));
     }
 

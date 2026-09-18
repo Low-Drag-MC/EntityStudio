@@ -61,6 +61,14 @@ public final class CompiledMoveGraph {
     /** What an activation starts with when the caller names no value for a parameter. */
     private final float[] defaultParameters;
 
+    /**
+     * What the state block begins at when the graph has no {@code Initial State} node.
+     *
+     * <p>The variables' own declared defaults, not zeros: an author who gave a state variable a
+     * default meant it, and an activation is exactly where a default applies.
+     */
+    private final float[] defaultState;
+
     /** How many floats this graph keeps between ticks — see {@link MoveGraphResult}. */
     private final int stateCount;
 
@@ -73,9 +81,10 @@ public final class CompiledMoveGraph {
 
     public CompiledMoveGraph(String ref, ExprProgram generate, @Nullable ExprProgram start,
                              @Nullable ExprProgram finished, String[] modes,
-                             float[] defaultParameters, int stateCount,
+                             float[] defaultParameters, float[] defaultState,
                              MoveMixMode mixMode, int priority, float defaultDuration,
                              FinishVelocity finish) {
+        int stateCount = defaultState.length;
         int expected = MoveGraphResult.SIZE + stateCount;
         if (generate.resultWidth() != expected) {
             throw new IllegalArgumentException("a move graph's GenerateMove must answer "
@@ -95,6 +104,7 @@ public final class CompiledMoveGraph {
         this.finished = finished;
         this.modes = modes.clone();
         this.defaultParameters = defaultParameters.clone();
+        this.defaultState = defaultState.clone();
         this.stateCount = stateCount;
         this.mixMode = mixMode;
         this.priority = priority;
@@ -137,7 +147,7 @@ public final class CompiledMoveGraph {
     }
 
     public float[] newState() {
-        return new float[stateCount];
+        return defaultState.clone();
     }
 
     /**
@@ -155,13 +165,21 @@ public final class CompiledMoveGraph {
         return widest;
     }
 
-    /** Fills {@code state} with what a fresh activation begins with. */
+    /**
+     * Fills {@code state} with what a fresh activation begins with — {@code OnStart}.
+     *
+     * <p>With no {@code Initial State} node the declared defaults stand, which is what
+     * {@link #newState} already gave it, so there is nothing to do.
+     */
     public void runStart(float[] parameters, float[] ctx, float[] regs, float[] state) {
-        if (start == null) {
-            java.util.Arrays.fill(state, 0f);
-            return;
+        if (start != null) {
+            start.runInto(parameters, ctx, regs, null, state, 0);
         }
-        start.runInto(parameters, ctx, regs, null, state, 0);
+    }
+
+    /** Whether {@code OnStart} is worth calling at all. */
+    public boolean hasStartRule() {
+        return start != null;
     }
 
     /**

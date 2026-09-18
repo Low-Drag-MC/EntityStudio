@@ -93,8 +93,8 @@ class MoveGraphCompilerTest {
     private final CompileReport report = new CompileReport();
 
     private CompiledMoveGraph compile(IRGraph generate, ParameterTable table, int stateVariables) {
-        return MoveGraphCompiler.compile("es:test/graph", generate, null, null, table,
-                stateVariables, plainSettings(), report);
+        return MoveGraphCompiler.compile("es:test/graph", generate, table, stateVariables,
+                plainSettings(), report);
     }
 
     /** Runs a compiled graph for one tick and hands back what it proposed. */
@@ -229,16 +229,99 @@ class MoveGraphCompilerTest {
 
         env.moveGraphs = ref -> compiled;
         LayeredMoveGroup group = new LayeredMoveGroup();
-        GraphLayeredMove move = GraphLayeredMove.of(compiled);
-        // the activation starts with both at zero; what matters is that 'kept' does not MOVE
-        group.add(move);
+        group.add(GraphLayeredMove.of(compiled));
         for (int tick = 0; tick < 3; tick++) {
             input.dt = 0.05f;
             out.reset();
             group.generate(state, input, env, settings, out);
-            assertEquals(0f, out.velocity.y, 1e-6f,
-                    "tick " + tick + ": the untouched variable must stay where it was");
+            assertEquals(5f, out.velocity.y, 1e-6f,
+                    "tick " + tick + ": the untouched variable must stay at its declared default");
         }
+    }
+
+    /**
+     * ⭐ <b>{@code Initial State} decides what an activation begins with</b> —
+     * {@code ULayeredMoveLogic::OnStart}.
+     *
+     * <p>⚠️ It runs on the first <b>tick</b> rather than when the move was queued, so that it sees a
+     * real frame. Here it reads one: the count starts at whatever the body's horizontal speed was
+     * when the move first ran, which nothing knows at queue time.
+     */
+    @Test
+    void anInitialStateNodeDecidesWhatAnActivationBeginsWith() {
+        IRNode proposed = node(NodeTypeIds.MOVE_PROPOSED, Map.of());
+        IRNode count = variable("count");
+        IRNode vector = node(NodeTypeIds.EXPR_MAKE_VECTOR, Map.of());
+        wire(count, "out", vector, "y");
+        wire(vector, "out", proposed, "velocity");
+
+        IRNode initial = node(NodeTypeIds.MOVE_INITIAL_STATE, Map.of("var", "count"));
+        wire(reading("horizontal_speed"), "out", initial, "value");
+
+        ParameterTable params = table(new String[]{"count"}, new VarType[]{VarType.FLOAT},
+                new float[]{0f});
+        CompiledMoveGraph compiled = compile(graph(), params, 1);
+        assertNotNull(compiled, () -> "compile failed: " + report.errors());
+
+        state.velocity.set(3f, 0f, 4f);
+        assertEquals(MoveMixMode.OVERRIDE_VELOCITY, run(compiled, 0.05f));
+        assertEquals(5f, out.velocity.y, 1e-5f, "it started at the speed it saw on its first tick");
+    }
+
+    /**
+     * ⚠️ With no {@code Initial State} node the variable's <b>declared default</b> stands, not zero.
+     *
+     * <p>An author who typed a default meant it, and an activation is exactly where a default
+     * applies. Zeroing it would make the default field on a state variable decorative.
+     */
+    @Test
+    void aStateVariableWithNoInitialNodeStartsAtItsDeclaredDefault() {
+        IRNode proposed = node(NodeTypeIds.MOVE_PROPOSED, Map.of());
+        IRNode count = variable("count");
+        IRNode vector = node(NodeTypeIds.EXPR_MAKE_VECTOR, Map.of());
+        wire(count, "out", vector, "y");
+        wire(vector, "out", proposed, "velocity");
+
+        ParameterTable params = table(new String[]{"count"}, new VarType[]{VarType.FLOAT},
+                new float[]{12f});
+        CompiledMoveGraph compiled = compile(graph(), params, 1);
+        assertNotNull(compiled, () -> "compile failed: " + report.errors());
+
+        assertEquals(MoveMixMode.OVERRIDE_VELOCITY, run(compiled, 0.05f));
+        assertEquals(12f, out.velocity.y, 1e-6f);
+    }
+
+    /**
+     * ⭐ <b>{@code Is Finished} ends the move on the graph's own terms</b>, ahead of its duration —
+     * and it is the transition rule's own Result node, because it is the same question.
+     */
+    @Test
+    void anIsFinishedNodeEndsTheMoveEarly() {
+        node(NodeTypeIds.MOVE_PROPOSED, Map.of());
+        // finished once it has run for more than a tick and a half
+        IRNode over = node(NodeTypeIds.EXPR_GT, Map.of("pin.b", 0.07f));
+        wire(reading("elapsed"), "out", over, "a");
+        IRNode result = node(NodeTypeIds.RESULT, Map.of());
+        wire(over, "out", result, "in");
+
+        CompiledMoveGraph compiled = compile(graph(), table(new String[0], new VarType[0], new float[0]), 0);
+        assertNotNull(compiled, () -> "compile failed: " + report.errors());
+        assertTrue(compiled.hasFinishedRule());
+
+        env.moveGraphs = ref -> compiled;
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(GraphLayeredMove.of(compiled));
+        for (int tick = 0; tick < 2; tick++) {
+            input.dt = 0.05f;
+            out.reset();
+            assertEquals(MoveMixMode.OVERRIDE_VELOCITY, group.generate(state, input, env, settings, out),
+                    "tick " + tick + " is still inside the rule");
+        }
+        // elapsed is 0.1 by now, which is past the bar
+        input.dt = 0.05f;
+        out.reset();
+        assertNull(group.generate(state, input, env, settings, out), "the graph ended it");
+        assertTrue(group.isEmpty());
     }
 
     /** A graph with no Proposed Move node answers nothing, and says so rather than compiling. */

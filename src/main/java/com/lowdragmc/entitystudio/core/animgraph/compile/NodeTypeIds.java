@@ -78,6 +78,8 @@ public final class NodeTypeIds {
     public static final String MOVE_PROPOSED = "move.proposed_move";
     /** One of the graph's own state variables, as it will be next tick. See {@code MoveGraphResult}. */
     public static final String MOVE_SET_STATE = "move.set_state";
+    /** The same variable, as a fresh activation starts with it — {@code ULayeredMoveLogic::OnStart}. */
+    public static final String MOVE_INITIAL_STATE = "move.initial_state";
 
     // expression islands (value pins + rule graphs)
     public static final String VAR_GET = "var.get";

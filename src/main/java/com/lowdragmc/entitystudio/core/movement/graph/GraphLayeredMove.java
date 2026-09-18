@@ -111,6 +111,15 @@ public final class GraphLayeredMove extends LayeredMove {
         MoveGraphContext.fillFrame(ctx, state, input, env, settings, forward);
         MoveGraphContext.patchMove(ctx, elapsed, duration, remaining(input.dt));
 
+        // ⚠️⚠️ OnStart runs on the first tick rather than when the move was queued, so that it sees a
+        // real frame — Unreal hands its own a time step for the same reason. The gate is `elapsed`,
+        // which needs no extra field and is exactly right under replay: the group advances it after
+        // generating, so a replay resuming from a snapshot taken mid-move arrives here with elapsed
+        // already past zero and does not start the move over.
+        if (elapsed == 0f && graph.hasStartRule()) {
+            graph.runStart(withState(), ctx, regs, this.state);
+        }
+
         graph.runGenerate(withState(), ctx, regs, results);
         boolean contributed = MoveGraphResult.applyTo(results, 0, out, input.dt, graph.modes());
         // the new state, which is the second half of the answer — see MoveGraphResult
@@ -144,12 +153,21 @@ public final class GraphLayeredMove extends LayeredMove {
      * being dropped — it has not failed, it simply has not started.
      */
     @Override
-    public boolean isFinished() {
+    public boolean isFinished(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings) {
+        CompiledMoveGraph graph = bind(env);
         if (failedToBind) {
             return true;
         }
-        if (bound != null && bound.hasFinishedRule() && bound.runFinished(withState(), ctx, regs)) {
-            return true;
+        if (graph != null && graph.hasFinishedRule()) {
+            // ⚠️ The frame is filled HERE rather than reused from the last generate: the group asks
+            // this before anything has run this tick, so the cached one would be a tick old — and
+            // the clock it is nearly always about (`elapsed`) would answer one tick short, which is
+            // an off-by-one in when a move ends.
+            MoveGraphContext.fillFrame(ctx, state, input, env, settings, forward);
+            MoveGraphContext.patchMove(ctx, elapsed, duration, remaining(input.dt));
+            if (graph.runFinished(withState(), ctx, regs)) {
+                return true;
+            }
         }
         return super.isFinished();
     }

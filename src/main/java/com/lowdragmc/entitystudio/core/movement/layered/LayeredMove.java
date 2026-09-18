@@ -121,6 +121,20 @@ public abstract class LayeredMove {
     /** Half a tick at twenty ticks a second — smaller than any real duration, larger than the drift. */
     private static final float FINISH_EPSILON = 1e-4f;
 
+    /**
+     * The same question, <b>with this tick's frame</b> — Unreal's
+     * {@code IsFinished(TimeStep, Blackboard)}.
+     *
+     * <p>⚠️ The group asks before it generates, so a move that decided its own ending from anything
+     * but its own clock had no way to see the present: {@link #isFinished()} takes no arguments, and
+     * whatever a move had cached was last tick's. Nearly every move ends on its duration and does
+     * not care, which is why the default ignores all four; an authored graph does care, because its
+     * ending is a rule somebody drew.
+     */
+    public boolean isFinished(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings) {
+        return isFinished();
+    }
+
     /** How much of {@code dt} this move has left, for a move that wants to fade out cleanly. */
     public float remaining(float dt) {
         return duration < 0f ? dt : Math.max(0f, Math.min(dt, duration - elapsed));
