@@ -51,6 +51,7 @@ final class ExprCompiler {
     private final ParameterTable params;
     private final CompileReport report;
     private final boolean ruleContextAllowed;
+    private final boolean moveContextAllowed;
     private final Set<UUID> visitedSink; // outer graph's visited set, for island warnings
 
     private final List<Short> ops = new ArrayList<>();
@@ -67,10 +68,16 @@ final class ExprCompiler {
 
     ExprCompiler(GraphIndex graph, ParameterTable params, CompileReport report, boolean ruleContextAllowed,
                  Set<UUID> visitedSink) {
+        this(graph, params, report, ruleContextAllowed, false, visitedSink);
+    }
+
+    ExprCompiler(GraphIndex graph, ParameterTable params, CompileReport report,
+                 boolean ruleContextAllowed, boolean moveContextAllowed, Set<UUID> visitedSink) {
         this.graph = graph;
         this.params = params;
         this.report = report;
         this.ruleContextAllowed = ruleContextAllowed;
+        this.moveContextAllowed = moveContextAllowed;
         this.visitedSink = visitedSink;
     }
 
@@ -88,6 +95,11 @@ final class ExprCompiler {
         if (failed) {
             return null;
         }
+        return finish(result.reg(), result.width());
+    }
+
+    /** Packs what has been emitted into a program answering {@code width} floats from {@code reg}. */
+    private Result finish(int reg, int width) {
         short[] opArray = new short[ops.size()];
         for (int i = 0; i < opArray.length; i++) {
             opArray[i] = ops.get(i);
@@ -97,7 +109,62 @@ final class ExprCompiler {
             constArray[i] = constants.get(i);
         }
         return new Result(new ExprProgram(opArray, constArray, Math.max(1, nextReg),
-                result.reg(), result.width(), functions.toArray(new NativeFunction[0])));
+                reg, width, functions.toArray(new NativeFunction[0])));
+    }
+
+    /**
+     * One slot of a block result: where it goes, how wide it is, and what fills it.
+     *
+     * @param source   the node feeding it, or null for a slot nothing is wired to
+     * @param fromPort which of that node's outputs, so a vector's component can be taken
+     * @param fallback what an unwired slot reads as
+     */
+    record BlockRoot(int slot, int width, @Nullable IRNode source, @Nullable String fromPort,
+                     float fallback) {
+    }
+
+    /**
+     * <b>Compiles several values into one program whose answer is a contiguous block.</b>
+     *
+     * <p>{@link #compile} answers one value, which is what a transition rule and a value pin are. A
+     * movement graph's answer is a {@code MoveGraphResult} — a velocity, three turn rates, a
+     * contribution flag, a mode, and the graph's own state after this tick — and compiling those as
+     * separate programs would evaluate every shared subexpression once per slot. Here they share
+     * one {@code nodeResult} memo, so a graph that derives a direction and uses it three times
+     * derives it once.
+     *
+     * <p>The block is allocated <b>last</b> and filled by moves: a root's value lands wherever the
+     * allocator put it, and the alternative — forcing each root to compute into its final slot —
+     * would mean a value that two slots share could not be shared.
+     */
+    Result compileBlock(List<BlockRoot> roots, int width) {
+        List<Val> values = new ArrayList<>(roots.size());
+        for (BlockRoot root : roots) {
+            if (root.source() == null) {
+                values.add(constReg(root.fallback()));
+                continue;
+            }
+            Val value = select(compileNode(root.source()), root.fromPort());
+            if (value.width() != root.width()) {
+                report.error(root.source().id(), "this slot wants " + describe(root.width())
+                        + " and the wire carries " + describe(value.width()));
+                failed = true;
+                value = constReg(root.fallback());
+            }
+            values.add(value);
+        }
+        if (failed) {
+            return null;
+        }
+        int base = allocBlock(width);
+        for (int i = 0; i < roots.size(); i++) {
+            BlockRoot root = roots.get(i);
+            Val value = values.get(i);
+            for (int component = 0; component < root.width(); component++) {
+                emitRaw(ExprProgram.OP_MOV, value.reg() + component, 0, base + root.slot() + component);
+            }
+        }
+        return finish(base, width);
     }
 
     private Val compileNode(IRNode node) {
@@ -115,6 +182,7 @@ final class ExprCompiler {
             case NodeTypeIds.VAR_GET -> compileVarGet(node);
             case NodeTypeIds.STATE_TIME -> compileContext(node, 0);
             case NodeTypeIds.PLAYBACK_RATIO -> compileContext(node, 1);
+            case NodeTypeIds.MOVE_CONTEXT -> compileMoveContext(node);
             case NodeTypeIds.EXPR_ADD -> binary(node, ExprProgram.OP_ADD);
             case NodeTypeIds.EXPR_SUB -> binary(node, ExprProgram.OP_SUB);
             case NodeTypeIds.EXPR_MUL -> binary(node, ExprProgram.OP_MUL);
@@ -145,10 +213,13 @@ final class ExprCompiler {
                 int cond = scalarInput(node, "cond", 0f);
                 int tv = scalarInput(node, "true", 0f);
                 int fv = scalarInput(node, "false", 0f);
-                int notCond = emit(ExprProgram.OP_NOT, cond, 0);
-                int t1 = emit(ExprProgram.OP_MUL, cond, tv);
-                int t2 = emit(ExprProgram.OP_MUL, notCond, fv);
-                yield Val.scalar(emit(ExprProgram.OP_ADD, t1, t2));
+                // ⚠️ A conditional move, not `cond*true + !cond*false`. That form was four
+                // instructions instead of two, and — the reason it was worth changing — it is not
+                // safe against a discarded branch: `0 * NaN` is NaN, so a side that was not chosen
+                // could still poison the answer. A native function is free to return one.
+                int result = emit(ExprProgram.OP_MOV, fv, 0);
+                emitRaw(ExprProgram.OP_SELECT, cond, tv, result);
+                yield Val.scalar(result);
             }
             // ---- vectors ----
             case NodeTypeIds.EXPR_MAKE_VECTOR -> compileMakeVector(node);
@@ -338,6 +409,34 @@ final class ExprCompiler {
         int reg = alloc();
         emitRaw(ExprProgram.OP_LOAD_PARAM, slot, 0, reg);
         return Val.scalar(reg);
+    }
+
+    /**
+     * One reading off the movement frame — {@code MoveGraphContext}, by name.
+     *
+     * <p>By name because the IR is what is saved and the layout is not: a graph holding a raw slot
+     * index would read a different quantity the day a slot is inserted above it. A reading three
+     * wide comes back as a vector, which works because those slots are consecutive.
+     */
+    private Val compileMoveContext(IRNode node) {
+        if (!moveContextAllowed) {
+            report.error(node.id(), "a movement reading is only available inside a movement graph");
+            failed = true;
+            return constReg(0f);
+        }
+        String reading = node.stringOption("reading", "");
+        int slot = com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext.slotOf(reading);
+        if (slot < 0) {
+            report.error(node.id(), "nothing about a moving body is called '" + reading + "'");
+            failed = true;
+            return constReg(0f);
+        }
+        int width = com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext.widthOf(reading);
+        int base = allocBlock(width);
+        for (int i = 0; i < width; i++) {
+            emitRaw(ExprProgram.OP_LOAD_CTX, slot + i, 0, base + i);
+        }
+        return width == 1 ? Val.scalar(base) : Val.wide(base, width);
     }
 
     private Val compileContext(IRNode node, int ctxIndex) {

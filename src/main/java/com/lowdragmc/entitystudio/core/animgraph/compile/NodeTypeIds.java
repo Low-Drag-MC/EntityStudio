@@ -64,6 +64,21 @@ public final class NodeTypeIds {
     public static final String STATE_TIME = "rule.state_time";
     public static final String PLAYBACK_RATIO = "rule.playback_ratio";
 
+    // movement graphs — an authored layered move, and later an authored movement mode
+    /**
+     * One reading off the movement frame; the {@code reading} option names which.
+     *
+     * <p>One type rather than one per slot because the editor shows them as separate nodes anyway
+     * (each fixing the option) while the IR keeps one shape — and because a graph reading a vector
+     * and a graph reading a number differ only in what the compiler hands back, which is exactly
+     * what {@code MoveGraphContext.widthOf} answers.
+     */
+    public static final String MOVE_CONTEXT = "move.context";
+    /** The proposal a movement graph answers with — velocity, turn, whether it contributed. */
+    public static final String MOVE_PROPOSED = "move.proposed_move";
+    /** One of the graph's own state variables, as it will be next tick. See {@code MoveGraphResult}. */
+    public static final String MOVE_SET_STATE = "move.set_state";
+
     // expression islands (value pins + rule graphs)
     public static final String VAR_GET = "var.get";
     public static final String EXPR_ADD = "expr.add";

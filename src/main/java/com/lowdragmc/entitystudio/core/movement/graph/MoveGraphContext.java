@@ -135,6 +135,68 @@ public final class MoveGraphContext {
     private MoveGraphContext() {
     }
 
+    // ---- what a compiled graph names these by ----
+
+    /**
+     * <b>The readings, by name</b> — {@code {slot, width}} for each.
+     *
+     * <p>⚠️⚠️ A graph's IR stores the <b>name</b>, never the index. The IR is the persisted form and
+     * the indices above are not: they are a layout this build chose, and a saved graph holding one
+     * would be a saved graph that reads a different quantity the day a slot is inserted. The class
+     * note says appending is free and renumbering is not — this is what makes that true for files
+     * rather than only for compiled programs.
+     *
+     * <p>A width of three is a reading that is a vector, which works only because those slots are
+     * laid out consecutively: {@code ExprCompiler} hands out a three-wide value and every vector
+     * operation it has lowers to scalars over consecutive registers.
+     */
+    private static final java.util.Map<String, int[]> READINGS = java.util.Map.ofEntries(
+            java.util.Map.entry("elapsed", new int[]{ELAPSED, 1}),
+            java.util.Map.entry("duration", new int[]{DURATION, 1}),
+            java.util.Map.entry("remaining", new int[]{REMAINING, 1}),
+            java.util.Map.entry("delta_seconds", new int[]{DT, 1}),
+            java.util.Map.entry("velocity", new int[]{VELOCITY_X, 3}),
+            java.util.Map.entry("horizontal_speed", new int[]{HORIZONTAL_SPEED, 1}),
+            java.util.Map.entry("yaw", new int[]{YAW, 1}),
+            java.util.Map.entry("pitch", new int[]{PITCH, 1}),
+            java.util.Map.entry("roll", new int[]{ROLL, 1}),
+            java.util.Map.entry("forward", new int[]{FORWARD_X, 3}),
+            java.util.Map.entry("intent", new int[]{INTENT_X, 3}),
+            java.util.Map.entry("flags", new int[]{FLAGS, 1}),
+            java.util.Map.entry("gravity", new int[]{GRAVITY, 1}),
+            java.util.Map.entry("ground_friction", new int[]{GROUND_FRICTION, 1}),
+            java.util.Map.entry("in_fluid", new int[]{IN_FLUID, 1}),
+            java.util.Map.entry("fluid_height", new int[]{FLUID_HEIGHT, 1}),
+            java.util.Map.entry("step_height", new int[]{STEP_HEIGHT, 1}),
+            java.util.Map.entry("speed_factor", new int[]{SPEED_FACTOR, 1}),
+            java.util.Map.entry("grounded", new int[]{GROUNDED, 1}),
+            java.util.Map.entry("ground_normal", new int[]{GROUND_NORMAL_X, 3}),
+            java.util.Map.entry("jump_count", new int[]{JUMP_COUNT, 1}),
+            java.util.Map.entry("air_ticks", new int[]{AIR_TICKS, 1}),
+            java.util.Map.entry("max_walk_speed", new int[]{MAX_WALK_SPEED, 1}),
+            java.util.Map.entry("acceleration", new int[]{ACCELERATION, 1}),
+            java.util.Map.entry("braking", new int[]{BRAKING, 1}),
+            java.util.Map.entry("jump_velocity", new int[]{JUMP_VELOCITY, 1}),
+            java.util.Map.entry("max_jumps", new int[]{MAX_JUMPS, 1}),
+            java.util.Map.entry("turn_rate", new int[]{TURN_RATE, 1}));
+
+    /** The slot a named reading starts at, or −1 when nothing is called that. */
+    public static int slotOf(String reading) {
+        int[] found = READINGS.get(reading);
+        return found == null ? -1 : found[0];
+    }
+
+    /** 1 for a number, 3 for a vector; 0 when nothing is called that. */
+    public static int widthOf(String reading) {
+        int[] found = READINGS.get(reading);
+        return found == null ? 0 : found[1];
+    }
+
+    /** Every name a graph may read, for the editor's palette and for an error that lists them. */
+    public static java.util.Set<String> readings() {
+        return READINGS.keySet();
+    }
+
     public static float[] newBlock() {
         return new float[SIZE];
     }
