@@ -7,9 +7,10 @@ import java.util.List;
  * model — {@link ClipSet}'s counterpart for a character that moves sideways and backwards with
  * animations of its own rather than by turning to face wherever it is going.
  *
- * <p>Ten clips and nothing else: this example is movement, a dodge and one light chain, so a role it has no state
- * for is a role it does not name. The attack set, the block set and the boss's seven skills are in
- * the same file and deliberately unused here.
+ * <p>Sixteen clips: movement, a dodge, one light chain, the four heavies that finish it and two
+ * skills of their own. A role this character has no verb for is a role it does not name — the block
+ * set, the stagger, the death and the rest of the boss's skills are in the same file and deliberately
+ * unused here.
  *
  * <h2>⚠️ It is the first set in the project that fills the second axis</h2>
  *
@@ -30,6 +31,14 @@ import java.util.List;
  * @param dodgeForward the four dodges, one montage section each; all four carry root motion
  * @param light        the clip the light chain is <b>cut out of</b> — see {@link Stage}
  * @param lightStages  one per stage, in order, as slices of {@link #light}
+ * @param heavies      <b>one per number of light stages bought before it</b>: element 0 is the heavy
+ *                     pressed on its own, element 1 the one that follows a single light, and so on.
+ *                     ⚠️ Exactly {@code lightStages.size() + 1} long — a chain of three stages can be
+ *                     followed from four places (0, 1, 2 or 3 lights in), and a list that does not
+ *                     cover all four would leave a click with nothing to play
+ * @param skills       standalone skills, one key each, in the order
+ *                     {@link com.lowdragmc.entitystudio.gui.editor.example.WitheredInputExample#SKILL_KEYS}
+ *                     binds them
  */
 public record WitheredSet(
         String idle,
@@ -42,7 +51,9 @@ public record WitheredSet(
         String dodgeLeft,
         String dodgeRight,
         String light,
-        List<Stage> lightStages) {
+        List<Stage> lightStages,
+        List<String> heavies,
+        List<String> skills) {
 
     /**
      * <b>One stage of a combo that lives inside a longer clip</b> — an animator's four-hit flourish
@@ -143,9 +154,34 @@ public record WitheredSet(
             // will want both.
             new Stage(2.28f, 4.60f, 2.85f));
 
+    /**
+     * <b>The heavy, by how many lights came before it</b> — the combo table, as four clips.
+     *
+     * <p>{@code attacka1} on its own, {@code attacka2} after one light, and then the set's own two
+     * big skills as the chain gets longer, so what a click buys goes up with what it cost to get
+     * there. The index <b>is</b> the montage's section name, which is what lets the script pick one
+     * by writing the number down rather than by choosing between four branches.
+     *
+     * <p>⚠️ The file has {@code attacka3} and {@code attacka4_a}/{@code attacka4_b} as well and this
+     * list does not name them: the chain is three stages long, so there are four places to finish
+     * from and a fifth clip would have no press that reaches it.
+     */
+    private static final List<String> HEAVIES =
+            List.of("attacka1", "attacka2", "skills1", "skills3");
+
+    /**
+     * <b>The two standalone skills</b>, in the order their keys are bound.
+     *
+     * <p>Not part of the chain and not reachable from it: a skill is its own montage section played
+     * from a key of its own, which is why these two are the only clips in the set that answer to
+     * nothing but their own press.
+     */
+    private static final List<String> SKILLS = List.of("skills2", "skillsx");
+
     public static final WitheredSet WITHERED = new WitheredSet(
             "idle",
             "walk_f", "walk_b", "walk_l", "walk_r",
             "dodge_f", "dodge_b", "dodge_l", "dodge_r",
-            "skills5", LIGHT_STAGES);
+            "skills5", LIGHT_STAGES,
+            HEAVIES, SKILLS);
 }

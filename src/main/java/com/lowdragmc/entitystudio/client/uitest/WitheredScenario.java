@@ -69,6 +69,34 @@ public class WitheredScenario implements UIScenario {
     private static final String PEAK_JUMP = "es.withered.peak_jump";
     /** How far into a stage the combo is clicked — comfortably inside its window, far from its end. */
     private static final float CLICK_INTO_STAGE = 0.15f;
+    /** Where the body was, and which way it faced, when a heavy took over. */
+    private static final String HEAVY_FROM = "es.withered.heavy_from";
+    /** Where the body was when a chain's last stage parked and its blend-out began. */
+    private static final String FADE_FROM = "es.withered.fade_from";
+    /**
+     * How far a montage's blend-out may carry a body that is standing still, in blocks.
+     *
+     * <p>Nothing is animating it and nothing is asking it to move, so the honest number is zero;
+     * the slack is for the tick the move takes to end and the mode to take over. The defect this
+     * guards moved it <b>0.78 blocks</b>, which is five times this.
+     */
+    private static final double FADE_DRIFT_SLACK = 0.15;
+    /**
+     * How far backwards a heavy may leave the body, in blocks.
+     *
+     * <p>Not zero: the attack's own lunge is forward and the hand-back to locomotion settles over a
+     * few ticks, so a fraction of a block either way is the measurement rather than a step. The
+     * defect this guards moved the body <b>0.45 blocks backwards</b>, which is an order out.
+     */
+    private static final double HEAVY_STEP_BACK_SLACK = 0.1;
+    /**
+     * How much of a stage its combo window must leave alone at the end, as a fraction.
+     *
+     * <p>Deliberately weaker than {@code WitheredExample.COMBO_TAIL}, which is the number that sets
+     * it: this asserts the shape ("the window is genuinely shorter than the stage") rather than the
+     * value, so tuning the feel does not mean editing the test that guards it.
+     */
+    private static final float MIN_COMBO_TAIL = 0.15f;
     private static final String REACHED_IN_STAGE = "es.withered.reached_in_stage";
     /** How far the light chain's playhead got while a direction was held. */
     private static final String ATTACK_REACHED = "es.withered.attack_reached";
@@ -210,6 +238,12 @@ public class WitheredScenario implements UIScenario {
                 .check("a locomotion blend space", ctx -> !built(ctx).locomotionSpaceRef().isEmpty())
                 .check("a dodge montage", ctx -> !built(ctx).dodgeMontageRef().isEmpty())
                 .check("a light chain", ctx -> !built(ctx).lightMontageRef().isEmpty())
+                .check("a heavy with one section per length of chain", ctx ->
+                        !built(ctx).heavyMontageRef().isEmpty())
+                .check("a skill montage", ctx -> !built(ctx).skillsMontageRef().isEmpty())
+                .check("a key for every skill the set names", ctx ->
+                        built(ctx).input().skillActionRefs().size()
+                                == WitheredSet.WITHERED.skills().size())
                 // ⚠️ The leash is the one authored number that decides the feel, and a value that
                 // silently reverted to the framework's 50 would read as an animation bug — legs
                 // pointing somewhere the character is not going — rather than as a lost setting.
@@ -751,6 +785,36 @@ public class WitheredScenario implements UIScenario {
                     }
                     return segments.size() == WitheredSet.WITHERED.lightStages().size()
                             && oneClip && rising;
+                })
+                // ⚠️ The window used to run to the last frame of its stage, which left nothing to be
+                // right about — any press at all continued the chain ("light 的 combo 的窗口有点点长
+                // 了"). Asserted as a fraction of the stage rather than against the constant that
+                // sets it, so it says "genuinely shorter than the stage" rather than restating the
+                // number.
+                .check("each combo window leaves the tail of its stage alone", ctx -> {
+                    var montage = lightMontageAsset(ctx);
+                    if (montage == null || montage.notifyCount() == 0) {
+                        ctx.log("no notifies on the light montage at all");
+                        return false;
+                    }
+                    var stages = WitheredSet.WITHERED.lightStages();
+                    boolean ok = true;
+                    for (int i = 0; i < montage.notifyCount(); i++) {
+                        var notify = montage.notify(i);
+                        float closes = notify.time() + notify.duration();
+                        int stage = stageContaining(notify.time());
+                        if (stage < 0) {
+                            ctx.log("  a notify at " + notify.time() + " is on no stage at all");
+                            ok = false;
+                            continue;
+                        }
+                        float ends = stageEndTrackTime(stage);
+                        float spare = ends - closes;
+                        ctx.log("  stage " + (stage + 1) + " window closes at " + closes
+                                + ", stage ends at " + ends + " (" + spare + " spare)");
+                        ok &= spare > stages.get(stage).length() * MIN_COMBO_TAIL;
+                    }
+                    return ok;
                 }));
 
         s.group("left click chains every stage", g -> {
@@ -801,6 +865,190 @@ public class WitheredScenario implements UIScenario {
             g.check("it reached the last stage", ctx -> String.valueOf(last).equals(lightSection(ctx)));
             g.screenshot("77_withered_combo_last");
             g.step("let go", ctx -> release(ctx));
+        });
+
+        // ⚠️⚠️⚠️ <b>A chain that stops at a stage must not be carried by the stage after it.</b>
+        //
+        // Reported as: hold a direction, click once, and when the first blow finishes the body
+        // "往前闪现瞬移一小段，然后往前走" — intermittently, because it only happens when the chain
+        // is NOT continued. It is the same defect as the heavy's step back, wearing the other
+        // symptom: MontageRootMotionMove walks the track linearly, so once stage 1's section parks
+        // with nothing linked, the move read on into stage 2's slice of the same take for the whole
+        // blend-out. Measured off the file: skills5 travels 1.633 model units — about 0.78 blocks —
+        // in the 0.3 s after stage 1 ends, which is stage 2's lunge carrying a body that is playing
+        // no such thing.
+        //
+        // ⚠️ Asserted with NOTHING held, unlike the report: the leak does not need an input (the
+        // move overrides velocity outright), and a held key would put walking into the number this
+        // is measuring.
+        s.group("a chain that stops at its first stage does not lurch as it fades", g -> {
+            g.timeoutMs(10_000).waitUntil("whatever was playing is over",
+                    WitheredScenario::nothingPlaying);
+            g.settleMs(400).step("stand still, and keep standing still", ctx -> release(ctx));
+            click(g, "one click, and no second one");
+            g.timeoutMs(10_000).waitUntil("stage 1 is playing", ctx -> "1".equals(lightSection(ctx)));
+            // the instant the playhead parks: "ran off the end with nowhere to go", which is when
+            // the move used to start reading somebody else's slice
+            g.timeoutMs(12_000).waitUntil("its stage has run out", ctx -> {
+                var light = lightInstance(ctx);
+                return light != null && !light.isPlaying();
+            });
+            g.step("mark where the body is", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.require("the player is there", player != null);
+                ctx.put(FADE_FROM, new double[]{player.getX(), player.getZ()});
+            });
+            g.timeoutMs(12_000).waitUntil("and it has faded out", WitheredScenario::nothingPlaying);
+            g.settleMs(200).check("the fade carried the body nowhere", ctx -> {
+                double drift = moved(ctx, ctx.get(FADE_FROM));
+                ctx.log("between the stage parking and the montage going the body moved "
+                        + drift + " blocks");
+                return drift < FADE_DRIFT_SLACK;
+            });
+        });
+
+        // ⚠️⚠️ <b>The same key, four different attacks.</b> What is worth asserting about the heavy
+        // is only the dependency — a heavy that always played its opener would look right in every
+        // screenshot and in any check that merely asked whether something was playing.
+        //
+        // ⚠️⚠️⚠️ And the pair of two-light cases below is what pins the design. The chain
+        // <b>queues</b>, so a second click early in stage 1 leaves the playhead in stage 1 for up to
+        // 1.3 s; the heavy then cancels that queued stage, so it never plays and must not be paid
+        // for. Clicked twice and finished at once, the answer is the ONE-light heavy; waited for and
+        // finished in stage 2, it is the two-light one. A counter of clicks passes the second and
+        // fails the first.
+        s.group("right click plays the heavy that matches how many lights it cost", g -> {
+            g.timeoutMs(10_000).waitUntil("whatever was playing is over",
+                    WitheredScenario::nothingPlaying);
+            g.settleMs(400).step("stand still", ctx -> release(ctx));
+
+            tap(g, "right click on its own", WitheredInputExample.HEAVY_KEY);
+            g.timeoutMs(10_000).waitUntil("a heavy is playing", ctx -> heavyInstance(ctx) != null);
+            g.check("and it is the opener", ctx -> {
+                ctx.log("heavy section " + heavySection(ctx));
+                return WitheredExample.heavySection(0).equals(heavySection(ctx));
+            });
+            g.screenshot("78_withered_heavy_opener");
+            g.timeoutMs(20_000).waitUntil("it plays itself out", WitheredScenario::nothingPlaying);
+
+            click(g, "one light");
+            g.timeoutMs(10_000).waitUntil("stage 1 is playing", ctx -> "1".equals(lightSection(ctx)));
+            heavyOutOf(g, 0);
+            g.check("it is the one that follows a single light", ctx -> {
+                ctx.log("heavy section " + heavySection(ctx));
+                return WitheredExample.heavySection(1).equals(heavySection(ctx));
+            });
+            // ⚠️⚠️⚠️ The second report: "attacka2 放完后会往后退一步，为啥啊？动画里面似乎没有这个
+            // 东西". It is not in the animation — it was the next SEGMENT's. The heavy lays four
+            // clips end to end and MontageRootMotionMove reads the track linearly, so when
+            // attacka2's section ended and the montage parked to blend out, the move walked on into
+            // skills1's opening, which hops backwards 1.4 model units. Measured along the body's own
+            // facing, because "it moved" is true of the lunge as well.
+            g.step("note where the body is and which way it faces", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.require("the player is there", player != null);
+                ctx.put(HEAVY_FROM, new double[]{player.getX(), player.getZ(),
+                        Math.toRadians(player.getYRot())});
+            });
+            g.timeoutMs(20_000).waitUntil("it plays itself out", WitheredScenario::nothingPlaying);
+            g.settleMs(400).check("and the body did not step backwards as it ended", ctx -> {
+                double along = alongFacing(ctx, ctx.get(HEAVY_FROM));
+                ctx.log("the heavy carried the body " + along + " blocks along its facing");
+                return along > -HEAVY_STEP_BACK_SLACK;
+            });
+
+            click(g, "one light again");
+            g.timeoutMs(10_000).waitUntil("stage 1 is playing", ctx -> "1".equals(lightSection(ctx)));
+            click(g, "and a second, which is QUEUED rather than jumped to");
+            g.settleMs(200).step("note where the chain actually is", ctx ->
+                    ctx.log("the playhead is still in section '" + lightSection(ctx)
+                            + "' while a second light has been clicked for"));
+            // ⚠️⚠️ And now BOTH are queued onto the same boundary — a light stage and a heavy. The
+            // heavy is what plays there, which is the whole of "优先级比触发下一段 light 高".
+            heavyOutOf(g, 0);
+            // ⚠️⚠️⚠️ ONE light, not two: the second was only queued, and the heavy cancelled it —
+            // so it never played and must not be paid for. Reported as "理论上应该是放 attacka2 才
+            // 对，但是会变成直接跳过二段 light，直接 skill1 了", which is what counting CLICKS gives.
+            g.check("it follows the light that PLAYED, not the one only clicked for", ctx -> {
+                ctx.log("heavy section " + heavySection(ctx));
+                return WitheredExample.heavySection(1).equals(heavySection(ctx));
+            });
+            // ⚠️ "Stopped", not "gone" and not "not playing": the boundary DID hand over to the
+            // stage the second click had queued — the heavy is played on top of it in the same
+            // instant and asks it to blend out, and an interrupted montage goes on saying it is
+            // playing for the length of that fade. What says the heavy won is that the stage was
+            // told to stop as it started.
+            g.check("and the light stage queued behind it was stopped as it began", ctx -> {
+                var light = lightInstance(ctx);
+                ctx.log("light instance after the heavy took the boundary: "
+                        + (light == null ? "gone"
+                        : light.currentSection() + ", stopped=" + light.isStopped()));
+                return light == null || light.isStopped();
+            });
+            g.screenshot("79_withered_heavy_after_two");
+            g.timeoutMs(20_000).waitUntil("it plays itself out", WitheredScenario::nothingPlaying);
+
+            // ⚠️ Two lights that both PLAY, which is what actually buys the third heavy — "前提是要
+            // 把第二次平a放完先". Waiting for stage 2 is the whole difference from the case above.
+            click(g, "light one of two");
+            g.timeoutMs(10_000).waitUntil("stage 1 is playing", ctx -> "1".equals(lightSection(ctx)));
+            click(g, "light two of two");
+            g.timeoutMs(10_000).waitUntil("and the chain has actually reached stage 2",
+                    ctx -> "2".equals(lightSection(ctx)));
+            heavyOutOf(g, 1);
+            g.check("now it is the one that follows two lights", ctx -> {
+                ctx.log("heavy section " + heavySection(ctx));
+                return WitheredExample.heavySection(2).equals(heavySection(ctx));
+            });
+            g.timeoutMs(20_000).waitUntil("it plays itself out", WitheredScenario::nothingPlaying);
+
+            // the whole chain, and then the finisher only a whole chain can reach
+            click(g, "light one of three");
+            g.timeoutMs(10_000).waitUntil("stage 1 is playing", ctx -> "1".equals(lightSection(ctx)));
+            click(g, "light two of three");
+            // ⚠️ Waited for rather than assumed: the third click can only buy stage 3 once the
+            // playhead is IN stage 2 — canAdvance reads the section, so a click made while stage 1
+            // is still running links 1 → 2 a second time and buys nothing.
+            g.timeoutMs(10_000).waitUntil("the chain has reached stage 2",
+                    ctx -> "2".equals(lightSection(ctx)));
+            click(g, "light three of three");
+            g.timeoutMs(10_000).waitUntil("and stage 3", ctx -> "3".equals(lightSection(ctx)));
+            heavyOutOf(g, 2);
+            g.check("it is the finisher of a full chain", ctx -> {
+                ctx.log("heavy section " + heavySection(ctx));
+                return WitheredExample.heavySection(3).equals(heavySection(ctx));
+            });
+            g.timeoutMs(20_000).waitUntil("it plays itself out", WitheredScenario::nothingPlaying);
+
+            // ⚠️ And back to the opener: the chain is over, so the next press is a heavy pressed on
+            // its own rather than a finisher for a chain that stopped playing. This is the half of
+            // the count that On Montage Ended is responsible for, and a leftover would show up here
+            // as the wrong attack rather than as anything visibly broken.
+            tap(g, "right click once more, with no chain behind it",
+                    WitheredInputExample.HEAVY_KEY);
+            g.timeoutMs(10_000).waitUntil("a heavy is playing", ctx -> heavyInstance(ctx) != null);
+            g.check("the count went back to nothing", ctx -> {
+                ctx.log("heavy section " + heavySection(ctx));
+                return WitheredExample.heavySection(0).equals(heavySection(ctx));
+            });
+            g.timeoutMs(20_000).waitUntil("it plays itself out", WitheredScenario::nothingPlaying);
+        });
+
+        s.group("X and C each play a skill of their own", g -> {
+            for (int i = 0; i < WitheredSet.WITHERED.skills().size(); i++) {
+                String section = WitheredSet.WITHERED.skills().get(i);
+                String key = WitheredInputExample.SKILL_KEYS.get(i);
+                g.timeoutMs(20_000).waitUntil("whatever was playing is over",
+                        WitheredScenario::nothingPlaying);
+                tap(g, "press " + key, key);
+                g.timeoutMs(10_000).waitUntil("a skill is playing", ctx -> skillInstance(ctx) != null);
+                g.check(key + " plays " + section, ctx -> {
+                    ctx.log("skill section " + skillSection(ctx));
+                    return section.equals(skillSection(ctx));
+                });
+            }
+            g.screenshot("80_withered_skill");
+            g.timeoutMs(20_000).waitUntil("it plays itself out", WitheredScenario::nothingPlaying);
         });
 
         // ⚠️⚠️ The user's report: "我攻击的时候按移动键会怪怪的，经常闪一下…树数据同步问题吗？". Two
@@ -1534,8 +1782,65 @@ public class WitheredScenario implements UIScenario {
      * chain a combo on its own — which is the behaviour wanted.
      */
     private static void click(ScenarioBuilder g, String label) {
-        g.step(label, ctx -> HeldKeys.raw(WitheredInputExample.ATTACK_KEY));
+        tap(g, label, WitheredInputExample.ATTACK_KEY);
+    }
+
+    /** One press of any raw key, as the same two steps a click is. */
+    private static void tap(ScenarioBuilder g, String label, String key) {
+        g.step(label, ctx -> HeldKeys.raw(key));
         g.settleMs(120).step(label + " :let go", ctx -> release(ctx));
+    }
+
+    /**
+     * Right click during the chain, and wait for the heavy to take the stage boundary — recording
+     * how far the stage got before it did.
+     *
+     * <p>⚠️⚠️ <b>That recording is the assertion.</b> "A heavy played" is true of the cut-in version
+     * too, which is what this replaced: the right button used to stop the light attack where the
+     * click landed. The two are only told apart by <b>where the light chain's playhead got to</b>,
+     * and the click is made early in the stage so the two answers are hundreds of milliseconds
+     * apart rather than a rounding difference.
+     *
+     * @param stageIndex the stage the press is made in, 0-based, whose end it should wait for
+     */
+    private static void heavyOutOf(ScenarioBuilder g, int stageIndex) {
+        tap(g, "then right click", WitheredInputExample.HEAVY_KEY);
+        g.step("watch how far the stage gets", ctx -> ctx.put(REACHED_IN_STAGE, 0f));
+        g.timeoutMs(10_000).waitUntil("the heavy takes over", ctx -> {
+            if (heavyInstance(ctx) == null) {
+                ctx.put(REACHED_IN_STAGE,
+                        Math.max(ctx.<Float>get(REACHED_IN_STAGE), lightPosition(ctx)));
+                return false;
+            }
+            return true;
+        });
+        float ends = stageEndTrackTime(stageIndex);
+        g.check("the light attack played out before the heavy took over", ctx -> {
+            float reached = ctx.get(REACHED_IN_STAGE);
+            ctx.log("the light chain reached " + reached + ", its stage ends at " + ends);
+            return reached > ends - HANDOVER_SLACK;
+        });
+    }
+
+    /** Which stage a track time falls in, or −1. */
+    private static int stageContaining(float trackTime) {
+        var stages = WitheredSet.WITHERED.lightStages();
+        for (int i = 0; i < stages.size(); i++) {
+            if (trackTime >= stageStartTrackTime(i) && trackTime < stageEndTrackTime(i)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The light montage as the running character resolves it, or null when it cannot be reached. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.core.montage.Montage lightMontageAsset(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        var tree = player == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(player, MOUNT);
+        var resolver = tree == null ? null : tree.assets();
+        return resolver == null ? null : resolver.montage(built(ctx).lightMontageRef());
     }
 
     /** Where the light chain's playhead is, in track seconds, or −1 when it is not playing. */
@@ -1551,13 +1856,48 @@ public class WitheredScenario implements UIScenario {
 
     @Nullable
     private static com.lowdragmc.entitystudio.core.montage.MontageInstance lightInstance(TestContext ctx) {
+        return instanceOf(ctx, WitheredExample.LIGHT);
+    }
+
+    @Nullable
+    private static com.lowdragmc.entitystudio.core.montage.MontageInstance heavyInstance(TestContext ctx) {
+        return instanceOf(ctx, WitheredExample.HEAVY);
+    }
+
+    @Nullable
+    private static com.lowdragmc.entitystudio.core.montage.MontageInstance skillInstance(TestContext ctx) {
+        return instanceOf(ctx, WitheredExample.SKILLS);
+    }
+
+    /** Which section of the heavy is playing, or "" when it is not. */
+    private static String heavySection(TestContext ctx) {
+        var instance = heavyInstance(ctx);
+        return instance == null ? "" : instance.currentSection();
+    }
+
+    private static String skillSection(TestContext ctx) {
+        var instance = skillInstance(ctx);
+        return instance == null ? "" : instance.currentSection();
+    }
+
+    /** Nothing at all is playing — not even a montage on its way out. */
+    private static boolean nothingPlaying(TestContext ctx) {
+        var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+        var instances = blueprint == null ? null : blueprint.montages().instances();
+        return instances == null || instances.isEmpty();
+    }
+
+    /** The instance of {@code <NAME><suffix>}, by the montage's own name. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.core.montage.MontageInstance instanceOf(
+            TestContext ctx, String suffix) {
         var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
         var instances = blueprint == null ? null : blueprint.montages().instances();
         if (instances == null) {
             return null;
         }
         for (var instance : instances) {
-            if ((NAME + WitheredExample.LIGHT).equals(instance.montage().name())) {
+            if ((NAME + suffix).equals(instance.montage().name())) {
                 return instance;
             }
         }
@@ -1624,6 +1964,26 @@ public class WitheredScenario implements UIScenario {
 
     private static double dodged(TestContext ctx) {
         return moved(ctx, ctx.get(DODGE_FROM));
+    }
+
+    /**
+     * How far the body has moved <b>along the way it was facing</b> since {@code from} was taken,
+     * in blocks — negative is backwards.
+     *
+     * <p>⚠️ Along the facing rather than as a distance: every attack here travels, so "it moved" is
+     * true whatever happened, and the question is only which way.
+     *
+     * @param from {@code {x, z, yaw in radians}}, as {@link #HEAVY_FROM} holds it
+     */
+    private static double alongFacing(TestContext ctx, double[] from) {
+        LocalPlayer player = ctx.mc().player;
+        if (player == null || from == null) {
+            return 0;
+        }
+        // Minecraft's yaw: 0 faces +Z and it turns the other way round to the maths convention
+        double forwardX = -Math.sin(from[2]);
+        double forwardZ = Math.cos(from[2]);
+        return (player.getX() - from[0]) * forwardX + (player.getZ() - from[1]) * forwardZ;
     }
 
     private static double moved(TestContext ctx, double[] from) {

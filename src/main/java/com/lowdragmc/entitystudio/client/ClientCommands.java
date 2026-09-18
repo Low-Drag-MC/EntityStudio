@@ -219,9 +219,13 @@ public class ClientCommands {
                         + "directions (the body holds the camera, so strafing plays the sideways "
                         + "clips), space jumps, shift dodges whichever way you are holding, and left "
                         + "click starts a three-stage chain you continue by clicking again during each "
-                        + "blow lands. ⚠️ Behind the shoulder the mouse belongs to the character, so "
-                        + "mining, placing, using items and opening things are all off until you "
-                        + "press F5 back to first person";
+                        + "blow lands. Right click is the heavy, and which heavy depends on how many "
+                        + "of those blows actually played first — on its own, after one, after two, "
+                        + "after three are four different attacks, and pressed during a blow it waits "
+                        + "for that blow to finish. X and C are a skill each. ⚠️ Behind the "
+                        + "shoulder the mouse belongs to the character, so mining, placing, using "
+                        + "items and opening things are all off until you press F5 back to first "
+                        + "person";
             } else {
                 var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", 180f);
                 prefab = built.prefabRef().toString();

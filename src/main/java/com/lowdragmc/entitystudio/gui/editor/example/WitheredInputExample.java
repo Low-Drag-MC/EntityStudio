@@ -44,6 +44,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarat
 import net.minecraft.nbt.CompoundTag;
 import org.joml.Vector2f;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_B;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_F;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DODGE_L;
@@ -66,6 +69,11 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *              locomotion blend space keeps playing while it is in the air
  * shift        dodge, in whichever of the four directions is being held; standing still, backwards
  * left click   the light chain — clicked again during a stage, the next one is queued behind it
+ * right click  the heavy, and which heavy is <b>how many lights came before it</b>: on its own the
+ *              opener, after one light the second, after two and three the two big ones. Pressed
+ *              during the chain it is <b>queued</b> — the light attack being watched plays out and
+ *              the heavy takes the boundary, ahead of the light stage queued behind it
+ * X, C         a skill each, played from a section of their own and chaining with nothing
  * </pre>
  *
  * <p>⚠️ <b>Every vanilla interaction is suppressed while this context is live.</b> The left button
@@ -117,6 +125,14 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *                  boundary — see advanceChain
  * [Dodge].Started   ─► Branch(any montage playing?)
  *        no ─► Play Montage(Dodge, startingSection = pick) ─► Call Server RPC "dodge"{key, section}
+ * [Heavy].Started   ─► Branch(busy, unless it is the light chain that is busy)
+ *        no ─► heavySection = str(the light stage PLAYING right now, or 0 for none)
+ *              ├─ chain playing ─► heavyPending = true   ⚠️ QUEUED: the stage plays out first
+ *              └─ nothing       ─► Play Montage(Heavy, heavySection) ─► RPC "heavy"
+ * [Section Changed | Blending Out](Light) ─► heavyPending? ─► Play Montage(Heavy, heavySection)
+ *              ⚠️ at the stage boundary, and it beats the light stage queued behind it
+ * [Skill n].Started ─► Branch(any montage playing?)
+ *        no ─► Play Montage(Skills, its own section) ─► Call Server RPC "skill"{key, section}
  *
  * pick = moving ? (|forward| &gt;= |strafe| ? (forward &gt; 0 ? "F" : "B")
  *                                        : (strafe  &gt; 0 ? "L" : "R"))
@@ -139,7 +155,23 @@ public final class WitheredInputExample {
 
     /** What {@link #build} produced. */
     public record Built(String contextRef, String scriptRef, String dodgeActionRef,
-                        String attackActionRef) {
+                        String attackActionRef, String heavyActionRef,
+                        List<String> skillActionRefs) {
+    }
+
+    /**
+     * Everything the script is built out of, in one place — the actions it listens to and the
+     * montages it plays, resolved before a single node exists.
+     *
+     * @param skillActions  one action per skill, in {@link #SKILL_KEYS} order
+     * @param skillSections the section each of those plays in {@code skillsMontage}, same order
+     * @param lightStages   how many stages the light chain has, which is also the highest section
+     *                      the heavy has
+     */
+    private record Wiring(String dodgeAction, String attackAction, String heavyAction,
+                          List<String> skillActions, List<String> skillSections,
+                          String dodgeMontage, String lightMontage, int lightStages,
+                          String heavyMontage, String skillsMontage) {
     }
 
     /**
@@ -150,9 +182,32 @@ public final class WitheredInputExample {
     public static final String DODGE_KEY = "key.sneak";
     /** Left mouse, as Unreal's third-person template binds it. */
     public static final String ATTACK_KEY = "key.mouse.left";
+    /**
+     * Right mouse: the heavy, which is also every finisher of the light chain.
+     *
+     * <p>⚠️ Free without anything being taken for it — the context already suppresses every vanilla
+     * interaction because the <b>left</b> button is the attack ({@link #controls}), so the right one
+     * was already not going to use an item.
+     */
+    public static final String HEAVY_KEY = "key.mouse.right";
+
+    /**
+     * <b>One key per standalone skill</b>, in the order {@link WitheredSet#skills()} lists them.
+     *
+     * <p>Raw key names rather than vanilla mappings, unlike {@link #DODGE_KEY}: there is no vanilla
+     * verb called "skill" to inherit a player's rebinding from, and X and C are two of the few keys
+     * the context is not already using for something. A set naming more skills than there are keys
+     * here is a set that has to say which key the next one is on, so {@link #build} refuses it rather
+     * than dropping one.
+     */
+    public static final List<String> SKILL_KEYS = List.of("key.keyboard.x", "key.keyboard.c");
 
     public static final String RPC_DODGE = "dodge";
     public static final String RPC_LIGHT = "light";
+    /** The heavy, and with it every finisher of the light chain — the section says which. */
+    public static final String RPC_HEAVY = "heavy";
+    /** A standalone skill, named by its section. */
+    public static final String RPC_SKILL = "skill";
     static final String KEY = "key";
     static final String SECTION = "section";
     static final String JUMP = "jump";
@@ -194,6 +249,33 @@ public final class WitheredInputExample {
     public static final String ATTACK_BUFFER_VAR = "attackBuffer";
 
     /**
+     * The section the heavy is <b>about to</b> play, written down before it plays.
+     *
+     * <p>⚠️⚠️ <b>A snapshot rather than the expression, and it is not tidiness.</b> What it is
+     * computed from — the section the light chain is playing — changes underneath: the queued heavy
+     * is played at a <b>boundary</b>, which is the instant the chain moves to the next section, and
+     * playing the heavy stops the chain outright. Pure nodes are pulled where they are used, so an
+     * expression read again by the {@code Call Server RPC} after the play would hand the
+     * <b>server</b> a different section from the one the client just played.
+     */
+    public static final String HEAVY_SECTION_VAR = "heavySection";
+
+    /**
+     * <b>A heavy asked for during the chain, waiting for the stage to finish.</b>
+     *
+     * <p>⚠️⚠️ The right button <b>queues</b> exactly as the left one does — it was a
+     * {@code Play Montage} on the spot for one round, which cut the light attack the player was
+     * watching off mid-swing. Reported as <i>"不是按一下左键再按一下右键直接播放 heavy，而是在左键的那次
+     * 攻击播放完后播放 heavy"</i>.
+     *
+     * <p>⚠️⚠️⚠️ <b>And it outranks the queued light.</b> Both links are honoured at the same
+     * instant — the stage boundary — so the heavy does not have to <i>replace</i> the light's link
+     * to win, it only has to be played there: a {@code Play Montage} stops the group's other
+     * montages, so the stage the light chain had queued is over before it renders a frame.
+     */
+    public static final String HEAVY_PENDING_VAR = "heavyPending";
+
+    /**
      * ⚠️ 0.4 s, and the number is not taste: it has to cover the gap between one stage's window
      * closing and the next one's opening. A window closes {@code blendOut + guard} before its stage
      * ends ({@code WitheredExample}), and the next opens the instant that stage does — so the gap
@@ -223,16 +305,31 @@ public final class WitheredInputExample {
     static final float CANCEL_BLEND_OUT = 0.08f;
 
     public static Built build(String name, String dodgeMontageRef, String lightMontageRef,
-                              int lightStages) {
-        String dodge = writeAsset(InputActionResource.INSTANCE, name + "Dodge",
-                new InputActionDef().valueType(InputValueType.BOOL));
-        String attack = writeAsset(InputActionResource.INSTANCE, name + "Attack",
-                new InputActionDef().valueType(InputValueType.BOOL));
+                              int lightStages, String heavyMontageRef, String skillsMontageRef,
+                              List<String> skills) {
+        if (skills.size() > SKILL_KEYS.size()) {
+            throw new IllegalStateException("the set names " + skills.size() + " skills and there are "
+                    + SKILL_KEYS.size() + " keys to put them on (" + SKILL_KEYS + "); add a key "
+                    + "rather than leaving one of " + skills + " unreachable");
+        }
+        String dodge = action(name + "Dodge");
+        String attack = action(name + "Attack");
+        String heavy = action(name + "Heavy");
+        List<String> skillActions = new ArrayList<>();
+        for (int i = 0; i < skills.size(); i++) {
+            skillActions.add(action(name + "Skill" + (i + 1)));
+        }
+        Wiring wiring = new Wiring(dodge, attack, heavy, skillActions, skills, dodgeMontageRef,
+                lightMontageRef, lightStages, heavyMontageRef, skillsMontageRef);
         String context = writeAsset(InputContextResource.INSTANCE, name + "Controls",
-                controls(dodge, attack));
-        String script = writeAsset(ScriptResource.INSTANCE, name + "Input",
-                buildScript(dodge, attack, dodgeMontageRef, lightMontageRef, lightStages));
-        return new Built(context, script, dodge, attack);
+                controls(wiring));
+        String script = writeAsset(ScriptResource.INSTANCE, name + "Input", buildScript(wiring));
+        return new Built(context, script, dodge, attack, heavy, List.copyOf(skillActions));
+    }
+
+    private static String action(String name) {
+        return writeAsset(InputActionResource.INSTANCE, name,
+                new InputActionDef().valueType(InputValueType.BOOL));
     }
 
     /**
@@ -244,7 +341,7 @@ public final class WitheredInputExample {
      * would be copying a trap. Taking the built-in set and dropping the verbs this character does not
      * have leaves one line that says exactly what the difference is.
      */
-    private static InputContextDef controls(String dodge, String attack) {
+    private static InputContextDef controls(Wiring wiring) {
         // a copy, because a built-in is shared and read-only — see BuiltinInputs
         InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
                 BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
@@ -263,8 +360,16 @@ public final class WitheredInputExample {
                 new InputMappingDef(BuiltinInputs.LOOK).modifier(InputExample.swizzleForLook())));
         // ⚠️ No chord on the dodge, unlike InputExample's roll: a dodge standing still is a move of
         // its own here (the back-hop), so the key has to mean something on its own.
-        context.bind(new InputBinding(KeySpec.vanilla(DODGE_KEY), new InputMappingDef(dodge)));
-        context.bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack)));
+        context.bind(new InputBinding(KeySpec.vanilla(DODGE_KEY),
+                new InputMappingDef(wiring.dodgeAction())));
+        context.bind(new InputBinding(KeySpec.raw(ATTACK_KEY),
+                new InputMappingDef(wiring.attackAction())));
+        context.bind(new InputBinding(KeySpec.raw(HEAVY_KEY),
+                new InputMappingDef(wiring.heavyAction())));
+        for (int i = 0; i < wiring.skillActions().size(); i++) {
+            context.bind(new InputBinding(KeySpec.raw(SKILL_KEYS.get(i)),
+                    new InputMappingDef(wiring.skillActions().get(i))));
+        }
 
         // ⚠️⚠️ <b>Every vanilla interaction this context knows how to take, taken.</b> The left
         // button is the light attack, so everything vanilla would do with a click has to go or the
@@ -281,8 +386,12 @@ public final class WitheredInputExample {
         return context;
     }
 
-    private static CompoundTag buildScript(String dodge, String attack, String dodgeMontage,
-                                           String lightMontage, int lightStages) {
+    private static CompoundTag buildScript(Wiring wiring) {
+        String dodge = wiring.dodgeAction();
+        String attack = wiring.attackAction();
+        String dodgeMontage = wiring.dodgeMontage();
+        String lightMontage = wiring.lightMontage();
+        int lightStages = wiring.lightStages();
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -293,11 +402,17 @@ public final class WitheredInputExample {
         NodeModel lightRpc = entry(model, RPC_LIGHT, key(), section(),
                 new EventParams.Param(JUMP, TypeHandles.BOOL),
                 new EventParams.Param(FROM, TypeHandles.STRING));
+        NodeModel heavyRpc = entry(model, RPC_HEAVY, key(), section());
+        NodeModel skillRpc = entry(model, RPC_SKILL, key(), section());
 
         var window = (VariableDeclarationModelBase) model.createVariable(COMBO_WINDOW_VAR,
                 Boolean.class, false, VariableKind.LOCAL);
         var buffer = (VariableDeclarationModelBase) model.createVariable(ATTACK_BUFFER_VAR,
                 Float.class, 0f, VariableKind.LOCAL);
+        var heavySection = (VariableDeclarationModelBase) model.createVariable(HEAVY_SECTION_VAR,
+                String.class, "", VariableKind.LOCAL);
+        var heavyPending = (VariableDeclarationModelBase) model.createVariable(HEAVY_PENDING_VAR,
+                Boolean.class, false, VariableKind.LOCAL);
         Chain chain = chain(model, lightMontage, -700, 1400);
 
         NodeModel move = InputExample.event(model, BuiltinInputs.MOVE, 0);
@@ -342,6 +457,14 @@ public final class WitheredInputExample {
         serverBlock(model, dodgeRpc, lightRpc, chain, dodgeMontage, lightMontage, 3000);
         notifyBlock(model, lightMontage, chain, lightStages, window, buffer, 4600);
         bufferBlock(model, buffer, 6000);
+        heavyBlock(model, wiring, chain, heavySection, 6600);
+        queuedHeavyBlock(model, wiring, heavySection, heavyPending, 8400);
+        skillBlocks(model, wiring, 10200);
+        // ⚠️ Below everything, rather than beside the two handlers they are twins of: the notify
+        // block reaches 700 above its own y and would be sitting on top of them there. Nothing but
+        // the editor's eye depends on it, and the editor's eye is the reason to bother.
+        serveSection(model, heavyRpc, wiring.heavyMontage(), 11800);
+        serveSection(model, skillRpc, wiring.skillsMontage(), 12100);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -559,6 +682,234 @@ public final class WitheredInputExample {
     }
 
     /**
+     * <b>Right click: the heavy, and it is the light chain's finisher at the same time.</b>
+     *
+     * <pre>
+     * [Heavy].Started ─► Branch(something playing that will neither be cut short nor finished?)
+     *      no ─► heavySection = str(lightStage)     ⚠️ written down at the PRESS
+     *            ─► Branch(the light chain is playing?)
+     *                 yes ─► heavyPending = true            (and nothing else happens yet)
+     *                 no  ─► Play Montage(Heavy, heavySection)
+     *                        ─► Call Server "heavy"{key, heavySection}
+     * </pre>
+     *
+     * <p><b>One key, four attacks.</b> The heavy's sections are named after the number of light
+     * stages that came before it ({@code WitheredExample.heavySection}), so choosing which one plays
+     * is <b>the section the chain is playing</b> turned into a string — and adding a stage to the
+     * chain adds a finisher rather than a branch.
+     *
+     * <p>⚠️⚠️⚠️ <b>The stage that is PLAYING, not the number of clicks.</b> It was a counter of
+     * clicks for one round, and that is wrong in the one case the two differ: a second left click
+     * early in stage 1 <i>queues</i> stage 2, and then a right click cancels that queued stage —
+     * so the stage never plays and must not be paid for. Reported as <i>"如果在第一次 combo 区间内，
+     * 按一下左键，再按一下右键，理论上应该是放 attacka2 才对，但是会变成直接跳过二段 light，直接
+     * skill1 了"</i>. Two lights buy {@code skills1} only once the second one has actually played.
+     *
+     * <p>⚠️⚠️ <b>Read at the press, not at the boundary.</b> The boundary is the instant the chain
+     * moves on, so reading it there would give the stage the heavy is about to cancel.
+     *
+     * <p>⚠️⚠️ <b>The gate has to let a press through while the light chain is playing</b>, and that
+     * is the whole difference from {@link #dodgeBlock}'s. The light stages carry no cancel window on
+     * purpose ({@code WitheredExample.writeLightMontage}: a cut between the planted attack pose and
+     * the floating locomotion is the flash the user reported), so the shared gate says "busy" for
+     * the whole chain — which is precisely when the finisher is wanted. Widening it for <b>this
+     * montage only</b> keeps the dodge's and the skills' answers untouched.
+     *
+     * <p>⚠️ <b>A press during the chain is taken wherever it lands in the stage</b>, rather than
+     * only inside the {@code ComboWindow} the left button answers to. It does not need a window
+     * because it does not need aiming: it is played at the boundary whenever it was made, so the
+     * only thing a window would add is a sliver of stage in which the button is dead. The window is
+     * for the press that has to <i>compete</i> with the stage it lands in.
+     */
+    private static void heavyBlock(CustomGraphModelImpl model, Wiring wiring, Chain chain,
+                                   VariableDeclarationModelBase heavySection, float y) {
+        NodeModel pressed = InputExample.event(model, wiring.heavyAction(), y);
+        // "there is a chain to finish": the light montage is running and the heavy is not already
+        // the thing running.
+        //
+        // ⚠️⚠️⚠️ The second half is not belt and braces. A montage that was <b>interrupted</b> keeps
+        // {@code playing} through its blend-out ({@code MontageInstance.stop} only clears it for a
+        // zero-length blend) — so for the 0.3 s after the heavy takes over, the light chain it cut
+        // still answers "playing" and a second right click would have been let through to queue
+        // another heavy behind a boundary that is never coming. A montage that ends <b>naturally</b>
+        // does clear it ("ran off the end with nowhere to go"), which is why a press during the
+        // chain's own fade correctly plays on the spot instead.
+        NodeModel chaining = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
+                wiring.lightMontage(), 0, y + 460);
+        NodeModel heavyGoing = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class,
+                wiring.heavyMontage(), 0, y + 560);
+        NodeModel notHeavy = addNode(model, NotNode.class, new Vector2f(220, y + 560));
+        wire(model, heavyGoing, "playing", notHeavy, "in");
+        NodeModel finishable = addNode(model, AndNode.class, new Vector2f(400, y + 500));
+        wire(model, chaining, "playing", finishable, "in1");
+        wire(model, notHeavy, "out", finishable, "in2");
+
+        NodeModel notFinishable = addNode(model, NotNode.class, new Vector2f(560, y + 500));
+        wire(model, finishable, "out", notFinishable, "in");
+        NodeModel blocked = addNode(model, AndNode.class, new Vector2f(560, y + 200));
+        wire(model, blockedGate(model, 0, y + 200), "out", blocked, "in1");
+        wire(model, notFinishable, "out", blocked, "in2");
+        NodeModel busy = branch(model, pressed, "started", blocked, "out", 700, y);
+
+        // which heavy: the light stage that is PLAYING, as the section's name — and 0 when none is
+        NodeModel reached = select(model, TypeHandles.FLOAT, chaining, "playing", 740, y + 700);
+        wire(model, chain.stage(), "out", reached, "ifTrue");
+        setInputConstant(reached, "ifFalse", 0f);
+        NodeModel whole = addNode(model, ToIntNode.class, new Vector2f(920, y + 700));
+        wire(model, reached, "out", whole, "in");
+        NodeModel sectionName = addNode(model, ToStringNode.class, new Vector2f(1080, y + 700));
+        wire(model, whole, "out", sectionName, "in");
+        NodeModel remembered = addNode(model, SetVarNode.class, new Vector2f(960, y));
+        setOption(remembered, "varName", HEAVY_SECTION_VAR);
+        wire(model, sectionName, "out", remembered, "value");
+        wire(model, busy, "falseExec", remembered, "trigger");
+
+        // a chain to finish waits for the stage to finish; nothing to finish plays on the spot
+        NodeModel queueing = branch(model, remembered, "next", finishable, "out", 1240, y);
+        setPending(model, queueing, "trueExec", true, 1520, y);
+        playHeavy(model, wiring, heavySection, queueing, "falseExec", 1520, y + 300);
+    }
+
+    /**
+     * <b>The queued heavy, played at the stage boundary</b> — both the ways a stage can reach one.
+     *
+     * <pre>
+     * [On Montage Section Changed(Light)] ─┐   the chain had a next stage queued
+     * [On Montage Blending Out(Light)]  ───┴─► Branch(heavyPending?)
+     *      yes ─► Branch(locally controlled?)
+     *             yes ─► heavyPending = false ─► Play Montage(Heavy, heavySection)
+     *                    ─► Call Server "heavy"{key, heavySection}
+     * </pre>
+     *
+     * <p>⚠️⚠️ <b>Two entries and not one, because a stage ends in one of two ways.</b> With a light
+     * queued behind it the section changes; with nothing queued the montage runs out and starts its
+     * blend-out. Both happen at the same instant — the section's end — and exactly one of them fires,
+     * so the heavy lands at the boundary whether or not the player also kept clicking.
+     *
+     * <p>⚠️⚠️⚠️ <b>The pending flag is cleared BEFORE the play.</b> Playing the heavy stops the light
+     * chain, which starts <i>its</i> blend-out, which re-enters the second entry above — and a flag
+     * still set there would play a second heavy on top of the first.
+     *
+     * <p>⚠️ Only on the copy that is steering: these fire on every copy, and the server plays what
+     * the request asks it for.
+     */
+    private static void queuedHeavyBlock(CustomGraphModelImpl model, Wiring wiring,
+                                         VariableDeclarationModelBase heavySection,
+                                         VariableDeclarationModelBase pending, float y) {
+        NodeModel handedOver = addNode(model, EsMontageNodes.OnMontageSectionChanged.class,
+                new Vector2f(0, y));
+        setOption(handedOver, "filter", wiring.lightMontage());
+        fireQueuedHeavy(model, wiring, heavySection, pending, handedOver, "next", y);
+
+        NodeModel ranOut = addNode(model, EsMontageNodes.OnMontageBlendingOut.class,
+                new Vector2f(0, y + 800));
+        setOption(ranOut, "filter", wiring.lightMontage());
+        fireQueuedHeavy(model, wiring, heavySection, pending, ranOut, "next", y + 800);
+    }
+
+    private static void fireQueuedHeavy(CustomGraphModelImpl model, Wiring wiring,
+                                        VariableDeclarationModelBase heavySection,
+                                        VariableDeclarationModelBase pending,
+                                        NodeModel from, String port, float y) {
+        NodeModel waiting = branchOnVar(model, from, port, pending, 320, y);
+        NodeModel driving = addNode(model, EsScriptNodes.IsLocallyControlled.class,
+                new Vector2f(560, y + 200));
+        NodeModel mine = branch(model, waiting, "trueExec", driving, "out", 700, y);
+        NodeModel cleared = setPending(model, mine, "trueExec", false, 960, y);
+        playHeavy(model, wiring, heavySection, cleared, "next", 1240, y);
+    }
+
+    /**
+     * {@code Play Montage(Heavy, heavySection)} and the request that goes with it.
+     *
+     * <p>⚠️ The section is read back out of the variable rather than recomputed — see
+     * {@link #HEAVY_SECTION_VAR}: the play ends the light chain, and the chain ending sets the
+     * number it was computed from back to 0 under the {@code Call Server RPC} that follows.
+     */
+    private static void playHeavy(CustomGraphModelImpl model, Wiring wiring,
+                                  VariableDeclarationModelBase heavySection, NodeModel from,
+                                  String port, float x, float y) {
+        var chosen = model.createVariableNode(heavySection, new Vector2f(x, y + 300), null, null);
+        NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
+                wiring.heavyMontage(), x, y);
+        model.createWire(port(play, "startingSection", true), chosen.getOutputPort());
+        wire(model, from, port, play, "trigger");
+        NodeModel ask = callServer(model, play, "next", RPC_HEAVY, x + 540, y);
+        wire(model, play, "key", ask, EventParams.portId(0));
+        model.createWire(port(ask, EventParams.portId(1), true), chosen.getOutputPort());
+    }
+
+    /** A {@code Branch} whose condition is a local variable rather than a node's output. */
+    private static NodeModel branchOnVar(CustomGraphModelImpl model, NodeModel from, String port,
+                                         VariableDeclarationModelBase variable, float x, float y) {
+        var value = model.createVariableNode(variable, new Vector2f(x, y + 200), null, null);
+        NodeModel node = addNode(model, BranchNode.class, new Vector2f(x, y));
+        wire(model, from, port, node, "in");
+        model.createWire(port(node, "cond", true), value.getOutputPort());
+        return node;
+    }
+
+    /** {@code heavyPending = value}, appended to the chain — {@link #setWindow}'s shape. */
+    private static NodeModel setPending(CustomGraphModelImpl model, NodeModel from, String port,
+                                        boolean value, float x, float y) {
+        NodeModel literal = addNode(model, NotNode.class, new Vector2f(x, y + 120));
+        setInputConstant(literal, "in", !value);
+        NodeModel set = addNode(model, SetVarNode.class, new Vector2f(x, y));
+        setOption(set, "varName", HEAVY_PENDING_VAR);
+        wire(model, literal, "out", set, "value");
+        wire(model, from, port, set, "trigger");
+        return set;
+    }
+
+    /**
+     * <b>One key, one skill, one section</b> — the plainest shape a montage key has, laid out once
+     * per skill down the graph.
+     *
+     * <pre>
+     * [Skill n].Started ─► Branch(something playing that will not be cut short?)
+     *      no ─► Play Montage(Skills, &lt;the skill's section&gt;) ─► Call Server "skill"{key, section}
+     * </pre>
+     *
+     * <p>⚠️ The <b>shared</b> gate, unlike the heavy's: a skill is not a finisher, so pressing one
+     * during the light chain is a press that arrived while the character was busy. Its cancel window
+     * is the dodge's — which the light chain has none of, so in practice a skill waits for the chain
+     * to end. That is the same answer the dodge gives and it is deliberately the same answer.
+     */
+    private static void skillBlocks(CustomGraphModelImpl model, Wiring wiring, float y) {
+        for (int i = 0; i < wiring.skillActions().size(); i++) {
+            float sy = y + i * 700;
+            String section = wiring.skillSections().get(i);
+            NodeModel pressed = InputExample.event(model, wiring.skillActions().get(i), sy);
+            NodeModel busy = branch(model, pressed, "started", blockedGate(model, 0, sy + 200),
+                    "out", 560, sy);
+            NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
+                    wiring.skillsMontage(), 820, sy);
+            setInputConstant(play, "startingSection", section);
+            wire(model, busy, "falseExec", play, "trigger");
+            NodeModel ask = callServer(model, play, "next", RPC_SKILL, 1360, sy);
+            wire(model, play, "key", ask, EventParams.portId(0));
+            setInputConstant(ask, EventParams.portId(1), section);
+        }
+    }
+
+    /**
+     * The server's half of a {@code {key, section}} request: play that section of that montage,
+     * under the key the client predicted with.
+     *
+     * <p>The same three wires the dodge's handler has, which is what a montage with no chaining of
+     * its own needs and all it needs.
+     */
+    private static void serveSection(CustomGraphModelImpl model, NodeModel rpc, String montage,
+                                     float y) {
+        rpc.setPosition(new Vector2f(0, y));
+        NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montage,
+                620, y);
+        wire(model, rpc, "next", play, "trigger");
+        wire(model, rpc, EventParams.portId(0), play, "predictionKey");
+        wire(model, rpc, EventParams.portId(1), play, "startingSection");
+    }
+
+    /**
      * <b>What the montages say back, on every copy.</b>
      *
      * <p>⚠️ <b>Every way the chain can stop closes the window.</b> The notify's own End is not
@@ -623,7 +974,11 @@ public final class WitheredInputExample {
         // window of whatever chain came next, so a fresh attack jumped to its second stage on its
         // own. The buffer is for continuing the chain that was playing; when that chain is over it
         // has nothing left to mean.
-        setBuffer(model, shut, "next", 0f, 620, y + 600);
+        NodeModel emptied = setBuffer(model, shut, "next", 0f, 620, y + 600);
+        // ⚠️⚠️ And a heavy still waiting for a boundary that is never coming. The blend-out entry
+        // normally spends it before this runs; what is left here is the chain being interrupted by
+        // something else, and a flag left standing would fire a finisher into the next chain.
+        setPending(model, emptied, "next", false, 920, y + 600);
     }
 
     /**
@@ -763,17 +1118,26 @@ public final class WitheredInputExample {
     }
 
     /**
-     * A {@code Select} over strings, with either branch given as a constant or left for a wire.
+     * A {@code Select} of the given type, with its condition wired and <b>nothing else touched</b>.
      *
-     * <p>⚠️ The {@code type} option is set before anything touches {@code ifTrue} / {@code ifFalse}:
-     * those two pins and the output are <b>defined from it</b>, so a constant written first would go
-     * onto a pin of the wrong type — or onto no pin at all.
+     * <p>⚠️⚠️ <b>The one rule, in the one place.</b> {@code ifTrue}, {@code ifFalse} and the output
+     * are all <b>defined from</b> the {@code type} option, so anything written to them before it is
+     * set goes onto a pin of the wrong type — or onto no pin at all. Every {@code Select} in this
+     * file goes through here so that rule cannot be half-remembered at the second call site.
      */
+    private static NodeModel select(CustomGraphModelImpl model,
+                                    com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle type,
+                                    NodeModel cond, String condPort, float x, float y) {
+        NodeModel node = addNode(model, SelectNode.class, new Vector2f(x, y));
+        setOption(node, "type", type.getIdentification());
+        wire(model, cond, condPort, node, "cond");
+        return node;
+    }
+
+    /** A {@link #select} over strings, with either branch given as a constant or left for a wire. */
     private static NodeModel stringSelect(CustomGraphModelImpl model, NodeModel cond,
                                           String ifTrue, String ifFalse, float x, float y) {
-        NodeModel node = addNode(model, SelectNode.class, new Vector2f(x, y));
-        setOption(node, "type", TypeHandles.STRING.getIdentification());
-        wire(model, cond, "out", node, "cond");
+        NodeModel node = select(model, TypeHandles.STRING, cond, "out", x, y);
         if (ifTrue != null) {
             setInputConstant(node, "ifTrue", ifTrue);
         }

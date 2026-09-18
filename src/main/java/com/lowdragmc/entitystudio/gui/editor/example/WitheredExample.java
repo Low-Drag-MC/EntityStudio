@@ -92,6 +92,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * Montage      &lt;name&gt;Dodge   sections F, B, L, R — one clip each, all carrying root motion,
  *                             each with a CancelWindow over its tail so a held direction cuts it
  *              &lt;name&gt;Light   sections 1..3 — SLICES of one clip, chained by ComboWindow
+ *              &lt;name&gt;Heavy   sections 0..3 — the finisher for a chain that many lights in
+ *              &lt;name&gt;Skills  one section per standalone skill, named after its clip
  * Input        see {@link WitheredInputExample}
  * Prefab       blueprint + mover (leash 0) + player input + script + context + follow camera
  * </pre>
@@ -208,6 +210,8 @@ public final class WitheredExample {
                             String locomotionSpaceRef,
                             String dodgeMontageRef,
                             String lightMontageRef,
+                            String heavyMontageRef,
+                            String skillsMontageRef,
                             float bodyLookLeash,
                             WitheredInputExample.Built input) {
     }
@@ -239,14 +243,16 @@ public final class WitheredExample {
 
         String dodgeRef = writeDodgeMontage(name, set, clips);
         String lightRef = writeLightMontage(name, set, clips);
+        String heavyRef = writeHeavyMontage(name, set, clips);
+        String skillsRef = writeSkillsMontage(name, set, clips);
         WitheredInputExample.Built input = WitheredInputExample.build(name, dodgeRef, lightRef,
-                set.lightStages().size());
+                set.lightStages().size(), heavyRef, skillsRef, set.skills());
 
         ResourceLocation prefabRef = CharacterExample.writePrefab(name,
                 buildPrefab(name, source, blueprintRef, bodyLookLeash, input));
 
-        return new Installed(prefabRef, blueprintRef, spaceRef, dodgeRef, lightRef, bodyLookLeash,
-                input);
+        return new Installed(prefabRef, blueprintRef, spaceRef, dodgeRef, lightRef, heavyRef,
+                skillsRef, bodyLookLeash, input);
     }
 
     // ---- clips ----
@@ -468,10 +474,11 @@ public final class WitheredExample {
             sections.add(new MontageSection(String.valueOf(i + 1), at));
             float end = at + stage.length();
             if (i + 1 < stages.size()) {
-                // ⚠️⚠️ <b>The whole stage, from its first instant.</b> The chain <i>queues</i> rather
-                // than cuts ({@code WitheredInputExample.advanceChain}), so asking early costs
-                // nothing at all — the stage still plays out and the next one picks up at the
-                // boundary. There is therefore no reason to make a player wait for a window, and
+                // ⚠️⚠️ <b>From the stage's first instant, and all but its last quarter</b> — see
+                // COMBO_TAIL for what came off the end and why it had to be the end. The chain
+                // <i>queues</i> rather than cuts ({@code WitheredInputExample.advanceChain}), so
+                // asking early costs nothing at all — the stage still plays out and the next one
+                // picks up at the boundary. There is therefore no reason to open late, and
                 // every reason not to: the stages are 0.58–1.55 s long and a window that opened
                 // after the blow left 0.12 s to be right about on stage 2 and <b>nothing</b> on
                 // stage 3, which measured as a chain that stopped where the player was still
@@ -500,7 +507,7 @@ public final class WitheredExample {
                 // correctly and stage 2's window never opens, so the chain stops at 2 with the player
                 // still clicking. It is the offset and not the timing of the click.
                 float opens = at + COMBO_OPEN_OFFSET;
-                float closes = end - COMBO_GUARD;
+                float closes = end - COMBO_GUARD - stage.length() * COMBO_TAIL;
                 if (closes > opens) {
                     notifies.add(window(opens, closes - opens, COMBO_WINDOW));
                 }
@@ -521,7 +528,7 @@ public final class WitheredExample {
         Montage montage = new Montage(name + LIGHT, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 sections,
-                new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(ATTACK_BLEND_IN, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(LIGHT_BLEND_OUT, LIGHT_BLEND_CURVE, ""),
                 LIGHT_BLEND_TRIGGER, true, "", 0, numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + LIGHT, montage);
@@ -529,6 +536,27 @@ public final class WitheredExample {
 
     /** ⚠️ How far before the automatic blend-out a window closes — one tick and a little. */
     static final float COMBO_GUARD = 0.06f;
+
+    /**
+     * <b>How much of a stage's tail no longer takes a press</b>, as a fraction of that stage.
+     *
+     * <p>⚠️ The window used to run from a stage's first instant to its last, on the argument that
+     * queueing early costs nothing — true, and it left nothing to be right about: any press at all
+     * during a stage continued the chain. Reported as <i>"light 的 combo 的窗口有点点长了"</i>.
+     *
+     * <p>⚠️⚠️ <b>Taken off the END, and it has to be.</b> Opening the window later would change
+     * nothing a player can feel: a press before it opens is remembered for
+     * {@link WitheredInputExample#ATTACK_BUFFER_SECONDS}s and spent the instant it does, so the
+     * chain would continue exactly as before and only the link would be set later. The tail is the
+     * only edge the buffer does not cover.
+     *
+     * <p>A fraction rather than a flat number because the stages are 1.30 s and 0.58 s: a fifth of a
+     * second off the short one is a third of its window and a rounding error on the long one. At
+     * {@value} the two windows come out 0.87 s and 0.33 s, against a buffer that already reaches
+     * 0.4 s <i>back</i> from each stage's start — so a press has to be roughly in the stage it is
+     * aimed at without having to be aimed at the blow.
+     */
+    static final float COMBO_TAIL = 0.25f;
     /**
      * How far the stick has to be pushed before it is taken as a direction to face.
      *
@@ -582,6 +610,118 @@ public final class WitheredExample {
      * its last pose while its weight falls, which is what the end of an attack looks like anyway.
      */
     static final float LIGHT_BLEND_TRIGGER = 0f;
+
+    // ---- the heavy, and the skills ----
+
+    /** The asset suffix for the heavy — one section per number of light stages played before it. */
+    public static final String HEAVY = "Heavy";
+    /** The asset suffix for the standalone skills — one section each, named after the clip. */
+    public static final String SKILLS = "Skills";
+
+    /**
+     * What a chain of {@code n} lights is finished with, as the section name the script asks for.
+     *
+     * <p>⚠️ <b>The number itself.</b> The heavy's sections are "0", "1", "2", "3" and the script
+     * reads the light stage that is <b>playing</b> — so picking one is a number turned into a string
+     * rather than a chain of comparisons that has to be extended every time the light chain grows a
+     * stage. Naming them "Opener"/"Second"/… would read better in the montage editor and would put
+     * the table in two places.
+     */
+    public static String heavySection(int lightsBefore) {
+        return String.valueOf(lightsBefore);
+    }
+
+    /**
+     * <b>The heavy: four clips, four sections, one montage</b> — the combo table as an asset.
+     *
+     * <p>Section {@code n} is what the right button plays when the light chain is {@code n} stages
+     * in, {@code 0} being a right click on its own. {@link WitheredSet#heavies()} says which clip
+     * that is; this only lays them out.
+     *
+     * <p>⚠️ <b>No windows at all, cancel or combo.</b> A heavy is committed: it is the end of a chain
+     * rather than a link in one, so there is nothing to queue onto it, and a cancel window would
+     * invite the movement handler to cut it — which on this character is a snap between the planted
+     * attack pose and the floating locomotion, the flash {@link #writeLightMontage} describes.
+     *
+     * @throws IllegalStateException when the table does not cover every place the chain can be
+     *                               finished from — a press that reached a section the montage has
+     *                               not got plays from the start instead, which reads as the wrong
+     *                               attack rather than as a missing one
+     */
+    private static String writeHeavyMontage(String name, WitheredSet set, Clips clips) {
+        int wanted = set.lightStages().size() + 1;
+        if (set.heavies().size() != wanted) {
+            throw new IllegalStateException("the set has " + set.heavies().size() + " heavies but a "
+                    + set.lightStages().size() + "-stage chain can be finished from " + wanted
+                    + " places (0.." + set.lightStages().size() + " lights in)");
+        }
+        List<String> sections = new ArrayList<>();
+        for (int i = 0; i < wanted; i++) {
+            sections.add(heavySection(i));
+        }
+        return writeAlternatives(name + HEAVY, sections, set.heavies(), clips, HEAVY);
+    }
+
+    /**
+     * <b>The skills: one section per key</b>, in the same one montage.
+     *
+     * <p>One asset rather than one per skill, for the reason the dodge is one asset: only ever one of
+     * them plays, and a montage whose sections are the alternatives lets the script name which by a
+     * string — so a second skill costs a clip and a binding rather than another RPC entry and another
+     * handler on the server.
+     *
+     * <p>The section is the clip's own name, which is what a skill is identified by everywhere else
+     * in the set.
+     */
+    private static String writeSkillsMontage(String name, WitheredSet set, Clips clips) {
+        return writeAlternatives(name + SKILLS, set.skills(), set.skills(), clips, SKILLS);
+    }
+
+    /**
+     * <b>Alternatives laid end to end</b>: one clip per section, the next starting where the last
+     * ended — {@link #writeDodgeMontage}'s shape without the cancel windows.
+     *
+     * <p>Every clip is written out with root motion <b>offered</b> (see
+     * {@link CharacterExample#offeringRootMotion}), because these attacks lunge: measured, the
+     * character's own light chain carries it 2–3 blocks, and a heavy that animated on the spot would
+     * read as the montage playing and the movement being broken.
+     */
+    private static String writeAlternatives(String assetName, List<String> sections,
+                                            List<String> clipNames, Clips clips, String role) {
+        List<MontageSegment> segments = new ArrayList<>();
+        List<MontageSection> starts = new ArrayList<>();
+        float at = 0f;
+        for (int i = 0; i < clipNames.size(); i++) {
+            String clip = clipNames.get(i);
+            String ref = clips.require(clip, role + " " + sections.get(i));
+            float duration = durationOf(ref);
+            // named after the clip rather than after the section: the section of the heavy is a
+            // number, and "WitheredHeavy2" would say nothing about which animation it holds
+            ref = CharacterExample.offeringRootMotion(assetName + capitalised(clip), ref,
+                    AssetLookup.findByRef(ClipResource.INSTANCE, ref));
+            segments.add(new MontageSegment(ref, at, duration));
+            starts.add(new MontageSection(sections.get(i), at));
+            at += duration;
+        }
+        Montage montage = new Montage(assetName, Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
+                starts,
+                new MontageBlend(ATTACK_BLEND_IN, AlphaBlendOption.LINEAR, ""),
+                // the same long eased hand-back the light chain has, and for the same reason: these
+                // poses are planted on the ground and the locomotion underneath floats
+                new MontageBlend(LIGHT_BLEND_OUT, LIGHT_BLEND_CURVE, ""),
+                LIGHT_BLEND_TRIGGER, true, "", 0, new NotifyEvent[0]);
+        return writeAsset(MontageResource.INSTANCE, assetName, montage);
+    }
+
+    /** {@code attacka1} → {@code Attacka1}, so an asset name reads as one. */
+    private static String capitalised(String name) {
+        return name.isEmpty() ? name
+                : Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    }
+
+    /** How fast an attack takes the body over from whatever was posing it. */
+    static final float ATTACK_BLEND_IN = 0.1f;
 
     /** A Montage Notify Window; ids are handed out once the list is complete — see {@link #numbered}. */
     private static NotifyEvent window(float start, float length, String name) {
