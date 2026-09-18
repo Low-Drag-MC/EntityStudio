@@ -9,8 +9,12 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResource;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.IGraphReferenceResolver;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -72,6 +76,35 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
         return new MoveGraph();
     }
 
+    /**
+     * The stock container, with <b>the save made to write this resource's tag form</b>.
+     *
+     * <p>⚠️⚠️ Without this, pressing Save writes the bare graph model: {@code GraphEditorView}
+     * serialises {@code graph.graphModel} because that is the default tag form, and the asset comes
+     * back out of the library with <b>no {@code ir} segment</b> — so the move stops compiling and
+     * the only sign is one line in the log. It cost nothing on {@code ScriptResource}, which stores
+     * the model and nothing else; a resource that wraps it has to say so here. This is the hook
+     * {@code GraphResourceProviderContainer} names for it, and it serves the dirty check as well as
+     * the save, which is why both stay in agreement.
+     */
+    @Override
+    public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
+            IResourceProvider<CompoundTag> provider) {
+        return new GraphResourceProviderContainer<MoveGraph>(this, provider) {
+            @Override
+            protected GraphEditorView createEditorView() {
+                return new GraphEditorView(getGraphViewFactory()) {
+                    @Override
+                    public CompoundTag serializeGraph() {
+                        return getGraph() instanceof MoveGraph move
+                                ? MoveGraphResource.this.serializeGraphResource(move)
+                                : super.serializeGraph();
+                    }
+                };
+            }
+        };
+    }
+
     @Override
     public CompoundTag serializeGraphResource(MoveGraph graph) {
         CompoundTag root = new CompoundTag();
@@ -87,9 +120,15 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
         // false: the saved graph brings its own Proposed Move, and placing a second would be a
         // second proposal — which the compiler refuses, on a document nobody touched
         MoveGraph graph = new MoveGraph(false);
+        // ⚠️ Before AND after, the way the base class does it and for the reason it gives: a nested
+        // subgraph wants the resolver DURING the load, a sibling reference only resolves once the
+        // model is whole. Dropping it costs every reference in the graph, and the editor reports
+        // that as a node with no ports rather than as a load that went wrong.
+        graph.graphModel.setReferenceResolver(resolver);
         if (tag.get(GRAPH_TAG) instanceof CompoundTag graphTag) {
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
         }
+        graph.graphModel.setReferenceResolver(resolver);
         graph.restoreFixedNodesAfterDeserialize();
         return graph;
     }
