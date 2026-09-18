@@ -67,6 +67,9 @@ public final class ESAssetKinds {
     public static final String MONTAGE_ID = "montage";
     public static final String MOVE_GRAPH_ID = "move_graph";
     public static final String UI_ID = "ui";
+    public static final String EFFECT_ID = "effect";
+    public static final String ABILITY_ID = "ability";
+    public static final String ATTRIBUTE_SET_ID = "attribute_set";
 
     public static final ESAssetKind MESH = register(MESH_ID);
     public static final ESAssetKind MATERIAL = register(MATERIAL_ID);
@@ -94,6 +97,12 @@ public final class ESAssetKinds {
      * its picker and the graph its pin.
      */
     public static final ESAssetKind UI = register(UI_ID);
+    /** A gameplay effect (doc 33 §4.3) — see {@code EffectResource}. */
+    public static final ESAssetKind EFFECT = register(EFFECT_ID);
+    /** A gameplay ability (doc 33 §4.4) — see {@code AbilityResource}. */
+    public static final ESAssetKind ABILITY = register(ABILITY_ID);
+    /** A group of attributes (doc 33 §4.2) — see {@code AttributeSetResource}. */
+    public static final ESAssetKind ATTRIBUTE_SET = register(ATTRIBUTE_SET_ID);
 
     private ESAssetKinds() {
     }

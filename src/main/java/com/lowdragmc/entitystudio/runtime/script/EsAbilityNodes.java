@@ -32,7 +32,23 @@ public final class EsAbilityNodes {
 
     public static final String GROUP = "es_abilities";
 
+    /** The pin every node that names an ability carries. */
+    public static final String ABILITY_PIN = "ability";
+
     private EsAbilityNodes() {
+    }
+
+    /**
+     * The ability pin — an <b>input of the ability asset type</b>, so the library picker is its
+     * editor while it is unwired. Same reason as {@code EsEffectNodes.defineEffectPin}: an asset an
+     * author chooses is a pin of that asset's type, never a String they have to type exactly.
+     */
+    static void defineAbilityPin(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+        ctx.addInputPort(ABILITY_PIN, EsAssetTypeHandles
+                        .of(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.ABILITY))
+                .withDefaultValue("")
+                .build();
     }
 
     /** Loaded by {@link EsScriptGraph}'s static init, like every other node family here. */
@@ -70,9 +86,15 @@ public final class EsAbilityNodes {
         /** Whose; unwired, the script's own body. */
         @InputPort
         public ESTarget target;
-        /** The {@code es_ability} asset's id. */
-        @InputPort
+        /** Which ability — an asset-typed pin, defined in {@link #onDefineDynamicPorts}. */
+        @SuppressWarnings("unused")
         public String ability = "";
+
+        @Override
+        protected void onDefineDynamicPorts(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            defineAbilityPin(ctx);
+        }
         /** Whether it started. False when it is not granted, or already running. */
         @OutputPort
         public boolean activated;
@@ -81,7 +103,7 @@ public final class EsAbilityNodes {
         public void execute(ExecContext ctx) {
             AbilitySystemComponent system = ScriptTargets.abilitySystem(
                     ctx, EsScriptEnv.contextOf(ctx), "Activate Ability");
-            String id = ctx.getInput("ability", String.class, "");
+            String id = ctx.getInput(ABILITY_PIN, String.class, "");
             AbilitySpec spec = find(system, id, "Activate Ability");
             boolean activated = spec != null && system.tryActivateAbility(spec.handle());
             ctx.setOutput("activated", activated);
@@ -112,7 +134,7 @@ public final class EsAbilityNodes {
         public void execute(ExecContext ctx) {
             AbilitySystemComponent system = ScriptTargets.abilitySystem(
                     ctx, EsScriptEnv.contextOf(ctx), "End Ability");
-            String id = ctx.getInput("ability", String.class, "");
+            String id = ctx.getInput(ABILITY_PIN, String.class, "");
             AbilitySpec spec = find(system, id, "End Ability");
             ctx.setOutput("ended", spec != null && system.endAbility(spec.handle()));
             ctx.flow("next");
@@ -143,7 +165,7 @@ public final class EsAbilityNodes {
             AbilitySystemComponent system = ScriptTargets.abilitySystem(
                     ctx, EsScriptEnv.contextOf(ctx), "Is Ability Active");
             AbilitySpec spec = system == null ? null
-                    : system.abilityNamed(ctx.getInput("ability", String.class, ""));
+                    : system.abilityNamed(ctx.getInput(ABILITY_PIN, String.class, ""));
             ctx.setOutput("active", spec != null && spec.isActive());
             ctx.setOutput("granted", spec != null);
         }

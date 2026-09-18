@@ -35,7 +35,28 @@ public final class EsEffectNodes {
 
     public static final String GROUP = "es_effects";
 
+    /** The pin every node that names an effect carries. */
+    public static final String EFFECT_PIN = "effect";
+    /** The pin every node that names an attribute carries. */
+    public static final String ATTRIBUTE_PIN = "attribute";
+
     private EsEffectNodes() {
+    }
+
+    /**
+     * The effect pin — an <b>input of the effect asset type</b>, so a variable or another node can
+     * feed it and the library picker is its editor while it is unwired.
+     *
+     * <p>⚠️ Not a String pin. A String is what an author has to type exactly and cannot be offered a
+     * list of, and it was a String here until this was pointed out; every other asset a node names
+     * in this project — a montage, a clip — is an asset-typed pin, and this is the same thing.
+     */
+    static void defineEffectPin(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+        ctx.addInputPort(EFFECT_PIN, EsAssetTypeHandles
+                        .of(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.EFFECT))
+                .withDefaultValue("")
+                .build();
     }
 
     /** Loaded by {@link EsScriptGraph}'s static init, like every other node family here. */
@@ -83,17 +104,28 @@ public final class EsEffectNodes {
          */
         @InputPort
         public net.minecraft.world.entity.Entity entity;
-        /** The {@code es_effect} asset's library reference. */
-        @InputPort
+        /**
+         * Which effect — <b>a library reference with the picker on it</b>, defined in
+         * {@link #onDefineDynamicPorts} rather than here, because a pin an author picks an asset on
+         * is a pin of that asset's <i>type</i> ({@code EsAssetTypeHandles}), not a String. Same as
+         * {@code Play Montage}'s. Declared here only so the field exists for the node's reflection.
+         */
+        @SuppressWarnings("unused")
         public String effect = "";
         /** Whether it went on. False on a client, on a body with no ability system, or for a lasting effect. */
         @OutputPort
         public boolean applied;
 
         @Override
+        protected void onDefineDynamicPorts(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            defineEffectPin(ctx);
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
             AbilitySystemComponent system = victimOf(ctx);
-            String ref = ctx.getInput("effect", String.class, "");
+            String ref = ctx.getInput(EFFECT_PIN, String.class, "");
             boolean applied = false;
             if (system != null && ref != null && !ref.isEmpty()) {
                 EffectDef def = resolve(system, ref);

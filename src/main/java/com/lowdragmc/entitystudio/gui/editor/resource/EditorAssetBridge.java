@@ -158,6 +158,14 @@ public final class EditorAssetBridge {
 
         @Nullable
         @Override
+        public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
+            ensureLibrary();
+            var document = AssetLookup.findByRef(AttributeSetResource.INSTANCE, ref);
+            return document == null ? null : document.toDef(ref);
+        }
+
+        @Nullable
+        @Override
         public CompoundTag blueprintIr(String ref) {
             ensureLibrary();
             CompoundTag asset = AssetLookup.findByRef(AnimationBlueprintResource.INSTANCE, ref);
@@ -335,6 +343,13 @@ public final class EditorAssetBridge {
         // (WorldUIProviders), which has no file in the library to browse to — see UIRefConfigurator
         AssetPickers.registerRow(ESAssetKinds.UI,
                 com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator::new);
+        AssetPickers.register(ESAssetKinds.EFFECT, EffectResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument.class, ref -> Icons.FILE);
+        AssetPickers.register(ESAssetKinds.ABILITY, AbilityResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument.class, ref -> Icons.FILE);
+        AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument.class,
+                ref -> Icons.FILE);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

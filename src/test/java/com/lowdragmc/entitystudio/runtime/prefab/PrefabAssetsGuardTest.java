@@ -213,6 +213,12 @@ class PrefabAssetsGuardTest {
         }
 
         @Override
+        public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
+            asked.add("attributeSet");
+            return null;
+        }
+
+        @Override
         public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
             asked.add("skeleton");
             return null;

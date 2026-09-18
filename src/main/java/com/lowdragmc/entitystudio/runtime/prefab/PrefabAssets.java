@@ -224,6 +224,15 @@ public final class PrefabAssets {
             return null;
         }
 
+        /**
+         * A group of attributes (doc 33 §4.2), by reference — the authored half of the two routes
+         * a set can come from; the other is {@code AttributeSets.define} from Java.
+         */
+        @Nullable
+        default com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
+            return null;
+        }
+
         /** Human-readable form of a reference, for labels. The raw reference is a fine fallback. */
         default String displayName(String ref) {
             return ref;
@@ -430,6 +439,12 @@ public final class PrefabAssets {
             @Override
             public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
                 return isBlank(ref) ? null : inner.ability(ref);
+            }
+
+            @Nullable
+            @Override
+            public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
+                return isBlank(ref) ? null : inner.attributeSet(ref);
             }
 
             @Nullable

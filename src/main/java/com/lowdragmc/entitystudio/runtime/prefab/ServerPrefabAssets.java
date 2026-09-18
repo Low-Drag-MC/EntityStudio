@@ -81,6 +81,12 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
             new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>(
                     com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.TYPE,
                     com.lowdragmc.entitystudio.runtime.asset.AbilityCodec::read);
+    /** And an authored attribute set, which is what a body's numbers may be declared by. */
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<
+            com.lowdragmc.entitystudio.core.attributes.AttributeSetDef> attributeSets =
+            new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>(
+                    com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec.TYPE,
+                    com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec::read);
 
     /**
      * The template tree of a prefab.
@@ -136,6 +142,13 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     @Override
     public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
         return abilities.get(ref);
+    }
+
+    /** An authored attribute set, read from its file. */
+    @Nullable
+    @Override
+    public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
+        return attributeSets.get(ref);
     }
 
     // ---- everything below is client-only, on purpose ----
