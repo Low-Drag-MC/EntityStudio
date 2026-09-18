@@ -274,7 +274,10 @@ public class EffectDocument implements IConfigurable {
      */
     private Configurator modifierRow(Supplier<Row> get, Consumer<Row> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        List<String> attributes = AttributeSets.allAttributeIds();
+        // ⚠️ Both routes, not just the registry: an attribute an author declared in an
+        // es_attribute_set is as real as es:health, and listing only the built-ins made the asset
+        // type look broken to the one person using it.
+        List<String> attributes = com.lowdragmc.entitystudio.gui.editor.attributes.AuthoredAttributes.allIds();
         row.addConfigurators(new SelectorConfigurator<>("es.effect.attribute",
                 () -> get.get().attribute.id(),
                 id -> {

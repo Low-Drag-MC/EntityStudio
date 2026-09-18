@@ -18,20 +18,84 @@ import java.util.function.Supplier;
  * that is what a pin holds and an option persists; a field of the container type maps through its
  * accessor. Every edit writes the whole set back, parsed, so a row that was typed into something
  * that is not a tag simply drops out on commit rather than being kept as junk.
+ *
+ * <h2>⚠️⚠️⚠️ Why a new row is {@value #PLACEHOLDER} and not blank</h2>
+ *
+ * <p>Because <b>Add did nothing at all</b> until this was fixed, in every tag field in the project —
+ * the ability's Details, an effect modifier's source and target tags — and it did it silently.
+ *
+ * <p>The rows are derived from the container's text, and a <b>blank is not a tag</b>, so it cannot
+ * be in that text. Adding one therefore produced a row that the very next refresh could not account
+ * for and deleted: {@code ArrayConfiguratorGroup} re-reads its source every {@code screenTick} while
+ * {@code forceUpdate} is on, and the inspector rebuilds these configurators outright when a value
+ * changes. Keeping the blank on the widget does not survive either of those — the widget itself is
+ * replaced.
+ *
+ * <p>So the new row is a <b>real tag</b> an author then edits. It round-trips through the text like
+ * any other, survives every refresh, and is visible: an author who adds a row and walks away has
+ * {@code new.tag} sitting in the list, which is a thing they can see and delete. A blank row that
+ * vanished was not.
  */
 public class GameplayTagContainerConfigurator extends ArrayConfiguratorGroup<String> {
+
+    /** What a freshly added row holds until the author picks something — a well-formed tag. */
+    public static final String PLACEHOLDER = "new.tag";
+
+    private final Supplier<String> getter;
+    private final Consumer<String> setter;
 
     public GameplayTagContainerConfigurator(String name, Supplier<String> getter, Consumer<String> setter,
                                             boolean forceUpdate) {
         super(name, false, () -> names(getter.get()),
                 (get, set) -> new GameplayTagConfigurator("", get, set, forceUpdate), forceUpdate);
-        setAddDefault(() -> "");
+        this.getter = getter;
+        this.setter = setter;
+        // ⚠️ Unique, because the container is a SET: a second Add while the first placeholder is
+        // still there would collapse into it and look, again, like Add doing nothing.
+        setAddDefault(() -> freshName(names(getter.get())));
         setCanAdd(true);
         setCanRemove(true);
         setCanReorder(true);
         setOnUpdate(list -> setter.accept(join(list)));
         addButton.setId("es_tag_container_add");
         removeButton.setId("es_tag_container_remove");
+    }
+
+    /** How many rows the list is showing — what a test asserts Add produced. */
+    public int rowCount() {
+        return names(getter.get()).size();
+    }
+
+    /**
+     * Appends a row, as the {@code +} button does.
+     *
+     * <p>⚠️ For a scenario: the regression was never in the button, it was that the row did not
+     * survive the refresh after it — so what has to be asserted is survival, and driving the click
+     * through LDLib2's hit-testing would be testing LDLib2's hit-testing.
+     */
+    public void addRow() {
+        List<String> now = new ArrayList<>(names(getter.get()));
+        now.add(freshName(now));
+        setRows(now);
+    }
+
+    /** Replaces the rows — what typing a tag into one comes to, without driving the search popup. */
+    public void setRows(List<String> names) {
+        setter.accept(join(names));
+        notifyChanges();
+    }
+
+    /** {@value #PLACEHOLDER}, or the first numbered variant of it the list has not got. */
+    private static String freshName(List<String> taken) {
+        if (!taken.contains(PLACEHOLDER)) {
+            return PLACEHOLDER;
+        }
+        for (int i = 2; ; i++) {
+            String candidate = PLACEHOLDER + i;
+            if (!taken.contains(candidate)) {
+                return candidate;
+            }
+        }
     }
 
     private static List<String> names(String text) {

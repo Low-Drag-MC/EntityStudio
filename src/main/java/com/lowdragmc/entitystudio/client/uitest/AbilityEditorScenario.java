@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilityEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
@@ -89,21 +90,43 @@ public class AbilityEditorScenario implements UIScenario {
             return groups >= 4;
         });
 
-        // ---- editing the defaults dirties the document's one Save ----
+        // ---- ⚠️⚠️⚠️ the Add button on a tag row actually adds a row ----
+        // This is the bug a person found by clicking: Add appended a blank row, the group re-derived
+        // its rows from the container's TEXT on the next screen tick, a blank is not a tag so it was
+        // not in that text, and the row was deleted as overflow. One frame, no message, and every
+        // tag field in the project was unusable. The settle below is the whole assertion: a row that
+        // is still there several frames later is a row that survived the re-derivation.
         s.check("nothing is dirty yet", ctx -> {
             AbilityEditorView view = view(ctx);
             return view != null && !view.graphEditor().isDirty();
         });
-        s.step("set an asset tag on the ability", ctx -> {
-            AbilityDocument document = view(ctx).document();
-            AbilitySettings settings = document.toSettings();
-            document.setSettings(new AbilitySettings(GameplayTagContainer.parse(TAG),
-                    settings.activationRequirements(), settings.activationOwnedTags(),
-                    settings.cancelAbilitiesWithTag(), settings.blockAbilitiesWithTag(),
-                    settings.costEffect(), settings.cooldownEffect(), settings.additionalCosts()));
-            // the same call a row's setter makes, which is what the pane is wired to
-            view(ctx).graphEditor().markAsDirty();
+        s.check("the tag row starts empty, with an Add button on it", ctx -> {
+            var tags = tagRow(ctx);
+            return tags != null && tags.rowCount() == 0 && tags.addButton != null;
         });
+        s.step("add a row, the way the + button does", ctx -> tagRow(ctx).addRow());
+        // ⚠️⚠️ The settle IS the assertion. The row appeared on click before this fix too — and was
+        // deleted by the very next screenTick, because the group re-derived its rows from the
+        // container's text and a blank is not a tag. Several frames later is what "it stayed" means.
+        s.settleMs(500);
+        s.check("the blank row survived the frames after it", ctx -> {
+            int rows = rowsIn(tagRow(ctx));
+            ctx.log("rows in the asset-tags list: " + rows);
+            return rows == 1;
+        });
+        s.step("type a tag into it", ctx -> tagRow(ctx).setRows(java.util.List.of(TAG)));
+        s.settleMs(300);
+        s.check("which reached the document", ctx -> {
+            var document = view(ctx).document();
+            ctx.log("asset tags now: " + document.toSettings().assetTags());
+            return document.toSettings().assetTags().hasTag(
+                    com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TAG));
+        });
+
+        // ---- ⚠️ and editing the defaults dirties the document's one Save ----
+        // The row's own setter goes through AbilityDocument.changed(...), which is what lights the
+        // graph editor's Save — an edit on the right that left the Save dark would be an edit lost
+        // on close.
         s.check("which dirties the document's Save", ctx -> {
             AbilityEditorView view = view(ctx);
             return view != null && view.graphEditor().isDirty();
@@ -155,6 +178,39 @@ public class AbilityEditorScenario implements UIScenario {
     @Nullable
     private static Inspector inspectorOf(@Nullable AbilityEditorView view) {
         return view == null ? null : view.inspector();
+    }
+
+    /**
+     * The first tag-container row in the Details pane — the ability's Asset Tags.
+     *
+     * <p>⚠️ The first, by build order, which is what {@code AbilityDocument.buildConfigurator} puts
+     * at the top of the Tags group. A scenario that asserted on "some tag row" would pass while the
+     * one an author reaches for first was broken.
+     */
+    @Nullable
+    private static GameplayTagContainerConfigurator tagRow(TestContext ctx) {
+        Inspector inspector = inspectorOf(view(ctx));
+        return inspector == null ? null : firstTagRow(inspector);
+    }
+
+    @Nullable
+    private static GameplayTagContainerConfigurator firstTagRow(
+            com.lowdragmc.lowdraglib2.gui.ui.UIElement element) {
+        if (element instanceof GameplayTagContainerConfigurator row) {
+            return row;
+        }
+        for (var child : element.getChildren()) {
+            var found = firstTagRow(child);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** How many tag rows the group is showing right now. */
+    private static int rowsIn(@Nullable GameplayTagContainerConfigurator group) {
+        return group == null ? -1 : group.rowCount();
     }
 
     /** How many configurator groups the pane built, at any depth — groups nest. */
