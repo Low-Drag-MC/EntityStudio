@@ -2,6 +2,7 @@
 
     python tools/mutate_gas.py             # the JUnit table   (seconds each)
     python tools/mutate_gas.py --gametest  # the GameTest table (one full run each, ~35 s)
+    python tools/mutate_gas.py --uitest    # the world table    (one client each, ~45 s)
 
 Same runner as tools/mutate_notify.py; only the tables are ours.
 
@@ -209,6 +210,83 @@ GAMETEST_MUTATIONS = [
 ]
 
 
+EXAMPLE = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/GasExample.java"
+
+#:
+#: ⚠️ The world table. Everything above is about one link at a time; these are about the CHAIN —
+#: a key bound to an action, an action a script hears, a request that crosses to the server, an
+#: ability the server agrees to run, a body that applies an effect, an attribute that moves, and a
+#: number that comes back. Six of the seven ways it breaks look identical from outside: nothing
+#: happens. Each entry below breaks a different link.
+UITEST_MUTATIONS = [
+    ("es_gas",
+     "the press never crosses to the server, so the client asks nobody",
+     EXAMPLE,
+     "        wire(model, pressed, \"next\", ask, \"trigger\");",
+     "        if (false) wire(model, pressed, \"next\", ask, \"trigger\");"),
+    ("es_gas",
+     "the ability's body never ends it, so only the first press does anything",
+     EXAMPLE,
+     "        wire(model, hurt, \"next\", end, \"trigger\");",
+     "        if (false) wire(model, hurt, \"next\", end, \"trigger\");"),
+    ("es_gas",
+     "activating an ability does not run its body",
+     ASC,
+     "                script.callEvent(event);",
+     "                { }"),
+    ("es_gas",
+     "the body is never granted the ability, so the activation has nothing to run",
+     ASC,
+     "            grantAbility(ability, 1);",
+     "            { }"),
+    ("es_gas",
+     "the prefab has no mover, so nothing ever pulls the key out of the keyboard",
+     EXAMPLE,
+     "        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());",
+     "        { }"),
+]
+
+
+def run_uitest(scenario):
+    """One run of a scenario.
+
+    ⚠️ ``LDLIB2_TEST_EARLY_WINDOW=false`` in the environment — the client sub-builds do not inherit
+    Gradle properties, and without it a machine with a display opens a real window and the run
+    stalls until the watchdog kills it, with not one ``[uitest]`` line in the log.
+    """
+    import os
+    import subprocess
+    environment = dict(os.environ)
+    environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
+    proc = subprocess.run(_mod.launcher()
+                          + ["runParTest", "verifyParTest", "-PldTest=" + scenario,
+                             "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                             "--console=plain"],
+                          capture_output=True, timeout=1800, env=environment, **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    if proc.returncode == 0 and "parallel test: PASS" in text:
+        return None
+    fails = [line.strip() for line in text.splitlines()
+             if "parallel test:" in line or "[ASSERT]" in line or "ERROR -" in line]
+    return fails[:5] or ["(build failed for another reason — read the output)"]
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 1)
+    if not table:
+        print("no scenario mutation label contains", repr(only))
+        return
+    for scenario in sorted({entry[0] for entry in table}):
+        fails = run_uitest(scenario)
+        if fails:
+            print("ABORTED:", scenario, "does not pass unmutated:", *fails[:5], sep="\n  ")
+            return
+        print("baseline   green  " + scenario)
+    _mod.sweep(table, lambda entry: run_uitest(entry[0]), lambda entry: entry[1:])
+
+
 def main(only=None):
     table = _mod.select(MUTATIONS, only, 1)
     if not table:
@@ -240,5 +318,7 @@ if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--gametest" in sys.argv:
         main_gametest(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
     else:
         main(only)
