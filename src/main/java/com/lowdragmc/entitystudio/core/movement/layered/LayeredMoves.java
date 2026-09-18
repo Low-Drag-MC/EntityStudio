@@ -53,6 +53,8 @@ public final class LayeredMoves {
         // what this method touched.
         touch(LinearVelocityMove.TYPE);
         touch(MontageRootMotionMove.TYPE);
+        touch(JumpImpulseMove.TYPE);
+        touch(JumpToMove.TYPE);
     }
 
     /** Forces a type's declaring class to initialise, which is what registers it. */
