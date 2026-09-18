@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphResult;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
@@ -57,6 +58,9 @@ public class MoveGraphEditorScenario implements UIScenario {
     private static final String PATH = "es.movegraph.path";
     /** The document as it stood before the edit, in the form the editor saves and compares. */
     private static final String BEFORE = "es.movegraph.before";
+    /** The worked example's library reference, so teardown can take it away again. */
+    private static final String EXAMPLE = "es.movegraph.example";
+    private static final String EXAMPLE_ASSET = "UiTestKnockUp";
     /** The duration the edit sets, in seconds — arbitrary, and nothing else uses it. */
     private static final float DURATION = 0.75f;
 
@@ -200,11 +204,60 @@ public class MoveGraphEditorScenario implements UIScenario {
                             && Math.abs(out[MoveGraphResult.VELOCITY_Z] - 5f) < 1e-4f;
                 }));
 
-        s.step("remove the graph this scenario wrote", ctx -> {
+        // ---- and the worked example, opened the way a person opens it ----
+        //
+        // ⚠️ A separate document rather than more checks on the one above: this is the thing a
+        // person reads to learn what a movement graph is, so what matters is that it opens, that it
+        // is whole, and that it looks like something. The arc it draws is asserted by
+        // MoveGraphAuthoringGameTest, which can integrate it; a screenshot cannot.
+        s.group("the worked knock-up example opens and is whole", g -> g
+                .step("install it, the way /entitystudio_example knockup does", ctx ->
+                        ctx.put(EXAMPLE, KnockUpExample.install(EXAMPLE_ASSET)))
+                .step("open it", ctx -> {
+                    ctx.put(EXAMPLE, EsUiTest.openByRef(ctx, MoveGraphResource.INSTANCE,
+                            EXAMPLE_ASSET));
+                    ctx.log("opened " + ctx.get(EXAMPLE));
+                })
+                .settleMs(600)
+                .step("what is open", ctx -> {
+                    for (var open : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
+                        if (open instanceof GraphEditorView graph) {
+                            ctx.log("graph view on " + graph.getRootPath() + ", graph="
+                                    + graph.getGraph());
+                        }
+                    }
+                })
+                .waitUntil("its tab is open", ctx -> exampleView(ctx) != null)
+                .step("bring it to the front", ctx -> EsUiTest.bringToFront(exampleView(ctx)))
+                .settleMs(800)
+                .check("every node came back and nothing is dangling", ctx -> {
+                    var model = exampleView(ctx).getCurrentView().getGraph().graphModel;
+                    int nodes = model.getNodeModels().size();
+                    int wires = model.getWireModels().size();
+                    ctx.log(nodes + " nodes, " + wires + " wires");
+                    return nodes >= 15 && wires >= 16;
+                })
+                .step("frame the whole graph", ctx ->
+                        exampleView(ctx).getCurrentView().fitGraphChildren())
+                .settleMs(600)
+                .screenshot("82_knock_up_example"));
+
+        // ⚠️ Both of them. A fixture left in the library seeds the next run's shard — the failure
+        // that taught this took three wrong diagnoses before the library was the suspect.
+        s.step("remove the graphs this scenario wrote", ctx -> {
             var provider = EsUiTest.fileProvider(MoveGraphResource.INSTANCE);
+            if (provider == null) {
+                return;
+            }
             IResourcePath path = ctx.get(PATH);
-            if (provider != null && path != null) {
+            if (path != null) {
                 provider.removeResource(path);
+            }
+            for (var entry : MoveGraphResource.INSTANCE.getResourceInstance()
+                    .listAllResourceEntries()) {
+                if (EXAMPLE_ASSET.equals(entry.getResourceName())) {
+                    provider.removeResource(entry.path());
+                }
             }
         });
     }
@@ -215,6 +268,25 @@ public class MoveGraphEditorScenario implements UIScenario {
     private static GraphEditorView view(TestContext ctx) {
         for (var open : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
             if (open instanceof GraphEditorView graph && graph.getGraph() instanceof MoveGraph) {
+                return graph;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * ⚠️ Two movement graphs are open by the time the example is, so it is found by the <b>path the
+     * open returned</b> — not by its name, which is not what a provider's path stringifies to.
+     */
+    @Nullable
+    private static GraphEditorView exampleView(TestContext ctx) {
+        IResourcePath wanted = ctx.get(EXAMPLE);
+        if (wanted == null) {
+            return null;
+        }
+        for (var open : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
+            if (open instanceof GraphEditorView graph && graph.getGraph() instanceof MoveGraph
+                    && wanted.equals(graph.getRootPath())) {
                 return graph;
             }
         }

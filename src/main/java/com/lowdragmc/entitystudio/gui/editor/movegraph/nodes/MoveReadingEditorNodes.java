@@ -6,7 +6,9 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -16,6 +18,8 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
 
 /**
  * <b>Reading the movement frame</b> — the only way an authored graph can ask about anything.
@@ -101,17 +105,53 @@ public final class MoveReadingEditorNodes {
         return out.toString();
     }
 
-    /** The option row both nodes share: a selector over the names of the right width. */
+    /**
+     * The option row both nodes share: a <b>searchable</b> picker over the names of the right width.
+     *
+     * <p>⚠️ Searchable rather than a dropdown because the list is <b>derived and open</b> — every
+     * field of every registered movement block is in it ({@code MoveGraphContext}), so it is already
+     * past forty entries and grows when anyone adds a block. Scrolling that to find "crouching" is
+     * not a way to author anything.
+     *
+     * <p>The search matches the label as well as the name, so typing "crouch" finds
+     * {@code es:character.crouching} without knowing which block it lives on.
+     */
     private static void defineReading(IOptionDefinitionContext context, int width, String fallback) {
         context.addOption("reading", TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue(fallback)
                 .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(new SelectorConfigurator<>("es.move.reading",
-                                () -> value.getValue() instanceof String s ? s : fallback,
-                                value::setValue, fallback, false,
-                                readingsOfWidth(width), MoveReadingEditorNodes::label))))
+                        group.addConfigurator(picker(value, width, fallback))))
                 .build();
+    }
+
+    private static SearchComponentConfigurator<String> picker(IFieldValueConfigurable value,
+                                                              int width, String fallback) {
+        return new SearchComponentConfigurator<>("es.move.reading",
+                () -> value.getValue() instanceof String chosen ? chosen : fallback,
+                chosen -> value.setValue(chosen == null ? fallback : chosen),
+                fallback, true,
+                (word, handler) -> matches(word, width, handler),
+                MoveReadingEditorNodes::label,
+                UIElementProvider.text(reading ->
+                        Component.literal(reading == null ? "---" : label(reading))));
+    }
+
+    /**
+     * ⚠️ Runs off the UI thread, so it checks for interruption: the query moves on while a worker
+     * is still walking the candidates.
+     */
+    private static void matches(String word, int width, Consumer<String> handler) {
+        String query = word.toLowerCase(Locale.ROOT);
+        for (String reading : readingsOfWidth(width)) {
+            if (Thread.currentThread().isInterrupted()) {
+                return;
+            }
+            if (reading.toLowerCase(Locale.ROOT).contains(query)
+                    || label(reading).toLowerCase(Locale.ROOT).contains(query)) {
+                handler.accept(reading);
+            }
+        }
     }
 
     /**

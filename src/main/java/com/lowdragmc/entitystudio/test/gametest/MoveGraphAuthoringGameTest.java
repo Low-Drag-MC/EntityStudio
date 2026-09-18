@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.VectorEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphDocument;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
@@ -294,6 +295,73 @@ public final class MoveGraphAuthoringGameTest {
         group.generate(state, input, env, new MoveSettings(), second);
         assertTrue(helper, "the second tick proposes two, got " + second.velocity,
                 second.velocity.distance(2f, 4f, 6f) < 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The worked example, run</b> — {@link KnockUpExample}, which is what a person opens to
+     * see what a movement graph looks like.
+     *
+     * <p>Two things are asserted and the second is the point. It reaches the height its parameter
+     * names, so the arithmetic in the drawing is right; and it <b>hangs</b> — it spends far longer
+     * near the top than a parabola reaching the same height would. An example whose comment claims
+     * a hang and whose curve does not have one is worse than no example.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theKnockUpExampleReachesItsHeightAndHangs(GameTestHelper helper) {
+        var asset = MoveGraphResource.INSTANCE.serializeGraphResource(
+                KnockUpExample.graph().graph());
+        CompiledMoveGraph loaded = new MoveGraphCache().get("es:test/knock_up", asset);
+        assertTrue(helper, "the example compiled", loaded != null);
+
+        MoveEnv env = new MoveEnv();
+        env.moveGraphs = ref -> loaded;
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        MoveState state = new MoveState();
+        state.velocity.set(3f, 0f, 0f);   // drifting sideways, to check the horizontal survives
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(GraphLayeredMove.of(loaded));
+        ProposedMove out = new ProposedMove();
+
+        // integrate the proposal, which is what the solver would have done with it
+        float wanted = 2.5f;          // the parameter's declared default
+        float slow = 1.5f;            // "near the top" — blocks per second
+        float height = 0f;
+        float peak = 0f;
+        int slices = 0;
+        int nearTheTop = 0;
+        float drift = 0f;
+        for (int tick = 0; tick < Math.round(KnockUpExample.DURATION / input.dt); tick++) {
+            out.reset();
+            group.generate(state, input, env, new MoveSettings(), out);
+            height += out.velocity.y * input.dt;
+            drift = out.velocity.x;
+            peak = Math.max(peak, height);
+            slices++;
+            if (Math.abs(out.velocity.y) < slow) {
+                nearTheTop++;
+            }
+        }
+
+        assertTrue(helper, "it rises to the height the parameter names, peaked at " + peak,
+                Math.abs(peak - wanted) < 0.15f);
+        assertTrue(helper, "and it keeps the horizontal it was given, got " + drift,
+                Math.abs(drift - 3f) < 1e-4f);
+
+        // ⭐ The claim is comparative, so the thing it is compared against is computed rather than
+        // guessed at: a PARABOLA through the same height in the same time — vy = p·s with
+        // p = 4H/T — is slower than `slow` for the fraction slow/p of its flight. The cubic's
+        // vy = c·s³ with c = 8H/T is, for the cube root of slow/c. Written out because "it hangs"
+        // is not a property of one number, and a threshold picked by hand would drift with DURATION.
+        float parabola = slow / (4f * wanted / KnockUpExample.DURATION);
+        float cubic = (float) Math.cbrt(slow / (8f * wanted / KnockUpExample.DURATION));
+        assertTrue(helper, "the shapes should differ; the test's own arithmetic is wrong",
+                parabola > 0f && cubic > parabola * 2f);
+        assertTrue(helper, "it hangs: " + nearTheTop + " of " + slices + " slices near the top, "
+                        + "against the " + Math.round(parabola * slices) + " a parabola would give",
+                nearTheTop >= Math.round(cubic * slices) - 1);
         helper.succeed();
     }
 

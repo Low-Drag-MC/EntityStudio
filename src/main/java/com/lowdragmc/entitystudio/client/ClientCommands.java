@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
+import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
@@ -136,7 +137,8 @@ public class ClientCommands {
                 .then(createLiteral("sword").executes(context -> install(context.getSource(), Which.SWORD)))
                 .then(createLiteral("withered").executes(context -> install(context.getSource(), Which.WITHERED)))
                 .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)))
-                .then(createLiteral("skirt").executes(context -> install(context.getSource(), Which.SKIRT)));
+                .then(createLiteral("skirt").executes(context -> install(context.getSource(), Which.SKIRT)))
+                .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)));
     }
 
     /**
@@ -158,11 +160,32 @@ public class ClientCommands {
          * person would otherwise have to answer in the Resources panel, and getting any of them wrong
          * is silent.
          */
-        SKIRT
+        SKIRT,
+        /**
+         * The worked movement graph — see {@link KnockUpExample}. ⚠️ The only one that builds no
+         * prefab at all: it writes a graph into the library for a person to open and read.
+         */
+        KNOCK_UP
     }
 
     private static int install(CommandSourceStack source, Which which) {
         try {
+            // ⚠️ Handled before everything else and returning early: this one is not a prefab, so
+            // none of "wear it / spawn one" below says anything true about it. It is a graph, and
+            // what you do with a graph is open it.
+            if (which == Which.KNOCK_UP) {
+                String graph = KnockUpExample.install("KnockUp");
+                source.sendSystemMessage(Component.literal("[es] built " + graph));
+                source.sendSystemMessage(Component.literal(
+                        "[es] open it from the Resources panel, under move_graph — it is a worked "
+                                + "movement graph: fifteen nodes that knock a body up 2.5 blocks and "
+                                + "hang it at the top. The Proposed Move node on the right carries "
+                                + "the move's settings; everything left of it is the arc"));
+                source.sendSystemMessage(Component.literal(
+                        "[es] ⚠️ nothing queues it yet — a graph runs when something asks for it, "
+                                + "and the node that does is not built. For now it is to read and edit"));
+                return 1;
+            }
             String prefab;
             String next;
             // ⚠️ How it is meant to be worn. `replace` is CONTROL, so the prefab DRIVES the body and

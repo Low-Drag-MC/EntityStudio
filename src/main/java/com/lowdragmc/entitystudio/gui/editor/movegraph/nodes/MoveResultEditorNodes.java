@@ -1,11 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.movegraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -13,7 +19,10 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDe
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
 
 /**
  * <b>What a movement graph answers with</b> — the three nodes a graph ends in.
@@ -36,6 +45,76 @@ import java.util.List;
 public final class MoveResultEditorNodes {
 
     private MoveResultEditorNodes() {
+    }
+
+    // ---- the settings' editors ----
+
+    /** An enum's constants, as the names they are persisted under. */
+    private static List<String> names(Enum<?>[] values) {
+        List<String> names = new ArrayList<>(values.length);
+        for (Enum<?> value : values) {
+            names.add(value.name());
+        }
+        return names;
+    }
+
+    /**
+     * A closed list — one of these, nothing else.
+     *
+     * <p>⚠️ These were bare text boxes, which is worse than it sounds: the compiler falls back to
+     * the default for a name it does not recognise, so a typo in {@code mixMode} produced a move
+     * that ran, replicated, and mixed the wrong way, with nothing said anywhere.
+     */
+    private static SelectorConfigurator<String> choice(String nameKey, IFieldValueConfigurable value,
+                                                       List<String> candidates, String fallback) {
+        return new SelectorConfigurator<>(nameKey,
+                () -> value.getValue() instanceof String chosen ? chosen : fallback,
+                value::setValue, fallback, false, candidates, MoveResultEditorNodes::humanise);
+    }
+
+    /**
+     * A list of suggestions that may still be typed past — see the note on {@code mode}.
+     *
+     * <p>⚠️ The search runs off the UI thread, which is why it checks for interruption: the query
+     * moves on while a worker is still walking the candidates.
+     */
+    private static SearchComponentConfigurator<String> search(String nameKey, IFieldValueConfigurable value,
+                                                              Supplier<List<String>> candidates) {
+        return new SearchComponentConfigurator<>(nameKey,
+                () -> value.getValue() instanceof String chosen ? chosen : "",
+                chosen -> value.setValue(chosen == null ? "" : chosen), "", true,
+                (word, handler) -> {
+                    String query = word.toLowerCase(Locale.ROOT);
+                    for (String candidate : candidates.get()) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            return;
+                        }
+                        if (candidate.toLowerCase(Locale.ROOT).contains(query)) {
+                            handler.accept(candidate);
+                        }
+                    }
+                },
+                chosen -> chosen,
+                UIElementProvider.text(chosen -> Component.literal(
+                        chosen == null || chosen.isEmpty() ? "---" : chosen)));
+    }
+
+    /** {@code OVERRIDE_VELOCITY} reads as "Override Velocity" — a screaming enum is not a label. */
+    private static String humanise(String name) {
+        StringBuilder out = new StringBuilder(name.length());
+        boolean capitalise = true;
+        for (int i = 0; i < name.length(); i++) {
+            char character = name.charAt(i);
+            if (character == '_') {
+                out.append(' ');
+                capitalise = true;
+                continue;
+            }
+            out.append(capitalise ? Character.toUpperCase(character)
+                    : Character.toLowerCase(character));
+            capitalise = false;
+        }
+        return out.toString();
     }
 
     /**
@@ -76,20 +155,60 @@ public final class MoveResultEditorNodes {
             // number arriving on a wire could not be checked against that list while compiling.
             // Blank asks for nothing, which is what almost every move wants — see
             // MoveGraphResult.MODE.
-            context.addOption("mode", TypeHandles.STRING).withDefaultValue("").build();
+            //
+            // ⚠️⚠️ Searchable rather than a closed list, and that is the point: a mode is looked up
+            // on the mover BY NAME, so a prefab may carry one this build never heard of. A dropdown
+            // would make the shipped six the only ones an author could name.
+            // ⚠️ Blank display name on all three: the row draws the option's own label AND the
+            // configurator draws its name, so leaving it produces "mixMode Mix Mode". The reading
+            // picker next door already had to do this.
+            context.addOption("mode", TypeHandles.STRING)
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group ->
+                            group.addConfigurator(search("es.move.setting.mode", value,
+                                    MovementModes::ids))))
+                    .build();
             // ⚠️ Stored by NAME, like the transition's blend mode: an enum ordinal moves the day the
-            // list grows, and this one is persisted.
+            // list grows, and this one is persisted. A closed set, so a dropdown — and it used to be
+            // a bare text box, where a typo fell back to the default without a word.
             context.addOption("mixMode", TypeHandles.STRING)
-                    .withDefaultValue(MoveMixMode.ADDITIVE_VELOCITY.name()).build();
-            context.addOption("priority", TypeHandles.INT).withDefaultValue(0).build();
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue(MoveMixMode.ADDITIVE_VELOCITY.name())
+                    .withConfigurable((value, type) -> IConfigurable.create(group ->
+                            group.addConfigurator(choice("es.move.setting.mix_mode", value,
+                                    names(MoveMixMode.values()),
+                                    MoveMixMode.ADDITIVE_VELOCITY.name()))))
+                    .build();
+            context.addOption("priority", TypeHandles.INT)
+                    .withDisplayName(Component.translatable("es.move.setting.priority"))
+                    .withDefaultValue(0).build();
             /// Seconds; 0 is one tick and negative is until cancelled — {@code LayeredMove.duration}.
-            context.addOption("duration", TypeHandles.FLOAT).withDefaultValue(0f).build();
+            context.addOption("duration", TypeHandles.FLOAT)
+                    .withDisplayName(Component.translatable("es.move.setting.duration"))
+                    .withDefaultValue(0f).build();
             context.addOption("finishMode", TypeHandles.STRING)
-                    .withDefaultValue(FinishVelocity.Mode.MAINTAIN.name()).build();
-            context.addOption("finishX", TypeHandles.FLOAT).withDefaultValue(0f).build();
-            context.addOption("finishY", TypeHandles.FLOAT).withDefaultValue(0f).build();
-            context.addOption("finishZ", TypeHandles.FLOAT).withDefaultValue(0f).build();
-            context.addOption("finishClamp", TypeHandles.FLOAT).withDefaultValue(0f).build();
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue(FinishVelocity.Mode.MAINTAIN.name())
+                    .withConfigurable((value, type) -> IConfigurable.create(group ->
+                            group.addConfigurator(choice("es.move.setting.finish_mode", value,
+                                    names(FinishVelocity.Mode.values()),
+                                    FinishVelocity.Mode.MAINTAIN.name()))))
+                    .build();
+            // ⚠️ Only one of these four is read, and which depends on the mode above: Set uses the
+            // three, Clamp uses the fourth, Maintain uses none — see FinishVelocity.
+            context.addOption("finishX", TypeHandles.FLOAT)
+                    .withDisplayName(Component.translatable("es.move.setting.finish_x"))
+                    .withDefaultValue(0f).build();
+            context.addOption("finishY", TypeHandles.FLOAT)
+                    .withDisplayName(Component.translatable("es.move.setting.finish_y"))
+                    .withDefaultValue(0f).build();
+            context.addOption("finishZ", TypeHandles.FLOAT)
+                    .withDisplayName(Component.translatable("es.move.setting.finish_z"))
+                    .withDefaultValue(0f).build();
+            context.addOption("finishClamp", TypeHandles.FLOAT)
+                    .withDisplayName(Component.translatable("es.move.setting.finish_clamp"))
+                    .withDefaultValue(0f).build();
         }
 
         @Override

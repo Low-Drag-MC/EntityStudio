@@ -24,6 +24,17 @@ public final class MovementModes {
     /** Gliding on an elytra. */
     public static final String GLIDING = "es:gliding";
 
+    /**
+     * The ids this package ships, for a picker to suggest.
+     *
+     * <p>⚠️ <b>Suggestions, not the valid set.</b> A mode is looked up on the mover by name, so a
+     * prefab may carry one nobody here has heard of — anything offering this list has to go on
+     * accepting a value that is not in it.
+     */
+    public static java.util.List<String> ids() {
+        return java.util.List.of(WALKING, FALLING, SWIMMING, CLIMBING, FLYING, GLIDING);
+    }
+
     private MovementModes() {
     }
 }
