@@ -1,16 +1,26 @@
 package com.lowdragmc.entitystudio.gui.editor.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
+import com.lowdragmc.entitystudio.core.effects.CustomMagnitudes;
+import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
+import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,25 +28,38 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>An {@code es_effect} while an author is editing it</b> — the mutable half of
- * {@link EffectDef}, which is immutable because the runtime shares one copy of it between every
- * body it is applied to.
+ * <b>An {@code es_effect} while an author is editing it</b> — the mutable half of {@link EffectDef},
+ * which is immutable because the runtime shares one copy of it between every body it is applied to.
  *
- * <p>Same split as every other asset here: a document is what a tab holds and a row edits, and the
- * asset's own name is the file's, not a field — so renaming the file renames the effect and nothing
- * inside has to agree.
+ * <p>Laid out the way an author thinks about an effect: <b>how long</b>, <b>what it does</b>
+ * (modifiers, each with its own magnitude form and tag filters), <b>what else it does</b>
+ * (components), and <b>what a second one does</b> (stacking).
  *
  * <p>⚠️ A row with no attribute is <b>kept</b> here and dropped on the way out
  * ({@link EffectDef}'s constructor). An editor that deleted the row an author had just added, the
  * moment they added it and before they had chosen an attribute, would be unusable.
  */
-public class EffectDocument implements com.lowdragmc.lowdraglib2.configurator.IConfigurable {
+public class EffectDocument implements IConfigurable {
 
     /** One editable line. Mutable on purpose: a configurator row edits the object it was handed. */
     public static class Row {
         public AttributeRef attribute = AttributeRef.EMPTY;
         public ModOp op = ModOp.ADD_BASE;
-        public float magnitude;
+        public MagnitudeType magnitudeType = MagnitudeType.SCALABLE_FLOAT;
+        /** The constant, or the coefficient for an attribute-based magnitude. */
+        public float value;
+        /** Attribute-based only. */
+        public String captureAttribute = "";
+        public AttributeCapture.Side captureSide = AttributeCapture.Side.TARGET;
+        public AttributeCapture.Calculation captureCalculation = AttributeCapture.Calculation.MAGNITUDE;
+        public boolean snapshot = true;
+        public float preAdd;
+        public float postAdd;
+        /** Set-by-caller's name, or the custom calculation's id. */
+        public String name = "";
+        /** ⚠️ The packed text form, because that is what the tag container configurator edits. */
+        public String sourceTags = "";
+        public String targetTags = "";
 
         public Row() {
         }
@@ -44,11 +67,32 @@ public class EffectDocument implements com.lowdragmc.lowdraglib2.configurator.IC
         public Row(EffectModifier modifier) {
             this.attribute = modifier.attribute();
             this.op = modifier.op();
-            this.magnitude = modifier.magnitude();
+            EffectMagnitude magnitude = modifier.magnitude();
+            this.magnitudeType = magnitude.type();
+            this.value = magnitude.value();
+            this.captureAttribute = magnitude.capture().attribute().id();
+            this.captureSide = magnitude.capture().side();
+            this.captureCalculation = magnitude.capture().calculation();
+            this.snapshot = magnitude.capture().snapshot();
+            this.preAdd = magnitude.preAdd();
+            this.postAdd = magnitude.postAdd();
+            this.name = magnitude.name();
+            this.sourceTags = modifier.sourceTags().write();
+            this.targetTags = modifier.targetTags().write();
         }
 
         public EffectModifier toModifier() {
-            return new EffectModifier(attribute, op, magnitude);
+            EffectMagnitude magnitude = switch (magnitudeType) {
+                case SCALABLE_FLOAT -> EffectMagnitude.constant(value);
+                case ATTRIBUTE_BASED -> EffectMagnitude.fromAttribute(value,
+                        new AttributeCapture(AttributeRef.of(captureAttribute), captureSide,
+                                captureCalculation, snapshot), preAdd, postAdd);
+                case SET_BY_CALLER -> EffectMagnitude.setByCaller(name);
+                case CUSTOM -> EffectMagnitude.custom(name);
+            };
+            return new EffectModifier(attribute, op, magnitude,
+                    GameplayTagContainer.parse(sourceTags).immutable(),
+                    GameplayTagContainer.parse(targetTags).immutable());
         }
 
         public Row copy() {
@@ -57,7 +101,16 @@ public class EffectDocument implements com.lowdragmc.lowdraglib2.configurator.IC
     }
 
     private EffectDuration duration = EffectDuration.INSTANT;
+    private float durationSeconds = 5f;
+    private float period;
+    private boolean executeOnApplication = true;
     private final List<Row> rows = new ArrayList<>();
+    private final List<EffectComponentRow> componentRows = new ArrayList<>();
+    private Stacking.Type stacking = Stacking.Type.NONE;
+    private int stackLimit;
+    private Stacking.DurationPolicy stackDuration = Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION;
+    private Stacking.PeriodPolicy stackPeriod = Stacking.PeriodPolicy.NEVER_RESET;
+    private Stacking.ExpirationPolicy stackExpiration = Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK;
 
     public EffectDocument() {
     }
@@ -65,19 +118,25 @@ public class EffectDocument implements com.lowdragmc.lowdraglib2.configurator.IC
     public static EffectDocument of(EffectDef def) {
         EffectDocument document = new EffectDocument();
         document.duration = def.duration();
+        document.durationSeconds = def.durationMagnitude().value();
+        document.period = def.period().value();
+        document.executeOnApplication = def.executeOnApplication();
         for (EffectModifier modifier : def.modifiers()) {
             document.rows.add(new Row(modifier));
         }
+        for (EffectComponent component : def.components()) {
+            document.componentRows.add(EffectComponentRow.of(component));
+        }
+        document.stacking = def.stacking();
+        document.stackLimit = def.stackLimit();
+        document.stackDuration = def.stackDuration();
+        document.stackPeriod = def.stackPeriod();
+        document.stackExpiration = def.stackExpiration();
         return document;
     }
 
     public EffectDocument copy() {
-        EffectDocument copy = new EffectDocument();
-        copy.duration = duration;
-        for (Row row : rows) {
-            copy.rows.add(row.copy());
-        }
-        return copy;
+        return of(toDef(""));
     }
 
     public EffectDuration duration() {
@@ -93,19 +152,51 @@ public class EffectDocument implements com.lowdragmc.lowdraglib2.configurator.IC
         return rows;
     }
 
-    /**
-     * The Inspector: what this effect does to a body, and for how long.
-     *
-     * <p>⚠️ The attribute is a <b>picker over the registered attributes</b>, not a text box. In
-     * Unreal an attribute is a reflected C++ field and the editor <i>has</i> to ship a picker,
-     * because there is nothing an author could type; ours is a name, so a text box would have worked
-     * and would have been a silent-typo machine. The list is the thing that makes a name safe.
-     */
+    public List<EffectComponentRow> componentRows() {
+        return componentRows;
+    }
+
+    /** @param id the asset's name, which the file carries and the document does not */
+    public EffectDef toDef(String id) {
+        List<EffectModifier> modifiers = new ArrayList<>(rows.size());
+        for (Row row : rows) {
+            modifiers.add(row.toModifier());
+        }
+        EffectDef.Builder builder = EffectDef.builder(id)
+                .duration(duration)
+                .modifiers(modifiers)
+                .stacking(stacking, stackLimit)
+                .stackPolicies(stackDuration, stackPeriod, stackExpiration);
+        if (duration == EffectDuration.HAS_DURATION) {
+            builder.lasting(durationSeconds);
+        }
+        if (period > 0f) {
+            builder.every(period, executeOnApplication);
+        }
+        for (EffectComponentRow row : componentRows) {
+            EffectComponent component = row.toComponent();
+            if (component != null) {
+                builder.component(component);
+            }
+        }
+        return builder.build();
+    }
+
+    // ---- the inspector ----------------------------------------------------------------------
+
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        father.addConfigurators(new SelectorConfigurator<>("es.effect.duration",
+        ConfiguratorGroup timing = new ConfiguratorGroup("es.effect.timing", false);
+        timing.addConfigurators(new SelectorConfigurator<>("es.effect.duration",
                 this::duration, this::setDuration, EffectDuration.INSTANT, true,
                 List.of(EffectDuration.values()), EffectDuration::name));
+        timing.addConfigurators(new NumberConfigurator("es.effect.duration_seconds",
+                () -> durationSeconds, value -> durationSeconds = value.floatValue(), 5f, true));
+        timing.addConfigurators(new NumberConfigurator("es.effect.period",
+                () -> period, value -> period = value.floatValue(), 0f, true));
+        timing.addConfigurators(new BooleanConfigurator("es.effect.execute_on_application",
+                () -> executeOnApplication, value -> executeOnApplication = value, true, true));
+        father.addConfigurators(timing);
 
         ArrayConfiguratorGroup<Row> lines = new ArrayConfiguratorGroup<>("es.effect.modifiers", false,
                 () -> rows, this::modifierRow, true);
@@ -120,8 +211,50 @@ public class EffectDocument implements com.lowdragmc.lowdraglib2.configurator.IC
         lines.addButton.setId("es_effect_modifier_add");
         lines.removeButton.setId("es_effect_modifier_remove");
         father.addConfigurators(lines);
+
+        ConfiguratorGroup stack = new ConfiguratorGroup("es.effect.stacking", true);
+        stack.addConfigurators(new SelectorConfigurator<>("es.effect.stacking_type",
+                () -> stacking, value -> stacking = value, Stacking.Type.NONE, true,
+                List.of(Stacking.Type.values()), Stacking.Type::name));
+        stack.addConfigurators(new NumberConfigurator("es.effect.stack_limit",
+                () -> stackLimit, value -> stackLimit = value.intValue(), 0, true));
+        stack.addConfigurators(new SelectorConfigurator<>("es.effect.stack_duration",
+                () -> stackDuration, value -> stackDuration = value,
+                Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION, true,
+                List.of(Stacking.DurationPolicy.values()), Stacking.DurationPolicy::name));
+        stack.addConfigurators(new SelectorConfigurator<>("es.effect.stack_period",
+                () -> stackPeriod, value -> stackPeriod = value, Stacking.PeriodPolicy.NEVER_RESET, true,
+                List.of(Stacking.PeriodPolicy.values()), Stacking.PeriodPolicy::name));
+        stack.addConfigurators(new SelectorConfigurator<>("es.effect.stack_expiration",
+                () -> stackExpiration, value -> stackExpiration = value,
+                Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK, true,
+                List.of(Stacking.ExpirationPolicy.values()), Stacking.ExpirationPolicy::name));
+        father.addConfigurators(stack);
+
+        ArrayConfiguratorGroup<EffectComponentRow> parts = new ArrayConfiguratorGroup<>(
+                "es.effect.components", true, () -> componentRows,
+                EffectComponentRow::configurator, true);
+        parts.setAddDefault(EffectComponentRow::new);
+        parts.setCanAdd(true);
+        parts.setCanRemove(true);
+        parts.setCanReorder(true);
+        parts.setOnUpdate(list -> {
+            componentRows.clear();
+            componentRows.addAll(list);
+        });
+        parts.addButton.setId("es_effect_component_add");
+        parts.removeButton.setId("es_effect_component_remove");
+        father.addConfigurators(parts);
     }
 
+    /**
+     * One modifier's row.
+     *
+     * <p>⚠️ Every field of every magnitude form is shown at once rather than swapped by the type.
+     * A row that changed shape as a dropdown moved is nicer and is a second source of truth about
+     * which fields mean anything — the tips say which apply to which, and a coefficient left over
+     * from a form an author moved away from is visible rather than hidden.
+     */
     private Configurator modifierRow(Supplier<Row> get, Consumer<Row> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         List<String> attributes = AttributeSets.allAttributeIds();
@@ -139,21 +272,86 @@ public class EffectDocument implements com.lowdragmc.lowdraglib2.configurator.IC
                     set.accept(get.get());
                 },
                 ModOp.ADD_BASE, true, List.of(ModOp.values()), ModOp::name));
+        row.addConfigurators(new SelectorConfigurator<>("es.effect.magnitude_type",
+                () -> get.get().magnitudeType,
+                type -> {
+                    get.get().magnitudeType = type == null ? MagnitudeType.SCALABLE_FLOAT : type;
+                    set.accept(get.get());
+                },
+                MagnitudeType.SCALABLE_FLOAT, true, List.of(MagnitudeType.values()), MagnitudeType::name));
         row.addConfigurators(new NumberConfigurator("es.effect.magnitude",
-                () -> get.get().magnitude,
+                () -> get.get().value,
                 value -> {
-                    get.get().magnitude = value.floatValue();
+                    get.get().value = value.floatValue();
                     set.accept(get.get());
                 }, 0f, true));
-        return row;
-    }
 
-    /** @param id the asset's name, which the file carries and the document does not */
-    public EffectDef toDef(String id) {
-        List<EffectModifier> modifiers = new ArrayList<>(rows.size());
-        for (Row row : rows) {
-            modifiers.add(row.toModifier());
-        }
-        return new EffectDef(id, duration, modifiers);
+        ConfiguratorGroup capture = new ConfiguratorGroup("es.effect.capture", true);
+        List<String> ids = new ArrayList<>(attributes);
+        ids.addFirst("");
+        capture.addConfigurators(new SelectorConfigurator<>("es.effect.capture_attribute",
+                () -> get.get().captureAttribute,
+                id -> {
+                    get.get().captureAttribute = id == null ? "" : id;
+                    set.accept(get.get());
+                }, "", true, ids, id -> id.isEmpty() ? "-" : id));
+        capture.addConfigurators(new SelectorConfigurator<>("es.effect.capture_side",
+                () -> get.get().captureSide,
+                side -> {
+                    get.get().captureSide = side == null ? AttributeCapture.Side.TARGET : side;
+                    set.accept(get.get());
+                }, AttributeCapture.Side.TARGET, true,
+                List.of(AttributeCapture.Side.values()), AttributeCapture.Side::name));
+        capture.addConfigurators(new SelectorConfigurator<>("es.effect.capture_calculation",
+                () -> get.get().captureCalculation,
+                value -> {
+                    get.get().captureCalculation = value == null
+                            ? AttributeCapture.Calculation.MAGNITUDE : value;
+                    set.accept(get.get());
+                }, AttributeCapture.Calculation.MAGNITUDE, true,
+                List.of(AttributeCapture.Calculation.values()), AttributeCapture.Calculation::name));
+        capture.addConfigurators(new BooleanConfigurator("es.effect.snapshot",
+                () -> get.get().snapshot,
+                value -> {
+                    get.get().snapshot = value;
+                    set.accept(get.get());
+                }, true, true));
+        capture.addConfigurators(new NumberConfigurator("es.effect.pre_add",
+                () -> get.get().preAdd,
+                value -> {
+                    get.get().preAdd = value.floatValue();
+                    set.accept(get.get());
+                }, 0f, true));
+        capture.addConfigurators(new NumberConfigurator("es.effect.post_add",
+                () -> get.get().postAdd,
+                value -> {
+                    get.get().postAdd = value.floatValue();
+                    set.accept(get.get());
+                }, 0f, true));
+        row.addConfigurators(capture);
+
+        List<String> customs = new ArrayList<>(CustomMagnitudes.all());
+        row.addConfigurators(new StringConfigurator("es.effect.magnitude_name",
+                () -> get.get().name,
+                text -> {
+                    get.get().name = text == null ? "" : text;
+                    set.accept(get.get());
+                }, customs.isEmpty() ? "" : customs.getFirst(), true));
+
+        ConfiguratorGroup filters = new ConfiguratorGroup("es.effect.filters", true);
+        filters.addConfigurators(new com.lowdragmc.entitystudio.gui.editor.configurator
+                .GameplayTagContainerConfigurator("es.effect.source_tags",
+                () -> get.get().sourceTags, value -> {
+                    get.get().sourceTags = value == null ? "" : value;
+                    set.accept(get.get());
+                }, true));
+        filters.addConfigurators(new com.lowdragmc.entitystudio.gui.editor.configurator
+                .GameplayTagContainerConfigurator("es.effect.target_tags",
+                () -> get.get().targetTags, value -> {
+                    get.get().targetTags = value == null ? "" : value;
+                    set.accept(get.get());
+                }, true));
+        row.addConfigurators(filters);
+        return row;
     }
 }

@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.effects;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,40 +12,70 @@ import java.util.Locale;
  *
  * <p>This is the noun the whole gameplay layer is built out of. Damage is an effect. A poison is an
  * effect. A cooldown is an effect (one that grants a tag and nothing else). The cost of an ability
- * is an effect. Unreal's own best decision here is that last one: rather than three separate
- * mechanisms for "spend mana", "go on cooldown" and "take damage", there is one, and an ability's
- * cost and cooldown are just two more effects it applies to itself.
+ * is an effect. Unreal's best decision here is that last one: rather than three mechanisms for
+ * "spend mana", "go on cooldown" and "take damage", there is one, and an ability's cost and cooldown
+ * are two more effects it applies to itself.
  *
- * <p>⚠️⚠️ <b>Immutable, and shared.</b> One {@code EffectDef} is the asset; applying it produces a
- * separate runtime thing. Unreal spells the distinction {@code FGameplayEffectSpec} (an application
- * being prepared, with its level and captured numbers) versus {@code FActiveGameplayEffect} (one
- * that is currently on somebody). M1 has neither, because an instant effect is over before either
- * would exist — they arrive with durations in M2.
+ * <h2>The shape</h2>
  *
- * <h2>What an effect will have and does not yet</h2>
+ * <pre>
+ *   duration   — instant (moves the base and is over) / has duration / infinite
+ *   period     — 0 for none; otherwise it executes every N seconds while it lasts
+ *   modifiers  — what it does to attributes, each with its own magnitude and tag filters
+ *   components — every rule that is not a modifier: granted tags, requirements, immunity, …
+ *   stacking   — what a second application does to the first
+ * </pre>
  *
- * <p>Unreal's is component-based as of 5.3 — its own header says the monolithic version is
- * deprecated ({@code GameplayEffect.h:40-44}) — with eleven shipped components covering granted
- * tags, application requirements, immunity, chance, removal of other effects, and granting
- * abilities. Plus stacking, periods, and the four magnitude forms. Doc 33 §4.3 has the full table;
- * doc 33 §6.1b puts all of it in M2. This record is the spine those hang off, and is deliberately
- * the smallest thing that makes the sixty-minute loop work: an id, a duration, and some lines.
+ * <p>⚠️⚠️ <b>Immutable and shared.</b> One {@code EffectDef} is the asset, used by every body it is
+ * ever applied to. One <i>use</i> of it is an {@link EffectSpec} (a level, a context, the caller's
+ * numbers); one use <i>living on a body</i> is an {@link ActiveEffect}. Unreal separates the three
+ * for the same reasons, and collapsing any two of them is what makes a stats system unable to say
+ * "the same poison, but from a stronger archer".
  *
- * @param id        how an asset, a notify or a script node names it
- * @param duration  ⚠️ only {@link EffectDuration#INSTANT} is honoured today; see {@link EffectApplication}
- * @param modifiers the lines, applied in order
+ * <p>⚠️ Component-based since Unreal 5.3 — its own header calls the monolithic version deprecated
+ * ({@code GameplayEffect.h:40-44}) — and ours is that shape from the first day rather than a pile of
+ * fields that would have to be deprecated later.
+ *
+ * @param id                the asset's name — the reference that named it
+ * @param duration          instant, for a while, or until something removes it
+ * @param durationMagnitude how long, when it is {@link EffectDuration#HAS_DURATION}. ⚠️ A magnitude
+ *                          rather than a number, so a buff can last longer at a higher level or by
+ *                          the caller's say-so
+ * @param period            seconds between executions; {@code 0} for an effect that does not tick
+ * @param executeOnApplication ⚠️ whether a periodic effect fires once <b>immediately</b>. Unreal's
+ *                          {@code bExecutePeriodicEffectOnApplication}: a damage-over-time that does
+ *                          nothing for its first second feels broken, and one that does feels right
+ * @param modifiers         what it does to attributes
+ * @param components        every rule that is not a modifier
+ * @param stacking          what a second application does
+ * @param stackLimit        how many stacks; {@code 0} for no limit
+ * @param stackDuration     what a new stack does to the clock
+ * @param stackPeriod       what a new stack does to the tick
+ * @param stackExpiration   what happens when the clock runs out
+ * @param overflowEffects   ⚠️ applied when a stack arrives at the limit — the "and at five stacks it
+ *                          detonates" shape
+ * @param denyOverflowApplication whether hitting the limit refuses the application outright
  */
-public record EffectDef(String id, EffectDuration duration, List<EffectModifier> modifiers) {
-
-    public static final Codec<EffectDef> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.STRING.fieldOf("id").forGetter(EffectDef::id),
-            EffectDuration.CODEC.optionalFieldOf("duration", EffectDuration.INSTANT).forGetter(EffectDef::duration),
-            EffectModifier.CODEC.listOf().optionalFieldOf("modifiers", List.of()).forGetter(EffectDef::modifiers)
-    ).apply(instance, EffectDef::new));
+public record EffectDef(String id, EffectDuration duration, EffectMagnitude durationMagnitude,
+                        EffectMagnitude period, boolean executeOnApplication,
+                        List<EffectModifier> modifiers, List<EffectComponent> components,
+                        Stacking.Type stacking, int stackLimit,
+                        Stacking.DurationPolicy stackDuration, Stacking.PeriodPolicy stackPeriod,
+                        Stacking.ExpirationPolicy stackExpiration,
+                        List<String> overflowEffects, boolean denyOverflowApplication) {
 
     public EffectDef {
         id = id == null ? "" : id.toLowerCase(Locale.ROOT);
         duration = duration == null ? EffectDuration.INSTANT : duration;
+        durationMagnitude = durationMagnitude == null ? EffectMagnitude.ZERO : durationMagnitude;
+        period = period == null ? EffectMagnitude.ZERO : period;
+        stacking = stacking == null ? Stacking.Type.NONE : stacking;
+        stackDuration = stackDuration == null
+                ? Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION : stackDuration;
+        stackPeriod = stackPeriod == null ? Stacking.PeriodPolicy.NEVER_RESET : stackPeriod;
+        stackExpiration = stackExpiration == null
+                ? Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK : stackExpiration;
+        stackLimit = Math.max(0, stackLimit);
         // ⚠️ Empty lines are dropped rather than kept: an editor leaves a blank row behind whenever
         // an author adds one and changes their mind, and a blank row that survived into the runtime
         // would be a modifier on the attribute called "".
@@ -59,11 +88,139 @@ public record EffectDef(String id, EffectDuration duration, List<EffectModifier>
             }
         }
         modifiers = List.copyOf(kept);
+        components = components == null ? List.of() : List.copyOf(components);
+        overflowEffects = overflowEffects == null ? List.of() : List.copyOf(overflowEffects);
     }
 
+    /** The commonest thing there is: a one-off change to some attributes. */
     public static EffectDef instant(String id, EffectModifier... modifiers) {
         List<EffectModifier> list = new ArrayList<>(modifiers.length);
         Collections.addAll(list, modifiers);
-        return new EffectDef(id, EffectDuration.INSTANT, list);
+        return builder(id).duration(EffectDuration.INSTANT).modifiers(list).build();
+    }
+
+    public static Builder builder(String id) {
+        return new Builder(id);
+    }
+
+    /** This effect's own tags — what a query matches when it asks "is there a poison on me". */
+    public GameplayTagContainer assetTags() {
+        var tags = EffectComponents.first(this, EffectComponents.AssetTags.class);
+        return tags == null ? GameplayTagContainer.EMPTY : tags.tags();
+    }
+
+    /** Whether it ticks while it lasts. */
+    public boolean isPeriodic() {
+        return duration.lasts() && period != EffectMagnitude.ZERO;
+    }
+
+    /**
+     * ⚠️ Whether any part of this effect has to be re-evaluated while it is on a body — a modifier
+     * reading a live (non-snapshotted) attribute. An effect where nothing does is computed once,
+     * which is almost all of them.
+     */
+    public boolean readsLiveAttributes() {
+        for (EffectModifier modifier : modifiers) {
+            if (modifier.magnitude().readsLive()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Assembling an effect in code, so that a test or an example reads like the asset would. */
+    public static final class Builder {
+        private final String id;
+        private EffectDuration duration = EffectDuration.INSTANT;
+        private EffectMagnitude durationMagnitude = EffectMagnitude.ZERO;
+        private EffectMagnitude period = EffectMagnitude.ZERO;
+        private boolean executeOnApplication;
+        private List<EffectModifier> modifiers = new ArrayList<>();
+        private final List<EffectComponent> components = new ArrayList<>();
+        private Stacking.Type stacking = Stacking.Type.NONE;
+        private int stackLimit;
+        private Stacking.DurationPolicy stackDuration = Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION;
+        private Stacking.PeriodPolicy stackPeriod = Stacking.PeriodPolicy.NEVER_RESET;
+        private Stacking.ExpirationPolicy stackExpiration = Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK;
+        private final List<String> overflowEffects = new ArrayList<>();
+        private boolean denyOverflowApplication;
+
+        private Builder(String id) {
+            this.id = id;
+        }
+
+        public Builder duration(EffectDuration value) {
+            this.duration = value;
+            return this;
+        }
+
+        /** Lasting, for this long. */
+        public Builder lasting(float seconds) {
+            this.duration = EffectDuration.HAS_DURATION;
+            this.durationMagnitude = EffectMagnitude.constant(seconds);
+            return this;
+        }
+
+        public Builder lasting(EffectMagnitude magnitude) {
+            this.duration = EffectDuration.HAS_DURATION;
+            this.durationMagnitude = magnitude;
+            return this;
+        }
+
+        public Builder infinite() {
+            this.duration = EffectDuration.INFINITE;
+            return this;
+        }
+
+        /** Ticks every {@code seconds}; {@code now} fires one immediately on application. */
+        public Builder every(float seconds, boolean now) {
+            this.period = EffectMagnitude.constant(seconds);
+            this.executeOnApplication = now;
+            return this;
+        }
+
+        public Builder modifiers(List<EffectModifier> value) {
+            this.modifiers = new ArrayList<>(value);
+            return this;
+        }
+
+        public Builder modifier(EffectModifier value) {
+            this.modifiers.add(value);
+            return this;
+        }
+
+        public Builder component(EffectComponent value) {
+            this.components.add(value);
+            return this;
+        }
+
+        public Builder stacking(Stacking.Type type, int limit) {
+            this.stacking = type;
+            this.stackLimit = limit;
+            return this;
+        }
+
+        public Builder stackPolicies(Stacking.DurationPolicy onDuration, Stacking.PeriodPolicy onPeriod,
+                                     Stacking.ExpirationPolicy onExpiry) {
+            this.stackDuration = onDuration;
+            this.stackPeriod = onPeriod;
+            this.stackExpiration = onExpiry;
+            return this;
+        }
+
+        public Builder overflow(List<String> effects, boolean deny) {
+            this.overflowEffects.clear();
+            if (effects != null) {
+                this.overflowEffects.addAll(effects);
+            }
+            this.denyOverflowApplication = deny;
+            return this;
+        }
+
+        public EffectDef build() {
+            return new EffectDef(id, duration, durationMagnitude, period, executeOnApplication,
+                    modifiers, components, stacking, stackLimit, stackDuration, stackPeriod,
+                    stackExpiration, overflowEffects, denyOverflowApplication);
+        }
     }
 }

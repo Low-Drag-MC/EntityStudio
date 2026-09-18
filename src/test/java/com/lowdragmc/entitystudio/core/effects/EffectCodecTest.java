@@ -19,10 +19,15 @@ class EffectCodecTest {
 
     @Test
     void anEffectSurvivesTheRoundTrip() {
-        EffectDef written = new EffectDef("es:complicated", EffectDuration.HAS_DURATION, List.of(
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -3.5f),
-                EffectModifier.of(AttributeSets.MOVE_SPEED, ModOp.MULTIPLY_ADDITIVE, 1.5f),
-                EffectModifier.of(AttributeSets.ARMOR, ModOp.OVERRIDE, 0f)));
+        EffectDef written = EffectDef.builder("es:complicated").lasting(12f).every(2f, true)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -3.5f))
+                .modifier(EffectModifier.of(AttributeSets.MOVE_SPEED, ModOp.MULTIPLY_ADDITIVE, 1.5f))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.OVERRIDE, 0f))
+                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("state.poisoned")))
+                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.ChanceToApply(0.25f))
+                .stacking(com.lowdragmc.entitystudio.core.effects.Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                .build();
         EffectDef read = EffectCodec.read("es:complicated", EffectCodec.write(written));
         assertEquals(written, read);
     }
@@ -71,13 +76,15 @@ class EffectCodecTest {
         CompoundTag line = new CompoundTag();
         line.putString("attribute", AttributeSets.HEALTH);
         line.putString("op", "SOME_FUTURE_OP");
-        line.putFloat("magnitude", -2f);
+        CompoundTag magnitude = new CompoundTag();
+        magnitude.putFloat("value", -2f);
+        line.put("magnitude", magnitude);
         modifiers.add(line);
         tag.put("modifiers", modifiers);
 
         EffectDef read = EffectCodec.read("es:from_the_future", tag);
         assertEquals(1, read.modifiers().size());
         assertEquals(ModOp.ADD_BASE, read.modifiers().getFirst().op());
-        assertEquals(-2f, read.modifiers().getFirst().magnitude(), EPS);
+        assertEquals(-2f, read.modifiers().getFirst().magnitude().value(), EPS);
     }
 }

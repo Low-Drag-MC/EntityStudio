@@ -1,0 +1,426 @@
+package com.lowdragmc.entitystudio.core.effects;
+
+import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>Every effect on one body, and everything that happens to them</b> — Unreal's
+ * {@code FActiveGameplayEffectsContainer}.
+ *
+ * <p>The whole of the effect layer's behaviour lives here: applying, refusing, stacking, ticking,
+ * inhibiting, expiring and removing. It is deliberately one class, because those are not separable —
+ * every one of them has to agree about what "the same effect" means, and splitting them would mean
+ * that definition existing in six places.
+ *
+ * <h2>The order of an application, which is the specification</h2>
+ * <ol>
+ *   <li><b>Immunity</b> — anything already on the body may turn this away.</li>
+ *   <li><b>canApply</b> — every component may refuse. Chance-to-apply is rolled here.</li>
+ *   <li><b>Instant?</b> Execute against the <b>base</b> values and stop. There is no active entry:
+ *       an instant effect has no existence after the moment it lands.</li>
+ *   <li><b>Stacking</b> — is this "the same effect" as one already here? If so, add a stack and
+ *       apply the three stack policies rather than making a second entry.</li>
+ *   <li><b>Add</b> — components' {@code onAdded}; any of them returning false makes it
+ *       <b>inhibited</b> rather than removed. Modifiers go into the aggregators unless it is.</li>
+ *   <li><b>Additional effects</b> — anything this effect brings with it.</li>
+ * </ol>
+ *
+ * <p>⚠️⚠️ <b>Modifiers are keyed by handle.</b> Every modifier this effect puts into the target's
+ * aggregators is owned by its handle, so removing the effect removes exactly its own — not another
+ * effect's identical-looking one. It is the same rule the aggregator itself follows and the reason
+ * both are keyed rather than matched.
+ */
+public final class ActiveEffects {
+
+    private final EffectComponent.EffectTarget target;
+    private final List<ActiveEffect> active = new ArrayList<>(0);
+    private int nextHandle = 1;
+
+    public ActiveEffects(EffectComponent.EffectTarget target) {
+        this.target = target;
+    }
+
+    public List<ActiveEffect> list() {
+        return active;
+    }
+
+    @Nullable
+    public ActiveEffect byHandle(int handle) {
+        for (ActiveEffect effect : active) {
+            if (effect.handle() == handle) {
+                return effect;
+            }
+        }
+        return null;
+    }
+
+    // ---- applying ---------------------------------------------------------------------------
+
+    /**
+     * Puts an effect on this body.
+     *
+     * @param sourceId who applied it, for {@link Stacking.Type#AGGREGATE_BY_SOURCE}; {@code 0} for nobody
+     * @return the handle of the active effect, {@code 0} for an instant one that applied, and
+     *         {@code -1} when it was refused
+     */
+    public int apply(EffectSpec spec, int sourceId) {
+        if (spec == null || spec.def() == null) {
+            return -1;
+        }
+        EffectDef def = spec.def();
+        if (isImmune(spec)) {
+            return -1;
+        }
+        for (EffectComponent component : def.components()) {
+            if (!component.canApply(target, spec)) {
+                return -1;
+            }
+        }
+
+        if (def.duration() == EffectDuration.INSTANT) {
+            execute(spec, 1);
+            for (EffectComponent component : def.components()) {
+                component.onExecuted(target, spec);
+            }
+            applyAdditional(spec, true);
+            return 0;
+        }
+
+        ActiveEffect existing = def.stacking() == Stacking.Type.NONE ? null : findStack(def, sourceId);
+        if (existing != null) {
+            return stackOnto(existing, spec);
+        }
+
+        float duration = spec.durationSeconds(target.attributes());
+        float period = spec.periodSeconds(target.attributes());
+        ActiveEffect effect = new ActiveEffect(nextHandle++, spec, sourceId, duration, period);
+        active.add(effect);
+
+        boolean allowed = true;
+        for (EffectComponent component : def.components()) {
+            // ⚠️ Every component is asked, not just until one says no: a component that grants a tag
+            // has to have granted it even if a later one inhibits the effect, or removing the effect
+            // would take away a tag nobody added.
+            allowed &= component.onAdded(target, effect);
+        }
+        effect.setInhibited(!allowed);
+        if (allowed) {
+            addModifiers(effect);
+            if (def.isPeriodic() && def.executeOnApplication()) {
+                execute(spec, effect.stacks());
+            }
+        }
+        applyAdditional(spec, true);
+        return effect.handle();
+    }
+
+    /** Whether anything already on this body turns {@code incoming} away. */
+    private boolean isImmune(EffectSpec incoming) {
+        for (ActiveEffect effect : active) {
+            if (effect.isInhibited()) {
+                continue;   // a dormant immunity does not protect
+            }
+            for (var immunity : EffectComponents.of(effect.def(), EffectComponents.Immunity.class)) {
+                if (immunity.blocks(incoming)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** The active effect a second application would stack onto, or null. */
+    @Nullable
+    private ActiveEffect findStack(EffectDef def, int sourceId) {
+        for (ActiveEffect effect : active) {
+            if (!effect.def().id().equals(def.id())) {
+                continue;
+            }
+            if (def.stacking() == Stacking.Type.AGGREGATE_BY_SOURCE && effect.sourceId() != sourceId) {
+                continue;
+            }
+            return effect;
+        }
+        return null;
+    }
+
+    /**
+     * A second application landing on one that is already here.
+     *
+     * @return the existing handle, or {@code -1} when the limit refused it
+     */
+    private int stackOnto(ActiveEffect effect, EffectSpec spec) {
+        EffectDef def = spec.def();
+        boolean atLimit = def.stackLimit() > 0 && effect.stacks() >= def.stackLimit();
+        if (atLimit) {
+            // ⚠️ Overflow fires whether or not the application is denied — "at five stacks it
+            // detonates" has to happen on the sixth hit even if the sixth stack is refused.
+            for (String ref : def.overflowEffects()) {
+                applyByRef(ref, spec);
+            }
+            if (def.denyOverflowApplication()) {
+                return -1;
+            }
+        } else {
+            effect.setStacks(effect.stacks() + 1);
+        }
+
+        switch (def.stackDuration()) {
+            case REFRESH_ON_SUCCESSFUL_APPLICATION ->
+                    effect.setRemainingSeconds(spec.durationSeconds(target.attributes()));
+            case EXTEND_DURATION -> effect.setRemainingSeconds(
+                    effect.remainingSeconds() + spec.durationSeconds(target.attributes()));
+            case NEVER_REFRESH -> { }
+        }
+        if (def.stackPeriod() == Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION) {
+            effect.setUntilNextTick(spec.periodSeconds(target.attributes()));
+        }
+        // the stack count changed, so every modifier this effect owns is worth a different amount
+        if (!effect.isInhibited()) {
+            removeModifiers(effect);
+            addModifiers(effect);
+        }
+        return effect.handle();
+    }
+
+    private void applyAdditional(EffectSpec spec, boolean onApplication) {
+        for (var additional : EffectComponents.of(spec.def(), EffectComponents.AdditionalEffects.class)) {
+            for (String ref : onApplication ? additional.onApplication() : additional.onRemoval()) {
+                applyByRef(ref, spec);
+            }
+        }
+    }
+
+    /**
+     * ⚠️ An additional or overflow effect is applied <b>through the target</b>, which is what resolves
+     * a reference — this class never looks an asset up, so that all of it stays testable without a
+     * library.
+     */
+    private void applyByRef(String ref, EffectSpec from) {
+        EffectSpec derived = resolve(ref, from);
+        if (derived != null) {
+            apply(derived, from.context().instigatorId());
+        }
+    }
+
+    @Nullable
+    private EffectSpec resolve(String ref, EffectSpec from) {
+        EffectDef def = resolver == null ? null : resolver.apply(ref);
+        if (def == null) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-ref-" + ref,
+                    "[es] the effect '%s' names '%s', which is not an effect in the library",
+                    from.def().id(), ref);
+            return null;
+        }
+        return new EffectSpec(def, from.level(), from.context(), from.source());
+    }
+
+    @Nullable
+    private java.util.function.Function<String, EffectDef> resolver;
+
+    /** How this container turns a reference into an effect — set by whoever owns it. */
+    public void setResolver(@Nullable java.util.function.Function<String, EffectDef> resolver) {
+        this.resolver = resolver;
+    }
+
+    // ---- the clock --------------------------------------------------------------------------
+
+    /**
+     * A tick.
+     *
+     * <p>Order matters and is Unreal's: inhibition is re-decided <b>before</b> anything is executed,
+     * so an effect that has just become suspended does not get one last tick out of it; and removal
+     * is decided before expiry, so "cured" beats "ran out" when both happen on the same tick.
+     *
+     * @param seconds how long since the last one
+     */
+    public void tick(float seconds) {
+        if (active.isEmpty()) {
+            return;
+        }
+        for (ActiveEffect effect : List.copyOf(active)) {
+            if (!active.contains(effect)) {
+                continue;   // something earlier in this tick removed it
+            }
+            EffectDef def = effect.def();
+            var requirements = EffectComponents.first(def, EffectComponents.TargetTagRequirements.class);
+
+            if (requirements != null && requirements.shouldRemove(target)) {
+                remove(effect.handle());
+                continue;
+            }
+            if (requirements != null) {
+                boolean shouldBeInhibited = !requirements.ongoingMet(target);
+                if (shouldBeInhibited != effect.isInhibited()) {
+                    setInhibited(effect, shouldBeInhibited);
+                }
+            }
+            if (effect.isInhibited()) {
+                continue;   // dormant: no ticks, no clock
+            }
+
+            if (def.isPeriodic()) {
+                effect.setUntilNextTick(effect.untilNextTick() - seconds);
+                float period = Math.max(0.001f, effect.spec().periodSeconds(target.attributes()));
+                // ⚠️ A while rather than an if: a long frame must not silently swallow ticks, which
+                // is what turns a damage-over-time into "less damage when the server is busy"
+                while (effect.untilNextTick() <= 0f) {
+                    execute(effect.spec(), effect.stacks());
+                    for (EffectComponent component : def.components()) {
+                        component.onExecuted(target, effect.spec());
+                    }
+                    effect.setUntilNextTick(effect.untilNextTick() + period);
+                }
+            }
+
+            if (def.duration() == EffectDuration.HAS_DURATION) {
+                effect.tickDown(seconds);
+                if (effect.remainingSeconds() <= 0f) {
+                    expire(effect);
+                }
+            }
+        }
+    }
+
+    /** What happens when a lasting effect's clock runs out. */
+    private void expire(ActiveEffect effect) {
+        EffectDef def = effect.def();
+        if (def.stacking() == Stacking.Type.NONE || effect.stacks() <= 1) {
+            remove(effect.handle());
+            return;
+        }
+        switch (def.stackExpiration()) {
+            case CLEAR_ENTIRE_STACK -> remove(effect.handle());
+            case REMOVE_SINGLE_STACK_AND_REFRESH_DURATION -> {
+                effect.setStacks(effect.stacks() - 1);
+                effect.setRemainingSeconds(effect.spec().durationSeconds(target.attributes()));
+                removeModifiers(effect);
+                addModifiers(effect);
+            }
+            case REFRESH_DURATION ->
+                    effect.setRemainingSeconds(effect.spec().durationSeconds(target.attributes()));
+        }
+    }
+
+    // ---- removing ---------------------------------------------------------------------------
+
+    /** @return true if there was one to take off */
+    public boolean remove(int handle) {
+        ActiveEffect effect = byHandle(handle);
+        if (effect == null) {
+            return false;
+        }
+        active.remove(effect);
+        if (!effect.isInhibited()) {
+            removeModifiers(effect);
+        }
+        for (EffectComponent component : effect.def().components()) {
+            component.onRemoved(target, effect);
+        }
+        applyAdditional(effect.spec(), false);
+        return true;
+    }
+
+    /** Takes off every effect whose <b>asset tags</b> match — a cure, a dispel. */
+    public int removeMatching(GameplayTagQuery query) {
+        if (query == null || query.isEmpty()) {
+            return 0;
+        }
+        int removed = 0;
+        for (ActiveEffect effect : List.copyOf(active)) {
+            if (query.matches(effect.def().assetTags()) && remove(effect.handle())) {
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /** Everything off — the body is going away. */
+    public void clear() {
+        for (ActiveEffect effect : List.copyOf(active)) {
+            remove(effect.handle());
+        }
+    }
+
+    // ---- the two ways a modifier reaches an attribute ----------------------------------------
+
+    private void setInhibited(ActiveEffect effect, boolean inhibited) {
+        effect.setInhibited(inhibited);
+        if (inhibited) {
+            removeModifiers(effect);
+        } else {
+            addModifiers(effect);
+        }
+        for (EffectComponent component : effect.def().components()) {
+            component.onInhibitionChanged(target, effect, inhibited);
+        }
+    }
+
+    private void addModifiers(ActiveEffect effect) {
+        AttributeContainer attributes = target.attributes();
+        EffectSpec spec = effect.spec();
+        for (EffectModifier modifier : effect.def().modifiers()) {
+            if (!modifier.qualifies(sourceTags(spec), target.ownedTags())) {
+                continue;
+            }
+            float magnitude = stacked(spec.magnitudeOf(modifier, attributes), modifier.op(), effect.stacks());
+            attributes.addModifier(effect.handle(), modifier.attribute().id(), modifier.op(), magnitude);
+        }
+    }
+
+    private void removeModifiers(ActiveEffect effect) {
+        target.attributes().removeSource(effect.handle());
+    }
+
+    @Nullable
+    private com.lowdragmc.entitystudio.core.tags.GameplayTagContainer sourceTags(EffectSpec spec) {
+        // ⚠️ The applier's tags are not reachable from here — a spec holds the source's ATTRIBUTES,
+        // not its tag container, because an active effect outlives the frame it was applied in and a
+        // reference to another body's live tags would be a reference to something that may be gone.
+        // A source-tag filter therefore only counts when the applier is the target, which is the
+        // case a self-applied buff is. The general answer needs the tags captured into the spec,
+        // and is the next thing this layer needs.
+        return spec.source() == null ? null : target.ownedTags();
+    }
+
+    /**
+     * One execution — an instant effect, or one tick of a periodic one.
+     *
+     * <p>⚠️⚠️ Against the <b>base</b> values and with the instant arithmetic, which is not the
+     * aggregation formula: see {@link EffectApplication#applyToBase}. A periodic effect's tick is an
+     * instant application that happens to repeat, which is why a damage-over-time takes health
+     * permanently rather than holding a modifier that would vanish when it expired.
+     */
+    private void execute(EffectSpec spec, int stacks) {
+        AttributeContainer attributes = target.attributes();
+        for (EffectModifier modifier : spec.def().modifiers()) {
+            String id = modifier.attribute().id();
+            if (!attributes.has(id)) {
+                continue;
+            }
+            if (!modifier.qualifies(sourceTags(spec), target.ownedTags())) {
+                continue;
+            }
+            float magnitude = stacked(spec.magnitudeOf(modifier, attributes), modifier.op(), stacks);
+            attributes.setBase(id, EffectApplication.applyToBase(attributes.base(id), modifier.op(), magnitude));
+        }
+    }
+
+    /**
+     * A magnitude scaled by stack count — Unreal's {@code ComputeStackedModifierMagnitude}
+     * ({@code GameplayEffectTypes.cpp:129}): {@code bias + (magnitude − bias) × stacks}, for every
+     * operator but {@link ModOp#OVERRIDE}, which ignores stacks entirely.
+     */
+    static float stacked(float magnitude, ModOp op, int stacks) {
+        if (op == ModOp.OVERRIDE || stacks <= 1) {
+            return magnitude;
+        }
+        float bias = op.bias();
+        return bias + (magnitude - bias) * stacks;
+    }
+}

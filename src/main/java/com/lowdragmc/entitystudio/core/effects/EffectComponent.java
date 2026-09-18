@@ -1,0 +1,112 @@
+package com.lowdragmc.entitystudio.core.effects;
+
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>One rule bolted onto an effect</b> — Unreal's {@code UGameplayEffectComponent}
+ * ({@code GameplayEffectComponent.h:32}), which as of 5.3 is how everything that is not a modifier
+ * is expressed. Its own header says the monolithic effect is deprecated in favour of these.
+ *
+ * <p>The shape is worth understanding before the list: an effect is <b>a bag of modifiers and a bag
+ * of components</b>. Grants a tag? A component. Refuses to apply while the target is immune? A
+ * component. Removes other effects when it lands? A component. Every one of them is a small class
+ * with the same five hooks, which is why a game can add a rule nobody thought of without the effect
+ * type growing a field.
+ *
+ * <p>⚠️⚠️ <b>A component holds no runtime state.</b> Unreal's header says it in capitals
+ * ({@code :21-24}: "should not contain any runtime manipulated data") for a reason that bites: one
+ * component object is shared by every application of that effect on every body in the world. What
+ * changes per application lives on {@link ActiveEffect}.
+ *
+ * <p>The five hooks, in the order they can fire:
+ * <ol>
+ *   <li>{@link #canApply} — before anything happens. False means the application never occurred.</li>
+ *   <li>{@link #onAdded} — it is on. ⚠️ Returning <b>false</b> means "on but <b>inhibited</b>", which
+ *       is not the same as removed — see {@link ActiveEffect}.</li>
+ *   <li>{@link #onExecuted} — an instant application, or one tick of a periodic one.</li>
+ *   <li>{@link #onInhibitionChanged} — it just became inhibited, or stopped being.</li>
+ *   <li>{@link #onRemoved} — it is off, for any reason.</li>
+ * </ol>
+ */
+public interface EffectComponent {
+
+    /** What kind it is, for the asset and for a debug line. */
+    String kind();
+
+    /**
+     * Whether this rule lets the effect apply at all.
+     *
+     * @param target whoever would receive it
+     * @param spec   the application being prepared
+     * @return false to refuse the whole application
+     */
+    default boolean canApply(EffectTarget target, EffectSpec spec) {
+        return true;
+    }
+
+    /**
+     * The effect has been added.
+     *
+     * @return ⚠️ <b>false to inhibit it</b> — it stays on the body, dormant, and its modifiers do
+     *         not count. This is how "while stunned, your regeneration is suspended" works without
+     *         removing and re-adding the regeneration.
+     */
+    default boolean onAdded(EffectTarget target, ActiveEffect active) {
+        return true;
+    }
+
+    /** An instant application, or one tick of a periodic effect. */
+    default void onExecuted(EffectTarget target, EffectSpec spec) {
+    }
+
+    /** It became inhibited, or stopped being. */
+    default void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {
+    }
+
+    /** It is off — expired, removed, or its owner is going away. */
+    default void onRemoved(EffectTarget target, ActiveEffect active) {
+    }
+
+    /**
+     * What a component acts on: whoever has the effect, seen as the three things every component
+     * needs and nothing else.
+     *
+     * <p>⚠️ An interface rather than the component itself, so that {@code core} keeps not knowing
+     * what an {@code AbilitySystemComponent} is — the same split every other {@code core} package
+     * here has, and what lets all of this be tested without a world.
+     */
+    interface EffectTarget {
+
+        /** The numbers. */
+        com.lowdragmc.entitystudio.core.attributes.AttributeContainer attributes();
+
+        /** What this body owns right now, for a tag requirement to ask. */
+        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer ownedTags();
+
+        /** Holds a tag for as long as something is on this body — a grant, a block. */
+        void addTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag, int count);
+
+        void removeTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag, int count);
+
+        /** Applies another effect to this body — what Additional Effects and overflow need. */
+        boolean apply(EffectSpec spec);
+
+        /** Takes off every active effect matching the query. @return how many went */
+        int removeMatching(com.lowdragmc.entitystudio.core.tags.GameplayTagQuery query);
+
+        /** Cancels every running ability whose asset tags match — what Cancel Ability Tags needs. */
+        int cancelAbilities(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags);
+
+        /** A random number in {@code [0,1)} — so a chance-to-apply is testable. */
+        float random();
+
+        /** The active effect list, for Immunity and Remove Other Effects to look through. */
+        java.util.List<ActiveEffect> active();
+
+        /** Where this is, for a component that needs a world. Null outside one. */
+        @Nullable
+        default net.minecraft.world.level.Level level() {
+            return null;
+        }
+    }
+}

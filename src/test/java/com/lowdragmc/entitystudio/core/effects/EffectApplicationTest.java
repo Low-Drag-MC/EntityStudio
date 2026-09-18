@@ -88,8 +88,9 @@ class EffectApplicationTest {
     @Test
     void aLastingEffectIsRefusedRatherThanAppliedAsInstant() {
         AttributeContainer target = owner();
-        EffectDef buff = new EffectDef("es:buff", EffectDuration.HAS_DURATION,
-                java.util.List.of(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f)));
+        EffectDef buff = EffectDef.builder("es:buff").lasting(5f)
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f))
+                .build();
         assertFalse(EffectApplication.apply(target, buff));
         assertEquals(20f, target.current(AttributeSets.MAX_HEALTH), EPS);
     }
@@ -98,7 +99,7 @@ class EffectApplicationTest {
     @Test
     void anEmptyRowIsDroppedWhenTheEffectIsBuilt() {
         EffectDef def = EffectDef.instant("es:half_filled",
-                new EffectModifier(com.lowdragmc.entitystudio.core.attributes.AttributeRef.EMPTY, ModOp.ADD_BASE, -5f),
+                EffectModifier.of("", ModOp.ADD_BASE, -5f),
                 EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
         assertEquals(1, def.modifiers().size());
     }

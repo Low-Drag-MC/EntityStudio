@@ -16,28 +16,33 @@ public final class EffectApplication {
     }
 
     /**
-     * Applies every line of {@code effect} to {@code target}.
+     * Applies an <b>instant</b> effect straight to a set of attributes, with no active list, no
+     * components and no stacking.
      *
-     * @return true if the effect was applied; false if this build cannot yet apply that duration
+     * <p>⚠️ This is the raw arithmetic, for a caller that has attributes and nothing else — a test,
+     * a tool. Everything with a body behind it goes through {@link ActiveEffects#apply}, which is
+     * where immunity, requirements, stacking, duration and the components live.
+     *
+     * @return true if it was applied; false for an effect that lasts, which needs an active list
      */
     public static boolean apply(AttributeContainer target, EffectDef effect) {
         if (target == null || effect == null) {
             return false;
         }
         if (effect.duration().lasts()) {
-            // ⚠️ Refused out loud rather than silently applied as instant. An author who authors a
-            // ten-second buff and gets a permanent one has a bug that looks like a balance problem.
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-duration-" + effect.id(),
-                    "[es] the effect '%s' lasts, and only instant effects can be applied in this build",
-                    effect.id());
+                    "[es] the effect '%s' lasts, so it needs a body to live on — apply it through an "
+                            + "ability system rather than to bare attributes", effect.id());
             return false;
         }
+        EffectSpec spec = EffectSpec.of(effect);
         for (EffectModifier modifier : effect.modifiers()) {
             String attribute = modifier.attribute().id();
             if (!target.has(attribute)) {
                 continue;
             }
-            target.setBase(attribute, applyToBase(target.base(attribute), modifier.op(), modifier.magnitude()));
+            target.setBase(attribute, applyToBase(target.base(attribute), modifier.op(),
+                    spec.magnitudeOf(modifier, target)));
         }
         return true;
     }

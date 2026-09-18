@@ -52,8 +52,9 @@ public class EffectNodesGameTest {
 
     /** One this build cannot apply yet, so that "refused" is a thing the graph can observe. */
     private static EffectDef lastingBuff() {
-        return new EffectDef(BUFF_REF, EffectDuration.HAS_DURATION,
-                List.of(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f)));
+        return EffectDef.builder(BUFF_REF).lasting(5f)
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f))
+                .build();
     }
 
     /**
@@ -147,22 +148,28 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * ⚠️ A lasting effect is <b>refused and says so</b> rather than being applied as if it were
-     * instant. The graph can see the refusal, which is the difference between "not implemented yet"
-     * and a ten-second buff that silently became permanent.
+     * A <b>lasting</b> effect applies too, and holds its modifier rather than moving a base.
+     *
+     * <p>⚠️ The two halves are the whole difference between the durations: the instant one took a
+     * health permanently, and this one raised a ceiling that will come back down when it expires —
+     * without anything having to remember what the ceiling was.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aLastingEffectIsRefusedAndTheGraphCanSeeThat(GameTestHelper helper) {
+    public static void aLastingEffectHoldsItsModifierRatherThanMovingABase(GameTestHelper helper) {
         Fixture f = fixture(helper);
         ticks(f.pig, 4);
 
         assertTrue(helper, "the instant one applied",
                 Boolean.TRUE.equals(f.script.runner().variable("applied")));
-        assertTrue(helper, "and the lasting one did not",
-                Boolean.FALSE.equals(f.script.runner().variable("buffApplied")));
-        assertEq(helper, "so the ceiling never moved", 20f,
+        assertTrue(helper, "and so did the lasting one",
+                Boolean.TRUE.equals(f.script.runner().variable("buffApplied")));
+        assertEq(helper, "which raised the ceiling", 30f,
                 f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "without touching its base", 20f,
+                f.system.attributes().base(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "and it is on the body, as one active effect", 1,
+                f.system.effects().list().size());
         helper.succeed();
     }
 

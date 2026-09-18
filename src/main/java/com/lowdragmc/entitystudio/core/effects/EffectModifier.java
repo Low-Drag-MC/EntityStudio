@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>One line of an effect</b>: which attribute, how, by how much — Unreal's
@@ -13,40 +13,51 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
  * +50% buff is {@code 1.5}. See {@link ModOp#bias()} for why, and for the {@code 50% + 50% = ×2.0}
  * rule that follows from it.
  *
- * <p>What is not here yet, and what its absence means today: Unreal's magnitude is one of four
- * things ({@code FGameplayEffectModifierMagnitude}) — a constant scaled by a curve against level, a
- * value read off another attribute, a custom calculation, or a number the caller passes in by name.
- * This is the first of those with the curve left out. The other three arrive with M2 (doc 33
- * §6.1b); until then an effect's numbers are fixed at authoring time, which is enough for "this
- * attack takes 3 health" and not enough for "this attack takes as much as my attack power".
+ * <p>The magnitude is one of {@link MagnitudeType}'s four forms, and the tag filters are Unreal's
+ * {@code SourceTags} / {@code TargetTags} — a modifier that only counts while the applier or the
+ * receiver carries certain tags, which is how "this armour only helps against fire" stays a property
+ * of the armour instead of an {@code if} in six places.
  *
- * <p>Also not here: the source and target tag filters that decide whether a modifier
- * <i>qualifies</i>. {@link com.lowdragmc.entitystudio.core.attributes.Aggregator.Mod#qualifies()} is
- * the hook they will hang on.
- *
- * @param attribute which attribute it moves; empty means the line does nothing
- * @param op        how it combines with everything else on that attribute
- * @param magnitude how much
+ * @param attribute   which attribute it moves; empty means the line does nothing
+ * @param op          how it combines with everything else on that attribute
+ * @param magnitude   how much, in one of four forms
+ * @param sourceTags  ⚠️ the modifier only counts while the <b>applier</b> has all of these. Unreal's
+ *                    {@code SourceTags}; the filter is what makes "this armour only helps against
+ *                    fire" a property of the armour rather than an if in six places
+ * @param targetTags  the same, of whoever has the effect
  */
-public record EffectModifier(AttributeRef attribute, ModOp op, float magnitude) {
-
-    public static final Codec<EffectModifier> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            AttributeRef.CODEC.optionalFieldOf("attribute", AttributeRef.EMPTY).forGetter(EffectModifier::attribute),
-            ModOp.CODEC.optionalFieldOf("op", ModOp.ADD_BASE).forGetter(EffectModifier::op),
-            Codec.FLOAT.optionalFieldOf("magnitude", 0f).forGetter(EffectModifier::magnitude)
-    ).apply(instance, EffectModifier::new));
+public record EffectModifier(AttributeRef attribute, ModOp op, EffectMagnitude magnitude,
+                             GameplayTagContainer sourceTags, GameplayTagContainer targetTags) {
 
     public EffectModifier {
         attribute = attribute == null ? AttributeRef.EMPTY : attribute;
         op = op == null ? ModOp.ADD_BASE : op;
+        magnitude = magnitude == null ? EffectMagnitude.ZERO : magnitude;
+        sourceTags = sourceTags == null ? GameplayTagContainer.EMPTY : sourceTags;
+        targetTags = targetTags == null ? GameplayTagContainer.EMPTY : targetTags;
     }
 
+    /** The commonest line: a constant, no filters. */
     public static EffectModifier of(String attributeId, ModOp op, float magnitude) {
-        return new EffectModifier(AttributeRef.of(attributeId), op, magnitude);
+        return new EffectModifier(AttributeRef.of(attributeId), op, EffectMagnitude.constant(magnitude),
+                GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY);
+    }
+
+    public static EffectModifier of(String attributeId, ModOp op, EffectMagnitude magnitude) {
+        return new EffectModifier(AttributeRef.of(attributeId), op, magnitude,
+                GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY);
     }
 
     /** A half-filled row in an editor — skipped rather than treated as an error. */
     public boolean isEmpty() {
         return attribute.isEmpty();
+    }
+
+    /** Whether the filters let this line count, given who applied it and who has it. */
+    public boolean qualifies(@Nullable GameplayTagContainer source, @Nullable GameplayTagContainer target) {
+        if (!sourceTags.isEmpty() && (source == null || !source.hasAll(sourceTags))) {
+            return false;
+        }
+        return targetTags.isEmpty() || (target != null && target.hasAll(targetTags));
     }
 }

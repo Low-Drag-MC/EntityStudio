@@ -2,11 +2,23 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
+import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
+import com.lowdragmc.entitystudio.core.effects.EffectComponent;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
+import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 import java.util.ArrayList;
@@ -15,18 +27,13 @@ import java.util.List;
 /**
  * NBT form of an {@link EffectDef} — the {@code data} of an {@code es_effect} asset file.
  *
- * <pre>
- *   duration:  "INSTANT"                                  (omitted when instant)
- *   modifiers: [ {attribute: "es:health", op: "ADD_BASE", magnitude: -1.0}, … ]
- * </pre>
+ * <p>⚠️ <b>Every enum is written by name.</b> Unreal writes ordinals and is stuck with
+ * {@code Override = 3} sitting in the middle of its multiply operators, because the enum was
+ * reordered after assets had been saved — its own header says so in shouting capitals. A name costs
+ * a handful of bytes and cannot be reordered into a different meaning.
  *
- * <p>⚠️ The operator is written by <b>name</b>. Unreal writes its enum's ordinal and is stuck with
- * {@code Override = 3} sitting in the middle of the multiplies, because the enum was reordered after
- * assets had been saved — its own header says so in shouting capitals. A name costs a handful of
- * bytes and cannot be reordered into a different meaning.
- *
- * <p>Defaults are omitted as every codec here does, so an effect that takes one health is four
- * strings and a float.
+ * <p>⚠️ Defaults are omitted, so the commonest effect — one line, instant, a constant — is four
+ * strings and a float, and a diff of an asset shows what an author actually set.
  */
 public final class EffectCodec {
 
@@ -35,44 +42,329 @@ public final class EffectCodec {
     private EffectCodec() {
     }
 
+    // ---- the whole effect -------------------------------------------------------------------
+
     public static CompoundTag write(EffectDef effect) {
         CompoundTag tag = new CompoundTag();
         if (effect.duration() != EffectDuration.INSTANT) {
             tag.putString("duration", effect.duration().name());
         }
+        if (effect.duration() == EffectDuration.HAS_DURATION) {
+            tag.put("durationMagnitude", writeMagnitude(effect.durationMagnitude()));
+        }
+        if (effect.period() != EffectMagnitude.ZERO) {
+            tag.put("period", writeMagnitude(effect.period()));
+            if (effect.executeOnApplication()) {
+                tag.putBoolean("executeOnApplication", true);
+            }
+        }
         if (!effect.modifiers().isEmpty()) {
             ListTag modifiers = new ListTag();
             for (EffectModifier modifier : effect.modifiers()) {
-                CompoundTag each = new CompoundTag();
-                each.putString("attribute", modifier.attribute().id());
-                if (modifier.op() != ModOp.ADD_BASE) {
-                    each.putString("op", modifier.op().name());
-                }
-                each.putFloat("magnitude", modifier.magnitude());
-                modifiers.add(each);
+                modifiers.add(writeModifier(modifier));
             }
             tag.put("modifiers", modifiers);
+        }
+        if (!effect.components().isEmpty()) {
+            ListTag components = new ListTag();
+            for (EffectComponent component : effect.components()) {
+                CompoundTag written = writeComponent(component);
+                if (written != null) {
+                    components.add(written);
+                }
+            }
+            tag.put("components", components);
+        }
+        if (effect.stacking() != Stacking.Type.NONE) {
+            CompoundTag stacking = new CompoundTag();
+            stacking.putString("type", effect.stacking().name());
+            stacking.putInt("limit", effect.stackLimit());
+            stacking.putString("duration", effect.stackDuration().name());
+            stacking.putString("period", effect.stackPeriod().name());
+            stacking.putString("expiration", effect.stackExpiration().name());
+            if (!effect.overflowEffects().isEmpty()) {
+                stacking.put("overflow", strings(effect.overflowEffects()));
+            }
+            if (effect.denyOverflowApplication()) {
+                stacking.putBoolean("denyOverflow", true);
+            }
+            tag.put("stacking", stacking);
         }
         return tag;
     }
 
-    /**
-     * @param id the asset's own name, which is not in the payload — the file is the identity, the
-     *           same way a clip's is
-     */
+    /** @param id the asset's own name, which is not in the payload — the file is the identity */
     public static EffectDef read(String id, CompoundTag tag) {
         EffectDuration duration = tag.contains("duration")
-                ? EffectDuration.byName(tag.getString("duration"))
-                : EffectDuration.INSTANT;
-        ListTag modifiersTag = tag.getList("modifiers", Tag.TAG_COMPOUND);
-        List<EffectModifier> modifiers = new ArrayList<>(modifiersTag.size());
-        for (int i = 0; i < modifiersTag.size(); i++) {
-            CompoundTag each = modifiersTag.getCompound(i);
-            modifiers.add(new EffectModifier(
-                    AttributeRef.of(each.getString("attribute")),
-                    each.contains("op") ? ModOp.byName(each.getString("op")) : ModOp.ADD_BASE,
-                    each.getFloat("magnitude")));
+                ? EffectDuration.byName(tag.getString("duration")) : EffectDuration.INSTANT;
+        EffectDef.Builder builder = EffectDef.builder(id).duration(duration);
+        if (tag.contains("durationMagnitude")) {
+            builder.lasting(readMagnitude(tag.getCompound("durationMagnitude")));
+            builder.duration(duration);
         }
-        return new EffectDef(id, duration, modifiers);
+        if (tag.contains("period")) {
+            builder.every(0f, tag.getBoolean("executeOnApplication"));
+        }
+
+        List<EffectModifier> modifiers = new ArrayList<>();
+        ListTag modifiersTag = tag.getList("modifiers", Tag.TAG_COMPOUND);
+        for (int i = 0; i < modifiersTag.size(); i++) {
+            modifiers.add(readModifier(modifiersTag.getCompound(i)));
+        }
+        builder.modifiers(modifiers);
+
+        ListTag componentsTag = tag.getList("components", Tag.TAG_COMPOUND);
+        for (int i = 0; i < componentsTag.size(); i++) {
+            EffectComponent component = readComponent(componentsTag.getCompound(i));
+            if (component != null) {
+                builder.component(component);
+            }
+        }
+
+        if (tag.contains("stacking")) {
+            CompoundTag stacking = tag.getCompound("stacking");
+            builder.stacking(Stacking.Type.byName(stacking.getString("type")), stacking.getInt("limit"));
+            builder.stackPolicies(Stacking.DurationPolicy.byName(stacking.getString("duration")),
+                    Stacking.PeriodPolicy.byName(stacking.getString("period")),
+                    Stacking.ExpirationPolicy.byName(stacking.getString("expiration")));
+            builder.overflow(readStrings(stacking, "overflow"), stacking.getBoolean("denyOverflow"));
+        }
+        EffectDef built = builder.build();
+        // ⚠️ The period's magnitude is set after the builder, because `every` takes a float and the
+        // authored form is a full magnitude — a period that scales with level is a legal thing to want
+        if (tag.contains("period")) {
+            built = new EffectDef(built.id(), built.duration(), built.durationMagnitude(),
+                    readMagnitude(tag.getCompound("period")), built.executeOnApplication(),
+                    built.modifiers(), built.components(), built.stacking(), built.stackLimit(),
+                    built.stackDuration(), built.stackPeriod(), built.stackExpiration(),
+                    built.overflowEffects(), built.denyOverflowApplication());
+        }
+        return built;
+    }
+
+    // ---- a modifier -------------------------------------------------------------------------
+
+    private static CompoundTag writeModifier(EffectModifier modifier) {
+        CompoundTag each = new CompoundTag();
+        each.putString("attribute", modifier.attribute().id());
+        if (modifier.op() != ModOp.ADD_BASE) {
+            each.putString("op", modifier.op().name());
+        }
+        each.put("magnitude", writeMagnitude(modifier.magnitude()));
+        if (!modifier.sourceTags().isEmpty()) {
+            each.put("sourceTags", writeTags(modifier.sourceTags()));
+        }
+        if (!modifier.targetTags().isEmpty()) {
+            each.put("targetTags", writeTags(modifier.targetTags()));
+        }
+        return each;
+    }
+
+    private static EffectModifier readModifier(CompoundTag each) {
+        return new EffectModifier(
+                AttributeRef.of(each.getString("attribute")),
+                each.contains("op") ? ModOp.byName(each.getString("op")) : ModOp.ADD_BASE,
+                readMagnitude(each.getCompound("magnitude")),
+                readTags(each, "sourceTags"),
+                readTags(each, "targetTags"));
+    }
+
+    // ---- a magnitude ------------------------------------------------------------------------
+
+    /**
+     * ⚠️ A constant is written as a bare float rather than a compound, because that is what almost
+     * every magnitude in a real game is and a file of three-field compounds saying "type:
+     * SCALABLE_FLOAT, value: 3" is unreadable.
+     */
+    static CompoundTag writeMagnitude(EffectMagnitude magnitude) {
+        CompoundTag tag = new CompoundTag();
+        if (magnitude.type() != MagnitudeType.SCALABLE_FLOAT) {
+            tag.putString("type", magnitude.type().name());
+        }
+        if (magnitude.value() != 0f) {
+            tag.putFloat("value", magnitude.value());
+        }
+        if (magnitude.curve() != null) {
+            tag.put("curve", ClipCodec.writeCurve(magnitude.curve()));
+        }
+        if (!magnitude.capture().isEmpty()) {
+            CompoundTag capture = new CompoundTag();
+            capture.putString("attribute", magnitude.capture().attribute().id());
+            capture.putString("side", magnitude.capture().side().name());
+            capture.putString("calculation", magnitude.capture().calculation().name());
+            capture.putBoolean("snapshot", magnitude.capture().snapshot());
+            tag.put("capture", capture);
+        }
+        if (magnitude.preAdd() != 0f) {
+            tag.putFloat("preAdd", magnitude.preAdd());
+        }
+        if (magnitude.postAdd() != 0f) {
+            tag.putFloat("postAdd", magnitude.postAdd());
+        }
+        if (!magnitude.name().isEmpty()) {
+            tag.putString("name", magnitude.name());
+        }
+        return tag;
+    }
+
+    static EffectMagnitude readMagnitude(CompoundTag tag) {
+        MagnitudeType type = tag.contains("type")
+                ? MagnitudeType.byName(tag.getString("type")) : MagnitudeType.SCALABLE_FLOAT;
+        AttributeCapture capture = tag.contains("capture")
+                ? readCapture(tag.getCompound("capture"))
+                : new AttributeCapture(AttributeRef.EMPTY, AttributeCapture.Side.TARGET,
+                        AttributeCapture.Calculation.MAGNITUDE, true);
+        return new EffectMagnitude(type, tag.getFloat("value"),
+                tag.contains("curve") ? ClipCodec.readCurve(tag.getCompound("curve")) : null,
+                capture, tag.getFloat("preAdd"), tag.getFloat("postAdd"), tag.getString("name"));
+    }
+
+    private static AttributeCapture readCapture(CompoundTag tag) {
+        return new AttributeCapture(AttributeRef.of(tag.getString("attribute")),
+                AttributeCapture.Side.byName(tag.getString("side")),
+                AttributeCapture.Calculation.byName(tag.getString("calculation")),
+                !tag.contains("snapshot") || tag.getBoolean("snapshot"));
+    }
+
+    // ---- a component ------------------------------------------------------------------------
+
+    /**
+     * ⚠️ A component this build does not know is <b>dropped with a warning</b>, not refused. An asset
+     * carrying a rule from a mod that is not installed should lose that rule and keep the rest — the
+     * same degradation an unregistered tag gets.
+     */
+    static CompoundTag writeComponent(EffectComponent component) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("kind", component.kind());
+        switch (component) {
+            case EffectComponents.AssetTags c -> tag.put("tags", writeTags(c.tags()));
+            case EffectComponents.GrantTagsToTarget c -> tag.put("tags", writeTags(c.tags()));
+            case EffectComponents.BlockAbilityTags c -> tag.put("tags", writeTags(c.tags()));
+            case EffectComponents.CancelAbilityTags c -> tag.put("tags", writeTags(c.tags()));
+            case EffectComponents.TargetTagRequirements c -> {
+                tag.put("application", writeRequirements(c.application()));
+                tag.put("ongoing", writeRequirements(c.ongoing()));
+                tag.putString("removal", c.removal() == null ? "" : c.removal().toString());
+            }
+            case EffectComponents.Immunity c ->
+                    tag.putString("query", c.query() == null ? "" : c.query().toString());
+            case EffectComponents.RemoveOtherEffects c ->
+                    tag.putString("query", c.query() == null ? "" : c.query().toString());
+            case EffectComponents.ChanceToApply c -> tag.putFloat("chance", c.chance());
+            case EffectComponents.AdditionalEffects c -> {
+                tag.put("onApplication", strings(c.onApplication()));
+                tag.put("onRemoval", strings(c.onRemoval()));
+            }
+            case EffectComponents.GrantAbilities c -> tag.put("abilities", strings(c.abilities()));
+            case EffectComponents.UIData c -> {
+                tag.putString("name", c.nameKey());
+                tag.putString("description", c.descriptionKey());
+                tag.putString("icon", c.icon());
+            }
+            case EffectComponents.ApplyVanillaMobEffect c -> {
+                tag.putString("effect", c.effectId());
+                tag.putInt("amplifier", c.amplifier());
+            }
+            default -> {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-component-write-" + component.kind(),
+                        "[es] the effect component '%s' has no file form and was not written",
+                        component.kind());
+                return null;
+            }
+        }
+        return tag;
+    }
+
+    static EffectComponent readComponent(CompoundTag tag) {
+        String kind = tag.getString("kind");
+        return switch (kind) {
+            case EffectComponents.AssetTags.KIND ->
+                    new EffectComponents.AssetTags(readTags(tag, "tags"));
+            case EffectComponents.GrantTagsToTarget.KIND ->
+                    new EffectComponents.GrantTagsToTarget(readTags(tag, "tags"));
+            case EffectComponents.BlockAbilityTags.KIND ->
+                    new EffectComponents.BlockAbilityTags(readTags(tag, "tags"));
+            case EffectComponents.CancelAbilityTags.KIND ->
+                    new EffectComponents.CancelAbilityTags(readTags(tag, "tags"));
+            case EffectComponents.TargetTagRequirements.KIND -> new EffectComponents.TargetTagRequirements(
+                    readRequirements(tag.getCompound("application")),
+                    readRequirements(tag.getCompound("ongoing")),
+                    GameplayTagQuery.parse(tag.getString("removal")));
+            case EffectComponents.Immunity.KIND ->
+                    new EffectComponents.Immunity(GameplayTagQuery.parse(tag.getString("query")));
+            case EffectComponents.RemoveOtherEffects.KIND ->
+                    new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse(tag.getString("query")));
+            case EffectComponents.ChanceToApply.KIND ->
+                    new EffectComponents.ChanceToApply(tag.getFloat("chance"));
+            case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
+                    readStrings(tag, "onApplication"), readStrings(tag, "onRemoval"));
+            case EffectComponents.GrantAbilities.KIND ->
+                    new EffectComponents.GrantAbilities(readStrings(tag, "abilities"));
+            case EffectComponents.UIData.KIND -> new EffectComponents.UIData(
+                    tag.getString("name"), tag.getString("description"), tag.getString("icon"));
+            case EffectComponents.ApplyVanillaMobEffect.KIND -> new EffectComponents.ApplyVanillaMobEffect(
+                    tag.getString("effect"), tag.getInt("amplifier"));
+            default -> {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-component-read-" + kind,
+                        "[es] an effect names the component '%s', which this build has not got; "
+                                + "the rest of the effect is kept", kind);
+                yield null;
+            }
+        };
+    }
+
+    // ---- small shared forms -----------------------------------------------------------------
+
+    private static ListTag writeTags(GameplayTagContainer tags) {
+        ListTag list = new ListTag();
+        for (GameplayTag tag : tags) {
+            list.add(StringTag.valueOf(tag.name()));
+        }
+        return list;
+    }
+
+    private static GameplayTagContainer readTags(CompoundTag tag, String key) {
+        GameplayTagContainer container = new GameplayTagContainer();
+        ListTag list = tag.getList(key, Tag.TAG_STRING);
+        for (int i = 0; i < list.size(); i++) {
+            GameplayTag parsed = GameplayTag.tryOf(list.getString(i));
+            if (parsed != null) {
+                container.add(parsed);
+            }
+        }
+        return container;
+    }
+
+    private static CompoundTag writeRequirements(GameplayTagRequirements requirements) {
+        CompoundTag tag = new CompoundTag();
+        if (requirements == null) {
+            return tag;
+        }
+        tag.put("require", writeTags(requirements.require()));
+        tag.put("ignore", writeTags(requirements.ignore()));
+        tag.putString("query", requirements.query().toString());
+        return tag;
+    }
+
+    private static GameplayTagRequirements readRequirements(CompoundTag tag) {
+        return new GameplayTagRequirements(readTags(tag, "require"), readTags(tag, "ignore"),
+                GameplayTagQuery.parse(tag.getString("query")));
+    }
+
+    private static ListTag strings(List<String> values) {
+        ListTag list = new ListTag();
+        for (String value : values) {
+            list.add(StringTag.valueOf(value));
+        }
+        return list;
+    }
+
+    private static List<String> readStrings(CompoundTag tag, String key) {
+        ListTag list = tag.getList(key, Tag.TAG_STRING);
+        List<String> values = new ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            values.add(list.getString(i));
+        }
+        return values;
     }
 }

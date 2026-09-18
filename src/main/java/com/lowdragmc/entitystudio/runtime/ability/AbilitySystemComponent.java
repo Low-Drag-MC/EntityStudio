@@ -6,8 +6,12 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
-import com.lowdragmc.entitystudio.core.effects.EffectApplication;
+import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
+import com.lowdragmc.entitystudio.core.effects.ActiveEffects;
+import com.lowdragmc.entitystudio.core.effects.EffectComponent;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -67,7 +71,7 @@ import java.util.Map;
  * decided at the call rather than carried on every entry, and it fits a wire that is one
  * {@code custom} field per component.
  */
-public class AbilitySystemComponent extends ESComponent {
+public class AbilitySystemComponent extends ESComponent implements EffectComponent.EffectTarget {
 
     public static final String TYPE = "ability_system";
 
@@ -88,6 +92,9 @@ public class AbilitySystemComponent extends ESComponent {
     private List<String> attributeSets = new ArrayList<>(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
 
     private final AttributeContainer attributes = new AttributeContainer();
+    private final ActiveEffects effects = new ActiveEffects(this);
+    /** For a chance-to-apply. ⚠️ Rolled on the authority only, which is where {@code canApply} runs. */
+    private static final java.util.Random RANDOM = new java.util.Random();
 
     /**
      * Which abilities this body is granted when it loads — Unreal's {@code DefaultStartingData}
@@ -380,6 +387,9 @@ public class AbilitySystemComponent extends ESComponent {
         // ⚠️ After every grant, not per set: health's ceiling is max health, and the two can arrive
         // from different sets.
         AttributeSets.installVitalsClamps(attributes);
+        // how an additional or overflow effect turns a reference into an effect — the container
+        // itself never looks an asset up, so that all of it stays testable without a library
+        effects.setResolver(this::resolveEffect);
 
         for (String ref : abilityRefs) {
             AbilityDef ability = resolveAbility(ref);
@@ -412,6 +422,12 @@ public class AbilitySystemComponent extends ESComponent {
     private AbilityDef resolveAbility(String ref) {
         PrefabInstance tree = owner() == null ? null : owner().tree();
         return tree == null ? null : tree.assets().ability(ref);
+    }
+
+    @Nullable
+    private EffectDef resolveEffect(String ref) {
+        PrefabInstance tree = owner() == null ? null : owner().tree();
+        return tree == null ? null : tree.assets().effect(ref);
     }
 
     @Nullable
@@ -530,6 +546,118 @@ public class AbilitySystemComponent extends ESComponent {
         return attributes;
     }
 
+    /** Every effect currently on this body. */
+    public ActiveEffects effects() {
+        return effects;
+    }
+
+    /**
+     * ⚠️⚠️ <b>Both sides tick, and only the authority's does anything.</b> A client running the
+     * clock would expire its own copy of a buff a fraction before or after the server did, and every
+     * difference between the two would show as a number that flickers. The client's list is what the
+     * authority last told it.
+     */
+    @Override
+    public void updateTick(float deltaSeconds) {
+        super.updateTick(deltaSeconds);
+        if (isAuthority()) {
+            effects.tick(deltaSeconds);
+        }
+    }
+
+    /**
+     * Applies an effect to this body, at a level, from a context.
+     *
+     * <p>⚠️ <b>Authority only</b> — see {@link #applyEffectToSelf(EffectDef)}.
+     *
+     * @return the active effect's handle, {@code 0} for an instant one, {@code -1} when refused
+     */
+    public int applyEffect(EffectSpec spec, int sourceId) {
+        if (!isAuthority()) {
+            return -1;
+        }
+        int handle = effects.apply(spec, sourceId);
+        if (handle >= 0) {
+            markStateDirty();
+        }
+        return handle;
+    }
+
+    /** Takes an effect off by handle. */
+    public boolean removeEffect(int handle) {
+        if (!isAuthority()) {
+            return false;
+        }
+        boolean removed = effects.remove(handle);
+        if (removed) {
+            markStateDirty();
+        }
+        return removed;
+    }
+
+    // ---- what a component acts through (EffectComponent.EffectTarget) ------------------------
+
+    // ⚠️ ownedTags() is already what this component answers — the union of its local and replicated
+    // tags — so EffectTarget's is satisfied by the method that was already here.
+
+    @Override
+    public void addTag(GameplayTag tag, int count) {
+        // ⚠️ A loose tag, not a replicated one: a tag an effect grants is re-derived on every side
+        // from the effect list, which the authority already replicates. Sending it as well would put
+        // the same tag on the body twice.
+        addLooseTag(tag, count);
+    }
+
+    @Override
+    public void removeTag(GameplayTag tag, int count) {
+        removeLooseTag(tag, count);
+    }
+
+    @Override
+    public boolean apply(EffectSpec spec) {
+        return effects.apply(spec, 0) >= 0;
+    }
+
+    @Override
+    public int removeMatching(GameplayTagQuery query) {
+        return effects.removeMatching(query);
+    }
+
+    @Override
+    public int cancelAbilities(GameplayTagContainer tags) {
+        if (tags == null || tags.isEmpty()) {
+            return 0;
+        }
+        int cancelled = 0;
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            // ⚠️ By the ability's id read as a tag, until M4 gives an ability its own asset tags:
+            // the shape is right and the set it matches against will widen.
+            GameplayTag asTag = GameplayTag.tryOf(spec.def().id());
+            if (spec.isActive() && asTag != null && tags.hasTag(asTag) && endAbility(spec.handle())) {
+                cancelled++;
+            }
+        }
+        return cancelled;
+    }
+
+    @Override
+    public float random() {
+        return RANDOM.nextFloat();
+    }
+
+    @Override
+    public List<ActiveEffect> active() {
+        return effects.list();
+    }
+
+    @Override
+    @Nullable
+    public net.minecraft.world.level.Level level() {
+        PrefabInstance tree = owner() == null ? null : owner().tree();
+        Entity host = tree == null ? null : tree.host();
+        return host == null ? null : host.level();
+    }
+
     /** What gameplay reads — the base seen through every modifier currently on it. */
     public float attribute(String id) {
         return attributes.current(id);
@@ -546,14 +674,7 @@ public class AbilitySystemComponent extends ESComponent {
      * @return true if it applied
      */
     public boolean applyEffectToSelf(EffectDef effect) {
-        if (!isAuthority()) {
-            return false;
-        }
-        boolean applied = EffectApplication.apply(attributes, effect);
-        if (applied) {
-            markStateDirty();
-        }
-        return applied;
+        return effect != null && applyEffect(new EffectSpec(effect, 1, EffectContext.NONE, attributes), 0) >= 0;
     }
 
     // ---- replication: the replicated layer, as one field ----

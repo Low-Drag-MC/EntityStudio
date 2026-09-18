@@ -128,7 +128,7 @@ public final class GasExample {
         EffectDocument.Row row = new EffectDocument.Row();
         row.attribute = AttributeRef.of(AttributeSets.HEALTH);
         row.op = ModOp.ADD_BASE;
-        row.magnitude = -DAMAGE;
+        row.value = -DAMAGE;
         document.rows().add(row);
         return document;
     }
