@@ -220,6 +220,29 @@ class ActiveEffectsTest {
         assertEquals(8f, body.attributes.current(AttributeSets.ARMOR), EPS, "−1 twice");
     }
 
+    /**
+     * ⚠️⚠️ <b>Stacking a multiply, which is where the bias matters.</b> Found by a surviving mutant:
+     * every stacking test used {@link ModOp#ADD_BASE}, whose bias is 0, so
+     * {@code magnitude × stacks} and {@code bias + (magnitude − bias) × stacks} give the same answer
+     * and the arithmetic could not be wrong. A ×1.5 buff at two stacks is <b>×2.0</b> — the fraction
+     * doubles, not the multiplier.
+     */
+    @Test
+    void stackingAMultiplyTakesItsBiasOutFirst() {
+        Body body = new Body();
+        body.attributes.setBase(AttributeSets.MOVE_SPEED, 10f);
+        EffectDef haste = EffectDef.builder("es:haste").lasting(9f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 4)
+                .modifier(EffectModifier.of(AttributeSets.MOVE_SPEED, ModOp.MULTIPLY_ADDITIVE, 1.5f))
+                .build();
+
+        body.effects.apply(EffectSpec.of(haste), 0);
+        assertEquals(15f, body.attributes.current(AttributeSets.MOVE_SPEED), EPS, "one stack: ×1.5");
+        body.effects.apply(EffectSpec.of(haste), 0);
+        assertEquals(20f, body.attributes.current(AttributeSets.MOVE_SPEED), EPS,
+                "⚠️ two stacks: ×2.0, not ×3.0 — the 0.5 doubled, not the 1.5");
+    }
+
     @Test
     void theStackLimitHolds() {
         Body body = new Body();
@@ -353,6 +376,64 @@ class ActiveEffectsTest {
         body.effects.tick(0.1f);
         assertFalse(body.effects.list().getFirst().isInhibited());
         assertEquals(4f, body.attributes.current(AttributeSets.ARMOR), EPS, "back, not reapplied");
+    }
+
+    /**
+     * ⚠️⚠️ <b>And a dormant effect stops granting its tags.</b> Found by a surviving mutant: nothing
+     * checked this, so a suspended stun would have gone on stunning — which is the exact failure
+     * inhibition exists to avoid, hiding inside the mechanism meant to produce it.
+     */
+    @Test
+    void aDormantEffectStopsGrantingItsTags() {
+        Body body = new Body();
+        EffectDef aura = EffectDef.builder("es:aura").infinite()
+                .component(new EffectComponents.GrantTagsToTarget(
+                        GameplayTagContainer.parse(POISONED.name())))
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.EMPTY))
+                .build();
+        body.effects.apply(EffectSpec.of(aura), 0);
+        assertTrue(body.tags.hasTag(POISONED));
+
+        body.tags.add(STUNNED);
+        body.effects.tick(0.1f);
+        assertTrue(body.effects.list().getFirst().isInhibited());
+        assertFalse(body.tags.hasTag(POISONED), "⚠️ a dormant aura grants nothing");
+
+        body.tags.remove(STUNNED);
+        body.effects.tick(0.1f);
+        assertTrue(body.tags.hasTag(POISONED), "and grants it again when it wakes");
+    }
+
+    /**
+     * ⚠️ And a dormant <b>immunity</b> does not protect — the same rule seen from the other side,
+     * and the other thing nothing checked.
+     */
+    @Test
+    void aDormantImmunityDoesNotProtect() {
+        Body body = new Body();
+        EffectDef ward = EffectDef.builder("es:ward").infinite()
+                .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(" + FIRE.name() + ")")))
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.EMPTY))
+                .build();
+        body.effects.apply(EffectSpec.of(ward), 0);
+
+        EffectDef burn = EffectDef.builder("es:burn").lasting(3f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.parse(FIRE.name())))
+                .build();
+        assertEquals(-1, body.effects.apply(EffectSpec.of(burn), 0), "warded");
+
+        body.tags.add(STUNNED);
+        body.effects.tick(0.1f);
+        assertTrue(body.effects.apply(EffectSpec.of(burn), 0) > 0,
+                "⚠️ the ward is dormant, so it protects nothing");
     }
 
     /** And the other one: a removal query takes it off for good. */

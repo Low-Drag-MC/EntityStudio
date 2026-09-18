@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 /**
  * <b>Which body's attribute, read which way, and when</b> — Unreal's
@@ -73,14 +72,6 @@ public record AttributeCapture(AttributeRef attribute, Side side, Calculation ca
             return MAGNITUDE;
         }
     }
-
-    public static final Codec<AttributeCapture> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            AttributeRef.CODEC.optionalFieldOf("attribute", AttributeRef.EMPTY).forGetter(AttributeCapture::attribute),
-            Side.CODEC.optionalFieldOf("side", Side.TARGET).forGetter(AttributeCapture::side),
-            Calculation.CODEC.optionalFieldOf("calculation", Calculation.MAGNITUDE)
-                    .forGetter(AttributeCapture::calculation),
-            Codec.BOOL.optionalFieldOf("snapshot", true).forGetter(AttributeCapture::snapshot)
-    ).apply(instance, AttributeCapture::new));
 
     public AttributeCapture {
         attribute = attribute == null ? AttributeRef.EMPTY : attribute;
