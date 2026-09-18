@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
@@ -103,6 +104,33 @@ public final class JumpToMove extends LayeredMove {
         move.jumpHeight = height;
         move.duration = seconds;
         return move;
+    }
+
+    /**
+     * <b>The hang, as a fraction of the duration</b> — a {@link #timeMapping} that holds the middle
+     * of the arc still for that long.
+     *
+     * <p>Two keys at the same value across the middle: the pace along the arc stops there while the
+     * clock does not, so the body sits at whatever point of the arc the flat section names — the
+     * peak, because the flat is centred.
+     *
+     * <p>Here rather than on the node that exposes it, because "how much of the arc is spent at the
+     * top" is a property of the move: a command, a node and a recipe that each derived their own
+     * curve from the same number would be three chances to derive it differently.
+     *
+     * @return null below a twentieth, where the two middle keys would collide and a curve that is
+     *         linear anyway would cost a serialised curve on every correction
+     */
+    @Nullable
+    public static BlendCurve hangCurve(float hang) {
+        float held = Math.max(0f, Math.min(0.95f, hang));
+        if (held < 0.05f) {
+            return null;
+        }
+        float opens = (1f - held) * 0.5f;
+        return new BlendCurve(Interpolation.LINEAR,
+                new float[]{0f, opens, 1f - opens, 1f},
+                new float[]{0f, 0.5f, 0.5f, 1f});
     }
 
     @Override

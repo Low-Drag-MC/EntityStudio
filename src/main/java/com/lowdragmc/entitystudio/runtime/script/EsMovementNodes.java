@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
@@ -183,7 +181,18 @@ public class EsMovementNodes {
             move.jumpHeight = Math.max(0f, ctx.getInput("height", Float.class, 2f));
             move.jumpDistance = ctx.getInput("distance", Float.class, 0f);
             move.duration = Math.max(1e-3f, ctx.getInput("duration", Float.class, 0.8f));
-            move.timeMapping = hangCurve(ctx.getInput("hang", Float.class, 0.4f));
+            move.timeMapping = JumpToMove.hangCurve(ctx.getInput("hang", Float.class, 0.4f));
+
+            // ⚠️ An arc with no extent is not an arc, and it is emphatically not "hold this body
+            // still for the duration" — which is what queueing it would do, because the move
+            // overrides the velocity for as long as it runs. Answering "no" is what lets a launch
+            // height come off a notify's payload and be ZERO for the stages that do not launch,
+            // with no branch in the graph to say so.
+            if (move.jumpHeight <= 0f && move.jumpDistance == 0f) {
+                ctx.setOutput("launched", false);
+                ctx.flow("next");
+                return;
+            }
 
             Vector3f aim = ctx.getInput("direction", Vector3f.class, null);
             if (aim != null && (aim.x != 0f || aim.z != 0f)) {
@@ -193,26 +202,6 @@ public class EsMovementNodes {
             ctx.setOutput("launched", queue(entity, move, "Launch Entity"));
             ctx.flow("next");
         }
-    }
-
-    /**
-     * A time-mapping curve that holds the middle of the arc still for {@code hang} of the duration.
-     *
-     * <p>Two keys at the same value across the middle: the pace along the arc stops there while the
-     * clock does not, so the body sits at whatever point of the arc the flat section names — the
-     * peak, because the flat is centred. Null below a tick's worth, where the two middle keys would
-     * collide and a curve that is linear anyway costs a serialised curve per correction.
-     */
-    @Nullable
-    private static BlendCurve hangCurve(float hang) {
-        float held = Math.max(0f, Math.min(0.95f, hang));
-        if (held < 0.05f) {
-            return null;
-        }
-        float opens = (1f - held) * 0.5f;
-        return new BlendCurve(Interpolation.LINEAR,
-                new float[]{0f, opens, 1f - opens, 1f},
-                new float[]{0f, 0.5f, 0.5f, 1f});
     }
 
     /**

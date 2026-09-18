@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -808,6 +809,32 @@ public final class SwordInputExample {
         // invulnerability after a hit, which is longer than the gap between two stages of this chain,
         // so without this the second swing of every chain lands on nothing.
         setInputConstant(damage, "bypassCooldown", true);
+
+        // ---- and the knock-up, off the same window's payload
+        //
+        // ⚠️⚠️ NO branch, and that is the point of reading the height off the notify: every stage of
+        // the chain runs these two nodes, and the ones that do not launch carry a zero — which
+        // Launch Entity answers by doing nothing. Which swing throws a body into the air is then an
+        // edit on the montage beside its animation (SwordCharacterExample.FINISHER_LAUNCH), exactly
+        // as the damage above it is, rather than a shape in this graph that has to be found and
+        // understood before it can be changed.
+        //
+        // ⚠️ Behind the same authority branch as the damage. A layered move a client started on its
+        // own is one the next correction removes, so the victim would twitch and drop.
+        NodeModel throwUp = addNode(model, EsMovementNodes.LaunchEntity.class,
+                new Vector2f(1000, y + 800));
+        NodeModel height = addNode(model, EsCombatNodes.GetHitPayload.class,
+                new Vector2f(660, y + 1000));
+        setInputConstant(height, "key", CharacterExample.LAUNCH_KEY);
+        setInputConstant(height, "fallback", 0f);
+        wire(model, damage, "next", throwUp, "trigger");
+        wire(model, hit, "target", throwUp, "target");
+        wire(model, height, "number", throwUp, "height");
+        // Held at the top for most of the arc — the window the next hit of a chain lands in, and
+        // what separates a knock-up from a body that is simply thrown. A little under a second: long
+        // enough to be a beat, short enough that the victim is staggered rather than removed.
+        setInputConstant(throwUp, "hang", 0.45f);
+        setInputConstant(throwUp, "duration", 0.9f);
     }
 
     // ---- pieces ----

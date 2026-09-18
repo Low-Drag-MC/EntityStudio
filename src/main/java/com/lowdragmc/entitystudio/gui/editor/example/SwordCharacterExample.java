@@ -501,7 +501,7 @@ public final class SwordCharacterExample {
                 float open = Math.max(0f, Math.min(set.comboWindows().get(i), duration - LIGHT_BLEND_OUT - 0.05f));
                 notifies.add(window(at + open, duration - LIGHT_BLEND_OUT - open, COMBO_WINDOW));
             }
-            notifies.add(hitWindow(at, duration, set.lightHits().get(i), LIGHT_DAMAGE));
+            notifies.add(hitWindow(at, duration, set.lightHits().get(i), LIGHT_DAMAGE, 0f));
             at += duration;
         }
         Montage montage = new Montage(name + LIGHT, Montage.DEFAULT_GROUP,
@@ -527,11 +527,16 @@ public final class SwordCharacterExample {
      * {@value #DAMAGE_WINDOW} — the scenario's combo markers, a script's "the blade is live" — goes
      * on working.
      */
-    private static NotifyEvent hitWindow(float sectionStart, float duration, float hit, float damage) {
+    private static NotifyEvent hitWindow(float sectionStart, float duration, float hit, float damage,
+                                         float launch) {
         float start = Math.max(0f, hit - HIT_LEAD);
         float length = Math.min(HIT_LENGTH, Math.max(0.05f, duration - start));
         AttackNotify attack = new AttackNotify(DAMAGE_WINDOW);
         attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(damage));
+        // written even when it is zero, so that a window which forgot to say is indistinguishable
+        // from one that said "no launch" — the graph's fallback is 0 either way, and an author
+        // reading the notify sees the knob rather than its absence
+        attack.setPayload(CharacterExample.LAUNCH_KEY, String.valueOf(launch));
         return NotifyEvent.state(0, sectionStart + start, length, 0, attack);
     }
 
@@ -539,6 +544,16 @@ public final class SwordCharacterExample {
     private static final float LIGHT_DAMAGE = 3f;
     private static final float HEAVY_DAMAGE = 6f;
     private static final float FINISHER_DAMAGE = 8f;
+
+    /**
+     * <b>How high the finisher throws what it hits</b>, in blocks — and only the finisher.
+     *
+     * <p>Two and a bit blocks is a body clearly off the ground and still on the screen. The light
+     * stages and the heavy carry a zero, which is what makes the finisher read as the end of a
+     * chain rather than as a fourth swing: the payload is the same on every window, and this is the
+     * one that is not nothing.
+     */
+    private static final float FINISHER_LAUNCH = 2.2f;
 
     /**
      * The heavy, and the finisher out of the first light stage when the set has one — two sections.
@@ -557,7 +572,7 @@ public final class SwordCharacterExample {
                 AssetLookup.findByRef(ClipResource.INSTANCE, heavyRef));
         segments.add(new MontageSegment(heavyRef, 0f, heavyDuration));
         sections.add(new MontageSection(HEAVY_SECTION, 0f));
-        notifies.add(hitWindow(0f, heavyDuration, set.heavyHit(), HEAVY_DAMAGE));
+        notifies.add(hitWindow(0f, heavyDuration, set.heavyHit(), HEAVY_DAMAGE, 0f));
         if (finisher) {
             // ⚠️ The heavy's own combo window, which no light stage has: a second press inside it
             // QUEUES the finisher (Set Next Section) instead of cutting the heavy short, so the
@@ -579,7 +594,8 @@ public final class SwordCharacterExample {
                     AssetLookup.findByRef(ClipResource.INSTANCE, finisherRef));
             segments.add(new MontageSegment(finisherRef, heavyDuration, finisherDuration));
             sections.add(new MontageSection(FINISHER_SECTION, heavyDuration));
-            notifies.add(hitWindow(heavyDuration, finisherDuration, set.finisherHit(), FINISHER_DAMAGE));
+            notifies.add(hitWindow(heavyDuration, finisherDuration, set.finisherHit(),
+                    FINISHER_DAMAGE, FINISHER_LAUNCH));
             notifies.add(cancelWindow(heavyDuration + set.finisherHit(),
                     heavyDuration + finisherDuration));
         }

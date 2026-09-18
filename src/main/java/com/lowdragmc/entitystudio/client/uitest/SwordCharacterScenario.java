@@ -98,6 +98,7 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String TARGET_BLAMED = "es.sword.target.blamed";
     private static final String TARGET_MESSAGE = "es.sword.target.message";
     private static final String TARGET_PUSHED = "es.sword.target.pushed";
+    private static final String TARGET_LENT = "es.sword.target.lent";
     /**
      * What a light stage's window carries as its {@code damage} payload — the same number
      * {@code SwordCharacterExample} writes onto the notify. Spelled here rather than imported,
@@ -579,6 +580,8 @@ public class SwordCharacterScenario implements UIScenario {
                 sc.put(TARGET_MESSAGE, source == null ? ""
                         : source.getLocalizedDeathMessage(pig).getString());
                 sc.put(TARGET_PUSHED, pig.getDeltaMovement().horizontalDistance());
+                sc.put(TARGET_LENT,
+                        com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers.isLent(pig));
             });
             g.check("it lost exactly what the notify's payload said", ctx -> {
                 float lost = ctx.get(TARGET_LOST);
@@ -601,6 +604,17 @@ public class SwordCharacterScenario implements UIScenario {
                 double pushed = ctx.get(TARGET_PUSHED);
                 ctx.log("the pig was moving at " + pushed + " right after the hit");
                 return pushed > 0.05;
+            });
+            // ⚠️⚠️ And it was NOT thrown into the air, which is the half of the launch that has no
+            // visible effect and so would never be noticed: a light stage's window carries a launch
+            // height of zero, and Launch Entity answers a zero by doing nothing. Were that wrong,
+            // every swing of the chain would knock its target up — and, worse, every ordinary mob
+            // the blade touched would be lent a mover it never gave back, so vanilla would stop
+            // moving it for the rest of its life.
+            g.check("but it was not thrown up: a light stage's window carries no launch", ctx -> {
+                boolean lent = ctx.get(TARGET_LENT);
+                ctx.log("lent a mover by the hit: " + lent);
+                return !lent;
             });
             g.screenshot("96_sword_hit");
             g.timeoutMs(10_000).waitUntil("the swing is over", ctx -> idle(playerBlueprint(ctx)));

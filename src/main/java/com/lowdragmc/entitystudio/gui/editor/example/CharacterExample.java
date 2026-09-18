@@ -176,6 +176,16 @@ public final class CharacterExample {
      * with {@code Get Hit Payload}. One name, written once, read once.
      */
     public static final String DAMAGE_KEY = "damage";
+    /**
+     * <b>How high that window's hit throws what it hits</b>, in blocks — 0 for a swing that does not.
+     *
+     * <p>The same idea as {@link #DAMAGE_KEY} and for the same reason: which swing of a chain is the
+     * one that knocks a body into the air is a property of <i>that swing</i>, so it is authored on
+     * the notify beside the animation rather than as a branch in the script. The graph reads it with
+     * one {@code Get Hit Payload} and hands it to one {@code Launch Entity}, which does nothing for a
+     * height of zero — so every stage runs the same three nodes and only the numbers differ.
+     */
+    public static final String LAUNCH_KEY = "launch";
     /** The sound the attack's Play Sound notify makes as the swing starts — a registered vanilla sound. */
     public static final String ATTACK_SOUND = "minecraft:entity.player.attack.sweep";
     /** The Photon FX the attack's Play Effect notify spawns at the body: the project's {@code photon/fx/test.fx}. */
