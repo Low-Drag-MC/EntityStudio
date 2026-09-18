@@ -62,7 +62,15 @@ public class EsMovementNodes {
     public static void init() {
     }
 
-    /** Who the node was aimed at: the pin, else the target of the hit this run is answering. */
+    /**
+     * Who the node was aimed at.
+     *
+     * <p>Three answers, in order: the pin, the target of the hit this run is answering, and — when
+     * there is no hit — <b>the script's own body</b>. The last is Unreal's {@code self} default and
+     * it is what makes these nodes usable outside combat: a jump pad, a leap, a dash are all "push
+     * me", and a node that could only ever push somebody else would need a Get Host Entity wired
+     * into it to say the obvious. {@code Apply Damage} resolves its attacker the same way round.
+     */
     @Nullable
     private static Entity victim(ExecContext ctx) {
         Entity wired = ctx.getInput("target", Entity.class, null);
@@ -70,8 +78,14 @@ public class EsMovementNodes {
             return wired;
         }
         ScriptContext context = EsScriptEnv.contextOf(ctx);
-        Hit hit = context == null ? null : context.extra(Hit.class);
-        return hit == null ? null : hit.target();
+        if (context == null) {
+            return null;
+        }
+        Hit hit = context.extra(Hit.class);
+        if (hit != null && hit.target() != null) {
+            return hit.target();
+        }
+        return context.hostEntity();
     }
 
     /**
