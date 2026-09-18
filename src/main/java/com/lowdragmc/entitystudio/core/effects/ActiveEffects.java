@@ -82,6 +82,12 @@ public final class ActiveEffects {
             }
         }
 
+        // ⚠️ Every application tells the components it happened, whatever the duration — see
+        // EffectComponent.onApplied for why that is a different moment from onAdded.
+        for (EffectComponent component : def.components()) {
+            component.onApplied(target, spec);
+        }
+
         if (def.duration() == EffectDuration.INSTANT) {
             execute(spec, 1);
             for (EffectComponent component : def.components()) {
@@ -361,7 +367,19 @@ public final class ActiveEffects {
         }
     }
 
+    /**
+     * ⚠️⚠️⚠️ <b>A periodic effect's modifiers never enter the aggregators.</b> They are what each
+     * tick <i>executes</i> — Unreal says so in the component header ({@code GameplayEffectComponent.h:58},
+     * {@code GameplayEffect.cpp:3625}) and doc 33 §4.3 copies it down.
+     *
+     * <p>Doing both is the natural mistake and it double-counts: a poison whose tick takes two health
+     * would also hold a standing −2 on it, so the first tick appears to take four. That is exactly
+     * what this did before the test caught it.
+     */
     private void addModifiers(ActiveEffect effect) {
+        if (effect.def().isPeriodic()) {
+            return;
+        }
         AttributeContainer attributes = target.attributes();
         EffectSpec spec = effect.spec();
         for (EffectModifier modifier : effect.def().modifiers()) {

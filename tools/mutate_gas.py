@@ -131,8 +131,9 @@ MUTATIONS = [
     (FX_SUITE,
      "an instant effect adds a modifier instead of moving the base",
      FX + "EffectApplication.java",
-     "            target.setBase(attribute, applyToBase(target.base(attribute), modifier.op(), modifier.magnitude()));",
-     "            target.addModifier(1, attribute, modifier.op(), modifier.magnitude());"),
+     "            target.setBase(attribute, applyToBase(target.base(attribute), modifier.op(),\n"
+     "                    spec.magnitudeOf(modifier, target)));",
+     "            target.addModifier(1, attribute, modifier.op(), spec.magnitudeOf(modifier, target));"),
     (FX_SUITE,
      "the instant arithmetic is the aggregation one, so a 1.5 multiply adds half",
      FX + "EffectApplication.java",
@@ -158,15 +159,16 @@ MUTATIONS = [
     (CODEC_SUITE,
      "the operator is written by ordinal, which reordering the enum would then change the meaning of",
      CODEC,
-     "                    each.putString(\"op\", modifier.op().name());",
-     "                    each.putInt(\"op\", modifier.op().ordinal());"),
+     "            each.putString(\"op\", modifier.op().name());",
+     "            each.putInt(\"op\", modifier.op().ordinal());"),
     (CODEC_SUITE,
      "an unknown operator loses its whole line rather than degrading",
      CODEC,
-     "            modifiers.add(new EffectModifier(",
-     "            if (each.contains(\"op\") && ModOp.byName(each.getString(\"op\")) == ModOp.ADD_BASE\n"
-     "                    && !each.getString(\"op\").equals(\"ADD_BASE\")) continue;\n"
-     "            modifiers.add(new EffectModifier("),
+     "            modifiers.add(readModifier(modifiersTag.getCompound(i)));",
+     "            CompoundTag line = modifiersTag.getCompound(i);\n"
+     "            if (line.contains(\"op\") && ModOp.byName(line.getString(\"op\")) == ModOp.ADD_BASE\n"
+     "                    && !line.getString(\"op\").equals(\"ADD_BASE\")) continue;\n"
+     "            modifiers.add(readModifier(line));"),
 ]
 
 GAMETEST_MUTATIONS = [
@@ -192,8 +194,8 @@ GAMETEST_MUTATIONS = [
      "                { }"),
     ("a client may apply an effect, so an attribute is changed on a copy that does not decide",
      ASC,
-     "        if (!isAuthority()) {\n            return false;\n        }\n        boolean applied = EffectApplication.apply(attributes, effect);",
-     "        boolean applied = EffectApplication.apply(attributes, effect);"),
+     "        if (!isAuthority()) {\n            return -1;\n        }\n        int handle = effects.apply(spec, sourceId);",
+     "        int handle = effects.apply(spec, sourceId);"),
     # ⚠️ Two forms of this were EQUIVALENT before this one, and both are worth not repeating:
     #   * deleting the node's `if (def == null)` branch — a null falls straight through to
     #     `applyEffectToSelf(null)`, which refuses it anyway, so only the warning is lost and no

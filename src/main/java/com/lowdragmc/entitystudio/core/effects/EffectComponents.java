@@ -177,12 +177,12 @@ public final class EffectComponents {
             return KIND;
         }
 
+        /** ⚠️ On every application, not only a lasting one: an instant stun still interrupts. */
         @Override
-        public boolean onAdded(EffectTarget target, ActiveEffect active) {
+        public void onApplied(EffectTarget target, EffectSpec spec) {
             if (!tags.isEmpty()) {
                 target.cancelAbilities(tags);
             }
-            return true;
         }
     }
 
@@ -220,12 +220,12 @@ public final class EffectComponents {
             return KIND;
         }
 
+        /** ⚠️ On every application: an antidote is usually instant, and would never fire otherwise. */
         @Override
-        public boolean onAdded(EffectTarget target, ActiveEffect active) {
+        public void onApplied(EffectTarget target, EffectSpec spec) {
             if (query != null && !query.isEmpty()) {
                 target.removeMatching(query);
             }
-            return true;
         }
     }
 

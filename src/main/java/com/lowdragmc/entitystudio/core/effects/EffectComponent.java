@@ -45,7 +45,20 @@ public interface EffectComponent {
     }
 
     /**
-     * The effect has been added.
+     * The effect applied — <b>whatever its duration</b>. Unreal's {@code OnGameplayEffectApplied}.
+     *
+     * <p>⚠️⚠️ This and {@link #onAdded} are not the same moment, and the difference is the thing
+     * that is easy to get wrong: an <b>instant</b> effect never becomes active, so it never gets an
+     * {@code onAdded} — it lands and is over. A rule that has to happen on every application (remove
+     * other effects, cancel abilities) belongs here; a rule about the effect's <i>life on the body</i>
+     * (hold a tag, be inhibited) belongs there. Putting "remove other effects" in {@code onAdded} is
+     * an antidote that only works if it is a lasting antidote, which is a bug a test found.
+     */
+    default void onApplied(EffectTarget target, EffectSpec spec) {
+    }
+
+    /**
+     * The effect has been added to the body — lasting effects only, since an instant one never is.
      *
      * @return ⚠️ <b>false to inhibit it</b> — it stays on the body, dormant, and its modifiers do
      *         not count. This is how "while stunned, your regeneration is suspended" works without
