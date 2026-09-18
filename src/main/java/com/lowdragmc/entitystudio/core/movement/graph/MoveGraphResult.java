@@ -64,22 +64,21 @@ public final class MoveGraphResult {
     /**
      * Folds the proposal into the solver's own object.
      *
-     * <p>{@code delta} is written alongside the velocity for the reason {@code MoveSolver.merge}
-     * gives: the executor sweeps the delta and the state takes the velocity, so a body that moved by
-     * one number and reported the other is a body whose animation and displacement disagree.
+     * <p>⚠️ No {@code delta}: a layered move's contribution is mixed as a <b>velocity</b>
+     * ({@code LayeredMoveGroup.mix}) and the solver derives the displacement once, after mixing, in
+     * {@code MoveSolver.merge}. Writing one here would be a number nothing reads — and the day it is
+     * read, it would be this source's alone rather than the combination's.
      *
      * @param modes  the graph's declared mode ids, indexed by {@link #MODE}
      * @return whether this source contributed at all
      */
-    public static boolean applyTo(float[] block, int offset, ProposedMove out, float dt,
-                                  String[] modes) {
+    public static boolean applyTo(float[] block, int offset, ProposedMove out, String[] modes) {
         if (!(block[offset + CONTRIBUTED] > 0.5f)) {
             return false;
         }
         out.velocity.set(block[offset + VELOCITY_X],
                 block[offset + VELOCITY_Y],
                 block[offset + VELOCITY_Z]);
-        out.delta.set(out.velocity).mul(dt);
         out.angularYaw = block[offset + ANGULAR_YAW];
         out.angularPitch = block[offset + ANGULAR_PITCH];
         out.angularRoll = block[offset + ANGULAR_ROLL];

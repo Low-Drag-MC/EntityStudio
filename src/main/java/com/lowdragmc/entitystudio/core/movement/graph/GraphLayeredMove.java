@@ -51,7 +51,7 @@ public final class GraphLayeredMove extends LayeredMove {
     private float[] parameters = EMPTY;
 
     /** What the graph keeps between ticks. Part of the state, so it rolls back and replicates. */
-    private float[] state = EMPTY;
+    private float[] carried = EMPTY;
 
     private static final float[] EMPTY = new float[0];
 
@@ -71,7 +71,7 @@ public final class GraphLayeredMove extends LayeredMove {
         GraphLayeredMove move = new GraphLayeredMove();
         move.graphRef = graph.ref();
         move.parameters = graph.newParameters();
-        move.state = graph.newState();
+        move.carried = graph.newState();
         move.mixMode = graph.mixMode();
         move.priority = graph.priority();
         move.duration = graph.defaultDuration();
@@ -86,10 +86,6 @@ public final class GraphLayeredMove extends LayeredMove {
         if (index >= 0 && index < parameters.length) {
             parameters[index] = value;
         }
-    }
-
-    public float parameter(int index) {
-        return index >= 0 && index < parameters.length ? parameters[index] : 0f;
     }
 
     @Override
@@ -117,13 +113,13 @@ public final class GraphLayeredMove extends LayeredMove {
         // generating, so a replay resuming from a snapshot taken mid-move arrives here with elapsed
         // already past zero and does not start the move over.
         if (elapsed == 0f && graph.hasStartRule()) {
-            graph.runStart(withState(), ctx, regs, this.state);
+            graph.runStart(withState(), ctx, regs, carried);
         }
 
         graph.runGenerate(withState(), ctx, regs, results);
-        boolean contributed = MoveGraphResult.applyTo(results, 0, out, input.dt, graph.modes());
+        boolean contributed = MoveGraphResult.applyTo(results, 0, out, graph.modes());
         // the new state, which is the second half of the answer — see MoveGraphResult
-        System.arraycopy(results, MoveGraphResult.SIZE, this.state, 0, this.state.length);
+        System.arraycopy(results, MoveGraphResult.SIZE, carried, 0, carried.length);
         return contributed;
     }
 
@@ -136,11 +132,11 @@ public final class GraphLayeredMove extends LayeredMove {
      * is which and emits the right index; at run time they are the same array.
      */
     private float[] withState() {
-        if (combined.length != parameters.length + state.length) {
-            combined = new float[parameters.length + state.length];
+        if (combined.length != parameters.length + carried.length) {
+            combined = new float[parameters.length + carried.length];
         }
         System.arraycopy(parameters, 0, combined, 0, parameters.length);
-        System.arraycopy(state, 0, combined, parameters.length, state.length);
+        System.arraycopy(carried, 0, combined, parameters.length, carried.length);
         return combined;
     }
 
@@ -191,8 +187,8 @@ public final class GraphLayeredMove extends LayeredMove {
             if (parameters.length != bound.parameterCount()) {
                 parameters = java.util.Arrays.copyOf(parameters, bound.parameterCount());
             }
-            if (state.length != bound.stateCount()) {
-                state = java.util.Arrays.copyOf(state, bound.stateCount());
+            if (carried.length != bound.stateCount()) {
+                carried = java.util.Arrays.copyOf(carried, bound.stateCount());
             }
             allocate(bound);
         }
@@ -204,7 +200,7 @@ public final class GraphLayeredMove extends LayeredMove {
         ctx = MoveGraphContext.newBlock();
         regs = new float[graph.registerCount()];
         results = new float[MoveGraphResult.SIZE + graph.stateCount()];
-        combined = new float[parameters.length + state.length];
+        combined = new float[parameters.length + carried.length];
     }
 
     @Nullable
@@ -228,8 +224,8 @@ public final class GraphLayeredMove extends LayeredMove {
         for (float parameter : parameters) {
             out.f32(parameter);
         }
-        out.varInt(state.length);
-        for (float value : state) {
+        out.varInt(carried.length);
+        for (float value : carried) {
             out.f32(value);
         }
     }
@@ -242,15 +238,15 @@ public final class GraphLayeredMove extends LayeredMove {
         for (int i = 0; i < parameters.length; i++) {
             parameters[i] = in.f32();
         }
-        state = new float[Math.max(0, in.varInt())];
-        for (int i = 0; i < state.length; i++) {
-            state[i] = in.f32();
+        carried = new float[Math.max(0, in.varInt())];
+        for (int i = 0; i < carried.length; i++) {
+            carried[i] = in.f32();
         }
         // re-resolved on the next tick against whatever library this side has
         bound = null;
         boundTo = null;
         failedToBind = false;
-        combined = new float[parameters.length + state.length];
+        combined = new float[parameters.length + carried.length];
     }
 
     @Override
@@ -258,7 +254,7 @@ public final class GraphLayeredMove extends LayeredMove {
         GraphLayeredMove copy = copyBase(new GraphLayeredMove());
         copy.graphRef = graphRef;
         copy.parameters = parameters.clone();
-        copy.state = state.clone();
+        copy.carried = carried.clone();
         copy.combined = combined.clone();
         // ⚠️ The binding is carried but the scratch is not shared: a snapshot and the live move must
         // not write into each other's registers, which is the same rule LayeredMove.copy states

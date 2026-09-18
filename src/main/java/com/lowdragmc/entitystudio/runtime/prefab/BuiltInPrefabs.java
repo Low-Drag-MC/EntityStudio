@@ -5,7 +5,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -69,10 +68,5 @@ public final class BuiltInPrefabs {
 
     public static synchronized boolean has(@Nullable ResourceLocation id) {
         return id != null && BY_ID.containsKey(id);
-    }
-
-    /** The ids registered, for the completeness guard and for a diagnostic. */
-    public static synchronized Set<ResourceLocation> ids() {
-        return Set.copyOf(BY_ID.keySet());
     }
 }

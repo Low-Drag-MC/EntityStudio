@@ -427,7 +427,9 @@ final class ExprCompiler {
         String reading = node.stringOption("reading", "");
         int slot = com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext.slotOf(reading);
         if (slot < 0) {
-            report.error(node.id(), "nothing about a moving body is called '" + reading + "'");
+            report.error(node.id(), "nothing about a moving body is called '" + reading
+                    + "'. It reads: " + String.join(", ", new java.util.TreeSet<>(
+                            com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext.readings())));
             failed = true;
             return constReg(0f);
         }
