@@ -644,6 +644,24 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * <b>Ends every layered move at once</b> — "stop being moved by anything but yourself".
+     *
+     * <p>⚠️ A montage's own travel included, and that is the honest meaning rather than an oversight:
+     * a parry that interrupts a knock-up is also interrupting whatever lunge was carrying the body,
+     * and a cancel that quietly spared some kinds would be a cancel that does not cancel. Something
+     * that wants to end one kind has {@link #cancelLayeredMoves}, and something that wants to end
+     * the exact move it started has {@link #cancelLayeredMove}.
+     */
+    public boolean clearLayeredMoves() {
+        if (state.layered.isEmpty()) {
+            return false;
+        }
+        state.layered.clear();
+        markStateDirty();
+        return true;
+    }
+
+    /**
      * <b>Asks the request stream to carry a montage's travel</b> — the predicting owner's way of
      * queueing a {@link MontageRootMotionMove}, so that the server queues the same move when it
      * simulates the same request, rather than k ticks later when the montage's own RPC arrives
