@@ -201,6 +201,12 @@ class PrefabAssetsGuardTest {
         }
 
         @Override
+        public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
+            asked.add("effect");
+            return null;
+        }
+
+        @Override
         public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
             asked.add("skeleton");
             return null;

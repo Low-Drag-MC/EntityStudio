@@ -96,10 +96,19 @@ public final class AssetFile {
         }
 
         private final String type;
-        private final Function<CompoundTag, T> decode;
+        private final java.util.function.BiFunction<String, CompoundTag, T> decode;
         private final Map<String, Entry<T>> parsed = new HashMap<>();
 
         public Cache(String type, Function<CompoundTag, T> decode) {
+            this(type, (ref, data) -> decode.apply(data));
+        }
+
+        /**
+         * For an asset whose <b>identity is its file name</b> — a gameplay effect, whose id is the
+         * reference that names it rather than a field inside the payload. Renaming such a file
+         * renames the thing, and nothing in it has to be kept in agreement.
+         */
+        public Cache(String type, java.util.function.BiFunction<String, CompoundTag, T> decode) {
             this.type = type;
             this.decode = decode;
         }
@@ -116,7 +125,7 @@ public final class AssetFile {
                 return known.asset();
             }
             CompoundTag data = read(file, type);
-            T asset = data == null ? null : decode.apply(data);
+            T asset = data == null ? null : decode.apply(ref, data);
             if (asset != null) {
                 parsed.put(ref, new Entry<>(modified, asset));
             }

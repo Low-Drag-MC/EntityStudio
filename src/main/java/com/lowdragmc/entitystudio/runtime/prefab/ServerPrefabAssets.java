@@ -65,6 +65,16 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<Skeleton> skeletons =
             new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>("es_skeleton",
                     com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec::read);
+    /**
+     * And a gameplay effect, which is the most server-side asset there is: every attribute it moves
+     * is the authority's number, and a client that applied one would be overwritten by the next
+     * update. ⚠️ Decoded with the reference, because an effect's id <b>is</b> its file name.
+     */
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<
+            com.lowdragmc.entitystudio.core.effects.EffectDef> effects =
+            new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>(
+                    com.lowdragmc.entitystudio.runtime.asset.EffectCodec.TYPE,
+                    com.lowdragmc.entitystudio.runtime.asset.EffectCodec::read);
 
     /**
      * The template tree of a prefab.
@@ -106,6 +116,13 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     @Override
     public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
         return montages.get(ref);
+    }
+
+    /** A gameplay effect, read from its file — see the field for why this is a server-side asset. */
+    @Nullable
+    @Override
+    public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
+        return effects.get(ref);
     }
 
     // ---- everything below is client-only, on purpose ----

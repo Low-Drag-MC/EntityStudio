@@ -134,6 +134,19 @@ public final class EditorAssetBridge {
             return AssetLookup.findByRef(MontageResource.INSTANCE, ref);
         }
 
+        /**
+         * ⚠️ Built from the document each time rather than cached: the editor's copy of an effect is
+         * the one an author is editing, so a preview has to see the edit they just made. The server
+         * caches by file timestamp instead, because nobody is typing into its copy.
+         */
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
+            ensureLibrary();
+            var document = AssetLookup.findByRef(EffectResource.INSTANCE, ref);
+            return document == null ? null : document.toDef(ref);
+        }
+
         @Nullable
         @Override
         public CompoundTag blueprintIr(String ref) {

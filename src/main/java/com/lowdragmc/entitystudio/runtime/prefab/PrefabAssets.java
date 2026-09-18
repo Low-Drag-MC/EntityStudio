@@ -202,6 +202,19 @@ public final class PrefabAssets {
             return null;
         }
 
+        /**
+         * A gameplay effect (doc 33 §4.3), by reference — the noun damage, a buff, a cooldown and
+         * the cost of an ability are all spelled as.
+         *
+         * <p>⚠️ Resolved <b>on demand and cached by reference</b>, never by walking the library:
+         * the one time this project read a whole asset kind eagerly it cost eleven seconds on the
+         * render thread at the first reference. The effect's id is the reference that named it.
+         */
+        @Nullable
+        default com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
+            return null;
+        }
+
         /** Human-readable form of a reference, for labels. The raw reference is a fine fallback. */
         default String displayName(String ref) {
             return ref;
@@ -396,6 +409,12 @@ public final class PrefabAssets {
             @Override
             public CompoundTag script(String ref) {
                 return isBlank(ref) ? null : inner.script(ref);
+            }
+
+            @Nullable
+            @Override
+            public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
+                return isBlank(ref) ? null : inner.effect(ref);
             }
 
             @Nullable
