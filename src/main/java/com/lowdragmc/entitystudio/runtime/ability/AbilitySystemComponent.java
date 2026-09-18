@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
@@ -112,6 +116,16 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
      * be granted the same ability twice, and the two run and end independently.
      */
     private final Map<Integer, AbilityActivation> activations = new HashMap<>(0);
+    /**
+     * What the abilities currently running have said may not start — the union of their
+     * {@code blockAbilitiesWithTag}, rebuilt whenever one ends.
+     *
+     * <p>⚠️ Separate from the body's own tags on purpose. These are not something the body
+     * <i>holds</i> — nothing should see them in {@code ownedTags()}, no effect should match them,
+     * and no author should be able to add one by hand. They are a question one ability asks about
+     * another, and Unreal keeps them in their own container for the same reason.
+     */
+    private final GameplayTagContainer blockedAbilityTags = new GameplayTagContainer();
     private int nextHandle = 1;
 
     private final GameplayTagCountContainer localTags = new GameplayTagCountContainer();
@@ -556,7 +570,7 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
      */
     public boolean tryActivateAbility(int handle) {
         AbilitySpec spec = ability(handle);
-        if (spec == null || spec.isActive()) {
+        if (spec == null || spec.isActive() || !canActivateAbility(handle)) {
             return false;
         }
         AbilityActivation activation = AbilityActivation.of(this, spec);
@@ -569,6 +583,15 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
                             + "nothing to run — open the asset and add one", spec.def().id());
             return false;
         }
+        AbilitySettings settings = spec.def().settings();
+        // ⚠️⚠️ <b>The order here is Unreal's and it is load-bearing</b>
+        // ({@code GameplayAbility.cpp:940-1018}): the owned tags go on, then this ability cancels and
+        // blocks what it is going to, and only THEN does it count as running. Counting it first
+        // means a cancel set that matches its own asset tags cancels the ability that is starting.
+        for (GameplayTag tag : settings.activationOwnedTags()) {
+            addLooseTag(tag);
+        }
+        applyCancelAndBlock(settings);
         spec.setActive(true);
         activations.put(handle, activation);
         activation.start();
@@ -579,6 +602,174 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
             finish(handle);
         }
         return true;
+    }
+
+    /**
+     * <b>Whether the gates let it start</b> — Unreal's {@code CanActivateAbility}
+     * ({@code GameplayAbility.cpp:457}), in its order: <b>cooldown → cost → tags → blocked</b>.
+     *
+     * <p>⚠️ The order is not cosmetic. It decides which refusal an author is told about when several
+     * apply, and "it is on cooldown" is a better answer than "you lack a tag" for an ability that is
+     * both. Unreal picked this order for that reason and reports the blocked tag before the missing
+     * one inside the tag check for the same reason ({@code :406}).
+     *
+     * <p>⚠️⚠️ <b>Checking is not committing.</b> The cost is <i>looked at</i> here and <i>spent</i>
+     * by {@code Commit Ability} inside the graph — which is Unreal's split, and the whole reason an
+     * ability can decide, after it has begun and looked around, that it is not going to happen after
+     * all. An ability that never commits never pays.
+     */
+    public boolean canActivateAbility(int handle) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            return false;
+        }
+        AbilitySettings settings = spec.def().settings();
+        if (isOnCooldown(settings)) {
+            return false;
+        }
+        if (!canAfford(settings)) {
+            return false;
+        }
+        if (!settings.activationRequirements().met(ownedTags())) {
+            return false;
+        }
+        // ⚠️ Blocked by ANOTHER ability that is running and named this one's asset tags. Asked last
+        // because it is the only gate that depends on what else the body is doing.
+        return !blockedAbilityTags.hasAny(settings.assetTags());
+    }
+
+    /**
+     * <b>Whether the body could pay</b> — Unreal's {@code CheckCost}
+     * ({@code GameplayEffect.cpp:5497-5528}).
+     *
+     * <p>⚠️⚠️ It is deliberately weaker than it looks, and this is Unreal's weakness copied on
+     * purpose: only <b>additive</b> modifiers are pre-checked, and only against zero. A cost that
+     * multiplies, or one computed by a custom magnitude, is not predicted — it is simply applied on
+     * commit and clamped. Doing better would mean evaluating the whole effect twice, and the answer
+     * would still be a guess the moment anything else modifies the same attribute in between.
+     */
+    public boolean canAfford(AbilitySettings settings) {
+        if (!settings.hasCost()) {
+            return true;
+        }
+        EffectDef cost = resolveEffect(settings.costEffect());
+        if (cost == null) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-cost-missing-" + settings.costEffect(),
+                    "[es] an ability's cost names '%s', which is not an effect in the library — it "
+                            + "is treated as free", settings.costEffect());
+            return true;
+        }
+        EffectSpec spec = new EffectSpec(cost, 1, EffectContext.NONE, attributes);
+        for (EffectModifier modifier : cost.modifiers()) {
+            if (modifier.op() != ModOp.ADD_BASE) {
+                continue;
+            }
+            String id = modifier.attribute().id();
+            if (attributes.current(id) + spec.magnitudeOf(modifier, attributes) < 0f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * <b>Whether the cooldown effect is on the body</b> — Unreal asks the cooldown effect for its
+     * granted tags and then whether the owner holds any of them.
+     *
+     * <p>⚠️ Through the <b>tags the effect grants</b> rather than "is that effect on me", which is
+     * what lets several abilities share one cooldown by naming the same effect, and what lets a
+     * cooldown be cleared by anything that removes the tag.
+     */
+    public boolean isOnCooldown(AbilitySettings settings) {
+        if (!settings.hasCooldown()) {
+            return false;
+        }
+        EffectDef cooldown = resolveEffect(settings.cooldownEffect());
+        if (cooldown == null) {
+            return false;
+        }
+        for (var granted : EffectComponents.of(cooldown, EffectComponents.GrantTagsToTarget.class)) {
+            if (hasAny(granted.tags())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * <b>Spends the cost and starts the cooldown</b> — Unreal's {@code CommitAbility}
+     * ({@code GameplayAbility.cpp:592-708}) = commit check, then apply cost, then apply cooldown.
+     *
+     * @return false when the check failed, in which case <b>nothing was applied</b> — the ability is
+     *         expected to end itself, as Unreal's is
+     */
+    public boolean commitAbility(int handle) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            return false;
+        }
+        AbilitySettings settings = spec.def().settings();
+        if (isOnCooldown(settings) || !canAfford(settings)) {
+            return false;
+        }
+        applyCommitEffect(settings.costEffect());
+        applyCommitEffect(settings.cooldownEffect());
+        return true;
+    }
+
+    private void applyCommitEffect(String ref) {
+        if (ref.isEmpty()) {
+            return;
+        }
+        EffectDef def = resolveEffect(ref);
+        if (def != null) {
+            applyEffectToSelf(def);
+        }
+    }
+
+    /**
+     * What an ability does to the others when it starts: cancels the ones it names and blocks the
+     * ones it names from starting while it runs.
+     */
+    private void applyCancelAndBlock(AbilitySettings settings) {
+        if (!settings.cancelAbilitiesWithTag().isEmpty()) {
+            cancelAbilitiesWithTags(settings.cancelAbilitiesWithTag());
+        }
+        blockedAbilityTags.addAll(settings.blockAbilitiesWithTag());
+    }
+
+    /**
+     * Ends every <b>running</b> ability whose asset tags match — Unreal's
+     * {@code CancelAbilities(WithTags)}.
+     *
+     * @return how many were cancelled
+     */
+    public int cancelAbilitiesWithTags(GameplayTagContainer tags) {
+        if (tags == null || tags.isEmpty()) {
+            return 0;
+        }
+        int cancelled = 0;
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            if (spec.isActive() && spec.def().settings().assetTags().hasAny(tags)
+                    && endAbility(spec.handle(), true)) {
+                cancelled++;
+            }
+        }
+        return cancelled;
+    }
+
+    /**
+     * ⚠️⚠️ <b>Rebuilt from what is running rather than counted down.</b> Two abilities that block the
+     * same tag and end in either order would leave a counter wrong; asking "what does everything
+     * still running block" cannot be wrong, and it is a walk of a list that is never long.
+     */
+    private void rebuildBlockedAbilityTags() {
+        blockedAbilityTags.clear();
+        for (AbilitySpec spec : abilities) {
+            if (spec.isActive()) {
+                blockedAbilityTags.addAll(spec.def().settings().blockAbilitiesWithTag());
+            }
+        }
     }
 
     /**
@@ -617,13 +808,26 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         finish(activation.spec().handle());
     }
 
-    /** Drops the activation and marks the grant ready again. Safe to call twice. */
+    /**
+     * Drops the activation, gives back what the ability was holding, and marks the grant ready
+     * again. Safe to call twice.
+     *
+     * <p>⚠️ The owned tags come off <b>here</b> rather than in the activation, because they were put
+     * on here — and because an ability that ends without an activation (one refused after its tags
+     * went on, a grant revoked between the two) still has to give them back. Unreal removes them in
+     * {@code EndAbility} for the same reason.
+     */
     private void finish(int handle) {
         activations.remove(handle);
         AbilitySpec spec = ability(handle);
         if (spec != null) {
+            for (GameplayTag tag : spec.def().settings().activationOwnedTags()) {
+                removeLooseTag(tag);
+            }
             spec.setActive(false);
         }
+        // after the flag is down, so what this ability blocked is not counted as still blocked
+        rebuildBlockedAbilityTags();
     }
 
     /** The activation running under a grant, or null when it is not running. */

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -61,9 +62,14 @@ public class AbilityGameTest {
                 EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
     }
 
+    /**
+     * ⚠️ On max health, which nothing else in this file touches. It was on stamina until the cost
+     * tests arrived and spent stamina too — and then "how many ends have there been" and "how much
+     * has been paid" were the same reading, which is a test that cannot fail for the right reason.
+     */
     private static EffectDef endMark() {
         return EffectDef.instant(END_MARK_REF,
-                EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -1f));
+                EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f));
     }
 
     private static EffectDef cancelMark() {
@@ -76,6 +82,8 @@ public class AbilityGameTest {
             case DAMAGE_REF -> damageOne();
             case END_MARK_REF -> endMark();
             case CANCEL_MARK_REF -> cancelMark();
+            case COST_REF -> costFive();
+            case COOLDOWN_REF -> cooldown();
             default -> null;
         };
     }
@@ -97,21 +105,32 @@ public class AbilityGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel from = activate;
-        String pin = "next";
+        // ⚠️ Commit, then branch on it — the shape every ability has. Without it a cost is never
+        // spent and a cooldown never starts, however carefully the asset declares them: activation
+        // only CHECKS the gates, and this is what pays them.
+        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(200, 0));
+        wire(model, activate, "next", commit, "trigger");
+        NodeModel paid = addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(400, 0));
+        wire(model, commit, "committed", paid, "cond");
+        wire(model, commit, "next", paid, "in");
+
+        NodeModel from = paid;
+        String pin = "trueExec";
         if (castSeconds > 0f) {
-            NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(300, 0));
+            NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(600, 0));
             setInputConstant(wait, "duration", castSeconds);
-            wire(model, activate, "next", wait, "trigger");
+            wire(model, paid, "trueExec", wait, "trigger");
             from = wait;
             pin = "completed";
         }
-        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(600, 0));
+        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(800, 0));
         setInputConstant(hurt, EsEffectNodes.EFFECT_PIN, DAMAGE_REF);
         wire(model, from, pin, hurt, "trigger");
         if (endItself) {
-            NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(900, 0));
+            NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(1000, 0));
             wire(model, hurt, "next", end, "trigger");
+            wire(model, paid, "falseExec", end, "trigger");
         }
 
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 400));
@@ -169,9 +188,9 @@ public class AbilityGameTest {
         return f.system.attribute(AttributeSets.HEALTH);
     }
 
-    /** How many times {@code On End Ability} has run — stamina starts at 20 and goes down one per end. */
+    /** How many times {@code On End Ability} has run — max health starts at 20 and goes up one per end. */
     private static float ends(Fixture f) {
-        return 20f - f.system.attribute(AttributeSets.STAMINA);
+        return f.system.attribute(AttributeSets.MAX_HEALTH) - 20f;
     }
 
     /** How many of those ends were cancellations — armour goes up one per cancelled end. */
@@ -217,8 +236,9 @@ public class AbilityGameTest {
         CompoundTag saved = abilityGraph(0.5f, true);
         var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(saved, EsAbilityGraph::new);
         assertTrue(helper, "it loaded", runner != null);
-        // OnActivate, Delay, ApplyEffect, EndSelf, OnEnd, ApplyEffect, Branch, ApplyEffect
-        assertEq(helper, "with every node it was authored with", 8,
+        // OnActivate, Commit, Branch, Delay, ApplyEffect, EndSelf,
+        // OnEnd, ApplyEffect, Branch, ApplyEffect
+        assertEq(helper, "with every node it was authored with", 10,
                 runner.graph().graphModel.getNodeModels().size());
         assertEq(helper, "including its entry", 1,
                 runner.graph().entriesOf(EsAbilityGraphNodes.OnActivate.class).size());
@@ -390,6 +410,197 @@ public class AbilityGameTest {
         assertEq(helper, "which its On End saw", 1f, ends(f), EPS);
         assertEq(helper, "as a cancellation", 1f, cancellations(f), EPS);
         assertTrue(helper, "and it is gone", f.system.ability(handle) == null);
+        helper.succeed();
+    }
+
+    // ---- the gates (doc 33 §4.4): tags, cost, cooldown -----------------------------------------
+
+    private static final String COST_REF = "estest:ability_cost";
+    private static final String COOLDOWN_REF = "estest:ability_cooldown";
+    private static final String CASTING = "state.casting";
+    private static final String ON_COOLDOWN = "cooldown.swing";
+    private static final String SWING_TAG = "ability.swing";
+
+    /** Five stamina a swing, so a body with twenty can afford four and not a fifth. */
+    private static EffectDef costFive() {
+        return EffectDef.instant(COST_REF,
+                EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f));
+    }
+
+    /** A cooldown is an effect that lasts and grants a tag; being on cooldown is holding that tag. */
+    private static EffectDef cooldown() {
+        return EffectDef.builder(COOLDOWN_REF).lasting(2f)
+                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents.GrantTagsToTarget(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(ON_COOLDOWN)))
+                .build();
+    }
+
+    private static AbilityDef gated(AbilitySettings settings) {
+        return gated(0f, settings);
+    }
+
+    private static AbilityDef gated(float castSeconds, AbilitySettings settings) {
+        return AbilityDef.of(SWING_REF, abilityGraph(castSeconds, true), settings);
+    }
+
+    private static AbilitySettings gates(String cost, String cooldown, String require, String ignore,
+                                         String owned, String cancel, String block) {
+        return new AbilitySettings(
+                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(SWING_TAG),
+                new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(require),
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(ignore), null),
+                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(owned),
+                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(cancel),
+                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(block),
+                cost, cooldown);
+    }
+
+    /**
+     * ⚠️⚠️ <b>A cost is checked before the graph runs and spent by {@code Commit Ability} inside
+     * it</b> — Unreal's split, and the one thing about ability cost that surprises people.
+     *
+     * <p>Four swings at five stamina is twenty, and the fifth is refused <b>before anything
+     * happens</b>: no health lost, no end, no stamina. The last reading is the one that separates
+     * "refused" from "ran and failed to pay".
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityIsRefusedWhenItsCostCannotBePaid(GameTestHelper helper) {
+        Fixture f = fixture(helper, true);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(gated(gates(COST_REF, "", "", "", "", "", "")), 1);
+
+        for (int i = 1; i <= 4; i++) {
+            assertTrue(helper, "swing " + i + " is affordable", f.system.tryActivateAbility(handle));
+        }
+        assertEq(helper, "four swings spent all twenty stamina", 0f,
+                f.system.attribute(AttributeSets.STAMINA), EPS);
+        assertEq(helper, "and took four health", 16f, health(f), EPS);
+
+        assertTrue(helper, "the fifth is refused", !f.system.tryActivateAbility(handle));
+        assertEq(helper, "with no health lost to it", 16f, health(f), EPS);
+        assertTrue(helper, "and the grant left ready, not stuck", !f.system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A cooldown is an effect, and being on cooldown is holding a tag that effect grants.</b>
+     *
+     * <p>Which is what lets two abilities share one cooldown by naming the same effect, and what
+     * lets anything that removes the tag clear it. The assertion that matters is the one after the
+     * effect expires: it comes back by itself, with nothing having been told to un-set it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityOnCooldownIsRefusedUntilTheEffectExpires(GameTestHelper helper) {
+        Fixture f = fixture(helper, true);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(gated(gates("", COOLDOWN_REF, "", "", "", "", "")), 1);
+
+        assertTrue(helper, "the first swing goes", f.system.tryActivateAbility(handle));
+        assertEq(helper, "and took a health", 19f, health(f), EPS);
+        assertTrue(helper, "the cooldown effect is on the body",
+                f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(ON_COOLDOWN)));
+        assertTrue(helper, "so the second is refused", !f.system.tryActivateAbility(handle));
+        assertEq(helper, "with nothing lost to it", 19f, health(f), EPS);
+
+        ticks(f.pig, 45);   // the 2 s cooldown effect runs out
+        assertTrue(helper, "the tag went with the effect",
+                !f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(ON_COOLDOWN)));
+        assertTrue(helper, "and it swings again", f.system.tryActivateAbility(handle));
+        assertEq(helper, "for a second health", 18f, health(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>The tag gates, both ways round</b> — Unreal checks <b>blocked before required</b>
+     * ({@code GameplayAbility.cpp:406}) because "you are stunned" is a better answer than "you are
+     * not holding a sword".
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theTagGatesDecideWhetherItMayStart(GameTestHelper helper) {
+        Fixture f = fixture(helper, true);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(
+                gated(gates("", "", "equipped.sword", CASTING, "", "", "")), 1);
+
+        assertTrue(helper, "without the sword it is refused", !f.system.tryActivateAbility(handle));
+        f.system.addLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("equipped.sword"));
+        assertTrue(helper, "with it, it goes", f.system.tryActivateAbility(handle));
+        assertEq(helper, "taking a health", 19f, health(f), EPS);
+
+        f.system.addLooseTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CASTING));
+        assertTrue(helper, "and a blocked tag stops it even with the sword",
+                !f.system.tryActivateAbility(handle));
+        assertEq(helper, "with nothing lost to it", 19f, health(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>What an ability holds while it runs, and what that holds off.</b>
+     *
+     * <p>The interlock two abilities have without naming each other: one holds a tag while it runs,
+     * the other refuses to start alongside that tag. The assertion that matters is the <b>last</b>
+     * one — the tag comes off when the ability ends, so the interlock is not permanent. An owned tag
+     * that is never given back is a character that can never act again, and it looks exactly like a
+     * key that stopped working.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityHoldsItsOwnedTagsOnlyWhileItRuns(GameTestHelper helper) {
+        Fixture f = fixture(helper, 0.5f, true);   // winds up, so it is running long enough to see
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(gated(0.5f, gates("", "", "", "", CASTING, "", "")), 1);
+
+        var casting = com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CASTING);
+        assertTrue(helper, "nothing is casting yet", !f.system.hasTag(casting));
+        f.system.tryActivateAbility(handle);
+        ticks(f.pig, 2);
+        assertTrue(helper, "it holds the tag while it winds up", f.system.hasTag(casting));
+
+        ticks(f.pig, 14);
+        assertEq(helper, "it landed", 19f, health(f), EPS);
+        assertTrue(helper, "and gave the tag back when it ended", !f.system.hasTag(casting));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>Cancel is about the past, block is about the future</b>, and an ability usually wants
+     * both: it interrupts what is already running and stops it restarting while it runs.
+     *
+     * <p>⚠️ The cancel set is applied <b>before</b> the new ability counts as running — otherwise a
+     * set that matches its own asset tags cancels the ability that is starting
+     * ({@code GameplayAbility.cpp:1001}). The second assertion is that one: the interrupter names
+     * {@code ability.swing}, which is its own tag too, and it survives.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityCancelsAndBlocksTheOnesItNames(GameTestHelper helper) {
+        Fixture f = fixture(helper, 0.5f, true);
+        ticks(f.pig, 2);
+        int held = f.system.grantAbility(gated(0.5f, gates("", "", "", "", "", "", "")), 1);
+        // the interrupter: cancels and blocks everything tagged ability.swing — including itself,
+        // which is exactly the case the ordering above exists for
+        int interrupter = f.system.grantAbility(
+                AbilityDef.of("estest:interrupt", abilityGraph(0.5f, false),
+                        gates("", "", "", "", "", SWING_TAG, SWING_TAG)), 1);
+
+        assertTrue(helper, "the first starts winding up", f.system.tryActivateAbility(held));
+        ticks(f.pig, 2);
+        assertTrue(helper, "and is running", f.system.ability(held).isActive());
+
+        assertTrue(helper, "the interrupter starts", f.system.tryActivateAbility(interrupter));
+        assertTrue(helper, "and did not cancel itself", f.system.ability(interrupter).isActive());
+        assertTrue(helper, "but did cancel the first", !f.system.ability(held).isActive());
+        assertEq(helper, "whose On End saw a cancellation", 1f, cancellations(f), EPS);
+
+        assertTrue(helper, "and the first cannot restart while it is blocked",
+                !f.system.tryActivateAbility(held));
+        ticks(f.pig, 20);
+        assertEq(helper, "the cancelled wind-up never landed, only the interrupter's", 19f,
+                health(f), EPS);
         helper.succeed();
     }
 

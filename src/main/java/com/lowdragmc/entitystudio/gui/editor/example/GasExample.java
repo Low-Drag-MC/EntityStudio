@@ -3,7 +3,10 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
@@ -98,6 +101,19 @@ public final class GasExample {
      * three between two polls, short enough that a person pressing H does not think it broke.
      */
     public static final float CAST_SECONDS = 0.75f;
+
+    /** What the swing costs, and what {@code Commit Ability} spends. */
+    public static final float STAMINA_PER_SWING = 1f;
+    /**
+     * Held by the poison ability for as long as it is winding up, and refused by the swing.
+     *
+     * <p>⚠️ The interlock is written on the two abilities, not between them: the poison says what it
+     * holds, the swing says what it will not start alongside, and neither names the other.
+     */
+    public static final String CASTING_TAG = "state.casting";
+    /** What each ability <b>is</b> — nothing gates on these; they are what a cancel would match. */
+    public static final String SWING_TAG = "ability.swing";
+    public static final String POISON_ABILITY_TAG = "ability.envenom";
     /** The tag the poison holds while it is on, so {@code /es attr} and any gate can see it. */
     public static final String POISONED_TAG = "state.poisoned";
     /**
@@ -131,16 +147,18 @@ public final class GasExample {
      */
     public static Built install(String name) {
         String effectRef = writeAsset(EffectResource.INSTANCE, name + "Damage", damage());
+        String costRef = writeAsset(EffectResource.INSTANCE, name + "SwingCost", cost());
         // ⚠️ Through AbilityCodec, not the bare graph: an es_ability's stored payload WRAPS its graph
         // (so the gates can sit beside it), and writing the model straight in produces a file the
         // editor opens as an empty ability and the server activates to nothing.
         String abilityRef = writeAsset(AbilityResource.INSTANCE, name + "Swing",
-                AbilityCodec.write(AbilityDef.of("", abilityGraph(effectRef, 0f))));
+                AbilityCodec.write(AbilityDef.of("", abilityGraph(effectRef, 0f), swingGates(costRef))));
         String actionRef = writeAsset(InputActionResource.INSTANCE, name + "Swing",
                 new InputActionDef().valueType(InputValueType.BOOL));
         String poisonEffectRef = writeAsset(EffectResource.INSTANCE, name + "Poison", poison());
         String poisonAbilityRef = writeAsset(AbilityResource.INSTANCE, name + "Envenom",
-                AbilityCodec.write(AbilityDef.of("", abilityGraph(poisonEffectRef, CAST_SECONDS))));
+                AbilityCodec.write(AbilityDef.of("", abilityGraph(poisonEffectRef, CAST_SECONDS),
+                        poisonGates())));
         String poisonActionRef = writeAsset(InputActionResource.INSTANCE, name + "Envenom",
                 new InputActionDef().valueType(InputValueType.BOOL));
         String contextRef = writeAsset(InputContextResource.INSTANCE, name + "Keys",
@@ -216,6 +234,45 @@ public final class GasExample {
         return document;
     }
 
+    /** What one swing costs: a stamina. An effect, because in Unreal a cost is always an effect. */
+    private static EffectDocument cost() {
+        EffectDocument document = new EffectDocument();
+        EffectDocument.Row row = new EffectDocument.Row();
+        row.attribute = AttributeRef.of(AttributeSets.STAMINA);
+        row.op = ModOp.ADD_BASE;
+        row.value = -STAMINA_PER_SWING;
+        document.rows().add(row);
+        return document;
+    }
+
+    /**
+     * <b>The swing's gates</b> — it costs a stamina, and it cannot start while something else is
+     * winding up.
+     *
+     * <p>⚠️⚠️ Neither is a branch in the graph, and that is the point of M4. The cost is an effect
+     * the ability system checks before the graph runs and {@code Commit Ability} spends inside it;
+     * the interlock is one tag, held by the <b>other</b> ability while it casts, that this one
+     * refuses to start alongside — so neither ability names the other and a third one added later
+     * joins the interlock by writing the same tag.
+     */
+    private static AbilitySettings swingGates(String costRef) {
+        return new AbilitySettings(
+                GameplayTagContainer.parse(SWING_TAG), // what it IS, for anything that cancels it
+                new GameplayTagRequirements(new GameplayTagContainer(),
+                        GameplayTagContainer.parse(CASTING_TAG), null),
+                new GameplayTagContainer(), new GameplayTagContainer(), new GameplayTagContainer(),
+                costRef, "");
+    }
+
+    /** The poison's: it holds {@value #CASTING_TAG} for as long as it is winding up. */
+    private static AbilitySettings poisonGates() {
+        return new AbilitySettings(
+                GameplayTagContainer.parse(POISON_ABILITY_TAG),
+                new GameplayTagRequirements(),
+                GameplayTagContainer.parse(CASTING_TAG),
+                new GameplayTagContainer(), new GameplayTagContainer(), "", "");
+    }
+
     /**
      * <b>The ability itself, as its own graph</b> — the asset an author double-clicks:
      *
@@ -241,17 +298,29 @@ public final class GasExample {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel applyAfter = activate;
-        String applyPin = "next";
+
+        // ⚠️⚠️ Commit first, and branch on it. The gates were CHECKED before this graph was entered;
+        // this is where they are PAID, and the false pin is not paranoia — between the check and
+        // here the body may have spent its stamina on something else. An ability that ignores the
+        // pin is one that does its whole job for free on the tick it could not afford it.
+        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(340, 0));
+        wire(model, activate, "next", commit, "trigger");
+        NodeModel paid = addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(680, 0));
+        wire(model, commit, "committed", paid, "cond");
+        wire(model, commit, "next", paid, "in");
+
+        NodeModel applyAfter = paid;
+        String applyPin = "trueExec";
         if (castSeconds > 0f) {
-            NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(340, 0));
+            NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(1020, 0));
             setInputConstant(wait, "duration", castSeconds);
-            wire(model, activate, "next", wait, "trigger");
+            wire(model, paid, "trueExec", wait, "trigger");
             applyAfter = wait;
             applyPin = "completed";
         }
 
-        NodeModel apply = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(680, 0));
+        NodeModel apply = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(1360, 0));
         setInputConstant(apply, EsEffectNodes.EFFECT_PIN, effectRef);
         // ⚠️ The level the effect is applied at is the ability's, wired from the entry — Unreal's
         // MakeOutgoingSpec(class, GetAbilityLevel(), context). Wired rather than left at 1 because
@@ -259,8 +328,11 @@ public final class GasExample {
         wire(model, activate, "level", apply, "level");
         wire(model, applyAfter, applyPin, apply, "trigger");
 
-        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(1020, 0));
+        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(1700, 0));
         wire(model, apply, "next", end, "trigger");
+        // ⚠️ The unpaid branch ends it too. An ability that fails to commit and does not end is an
+        // ability that is stuck running for ever, which is the same key that stops working.
+        wire(model, paid, "falseExec", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

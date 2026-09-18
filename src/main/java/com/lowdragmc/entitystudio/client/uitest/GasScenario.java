@@ -111,6 +111,16 @@ public class GasScenario implements UIScenario {
             return Math.abs(health - (START - 3 * DAMAGE)) < 1e-3f;
         });
 
+        // ⚠️⚠️ And each of those three presses PAID. The cost is an effect the ability system checks
+        // before the graph is entered and Commit Ability spends inside it; a swing that dealt its
+        // damage without the stamina coming off would pass every reading above.
+        s.check("and each swing cost a stamina", ctx -> {
+            AbilitySystemComponent system = serverSystem(ctx);
+            float stamina = system == null ? Float.NaN : system.attribute(AttributeSets.STAMINA);
+            ctx.log("stamina " + stamina);
+            return Math.abs(stamina - (20f - 3 * GasExample.STAMINA_PER_SWING)) < 1e-3f;
+        });
+
         poison(s);
 
         s.server("take it off", sc -> sc.server().getCommands().performPrefixedCommand(
@@ -149,6 +159,21 @@ public class GasScenario implements UIScenario {
         // readings is the whole difference between an ability and a function call, and it is the one
         // the first cut of this layer could not produce: an ability whose body was a custom event on
         // the character's script had nowhere to wait.
+        // ⚠️⚠️ The interlock, in the world: the poison ability holds state.casting while it winds
+        // up, and the swing refuses to start alongside that tag. Neither ability names the other —
+        // which is the whole reason the gates are on the asset rather than in the graphs.
+        s.step("press G during the wind-up", ctx -> HeldKeys.raw(GasExample.SWING_KEY))
+                .settleMs(120)
+                .step("let go of G", ctx -> HeldKeys.release(ctx.mc().player))
+                .settleMs(200);
+        s.check("the swing was refused while the cast is up", ctx -> {
+            AbilitySystemComponent system = serverSystem(ctx);
+            ctx.log("health " + health(ctx) + ", tags " + (system == null ? "-" : system.ownedTags()));
+            return system != null
+                    && system.hasTag(GameplayTag.of(GasExample.CASTING_TAG))
+                    && Math.abs(health(ctx) - (START - 3 * DAMAGE)) < 1e-3f;
+        });
+
         s.check("the ability is winding up, and nothing has landed", ctx -> {
             AbilitySystemComponent system = serverSystem(ctx);
             var built = built(ctx);

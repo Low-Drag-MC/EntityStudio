@@ -2223,6 +2223,8 @@
   "es_ability_graph": "Ability",
   "es_ability_activate": "Event Activate Ability",
   "kg.node.es_ability_activate.tooltip": "Where an ability begins - the entry its activation is run from, and the node a new es_ability is created holding. Level is what the ability was granted at, which is the number every scalable magnitude in an effect reads. Reaching this pin does NOT commit the ability and returning from it does NOT end it: an ability that ended when its flow returned could not wait for anything, and waiting is what most abilities do. An activation that never reaches End Ability stays running.",
+  "es_ability_commit": "Commit Ability",
+  "kg.node.es_ability_commit.tooltip": "Spends the ability's cost and starts its cooldown. The gates were CHECKED before the graph was entered; this is where they are PAID - which is why an ability is allowed to begin, look around and decide not to happen without charging for it. Committed is false when the check no longer passes (the body spent its stamina in between); NOTHING is applied in that case and the ability is expected to end itself down the false branch.",
   "es_ability_ended": "Event On End Ability",
   "kg.node.es_ability_ended.tooltip": "Runs once when the activation finishes, however it finished. Was Cancelled is true when something took it away - revoked, interrupted, cancelled by another ability - rather than the ability finishing of its own accord. One entry with a flag rather than two entries, because almost everything an ability has to undo has to be undone both ways, and the half an author forgets is always the interrupted one.",
   "es_ability_end_self": "End Ability",

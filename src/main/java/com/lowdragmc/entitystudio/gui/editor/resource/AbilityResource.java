@@ -69,10 +69,19 @@ public class AbilityResource extends GraphResource<EsAbilityGraph> {
         return graph;
     }
 
+    /**
+     * ⚠️ The gates are <b>lifted off the entry node</b> and written beside the graph, so that the
+     * runtime can read them without loading a graph at all and so that they survive an author
+     * deleting the node. The node is where they are edited; this is where they live.
+     */
     @Override
     public CompoundTag serializeGraphResource(EsAbilityGraph graph) {
         CompoundTag tag = new CompoundTag();
         tag.put(AbilityCodec.GRAPH, graph.graphModel.serializeNBT(Platform.getFrozenRegistry()));
+        var settings = EsAbilityGraphNodes.OnActivate.settingsOf(graph);
+        if (!settings.isEmpty()) {
+            tag.put(AbilityCodec.SETTINGS, AbilityCodec.writeSettings(settings));
+        }
         return tag;
     }
 
@@ -88,6 +97,11 @@ public class AbilityResource extends GraphResource<EsAbilityGraph> {
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), model);
         }
         graph.graphModel.setReferenceResolver(resolver);
+        // and back onto the entry node, so what the editor shows is what the asset enforces
+        if (tag.contains(AbilityCodec.SETTINGS)) {
+            EsAbilityGraphNodes.OnActivate.applySettings(graph,
+                    AbilityCodec.readSettings(tag.getCompound(AbilityCodec.SETTINGS)));
+        }
         return graph;
     }
 

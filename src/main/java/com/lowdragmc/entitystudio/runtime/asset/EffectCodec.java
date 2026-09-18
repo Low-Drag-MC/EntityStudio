@@ -315,40 +315,22 @@ public final class EffectCodec {
 
     // ---- small shared forms -----------------------------------------------------------------
 
+    // ⚠️ The tag forms live in TagNbt, not here: an ability asset carries five tag containers and a
+    // requirements block of its own, and a second copy of this is a second thing to keep in step.
     private static ListTag writeTags(GameplayTagContainer tags) {
-        ListTag list = new ListTag();
-        for (GameplayTag tag : tags) {
-            list.add(StringTag.valueOf(tag.name()));
-        }
-        return list;
+        return TagNbt.writeTags(tags);
     }
 
     private static GameplayTagContainer readTags(CompoundTag tag, String key) {
-        GameplayTagContainer container = new GameplayTagContainer();
-        ListTag list = tag.getList(key, Tag.TAG_STRING);
-        for (int i = 0; i < list.size(); i++) {
-            GameplayTag parsed = GameplayTag.tryOf(list.getString(i));
-            if (parsed != null) {
-                container.add(parsed);
-            }
-        }
-        return container;
+        return TagNbt.readTags(tag, key);
     }
 
     private static CompoundTag writeRequirements(GameplayTagRequirements requirements) {
-        CompoundTag tag = new CompoundTag();
-        if (requirements == null) {
-            return tag;
-        }
-        tag.put("require", writeTags(requirements.require()));
-        tag.put("ignore", writeTags(requirements.ignore()));
-        tag.putString("query", requirements.query().toString());
-        return tag;
+        return TagNbt.writeRequirements(requirements);
     }
 
     private static GameplayTagRequirements readRequirements(CompoundTag tag) {
-        return new GameplayTagRequirements(readTags(tag, "require"), readTags(tag, "ignore"),
-                GameplayTagQuery.parse(tag.getString("query")));
+        return TagNbt.readRequirements(tag);
     }
 
     private static ListTag strings(List<String> values) {
