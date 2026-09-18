@@ -64,6 +64,13 @@ class MoveIntentBlocksBootstrapTest {
                 if (!MoveIntentBlockType.class.isAssignableFrom(field.getType())) {
                     continue;
                 }
+                // ⚠️ A registration site is a STATIC field, and this used to be left to the catch
+                // below — which does not catch what an instance field actually throws
+                // (Field.get(null) raises NPE, not a ReflectiveOperationException). It held only
+                // while nothing here happened to hold one; MoveGraphContext now does.
+                if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
                 try {
                     field.setAccessible(true);
                     MoveIntentBlockType<?> declared = (MoveIntentBlockType<?>) field.get(null);

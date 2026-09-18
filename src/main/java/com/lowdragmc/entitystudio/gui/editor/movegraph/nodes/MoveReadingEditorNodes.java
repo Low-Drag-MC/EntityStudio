@@ -56,9 +56,49 @@ public final class MoveReadingEditorNodes {
         return found;
     }
 
-    /** {@code es.move.reading.<name>}, so the palette reads "Ground Friction" rather than a key. */
+    /**
+     * What the palette shows for a reading.
+     *
+     * <p>⚠️⚠️ Half these names are <b>derived</b> — a movement block's fields become readings by
+     * being in its schema ({@code MoveGraphContext}), so nobody writes a lang key for them and a
+     * block a mod registers has none by construction. So: a key when there is one, and otherwise
+     * the field's own name made readable, which is a decent label for free and never a raw key on
+     * screen.
+     */
     private static String label(String reading) {
-        return I18n.get("es.move.reading." + reading);
+        String key = "es.move.reading." + reading;
+        if (I18n.exists(key)) {
+            return I18n.get(key);
+        }
+        int dot = reading.lastIndexOf('.');
+        return dot < 0 ? humanise(reading)
+                : blockName(reading.substring(0, dot)) + " · " + humanise(reading.substring(dot + 1));
+    }
+
+    /** {@code es:character} reads as "Character" — the namespace is noise in a palette. */
+    private static String blockName(String blockId) {
+        int colon = blockId.indexOf(':');
+        return humanise(colon < 0 ? blockId : blockId.substring(colon + 1));
+    }
+
+    /** {@code groundNormal} and {@code ground_normal} both read as "Ground Normal". */
+    private static String humanise(String name) {
+        StringBuilder out = new StringBuilder(name.length() + 4);
+        boolean capitalise = true;
+        for (int i = 0; i < name.length(); i++) {
+            char character = name.charAt(i);
+            if (character == '_') {
+                out.append(' ');
+                capitalise = true;
+                continue;
+            }
+            if (Character.isUpperCase(character) && !out.isEmpty() && !capitalise) {
+                out.append(' ');
+            }
+            out.append(capitalise ? Character.toUpperCase(character) : character);
+            capitalise = false;
+        }
+        return out.toString();
     }
 
     /** The option row both nodes share: a selector over the names of the right width. */

@@ -69,6 +69,12 @@ class MoveStateBlocksBootstrapTest {
                 if (!MoveStateBlockType.class.isAssignableFrom(field.getType())) {
                     continue;
                 }
+                // ⚠️ Static only — see the note on the same line in MoveIntentBlocksBootstrapTest:
+                // an instance field of this type reaches Field.get(null), which throws NPE and is
+                // not one of the exceptions caught below.
+                if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
                 try {
                     field.setAccessible(true);
                     MoveStateBlockType<?> declared = (MoveStateBlockType<?>) field.get(null);

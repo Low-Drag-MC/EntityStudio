@@ -185,7 +185,7 @@ public class MoveGraphEditorScenario implements UIScenario {
                 .check("and running it gives back the velocity the wire reads", ctx -> {
                     CompiledMoveGraph compiled = compiled(ctx);
                     ctx.require("the saved asset compiles", compiled != null);
-                    float[] frame = new float[MoveGraphContext.SIZE];
+                    float[] frame = MoveGraphContext.newBlock();
                     int velocity = MoveGraphContext.slotOf("velocity");
                     frame[velocity] = 3f;
                     frame[velocity + 1] = -4f;

@@ -1,12 +1,24 @@
 package com.lowdragmc.entitystudio.core.movement.graph;
 
-import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * <b>The movement frame, as a block of floats</b> — everything an authored movement graph may read,
@@ -26,24 +38,40 @@ import org.joml.Vector3f;
  * no level, no {@code System.currentTimeMillis}: the world arrives already sampled in
  * {@link MoveEnv}, which is exactly the rule the hand-written modes already follow.
  *
- * <h2>Filled once per round, patched per move</h2>
+ * <h2>⭐⭐⭐ The layout is derived, not written down</h2>
  *
- * <p>Everything from {@link #DT} down describes the <b>tick</b> and is the same for every source
- * that generates in it, so {@link #fillFrame} runs once and the several layered moves a mover is
- * under share the answer — which is what keeps the two trigonometry calls behind {@link #FORWARD_X}
- * from being paid per move. The three slots above it belong to one move and are written by
- * {@link #patchMove} just before that move runs.
+ * <p>It was written down once, as a table of 36 indices, and that was wrong in a way worth naming:
+ * {@link MoveStateBlocks} and {@link MoveIntentBlocks} are <b>open registries</b> — a mod adds a
+ * block by registering one — while the table was a fixed list that happened to mention four of
+ * {@code CharacterMoveBlock}'s ten fields. So the registry was extensible and every authored graph's
+ * view of it was not, and growing a block meant remembering to grow a second list somewhere else or
+ * the new field was simply invisible.
  *
- * <h2>⚠️ Appending is free; renumbering is not</h2>
+ * <p>Now the layout is <b>built by walking the schemas</b>, which already carry a name, a type and
+ * an accessor for every field — see {@link ESStateField#numericWidth}. A field added to a block, or
+ * a whole block registered by somebody else, is a reading in the palette with nothing else written.
  *
- * <p>These indices are baked into compiled programs. A compiled graph is an in-memory artifact
- * rebuilt from the IR on load, so the numbers do not reach a save file — but two programs compiled
- * by different builds must never meet, and the cheapest way to guarantee that is to only ever add at
- * the end.
+ * <ul>
+ *   <li><b>The head</b> is hand-written, because those values have no schema: the move's own clock,
+ *       the slice, the two derived conveniences, and the plain fields of {@link MoveInput},
+ *       {@link MoveEnv} and {@link MoveSettings}.</li>
+ *   <li><b>{@link MoveState}</b> and every state block follows, off
+ *       {@link MoveState#schema} — which prefixes a block's fields with its id, so
+ *       {@code es:character.grounded}, and which reads them through the non-creating accessor.</li>
+ *   <li><b>Every intent block</b> follows that, the same way.</li>
+ * </ul>
+ *
+ * <h2>⚠️⚠️ Indices are baked into compiled programs, names into files</h2>
+ *
+ * <p>A graph's IR stores the <b>name</b>; only a compiled {@code ExprProgram} holds an index. So the
+ * layout may be rebuilt whenever the registries grow, and the rule is simply that a program and the
+ * frame it reads must come from the same {@link #generation()} — {@code MoveGraphCache} throws its
+ * compilations away when that moves. In practice it settles during start-up and never moves again,
+ * exactly as {@link ESStateSchema#generation()} describes.
  */
 public final class MoveGraphContext {
 
-    // ---- the move's own clock: written per move, see patchMove ----
+    // ---- the head: the values that have no schema to be read off ----
 
     /** Seconds this source has been running. A mode's is its time in the mode. */
     public static final int ELAPSED = 0;
@@ -52,21 +80,11 @@ public final class MoveGraphContext {
     /** How much of this tick is left before it expires — {@code LayeredMove.remaining}. */
     public static final int REMAINING = 2;
 
-    // ---- the tick ----
-
     /** Seconds this slice covers. ⚠️ A slice, not a tick: a mode change splits one. */
     public static final int DT = 3;
 
-    // ---- the body ----
-
-    public static final int VELOCITY_X = 4;
-    public static final int VELOCITY_Y = 5;
-    public static final int VELOCITY_Z = 6;
     /** Derived, because nearly every move compares against it and the graph would recompute it. */
-    public static final int HORIZONTAL_SPEED = 7;
-    public static final int YAW = 8;
-    public static final int PITCH = 9;
-    public static final int ROLL = 10;
+    public static final int HORIZONTAL_SPEED = 4;
     /**
      * Which way the body points, horizontally — {@link Orientation#forward} with the pitch zeroed.
      *
@@ -74,15 +92,16 @@ public final class MoveGraphContext {
      * every "go forwards" move needs, so deriving it in the graph would pay for them per move and
      * invite each author to get {@code Orientation}'s sign convention wrong separately.
      */
-    public static final int FORWARD_X = 11;
-    public static final int FORWARD_Y = 12;
-    public static final int FORWARD_Z = 13;
+    public static final int FORWARD_X = 5;
 
-    // ---- what was asked for ----
+    // ---- what was asked for: MoveInput's own fields ----
 
-    public static final int INTENT_X = 14;
-    public static final int INTENT_Y = 15;
-    public static final int INTENT_Z = 16;
+    public static final int INTENT_X = 8;
+    /** Where the controller is looking, which is not where the body faces. */
+    public static final int CONTROL_YAW = 11;
+    public static final int CONTROL_PITCH = 12;
+    /** Where the body is being asked to turn to — see {@code Orientation}. */
+    public static final int ORIENTATION_YAW = 13;
     /**
      * {@code MoveInput.flags} as a float — a bit set, tested by a native function rather than by an
      * instruction.
@@ -91,114 +110,228 @@ public final class MoveGraphContext {
      * a name claim a bit, so a layout with a slot per flag would be a layout that changes when a
      * mod adds one. Exact to 2^24, which is far past the bit budget.
      */
-    public static final int FLAGS = 17;
+    public static final int FLAGS = 14;
 
     // ---- the world, already sampled: the only way it gets in ----
 
-    public static final int GRAVITY = 18;
-    public static final int GROUND_FRICTION = 19;
+    public static final int GRAVITY = 15;
+    public static final int GROUND_FRICTION = 16;
     /** 1 when the body is in water or lava, else 0. */
-    public static final int IN_FLUID = 20;
-    public static final int FLUID_HEIGHT = 21;
-    public static final int STEP_HEIGHT = 22;
-    public static final int SPEED_FACTOR = 23;
-
-    // ---- the legs, when this mover has any ----
-
-    /**
-     * 1 when the body is standing on something.
-     *
-     * <p>⚠️ All six of these read <b>0</b> on a mover with no {@link CharacterMoveBlock} — a flying
-     * sword has no legs, no jump count and no crouch. Answering zero rather than failing is what
-     * lets one graph be queued onto any mover: a knockback does not care, and a graph that does care
-     * is a graph an author wrote for a character.
-     */
-    public static final int GROUNDED = 24;
-    public static final int GROUND_NORMAL_X = 25;
-    public static final int GROUND_NORMAL_Y = 26;
-    public static final int GROUND_NORMAL_Z = 27;
-    public static final int JUMP_COUNT = 28;
-    public static final int AIR_TICKS = 29;
+    public static final int IN_FLUID = 17;
+    public static final int FLUID_HEIGHT = 18;
+    public static final int STEP_HEIGHT = 19;
+    public static final int SPEED_FACTOR = 20;
 
     // ---- the profile the mover was authored with ----
 
-    public static final int MAX_WALK_SPEED = 30;
-    public static final int ACCELERATION = 31;
-    public static final int BRAKING = 32;
-    public static final int JUMP_VELOCITY = 33;
-    public static final int MAX_JUMPS = 34;
-    public static final int TURN_RATE = 35;
+    public static final int MAX_WALK_SPEED = 21;
+    public static final int ACCELERATION = 22;
+    public static final int BRAKING = 23;
+    public static final int JUMP_VELOCITY = 24;
+    public static final int MAX_JUMPS = 25;
+    public static final int TURN_RATE = 26;
 
-    /** How many floats a context block is. */
-    public static final int SIZE = 36;
+    /** Where the derived half starts. Everything below is hand-written; everything above is walked. */
+    private static final int HEAD_SIZE = 27;
+
+    /** What tells an intent block's reading from a state block's — see where it is applied. */
+    private static final String INTENT_PREFIX = "intent.";
+
+    /** The head's readings, in the order the palette should show them. */
+    private static final Map<String, int[]> HEAD = headReadings();
+
+    private static Map<String, int[]> headReadings() {
+        Map<String, int[]> head = new LinkedHashMap<>();
+        head.put("elapsed", new int[]{ELAPSED, 1});
+        head.put("duration", new int[]{DURATION, 1});
+        head.put("remaining", new int[]{REMAINING, 1});
+        head.put("delta_seconds", new int[]{DT, 1});
+        head.put("horizontal_speed", new int[]{HORIZONTAL_SPEED, 1});
+        head.put("forward", new int[]{FORWARD_X, 3});
+        head.put("intent", new int[]{INTENT_X, 3});
+        head.put("control_yaw", new int[]{CONTROL_YAW, 1});
+        head.put("control_pitch", new int[]{CONTROL_PITCH, 1});
+        head.put("orientation_yaw", new int[]{ORIENTATION_YAW, 1});
+        head.put("flags", new int[]{FLAGS, 1});
+        head.put("gravity", new int[]{GRAVITY, 1});
+        head.put("ground_friction", new int[]{GROUND_FRICTION, 1});
+        head.put("in_fluid", new int[]{IN_FLUID, 1});
+        head.put("fluid_height", new int[]{FLUID_HEIGHT, 1});
+        head.put("step_height", new int[]{STEP_HEIGHT, 1});
+        head.put("speed_factor", new int[]{SPEED_FACTOR, 1});
+        head.put("max_walk_speed", new int[]{MAX_WALK_SPEED, 1});
+        head.put("acceleration", new int[]{ACCELERATION, 1});
+        head.put("braking", new int[]{BRAKING, 1});
+        head.put("jump_velocity", new int[]{JUMP_VELOCITY, 1});
+        head.put("max_jumps", new int[]{MAX_JUMPS, 1});
+        head.put("turn_rate", new int[]{TURN_RATE, 1});
+        return Map.copyOf(head);
+    }
 
     private MoveGraphContext() {
+    }
+
+    // ---- the derived half ----
+
+    /** One intent block's fields, bound to where they land in the frame. */
+    private record IntentBinding(MoveIntentBlockType<?> type, ESStateField<?>[] fields, int[] slots) {
+
+        @SuppressWarnings("unchecked")
+        <T extends MoveIntentBlock> void fill(float[] ctx, MoveInput input) {
+            // the non-creating accessor: a block the input never carried answers with its defaults,
+            // which is what "this mover has no such intent" has to mean
+            T block = ((MoveIntentBlockType<T>) type).defaults();
+            T carried = input.peekIntentBlock((MoveIntentBlockType<T>) type);
+            if (carried != null) {
+                block = carried;
+            }
+            for (int i = 0; i < fields.length; i++) {
+                ((ESStateField<T>) fields[i]).readNumeric(block, ctx, slots[i]);
+            }
+        }
+    }
+
+    /**
+     * The built layout. Rebuilt when either registry grows — see the class note.
+     *
+     * @param stateFields the numeric fields of {@link MoveState#schema}, and where each lands
+     */
+    private record Layout(int generation, int size, Map<String, int[]> readings,
+                          List<ESStateField<MoveState>> stateFields, int[] stateSlots,
+                          List<IntentBinding> intentBindings) {
+    }
+
+    private static volatile Layout layout;
+
+    /**
+     * Bumped when the frame's shape changes, which is when a block registers.
+     *
+     * <p>⚠️ A compiled {@code ExprProgram} holds indices into this layout, so one compiled against
+     * an older generation reads the wrong quantities rather than failing. {@code MoveGraphCache}
+     * compares this and recompiles.
+     */
+    public static int generation() {
+        return MoveStateBlocks.generation() * 31 + MoveIntentBlocks.generation();
+    }
+
+    private static Layout layout() {
+        Layout current = layout;
+        int generation = generation();
+        if (current != null && current.generation() == generation) {
+            return current;
+        }
+        Layout built = build(generation);
+        layout = built;
+        return built;
+    }
+
+    private static Layout build(int generation) {
+        Map<String, int[]> readings = new LinkedHashMap<>(HEAD);
+        int next = HEAD_SIZE;
+
+        // MoveState, and through its embeds every registered state block — already prefixed with the
+        // block's id, and already reading through the accessor that does not create one
+        List<ESStateField<MoveState>> stateFields = new ArrayList<>();
+        List<Integer> stateSlots = new ArrayList<>();
+        ESStateSchema<MoveState> schema = MoveState.schema(MoveStateBlocks.sorted());
+        for (int i = 0; i < schema.size(); i++) {
+            ESStateField<MoveState> field = schema.field(i);
+            int width = field.numericWidth();
+            if (width == 0) {
+                continue;   // the mode's name, the layered group: not numbers, so not readable
+            }
+            readings.put(field.name(), new int[]{next, width});
+            stateFields.add(field);
+            stateSlots.add(next);
+            next += width;
+        }
+
+        List<IntentBinding> intentBindings = new ArrayList<>();
+        for (MoveIntentBlockType<?> type : MoveIntentBlocks.sorted()) {
+            List<ESStateField<?>> fields = new ArrayList<>();
+            List<Integer> slots = new ArrayList<>();
+            ESStateSchema<?> blockSchema = type.schema();
+            for (int i = 0; i < blockSchema.size(); i++) {
+                ESStateField<?> field = blockSchema.field(i);
+                int width = field.numericWidth();
+                if (width == 0) {
+                    continue;
+                }
+                // ⚠️⚠️ "intent." in front, and the state blocks have no such marker. The two
+                // registries are separate and an id may legitimately be in both — es:character is
+                // in both today — so without this, CharacterIntentBlock's yaw and pitch would land
+                // on the same names as a state block's and one family would silently win. The
+                // state names are bare because they are MoveState.schema's own names, which is what
+                // that field is called everywhere else in the system; inventing a second name for
+                // it would cost more than the asymmetry does.
+                readings.put(INTENT_PREFIX + type.id() + "." + field.name(), new int[]{next, width});
+                fields.add(field);
+                slots.add(next);
+                next += width;
+            }
+            if (!fields.isEmpty()) {
+                intentBindings.add(new IntentBinding(type, fields.toArray(new ESStateField<?>[0]),
+                        toArray(slots)));
+            }
+        }
+
+        // ⚠️ Unmodifiable rather than Map.copyOf: the palette and the "valid names are..." error
+        // both read this, and copyOf does not keep insertion order
+        return new Layout(generation, next, Collections.unmodifiableMap(readings),
+                List.copyOf(stateFields), toArray(stateSlots), List.copyOf(intentBindings));
+    }
+
+    private static int[] toArray(List<Integer> values) {
+        int[] array = new int[values.size()];
+        for (int i = 0; i < array.length; i++) {
+            array[i] = values.get(i);
+        }
+        return array;
     }
 
     // ---- what a compiled graph names these by ----
 
     /**
-     * <b>The readings, by name</b> — {@code {slot, width}} for each.
+     * <b>How many floats a frame is.</b>
      *
-     * <p>⚠️⚠️ A graph's IR stores the <b>name</b>, never the index. The IR is the persisted form and
-     * the indices above are not: they are a layout this build chose, and a saved graph holding one
-     * would be a saved graph that reads a different quantity the day a slot is inserted. The class
-     * note says appending is free and renumbering is not — this is what makes that true for files
-     * rather than only for compiled programs.
-     *
-     * <p>A width of three is a reading that is a vector, which works only because those slots are
-     * laid out consecutively: {@code ExprCompiler} hands out a three-wide value and every vector
-     * operation it has lowers to scalars over consecutive registers.
+     * <p>⚠️ Not a constant: it grows with the registries. Ask for it when you allocate, never cache
+     * it past a {@link #generation()} change.
      */
-    private static final java.util.Map<String, int[]> READINGS = java.util.Map.ofEntries(
-            java.util.Map.entry("elapsed", new int[]{ELAPSED, 1}),
-            java.util.Map.entry("duration", new int[]{DURATION, 1}),
-            java.util.Map.entry("remaining", new int[]{REMAINING, 1}),
-            java.util.Map.entry("delta_seconds", new int[]{DT, 1}),
-            java.util.Map.entry("velocity", new int[]{VELOCITY_X, 3}),
-            java.util.Map.entry("horizontal_speed", new int[]{HORIZONTAL_SPEED, 1}),
-            java.util.Map.entry("yaw", new int[]{YAW, 1}),
-            java.util.Map.entry("pitch", new int[]{PITCH, 1}),
-            java.util.Map.entry("roll", new int[]{ROLL, 1}),
-            java.util.Map.entry("forward", new int[]{FORWARD_X, 3}),
-            java.util.Map.entry("intent", new int[]{INTENT_X, 3}),
-            java.util.Map.entry("flags", new int[]{FLAGS, 1}),
-            java.util.Map.entry("gravity", new int[]{GRAVITY, 1}),
-            java.util.Map.entry("ground_friction", new int[]{GROUND_FRICTION, 1}),
-            java.util.Map.entry("in_fluid", new int[]{IN_FLUID, 1}),
-            java.util.Map.entry("fluid_height", new int[]{FLUID_HEIGHT, 1}),
-            java.util.Map.entry("step_height", new int[]{STEP_HEIGHT, 1}),
-            java.util.Map.entry("speed_factor", new int[]{SPEED_FACTOR, 1}),
-            java.util.Map.entry("grounded", new int[]{GROUNDED, 1}),
-            java.util.Map.entry("ground_normal", new int[]{GROUND_NORMAL_X, 3}),
-            java.util.Map.entry("jump_count", new int[]{JUMP_COUNT, 1}),
-            java.util.Map.entry("air_ticks", new int[]{AIR_TICKS, 1}),
-            java.util.Map.entry("max_walk_speed", new int[]{MAX_WALK_SPEED, 1}),
-            java.util.Map.entry("acceleration", new int[]{ACCELERATION, 1}),
-            java.util.Map.entry("braking", new int[]{BRAKING, 1}),
-            java.util.Map.entry("jump_velocity", new int[]{JUMP_VELOCITY, 1}),
-            java.util.Map.entry("max_jumps", new int[]{MAX_JUMPS, 1}),
-            java.util.Map.entry("turn_rate", new int[]{TURN_RATE, 1}));
+    public static int size() {
+        return layout().size();
+    }
 
-    /** The slot a named reading starts at, or −1 when nothing is called that. */
+    /**
+     * The slot a named reading starts at, or −1 when nothing is called that.
+     *
+     * <p>⚠️⚠️ A graph's IR stores the <b>name</b>, never the index — the index is a layout this run
+     * chose and a saved graph holding one would read a different quantity the day a block registers
+     * ahead of it.
+     */
     public static int slotOf(String reading) {
-        int[] found = READINGS.get(reading);
+        int[] found = layout().readings().get(reading);
         return found == null ? -1 : found[0];
     }
 
-    /** 1 for a number, 3 for a vector; 0 when nothing is called that. */
+    /**
+     * 1 for a number, 3 for a vector; 0 when nothing is called that.
+     *
+     * <p>A width of three works only because those slots are laid out consecutively:
+     * {@code ExprCompiler} hands out a three-wide value and every vector operation it has lowers to
+     * scalars over consecutive registers.
+     */
     public static int widthOf(String reading) {
-        int[] found = READINGS.get(reading);
+        int[] found = layout().readings().get(reading);
         return found == null ? 0 : found[1];
     }
 
     /** Every name a graph may read, for the editor's palette and for an error that lists them. */
-    public static java.util.Set<String> readings() {
-        return READINGS.keySet();
+    public static Set<String> readings() {
+        return layout().readings().keySet();
     }
 
     public static float[] newBlock() {
-        return new float[SIZE];
+        return new float[size()];
     }
 
     /**
@@ -210,22 +343,19 @@ public final class MoveGraphContext {
                                  MoveSettings settings, Vector3f scratch) {
         ctx[DT] = input.dt;
 
-        ctx[VELOCITY_X] = state.velocity.x;
-        ctx[VELOCITY_Y] = state.velocity.y;
-        ctx[VELOCITY_Z] = state.velocity.z;
         ctx[HORIZONTAL_SPEED] = state.horizontalSpeed();
-        ctx[YAW] = state.yaw;
-        ctx[PITCH] = state.pitch;
-        ctx[ROLL] = state.roll;
         // pitch zeroed: an arc along the facing runs along the ground, not along the nose
         Orientation.forward(state.yaw, 0f, scratch);
         ctx[FORWARD_X] = scratch.x;
-        ctx[FORWARD_Y] = scratch.y;
-        ctx[FORWARD_Z] = scratch.z;
+        ctx[FORWARD_X + 1] = scratch.y;
+        ctx[FORWARD_X + 2] = scratch.z;
 
         ctx[INTENT_X] = input.intent.x;
-        ctx[INTENT_Y] = input.intent.y;
-        ctx[INTENT_Z] = input.intent.z;
+        ctx[INTENT_X + 1] = input.intent.y;
+        ctx[INTENT_X + 2] = input.intent.z;
+        ctx[CONTROL_YAW] = input.controlYaw;
+        ctx[CONTROL_PITCH] = input.controlPitch;
+        ctx[ORIENTATION_YAW] = input.orientationYaw;
         ctx[FLAGS] = input.flags;
 
         ctx[GRAVITY] = env.gravityFor(state.velocity.y);
@@ -235,23 +365,22 @@ public final class MoveGraphContext {
         ctx[STEP_HEIGHT] = env.stepHeight;
         ctx[SPEED_FACTOR] = env.speedFactor;
 
-        // ⚠️ peek, not block: asking for the block would CREATE one on a mover that declared none,
-        // which is a mover paying for legs it does not have — and doing it from inside a generate
-        // round would change the shape of the replicated state mid-tick.
-        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
-        ctx[GROUNDED] = legs != null && legs.grounded ? 1f : 0f;
-        ctx[GROUND_NORMAL_X] = legs == null ? 0f : legs.groundNormal.x;
-        ctx[GROUND_NORMAL_Y] = legs == null ? 0f : legs.groundNormal.y;
-        ctx[GROUND_NORMAL_Z] = legs == null ? 0f : legs.groundNormal.z;
-        ctx[JUMP_COUNT] = legs == null ? 0f : legs.jumpCount;
-        ctx[AIR_TICKS] = legs == null ? 0f : legs.airTicks;
-
         ctx[MAX_WALK_SPEED] = settings.maxWalkSpeed;
         ctx[ACCELERATION] = settings.acceleration;
         ctx[BRAKING] = settings.braking;
         ctx[JUMP_VELOCITY] = settings.jumpVelocity;
         ctx[MAX_JUMPS] = settings.maxJumps;
         ctx[TURN_RATE] = settings.turnRate;
+
+        Layout built = layout();
+        List<ESStateField<MoveState>> stateFields = built.stateFields();
+        int[] stateSlots = built.stateSlots();
+        for (int i = 0; i < stateSlots.length; i++) {
+            stateFields.get(i).readNumeric(state, ctx, stateSlots[i]);
+        }
+        for (IntentBinding binding : built.intentBindings()) {
+            binding.fill(ctx, input);
+        }
     }
 
     /** The three slots that belong to one source, written just before it runs. */

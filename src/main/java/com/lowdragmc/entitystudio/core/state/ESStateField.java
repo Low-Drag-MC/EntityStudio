@@ -44,6 +44,34 @@ public abstract class ESStateField<T> {
         return flags;
     }
 
+    /**
+     * <b>How many floats this field is worth to a reader that only has floats</b> — 0 when it is
+     * not a number at all.
+     *
+     * <p>⚠️⚠️ This exists so that a schema can be <b>walked</b> rather than transcribed. A movement
+     * graph reads the frame as one float array ({@code MoveGraphContext}), and that array used to be
+     * a hand-written table of 36 indices — which meant a {@code MoveStateBlock} a mod registers, or
+     * one of ours grown by a field, was invisible to every authored graph until somebody remembered
+     * to add a line. The registry was open and the graph's view of it was not.
+     *
+     * <p>A name, a width and a way to read the value is all such a view needs, and a schema already
+     * declares the first and the third — so declaring the readings anywhere else would be the same
+     * list written twice.
+     */
+    public int numericWidth() {
+        return 0;
+    }
+
+    /**
+     * Writes this field's value as {@link #numericWidth()} floats.
+     *
+     * <p>Only called when that is not 0, and only through {@code peek}-style access — reading a
+     * frame must never create the thing it is reading.
+     */
+    public void readNumeric(T target, float[] into, int offset) {
+        throw new UnsupportedOperationException(name + " is not a number");
+    }
+
     abstract void write(T target, ESStateOut out);
 
     abstract void read(T target, ESStateIn in);
@@ -156,6 +184,16 @@ public abstract class ESStateField<T> {
         char tag() {
             return 'b';
         }
+
+        @Override
+        public int numericWidth() {
+            return 1;
+        }
+
+        @Override
+        public void readNumeric(T target, float[] into, int offset) {
+            into[offset] = getter.get(target) ? 1f : 0f;
+        }
     }
 
     static final class VarIntField<T> extends ESStateField<T> {
@@ -198,6 +236,16 @@ public abstract class ESStateField<T> {
         @Override
         char tag() {
             return 'i';
+        }
+
+        @Override
+        public int numericWidth() {
+            return 1;
+        }
+
+        @Override
+        public void readNumeric(T target, float[] into, int offset) {
+            into[offset] = getter.get(target);
         }
     }
 
@@ -244,6 +292,16 @@ public abstract class ESStateField<T> {
         @Override
         char tag() {
             return 'f';
+        }
+
+        @Override
+        public int numericWidth() {
+            return 1;
+        }
+
+        @Override
+        public void readNumeric(T target, float[] into, int offset) {
+            into[offset] = getter.get(target);
         }
     }
 
@@ -296,6 +354,18 @@ public abstract class ESStateField<T> {
         @Override
         char tag() {
             return 'q';
+        }
+
+        // ⚠️ The live value, not the quantised one. Quantisation is how it travels; a graph running
+        // on the authority reads what the field actually holds.
+        @Override
+        public int numericWidth() {
+            return 1;
+        }
+
+        @Override
+        public void readNumeric(T target, float[] into, int offset) {
+            into[offset] = getter.get(target);
         }
     }
 
@@ -422,6 +492,19 @@ public abstract class ESStateField<T> {
         char tag() {
             return 'n';
         }
+
+        @Override
+        public int numericWidth() {
+            return 3;
+        }
+
+        @Override
+        public void readNumeric(T target, float[] into, int offset) {
+            Vector3f value = getter.apply(target);
+            into[offset] = value.x;
+            into[offset + 1] = value.y;
+            into[offset + 2] = value.z;
+        }
     }
 
     /** Three floats, written in place through the accessor — the vector belongs to whatever holds it. */
@@ -482,6 +565,19 @@ public abstract class ESStateField<T> {
         @Override
         char tag() {
             return 'v';
+        }
+
+        @Override
+        public int numericWidth() {
+            return 3;
+        }
+
+        @Override
+        public void readNumeric(T target, float[] into, int offset) {
+            Vector3f value = getter.apply(target);
+            into[offset] = value.x;
+            into[offset + 1] = value.y;
+            into[offset + 2] = value.z;
         }
     }
 
@@ -627,6 +723,19 @@ public abstract class ESStateField<T> {
         @Override
         char tag() {
             return inner.tag();
+        }
+
+        // ⚠️ peek, never live: reading a frame must not create the block it is reading. An embedded
+        // block a mover has never touched answers with its defaults, which is the right answer and
+        // the one the wire form already gives.
+        @Override
+        public int numericWidth() {
+            return inner.numericWidth();
+        }
+
+        @Override
+        public void readNumeric(P target, float[] into, int offset) {
+            inner.readNumeric(peek.apply(target), into, offset);
         }
 
         /** Composes instead of stacking — see {@link ESStateField#projectedFrom}. */

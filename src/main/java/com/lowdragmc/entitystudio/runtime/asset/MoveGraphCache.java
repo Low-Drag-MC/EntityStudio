@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.MoveGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
+import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import net.minecraft.nbt.CompoundTag;
@@ -41,11 +42,30 @@ public final class MoveGraphCache {
 
     private final Map<CompoundTag, CompiledMoveGraph> compiled = new ConcurrentHashMap<>();
 
+    /**
+     * The frame layout everything in {@link #compiled} was compiled against.
+     *
+     * <p>⚠️⚠️ A compiled program holds <b>indices</b> into {@code MoveGraphContext}, and that layout
+     * grows when a movement block registers — which happens on class load, so it can happen long
+     * after the first graph compiled. A program kept across that reads whatever now lives at the
+     * index it remembers: not a crash, a graph quietly reading the wrong quantity.
+     */
+    private volatile int generation = MoveGraphContext.generation();
+
     /** The compiled form of this asset, or null when it does not compile — said once per asset. */
     @Nullable
     public CompiledMoveGraph get(String ref, @Nullable CompoundTag asset) {
         if (asset == null) {
             return null;
+        }
+        int current = MoveGraphContext.generation();
+        if (current != generation) {
+            // ⚠️ Said out loud: it invalidates every compilation, and after start-up it should
+            // never happen — the same reasoning ESStateSchema.generation() gives for logging its own
+            EntityStudio.LOGGER.info("[es] a movement block registered, so the frame layout grew — "
+                    + "recompiling {} movement graph(s)", compiled.size());
+            compiled.clear();
+            generation = current;
         }
         return compiled.computeIfAbsent(asset, tag -> compile(ref, tag));
     }
