@@ -97,6 +97,8 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
         montages.clear();
         clips.clear();
         skeletons.clear();
+        moveGraphAssets.clear();
+        moveGraphs.clear();
     }
 
     /** A montage, read from its file: the server plays them (doc 24 §4.5). */
@@ -160,6 +162,27 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     public CompoundTag blueprintIr(String ref) {
         return null;
     }
+
+    /**
+     * ⚠️⚠️ <b>The server DOES read this one</b>, unlike the pose graph above, and the line between
+     * them is the same one doc 24 §4.6 draws for montages: a pose is a picture and the server does
+     * not draw, but an authored layered move <b>moves the body</b>, and movement is the server's.
+     * A move that only the client compiled would be a move the next correction removes.
+     *
+     * <p>It reads the asset's {@code ir} segment and never its node models — which is what makes
+     * this possible at all on a dedicated server, where the editor and the graph toolkit are not
+     * there to be loaded. See {@code MoveGraphCache}.
+     */
+    @Nullable
+    @Override
+    public com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph moveGraph(String ref) {
+        return moveGraphs.get(ref, moveGraphAssets.get(ref));
+    }
+
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<CompoundTag> moveGraphAssets =
+            new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>("move_graph", tag -> tag);
+    private final com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache moveGraphs =
+            new com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache();
 
     @Nullable
     @Override

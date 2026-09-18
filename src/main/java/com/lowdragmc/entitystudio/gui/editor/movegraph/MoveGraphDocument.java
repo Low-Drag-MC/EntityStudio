@@ -59,8 +59,22 @@ public class MoveGraphDocument {
         }
     }
 
-    private final MoveGraph graph = new MoveGraph();
+    private final MoveGraph graph;
     private final List<Var> variables = new ArrayList<>();
+
+    public MoveGraphDocument() {
+        this(true);
+    }
+
+    /**
+     * @param initialize whether to place the fixed Proposed Move node. <b>False when loading</b>:
+     *                   the saved graph brings its own, and placing a second would be a second
+     *                   proposal — which the compiler refuses, on a document the author never
+     *                   touched.
+     */
+    public MoveGraphDocument(boolean initialize) {
+        this.graph = new MoveGraph(initialize);
+    }
 
     // ---- Basic Settings: what an author fills in beside the graph ----
 
@@ -133,6 +147,22 @@ public class MoveGraphDocument {
             modes.add(modeId);
         }
         return this;
+    }
+
+    public MoveMixMode mixMode() {
+        return mixMode;
+    }
+
+    public int priority() {
+        return priority;
+    }
+
+    public float duration() {
+        return defaultDuration;
+    }
+
+    public List<String> modes() {
+        return modes;
     }
 
     /** The variables as the machine sees them: one table, parameters first. */

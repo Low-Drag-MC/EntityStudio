@@ -249,6 +249,12 @@ class PrefabAssetsGuardTest {
         }
 
         @Override
+        public com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph moveGraph(String ref) {
+            asked.add("moveGraph");
+            return null;
+        }
+
+        @Override
         public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
             asked.add("prefabTemplate");
             return null;

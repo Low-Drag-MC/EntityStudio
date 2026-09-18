@@ -144,6 +144,23 @@ public final class PrefabAssets {
             return null;
         }
 
+        /**
+         * A compiled movement graph, by reference — what an authored layered move runs.
+         *
+         * <p>⚠️ The <b>compiled</b> form, not the document: it is rebuilt from the asset's IR when
+         * the asset loads and shared by every body running it, the way Unreal's
+         * {@code ULayeredMoveLogic} is one object behind many activations. An implementation that
+         * compiled per call would compile once per mover per tick.
+         *
+         * <p>A {@code default} for the reason {@link #script} gives: most hosts have no library at
+         * all, and a move whose graph resolves to nothing contributes nothing and ends — which is
+         * the right answer for a server that does not ship the asset, not an error.
+         */
+        @Nullable
+        default com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph moveGraph(String ref) {
+            return null;
+        }
+
         /** Human-readable form of a reference, for labels. The raw reference is a fine fallback. */
         default String displayName(String ref) {
             return ref;
@@ -338,6 +355,12 @@ public final class PrefabAssets {
             @Override
             public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
                 return isBlank(ref) ? null : inner.montage(ref);
+            }
+
+            @Nullable
+            @Override
+            public com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph moveGraph(String ref) {
+                return isBlank(ref) ? null : inner.moveGraph(ref);
             }
 
             @Nullable

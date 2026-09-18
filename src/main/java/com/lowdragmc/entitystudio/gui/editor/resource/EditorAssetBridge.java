@@ -138,6 +138,21 @@ public final class EditorAssetBridge {
                     ? ir : null;
         }
 
+        /**
+         * ⚠️ Compiled through a cache keyed on the asset tag, so re-saving a graph in the editor
+         * recompiles it and everything still running the old one keeps the old one until it ends —
+         * see {@code MoveGraphCache}.
+         */
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph moveGraph(String ref) {
+            ensureLibrary();
+            return moveGraphs.get(ref, AssetLookup.findByRef(MoveGraphResource.INSTANCE, ref));
+        }
+
+        private final com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache moveGraphs =
+                new com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache();
+
         @Nullable
         @Override
         public CompoundTag blueprintEventGraph(String ref) {

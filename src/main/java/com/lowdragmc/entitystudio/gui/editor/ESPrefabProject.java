@@ -79,6 +79,7 @@ public class ESPrefabProject implements IProject {
                 BlendSpaceResource.INSTANCE,
                 MontageResource.INSTANCE,
                 AnimationBlueprintResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource.INSTANCE,
                 InputActionResource.INSTANCE,
                 InputContextResource.INSTANCE,
                 ScriptResource.INSTANCE,

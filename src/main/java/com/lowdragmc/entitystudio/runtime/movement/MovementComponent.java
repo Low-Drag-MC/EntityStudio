@@ -1879,6 +1879,7 @@ public abstract class MovementComponent extends ESComponent
         MoveEnvSampler.sample(entity, env, settings);
         env.assets = montageAssets();
         env.montages = montagePlayer();
+        env.moveGraphs = moveGraphAssets();
         env.resimulating = resimulating;
     }
 
@@ -1956,6 +1957,32 @@ public abstract class MovementComponent extends ESComponent
         }
         return montageAssets;
     }
+
+    /**
+     * Where an authored layered move finds its graph — this tree's library, adapted.
+     *
+     * <p>Beside {@link #montageAssets()} and cached the same way, on the identity of the resolver
+     * rather than per tick: the adapter is one object per tree, and rebuilding it every tick would
+     * allocate for every mover in the world to answer the same way.
+     */
+    @Nullable
+    private com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphAssets() {
+        var tree = owner() == null ? null : owner().tree();
+        var resolver = tree == null ? null : tree.assets();
+        if (resolver == null) {
+            return null;
+        }
+        if (resolver != moveGraphAssetsOf) {
+            moveGraphAssetsOf = resolver;
+            moveGraphAssets = resolver::moveGraph;
+        }
+        return moveGraphAssets;
+    }
+
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver moveGraphAssetsOf;
+    @Nullable
+    private com.lowdragmc.entitystudio.core.movement.graph.MoveGraphAssets moveGraphAssets;
 
     /**
      * Says that somebody authoritative just placed this mover, so the guessing can start again.

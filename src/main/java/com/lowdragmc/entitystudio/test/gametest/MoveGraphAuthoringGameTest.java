@@ -169,6 +169,65 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
+     * ⭐⭐⭐ <b>Saved, loaded the way a server loads it, and still the same move.</b>
+     *
+     * <p>This is the path that actually runs in a world: the editor writes a document, and the
+     * runtime reads back the {@code ir} segment and the declared variables — <b>never the node
+     * models</b>. That split is what lets a dedicated server run an authored move at all, since it
+     * has no editor and no graph toolkit to load one with, and it is exactly the half that a test
+     * driving the document object would skip.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAuthoredMoveSurvivesBeingSavedAndLoaded(GameTestHelper helper) {
+        MoveGraphDocument document = new MoveGraphDocument()
+                .mixMode(MoveMixMode.OVERRIDE_VELOCITY)
+                .duration(0.5f)
+                .declare(MoveGraphDocument.Var.parameter("lift", VarType.FLOAT, 7f))
+                .declare(MoveGraphDocument.Var.state("ticks", VarType.FLOAT, 0f));
+
+        CustomGraphModelImpl model = document.graph().graphModel;
+        NodeModel lift = add(model, GetVariableEditorNodes.GetFloat.class, 0, 0);
+        GraphAuthoring.setOption(lift, "var", "lift");
+        NodeModel vector = add(model, VectorEditorNodes.Make.class, 180, 0);
+        GraphAuthoring.wire(model, lift, "out", vector, "y");
+        GraphAuthoring.wire(model, vector, "out", proposalOf(model), "velocity");
+        // and something that only exists on the state half, so the split survives the round trip
+        NodeModel ticks = add(model, GetVariableEditorNodes.GetFloat.class, 0, 200);
+        GraphAuthoring.setOption(ticks, "var", "ticks");
+        NodeModel next = add(model, ExprEditorNodes.Add.class, 180, 200);
+        GraphAuthoring.wire(model, ticks, "out", next, "a");
+        GraphAuthoring.setInputConstant(next, "b", 1f);
+        NodeModel setTicks = add(model, MoveResultEditorNodes.SetState.class, 360, 200);
+        GraphAuthoring.setOption(setTicks, "var", "ticks");
+        GraphAuthoring.wire(model, next, "out", setTicks, "value");
+
+        // through the file form and back, with nothing of the editor in between
+        var asset = com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphCodec.write(document);
+        var cache = new com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache();
+        CompiledMoveGraph loaded = cache.get("es:test/saved", asset);
+        assertTrue(helper, "the saved asset compiled on the runtime's side", loaded != null);
+        assertEq(helper, "one parameter", 1, loaded.parameterCount());
+        assertEq(helper, "one state slot", 1, loaded.stateCount());
+        assertEq(helper, "the duration the author set", 0.5f, loaded.defaultDuration());
+
+        MoveEnv env = new MoveEnv();
+        env.moveGraphs = ref -> loaded;
+        ProposedMove out = new ProposedMove();
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(GraphLayeredMove.of(loaded));
+        group.generate(new MoveState(), input, env, new MoveSettings(), out);
+        assertTrue(helper, "it lifts by the parameter's default, got " + out.velocity,
+                Math.abs(out.velocity.y - 7f) < 1e-4f);
+
+        // and the same instance is handed back rather than recompiled
+        assertTrue(helper, "compiled once and cached", cache.get("es:test/saved", asset) == loaded);
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ The Proposed Move node is created with the graph and cannot be removed — a movement graph
      * that proposes nothing is refused by the compiler, so it is better that it cannot be made.
      */
