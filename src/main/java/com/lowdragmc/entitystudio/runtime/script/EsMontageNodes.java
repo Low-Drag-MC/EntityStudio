@@ -373,8 +373,22 @@ public final class EsMontageNodes {
                     ESRpc.warnOnce("play-montage-section:" + ref + ":" + section,
                             "Play Montage '{}' names a starting section it has no section for: '{}'", ref, section);
                 }
-                if (id > 0 && context != null && context.component() instanceof ScriptComponent script) {
-                    script.trackPlay(player, id, ctx.getNode());
+                if (id > 0 && context != null) {
+                    // ⚠️⚠️ The tracker is found on the TREE, not taken from the run's component. An
+                    // ability's run is started by the ability system, not by a script component —
+                    // and a Play Montage inside an ability whose callback pins never fire is a wire
+                    // that looks connected and is not. The run's latent host decides where the
+                    // events land (the activation for an ability, the component for a script).
+                    ScriptComponent script = context.component() instanceof ScriptComponent own ? own
+                            : context.owner() == null ? null
+                                    : context.owner().getComponentInChildren(ScriptComponent.class);
+                    if (script != null) {
+                        script.trackPlay(player, id, ctx.getNode(), context.latent());
+                    } else {
+                        ESRpc.warnOnce("play-montage-untracked:" + ref,
+                                "Play Montage '{}' played, but there is no Script component on this "
+                                        + "body to watch it — its callback pins will never fire", ref);
+                    }
                 }
             } else if (player != null) {
                 // Only once there IS a player: without one, ScriptTargets has already said which of

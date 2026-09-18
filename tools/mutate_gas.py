@@ -48,6 +48,7 @@ ASC = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/AbilitySystemCom
 CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/EffectCodec.java"
 NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsEffectNodes.java"
 ACTIVATION = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/AbilityActivation.java"
+MONTAGE_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java"
 
 AGG_SUITE = "*AggregatorTest*"
 ATTR_SUITE = "*AttributeContainerTest*"
@@ -373,6 +374,23 @@ GAMETEST_MUTATIONS = [
      "        { }"),
     # ⚠️ The ordering one, and the reason UE puts ActiveCount++ after the cancel pass: an ability
     # whose cancel set matches its own asset tags cancels itself the moment it starts.
+    # ---- M4: Play Montage And Wait inside an ability ----
+    # ⚠️ Both of these were the shipped behaviour until an ability tried to play a montage, and
+    # neither says anything when it is wrong: the montage plays, the pin never fires, the ability
+    # waits for ever.
+    ("a montage played by an ability delivers its callbacks to the character's script instead of "
+     "the ability, so its pins never fire",
+     MONTAGE_NODES,
+     "                        script.trackPlay(player, id, ctx.getNode(), context.latent());",
+     "                        script.trackPlay(player, id, ctx.getNode());"),
+    ("the montage tracker is taken from the run's component, which an ability's run has not got",
+     MONTAGE_NODES,
+     "                    ScriptComponent script = context.component() instanceof ScriptComponent own ? own\n"
+     "                            : context.owner() == null ? null\n"
+     "                                    : context.owner().getComponentInChildren(ScriptComponent.class);",
+     "                    ScriptComponent script = context.component() instanceof ScriptComponent own\n"
+     "                            ? own : null;"),
+
     ("an ability counts as running before it cancels what it interrupts, so it cancels itself",
      ASC,
      "        applyCancelAndBlock(settings);\n        spec.setActive(true);",

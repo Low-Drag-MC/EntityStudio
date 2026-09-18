@@ -605,6 +605,96 @@ public class AbilityGameTest {
     }
 
     /**
+     * ⚠️⚠️⚠️ <b>{@code Play Montage} is {@code PlayMontageAndWait} inside an ability</b> — the task
+     * Unreal's abilities are mostly made of, and the one an author reaches for first.
+     *
+     * <p>The node already had the callback pins; what it did not have was a way to deliver them to a
+     * graph that is <b>not</b> a script component's. It looked the tracker up on the run's component
+     * and an ability's run is started by the ability system, so every one of those pins was a wire
+     * that appeared connected and never fired. Nothing would have said so: the montage plays, the
+     * ability sits waiting, and the key stops working.
+     *
+     * <p>Here the ability plays a montage, waits on its {@code ended} pin, and applies its effect
+     * from there — so the damage landing at all is the proof that the pin fired, and the reading
+     * while it plays is the proof that it waited rather than falling through.
+     */
+    private static final String MONTAGE_REF = "file(./ldlib2/assets/entitystudio/montages/swing.es_montage.nbt)";
+
+    /**
+     * A body with a <b>resolved</b> blueprint, so a montage really plays and really ends.
+     *
+     * <p>⚠️ And a {@code ScriptComponent} with no script on it, which is not a mistake: the montage
+     * <i>listener</i> lives on that component whoever asked for the play, and an ability that plays
+     * a montage on a body with no script component has nothing watching it. The node says so out
+     * loud rather than waiting for ever.
+     */
+    private static Fixture montageFixture(GameTestHelper helper) {
+        buildFloor(helper);
+        var pig = pig(helper, new BlockPos(1, 2, 1));
+        var montage = ESGameTestHelpers.montageOf("swing", "swing", 1f,
+                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("A", 0f)),
+                new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.1f,
+                        com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR, ""), true);
+        var assets = withAbilities(withEffects(
+                        clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+                                        : constX("idle", "spine", 1f, 1f, true),
+                                ref -> null,
+                                ref -> MONTAGE_REF.equals(ref) ? montage : null),
+                        AbilityGameTest::effect),
+                ref -> null);
+        var component = giveBlueprint(pig, montageSlotBlueprint("idle"), assets, root -> {
+            root.addComponent(new AbilitySystemComponent());
+            root.addComponent(new ScriptComponent());
+        });
+        component.setUpdateRateOptimization(false);
+        var root = component.owner();
+        return new Fixture(pig, root.getComponent(ScriptComponent.class),
+                root.getComponent(AbilitySystemComponent.class), null);
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityWaitsOnAMontageItPlayed(GameTestHelper helper) {
+        Fixture f = montageFixture(helper);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(
+                AbilityDef.of("estest:montage_swing", montageAbilityGraph()), 1);
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 2);
+        assertTrue(helper, "and is still running, waiting on the montage",
+                f.system.ability(handle).isActive());
+        assertEq(helper, "with nothing applied yet", 20f, health(f), EPS);
+
+        // the fixture's montage is a second long; a server entity advances it a tick at a time
+        ticks(f.pig, 30);
+        assertEq(helper, "the ended pin fired and the effect landed", 19f, health(f), EPS);
+        assertTrue(helper, "and the ability ended itself", !f.system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /** {@code [Activate] → Play Montage → (onCompleted) → Apply Effect → End Ability}. */
+    private static CompoundTag montageAbilityGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel play = addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class,
+                new Vector2f(300, 0));
+        setInputConstant(play, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MONTAGE_PIN,
+                MONTAGE_REF);
+        wire(model, activate, "next", play, "trigger");
+        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(600, 0));
+        setInputConstant(hurt, EsEffectNodes.EFFECT_PIN, DAMAGE_REF);
+        // ⚠️ From `onCompleted`, not from `next`: `next` fires the instant the montage is asked to
+        // play, which is what an ability that did NOT wait would look like.
+        wire(model, play, "onCompleted", hurt, "trigger");
+        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(900, 0));
+        wire(model, hurt, "next", end, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
      * ⚠️ <b>Activating an ability the body has not got does nothing and says so.</b> "Exists" and
      * "granted" are different questions, and the failure looks exactly like an activation that was
      * never reached.

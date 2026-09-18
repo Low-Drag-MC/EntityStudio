@@ -895,7 +895,19 @@ public class ScriptComponent extends ESComponent
     private record LatentKey(MontagePlayer player, int instanceId) {
     }
 
-    private final Map<LatentKey, NodeModel> latentPlays = new LinkedHashMap<>();
+    /**
+     * A tracked play: the node that made it, and <b>who to run that node through</b>.
+     *
+     * <p>⚠️⚠️ The host is not always this component. A {@code Play Montage} inside an <b>ability's</b>
+     * graph has to come back into that graph and has to stop coming back when the ability ends, and
+     * only the activation knows both — so the run's latent host is carried here and the resume goes
+     * through it. Without it the callback pins of every montage played by an ability would be wires
+     * that never fire, which is the quietest failure this layer has.
+     */
+    private record LatentPlay(NodeModel node, LatentHost host) {
+    }
+
+    private final Map<LatentKey, LatentPlay> latentPlays = new LinkedHashMap<>();
     /**
      * The listener on each player a tracked play landed on — the owner's, a weapon's. One per
      * player, so an event knows which player's instance it names.
@@ -940,7 +952,18 @@ public class ScriptComponent extends ESComponent
      * on — the owner's or another object's alike.
      */
     public void trackPlay(MontagePlayer player, int instanceId, NodeModel node) {
-        latentPlays.put(new LatentKey(player, instanceId), node);
+        trackPlay(player, instanceId, node, this);
+    }
+
+    /**
+     * The same, for a run whose graph is not this component's — an ability's.
+     *
+     * <p>⚠️ The tracking stays here even then, because the <b>listener</b> belongs to whoever is
+     * watching the player and one per component is the arrangement that already works. What the
+     * host decides is only where the event is delivered.
+     */
+    public void trackPlay(MontagePlayer player, int instanceId, NodeModel node, LatentHost host) {
+        latentPlays.put(new LatentKey(player, instanceId), new LatentPlay(node, host == null ? this : host));
         latentListened.computeIfAbsent(player, p -> {
             MontageListener listener = latentListenerOn(p);
             p.addListener(listener);
@@ -956,9 +979,8 @@ public class ScriptComponent extends ESComponent
     private void resumePlay(MontagePlayer player, int instanceId, @Nullable String pin, String notifyName,
                             boolean over) {
         LatentKey key = new LatentKey(player, instanceId);
-        NodeModel node = latentPlays.get(key);
-        EsScriptRunner active = runner;
-        if (node == null) {
+        LatentPlay play = latentPlays.get(key);
+        if (play == null) {
             return;
         }
         if (over) {
@@ -966,9 +988,11 @@ public class ScriptComponent extends ESComponent
             // decide whether to keep what the entries published, and this play no longer is
             latentPlays.remove(key);
         }
-        if (pin != null && active != null && isActive()) {
-            active.execute(context(0f, new EsMontageNodes.MontageCallback(node, pin, instanceId, notifyName)),
-                    List.of(node));
+        if (pin != null && isActive()) {
+            // ⚠️ Through the play's host, which is this component for a script and the activation
+            // for an ability — see LatentPlay. The host decides whether it still wants the event.
+            play.host().resume(play.node(),
+                    new EsMontageNodes.MontageCallback(play.node(), pin, instanceId, notifyName));
         }
         if (over) {
             forgetIdleLatentPlayers();
