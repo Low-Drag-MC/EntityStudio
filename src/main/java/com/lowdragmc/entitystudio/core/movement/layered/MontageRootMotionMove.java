@@ -36,10 +36,12 @@ import java.util.List;
  *
  * <p>Two things it does not know, on purpose:
  * <ul>
- *   <li><b>Section links.</b> The position is linear; a montage that loops a section keeps playing
- *       on the mesh while this runs past the asset's end and contributes nothing more. Unreal's
- *       game-thread move has the same limit; its simulation-driven variant is the fix, and doc 24
- *       §4.4 lists it as the second step.</li>
+ *   <li><b>Section links.</b> The position is linear, so it cannot follow one: it reads the section
+ *       it was anchored in and <b>stops at that section's edge</b> ({@link #sectionEnd}), and a
+ *       chain that continues is given a fresh move at the boundary by
+ *       {@code AnimationBlueprintComponent.onMontageSectionChanged}. Unreal's game-thread move has
+ *       the same limit; its simulation-driven variant is the fix, and doc 24 §4.4 lists it as the
+ *       second step.</li>
  *   <li><b>Blend weight.</b> The travel is not scaled by the montage's weight during its blend
  *       out, as the game-thread move in Unreal does not scale it either.</li>
  * </ul>
@@ -101,22 +103,28 @@ public final class MontageRootMotionMove extends LayeredMove {
     }
 
     /**
-     * The move for a montage that just started playing.
+     * The move for a montage that has just started playing, or that has just been re-anchored at a
+     * new section.
      *
      * <p>Its duration is how long the montage has left at this rate — the backstop behind
-     * {@link #montageStillThere}, for a body whose mesh cannot be asked at all.
+     * {@link #montageStillThere}, for a body whose mesh cannot be asked at all. ⚠️ Deliberately the
+     * <b>asset's</b> end and not the anchored section's: the move has to stay alive across a section
+     * boundary, because it is what overrides the walking mode's velocity and a tick without it is a
+     * tick in which the movement keys drive the body through an attack. What is clamped to the
+     * section is what the move <i>reads</i> — see {@link #sectionEnd}.
      *
-     * @param montageLength the asset's length, seconds
+     * @param montage the asset, asked for its length and for the section {@code startPosition}
+     *                falls in
      */
     public static MontageRootMotionMove of(String montageRef, float startPosition, float playRate,
-                                           float montageLength, float modelScale) {
+                                           Montage montage, float modelScale) {
         MontageRootMotionMove move = new MontageRootMotionMove();
         move.montageRef = montageRef;
         move.startPosition = startPosition;
         move.playRate = playRate;
         move.modelScale = modelScale;
         if (playRate > 0f) {
-            move.duration = Math.max(0f, (montageLength - startPosition) / playRate);
+            move.duration = Math.max(0f, (montage.length() - startPosition) / playRate);
         } else if (playRate < 0f) {
             move.duration = Math.max(0f, startPosition / -playRate);
         } else {
@@ -141,8 +149,8 @@ public final class MontageRootMotionMove extends LayeredMove {
             duration = 0f;   // finished as of this tick; the group drops it on the next one
             return false;
         }
-        float from = startPosition + elapsed * playRate;
-        float to = from + dt * playRate;
+        float from = clampToSection(startPosition + elapsed * playRate);
+        float to = clampToSection(from + dt * playRate);
         travel[0] = travel[1] = travel[2] = travel[3] = 0f;
         if (!MontageRootMotion.accumulate(montage, segmentClips, from, to, travel, scratch)) {
             return false;
@@ -214,6 +222,43 @@ public final class MontageRootMotionMove extends LayeredMove {
      */
     private transient boolean sawMontagePlaying;
 
+    /**
+     * The bounds of the section this move was anchored in, resolved with the asset — the range of
+     * the track it is allowed to read.
+     *
+     * <p>⚠️⚠️⚠️ <b>Without them the move reads a clip the mesh is not playing.</b> The position here
+     * is linear and a montage's is not: one that reaches the end of a section with nothing linked
+     * from it <b>parks</b> there and blends out, while this walked on into the next segment and
+     * carried the body by whatever that clip opens with. Measured on the withered example's heavy —
+     * four attacks laid end to end as four sections — where the segment after {@code attacka2} opens
+     * by hopping <b>backwards</b> 1.4 model units: so every one of those attacks ended with the body
+     * stepping back, out of an animation that contains no such step. Reported as <i>"attacka2 放完后
+     * 会往后退一步，为啥啊？动画里面似乎没有这个东西"</i>.
+     *
+     * <p>⭐ Nothing is lost by clamping, because <b>a section change re-anchors this move</b> — see
+     * {@code AnimationBlueprintComponent.onMontageSectionChanged}, which exists for the mirror image
+     * of the same fault ("a dodge started at its backward section carried the body forward and then,
+     * a second and a half later, back"). A chain that continues gets a fresh move covering the
+     * section it continued into; a chain that stops gets no more travel, which is what its mesh is
+     * doing too.
+     *
+     * <p>⚠️ Clamped rather than ended, so the move is still <i>there</i>: it is what overrides the
+     * walking mode's velocity, and a tick without it is a tick in which the movement keys drive the
+     * body through an attack — which {@code WitheredScenario} asserts against by counting moves.
+     * Between a boundary and the re-anchor that follows it this contributes zero travel, which is a
+     * tick of standing still rather than a tick of walking.
+     *
+     * <p>Derived rather than replicated: both are a pure function of {@link #startPosition} and the
+     * asset, which is what the wire already carries.
+     */
+    private transient float sectionStart;
+    private transient float sectionEnd = Float.MAX_VALUE;
+
+    /** The track position, held inside {@link #sectionStart}..{@link #sectionEnd}. */
+    private float clampToSection(float position) {
+        return Math.clamp(position, sectionStart, sectionEnd);
+    }
+
     @Nullable
     private Clip clipAt(int segment) {
         Clip[] bound = clips;
@@ -251,6 +296,11 @@ public final class MontageRootMotionMove extends LayeredMove {
             resolved[i] = assets.clip(segments.get(i).clipName());
         }
         clips = resolved;
+        int section = montage.sectionIndexFromPosition(startPosition);
+        // a position inside no section at all — an empty montage, or one anchored past its end —
+        // reads the whole track, which is what every move did before sections were consulted
+        sectionStart = section < 0 ? 0f : montage.sectionStart(section);
+        sectionEnd = section < 0 ? montage.length() : montage.sectionEnd(section);
         return true;
     }
 

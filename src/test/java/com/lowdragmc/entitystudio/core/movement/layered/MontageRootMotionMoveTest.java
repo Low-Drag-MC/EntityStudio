@@ -67,6 +67,17 @@ class MontageRootMotionMoveTest {
                 Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0, Clip.NO_NOTIFIES);
     }
 
+    /**
+     * A montage {@code seconds} long that travels nowhere — for the call sites that only care how
+     * long the asset is, which is what {@link MontageRootMotionMove#of} reads it for.
+     */
+    static Montage lasting(float seconds) {
+        Track still = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, seconds}, new float[]{0f, 0f, 0f, 0f, 0f, 0f});
+        return montage(new Clip("filler", seconds, false, new Track[0], Clip.NO_NOTIFIES,
+                new RootMotionTrack(still, 1f)));
+    }
+
     static MontageAssets library(Montage montage, Clip... clips) {
         return new MontageAssets() {
             @Override
@@ -115,9 +126,10 @@ class MontageRootMotionMoveTest {
     @Test
     void theClipsTravelBecomesAVelocityTurnedIntoTheBodysFacing() {
         Clip lunge = lunge("lunge", 4f, true);
-        env.assets = library(montage(lunge), lunge);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
         // yaw 0 faces +z in Minecraft; the model's +x, after its half turn, points along −x
         state.yaw = 0f;
@@ -138,10 +150,14 @@ class MontageRootMotionMoveTest {
         // two segments: the first offers its travel, the second does not
         Clip offered = lunge("offered", 4f, true);
         Clip declined = lunge("declined", 40f, false);
-        env.assets = library(montage(offered, declined), offered, declined);
+        // ⚠️ Two SEGMENTS, one section: the clamp in the move is per section, so reading across a
+        // segment boundary — which is what a light chain cut out of one take does every stage — is
+        // untouched by it. That is the distinction, and this is where it is asserted.
+        Montage asset = montage(offered, declined);
+        env.assets = library(asset, offered, declined);
         LayeredMoveGroup group = new LayeredMoveGroup();
         // started three quarters of the way through the first segment, at double speed
-        group.add(MontageRootMotionMove.of("lib:m", 0.75f, 2f, 2f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0.75f, 2f, asset, 1f));
         state.yaw = 180f;   // facing −z: the model's +x is the world's +x
 
         // 0.75 → 0.85 of the first segment: 0.4 blocks in 0.05 s
@@ -158,10 +174,62 @@ class MontageRootMotionMoveTest {
         assertEquals(0f, out.velocity.x, EPS);
     }
 
+    /**
+     * ⚠️⚠️⚠️ <b>It stops at the edge of the section it was anchored in.</b>
+     *
+     * <p>The position here is linear and a montage's is not: one that reaches the end of a section
+     * with nothing linked from it <b>parks</b> there and blends out, while this would walk on into
+     * the next segment and carry the body by a clip nothing is playing.
+     *
+     * <p>Reported on the withered example's heavy — four attacks laid end to end as four sections,
+     * where the clip after {@code attacka2} opens by hopping backwards: <i>"attacka2 放完后会往后退
+     * 一步，为啥啊？动画里面似乎没有这个东西"</i>. It was not in the animation. It was the next one's.
+     *
+     * <p>⚠️ The section is read from {@link MontageRootMotionMove#startPosition}, so a move anchored
+     * in the <b>second</b> section is clamped to that one — which is what a chain that continues
+     * gets, because every section change re-anchors ({@code AnimationBlueprintComponent}).
+     */
+    @Test
+    void itStopsAtTheEdgeOfTheSectionItWasAnchoredInRatherThanReadingTheNextOne() {
+        Clip first = lunge("first", 4f, true);
+        Clip next = lunge("next", -40f, true);   // the one that hops backwards
+        Montage asset = new Montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(
+                        new MontageSegment("first", 0f, 1f),
+                        new MontageSegment("next", 1f, 1f)))),
+                List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("a", 0f),
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("b", 1f)),
+                INSTANT, INSTANT, -1f, true, "", 0, Clip.NO_NOTIFIES);
+        env.assets = library(asset, first, next);
+        state.yaw = 180f;   // facing −z: the model's +x is the world's +x
+
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0.9f, 1f, asset, 1f));
+        generate(group, 0.05f);
+        assertEquals(4f, out.velocity.x, EPS, "inside its own section it carries the body");
+
+        // 0.95 → 1.00: the last of section a, and not a step of section b
+        generate(group, 0.05f);
+        assertEquals(4f * (0.05f / 0.05f), out.velocity.x, EPS, "up to the boundary, all of it");
+        // past the boundary: the mesh has parked, so the body does too
+        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, generate(group, 0.05f),
+                "still overriding — a tick with no move is a tick the keys drive the body");
+        assertEquals(0f, out.velocity.x, EPS, "and contributing nothing from the section it is not in");
+        generate(group, 0.05f);
+        assertEquals(0f, out.velocity.x, EPS);
+
+        // the control: a move anchored IN the second section reads it, which is what a chain that
+        // continued past the boundary is given
+        LayeredMoveGroup continued = new LayeredMoveGroup();
+        continued.add(MontageRootMotionMove.of("lib:m", 1f, 1f, asset, 1f));
+        generate(continued, 0.05f);
+        assertEquals(-40f, out.velocity.x, EPS, "re-anchored there, the next section is its own");
+    }
+
     @Test
     void withoutItsAssetsItContributesNothingRatherThanStoppingTheBody() {
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, lasting(1f), 1f));
         assertNull(generate(group, 0.05f), "no library: no contribution");
         env.assets = library(montage(lunge("lunge", 4f, true)));   // the montage, but not its clip
         assertNull(generate(group, 0.05f), "a montage whose clips are missing offers no travel");
@@ -170,11 +238,12 @@ class MontageRootMotionMoveTest {
 
     @Test
     void itLastsAsLongAsTheMontageHasLeftAtItsRate() {
-        assertEquals(1f, MontageRootMotionMove.of("m", 0f, 1f, 1f, 1f).duration, EPS);
-        assertEquals(0.25f, MontageRootMotionMove.of("m", 0.5f, 2f, 1f, 1f).duration, EPS);
-        assertEquals(0.4f, MontageRootMotionMove.of("m", 0.8f, -2f, 1f, 1f).duration, EPS, "backwards: down to the start");
-        assertTrue(MontageRootMotionMove.of("m", 0.5f, 0f, 1f, 1f).duration < 0f, "parked: until cancelled");
-        MontageRootMotionMove fresh = MontageRootMotionMove.of("m", 0f, 1f, 1f, 1f);
+        Montage second = lasting(1f);
+        assertEquals(1f, MontageRootMotionMove.of("m", 0f, 1f, second, 1f).duration, EPS);
+        assertEquals(0.25f, MontageRootMotionMove.of("m", 0.5f, 2f, second, 1f).duration, EPS);
+        assertEquals(0.4f, MontageRootMotionMove.of("m", 0.8f, -2f, second, 1f).duration, EPS, "backwards: down to the start");
+        assertTrue(MontageRootMotionMove.of("m", 0.5f, 0f, second, 1f).duration < 0f, "parked: until cancelled");
+        MontageRootMotionMove fresh = MontageRootMotionMove.of("m", 0f, 1f, second, 1f);
         // ⚠️ Except the vertical: this move's dy is always zero (the importer leaves vertical
         // motion in the pose), so overriding with it could only delete the mode's gravity
         assertSame(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, fresh.mixMode);
@@ -188,16 +257,17 @@ class MontageRootMotionMoveTest {
         // so its travel has to be scaled by what the renderer scales the prefab by, or the body
         // goes a hundred and forty times too far while the mesh lunges normally.
         Clip lunge = lunge("lunge", 4f, true);
-        env.assets = library(montage(lunge), lunge);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
         state.yaw = 180f;   // facing −z: the model's +x is the world's +x
 
         LayeredMoveGroup full = new LayeredMoveGroup();
-        full.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        full.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
         generate(full, 0.05f);
         assertEquals(4f, out.velocity.x, EPS);
 
         LayeredMoveGroup quarter = new LayeredMoveGroup();
-        quarter.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 0.25f));
+        quarter.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 0.25f));
         generate(quarter, 0.05f);
         assertEquals(1f, out.velocity.x, EPS, "a prefab drawn at a quarter size travels a quarter as far");
     }
@@ -205,7 +275,7 @@ class MontageRootMotionMoveTest {
     @Test
     void itRoundTripsThroughTheWireWithItsProgress() {
         LayeredMoveGroup group = new LayeredMoveGroup();
-        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0.25f, 1.5f, 2f, 0.75f);
+        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0.25f, 1.5f, lasting(2f), 0.75f);
         move.elapsed = 0.15f;
         // ⚠️ The shared half of the frame used to be asserted against the constructor's own
         // defaults: duration and priority were never read back at all, and the finish settings were
@@ -244,7 +314,7 @@ class MontageRootMotionMoveTest {
     @Test
     void aMoveThatLeftItsFinishSettingsBehindArrivesWithoutThem() {
         LayeredMoveGroup group = new LayeredMoveGroup();
-        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f);
+        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0f, 1f, lasting(1f), 1f);
         move.finish.maintain();
         group.add(move);
         ESStateBytes bytes = new ESStateBytes(64);
@@ -275,7 +345,7 @@ class MontageRootMotionMoveTest {
         montages.play(asset, "lib:m", 1f, 0f, true);
 
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
         state.yaw = 180f;   // facing −z: the model's +x is the world's +x
         generate(group, 0.05f);
         assertEquals(4f, out.velocity.x, EPS, "while the montage plays, its travel carries the body");
@@ -311,7 +381,7 @@ class MontageRootMotionMoveTest {
         env.montages = montages;   // resolving, but playing nothing yet
 
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
         state.yaw = 180f;
         generate(group, 0.05f);
         assertEquals(4f, out.velocity.x, EPS, "it carries the body from the tick it was asked to");
@@ -339,7 +409,7 @@ class MontageRootMotionMoveTest {
         montages.play(asset, "lib:m", 1f, 0f, true);
 
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
         state.yaw = 180f;
         generate(group, 0.05f);
         montages.stop(0.2f, asset);
@@ -368,9 +438,10 @@ class MontageRootMotionMoveTest {
     @Test
     void withNoMontagePlayerToAskTheTravelIsLeftAlone() {
         Clip lunge = lunge("lunge", 4f, true);
-        env.assets = library(montage(lunge), lunge);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
         state.yaw = 180f;
         for (int tick = 0; tick < 4; tick++) {
             generate(group, 0.05f);
@@ -402,7 +473,8 @@ class MontageRootMotionMoveTest {
     @Test
     void inTheSolverItOwnsTheHorizontalAndLeavesTheFallExactlyAsTheModeComputedIt() {
         Clip lunge = lunge("lunge", 4f, true);
-        env.assets = library(montage(lunge), lunge);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
         ModeTable modes = new ModeTable()
                 .put(new WalkingMode())
                 .put(new FallingMode())
@@ -411,7 +483,7 @@ class MontageRootMotionMoveTest {
         MoveState carried = new MoveState();
         carried.modeId = MovementModes.FALLING;    // stepped off the ledge
         carried.yaw = 180f;                        // facing −z: the model's +x is the world's +x
-        carried.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        carried.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
         MoveState bare = new MoveState();          // the same body, off the same ledge, no montage
         bare.modeId = MovementModes.FALLING;

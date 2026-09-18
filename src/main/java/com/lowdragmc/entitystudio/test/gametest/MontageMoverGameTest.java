@@ -310,6 +310,61 @@ public class MontageMoverGameTest {
     }
 
     /**
+     * <b>Changing the play rate re-anchors the move at the new rate.</b>
+     *
+     * <p>⚠️⚠️ The last of the three ways the travel and the playhead can come apart, and the one
+     * nothing covered: the move reads {@code startPosition + elapsed × rate}, so a rate written onto
+     * the instance and not onto the move is an animation at half speed carrying a body at full
+     * speed. The other two — a section jumped to, and a section running out — are the tests above
+     * and {@link MontageRootMotionMove}'s own section clamp.
+     *
+     * <p>⚠️ Unreal does neither: {@code Montage_SetPlayRate} broadcasts nothing and Mover's
+     * {@code FMoverAnimMontageState.PlayRate} is written once when the montage is played.
+     *
+     * <p>Measured as travel rather than as a field, because the field being right is not the claim:
+     * half the rate has to move the body half as far over the same ticks.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlayRateChangeReAnchorsTheMoveAtTheNewRate(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
+        var component = onAMovingPig(helper, lunge, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        double x0 = pigOf.getX();
+
+        component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
+        for (int i = 0; i < 4; i++) {
+            frameThenTick(pigOf);
+        }
+        // Facing +z (yaw 0), the model's +x points along the world's −x: the lunge goes world −x.
+        double atFullRate = x0 - pigOf.getX();
+        assertTrue(helper, "the lunge carried the body at full rate first: " + atFullRate,
+                atFullRate > 0.5);
+
+        assertTrue(helper, "the rate was set", component.montages().setPlayRate(0.25f, montage));
+        MontageRootMotionMove move = (MontageRootMotionMove) mover.state().layered.moves().stream()
+                .filter(m -> m instanceof MontageRootMotionMove).findFirst().orElse(null);
+        assertTrue(helper, "one move, re-anchored: " + mover.state().layered.moves(), move != null);
+        assertEq(helper, "carrying the new rate", 0.25f, move.playRate, 1e-4f);
+        // ⚠️ And anchored where the playhead IS. A move that kept the old anchor and only took the
+        // new rate would read the montage from the beginning again at a quarter speed.
+        assertTrue(helper, "and anchored at the playhead, not back at 0: " + move.startPosition,
+                move.startPosition > 0.05f);
+
+        double beforeSlow = pigOf.getX();
+        for (int i = 0; i < 4; i++) {
+            frameThenTick(pigOf);
+        }
+        double atQuarterRate = beforeSlow - pigOf.getX();
+        // a quarter of the rate over the same ticks: a quarter of the ground, within a tick's worth
+        assertTrue(helper, "and then it travelled about a quarter as far: " + atFullRate + " then "
+                        + atQuarterRate,
+                atQuarterRate < atFullRate * 0.5 && atQuarterRate > 0.0);
+        helper.succeed();
+    }
+
+    /**
      * <b>A montage START asked for on a tick survives a CANCEL asked for on the same one.</b>
      *
      * <p>⚠️⚠️⚠️ One request carries at most one montage decision, so two in a tick have to resolve,

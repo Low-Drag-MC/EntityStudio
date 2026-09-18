@@ -585,6 +585,27 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
         }
 
+        /**
+         * ⚠️ <b>The other half of the same rule</b>, and the last one there is: the move reads
+         * {@code startPosition + elapsed × rate}, so a rate it was not told about is travel that
+         * runs at a speed the mesh is not playing at — half speed on the animation and full speed on
+         * the body. Re-anchored exactly as a section change is, at the playhead's current position
+         * and the rate it is now going at.
+         *
+         * <p>⚠️⚠️ Unreal does not do this — {@code Montage_SetPlayRate} broadcasts nothing and
+         * Mover's move keeps the rate it was made with. See {@link MontageListener}.
+         */
+        @Override
+        public void onMontagePlayRateChanged(MontageInstance instance, float playRate) {
+            if (instance.instanceId() != carried) {
+                return;
+            }
+            var mover = hostMover();
+            if (mover != null) {
+                carry(mover, instance);
+            }
+        }
+
         private void carry(com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover, MontageInstance instance) {
             if (predicted(instance) && mover.requestMontageMove(MontageMoveIntentBlock.START,
                     instance.assetRef(), instance.position(), instance.playRate())) {
@@ -600,7 +621,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             ESObject root = owner();
             var tree = root == null ? null : root.tree();
             var move = MontageRootMotionMove.of(
-                    instance.assetRef(), instance.position(), instance.playRate(), instance.montage().length(),
+                    instance.assetRef(), instance.position(), instance.playRate(), instance.montage(),
                     tree == null ? 1f : tree.modelToBlocks());
             if (mover.queueLayeredMove(move)) {
                 carried = instance.instanceId();

@@ -269,7 +269,7 @@ public final class MontagePlayer {
         if (instance == null || !instance.isValid()) {
             return false;
         }
-        instance.setPlayRate(playRate);
+        applyPlayRate(instance, playRate);
         version++;
         return true;
     }
@@ -396,21 +396,63 @@ public final class MontagePlayer {
             if (instance == null) {
                 return false;
             }
-            instance.setPlayRate(playRate);
+            applyPlayRate(instance, playRate);
             version++;
             return true;
         }
         boolean any = false;
+        // ⚠️ Collected and told afterwards rather than per instance: a listener may play, stop or
+        // re-anchor a montage from this, and doing that while walking `instances` is a modification
+        // under the iterator.
+        List<MontageInstance> changed = null;
         for (MontageInstance instance : instances) {
             if (instance.isActive()) {
+                if (differentRate(instance, playRate)) {
+                    (changed == null ? changed = new ArrayList<>() : changed).add(instance);
+                }
                 instance.setPlayRate(playRate);
                 any = true;
+            }
+        }
+        if (changed != null) {
+            for (MontageInstance instance : changed) {
+                tellPlayRateChanged(instance, playRate);
             }
         }
         if (any) {
             version++;
         }
         return any;
+    }
+
+    /**
+     * Sets one instance's rate and tells the listeners when it is <b>a different one</b>.
+     *
+     * <p>⚠️ Only on a change, and that is what makes it safe to listen to: a script that writes the
+     * same rate every tick would otherwise re-anchor the travel every tick — which is not wrong, but
+     * marks the mover's state dirty on every one of them. The comparison is against an epsilon
+     * rather than {@code !=} for the reason the Anim Dynamics rebuild gate learnt the hard way: a
+     * rate arrived at by arithmetic can differ in its last bit and mean the same thing.
+     */
+    private void applyPlayRate(MontageInstance instance, float playRate) {
+        boolean changed = differentRate(instance, playRate);
+        instance.setPlayRate(playRate);
+        if (changed) {
+            tellPlayRateChanged(instance, playRate);
+        }
+    }
+
+    private static boolean differentRate(MontageInstance instance, float playRate) {
+        return Math.abs(instance.playRate() - playRate) > PLAY_RATE_EPSILON;
+    }
+
+    /** Below this two rates are the same rate — a millionth, which no author types. */
+    private static final float PLAY_RATE_EPSILON = 1e-6f;
+
+    private void tellPlayRateChanged(MontageInstance instance, float playRate) {
+        for (MontageListener listener : listeners.toArray(new MontageListener[0])) {
+            listener.onMontagePlayRateChanged(instance, playRate);
+        }
     }
 
     /**

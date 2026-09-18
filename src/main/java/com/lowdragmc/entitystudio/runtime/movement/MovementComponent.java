@@ -723,7 +723,7 @@ public abstract class MovementComponent extends ESComponent
             } else {
                 var tree = tree();
                 changed |= state.layered.add(MontageRootMotionMove.of(request.montageRef,
-                        request.startPosition, request.playRate, montage.length(),
+                        request.startPosition, request.playRate, montage,
                         tree == null ? 1f : tree.modelToBlocks()));
             }
         }

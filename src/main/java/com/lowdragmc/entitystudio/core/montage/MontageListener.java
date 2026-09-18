@@ -42,6 +42,26 @@ public interface MontageListener {
     default void onMontageSectionChanged(MontageInstance instance, String section, boolean looped) {
     }
 
+    /**
+     * The rate a running instance plays at was changed.
+     *
+     * <p>⚠️⚠️ <b>Unreal has no such delegate</b>, and that is not an oversight to copy:
+     * {@code Montage_SetPlayRate} tells nobody, and Mover's root-motion move goes on carrying the
+     * body at the rate it was made with ({@code FMoverAnimMontageState.PlayRate} is written once, at
+     * {@code PlayMoverMontage}). A body that slowed its animation down and kept travelling at full
+     * speed is the same class of fault as a section jump the travel did not follow.
+     *
+     * <p>We need it because that travel is re-derived from the asset rather than consumed from the
+     * pose: <b>every</b> mutation of what the playhead will do has to reach it, and
+     * {@link #onMontageSectionChanged} was the only other one there is.
+     *
+     * <p>⚠️ Broadcast <b>on the spot</b> like {@link #onMontageStarted}, not queued: it is a change
+     * somebody made, not something discovered while advancing, so there is no step for it to be
+     * delivered at the end of.
+     */
+    default void onMontagePlayRateChanged(MontageInstance instance, float playRate) {
+    }
+
     /** A native branching-point window opened — see {@code es:montage_notify_window}. */
     default void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
     }
