@@ -526,11 +526,11 @@ UITEST_MUTATIONS = [
      ASC,
      "        for (GameplayTag tag : settings.activationOwnedTags()) {\n            addLooseTag(tag);\n        }",
      "        { }"),
-    ("es_gas",
-     "the graph ignores whether it committed, so an ability that could not pay does its job anyway",
-     EXAMPLE,
-     "        wire(model, commit, \"committed\", paid, \"cond\");",
-     "        setInputConstant(paid, \"cond\", true);"),
+    # ⚠️⚠️ NOT here: "the graph ignores whether it committed". It SURVIVED, and the reason is worth
+    # keeping — in the example nothing happens between the check and the commit, so the commit never
+    # fails and the false branch is unreachable. It becomes reachable for an ability that commits
+    # AFTER waiting (a spell that charges on confirm), which is what the GameTest
+    # `anAbilityThatCannotPayWhenItCommitsDoesNotDoItsJob` builds on purpose.
     ("es_gas",
      "the body is never granted the ability, so the activation has nothing to run",
      ASC,

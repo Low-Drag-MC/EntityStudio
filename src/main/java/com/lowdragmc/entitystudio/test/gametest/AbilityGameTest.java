@@ -317,9 +317,19 @@ public class AbilityGameTest {
         ticks(f.pig, 2);
 
         assertTrue(helper, "it is winding up", f.system.ability(handle).isActive());
+        var running = f.system.activation(handle);
+        assertTrue(helper, "with an activation waiting", running != null && running.isWaiting());
         assertTrue(helper, "and cancelling it succeeds", f.system.endAbility(handle, true));
         assertEq(helper, "its On End ran", 1f, ends(f), EPS);
         assertEq(helper, "as a cancellation", 1f, cancellations(f), EPS);
+
+        // ⚠️⚠️ Two separate claims, and a mutation survived because only the second was asserted:
+        // the pending timer is CLEARED (it does not sit in the tree's timer list for ever, firing
+        // into nothing), and a resume that does arrive is REFUSED. Either one alone stops the cast
+        // landing, which is why "the cast never landed" passes with either one broken.
+        assertEq(helper, "the wait was taken off the tree's clock", 0,
+                f.system.owner().tree().timers().size());
+        assertTrue(helper, "and the activation says it is no longer waiting", !running.isWaiting());
 
         ticks(f.pig, 20);   // well past when the wind-up would have finished
         assertEq(helper, "and the cast never landed", 20f, health(f), EPS);
@@ -485,6 +495,73 @@ public class AbilityGameTest {
     }
 
     /**
+     * ⚠️⚠️⚠️ <b>The commit can fail even though the activation check passed</b>, and the graph has to
+     * act on the pin rather than assume.
+     *
+     * <p>This is the case the split exists for: the ability is checked, begins, <b>waits</b> — and
+     * during the wait the body spends what it was going to pay with. Unreal's answer is that
+     * {@code CommitAbility} applies <b>nothing</b> and returns false, and the ability ends down that
+     * branch. An ability that ignored the pin would do its whole job for free.
+     *
+     * <p>⚠️ It is also the only shape in which the false branch is reachable at all, which is why
+     * the world table has no entry for it: in the example nothing happens between the check and the
+     * commit, so the commit there can never fail.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityThatCannotPayWhenItCommitsDoesNotDoItsJob(GameTestHelper helper) {
+        Fixture f = fixture(helper, true);
+        ticks(f.pig, 2);
+        // ⚠️ Commits AFTER its wind-up, not before — a spell that charges on confirm
+        int handle = f.system.grantAbility(
+                AbilityDef.of(SWING_REF, commitAfterWaitGraph(),
+                        gates(COST_REF, "", "", "", "", "", "")), 1);
+
+        assertTrue(helper, "it starts, because twenty stamina is enough", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 2);
+        assertTrue(helper, "and is winding up", f.system.ability(handle).isActive());
+
+        // something else drains the body while it charges
+        f.system.attributes().setBase(AttributeSets.STAMINA, 1f);
+        ticks(f.pig, 14);
+
+        assertEq(helper, "the commit failed, so nothing was applied", 20f, health(f), EPS);
+        assertEq(helper, "and nothing was paid", 1f, f.system.attribute(AttributeSets.STAMINA), EPS);
+        assertTrue(helper, "and it ended itself down the unpaid branch",
+                !f.system.ability(handle).isActive());
+        assertEq(helper, "which its On End saw", 1f, ends(f), EPS);
+        helper.succeed();
+    }
+
+    /** {@code [Activate] → Wait → Commit → Branch → (paid) Apply → End; (unpaid) End}. */
+    private static CompoundTag commitAfterWaitGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(200, 0));
+        setInputConstant(wait, "duration", 0.5f);
+        wire(model, activate, "next", wait, "trigger");
+        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(400, 0));
+        wire(model, wait, "completed", commit, "trigger");
+        NodeModel paid = addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
+        wire(model, commit, "committed", paid, "cond");
+        wire(model, commit, "next", paid, "in");
+        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(800, 0));
+        setInputConstant(hurt, EsEffectNodes.EFFECT_PIN, DAMAGE_REF);
+        wire(model, paid, "trueExec", hurt, "trigger");
+        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(1000, 0));
+        wire(model, hurt, "next", end, "trigger");
+        wire(model, paid, "falseExec", end, "trigger");
+
+        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 300));
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 300));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, END_MARK_REF);
+        wire(model, ended, "next", mark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
      * ⚠️⚠️ <b>A cooldown is an effect, and being on cooldown is holding a tag that effect grants.</b>
      *
      * <p>Which is what lets two abilities share one cooldown by naming the same effect, and what
@@ -583,8 +660,10 @@ public class AbilityGameTest {
         int held = f.system.grantAbility(gated(0.5f, gates("", "", "", "", "", "", "")), 1);
         // the interrupter: cancels and blocks everything tagged ability.swing — including itself,
         // which is exactly the case the ordering above exists for
+        // ⚠️ It ends itself, so the block it holds can be shown to LIFT — a block asserted only
+        // while its owner runs is a block that could be permanent and still pass.
         int interrupter = f.system.grantAbility(
-                AbilityDef.of("estest:interrupt", abilityGraph(0.5f, false),
+                AbilityDef.of("estest:interrupt", abilityGraph(0.5f, true),
                         gates("", "", "", "", "", SWING_TAG, SWING_TAG)), 1);
 
         assertTrue(helper, "the first starts winding up", f.system.tryActivateAbility(held));
@@ -601,6 +680,14 @@ public class AbilityGameTest {
         ticks(f.pig, 20);
         assertEq(helper, "the cancelled wind-up never landed, only the interrupter's", 19f,
                 health(f), EPS);
+
+        // ⚠️⚠️ And the block LIFTS. Only asserting that it blocks passes for a block that is
+        // permanent — which is a character who can never swing again, and reads from outside as a
+        // key that stopped working. A mutation survived on exactly this missing half.
+        assertTrue(helper, "the interrupter is finished", !f.system.ability(interrupter).isActive());
+        assertTrue(helper, "so the first may run again", f.system.tryActivateAbility(held));
+        ticks(f.pig, 20);
+        assertEq(helper, "and lands this time", 18f, health(f), EPS);
         helper.succeed();
     }
 
@@ -670,6 +757,36 @@ public class AbilityGameTest {
         ticks(f.pig, 30);
         assertEq(helper, "the ended pin fired and the effect landed", 19f, health(f), EPS);
         assertTrue(helper, "and the ability ended itself", !f.system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A montage callback that arrives after the ability was cancelled is refused.</b>
+     *
+     * <p>This is the half of {@code bStopWhenAbilityEnds} that clearing timers does <b>not</b> cover,
+     * and it took a surviving mutation to notice: a cancelled cast's pending <i>timer</i> is swept
+     * up, but a montage goes on playing on the body and its {@code onCompleted} still fires at the
+     * player's listener. Only the activation refusing the resume stops the effect landing a second
+     * later — on an ability the player has already been told is over.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageThatFinishesAfterItsAbilityWasCancelledDoesNothing(GameTestHelper helper) {
+        Fixture f = montageFixture(helper);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(
+                AbilityDef.of("estest:montage_swing", montageAbilityGraph()), 1);
+
+        f.system.tryActivateAbility(handle);
+        ticks(f.pig, 2);
+        assertTrue(helper, "it is waiting on the montage", f.system.ability(handle).isActive());
+
+        assertTrue(helper, "cancel it mid-montage", f.system.endAbility(handle, true));
+        // ⚠️ The montage is NOT stopped — it goes on playing and will complete. That is the point:
+        // the event still arrives, and the activation is what has to turn it away.
+        ticks(f.pig, 30);
+        assertEq(helper, "the montage finished and its effect did not land", 20f, health(f), EPS);
+        assertTrue(helper, "and the grant is ready, not re-ended", !f.system.ability(handle).isActive());
         helper.succeed();
     }
 
