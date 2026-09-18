@@ -764,6 +764,75 @@ public final class ESGameTestHelpers {
         };
     }
 
+    /**
+     * Any resolver, plus gameplay effects — what an {@code Apply Effect} node resolves through.
+     *
+     * <p>A wrapper rather than another {@code clipLibrary} overload: those already collide on
+     * erasure ({@code Function<String, ?>} twice), and adding a third kind would mean a fourth
+     * overload for every combination of the three.
+     */
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver withEffects(
+            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver inner,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.effects.EffectDef> effects) {
+        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
+            @Override
+            public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
+                return effects.apply(ref);
+            }
+
+            @Override
+            public CompoundTag script(String ref) {
+                return inner.script(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+                return inner.montage(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+                return inner.mesh(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+                return inner.material(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
+                return inner.clip(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+                return inner.skeleton(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+                return inner.blendSpace(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintIr(String ref) {
+                return inner.blueprintIr(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintEventGraph(String ref) {
+                return inner.blueprintEventGraph(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
+                    net.minecraft.resources.ResourceLocation id) {
+                return inner.prefabTemplate(id);
+            }
+        };
+    }
+
     /** The same, also answering montage references — what a {@code Play Montage} node resolves through. */
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,

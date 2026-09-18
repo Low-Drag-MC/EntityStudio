@@ -1,0 +1,158 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+
+import java.util.List;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
+/**
+ * <b>An effect reaching a body from a graph</b> — {@code Apply Effect} and {@code Get Attribute}
+ * on a real entity, resolving a real reference, through the component that runs scripts.
+ *
+ * <p>The layer beneath is unit-tested; what only a world can show is the wiring: that a reference
+ * typed into a node finds the asset, that the node knows whose body to change, and that what it
+ * changed is what {@code Get Attribute} then reads.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public class EffectNodesGameTest {
+
+    private static final float EPS = 1e-4f;
+    private static final String SCRIPT_REF = "estest:effect_script";
+    private static final String DAMAGE_REF = "estest:damage_one";
+    private static final String BUFF_REF = "estest:a_buff";
+
+    /** The author's first effect: one health, gone. */
+    private static EffectDef damageOne() {
+        return EffectDef.instant(DAMAGE_REF,
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
+    }
+
+    /** One this build cannot apply yet, so that "refused" is a thing the graph can observe. */
+    private static EffectDef lastingBuff() {
+        return new EffectDef(BUFF_REF, EffectDuration.HAS_DURATION,
+                List.of(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f)));
+    }
+
+    /**
+     * {@code Begin Play → Apply Effect(damage) → applied → Apply Effect(buff) → refused}, and a
+     * {@code Tick} that reads health into a variable every frame.
+     */
+    private static CompoundTag script() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200, 0));
+        setInputConstant(hurt, "effect", DAMAGE_REF);
+        wire(model, begin, "next", hurt, "trigger");
+        NodeModel setApplied = setFrom(model, "applied", hurt, "applied", 400, 0);
+        wire(model, hurt, "next", setApplied, "trigger");
+
+        NodeModel buff = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(600, 0));
+        setInputConstant(buff, "effect", BUFF_REF);
+        wire(model, setApplied, "next", buff, "trigger");
+        NodeModel setRefused = setFrom(model, "buffApplied", buff, "applied", 800, 0);
+        wire(model, buff, "next", setRefused, "trigger");
+
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
+        NodeModel read = addNode(model, EsEffectNodes.GetAttribute.class, new Vector2f(200, 450));
+        setInputConstant(read, "attribute", AttributeSets.HEALTH);
+        NodeModel setHealth = setFrom(model, "health", read, "value", 400, 300);
+        wire(model, tick, "next", setHealth, "trigger");
+
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private record Fixture(net.minecraft.world.entity.Entity pig, ScriptComponent script,
+                           AbilitySystemComponent system) {
+    }
+
+    private static Fixture fixture(GameTestHelper helper) {
+        CompoundTag scriptTag = script();
+        buildFloor(helper);
+        var pig = pig(helper, new BlockPos(1, 2, 1));
+        var assets = withEffects(
+                clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? scriptTag : null),
+                ref -> switch (ref) {
+                    case DAMAGE_REF -> damageOne();
+                    case BUFF_REF -> lastingBuff();
+                    default -> null;
+                });
+        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
+            root.addComponent(new AbilitySystemComponent());
+            ScriptComponent scripted = new ScriptComponent();
+            scripted.setScriptRef(SCRIPT_REF);
+            root.addComponent(scripted);
+        });
+        var root = component.owner();
+        return new Fixture(pig, root.getComponent(ScriptComponent.class),
+                root.getComponent(AbilitySystemComponent.class));
+    }
+
+    private static void ticks(net.minecraft.world.entity.Entity pig, int times) {
+        for (int i = 0; i < times; i++) {
+            frameThenTick(pig);
+        }
+    }
+
+    /**
+     * <b>The reference finds the asset, and the node changes the right body.</b> A graph that names
+     * an effect and does nothing is the failure this covers, and it looks identical to a graph that
+     * was never run.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEffectNamedInAGraphReachesTheBodyTheGraphIsOn(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        ticks(f.pig, 4);
+
+        assertTrue(helper, "Begin Play applied it",
+                Boolean.TRUE.equals(f.script.runner().variable("applied")));
+        assertEq(helper, "and the body lost a health", 19f,
+                f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "which Get Attribute reads back", 19f,
+                ((Number) f.script.runner().variable("health")).floatValue(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ A lasting effect is <b>refused and says so</b> rather than being applied as if it were
+     * instant. The graph can see the refusal, which is the difference between "not implemented yet"
+     * and a ten-second buff that silently became permanent.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLastingEffectIsRefusedAndTheGraphCanSeeThat(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        ticks(f.pig, 4);
+
+        assertTrue(helper, "the instant one applied",
+                Boolean.TRUE.equals(f.script.runner().variable("applied")));
+        assertTrue(helper, "and the lasting one did not",
+                Boolean.FALSE.equals(f.script.runner().variable("buffApplied")));
+        assertEq(helper, "so the ceiling never moved", 20f,
+                f.system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        helper.succeed();
+    }
+}
