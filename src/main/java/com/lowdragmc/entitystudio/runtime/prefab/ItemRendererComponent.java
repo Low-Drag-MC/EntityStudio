@@ -45,6 +45,6 @@ public class ItemRendererComponent extends ItemRendererBase {
 
     @Override
     public ItemStack stackFor(@Nullable Entity host) {
-        return stack == null ? ItemStack.EMPTY : stack;
+        return stack;
     }
 }

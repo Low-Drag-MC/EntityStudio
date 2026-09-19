@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent;
-import net.minecraft.world.entity.Entity;
 
 /**
  * Draws an item at its object's transform — the client half of {@link ItemRendererComponent} and of
@@ -24,8 +23,12 @@ public final class ItemDrawer implements IComponentDrawer<ItemRendererBase> {
         if (owner == null) {
             return;
         }
-        Entity host = VanillaDrawing.hostFor(component);
-        VanillaDrawing.drawItem(context, component.stackFor(host), component.displayContext(),
+        var host = VanillaDrawing.hostFor(component);
+        var stack = component.stackFor(host);
+        if (stack.isEmpty()) {
+            return;
+        }
+        VanillaDrawing.drawItem(context, stack, component.displayContext(),
                 owner.transform().localToWorld(), host);
     }
 }
