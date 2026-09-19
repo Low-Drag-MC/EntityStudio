@@ -119,7 +119,14 @@ public final class MoveState {
                 // mid-dash should not land having never dashed.
                 .custom("layered", ESStateField.NET | ESStateField.SAVE,
                         (state, out) -> state.layered.write(out),
-                        (state, in) -> state.layered.read(in));
+                        (state, in) -> state.layered.read(in))
+                // ⚠️ The same flags and the same reasoning, one channel over. NET because a
+                // modifier changes what a watcher should expect the body to do — a slowed body
+                // that replicated as unslowed is a proxy predicting the wrong speed for as long
+                // as it lasts; SAVE because a debuff should survive a relog exactly as a dash does.
+                .custom("modifiers", ESStateField.NET | ESStateField.SAVE,
+                        (state, out) -> state.modifiers.write(out),
+                        (state, in) -> state.modifiers.read(in));
         for (MoveStateBlockType<?> type : ordered) {
             embed(builder, type);
         }
@@ -217,6 +224,16 @@ public final class MoveState {
     public final LayeredMoveGroup layered = new LayeredMoveGroup();
 
     /**
+     * What is changing the terms this body moves under — see {@code MovementModifier}.
+     *
+     * <p>State rather than a field on the mover, for the reason {@link #layered} is: a correction
+     * rewinds it and a replay re-runs with it, and a modifier that lived outside the state would
+     * be applied during the original tick and not during the replay of it.
+     */
+    public final com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierGroup modifiers =
+            new com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierGroup();
+
+    /**
      * This mover's slice of the named kind, created if it does not have one yet.
      *
      * <p>Typed, and reached through a registered type rather than an index the caller picked, so
@@ -273,6 +290,7 @@ public final class MoveState {
         // deep, never by reference: a snapshot sharing move objects with the live state would have
         // the replay advance the very elapsed times it might need to restore from again
         layered.copyFrom(other.layered);
+        modifiers.copyFrom(other.modifiers);
 
         if (blocks.length < other.blocks.length) {
             MoveStateBlock[] grown = new MoveStateBlock[other.blocks.length];

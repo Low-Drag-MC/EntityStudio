@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.movement.InstantEffectIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
@@ -735,6 +736,60 @@ public abstract class MovementComponent extends ESComponent
         }
         return pendingInstantEffects.add(effect);
     }
+
+    /**
+     * <b>Queues a movement modifier</b> — Unreal's {@code QueueMovementModifier}. It becomes
+     * active at the start of the next tick and lasts for its duration.
+     *
+     * <p>⚠️⚠️ Unlike {@link #queueInstantEffect} this does <b>not</b> ride the request stream, and
+     * the difference is worth stating. An instant effect is an <i>event</i> on one tick, so which
+     * tick it lands on is the whole question and the request is what pins it down. A modifier is
+     * <i>state</i> — it lives in {@link MoveState#modifiers}, which replicates and rolls back like
+     * anything else there — so the server queues it, it arrives in the state, and a predicting
+     * client replays with it because it was in the snapshot the replay started from.
+     *
+     * <p>So this is the authority's call to make. A client queueing one locally would have it
+     * removed by the next correction, which is the honest behaviour: the server decides who is
+     * slowed.
+     *
+     * @return the handle to cancel it with, or {@link MovementModifier#NO_HANDLE} if it was refused
+     */
+    public int queueModifier(MovementModifier modifier) {
+        int handle = state.modifiers.queue(modifier);
+        if (handle != MovementModifier.NO_HANDLE) {
+            markStateDirty();
+        }
+        return handle;
+    }
+
+    /** Ends the modifier with this handle — Unreal's {@code CancelModifierFromHandle}. */
+    public boolean cancelModifier(int handle) {
+        boolean cancelled = state.modifiers.cancel(handle);
+        if (cancelled) {
+            markStateDirty();
+        }
+        return cancelled;
+    }
+
+    /** Ends every modifier carrying {@code tag} — Unreal's {@code CancelModifiersByTag}. */
+    public boolean cancelModifiersByTag(String tag) {
+        boolean cancelled = state.modifiers.cancelByTag(tag);
+        if (cancelled) {
+            markStateDirty();
+        }
+        return cancelled;
+    }
+
+    /** What a modifier's start/end event may reach. */
+    private MovementModifier.Context modifierContext() {
+        if (modifierContext == null) {
+            modifierContext = () -> state;
+        }
+        return modifierContext;
+    }
+
+    @Nullable
+    private MovementModifier.Context modifierContext;
 
     /** What {@link #queueInstantEffect} was asked for, until a gather takes it onto a request. */
     private final InstantEffectIntentBlock instantRequest = new InstantEffectIntentBlock();
@@ -2341,7 +2396,12 @@ public abstract class MovementComponent extends ESComponent
         // transition rules run inside the step — so applying afterwards would run a whole tick in
         // the mode the caller was trying to replace.
         applyInstantEffects(input, executor);
-        MoveSolver.step(state, input, env, settings, modes(), executor, scratch);
+        // ⚠️ After the instant effects and before the step. After, because an effect may have
+        // forced a mode and a remap modifier is entitled to redirect the mode the tick actually
+        // runs in; before, because the settings a tick uses must not change part-way through it.
+        MoveSettings effective = MoveSolver.deriveSettings(
+                state, input.dt, settings, scratch, modifierContext());
+        MoveSolver.step(state, input, env, effective, modes(), executor, scratch);
         // and nothing else. Putting the facing onto the body used to happen here, which meant a
         // replay did it once per replayed tick and a proxy — whose backend never calls this — never
         // did it at all, so a body whose orientation arrived over the wire was drawn facing wherever

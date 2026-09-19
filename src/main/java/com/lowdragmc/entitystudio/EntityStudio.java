@@ -46,6 +46,8 @@ public class EntityStudio {
                     // one side would arrive as whatever kind sits at that index on the other. See
                     // InstantMoveEffects.bootstrap.
                     com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffects.bootstrap();
+                    // ⚠️ And the modifier channel. Same index-on-the-wire hazard again.
+                    com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers.bootstrap();
                     // ⚠️ And a fourth. A named flag's BIT is decided by which names are registered,
                     // so a name that registers lazily shifts every other name's bit on one machine
                     // and not the other. See MoveFlags.bootstrap.

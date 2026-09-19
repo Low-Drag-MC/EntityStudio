@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 
 /**
  * One tick of movement: decide, execute, and switch modes if the mode says so.
@@ -251,5 +252,38 @@ public final class MoveSolver {
         /** Where the layered moves' combination is built, before it is merged into {@link #proposed}. */
         public final ProposedMove layered = new ProposedMove();
         public final MoveExecutor.SweepResult sweep = new MoveExecutor.SweepResult();
+        /**
+         * This tick's settings, derived from the authored ones by the active modifiers.
+         *
+         * <p>⚠️ Scratch, deliberately. The authored settings are what an author configured and are
+         * never written; a modifier changes a <b>copy</b> that is rebuilt every tick, which is why
+         * a modifier needs no cleanup and why a rollback cannot leave one half-applied. See
+         * {@code MovementModifier}.
+         */
+        public final MoveSettings effective = new MoveSettings();
+    }
+
+    /**
+     * <b>Starts and ends modifiers, then derives this tick's settings from them.</b>
+     *
+     * <p>Once per tick and before the substep loop, which is the same placement the instant effect
+     * channel gets and for a related reason: the settings a tick runs under must not change
+     * part-way through it, or a mode that took two substeps would run under two different sets and
+     * which ones would depend on how the tick happened to be divided.
+     *
+     * @return the settings the tick should use — {@code authored} itself when nothing is active,
+     *         so the ordinary case costs one branch and no copy
+     */
+    public static MoveSettings deriveSettings(MoveState state, float dt, MoveSettings authored,
+                                              Scratch scratch, MovementModifier.Context context) {
+        if (state.modifiers.isEmpty()) {
+            return authored;
+        }
+        state.modifiers.flush(dt, context);
+        if (state.modifiers.activeCount() == 0) {
+            return authored;
+        }
+        state.modifiers.deriveSettings(authored, scratch.effective, state);
+        return scratch.effective;
     }
 }
