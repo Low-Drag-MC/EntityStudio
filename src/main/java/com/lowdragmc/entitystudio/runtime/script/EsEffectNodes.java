@@ -187,10 +187,14 @@ public final class EsEffectNodes {
                                     + "server's. Gate the graph on Has Authority.");
                 } else {
                     ScriptContext context = EsScriptEnv.contextOf(ctx);
+                    AbilitySystemComponent from = source != null ? source : system;
                     handle = system.applyEffect(new EffectSpec(def,
                             ctx.getInput("level", Integer.class, 1),
                             contextFrom(source, context),
-                            source == null ? null : source.attributes()), sourceId(source));
+                            source == null ? null : source.attributes())
+                            // ⚠️ And the library it came out of travels with it, so the effects this
+                            // one names are looked up in the same place this one was
+                            .fromLibrary(ref2 -> resolve(from, ref2)), sourceId(source));
                 }
             }
             ctx.setOutput("applied", handle >= 0);

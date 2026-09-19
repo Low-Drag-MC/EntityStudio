@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import org.jetbrains.annotations.Nullable;
 
@@ -214,16 +216,37 @@ public final class ActiveEffects {
         }
     }
 
+    /**
+     * A reference one effect made, as a spec.
+     *
+     * <p>⚠️⚠️⚠️ <b>The applier's library first, this body's only as a fallback.</b> The reference was
+     * typed into an asset that belongs to whoever is applying it, so that is where it lives; looking
+     * it up here would make "who did I hit" decide whether the follow-up exists — a fire strike that
+     * ignites another player and does nothing to a vanilla zombie, with no message either way. That
+     * is the same mistake {@code Apply Effect} was already fixed for in M2; this path kept it until
+     * an execution's conditional effect went missing in a game test.
+     *
+     * <p>The fallback is not dead weight: an effect the <b>receiver</b> applied to itself has no
+     * other library, and a spec made by a test has none at all.
+     */
     @Nullable
     private EffectSpec resolve(String ref, EffectSpec from) {
-        EffectDef def = resolver == null ? null : resolver.apply(ref);
+        EffectDef def = from.library() == null ? null : from.library().apply(ref);
+        if (def == null && resolver != null) {
+            def = resolver.apply(ref);
+        }
         if (def == null) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-ref-" + ref,
                     "[es] the effect '%s' names '%s', which is not an effect in the library",
                     from.def().id(), ref);
             return null;
         }
-        return new EffectSpec(def, from.level(), from.context(), from.source());
+        // ⚠️ The LIVE source, not the origin's snapshot: Unreal makes a conditional effect's spec
+        // fresh from the context and the level ({@code FConditionalGameplayEffect::CreateSpec}), so
+        // a live capture inside the follow-up is live. Handing it the frozen copy would freeze it
+        // twice and make every follow-up read the world as it was at the original application.
+        return new EffectSpec(def, from.level(), from.context(), from.liveSource())
+                .fromLibrary(from.library());
     }
 
     @Nullable
@@ -438,6 +461,60 @@ public final class ActiveEffects {
             }
             float magnitude = stacked(spec.magnitudeOf(modifier, attributes), modifier.op(), stacks);
             attributes.setBase(id, EffectApplication.applyToBase(attributes.base(id), modifier.op(), magnitude));
+        }
+        runExecutions(spec, stacks);
+        // ⚠️ After both, and once: the modifiers and the executions may each have written a meta
+        // attribute, and what they add up to is the number that becomes a change to health.
+        AttributeSets.consumeMeta(attributes);
+    }
+
+    /**
+     * The executions, after the modifiers.
+     *
+     * <p>⚠️ <b>The order is Unreal's and it is load-bearing</b> ({@code GameplayEffect.cpp:3233-3260}
+     * modifiers, {@code :3266} executions): an execution reads the attributes the modifiers have
+     * already moved. "Set armour to 0, then compute damage" is one effect because of it, and
+     * running executions first would make that pair silently mean nothing.
+     */
+    private void runExecutions(EffectSpec spec, int stacks) {
+        AttributeContainer attributes = target.attributes();
+        GameplayTagContainer sourceTags = sourceTags(spec);
+        for (ExecutionDef def : spec.def().executions()) {
+            if (def.isEmpty()) {
+                continue;
+            }
+            // ⚠️ True when there is no calculation at all — Unreal's default ({@code :3272}), which
+            // is what makes a calculation-less row an unconditional "and also apply these".
+            boolean triggerConditional = true;
+            if (def.hasCalculation()) {
+                ExecutionContext context = ExecutionContext.build(def, spec, spec.source(), attributes,
+                        sourceTags, target.ownedTags(), stacks);
+                ExecutionOutput output = new ExecutionOutput();
+                if (!Executions.run(def.calculation(), context, output)) {
+                    // nothing registered under that name: it has already said so, and a row whose
+                    // calculation is missing must not fire the effects it would have gated
+                    continue;
+                }
+                triggerConditional = output.shouldTriggerConditionalEffects();
+                boolean scale = !output.isStackCountHandledManually();
+                for (ExecutionOutput.Modifier emitted : output.modifiers()) {
+                    String id = emitted.attribute().id();
+                    if (id.isEmpty() || !attributes.has(id)) {
+                        continue;
+                    }
+                    float magnitude = scale ? stacked(emitted.magnitude(), emitted.op(), stacks)
+                            : emitted.magnitude();
+                    attributes.setBase(id,
+                            EffectApplication.applyToBase(attributes.base(id), emitted.op(), magnitude));
+                }
+            }
+            if (triggerConditional) {
+                for (ConditionalEffect conditional : def.conditionalEffects()) {
+                    if (conditional.canApply(sourceTags)) {
+                        applyByRef(conditional.effect(), spec);
+                    }
+                }
+            }
         }
     }
 

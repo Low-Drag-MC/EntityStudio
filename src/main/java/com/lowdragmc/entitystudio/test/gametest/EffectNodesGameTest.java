@@ -4,13 +4,17 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
+import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
 import com.lowdragmc.entitystudio.core.effects.CustomMagnitudes;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -61,6 +65,12 @@ public class EffectNodesGameTest {
     /** Names nothing in the library — a typo, or an asset renamed under a graph that still points at it. */
     private static final String MISSING_REF = "estest:no_such_effect";
     private static final String BY_ATTACK_REF = "estest:by_attack_power";
+    /** An effect whose whole content is "run the built-in damage formula". */
+    private static final String EXECUTION_REF = "estest:by_execution";
+    /** The same, with an effect it brings along when the hit lands. */
+    private static final String FIRE_STRIKE_REF = "estest:fire_strike";
+    private static final String IGNITE_REF = "estest:ignite";
+    private static final String BURNING_TAG = "state.burning";
     private static final String STRIKE_EVENT = "strike";
     /** What a cure asks for, and what only the poison carries. */
     private static final String POISON_TAG = "effect.poison";
@@ -109,6 +119,26 @@ public class EffectNodesGameTest {
                                         AttributeCapture.Side.SOURCE,
                                         AttributeCapture.Calculation.MAGNITUDE, true),
                                 0f, 0f)));
+    }
+
+    /** The whole of M3a as an asset: one row naming the built-in formula, nothing else. */
+    private static EffectDef damageByExecution() {
+        return EffectDef.builder(EXECUTION_REF).execution(DamageExecution.ID).build();
+    }
+
+    /** The same, plus an effect it brings with it when the hit lands. */
+    private static EffectDef fireStrike() {
+        return EffectDef.builder(FIRE_STRIKE_REF)
+                .execution(new ExecutionDef(DamageExecution.ID, GameplayTagContainer.EMPTY,
+                        java.util.List.of(), java.util.List.of(ConditionalEffect.of(IGNITE_REF))))
+                .build();
+    }
+
+    private static EffectDef ignite() {
+        return EffectDef.builder(IGNITE_REF).lasting(30f)
+                .component(new com.lowdragmc.entitystudio.core.effects.EffectComponents
+                        .GrantTagsToTarget(GameplayTagContainer.parse(BURNING_TAG)))
+                .build();
     }
 
     /**
@@ -263,6 +293,11 @@ public class EffectNodesGameTest {
      * fail the question Unreal's {@code ToTarget}/{@code ToSelf} pair exists to answer.
      */
     private static CompoundTag strikeScript() {
+        return strikeScript(BY_ATTACK_REF);
+    }
+
+    /** The same shape, naming whichever effect the test is about. */
+    private static CompoundTag strikeScript(String effectRef) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -275,7 +310,7 @@ public class EffectNodesGameTest {
                         .fromType(net.minecraft.world.entity.Entity.class)))));
 
         NodeModel strike = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 0));
-        setInputConstant(strike, EsEffectNodes.EFFECT_PIN, BY_ATTACK_REF);
+        setInputConstant(strike, EsEffectNodes.EFFECT_PIN, effectRef);
         wire(model, event, EventParams.portId(0), strike, "entity");
         wire(model, event, "next", strike, "trigger");
         NodeModel setApplied = setFrom(model, "applied", strike, "applied", 600, 0);
@@ -301,6 +336,9 @@ public class EffectNodesGameTest {
                     case BUFF_REF -> lastingBuff();
                     case POISON_REF -> poison();
                     case BY_ATTACK_REF -> byAttackPower();
+                    case EXECUTION_REF -> damageByExecution();
+                    case FIRE_STRIKE_REF -> fireStrike();
+                    case IGNITE_REF -> ignite();
                     default -> null;
                 });
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
@@ -502,6 +540,121 @@ public class EffectNodesGameTest {
                 victim.system.attribute(AttributeSets.HEALTH), EPS);
         assertEq(helper, "and the attacker lost nothing at all", 20f,
                 attacker.system.attribute(AttributeSets.HEALTH), EPS);
+        helper.succeed();
+    }
+
+    // ---- executions (M3a) ---------------------------------------------------------------------
+
+    /**
+     * ⭐ <b>M3a's exit gate: the number is computed, not written down.</b> Attack power 5 against
+     * armour 2 takes 3 — and the only place the 3 exists is inside the formula.
+     *
+     * <p>⚠️⚠️ <b>Two bodies, for the reason the test above it gives.</b> An execution reads the
+     * attacker on one side and the victim on the other, and on a single body those are the same
+     * container — so a formula that read armour off the <i>attacker</i> would be right by accident
+     * in every single-body test that could ever be written.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anExecutionComputesTheHitFromBothBodiesNumbers(GameTestHelper helper) {
+        Fixture attacker = fixture(helper, strikeScript(EXECUTION_REF));
+        Fixture victim = victim(helper);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
+        attacker.system.attributes().setBase(AttributeSets.ARMOR, 99f);   // the attacker's armour is irrelevant
+        victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
+        ticks(attacker.pig, 2);
+
+        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertEq(helper, "the victim took power minus their own armour", 17f,
+                victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "and the attacker is untouched", 20f,
+                attacker.system.attribute(AttributeSets.HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ Armour above the damage blocks it — and does not turn the hit into healing.
+     *
+     * <p>⚠️⚠️ <b>The victim starts hurt on purpose</b>: at full health the max-health clamp would
+     * swallow a heal and this would pass on a formula that adds six. The mutation table proved it —
+     * see the unit test of the same name.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void armourOverTheDamageBlocksTheHitInTheWorldToo(GameTestHelper helper) {
+        Fixture attacker = fixture(helper, strikeScript(EXECUTION_REF));
+        Fixture victim = victim(helper);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 3f);
+        victim.system.attributes().setBase(AttributeSets.ARMOR, 9f);
+        victim.system.attributes().setBase(AttributeSets.HEALTH, 10f);
+        ticks(attacker.pig, 2);
+
+        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertEq(helper, "the victim is no better and no worse", 10f,
+                victim.system.attribute(AttributeSets.HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>An execution's conditional effect is resolved through the library</b>, which is a different
+     * path from the map a unit test hands the engine — the same gap that made {@code Apply Effect}
+     * look broken for an asset whose name had a capital letter in it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anExecutionsConditionalEffectIsFoundInTheLibrary(GameTestHelper helper) {
+        Fixture attacker = fixture(helper, strikeScript(FIRE_STRIKE_REF));
+        Fixture victim = victim(helper);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
+        ticks(attacker.pig, 2);
+
+        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertEq(helper, "the hit landed", 15f, victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertTrue(helper, "and it set them alight",
+                victim.system.ownedTags().hasTag(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BURNING_TAG)));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ And the blocked hit brings nothing with it. This is the pair that makes the previous test
+     * mean something: without it, a build that ignored {@code shouldTriggerConditionalEffects}
+     * entirely would pass every other execution test in the project.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlockedHitDoesNotSetThemAlight(GameTestHelper helper) {
+        Fixture attacker = fixture(helper, strikeScript(FIRE_STRIKE_REF));
+        Fixture victim = victim(helper);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 3f);
+        victim.system.attributes().setBase(AttributeSets.ARMOR, 9f);
+        ticks(attacker.pig, 2);
+
+        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertEq(helper, "nothing landed", 20f, victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertTrue(helper, "so nothing caught fire",
+                !victim.system.ownedTags().hasTag(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BURNING_TAG)));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>The meta attribute is never replicated and never persists.</b> {@code es:damage} is
+     * a scratchpad inside one execution; a body left carrying one would send it to every client and
+     * add it again the next time anything touched them.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theDamageScratchpadIsEmptyAgainAfterTheHit(GameTestHelper helper) {
+        Fixture attacker = fixture(helper, strikeScript(EXECUTION_REF));
+        Fixture victim = victim(helper);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
+        ticks(attacker.pig, 2);
+
+        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertEq(helper, "the hit landed", 15f, victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "and the scratchpad is empty", 0f,
+                victim.system.attributes().base(AttributeSets.DAMAGE), EPS);
         helper.succeed();
     }
 }

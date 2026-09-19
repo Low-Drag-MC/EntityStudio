@@ -55,6 +55,7 @@ ATTR_SUITE = "*AttributeContainerTest*"
 FX_SUITE = "*EffectApplicationTest*"
 ENGINE_SUITE = "*ActiveEffectsTest*"
 CODEC_SUITE = "*EffectCodecTest*"
+EXEC_SUITE = "*ExecutionsTest*"
 
 MUTATIONS = [
     # ---- the aggregation formula, which every buff in the game is a term in ----
@@ -285,6 +286,163 @@ MUTATIONS = [
      "            if (line.contains(\"op\") && ModOp.byName(line.getString(\"op\")) == ModOp.ADD_BASE\n"
      "                    && !line.getString(\"op\").equals(\"ADD_BASE\")) continue;\n"
      "            modifiers.add(readModifier(line));"),
+
+    # ---- M3a: executions ------------------------------------------------------------------
+    # ⚠️ The arithmetic here is three lines; what is worth breaking is ORDER and SCOPE, which is
+    # what these aim at. An entry that only changed a number would be killed by any test at all.
+    (EXEC_SUITE,
+     "executions run before the modifiers, so 'strip the armour then compute damage' means nothing",
+     FX + "ActiveEffects.java",
+     "        runExecutions(spec, stacks);\n"
+     "        // ⚠️ After both, and once:",
+     "        // ⚠️ After both, and once:"),
+    (EXEC_SUITE,
+     "a scoped modifier is written to the attribute instead of folded into the calculation",
+     FX + "ExecutionContext.java",
+     "                captures.put(key, EffectApplication.applyToBase(base, scoped.op(), magnitude));",
+     "                if (from != null) from.setBase(scoped.capture().attribute().id(),\n"
+     "                        EffectApplication.applyToBase(base, scoped.op(), magnitude));"),
+    (EXEC_SUITE,
+     "a scoped modifier is ignored, so the calculation reads the raw attribute",
+     FX + "ExecutionContext.java",
+     "        Float adjusted = scopedCaptures.get(keyOf(capture));\n        if (adjusted != null) {",
+     "        Float adjusted = null;\n        if (adjusted != null) {"),
+    (EXEC_SUITE,
+     "a capture is keyed by attribute alone, so a scoped modifier on the source moves the target's",
+     FX + "ExecutionContext.java",
+     "        return capture.side().name() + '|' + capture.calculation().name() + '|' "
+     "+ capture.attribute().id();",
+     "        return capture.attribute().id();"),
+    (EXEC_SUITE,
+     "the stack count is applied to an execution's output even when it said it had done it",
+     FX + "ActiveEffects.java",
+     "                boolean scale = !output.isStackCountHandledManually();",
+     "                boolean scale = true;"),
+    (EXEC_SUITE,
+     "the stack count is never applied to an execution's output",
+     FX + "ActiveEffects.java",
+     "                boolean scale = !output.isStackCountHandledManually();",
+     "                boolean scale = false;"),
+    (EXEC_SUITE,
+     "a row with no calculation holds its effects back instead of applying them",
+     FX + "ActiveEffects.java",
+     "            boolean triggerConditional = true;\n            if (def.hasCalculation()) {",
+     "            boolean triggerConditional = def.hasCalculation();\n            if (def.hasCalculation()) {"),
+    (EXEC_SUITE,
+     "a missing calculation fires the effects it would have gated",
+     FX + "ActiveEffects.java",
+     "                if (!Executions.run(def.calculation(), context, output)) {\n"
+     "                    // nothing registered under that name: it has already said so, and a row whose\n"
+     "                    // calculation is missing must not fire the effects it would have gated\n"
+     "                    continue;\n                }",
+     "                Executions.run(def.calculation(), context, output);"),
+    (EXEC_SUITE,
+     "an execution that said the hit came to nothing brings its effects anyway",
+     FX + "ActiveEffects.java",
+     "                triggerConditional = output.shouldTriggerConditionalEffects();",
+     "                triggerConditional = true;"),
+    (EXEC_SUITE,
+     "a conditional effect ignores the tags the applier was required to have",
+     FX + "ConditionalEffect.java",
+     "        return requiredSourceTags.isEmpty() || (sourceTags != null "
+     "&& sourceTags.hasAll(requiredSourceTags));",
+     "        return true;"),
+    (EXEC_SUITE,
+     "a conditional effect is looked up in the victim's library instead of the applier's",
+     FX + "ActiveEffects.java",
+     "        EffectDef def = from.library() == null ? null : from.library().apply(ref);\n"
+     "        if (def == null && resolver != null) {\n            def = resolver.apply(ref);\n        }",
+     "        EffectDef def = resolver == null ? null : resolver.apply(ref);"),
+
+    # ---- M3a: the meta attributes ----------------------------------------------------------
+    # ⚠️ Inside the emit loop, NOT a second call after runExecutions — that was the first version of
+    # this entry and it SURVIVED, because consuming an already-empty scratchpad does nothing. An
+    # equivalent mutation reads as "nobody tested this" when the truth is "this mutation is a no-op".
+    (EXEC_SUITE,
+     "the damage scratchpad is consumed after every emitted modifier instead of once at the end",
+     FX + "ActiveEffects.java",
+     "                    attributes.setBase(id,\n"
+     "                            EffectApplication.applyToBase(attributes.base(id), emitted.op(), magnitude));",
+     "                    attributes.setBase(id,\n"
+     "                            EffectApplication.applyToBase(attributes.base(id), emitted.op(), magnitude));\n"
+     "                    AttributeSets.consumeMeta(attributes);"),
+    (EXEC_SUITE,
+     "damage heals instead of hurting",
+     ATTR + "AttributeSets.java",
+     "        any |= consume(container, DAMAGE, -1f);",
+     "        any |= consume(container, DAMAGE, 1f);"),
+    (EXEC_SUITE,
+     "the scratchpad is left full, so the next effect adds the last hit again",
+     ATTR + "AttributeSets.java",
+     "        container.setBase(meta, 0f);",
+     ""),
+
+    # ---- M3a: the snapshot the spec has always claimed to take ------------------------------
+    (EXEC_SUITE,
+     "the source snapshot is the live container, so buffing the archer moves the arrow already flying",
+     FX + "EffectSpec.java",
+     "        this.sourceSnapshot = source == null ? null : source.snapshot();",
+     "        this.sourceSnapshot = source;"),
+    (EXEC_SUITE,
+     "every source capture is frozen, so a live one stops following the caster",
+     FX + "EffectSpec.java",
+     "        return capture != null && !capture.snapshot() ? liveSource() : sourceSnapshot;",
+     "        return sourceSnapshot;"),
+    (EXEC_SUITE,
+     "a snapshot freezes the current into the base, so a BASE_VALUE capture reads the buffed number",
+     ATTR + "AttributeContainer.java",
+     "            frozen.base = each.getValue().base;",
+     "            frozen.base = each.getValue().current;"),
+
+    # ---- M3a: the built-in formula ----------------------------------------------------------
+    (EXEC_SUITE,
+     "the damage formula ignores armour",
+     FX + "DamageExecution.java",
+     "        float dealt = Math.max(0f, raw * multiplier - armour);",
+     "        float dealt = Math.max(0f, raw * multiplier);"),
+    (EXEC_SUITE,
+     "armour over the damage heals the victim instead of blocking",
+     FX + "DamageExecution.java",
+     "        float dealt = Math.max(0f, raw * multiplier - armour);",
+     "        float dealt = raw * multiplier - armour;"),
+    (EXEC_SUITE,
+     "the multiplier is applied after armour rather than before",
+     FX + "DamageExecution.java",
+     "        float dealt = Math.max(0f, raw * multiplier - armour);",
+     "        float dealt = Math.max(0f, (raw - armour) * multiplier);"),
+    (EXEC_SUITE,
+     "the attacker's power is ignored when nothing set the damage by name",
+     FX + "DamageExecution.java",
+     "        float raw = context.setByCaller(DAMAGE_CALLER,\n"
+     "                context.captureSource(AttributeSets.ATTACK_POWER));",
+     "        float raw = context.setByCaller(DAMAGE_CALLER, 0f);"),
+    (EXEC_SUITE,
+     "a fully blocked hit still brings the effects it would have brought",
+     FX + "DamageExecution.java",
+     "        if (dealt <= 0f) {\n            output.setTriggerConditionalEffects(false);\n        }",
+     ""),
+    (EXEC_SUITE,
+     "the formula reads the victim's attack power rather than the attacker's",
+     FX + "DamageExecution.java",
+     "                context.captureSource(AttributeSets.ATTACK_POWER));",
+     "                context.captureTarget(AttributeSets.ATTACK_POWER));"),
+
+    # ---- M3a: the codec ---------------------------------------------------------------------
+    (CODEC_SUITE,
+     "an execution's scoped modifiers are not written, so a head shot loses its multiplier",
+     CODEC,
+     "            each.put(\"scoped\", scoped);",
+     ""),
+    (CODEC_SUITE,
+     "an execution's conditional effects are not written",
+     CODEC,
+     "            each.put(\"conditional\", conditional);",
+     ""),
+    (CODEC_SUITE,
+     "an execution's passed-in tags are not written, so a shared formula loses its branch",
+     CODEC,
+     "            each.put(\"passedInTags\", writeTags(execution.passedInTags()));",
+     ""),
 ]
 
 GAMETEST_MUTATIONS = [
@@ -464,13 +622,23 @@ GAMETEST_MUTATIONS = [
     ("the effect applies with the receiver as its own source, so a source-side capture reads the "
      "victim's numbers",
      NODES,
-     "                            source == null ? null : source.attributes()), sourceId(source));",
-     "                            system.attributes()), sourceId(source));"),
+     # ⚠️ Re-anchored in M3a: the spec now also carries the library it came out of, so the
+     # constructor call no longer ends on this line.
+     "                            source == null ? null : source.attributes())",
+     "                            system.attributes())"),
     ("the effect is looked up in the RECEIVER's library, so what you hit decides whether your attack "
      "exists",
      NODES,
      "                EffectDef def = resolve(source != null ? source : system, ref);",
      "                EffectDef def = resolve(system, ref);"),
+    # ⚠️ Only the world can kill this one. The unit test hands the spec a library function directly;
+    # what nothing but a real tree can check is that the NODE attaches one at all — without it every
+    # conditional, additional and overflow effect falls back to the receiver's library.
+    ("the spec does not carry the library it came out of, so the effects it names fall back to the "
+     "receiver's",
+     NODES,
+     "                            .fromLibrary(ref2 -> resolve(from, ref2)), sourceId(source));",
+     "                            , sourceId(source));"),
     # ⚠️⚠️ Here rather than in the world table, where it SURVIVED: ESStateSync audits every component
     # every 64 ticks and sends whatever it finds, so a client watching a poisoned body reaches the
     # right number anyway, ~3 s late, through the safety net. Only the flag itself separates them.

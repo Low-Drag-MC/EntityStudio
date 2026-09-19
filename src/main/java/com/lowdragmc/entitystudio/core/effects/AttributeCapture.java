@@ -79,6 +79,10 @@ public record AttributeCapture(AttributeRef attribute, Side side, Calculation ca
         calculation = calculation == null ? Calculation.MAGNITUDE : calculation;
     }
 
+    /** Captures nothing — the value of a row an author has not filled in. */
+    public static final AttributeCapture EMPTY =
+            new AttributeCapture(AttributeRef.EMPTY, Side.TARGET, Calculation.MAGNITUDE, false);
+
     public static AttributeCapture of(String attributeId, Side side, boolean snapshot) {
         return new AttributeCapture(AttributeRef.of(attributeId), side, Calculation.MAGNITUDE, snapshot);
     }

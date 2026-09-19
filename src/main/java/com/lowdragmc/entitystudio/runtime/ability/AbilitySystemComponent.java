@@ -978,7 +978,8 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
      * @return true if it applied
      */
     public boolean applyEffectToSelf(EffectDef effect) {
-        return effect != null && applyEffect(new EffectSpec(effect, 1, EffectContext.NONE, attributes), 0) >= 0;
+        return effect != null && applyEffect(new EffectSpec(effect, 1, EffectContext.NONE, attributes)
+                .fromLibrary(this::resolveEffect), 0) >= 0;
     }
 
     // ---- replication: the replicated layer, as one field ----

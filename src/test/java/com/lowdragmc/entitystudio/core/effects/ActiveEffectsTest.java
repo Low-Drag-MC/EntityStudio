@@ -32,78 +32,8 @@ class ActiveEffectsTest {
     private static final GameplayTag CURED = GameplayTag.of("state.cured");
     private static final GameplayTag FIRE = GameplayTag.of("damage.fire");
 
-    /** A body, as the effect layer sees one. */
-    private static final class Body implements EffectComponent.EffectTarget {
-        final AttributeContainer attributes = new AttributeContainer();
-        final GameplayTagContainer tags = new GameplayTagContainer();
-        final Map<String, EffectDef> library = new java.util.HashMap<>();
-        final ActiveEffects effects = new ActiveEffects(this);
-        final List<String> cancelled = new ArrayList<>();
-        float nextRandom = 0f;
-
-        Body() {
-            attributes.grant(AttributeSets.get(AttributeSets.VITALS));
-            attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
-            AttributeSets.installVitalsClamps(attributes);
-            effects.setResolver(library::get);
-        }
-
-        @Override
-        public AttributeContainer attributes() {
-            return attributes;
-        }
-
-        @Override
-        public GameplayTagContainer ownedTags() {
-            return tags;
-        }
-
-        @Override
-        public void addTag(GameplayTag tag, int count) {
-            tags.add(tag);
-        }
-
-        @Override
-        public void removeTag(GameplayTag tag, int count) {
-            tags.remove(tag);
-        }
-
-        @Override
-        public boolean apply(EffectSpec spec) {
-            return effects.apply(spec, 0) >= 0;
-        }
-
-        @Override
-        public int removeMatching(GameplayTagQuery query) {
-            return effects.removeMatching(query);
-        }
-
-        @Override
-        public int cancelAbilities(GameplayTagContainer wanted) {
-            for (GameplayTag tag : wanted) {
-                cancelled.add(tag.name());
-            }
-            return wanted.size();
-        }
-
-        @Override
-        public float random() {
-            return nextRandom;
-        }
-
-        @Override
-        public List<ActiveEffect> active() {
-            return effects.list();
-        }
-
-        float health() {
-            return attributes.current(AttributeSets.HEALTH);
-        }
-
-        float maxHealth() {
-            return attributes.current(AttributeSets.MAX_HEALTH);
-        }
-    }
+    // ⚠️ The body fixture is {@link Body}, in its own file — {@link ExecutionsTest} needs the same
+    // one, and a copy in the second file is a copy that drifts from the first.
 
     // ---- durations --------------------------------------------------------------------------
 

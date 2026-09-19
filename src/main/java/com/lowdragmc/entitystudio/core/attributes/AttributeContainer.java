@@ -105,6 +105,29 @@ public final class AttributeContainer {
         return added;
     }
 
+    /**
+     * <b>These numbers, frozen</b> — what an effect spec keeps so that an arrow's damage is decided
+     * at the bow.
+     *
+     * <p>Both halves are copied, so a capture reading {@link AttributeCapture#calculation()} of
+     * {@code BASE_VALUE} or {@code BONUS_MAGNITUDE} off a snapshot gets what it would have got at
+     * the moment it was taken, not a base with the bonus already folded in.
+     *
+     * <p>⚠️ <b>Nothing else is copied</b> — no clamps, no listeners, no modifiers. A snapshot is a
+     * reading, not a body: writing to one is meaningless and nothing is watching it.
+     */
+    public AttributeContainer snapshot() {
+        AttributeContainer copy = new AttributeContainer();
+        copy.granted.addAll(granted);
+        for (Map.Entry<String, Entry> each : entries.entrySet()) {
+            Entry frozen = new Entry(each.getValue().def);
+            frozen.base = each.getValue().base;
+            frozen.current = each.getValue().current;
+            copy.entries.put(each.getKey(), frozen);
+        }
+        return copy;
+    }
+
     /** The set ids granted to this owner, in the order they were granted. */
     public List<String> grantedSets() {
         return List.copyOf(granted);

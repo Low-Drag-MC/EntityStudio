@@ -32,6 +32,46 @@ class EffectCodecTest {
         assertEquals(written, read);
     }
 
+    /**
+     * ⚠️⚠️ An execution row with <b>everything on it</b>, because a codec loses a field quietly.
+     * Comparing the whole record is what makes this assert the fields nobody thought about — a
+     * scoped modifier's operator, a conditional effect's required tags, the passed-in tags — rather
+     * than the two an author happened to write when the test was first put here.
+     */
+    @Test
+    void anExecutionRowSurvivesTheRoundTripWithEveryFieldSet() {
+        EffectDef written = EffectDef.builder("es:fire_strike")
+                .execution(new ExecutionDef(DamageExecution.ID,
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("damage.fire"),
+                        List.of(ScopedModifier.transientValue(DamageExecution.MULTIPLIER,
+                                        ModOp.MULTIPLY_ADDITIVE, EffectMagnitude.constant(2f)),
+                                ScopedModifier.over(
+                                        AttributeCapture.of(AttributeSets.ARMOR,
+                                                AttributeCapture.Side.TARGET, false),
+                                        ModOp.ADD_BASE, EffectMagnitude.constant(-3f))),
+                        List.of(new ConditionalEffect("es:ignite",
+                                com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("state.enraged")))))
+                // ⚠️ A second row, and one with no calculation: the "and also apply these" shape has
+                // its own branch in both halves of the codec and a single-row test misses it
+                .execution(new ExecutionDef("",
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.EMPTY,
+                        List.of(), List.of(ConditionalEffect.of("es:always"))))
+                .build();
+
+        EffectDef read = EffectCodec.read("es:fire_strike", EffectCodec.write(written));
+
+        assertEquals(written, read);
+        assertEquals(2, read.executions().size());
+    }
+
+    /** An effect with no executions must not grow an empty list in its file. */
+    @Test
+    void anEffectWithoutExecutionsWritesNothingAboutThem() {
+        CompoundTag tag = EffectCodec.write(EffectDef.instant("es:plain",
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        assertFalse(tag.contains("executions"));
+    }
+
     /** The author's first effect: one line, one attribute, one number. */
     @Test
     void theSmallestEffectIsFourStringsAndAFloat() {

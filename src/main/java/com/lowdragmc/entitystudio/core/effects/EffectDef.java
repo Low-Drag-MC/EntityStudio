@@ -47,6 +47,9 @@ import java.util.Locale;
  *                          {@code bExecutePeriodicEffectOnApplication}: a damage-over-time that does
  *                          nothing for its first second feels broken, and one that does feels right
  * @param modifiers         what it does to attributes
+ * @param executions        ⚠️ the calculations it runs <b>after</b> the modifiers — the shape for
+ *                          anything that reads several attributes and writes one answer. See
+ *                          {@link ExecutionDef}
  * @param components        every rule that is not a modifier
  * @param stacking          what a second application does
  * @param stackLimit        how many stacks; {@code 0} for no limit
@@ -59,7 +62,8 @@ import java.util.Locale;
  */
 public record EffectDef(String id, EffectDuration duration, EffectMagnitude durationMagnitude,
                         EffectMagnitude period, boolean executeOnApplication,
-                        List<EffectModifier> modifiers, List<EffectComponent> components,
+                        List<EffectModifier> modifiers, List<ExecutionDef> executions,
+                        List<EffectComponent> components,
                         Stacking.Type stacking, int stackLimit,
                         Stacking.DurationPolicy stackDuration, Stacking.PeriodPolicy stackPeriod,
                         Stacking.ExpirationPolicy stackExpiration,
@@ -104,6 +108,17 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
             }
         }
         modifiers = List.copyOf(kept);
+        // the same rule for execution rows: an author who added one and changed their mind leaves a
+        // row that names no calculation and brings no effects, and that row must not reach the engine
+        List<ExecutionDef> runs = new ArrayList<>();
+        if (executions != null) {
+            for (ExecutionDef execution : executions) {
+                if (execution != null && !execution.isEmpty()) {
+                    runs.add(execution);
+                }
+            }
+        }
+        executions = List.copyOf(runs);
         components = components == null ? List.of() : List.copyOf(components);
         overflowEffects = overflowEffects == null ? List.of() : List.copyOf(overflowEffects);
     }
@@ -152,6 +167,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private EffectMagnitude period = EffectMagnitude.ZERO;
         private boolean executeOnApplication;
         private List<EffectModifier> modifiers = new ArrayList<>();
+        private final List<ExecutionDef> executions = new ArrayList<>();
         private final List<EffectComponent> components = new ArrayList<>();
         private Stacking.Type stacking = Stacking.Type.NONE;
         private int stackLimit;
@@ -233,9 +249,30 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
             return this;
         }
 
+        /** Adds one calculation this effect runs — see {@link ExecutionDef}. */
+        public Builder execution(ExecutionDef execution) {
+            if (execution != null) {
+                this.executions.add(execution);
+            }
+            return this;
+        }
+
+        /** The commonest: run a registered calculation, nothing else. */
+        public Builder execution(String calculation) {
+            return execution(ExecutionDef.of(calculation));
+        }
+
+        public Builder executions(List<ExecutionDef> value) {
+            this.executions.clear();
+            if (value != null) {
+                this.executions.addAll(value);
+            }
+            return this;
+        }
+
         public EffectDef build() {
             return new EffectDef(id, duration, durationMagnitude, period, executeOnApplication,
-                    modifiers, components, stacking, stackLimit, stackDuration, stackPeriod,
+                    modifiers, executions, components, stacking, stackLimit, stackDuration, stackPeriod,
                     stackExpiration, overflowEffects, denyOverflowApplication);
         }
     }

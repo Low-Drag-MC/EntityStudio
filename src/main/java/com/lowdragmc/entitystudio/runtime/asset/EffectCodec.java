@@ -4,13 +4,16 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
+import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
+import com.lowdragmc.entitystudio.core.effects.ScopedModifier;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -65,6 +68,13 @@ public final class EffectCodec {
             }
             tag.put("modifiers", modifiers);
         }
+        if (!effect.executions().isEmpty()) {
+            ListTag executions = new ListTag();
+            for (ExecutionDef execution : effect.executions()) {
+                executions.add(writeExecution(execution));
+            }
+            tag.put("executions", executions);
+        }
         if (!effect.components().isEmpty()) {
             ListTag components = new ListTag();
             for (EffectComponent component : effect.components()) {
@@ -113,6 +123,11 @@ public final class EffectCodec {
         }
         builder.modifiers(modifiers);
 
+        ListTag executionsTag = tag.getList("executions", Tag.TAG_COMPOUND);
+        for (int i = 0; i < executionsTag.size(); i++) {
+            builder.execution(readExecution(executionsTag.getCompound(i)));
+        }
+
         ListTag componentsTag = tag.getList("components", Tag.TAG_COMPOUND);
         for (int i = 0; i < componentsTag.size(); i++) {
             EffectComponent component = readComponent(componentsTag.getCompound(i));
@@ -135,7 +150,8 @@ public final class EffectCodec {
         if (tag.contains("period")) {
             built = new EffectDef(built.id(), built.duration(), built.durationMagnitude(),
                     readMagnitude(tag.getCompound("period")), built.executeOnApplication(),
-                    built.modifiers(), built.components(), built.stacking(), built.stackLimit(),
+                    built.modifiers(), built.executions(), built.components(),
+                    built.stacking(), built.stackLimit(),
                     built.stackDuration(), built.stackPeriod(), built.stackExpiration(),
                     built.overflowEffects(), built.denyOverflowApplication());
         }
@@ -169,6 +185,70 @@ public final class EffectCodec {
                 readTags(each, "targetTags"));
     }
 
+    // ---- an execution -----------------------------------------------------------------------
+
+    private static CompoundTag writeExecution(ExecutionDef execution) {
+        CompoundTag each = new CompoundTag();
+        if (execution.hasCalculation()) {
+            each.putString("calculation", execution.calculation());
+        }
+        if (!execution.passedInTags().isEmpty()) {
+            each.put("passedInTags", writeTags(execution.passedInTags()));
+        }
+        if (!execution.scopedModifiers().isEmpty()) {
+            ListTag scoped = new ListTag();
+            for (ScopedModifier modifier : execution.scopedModifiers()) {
+                CompoundTag row = new CompoundTag();
+                if (modifier.isTransient()) {
+                    row.putString("transient", modifier.transientName());
+                } else {
+                    row.put("capture", writeCapture(modifier.capture()));
+                }
+                if (modifier.op() != ModOp.ADD_BASE) {
+                    row.putString("op", modifier.op().name());
+                }
+                row.put("magnitude", writeMagnitude(modifier.magnitude()));
+                scoped.add(row);
+            }
+            each.put("scoped", scoped);
+        }
+        if (!execution.conditionalEffects().isEmpty()) {
+            ListTag conditional = new ListTag();
+            for (ConditionalEffect effect : execution.conditionalEffects()) {
+                CompoundTag row = new CompoundTag();
+                row.putString("effect", effect.effect());
+                if (!effect.requiredSourceTags().isEmpty()) {
+                    row.put("requiredSourceTags", writeTags(effect.requiredSourceTags()));
+                }
+                conditional.add(row);
+            }
+            each.put("conditional", conditional);
+        }
+        return each;
+    }
+
+    private static ExecutionDef readExecution(CompoundTag each) {
+        List<ScopedModifier> scoped = new ArrayList<>();
+        ListTag scopedTag = each.getList("scoped", Tag.TAG_COMPOUND);
+        for (int i = 0; i < scopedTag.size(); i++) {
+            CompoundTag row = scopedTag.getCompound(i);
+            scoped.add(new ScopedModifier(
+                    row.contains("capture") ? readCapture(row.getCompound("capture")) : AttributeCapture.EMPTY,
+                    row.getString("transient"),
+                    row.contains("op") ? ModOp.byName(row.getString("op")) : ModOp.ADD_BASE,
+                    readMagnitude(row.getCompound("magnitude"))));
+        }
+        List<ConditionalEffect> conditional = new ArrayList<>();
+        ListTag conditionalTag = each.getList("conditional", Tag.TAG_COMPOUND);
+        for (int i = 0; i < conditionalTag.size(); i++) {
+            CompoundTag row = conditionalTag.getCompound(i);
+            conditional.add(new ConditionalEffect(row.getString("effect"),
+                    readTags(row, "requiredSourceTags")));
+        }
+        return new ExecutionDef(each.getString("calculation"), readTags(each, "passedInTags"),
+                scoped, conditional);
+    }
+
     // ---- a magnitude ------------------------------------------------------------------------
 
     /**
@@ -188,12 +268,7 @@ public final class EffectCodec {
             tag.put("curve", ClipCodec.writeCurve(magnitude.curve()));
         }
         if (!magnitude.capture().isEmpty()) {
-            CompoundTag capture = new CompoundTag();
-            capture.putString("attribute", magnitude.capture().attribute().id());
-            capture.putString("side", magnitude.capture().side().name());
-            capture.putString("calculation", magnitude.capture().calculation().name());
-            capture.putBoolean("snapshot", magnitude.capture().snapshot());
-            tag.put("capture", capture);
+            tag.put("capture", writeCapture(magnitude.capture()));
         }
         if (magnitude.preAdd() != 0f) {
             tag.putFloat("preAdd", magnitude.preAdd());
@@ -217,6 +292,16 @@ public final class EffectCodec {
         return new EffectMagnitude(type, tag.getFloat("value"),
                 tag.contains("curve") ? ClipCodec.readCurve(tag.getCompound("curve")) : null,
                 capture, tag.getFloat("preAdd"), tag.getFloat("postAdd"), tag.getString("name"));
+    }
+
+    /** One capture, written the same way wherever it appears — a magnitude's, or a scoped modifier's. */
+    private static CompoundTag writeCapture(AttributeCapture capture) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("attribute", capture.attribute().id());
+        tag.putString("side", capture.side().name());
+        tag.putString("calculation", capture.calculation().name());
+        tag.putBoolean("snapshot", capture.snapshot());
+        return tag;
     }
 
     private static AttributeCapture readCapture(CompoundTag tag) {

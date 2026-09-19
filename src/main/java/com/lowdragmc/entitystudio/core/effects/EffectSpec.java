@@ -5,6 +5,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * <b>An application being prepared</b> — Unreal's {@code FGameplayEffectSpec}
@@ -29,16 +30,42 @@ public final class EffectSpec {
     private final int level;
     private final EffectContext context;
     private final Map<String, Float> setByCaller = new HashMap<>(0);
-    /** What the source's attributes were when this was made — see the class note on snapshotting. */
+    /**
+     * What the source's attributes <b>were</b> when this was made — a frozen copy.
+     *
+     * <p>⚠️⚠️⚠️ <b>A copy, since M3a; before that it was the live container.</b> The class note
+     * above has said "an arrow's damage is decided at the bow, so buffing the archer while it is in
+     * the air changes nothing" since M2, and it was <b>not true</b> — the field held a reference, so
+     * every snapshotting capture read whatever the archer's attributes were at the moment the effect
+     * landed. Nothing noticed because {@link EffectMagnitude#readsLive()} — the one method that
+     * knows the difference — had no callers at all.
+     */
     @Nullable
     private final AttributeContainer sourceSnapshot;
+    /** The same container, still live, for a capture that asked <b>not</b> to be snapshotted. */
+    @Nullable
+    private final AttributeContainer liveSource;
+    /**
+     * <b>The library this effect came out of</b> — the <i>applier</i>'s, and the one every effect
+     * this one names must be looked up in too.
+     *
+     * <p>⚠️⚠️⚠️ Without it, a conditional, additional or overflow effect is resolved through the
+     * <b>receiver</b>'s library. That is the M2 bug all over again one level down: "who did I hit"
+     * decides whether the follow-up exists, so a fire strike sets another player alight and does
+     * nothing at all to a vanilla zombie, silently. The {@code Apply Effect} node was taught to
+     * resolve through the source; the effects that effect brings with it were not, and nothing
+     * tested it until an execution's conditional effect went missing in a game test.
+     */
+    @Nullable
+    private Function<String, EffectDef> library;
 
     public EffectSpec(EffectDef def, int level, EffectContext context,
                       @Nullable AttributeContainer source) {
         this.def = def;
         this.level = Math.max(1, level);
         this.context = context == null ? EffectContext.NONE : context;
-        this.sourceSnapshot = source;
+        this.liveSource = source;
+        this.sourceSnapshot = source == null ? null : source.snapshot();
     }
 
     /** The commonest form: level 1, no context, no source. */
@@ -58,9 +85,34 @@ public final class EffectSpec {
         return context;
     }
 
+    /** The applier's attributes as they were when this spec was made. */
     @Nullable
     public AttributeContainer source() {
         return sourceSnapshot;
+    }
+
+    /**
+     * The applier's attributes <b>now</b>, for a capture that asked not to be snapshotted.
+     *
+     * <p>⚠️ Null once the applier is gone is not a case this distinguishes — a live capture off a
+     * source that no longer exists reads the snapshot, which is the last thing that was true about
+     * them, rather than zero.
+     */
+    @Nullable
+    public AttributeContainer liveSource() {
+        return liveSource == null ? sourceSnapshot : liveSource;
+    }
+
+    /**
+     * Which of the two a capture should be read from.
+     *
+     * <p>⚠️ This is the only consumer of {@link AttributeCapture#snapshot()}, and the flag was
+     * <b>stored and honoured nowhere</b> until M3a — a snapshotting capture and a live one behaved
+     * identically, which made the editor's checkbox decoration.
+     */
+    @Nullable
+    public AttributeContainer sourceFor(AttributeCapture capture) {
+        return capture != null && !capture.snapshot() ? liveSource() : sourceSnapshot;
     }
 
     /**
@@ -81,13 +133,25 @@ public final class EffectSpec {
         return setByCaller;
     }
 
+    /** Says which library this came out of, so the effects it names are looked up in the same one. */
+    public EffectSpec fromLibrary(@Nullable Function<String, EffectDef> resolver) {
+        this.library = resolver;
+        return this;
+    }
+
+    @Nullable
+    public Function<String, EffectDef> library() {
+        return library;
+    }
+
     /**
      * What one modifier comes to, for a given receiver.
      *
      * @param target whoever is receiving it, for a target-side capture
      */
     public float magnitudeOf(EffectModifier modifier, @Nullable AttributeContainer target) {
-        return modifier.magnitude().compute(level, sourceSnapshot, target, setByCaller);
+        return modifier.magnitude().compute(level, sourceFor(modifier.magnitude().capture()),
+                target, setByCaller);
     }
 
     /** The effect's duration in seconds for this spec — see {@link EffectDef#duration}. */

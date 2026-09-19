@@ -1,0 +1,107 @@
+package com.lowdragmc.entitystudio.core.effects;
+
+import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * <b>A body, as the effect layer sees one</b> — thirty lines, no world.
+ *
+ * <p>That the whole effect layer can be exercised against this is the point of
+ * {@link EffectComponent.EffectTarget} and the reason these tests run in milliseconds. It lives in
+ * its own file rather than inside one test because two of them need it now, and a helper copied
+ * into the second file is a helper that drifts from the first.
+ */
+final class Body implements EffectComponent.EffectTarget {
+
+    final AttributeContainer attributes = new AttributeContainer();
+    final GameplayTagContainer tags = new GameplayTagContainer();
+    final Map<String, EffectDef> library = new HashMap<>();
+    final ActiveEffects effects = new ActiveEffects(this);
+    final List<String> cancelled = new ArrayList<>();
+    float nextRandom = 0f;
+
+    Body() {
+        attributes.grant(AttributeSets.get(AttributeSets.VITALS));
+        attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
+        AttributeSets.installVitalsClamps(attributes);
+        effects.setResolver(library::get);
+    }
+
+    @Override
+    public AttributeContainer attributes() {
+        return attributes;
+    }
+
+    @Override
+    public GameplayTagContainer ownedTags() {
+        return tags;
+    }
+
+    @Override
+    public void addTag(GameplayTag tag, int count) {
+        tags.add(tag);
+    }
+
+    @Override
+    public void removeTag(GameplayTag tag, int count) {
+        tags.remove(tag);
+    }
+
+    @Override
+    public boolean apply(EffectSpec spec) {
+        return effects.apply(spec, 0) >= 0;
+    }
+
+    @Override
+    public int removeMatching(GameplayTagQuery query) {
+        return effects.removeMatching(query);
+    }
+
+    @Override
+    public int cancelAbilities(GameplayTagContainer wanted) {
+        for (GameplayTag tag : wanted) {
+            cancelled.add(tag.name());
+        }
+        return wanted.size();
+    }
+
+    @Override
+    public float random() {
+        return nextRandom;
+    }
+
+    @Override
+    public List<ActiveEffect> active() {
+        return effects.list();
+    }
+
+    float health() {
+        return attributes.current(AttributeSets.HEALTH);
+    }
+
+    float maxHealth() {
+        return attributes.current(AttributeSets.MAX_HEALTH);
+    }
+
+    float armour() {
+        return attributes.current(AttributeSets.ARMOR);
+    }
+
+    float attackPower() {
+        return attributes.current(AttributeSets.ATTACK_POWER);
+    }
+
+    /** Sets a base value outright — a fixture writing the state a test starts from. */
+    Body with(String attribute, float value) {
+        attributes.setBase(attribute, value);
+        return this;
+    }
+}

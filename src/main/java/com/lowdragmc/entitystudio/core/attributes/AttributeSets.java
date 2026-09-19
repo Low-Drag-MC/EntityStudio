@@ -138,6 +138,54 @@ public final class AttributeSets {
         pairClamp(container, STAMINA, MAX_STAMINA);
     }
 
+    /**
+     * <b>Turns the meta attributes a pass wrote into real changes</b> — Unreal's
+     * {@code UAttributeSet::PostGameplayEffectExecute}, which is where Lyra's {@code HealthSet}
+     * turns its {@code Damage} into a change to {@code Health}.
+     *
+     * <p>⚠️⚠️ <b>This is the rule this file's own javadoc has claimed since M1 and did not have.</b>
+     * {@link #DAMAGE} and {@link #HEALING} were declared, granted and documented as "an execution
+     * writes it and the set's own rule turns it into a real change to health" — and nothing, in the
+     * whole project, ever read either of them. An effect that wrote damage changed nothing at all.
+     *
+     * <p>⚠️⚠️⚠️ <b>Once per execution, not once per write.</b> Hanging this off an attribute
+     * listener is the obvious implementation and it is wrong: an execution that emits
+     * {@code damage += 10} and then {@code damage ×= 0.5} means 5, while consuming on each write
+     * means 10 and then 5 — <b>15</b>. Unreal consumes in {@code PostGameplayEffectExecute}, after
+     * the whole spec has executed, for exactly this reason.
+     *
+     * @return whether anything was consumed — the caller uses it to tell a hit that landed from one
+     *         that was entirely blocked
+     */
+    public static boolean consumeMeta(AttributeContainer container) {
+        boolean any = false;
+        any |= consume(container, DAMAGE, -1f);
+        any |= consume(container, HEALING, 1f);
+        return any;
+    }
+
+    /**
+     * Moves health by {@code sign ×} whatever is sitting in {@code meta}, and empties it.
+     *
+     * <p>⚠️ Emptied whether or not it moved health: a meta attribute is a scratchpad for <b>one</b>
+     * execution, so a leftover would be added again by the next effect to touch this body — a
+     * poison tick silently carrying the last sword hit's damage.
+     */
+    private static boolean consume(AttributeContainer container, String meta, float sign) {
+        if (!container.has(meta)) {
+            return false;
+        }
+        float amount = container.base(meta);
+        if (amount == 0f) {
+            return false;
+        }
+        container.setBase(meta, 0f);
+        if (container.has(HEALTH)) {
+            container.setBase(HEALTH, container.base(HEALTH) + sign * amount);
+        }
+        return true;
+    }
+
     private static void pairClamp(AttributeContainer container, String value, String ceiling) {
         if (!container.has(value) || !container.has(ceiling)) {
             return;
