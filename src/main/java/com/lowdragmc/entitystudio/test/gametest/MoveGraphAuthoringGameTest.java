@@ -477,6 +477,53 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
+     * ⚠️⚠️⚠️ <b>A declared default has to arrive as the type of the pin it is going on.</b>
+     *
+     * <p>The two sides of that are derived differently and do not agree by construction: the pin's
+     * type comes from the variable's <b>kind</b> ({@code EsTypeHandles.forVarType} gives a boolean
+     * a {@code BOOL} pin) and the default came from its <b>width</b>, which is 1 for a boolean just
+     * as it is for a float. So a bool parameter got a {@code Float} default on a checkbox, and the
+     * toolkit accepts a mismatched default without a word.
+     *
+     * <p>⚠️ Covered here rather than left to the float case because floats are the only kind any
+     * example currently declares — the mismatch is invisible until somebody authors the first bool,
+     * which is exactly when nobody will be looking for it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDeclaredDefaultArrivesAsThePinsOwnType(GameTestHelper helper) {
+        MoveGraphDocument document = new MoveGraphDocument()
+                .mixMode(MoveMixMode.ADDITIVE_VELOCITY)
+                .duration(1f)
+                .declare(MoveGraphDocument.Var.of("enabled", VarType.BOOL, 1f))
+                .declare(MoveGraphDocument.Var.of("push", VarType.VECTOR, 1f, 2f, 3f));
+        GraphAuthoring.setInputConstant(proposalOf(document.graph().graphModel), "velocity", 0f);
+
+        CompileReport report = new CompileReport();
+        CompiledMoveGraph graph = document.compile(HANDOVER_REF, report);
+        assertTrue(helper, "it compiled: " + report.errors(), graph != null);
+
+        PrefabAssets.Resolver previous = PrefabAssets.server();
+        PrefabAssets.installServer(new HandoverResolver(graph));
+        try {
+            var declared = com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets
+                    .parameters(HANDOVER_REF, "");
+            assertEq(helper, "both are mirrored", 2, declared.size());
+            assertTrue(helper, "a bool default is a Boolean, not a Float, got "
+                            + declared.getFirst().declaredDefault(),
+                    declared.getFirst().declaredDefault() instanceof Boolean flag && flag);
+            assertTrue(helper, "and a vec3 default is the whole vector, got "
+                            + declared.get(1).declaredDefault(),
+                    declared.get(1).declaredDefault() instanceof org.joml.Vector3f v
+                            && Math.abs(v.x - 1f) < 1e-4f && Math.abs(v.y - 2f) < 1e-4f
+                            && Math.abs(v.z - 3f) < 1e-4f);
+        } finally {
+            PrefabAssets.installServer(previous);
+        }
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐ <b>{@code height} means blocks wherever the hang dial is set.</b>
      *
      * <p>The dial changes the shape of the velocity curve, and the area under that curve is the
@@ -640,7 +687,7 @@ public final class MoveGraphAuthoringGameTest {
             ESGameTestHelpers.tick(pig);
             heights.add(pig.getY());
             MovementComponent lent = DrivenEntities.drivingMover(pig);
-            carrying.add(lent != null && lent.hasLayeredMovesForTest());
+            carrying.add(lent != null && lent.hasLayeredMoves());
         }
 
         // the descent: from the peak until it is back on the ground
