@@ -164,6 +164,11 @@ public final class TransportBar extends UIElement {
         return play;
     }
 
+    /** What this bar drives. How the editor's transport shortcuts reach the pane the author is in. */
+    public Target target() {
+        return target;
+    }
+
     /** Every button is a square of this, the height LDLib2's own toolbar buttons have. */
     private static final int SIZE = 14;
 
@@ -186,6 +191,12 @@ public final class TransportBar extends UIElement {
         button.setId(id);
         button.style(style -> style.tooltips(Component.translatable(tipsKey)));
         return button;
+    }
+
+    /** One step up or down the {@link #RATES} ladder from wherever {@code from} sits. */
+    public static float steppedRate(float from, int direction) {
+        int index = RATES.indexOf(nearestRate(from));
+        return RATES.get(Math.clamp(index + direction, 0, RATES.size() - 1));
     }
 
     /** "x1.0", "x0.25" — Persona's labels. */

@@ -12,9 +12,6 @@ import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
-import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
-import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
-import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
@@ -41,10 +38,19 @@ public class ClientCommands {
                     }
                     var minecraft = Minecraft.getInstance();
                     if (minecraft.player == null) return 0;
-                    var ui = new ModularUI(UI.of(EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new).setId("es_editor")))
-                            .shouldCloseOnEsc(false)
-                            .shouldCloseOnKeyInventory(false);
-                    minecraft.setScreen(new ModularUIScreen(ui, Component.empty()));
+                    // Asked before EditorWindow#open, which would build a second editor beside the one
+                    // already open: a window-hosted editor is not in the minimized map open() reads.
+                    var alreadyOpen = EditorWindow.osWindowOf(ESEditor.WINDOW_ID);
+                    if (alreadyOpen != null && alreadyOpen.isOpen()) {
+                        alreadyOpen.window().focus();
+                        return 1;
+                    }
+                    var editorWindow = EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new);
+                    // ⚠️ The id before it is shown: `elementsById` is filled when hosting registers the
+                    // tree, so an id set afterwards leaves "#es_editor" unfindable to the uitests.
+                    editorWindow.setId("es_editor");
+                    // A window of its own where one can be opened, a game-window screen otherwise.
+                    editorWindow.show();
                     return 1;
                 })
         );

@@ -165,9 +165,8 @@ public class ClipEditorView extends View
             }
         });
 
-        // Space plays wherever the author is in this tab, not only while the timeline widget itself
-        // is focused. Text fields keep their own keys — see TimelineShortcuts.
-        com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineShortcuts.bind(this, () -> timeline);
+        // So the editor's transport shortcuts can tell this tab is the one being worked in.
+        com.lowdragmc.entitystudio.gui.editor.DocumentFocus.claimFor(this);
 
         setDynamicName(this::tabName);
         state.addListener(this::onStateChanged);

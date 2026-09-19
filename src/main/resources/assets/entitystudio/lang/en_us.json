@@ -1610,7 +1610,6 @@
   "kg.node.es_on_anim_notify_state_end.option.notify.tooltip": "Which notify window to listen for. Leave empty to fire for every window, and read the name from the pin.",
   "kg.node.es_on_anim_notify_state_end.out.name": "The window that closed.",
   "kg.node.es_on_anim_notify_state_end.out.reachedEnd": "True when the window played through; false when it was cut short.",
-
   "_comment_script_nodes": "script / montage / input node wiki: tooltip, desc.N, in.*, out.*, option.*.tooltip",
   "es_set_component_enabled": "Set ESComponent Enabled",
   "es_get_script_variable": "Get Script Variable",
@@ -1991,5 +1990,20 @@
   "es.preview.subject.kind.source_model": "Source Model",
   "es.preview.subject.kind.prefab": "Prefab",
   "es.preview.subject.source": "Model",
-  "es.preview.subject.prefab": "Prefab"
+  "es.preview.subject.prefab": "Prefab",
+  "keymap.category.entitystudio.playback": "Playback",
+  "keymap.category.entitystudio.scene": "Scene",
+  "keymap.entitystudio.playback.play_pause": "Play / Pause",
+  "keymap.entitystudio.playback.to_start": "Go to Start",
+  "keymap.entitystudio.playback.to_end": "Go to End",
+  "keymap.entitystudio.playback.step_back": "Previous Frame",
+  "keymap.entitystudio.playback.step_forward": "Next Frame",
+  "keymap.entitystudio.playback.toggle_loop": "Toggle Looping",
+  "keymap.entitystudio.playback.slower": "Slower",
+  "keymap.entitystudio.playback.faster": "Faster",
+  "keymap.entitystudio.scene.gizmo_none": "Gizmo: None",
+  "keymap.entitystudio.scene.gizmo_translate": "Gizmo: Move",
+  "keymap.entitystudio.scene.gizmo_rotate": "Gizmo: Rotate",
+  "keymap.entitystudio.scene.gizmo_scale": "Gizmo: Scale",
+  "keymap.entitystudio.scene.gizmo_space": "Gizmo Space (Local / Global)"
 }
