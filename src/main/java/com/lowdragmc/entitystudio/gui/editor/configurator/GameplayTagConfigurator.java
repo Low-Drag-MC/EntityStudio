@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Locale;
@@ -36,22 +37,51 @@ public class GameplayTagConfigurator extends SearchComponentConfigurator<String>
         super(name, supplier, onUpdate, new Search(), forceUpdate);
     }
 
+    /**
+     * What a <b>list row</b> reads: the name and what it means.
+     *
+     * <p>⚠️ The comment belongs here and only here — see {@link Search#resultText}. Public because it
+     * is the rule, not an implementation detail: the split between "the field is the value" and "the
+     * list explains the choices" is the thing that was wrong, so it is the thing a test asserts.
+     */
+    public static Component describe(String name) {
+        if (name.isEmpty()) {
+            return Component.literal("<none>");
+        }
+        GameplayTag tag = GameplayTags.lookup(name);
+        if (tag == null || !tag.isRegistered()) {
+            return Component.literal(name + "  (undeclared)");
+        }
+        return Component.literal(tag.comment().isEmpty() ? name : name + "  — " + tag.comment());
+    }
+
     private static final class Search implements ISearchConfigurator<String> {
         @Override
         public String defaultValue() {
             return "";
         }
 
+        /**
+         * What the <b>field</b> shows: the tag's name, and nothing else.
+         *
+         * <p>⚠️⚠️ It used to append the comment here, which put the explanation in the one place it
+         * must not be — the field is the <b>value</b>, it is editable, and a field reading
+         * {@code state.stunned  — cannot act} is a field whose contents are not a tag. Clicking into
+         * it to search started the search with that whole string.
+         */
         @Override
         public String resultText(@NotNull String value) {
-            if (value.isEmpty()) {
-                return "<none>";
-            }
-            GameplayTag tag = GameplayTags.lookup(value);
-            if (tag == null || !tag.isRegistered()) {
-                return value + "  (undeclared)";
-            }
-            return tag.comment().isEmpty() ? value : value + "  — " + tag.comment();
+            return value;
+        }
+
+        /**
+         * ⚠️ LDLib2's default {@code mapping} runs the value through the <b>translation table</b>, so
+         * a tag with a comment showed as a bare name in the list while the field carried the
+         * explanation — precisely backwards.
+         */
+        @Override
+        public Component mapping(@NotNull String value) {
+            return describe(value);
         }
 
         @Override
