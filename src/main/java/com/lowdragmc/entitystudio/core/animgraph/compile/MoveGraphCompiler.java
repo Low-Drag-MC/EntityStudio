@@ -222,30 +222,15 @@ public final class MoveGraphCompiler {
             if (initial == null) {
                 // ⚠️ The variable's DECLARED default, not zero. An author who gave a state variable
                 // a default meant it, and an activation is exactly where a default applies.
-                //
-                // ⚠️⚠️⚠️ PER COMPONENT. `defaultValue(variable)` is component 0 alone, and a single
-                // float handed to a three-wide root is broadcast — so a vector declared (1,2,3)
-                // started at (1,1,1). It agreed with `defaultState` only while the graph had no
-                // Initial State node at all, because that path is per slot; adding one for ANY
-                // variable moved every other vector onto this branch and changed it silently.
                 roots.add(new ExprCompiler.BlockRoot(slot, width, null, null,
-                        table.defaultValue(variable), declaredDefaults(table, variable, width)));
+                        table.defaultValue(variable)));
                 continue;
             }
             roots.add(root(index, compiler, initial, "value", slot, width,
-                    table.defaultValue(variable), declaredDefaults(table, variable, width), report));
+                    table.defaultValue(variable), report));
         }
         var result = compiler.compileBlock(roots, stateSlots);
         return result == null ? null : result.program();
-    }
-
-    /** A declared default, component by component — what a vector's really is. */
-    private static float[] declaredDefaults(ParameterTable table, int variable, int width) {
-        float[] values = new float[width];
-        for (int component = 0; component < width; component++) {
-            values[component] = table.defaultValue(variable, component);
-        }
-        return values;
     }
 
     /**
@@ -405,25 +390,8 @@ public final class MoveGraphCompiler {
     private static ExprCompiler.BlockRoot root(GraphIndex index, ExprCompiler compiler, IRNode into,
                                                String port, int slot, int width, float fallback,
                                                CompileReport report) {
-        return root(index, compiler, into, port, slot, width, fallback, null, report);
-    }
-
-    /**
-     * @param fallbacks per-component fallbacks for a wide slot, or null to broadcast
-     *                  {@code fallback} — see {@link ExprCompiler.BlockRoot}
-     */
-    private static ExprCompiler.BlockRoot root(GraphIndex index, ExprCompiler compiler, IRNode into,
-                                               String port, int slot, int width, float fallback,
-                                               float @Nullable [] fallbacks, CompileReport report) {
         IRWire wire = index.singleIncoming(into.id(), port, report);
         if (wire == null) {
-            // ⚠️⚠️ A WIDE pin carries no constant — there is no box on it for an author to type
-            // into — so there is nothing here to prefer over the declaration, and broadcasting the
-            // first component instead would turn a declared (1,2,3) into (1,1,1). A scalar pin does
-            // have a box, and what is in it is the author's more recent word than the declaration.
-            if (width > 1) {
-                return new ExprCompiler.BlockRoot(slot, width, null, null, fallback, fallbacks);
-            }
             return new ExprCompiler.BlockRoot(slot, width, null, null,
                     into.floatOption("pin." + port, fallback));
         }

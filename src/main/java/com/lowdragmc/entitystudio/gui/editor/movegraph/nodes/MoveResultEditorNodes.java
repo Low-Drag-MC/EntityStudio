@@ -417,43 +417,4 @@ public final class MoveResultEditorNodes {
             return AnimTypeHandles.VECTOR;
         }
     }
-
-    /**
-     * <b>Is Finished</b> — the move ends the tick the wired boolean is true, before its duration.
-     *
-     * <p>Unreal's {@code FLayeredMoveBase::IsFinished}, which a layered move overrides to end on a
-     * condition rather than a clock: a knock-up that should stop the moment the body lands, a
-     * charge that ends when it hits something. Unwired, the duration decides, which is the ordinary
-     * rule.
-     *
-     * <h2>⚠️⚠️⚠️ Why this class exists rather than {@code RuleResultEditorNode}</h2>
-     *
-     * <p>The compiler reads {@code NodeTypeIds.RESULT} and does not care which class emitted it, so
-     * for a while it looked as though the transition rule's Result node was serving both graphs. It
-     * was not: {@code graphTypes} is an exact match, that node declares only
-     * {@code TransitionRuleGraph}, and nothing else in the build emits the id — so
-     * {@code compileFinished} was <b>unreachable from the editor</b>. The feature compiled, was
-     * documented on {@link MoveGraph} and was covered by a compiler test that hand-builds the IR,
-     * and an author still had no node to place.
-     *
-     * <p>⚠️ And it could not simply be added to that node's {@code graphTypes}: it carries a
-     * transition's crossfade duration, exit time, priority and blend curve as options, none of
-     * which mean anything to a move. Sharing the id is the part worth sharing; the options are not.
-     */
-    @NodeAttribute(name = "es.node.move.is_finished", group = "move", graphTypes = MoveGraph.class)
-    public static class IsFinished extends AnimEditorNode {
-
-        @Override
-        public String irTypeId() {
-            return NodeTypeIds.RESULT;
-        }
-
-        @Override
-        public void onDefinePorts(IPortDefinitionContext context) {
-            context.addInputPort("in", TypeHandles.BOOL)
-                    .withDisplayName(Component.translatable("es.node.move.is_finished.in"))
-                    .withTooltips(Tooltips.of("es.node.move.is_finished.in.tip"))
-                    .build();
-        }
-    }
 }

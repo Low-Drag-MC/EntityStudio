@@ -73,10 +73,8 @@ public class MpMontageTravelScenario implements MPScenario {
         });
 
         s.client(EsMpStage.WATCHER, "the watcher looks at the driver", b -> b
-                // ⚠️ First person: a watcher in third person draws its OWN body in the middle of
-                // its own camera, between it and the thing it exists to look at.
-                .step("first person, facing them", ctx -> {
-                    EsMpClient.firstPerson(ctx);
+                .step("third person, facing them", ctx -> {
+                    EsMpClient.thirdPerson(ctx);
                     EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
                 })
                 .settleMs(500)

@@ -115,34 +115,12 @@ final class ExprCompiler {
     /**
      * One slot of a block result: where it goes, how wide it is, and what fills it.
      *
-     * <h2>⚠️⚠️⚠️ {@code fallback} is ONE number and a vector needs three</h2>
-     *
-     * <p>A wide root whose fallback is a single float has that float <b>broadcast</b> into every
-     * component ({@link #constFill}), so a vector declared {@code (1, 2, 3)} arrives as
-     * {@code (1, 1, 1)}. That is right for an unwired pin — a pin carries one editable number and
-     * broadcasting it is what "scale by 2" means — and wrong for a declared default, which really
-     * does have a value per component.
-     *
-     * <p>{@code fallbacks} is that per-component form, and when it is present it wins. It was
-     * missing, and the way that showed is worth keeping: a movement graph with no
-     * {@code Initial State} node at all was correct, because a null start program falls back to
-     * {@code CompiledMoveGraph.defaultState}, which is built per slot. Adding an
-     * {@code Initial State} node <b>for an unrelated variable</b> switched every other vector
-     * variable onto this path and silently changed its starting value.
-     *
-     * @param source    the node feeding it, or null for a slot nothing is wired to
-     * @param fromPort  which of that node's outputs, so a vector's component can be taken
-     * @param fallback  what an unwired slot reads as, broadcast across its width
-     * @param fallbacks per-component fallbacks, or null to broadcast {@code fallback}
+     * @param source   the node feeding it, or null for a slot nothing is wired to
+     * @param fromPort which of that node's outputs, so a vector's component can be taken
+     * @param fallback what an unwired slot reads as
      */
     record BlockRoot(int slot, int width, @Nullable IRNode source, @Nullable String fromPort,
-                     float fallback, float @Nullable [] fallbacks) {
-
-        /** A root whose unwired value is one number, broadcast — pins, and every scalar. */
-        BlockRoot(int slot, int width, @Nullable IRNode source, @Nullable String fromPort,
-                  float fallback) {
-            this(slot, width, source, fromPort, fallback, null);
-        }
+                     float fallback) {
     }
 
     /**
@@ -163,9 +141,7 @@ final class ExprCompiler {
         List<Val> values = new ArrayList<>(roots.size());
         for (BlockRoot root : roots) {
             if (root.source() == null) {
-                values.add(root.fallbacks() == null
-                        ? constFill(root.fallback(), root.width())
-                        : constBlock(root.fallbacks(), root.width()));
+                values.add(constFill(root.fallback(), root.width()));
                 continue;
             }
             Val value = select(compileNode(root.source()), root.fromPort());
@@ -605,28 +581,6 @@ final class ExprCompiler {
         int base = allocBlock(width);
         for (int i = 0; i < width; i++) {
             emitRaw(ExprProgram.OP_MOV, scalar.reg(), 0, base + i);
-        }
-        return Val.wide(base, width);
-    }
-
-    /**
-     * A value of {@code width} registers holding one constant each — a declared vector default.
-     *
-     * <p>⚠️ Allocates the block <b>after</b> every constant, for the reason {@link #constFill}
-     * gives: a wide value has to own consecutive registers, and a constant emitted into the middle
-     * of a block it is being copied into would be read back as whatever was allocated next.
-     */
-    private Val constBlock(float[] values, int width) {
-        int[] scalars = new int[width];
-        for (int i = 0; i < width; i++) {
-            scalars[i] = constReg(i < values.length ? values[i] : 0f).reg();
-        }
-        if (width == 1) {
-            return Val.scalar(scalars[0]);
-        }
-        int base = allocBlock(width);
-        for (int i = 0; i < width; i++) {
-            emitRaw(ExprProgram.OP_MOV, scalars[i], 0, base + i);
         }
         return Val.wide(base, width);
     }

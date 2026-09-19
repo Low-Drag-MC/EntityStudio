@@ -76,21 +76,4 @@ public interface IMovementTarget extends MoveExecutor {
 
     /** Position without a sweep — teleports and server corrections, never ordinary movement. */
     void teleportTo(double x, double y, double z);
-
-    /**
-     * The same, but <b>refusing a destination the body does not fit in</b> — Unreal's
-     * {@code TeleportTo}, which resolves encroachment and returns whether it managed.
-     *
-     * <p>⚠️ Separate from {@link #teleportTo} on purpose. A server correction must land exactly
-     * where it was told, whatever is there; a gameplay teleport must not put a body inside a wall.
-     * One method that did both would have to guess which caller it had.
-     *
-     * <p>The default takes the destination as given, for a target with no world to ask.
-     *
-     * @return whether the body was moved
-     */
-    default boolean teleportResolved(double x, double y, double z) {
-        teleportTo(x, y, z);
-        return true;
-    }
 }

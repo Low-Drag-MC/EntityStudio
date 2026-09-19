@@ -18,7 +18,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -44,17 +43,6 @@ public final class MoveGraphCache {
     private final Map<CompoundTag, CompiledMoveGraph> compiled = new ConcurrentHashMap<>();
 
     /**
-     * Assets that did not compile.
-     *
-     * <p>⚠️⚠️ A second set, because {@code computeIfAbsent} <b>does not store a null result</b> —
-     * so "said once per asset" was not true of the one case that says anything: a graph with an
-     * authoring error was recompiled, and its whole error list re-logged, on <i>every</i> call.
-     * {@code MoveGraphAssets.compiled} asks both the client and the server library, so a melee
-     * script naming a broken graph printed two full error dumps per swing.
-     */
-    private final Set<CompoundTag> failed = ConcurrentHashMap.newKeySet();
-
-    /**
      * The frame layout everything in {@link #compiled} was compiled against.
      *
      * <p>⚠️⚠️ A compiled program holds <b>indices</b> into {@code MoveGraphContext}, and that layout
@@ -77,22 +65,13 @@ public final class MoveGraphCache {
             EntityStudio.LOGGER.info("[es] a movement block registered, so the frame layout grew — "
                     + "recompiling {} movement graph(s)", compiled.size());
             compiled.clear();
-            failed.clear();
             generation = current;
         }
-        if (failed.contains(asset)) {
-            return null;   // already tried, already said so
-        }
-        CompiledMoveGraph graph = compiled.computeIfAbsent(asset, tag -> compile(ref, tag));
-        if (graph == null) {
-            failed.add(asset);
-        }
-        return graph;
+        return compiled.computeIfAbsent(asset, tag -> compile(ref, tag));
     }
 
     public void clear() {
         compiled.clear();
-        failed.clear();
     }
 
     @Nullable

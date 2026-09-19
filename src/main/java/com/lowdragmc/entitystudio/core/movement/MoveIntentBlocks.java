@@ -142,7 +142,6 @@ public final class MoveIntentBlocks {
         // MoveIntentBlocksBootstrapTest against the compiled classes.
         touch(CharacterIntentBlock.TYPE);
         touch(MontageMoveIntentBlock.TYPE);
-        touch(InstantEffectIntentBlock.TYPE);
     }
 
     /** Forces a type's declaring class to initialise, which is what registers it. */

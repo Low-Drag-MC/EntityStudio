@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
-import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 
 /**
  * One tick of movement: decide, execute, and switch modes if the mode says so.
@@ -32,9 +31,6 @@ public final class MoveSolver {
      * hanging rather than as anything about movement. Unreal caps the same loop for the same reason.
      */
     public static final int MAX_MODE_CHANGES = 8;
-
-    /** What "nothing is steering this body" writes into the state's intent. */
-    private static final org.joml.Vector3f ZERO_INTENT = new org.joml.Vector3f();
 
     private MoveSolver() {
     }
@@ -114,12 +110,6 @@ public final class MoveSolver {
             mode.simulate(state, scratch.slice, env, settings, scratch.proposed, executor,
                     scratch.sweep);
 
-            // ⭐ What the body decided it was trying to do, kept so it replicates — see
-            // MoveState.moveDirectionIntent. Written after simulate, so a mode that revised its
-            // own intent while moving is the one that is recorded.
-            state.moveDirectionIntent.set(scratch.proposed.hasDirectionIntent
-                    ? scratch.proposed.directionIntent : ZERO_INTENT);
-
             String next = scratch.proposed.requestedMode;
             boolean staying = next == null || next.equals(state.modeId) || !modes.has(next);
 
@@ -190,38 +180,6 @@ public final class MoveSolver {
         return null;
     }
 
-    /**
-     * <b>Enters a mode properly</b> — with the {@code onExit}/{@code onEnter} the modes are
-     * entitled to.
-     *
-     * <p>⚠️⚠️⚠️ For callers that changed {@link MoveState#modeId} by writing it, which an instant
-     * effect does ({@code ApplyVelocityEffect.forceMode}, {@code JumpImpulseEffect}). Writing the
-     * field alone <b>skips both hooks</b>: the mode being left never tidies up and the mode being
-     * entered never initialises, so a body launched out of walking keeps whatever the walking mode
-     * had cached about its floor. Unreal has the same seam and closes it in
-     * {@code UpdateWorkingStateFromSyncState}, which notices the sync state's mode no longer
-     * matches the machine's and calls {@code SetModeImmediately}.
-     *
-     * <p>{@code state.modeId} is expected to already hold the <i>new</i> id; {@code from} is what
-     * it held before. Does nothing when they are the same.
-     */
-    public static void enterModeAfterWrite(MoveState state, ModeTable modes, String from,
-                                           boolean reenter) {
-        if (!reenter && (from == null || from.equals(state.modeId))) {
-            return;
-        }
-        // a re-entry leaves and enters the same mode, which is the whole content of one
-        String left = from == null ? state.modeId : from;
-        MovementMode leaving = modes.get(left);
-        if (leaving != null) {
-            leaving.onExit(state, state.modeId);
-        }
-        MovementMode entering = modes.get(state.modeId);
-        if (entering != null) {
-            entering.onEnter(state, left);
-        }
-    }
-
     private static void switchMode(MoveState state, ModeTable modes, String next) {
         MovementMode from = modes.get(state.modeId);
         MovementMode to = modes.get(next);
@@ -261,10 +219,7 @@ public final class MoveSolver {
      * plane, and a knockback that kept that flattening could not send a body up a slope. That is the
      * intent of an override and it is the reason the mix mode is a choice the shove makes.
      */
-    // ⚠️ Package-private rather than private so the mixing rules can be tested directly. They are
-    // the part of a tick with the most cases and the fewest observable symptoms — two of them were
-    // silently wrong for months because the only shipped consumer happened not to exercise them.
-    static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix,
+    private static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix,
                               float dt) {
         if (mix.overridesVelocity()) {
             // ⚠️ The vertical survives when the mode asked it to. Without this, a montage that
@@ -279,33 +234,10 @@ public final class MoveSolver {
             proposed.delta.add(layered.velocity.x * dt, layered.velocity.y * dt,
                     layered.velocity.z * dt);
         }
-        // ⚠️⚠️⚠️ The angular velocity follows the SAME rule as the linear one, which is Unreal's
-        // MixProposedMoves in all three of its branches: additive adds it, every override takes
-        // it. Gated on OVERRIDE_ALL — as this was — an authored graph that proposed a turn under
-        // "Override Velocity" had the turn dropped here even after the layered group had kept it,
-        // and an additive move could never contribute a turn at all.
-        // ⚠️⚠️⚠️ Only when the layers actually proposed a turn. Unreal's rule — every override
-        // takes the angular velocity — is right for Unreal, whose root motion move EXTRACTS one
-        // from the animation. Ours deliberately produces none (doc 19 §6.7: the body keeps its
-        // mode's turning), so taking it unconditionally set the turn to zero for the length of
-        // every roll and lunge. Reported as "hold right, roll, and the body snaps back".
-        if (layered.hasAngularVelocity) {
-            if (mix == MoveMixMode.ADDITIVE_VELOCITY) {
-                proposed.angularYaw += layered.angularYaw;
-                proposed.angularPitch += layered.angularPitch;
-                proposed.angularRoll += layered.angularRoll;
-            } else {
-                proposed.angularYaw = layered.angularYaw;
-                proposed.angularPitch = layered.angularPitch;
-                proposed.angularRoll = layered.angularRoll;
-            }
-        }
-        // ⚠️ Intent is taken only when the layers actually have one — a knockback does not make a
-        // body "want" to go anywhere, and overwriting the mode's intent with an empty one would
-        // make a character being shoved animate as though it had stopped trying to walk.
-        if (layered.hasDirectionIntent) {
-            proposed.directionIntent.set(layered.directionIntent);
-            proposed.hasDirectionIntent = true;
+        if (mix.overridesEverything()) {
+            proposed.angularYaw = layered.angularYaw;
+            proposed.angularPitch = layered.angularPitch;
+            proposed.angularRoll = layered.angularRoll;
         }
         if (layered.requestedMode != null) {
             proposed.requestMode(layered.requestedMode, layered.remainingDt);
@@ -319,38 +251,5 @@ public final class MoveSolver {
         /** Where the layered moves' combination is built, before it is merged into {@link #proposed}. */
         public final ProposedMove layered = new ProposedMove();
         public final MoveExecutor.SweepResult sweep = new MoveExecutor.SweepResult();
-        /**
-         * This tick's settings, derived from the authored ones by the active modifiers.
-         *
-         * <p>⚠️ Scratch, deliberately. The authored settings are what an author configured and are
-         * never written; a modifier changes a <b>copy</b> that is rebuilt every tick, which is why
-         * a modifier needs no cleanup and why a rollback cannot leave one half-applied. See
-         * {@code MovementModifier}.
-         */
-        public final MoveSettings effective = new MoveSettings();
-    }
-
-    /**
-     * <b>Starts and ends modifiers, then derives this tick's settings from them.</b>
-     *
-     * <p>Once per tick and before the substep loop, which is the same placement the instant effect
-     * channel gets and for a related reason: the settings a tick runs under must not change
-     * part-way through it, or a mode that took two substeps would run under two different sets and
-     * which ones would depend on how the tick happened to be divided.
-     *
-     * @return the settings the tick should use — {@code authored} itself when nothing is active,
-     *         so the ordinary case costs one branch and no copy
-     */
-    public static MoveSettings deriveSettings(MoveState state, float dt, MoveSettings authored,
-                                              Scratch scratch, MovementModifier.Context context) {
-        if (state.modifiers.isEmpty()) {
-            return authored;
-        }
-        state.modifiers.flush(dt, context);
-        if (state.modifiers.activeCount() == 0) {
-            return authored;
-        }
-        state.modifiers.deriveSettings(authored, scratch.effective, state);
-        return scratch.effective;
     }
 }

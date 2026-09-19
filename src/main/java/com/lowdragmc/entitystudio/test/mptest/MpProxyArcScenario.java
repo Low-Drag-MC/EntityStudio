@@ -106,10 +106,8 @@ public class MpProxyArcScenario implements MPScenario {
         s.serverSettle(20);
 
         s.client(EsMpStage.WATCHER, "the watcher looks at it", b -> b
-                // ⚠️ First person: a watcher in third person draws its OWN body in the middle of
-                // its own camera, between it and the thing it exists to look at.
-                .step("first person, facing the pig", ctx -> {
-                    EsMpClient.firstPerson(ctx);
+                .step("third person, facing the pig", ctx -> {
+                    EsMpClient.thirdPerson(ctx);
                     EsMpClient.lookAtPoint(ctx, EsMpStage.X, EsMpStage.Y + 1.5, EsMpStage.Z);
                 })
                 .settleMs(500)
@@ -225,7 +223,7 @@ public class MpProxyArcScenario implements MPScenario {
                     // velocity for drift() to carry it on with once that ends.
                     MovementComponent m = proxyMover(ctx);
                     ctx.<List<String>>get(TRACE).add(String.format("%.3f%s%.2f", height,
-                            m != null && m.hasLayeredMoves() ? "L" : "_",
+                            m != null && m.hasLayeredMovesForTest() ? "L" : "_",
                             pig.getDeltaMovement().y));
                     MovementComponent mover = proxyMover(ctx);
                     if (mover != null) {
@@ -286,12 +284,13 @@ public class MpProxyArcScenario implements MPScenario {
             b.check("the drawn body does not travel backwards while it rises", ctx -> {
                 List<Double> path = ctx.get(DRAWN);
                 double worstBackwards = 0;
-                for (int i = bottomOfTheClimb(path) + 1; i <= apexAfter(path); i++) {
-                    // ⚠️ Against the running peak, so only a REVERSAL counts. Comparing against the
-                    // previous sample would count the ordinary slowing near the apex.
-                    double back = path.get(i - 1) - path.get(i);
-                    if (back > worstBackwards) {
-                        worstBackwards = back;
+                double peak = path.isEmpty() ? 0 : path.getFirst();
+                for (double y : path) {
+                    if (y > peak) {
+                        peak = y;
+                    } else if (peak - y > worstBackwards && peak < rise(path) * 0.6 + path.getFirst()) {
+                        // only while still climbing: coming down is not going backwards
+                        worstBackwards = peak - y;
                     }
                 }
                 ctx.log(lod + ": worst backwards travel on the way up = " + worstBackwards);
@@ -333,40 +332,6 @@ public class MpProxyArcScenario implements MPScenario {
             throw new IllegalStateException("could not write the knock-up graph into " + file);
         }
         return com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(file);
-    }
-
-    /**
-     * Where the climb this flight actually starts, as an index.
-     *
-     * <p>⚠️⚠️⚠️ The lowest sample, <b>not the first</b>, and the difference is a bug this check
-     * carried: the watch window opens before the throw, so its first samples can still be the tail
-     * of the previous flight coming down. Measuring "backwards travel" from the first sample then
-     * treats that whole descent as backwards travel — it reported exactly {@code rise(path)}, the
-     * giveaway that it was measuring the flight itself — and the guard meant to stop that
-     * ({@code peak < rise*0.6 + first}) is vacuously true when the peak IS the first sample. It
-     * went red on whichever arm happened to open its window mid-descent, which made the whole
-     * comparison look like noise.
-     */
-    private static int bottomOfTheClimb(List<Double> path) {
-        int bottom = 0;
-        for (int i = 1; i < path.size(); i++) {
-            if (path.get(i) < path.get(bottom)) {
-                bottom = i;
-            }
-        }
-        return bottom;
-    }
-
-    /** The top of the climb that starts at {@link #bottomOfTheClimb} — where "on the way up" ends. */
-    private static int apexAfter(List<Double> path) {
-        int bottom = bottomOfTheClimb(path);
-        int apex = bottom;
-        for (int i = bottom + 1; i < path.size(); i++) {
-            if (path.get(i) > path.get(apex)) {
-                apex = i;
-            }
-        }
-        return apex;
     }
 
     /** How far the highest sample is above the lowest. */

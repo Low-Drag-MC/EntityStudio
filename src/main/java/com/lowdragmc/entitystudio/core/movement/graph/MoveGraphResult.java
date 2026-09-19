@@ -82,11 +82,6 @@ public final class MoveGraphResult {
         out.angularYaw = block[offset + ANGULAR_YAW];
         out.angularPitch = block[offset + ANGULAR_PITCH];
         out.angularRoll = block[offset + ANGULAR_ROLL];
-        // ⚠️ An authored graph always has an opinion about turning, even when that opinion is
-        // zero: the Proposed Move node has the pins and they default to 0, so "do not turn" is
-        // something the author said. Without the flag an authored turn would be dropped by the
-        // mixer — see ProposedMove.hasAngularVelocity.
-        out.hasAngularVelocity = true;
 
         int mode = (int) block[offset + MODE];
         if (mode >= 0 && mode < modes.length) {
