@@ -106,8 +106,10 @@ public class MpProxyArcScenario implements MPScenario {
         s.serverSettle(20);
 
         s.client(EsMpStage.WATCHER, "the watcher looks at it", b -> b
-                .step("third person, facing the pig", ctx -> {
-                    EsMpClient.thirdPerson(ctx);
+                // ⚠️ First person: the subject is the pig, and this client's own player model in
+                // third person stands between the camera and it.
+                .step("out of its own way, facing the pig", ctx -> {
+                    EsMpClient.firstPerson(ctx);
                     EsMpClient.lookAtPoint(ctx, EsMpStage.X, EsMpStage.Y + 1.5, EsMpStage.Z);
                 })
                 .settleMs(500)
