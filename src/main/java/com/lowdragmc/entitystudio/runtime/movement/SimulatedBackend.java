@@ -74,12 +74,38 @@ public final class SimulatedBackend implements MoveBackend {
 
     @Override
     public void tick(MovementComponent mover, Entity entity) {
+        observe(mover, entity, true);
+        if (!mover.ownsTarget()) {
+            // riding along on a body somebody else moves — a prefab mounted on a pig. Everything in
+            // observe() still ran, because reading what the host is doing is the reason this exists;
+            // what must not happen is a second thing pushing the pig around
+            return;
+        }
+        carryOn(mover, entity);
+    }
+
+    /**
+     * <b>Reads what the wire says and reports it</b>, without moving anything.
+     *
+     * <p>Split out so that {@link ForwardPredictBackend} can do the same reporting before running a
+     * simulation of its own: every reason below is about <i>observing</i> a body and none of them
+     * stop applying because this copy also predicts.
+     *
+     * @param takeVelocity whether to overwrite the state's velocity with the replicated one. ⚠️
+     *                     False for a copy that is integrating its own: the replicated value is a
+     *                     per-tick displacement from whenever the last packet was, so writing it
+     *                     over an integrated velocity every tick turns a predicted curve back into
+     *                     the straight line it was meant to replace.
+     */
+    void observe(MovementComponent mover, Entity entity, boolean takeVelocity) {
         MoveState state = mover.state();
 
-        Vec3 replicated = entity.getDeltaMovement();
-        state.velocity.set((float) (replicated.x * TICKS_PER_SECOND),
-                (float) (replicated.y * TICKS_PER_SECOND),
-                (float) (replicated.z * TICKS_PER_SECOND));
+        if (takeVelocity) {
+            Vec3 replicated = entity.getDeltaMovement();
+            state.velocity.set((float) (replicated.x * TICKS_PER_SECOND),
+                    (float) (replicated.y * TICKS_PER_SECOND),
+                    (float) (replicated.z * TICKS_PER_SECOND));
+        }
 
         IMovementTarget target = mover.target();
         if (target != null && !mover.ownsTarget()) {
@@ -111,18 +137,20 @@ public final class SimulatedBackend implements MoveBackend {
         // runs on the client, a leftover from a possession that just ended — would otherwise sit in
         // the accumulator until this copy became autonomous and then arrive as one enormous shove.
         mover.consumeInput();
+    }
 
-        if (!mover.ownsTarget()) {
-            // riding along on a body somebody else moves — a prefab mounted on a pig. Everything
-            // above still ran, because reading what the host is doing is the reason this exists;
-            // what must not happen is a second thing pushing the pig around
-            return;
-        }
+    /**
+     * <b>Carries the body along the velocity it already has</b> until the next packet.
+     *
+     * <p>The extrapolation half, split out for the same reason {@link #observe} was: a predicting
+     * proxy falls back to exactly this whenever nothing it can compute owns the velocity.
+     */
+    void carryOn(MovementComponent mover, Entity entity) {
         if (!mover.drift(entity)) {
             // nobody has confirmed where this is for long enough that carrying on would be
             // invention rather than estimation. Stop, and say so — a body standing still with a
             // running animation under it is a worse lie than a body standing still
-            state.velocity.zero();
+            mover.state().velocity.zero();
             entity.setDeltaMovement(Vec3.ZERO);
         }
     }

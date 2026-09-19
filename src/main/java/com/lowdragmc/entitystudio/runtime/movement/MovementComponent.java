@@ -1759,7 +1759,10 @@ public abstract class MovementComponent extends ESComponent
         setBackend(switch (role) {
             case AUTHORITY -> StandaloneBackend.INSTANCE;
             case AUTONOMOUS -> new ReplayBackend();
-            case SIMULATED -> SimulatedBackend.INSTANCE;
+            // ⚠️ Chosen here rather than per tick: swapping what carries a body forward halfway
+            // through an arc is a discontinuity in the one place this exists to remove
+            case SIMULATED -> proxyNetworkLod == ProxyNetworkLod.FORWARD_PREDICT
+                    ? ForwardPredictBackend.INSTANCE : SimulatedBackend.INSTANCE;
         });
     }
 
@@ -1997,6 +2000,33 @@ public abstract class MovementComponent extends ESComponent
     int ticksSinceAuthoritative() {
         return sinceAuthoritative;
     }
+
+    /**
+     * Whether anything is layered over this body's movement right now.
+     *
+     * <p>⚠️ The question a predicting proxy asks, and it is about <b>what can be computed without
+     * input</b> rather than about how busy the mover is — see {@link ForwardPredictBackend}.
+     */
+    boolean hasLayeredMoves() {
+        return state.layered.size() > 0;
+    }
+
+    /**
+     * What this copy does with somebody else's body between packets — see {@link ProxyNetworkLod}.
+     *
+     * <p>⚠️ Takes effect the next time this copy takes up a role. A mover that is already a proxy
+     * keeps the backend it was given, which is what stops a setting changed mid-flight from
+     * swapping the thing carrying a body through an arc.
+     */
+    public ProxyNetworkLod proxyNetworkLod() {
+        return proxyNetworkLod;
+    }
+
+    public void setProxyNetworkLod(ProxyNetworkLod lod) {
+        this.proxyNetworkLod = lod;
+    }
+
+    private ProxyNetworkLod proxyNetworkLod = ProxyNetworkLod.FORWARD_PREDICT;
 
     /**
      * Carries the entity forward by the velocity it already has — <b>no mode, no intent, no
