@@ -46,11 +46,28 @@ import java.util.List;
  *       out, as the game-thread move in Unreal does not scale it either.</li>
  * </ul>
  *
- * <p>{@link MoveMixMode#OVERRIDE_EXCEPT_VERTICAL_VELOCITY}, not {@code OverrideAll}: doc 19 §6.7
- * settled that a body keeps its mode's turning while a layered move carries it, and the same
- * applies here — so yaw root motion is not applied by this move (the turn is the mode's; the
- * importer produces no yaw curves today, so nothing is lost yet) — and the vertical is the mode's
- * too, for the reason the constructor gives.
+ * <p>{@link MoveMixMode#OVERRIDE_EXCEPT_VERTICAL_VELOCITY}, which is the mode Unreal downgrades
+ * <i>to</i> when a movement mode needs to own gravity — see the constructor for why it is our
+ * starting point rather than our exception.
+ *
+ * <h2>⚠️⚠️⚠️ Who owns the turning, and the bug that came of answering it twice</h2>
+ *
+ * <p>In Unreal the clip owns it: the move extracts an angular velocity from the root rotation and
+ * the mixer hands it straight through. This class used to say the opposite — "doc 19 §6.7 settled
+ * that a body keeps its mode's turning ... the importer produces no yaw curves today, so nothing
+ * is lost yet" — and that sentence was wrong in a way that cost a real bug.
+ *
+ * <p>Nothing was lost only for as long as the mixer also ignored angular velocity. The moment the
+ * mixer was corrected to Unreal's rule (every override carries its turn), this move was an
+ * override proposing <b>zero</b> turn — so it erased the mode's, the body stopped turning toward
+ * the direction being held for the length of every roll, and the facing snapped when the roll
+ * ended. Half of Unreal's arrangement with half of ours.
+ *
+ * <p>Now the clip owns the turning <b>when the clip has any</b>: {@code generateMove} reads the
+ * yaw {@link MontageRootMotion#accumulate} has always computed, and says so only when the montage
+ * actually carries a heading. It does not yet — {@code RootMotionTrack} explains that the importer
+ * passes null until a swing-twist decomposition lands (doc 05) — so today the mode keeps turning
+ * the body, and the day that curve appears this move takes over with no change here.
  *
  * <p>{@link FinishVelocity#stop()}: a lunge ends where it lands, it does not slide on at the speed
  * of its last frame.
@@ -96,8 +113,21 @@ public final class MontageRootMotionMove extends LayeredMove {
         // ⚠️ Except the vertical. The importer leaves an animation's vertical motion in the pose
         // and lifts only the horizontal travel, so this move's dy is always zero — overriding with
         // it would delete the mode's gravity and give nothing back, and a character who rolls off
-        // a ledge would float until the montage ended. Unreal keeps the vertical for the same
-        // reason (CharacterMovementComponent.cpp:2170-2188).
+        // a ledge would float until the montage ended.
+        //
+        // ⭐ This IS Unreal's arrangement, arrived at from the other side. Unreal defaults its
+        // FLayeredMove_AnimRootMotion to OverrideAll — its root motion carries the vertical — and
+        // downgrades to exactly this mode at runtime when a mode needs to own gravity
+        // (MovementModeStateMachine.cpp:326-332, gated on Mover_SkipVerticalAnimRootMotion). Our
+        // root motion never carries the vertical, so the downgraded form is the only one that was
+        // ever right for us; the constant is the conclusion, not a shortcut past the question.
+        //
+        // ⚠️⚠️ And in that downgraded mode Unreal still takes the ANGULAR velocity from the
+        // animation — the mixer assigns the whole proposal and then repairs only the linear
+        // vertical component. So "the clip owns the turning" is part of this choice, and for a
+        // long time we took the mix mode without taking that: generateMove computed the animation's
+        // yaw and discarded it, leaving an override that erased the mode's turn and proposed
+        // nothing in its place.
         mixMode = MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
         finish.stop();
     }
@@ -161,6 +191,32 @@ public final class MontageRootMotionMove extends LayeredMove {
                 .mul(modelScale)
                 .rotateY((float) Math.toRadians(MontageRootMotion.MODEL_HALF_TURN - state.yaw))
                 .div(dt);
+        // ⭐⭐⭐ And the TURN the animation contains — Unreal's
+        // FLayeredMove_AnimRootMotion::GenerateMove does exactly this
+        // (AnimRootMotionLayeredMove.cpp:110-112: the root rotation's shortest arc, over the step).
+        //
+        // ⚠️⚠️⚠️ This was computed and thrown away. MontageRootMotion.accumulate has always
+        // answered [dx, dy, dz, dyaw] and only the first three were read, so a clip that turns the
+        // body turned nothing — and, worse, the move still MIXED as an override, so the mode's own
+        // turn was replaced by a zero this move never meant to propose. That is what "roll, then
+        // the body snaps back" was: the mode kept steering toward the held direction, the override
+        // kept erasing it, and the facing had to catch up all at once when the roll ended.
+        //
+        // Negated for the same reason the velocity's rotation is: the model faces the other way
+        // (MODEL_HALF_TURN), so a turn to the model's left is a turn to the world's right.
+        //
+        // ⚠️⚠️⚠️ ONLY when the animation actually carries a heading. Unreal has no such condition
+        // because its root motion always does; ours does not yet — RootMotionTrack's own note says
+        // the importer passes null for the yaw curve until the swing-twist decomposition about the
+        // model's up axis lands (doc 05). Claiming an opinion we do not have is precisely the bug
+        // this is fixing, one layer down: an override proposing a zero turn erases the mode's.
+        //
+        // ⭐ So this reads "the clip owns the turning WHEN the clip has any", and the day the
+        // importer produces the curve it starts owning it with no change here.
+        if (hasRootRotation) {
+            out.angularYaw = (float) -Math.toDegrees(travel[3]) / dt;
+            out.hasAngularVelocity = true;
+        }
         return true;
     }
 
@@ -251,6 +307,9 @@ public final class MontageRootMotionMove extends LayeredMove {
      * <p>Derived rather than replicated: both are a pure function of {@link #startPosition} and the
      * asset, which is what the wire already carries.
      */
+    /** Whether this montage's clips carry a heading at all — see generateMove. */
+    private transient boolean hasRootRotation;
+
     private transient float sectionStart;
     private transient float sectionEnd = Float.MAX_VALUE;
 
@@ -296,6 +355,15 @@ public final class MontageRootMotionMove extends LayeredMove {
             resolved[i] = assets.clip(segments.get(i).clipName());
         }
         clips = resolved;
+        // Whether any clip in this montage carries a heading — see generateMove. Computed at bind
+        // rather than per tick: it is a fact about the assets, and bind is where they are resolved.
+        hasRootRotation = false;
+        for (Clip clip : resolved) {
+            if (clip != null && clip.rootMotion() != null && clip.rootMotion().rotation() != null) {
+                hasRootRotation = true;
+                break;
+            }
+        }
         int section = montage.sectionIndexFromPosition(startPosition);
         // a position inside no section at all — an empty montage, or one anchored past its end —
         // reads the whole track, which is what every move did before sections were consulted
