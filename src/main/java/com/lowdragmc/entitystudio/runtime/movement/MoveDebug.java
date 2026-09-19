@@ -49,7 +49,6 @@ public final class MoveDebug {
     public static void reset() {
         serverCorrections = 0;
         clientCorrections = 0;
-        montagePresenceDivergences = 0;
         lastServerTick = 0;
     }
 
@@ -61,29 +60,7 @@ public final class MoveDebug {
         return clientCorrections;
     }
 
-    /**
-     * ⭐⭐⭐ <b>Corrections where one side was carrying a montage's travel and the other was not.</b>
-     *
-     * <p>Separated from the total because it is the one kind that has a single known cause and must
-     * stay at zero. A montage's travel is a {@code MontageRootMotionMove} whose whole life is
-     * decided by replicated state and by requests that name a tick, so the two ends cannot disagree
-     * about whether one is running unless something has gone back to deciding it from an
-     * observation — which is what the reported "翻滚完会闪回一段距离" was: the move used to end when
-     * the mesh's montage disappeared, and a client advances its montages on the frame while a
-     * server advances them on the tick.
-     *
-     * <p>⚠️ A disagreement about the <i>playhead</i> ({@code MONTAGE PLAYHEAD}) is deliberately not
-     * counted here. It is a real and separate fault — the two ends can anchor the same travel a few
-     * ticks apart — and lumping the two together would let a fix for one hide a regression in the
-     * other.
-     */
-    public static int montagePresenceDivergences() {
-        return montagePresenceDivergences;
-    }
-
-    private static volatile int montagePresenceDivergences;
-
-    /** One side is carrying a montage's travel and the other is not — see the method above. */
+    /** One side is carrying a montage's travel and the other is not — the worst kind of disagreement. */
     private static boolean isMontagePresence(float track, float claimed) {
         return Math.abs(track - claimed) > 1e-4f
                 && (track == MoveBatch.NO_TRACK || claimed == MoveBatch.NO_TRACK);
@@ -96,11 +73,6 @@ public final class MoveDebug {
     static void serverCorrecting(int seq, ServerPrediction.Claim claim, Entity entity,
                                  MovementComponent mover) {
         serverCorrections++;
-        // ⭐⭐⭐ Counted BEFORE the switch, because a test asserts on it — see
-        // montagePresenceDivergences(), and MpWitheredComboScenario, which is where it is read.
-        if (isMontagePresence(MoveBatch.trackOf(mover.state()), claim.track())) {
-            montagePresenceDivergences++;
-        }
         if (!logCorrections) {
             return;
         }

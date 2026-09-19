@@ -194,19 +194,29 @@ public final class PlayerControlGameTest {
         }
         ServerPrediction prediction = mover.prediction();
 
-        // more than the queue holds, so what survives is the newest — an old move is a move the
-        // client is already well past
-        for (int seq = 0; seq < 8; seq++) {
+        // ⚠️ The BOUND is asserted rather than its value. It used to be "no more than four", which
+        // is the same number written twice — once in ServerPrediction and once here — so tuning it
+        // broke this test without telling anyone anything. What matters is that a client which
+        // never stops talking cannot make the queue grow without limit; the depth that happens to
+        // be is ServerPrediction's business, and it changed once already.
+        for (int seq = 0; seq < 40; seq++) {
             prediction.receive(batch(entity, forward(seq)));
         }
         int queued = prediction.backlog();
-        assertTrue(helper, "the queue is bounded, got " + queued, queued > 0 && queued <= 4);
+        assertTrue(helper, "a burst is held at all, got " + queued, queued > 0);
+        for (int seq = 40; seq < 80; seq++) {
+            prediction.receive(batch(entity, forward(seq)));
+        }
+        assertEq(helper, "and twice as much arriving does not make it any deeper",
+                queued, prediction.backlog());
 
         ESGameTestHelpers.tick(entity);
-        assertTrue(helper, "and one tick does not spend it all in one go, left " + prediction.backlog(),
-                prediction.backlog() < queued);
+        assertTrue(helper, "one tick does not spend it all in one go, left " + prediction.backlog(),
+                prediction.backlog() > 0 && prediction.backlog() < queued);
 
-        for (int i = 0; i < 5; i++) {
+        // generously more than the depth, because draining is the property and how long it takes is
+        // MAX_CREDIT's business
+        for (int i = 0; i < queued * 2 + 4; i++) {
             ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "but it does drain", 0, prediction.backlog());

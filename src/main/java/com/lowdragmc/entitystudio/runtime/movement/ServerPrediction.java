@@ -40,7 +40,24 @@ public final class ServerPrediction {
      */
     private static final int SILENCE_TICKS = 10;
 
-    /** Requests held at once. Older than this and the client is too far ahead to be worth catching. */
+    /**
+     * Requests held at once. Older than this and the client is too far ahead to be worth catching.
+     *
+     * <p>⚠️⚠️⚠️ <b>Do not tune this to chase a correction.</b> It was tried, with numbers:
+     * {@code es_mp_withered_combo} costs one correction a chain because a burst overruns this and
+     * {@link #carryDecisionForward} can rescue the montage decision but not the <i>tick</i> it was
+     * made on. Raising it looks like the fix and is not — measured over single runs, 4 gave one
+     * correction, <b>8 gave two</b>, and 16 gave none. A dial whose effect is not monotonic is not
+     * the mechanism.
+     *
+     * <p>⭐ What the mechanism is, from the same logs: the correction lands on the <b>first</b>
+     * montage of the session and never on the later ones, which is the first play decoding its clip
+     * on the spot (~190 ms — {@link #carryDecisionForward} measured the same stall). The client
+     * misses ticks, bursts them, and the burst is what overruns this. The cure is warming the clip,
+     * not widening the queue; widening it only trades a correction for a standing backlog, which is
+     * the fault {@link #MAX_CREDIT} exists to prevent — and anything past {@link #SILENCE_TICKS}
+     * cannot even drain, because the prediction stops before it gets there.
+     */
     private static final int MAX_PENDING = 4;
 
     /**

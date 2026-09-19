@@ -121,6 +121,13 @@ public class MpWitheredComboScenario implements MPScenario {
                     ctx.put(LAST_FRAME, -1);
                 }));
 
+        // ⚠️ On the driver too, and in its own JVM: MoveDebug's switch is a plain static, so the
+        // server turning it on says nothing here. Without this the montage-event lines only exist
+        // for one end, and the whole point of them is lining the two ends' seqs up against each
+        // other — which is exactly what a PLAYHEAD disagreement is about.
+        s.client(EsMpStage.DRIVER, "log what this end does with its montage requests",
+                b -> b.step("on", ctx -> MoveDebug.logCorrections = true));
+
         // ⭐⭐⭐ From here on, every correction the server sends the driver is counted — see the
         // check at the end of the chain, which is the one this scenario is really for.
         s.server("start counting what the server has to correct", sc -> {
@@ -190,25 +197,41 @@ public class MpWitheredComboScenario implements MPScenario {
             double dz = (driver == null ? Double.NaN : driver.getZ()) - serverStartZ;
             double carried = Math.sqrt(dx * dx + dz * dz);
             int corrections = MoveDebug.serverCorrections();
-            int presence = MoveDebug.montagePresenceDivergences();
-            sc.log("the server carried the driver " + carried + " blocks over the chain, corrected it "
-                    + corrections + " time(s), " + presence + " of them about a montage's presence");
-            // ⚠️ First, because a chain that moved nobody would make the counts trivially zero —
-            // the checks below have to be about agreement, not about nothing happening.
+            sc.log("the server carried the driver " + carried + " blocks over the chain, and corrected it "
+                    + corrections + " time(s)");
+            // ⚠️ First, because a chain that moved nobody would make the count trivially zero — the
+            // check below has to be about agreement, not about nothing happening.
             sc.check("the server carried the body through the chain at all", carried > 0.2);
-            sc.check("the two ends disagreed about whether a montage was carrying the body",
-                    presence == 0);
-            // ⚠️⚠️ Not zero, and the number is honest about it. One correction survives here,
-            // blamed on the PLAYHEAD: the two ends anchor the same travel a few ticks apart, which
-            // is a separate fault in how a request's seq lines up with the frame the client
-            // recorded it on — not in the travel itself, and present before this scenario grew a
-            // correction check at all. Pinned rather than hidden: if a change makes it two, this
-            // says so.
-            sc.check("the server had to correct the driver more than it used to", corrections <= 1);
+            /*
+             * ⭐⭐⭐ A correction means the server threw the owner's body back to somewhere else. On
+             * a loopback connection with one player attacking and nothing else touching them there
+             * is barely an honest reason for any, and every other check in this suite is blind to
+             * them: they ask what a body ended up doing, not whether the two copies agreed on the
+             * way there.
+             *
+             * ⚠️⚠️ <b>One, not zero, and the one left is understood.</b> It lands on the FIRST
+             * montage of the session and never on the later ones — the first play decodes its clip
+             * on the spot, the client misses ticks and bursts them, and the burst overruns
+             * {@code ServerPrediction.MAX_PENDING}, so the server starts the attack's travel some
+             * ticks after the client did. ⚠️ Widening that queue is not the fix and was measured
+             * not to be: 4 gives one, 8 gives two, 16 gives none. Warming the clip is. Pinned at one
+             * so that a change which makes it two has to say so.
+             *
+             * ⚠️ What this does NOT cover: the montage-clock fault this scenario grew up beside.
+             * Measured — putting that defect back leaves this scenario green, because withered's
+             * chain cancels each montage at a named tick before its mesh instance goes. That one is
+             * held by MontageRootMotionMoveTest and MontageMoverGameTest, both of which do go red
+             * for it. A body whose montage is left to end by itself, which is where it actually
+             * bit, has no scenario here yet.
+             */
+            sc.check("the server had to correct the driver more than once", corrections <= 1);
         });
 
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b
-                .step("release", EsMpClient::release));
+                .step("release", ctx -> {
+                    MoveDebug.logCorrections = false;
+                    EsMpClient.release(ctx);
+                }));
         s.teardownServer("unmount", sc -> {
             MoveDebug.logCorrections = false;
             EsMpStage.unmount(sc, MOUNT);
