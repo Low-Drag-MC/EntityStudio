@@ -134,10 +134,21 @@ public final class MovementModifierGroup {
             // ⚠️⚠️ Unreal's note, kept: only one of a kind at a time. A second is dropped rather
             // than stacked, because two modifiers scaling the same setting compose in an order
             // nobody declared — and the order a list happens to be in is not a design.
-            if (!hasMatching(modifier)) {
+            MovementModifier running = matching(modifier);
+            if (running == null) {
                 active.add(modifier);
                 modifier.onStart(context);
+                continue;
             }
+            // ⚠️⚠️⚠️ THE HANDLE HAS TO CHANGE HANDS, which Unreal does right here
+            // (`ActiveModifier->OverwriteHandleIfInvalid(QueuedModifier->GetHandle())`) and which
+            // this did not, despite carrying that comment. The case is a rollback: a replay
+            // restores a modifier from a snapshot, and a snapshot does not carry the local handle
+            // — so the running copy has none. The client then re-queues its own, finds the
+            // restored one already active, and used to throw its own away handle and all. The
+            // caller's handle then matched nothing, `cancelModifier` returned false for ever, and
+            // the debuff could not be removed by anything.
+            running.adoptHandleIfUnset(modifier.handle());
         }
         queued.clear();
 
@@ -146,13 +157,14 @@ public final class MovementModifierGroup {
         }
     }
 
-    private boolean hasMatching(MovementModifier candidate) {
+    /** The active modifier {@code candidate} would duplicate, or null. */
+    private MovementModifier matching(MovementModifier candidate) {
         for (int i = 0; i < active.size(); i++) {
             if (active.get(i).matches(candidate)) {
-                return true;
+                return active.get(i);
             }
         }
-        return false;
+        return null;
     }
 
     /**

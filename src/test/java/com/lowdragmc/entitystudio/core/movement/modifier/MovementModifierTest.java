@@ -335,6 +335,45 @@ class MovementModifierTest {
                 "the same modifier with a different local handle is still the same modifier");
     }
 
+    /**
+     * ⭐⭐⭐ <b>A handle survives a rollback re-queue, or the debuff cannot be removed.</b>
+     *
+     * <p>The rollback case, which is the one Unreal's {@code OverwriteHandleIfInvalid} exists for:
+     * a replay restores a modifier from a snapshot, and a snapshot does <b>not</b> carry the local
+     * handle — handles are minted per machine. The client then re-queues its own copy, flush finds
+     * the restored one already active, and unless the handle changes hands there the caller's
+     * handle matches nothing for ever. {@code cancelModifier} returns false and the slow is
+     * permanent.
+     *
+     * <p>⚠️ The mechanism was written, commented with Unreal's own reasoning, and had <b>zero
+     * callers</b> outside {@code copy()} — found by an audit, not by a test. Hence this one.
+     */
+    @Test
+    void aHandleIsHandedOverWhenAnEquivalentIsAlreadyRunning() {
+        MoveState state = new MoveState();
+
+        // as if restored from an authority snapshot: active, and with no local handle
+        MovementModifierGroup restored = new MovementModifierGroup();
+        restored.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        restored.flush(DT, contextFor(state));
+        ESStateBytes wire = new ESStateBytes(64);
+        restored.write(wire);
+        state.modifiers.read(ESStateBytes.reading(wire.toByteArray()));
+        assertEquals(1, state.modifiers.activeCount());
+        assertEquals(MovementModifier.NO_HANDLE, state.modifiers.activeAt(0).handle(),
+                "a modifier off the wire has no local handle — that is the premise");
+
+        // the client re-queues its own during the replay and keeps the handle it was given
+        int mine = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        assertNotEquals(MovementModifier.NO_HANDLE, mine);
+        state.modifiers.flush(DT, contextFor(state));
+
+        assertEquals(1, state.modifiers.activeCount(), "still only one — it did not stack");
+        assertEquals(mine, state.modifiers.activeAt(0).handle(),
+                "and the running one answers to the handle the caller is holding");
+        assertTrue(state.modifiers.cancel(mine), "so the caller can actually cancel it");
+    }
+
     /** ⚠️ A count read off a packet is a number an attacker chooses. */
     @Test
     void theGroupRefusesMoreThanItsLimit() {
