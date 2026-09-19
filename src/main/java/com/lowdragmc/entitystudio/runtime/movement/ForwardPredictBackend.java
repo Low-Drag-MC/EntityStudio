@@ -59,12 +59,16 @@ public final class ForwardPredictBackend implements MoveBackend {
             SimulatedBackend.INSTANCE.carryOn(mover, entity);
             return;
         }
-        if (mover.ticksSinceAuthoritative() > MAX_PREDICTED_TICKS) {
+        if (mover.ticksSinceAuthoritative() > MovementComponent.MAX_UNCONFIRMED_TICKS) {
             // the move may well have ended without us hearing; drawing the rest of an arc nobody
             // has confirmed is invention, and the same bound drift() draws
             SimulatedBackend.INSTANCE.carryOn(mover, entity);
             return;
         }
+        // ⚠️⚠️ Counted HERE because the counter is advanced inside `drift`, which this path does not
+        // call. Without this the guard above reads a number that a predicting proxy leaves at zero
+        // for ever, so it can never fire — a bound that looks like one and is not.
+        mover.notePredictedTick();
         mover.sampleEnv(entity, false);
         MoveInput input = mover.consumeInput();
         // ⚠️ Cleared, not used: a proxy is not steered from here, and consuming without clearing
@@ -75,12 +79,4 @@ public final class ForwardPredictBackend implements MoveBackend {
         mover.solve(input, target);
     }
 
-    /**
-     * How far a prediction may run unconfirmed, in ticks.
-     *
-     * <p>The same half-second {@code drift} allows, and for the same reason: a position arrives
-     * every few ticks on any working connection, so this is far outside one and well inside the
-     * distance a guess stays worth making.
-     */
-    private static final int MAX_PREDICTED_TICKS = 10;
 }

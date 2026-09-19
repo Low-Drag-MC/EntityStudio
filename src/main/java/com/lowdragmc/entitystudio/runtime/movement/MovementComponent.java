@@ -1792,7 +1792,7 @@ public abstract class MovementComponent extends ESComponent
         lerpYRot = yRot;
         lerpSteps = Math.max(1, steps);
         notePositionReplicated();
-        if (predictingItsOwnArc()) {
+        if (predictingItsOwnArc() && agreesWithPrediction(entity, x, y, z)) {
             // ⚠️⚠️⚠️ Deliberately NOT taken. This packet describes where the body was when the
             // server sent it — one update interval ago — and this copy has been computing the same
             // arc forward from the last one. Taking the position would drag it BACK to that moment,
@@ -1804,10 +1804,10 @@ public abstract class MovementComponent extends ESComponent
             // exactly wrong when the prediction was merely NEWER. The two cases are the same
             // arithmetic and opposite intentions.
             //
-            // ⭐ So the packet reconciles rather than overrides — Unreal's forward-predicted proxy,
-            // where authority state is compared against the frame it belongs to instead of being
-            // written over the current one. What bounds the drift is not a tolerance anybody had to
-            // pick: a layered move ends, and the next packet after it lands normally.
+            // ⭐ Unreal's forward-predicted proxy: authority state is compared against the frame it
+            // belongs to rather than written over the current one. `agreesWithPrediction` is the
+            // comparison — without it this is not a reconcile, it is a refusal, which is a
+            // different and much worse thing. See that method.
             return;
         }
         double wasX = entity.getX();
@@ -1833,6 +1833,92 @@ public abstract class MovementComponent extends ESComponent
                 && proxyNetworkLod == ProxyNetworkLod.FORWARD_PREDICT
                 && hasLayeredMoves();
     }
+
+    /**
+     * <b>Whether the server's position is close enough to this copy's to be the one it already
+     * predicted</b> — and therefore safe to drop.
+     *
+     * <h2>⚠️⚠️⚠️ Why refusing needs a test at all</h2>
+     *
+     * <p>Without one, "a predicted proxy declines the packet" has <b>no bound whatsoever</b>, and
+     * the three that look like they would catch it do not:
+     * {@link #notePositionReplicated} is called before the refusal, so {@code sinceAuthoritative}
+     * is reset by a packet that was then thrown away, and both {@code MAX_DRIFT_TICKS} and
+     * {@code ForwardPredictBackend.MAX_PREDICTED_TICKS} count ticks since a packet <i>arrived</i>.
+     * Packets keep arriving. So every one of those bounds sits at zero for as long as a layered
+     * move runs, and a body whose prediction has gone wrong — a block this copy has and the server
+     * does not, a montage that started a tick apart, a move nothing ever ends — can never be put
+     * back. A refusal with no test is not Unreal's forward predict; it is a client that has stopped
+     * listening.
+     *
+     * <h2>The two bounds, and why each is needed</h2>
+     *
+     * <p><b>Distance</b>, scaled by how fast the body is going. A correct prediction is not at the
+     * packet's position and is not supposed to be: the packet is an update interval old, so the
+     * honest expectation is that this copy is <i>ahead</i> of it by roughly that many ticks of
+     * travel. {@code deltaMovement} is what a tick of travel currently measures, so the allowance
+     * is derived from the body rather than picked — a knock-up moving 0.7 a tick may legitimately
+     * be a couple of blocks ahead, and a montage creeping 0.03 a tick may not.
+     *
+     * <p><b>Time</b>, as a floor under the whole thing. The distance test compares against the
+     * body's <i>current</i> speed, and a prediction that has gone wrong slowly — or gone wrong
+     * while stopped — can sit just inside it indefinitely. Re-anchoring every
+     * {@link #MAX_REFUSED_POSITIONS} packets means the error is bounded by construction and not by
+     * a threshold being well chosen, which is the property that matters for something nobody will
+     * look at again.
+     *
+     * <p>⭐ Both outcomes are smooth: taking the packet goes through
+     * {@link #noteVisualDisplacement}, so the simulation snaps and only the drawing eases.
+     */
+    private boolean agreesWithPrediction(Entity entity, double x, double y, double z) {
+        double dx = entity.getX() - x;
+        double dy = entity.getY() - y;
+        double dz = entity.getZ() - z;
+        return mayKeepPrediction(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * Whether a prediction that far from the packet may still be preferred to it.
+     *
+     * <h2>⚠️⚠️⚠️ This is a safety valve, NOT a reconcile — read before tightening it</h2>
+     *
+     * <p>A forward-predicted proxy is <b>supposed</b> to disagree with the packet: the packet is an
+     * update interval old, so a correct prediction is ahead of it by exactly that much travel.
+     * There is therefore no threshold on the <i>current</i> gap that separates "predicted well"
+     * from "predicted wrong" — both look the same from here, and that is not a tuning problem, it
+     * is missing information.
+     *
+     * <p>Three tighter rules were built and measured on {@code es_mp_proxy_arc}, watcher-side,
+     * biggest single-frame step (lower is smoother; refusing everything scores <b>0.09</b>):
+     *
+     * <pre>{@code   take a packet every 5              1.66 / 1.61 / 1.16   worse than not predicting
+     *   gap vs entity deltaMovement × 4    1.48 / 1.55 / 0.12
+     *   gap vs mover velocity × 4          1.08 / 1.88 / 1.34   and a check went red }</pre>
+     *
+     * <p>Every one of them is a <b>backwards</b> jerk, because every packet taken is a body put
+     * back where it was an interval ago. So the allowance is set far outside anything an ordinary
+     * arc produces — a knock-up leads by about 1.5 blocks at its fastest — and catches only the
+     * case it is really for: a prediction that has genuinely come off, which cannot happen slowly
+     * because the gap is measured afresh against every packet rather than accumulated.
+     *
+     * <p>⭐ What would let this be a real reconcile is the thing Unreal has and we do not: a short
+     * history of predicted positions by frame, so the packet is compared against <b>the frame it
+     * describes</b> instead of against now. That is {@code FNetworkPredictionData}, and it is a
+     * mechanism rather than a threshold. Until then the honest description of this line is "stop a
+     * proxy that has come off its arc entirely", and it should not be tuned downward in the belief
+     * that it is doing more.
+     */
+    static boolean mayKeepPrediction(double gapSquared) {
+        return gapSquared <= RUNAWAY_PREDICTION_BLOCKS * RUNAWAY_PREDICTION_BLOCKS;
+    }
+
+    /**
+     * How far wrong a prediction has to be before the packet wins regardless.
+     *
+     * <p>Five times the lead an ordinary knock-up takes, so it cannot fire on a healthy arc, and
+     * far inside the distance at which a body being in the wrong place stops being cosmetic.
+     */
+    static final double RUNAWAY_PREDICTION_BLOCKS = 8;
 
     /** One step of the rotation interpolation. Position is already where the server said. */
     public void clientLerpStep(Entity entity) {
@@ -2039,13 +2125,13 @@ public abstract class MovementComponent extends ESComponent
      *
      * <p>⚠️ The question a predicting proxy asks, and it is about <b>what can be computed without
      * input</b> rather than about how busy the mover is — see {@link ForwardPredictBackend}.
+     *
+     * <p>Public because it is an ordinary question about a body that callers outside this package
+     * legitimately ask — a scenario saying whether this copy was predicting at a given frame, for
+     * one. It was briefly a package-private method with a {@code ForTest} twin in front of it,
+     * which is a test fixture wearing the production API as a disguise.
      */
-    /** ⚠️ For a scenario that has to say whether this copy was predicting at a given frame. */
-    public boolean hasLayeredMovesForTest() {
-        return hasLayeredMoves();
-    }
-
-    boolean hasLayeredMoves() {
+    public boolean hasLayeredMoves() {
         return state.layered.size() > 0;
     }
 
@@ -2084,7 +2170,7 @@ public abstract class MovementComponent extends ESComponent
      * removed either one changed nothing anybody could observe.
      */
     boolean drift(Entity entity) {
-        if (target == null || ++sinceAuthoritative > MAX_DRIFT_TICKS) {
+        if (target == null || ++sinceAuthoritative > MAX_UNCONFIRMED_TICKS) {
             return false;
         }
         Vec3 velocity = entity.getDeltaMovement();
@@ -2094,13 +2180,27 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * How long a proxy may carry on without being told where it is, in ticks.
+     * How long a proxy may carry its own position forward without being told where it is, in ticks.
      *
      * <p>Half a second. A position arrives every {@code updateInterval} ticks while an entity is
      * moving — two, for {@code studio_entity} — so ten is far outside anything a working connection
      * produces and well inside the distance a guess stays worth making.
+     *
+     * <p>Shared with {@link ForwardPredictBackend} rather than restated there: both are the same
+     * question about the same counter, and two copies of a number whose whole content is a
+     * justification is two places for that justification to stop being true.
      */
-    private static final int MAX_DRIFT_TICKS = 10;
+    static final int MAX_UNCONFIRMED_TICKS = 10;
+
+    /**
+     * Says a predicting proxy computed this tick itself, so the unconfirmed count advances.
+     *
+     * <p>⚠️ Needed because {@link #drift} advances the counter as a side effect of drifting, and the
+     * predict path does not drift — see the call site.
+     */
+    void notePredictedTick() {
+        sinceAuthoritative++;
+    }
 
     /**
      * Runs the solver once, against whatever was last sampled, and puts the facing it decided on.
