@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -120,6 +121,66 @@ public final class ServerPrediction {
     }
 
     /**
+     * <b>Hands a trimmed request's montage decision to the oldest one that survived.</b>
+     *
+     * <p>⚠️⚠️⚠️ <b>Trimming is right for intent and wrong for a decision, and the queue holds both.</b>
+     * Dropping a stale stick position costs nothing — the next request carries a newer one, and
+     * simulating four ticks of where the stick <i>was</i> is work nobody wants. A montage START is
+     * not that: it is said <b>once</b>, and nothing downstream ever says it again. Position has a
+     * correction to repair it; this has nothing.
+     *
+     * <p>Measured: a client that stalls (the first play of a montage decodes its clip on the spot,
+     * 190 ms) sends nothing, then bursts the ticks it missed. The burst overran {@link #MAX_PENDING}
+     * and {@code pollFirstEntry} discarded the oldest — which is exactly the one carrying the START.
+     * The server then had no montage and no travel at all, so the body was driven by the walking
+     * mode with the movement key held: the montage played on the spot while the player walked
+     * through it, and the server corrected the client back by 0.87 blocks. ⚠️ The packet was never
+     * lost — Minecraft's channel is TCP and {@code MoveBatch.REDUNDANCY} repeats each request three
+     * times over. <b>We threw it away ourselves, after receiving it.</b>
+     *
+     * <p>⚠️ <b>The survivor's own decision wins</b>, and only an empty slot inherits. That is the
+     * rule {@code MovementComponent.requestMontageMove} already applies within one tick — a START
+     * replaces whatever is running, so an older one it subsumes is not worth keeping — and applying
+     * it here keeps the two from disagreeing. Dropping several in a row chains: each hands forward
+     * to the new oldest, so the newest decision in the trimmed window is the one that lands.
+     *
+     * <p>⚠️ What this does <b>not</b> fix: the decision is applied on the surviving request's tick
+     * rather than the one it was made on, so the server's travel still starts late by however much
+     * was trimmed. It is anchored at the montage position the client sent, so it starts in the right
+     * <i>place</i> — it is the tick that slips, and the correction machinery absorbs that. Late is a
+     * different thing from never.
+     */
+    private void carryDecisionForward(@Nullable MoveIntent dropped) {
+        MontageMoveIntentBlock decision = dropped == null
+                ? null : dropped.peek(MontageMoveIntentBlock.TYPE);
+        if (decision == null || decision.isEmpty()) {
+            return;
+        }
+        var survivor = pending.firstEntry();
+        if (survivor == null) {
+            // nothing left to hand it to: the trim emptied the queue, which MAX_PENDING >= 1
+            // makes unreachable, and a silent loss here would be the very fault this exists for
+            com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                    "[es] a montage decision was trimmed with no request left to carry it: op={} ref={}",
+                    decision.op, decision.montageRef);
+            return;
+        }
+        MontageMoveIntentBlock onto = survivor.getValue().block(MontageMoveIntentBlock.TYPE);
+        if (!onto.isEmpty()) {
+            return;   // the survivor said something of its own, and it is the newer word
+        }
+        if (decision.isStart()) {
+            onto.start(decision.montageRef, decision.startPosition, decision.playRate);
+        } else {
+            onto.cancel(decision.montageRef);
+        }
+        if (MoveDebug.logCorrections) {
+            MoveDebug.montageEvent("server carried forward", survivor.getKey(),
+                    decision.op, decision.montageRef);
+        }
+    }
+
+    /**
      * Records what a client asked for.
      *
      * <p>Sanitised here and only here: this is the boundary every request crosses however it was
@@ -142,7 +203,8 @@ public final class ServerPrediction {
                 pending.put(move.seq(), move);
             }
             while (pending.size() > MAX_PENDING) {
-                pending.pollFirstEntry();
+                var dropped = pending.pollFirstEntry();
+                carryDecisionForward(dropped == null ? null : dropped.getValue());
             }
             // the claim belongs to the newest move in the message, because that is the one the
             // client had applied when it measured itself
@@ -168,6 +230,21 @@ public final class ServerPrediction {
     public int backlog() {
         synchronized (this) {
             return pending.size();
+        }
+    }
+
+    /**
+     * The request at the head of {@link #backlog()} — the next one that will be simulated, and the
+     * one {@link #carryDecisionForward} hands a trimmed decision to.
+     *
+     * <p>Package-private: it is the only way from outside to see <b>which</b> requests survived a
+     * trim rather than how many, and that is what the test guarding the carry-forward has to ask.
+     */
+    @Nullable
+    MoveIntent oldestPending() {
+        synchronized (this) {
+            Map.Entry<Integer, MoveIntent> first = pending.firstEntry();
+            return first == null ? null : first.getValue();
         }
     }
 

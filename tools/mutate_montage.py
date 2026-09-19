@@ -52,6 +52,7 @@ SWORD_EXAMPLE = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/Swo
 PANEL = "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageBasicSettingsPanel.java"
 MONTAGE_EDITOR = "es_montage_editor"
 SWORD = "es_sword"
+PREDICTION = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/ServerPrediction.java"
 MONTAGE = "src/main/java/com/lowdragmc/entitystudio/core/montage/Montage.java"
 POSE = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePose.java"
 TRAVEL = "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/MontageRootMotionMove.java"
@@ -480,19 +481,42 @@ MUTATIONS = [
      "        positionPlaced |= newPosition != position;\n",
      "        positionPlaced = true;\n"),
 
+    # ---- a montage decision must survive the server trimming a burst of requests
+    # A stalled client (the first play of a montage decodes its clip on the spot) sends nothing and
+    # then bursts; the burst overruns the queue and the oldest request is discarded. Trimming is
+    # right for a stick position and wrong for a decision that is said once.
+    ("*ServerPredictionTest*",
+     "a trimmed request's montage decision is discarded with it",
+     PREDICTION,
+     "                var dropped = pending.pollFirstEntry();\n"
+     "                carryDecisionForward(dropped == null ? null : dropped.getValue());\n",
+     "                pending.pollFirstEntry();\n"),
+    ("*ServerPredictionTest*",
+     "a carried decision overwrites one the survivor made for itself",
+     PREDICTION,
+     "        if (!onto.isEmpty()) {\n"
+     "            return;   // the survivor said something of its own, and it is the newer word\n"
+     "        }\n",
+     ""),
+    ("*ServerPredictionTest*",
+     "a carried START loses the montage position it was anchored at",
+     PREDICTION,
+     "            onto.start(decision.montageRef, decision.startPosition, decision.playRate);\n",
+     "            onto.start(decision.montageRef, 0f, decision.playRate);\n"),
+
     # ---- Montage_SetPlayRate / Montage_GetPlayRate (doc 27 §9.14; UE AnimInstance.h:681-719)
     ("*MontagePlayerTest*",
      "a rate with no montage named reaches only the first playing one",
      PLAYER,
-     "            if (instance.isActive()) {\n"
      "                instance.setPlayRate(playRate);\n"
      "                any = true;\n"
-     "            }\n",
-     "            if (instance.isActive()) {\n"
+     "            }\n"
+     "        }\n",
      "                instance.setPlayRate(playRate);\n"
      "                any = true;\n"
      "                break;\n"
-     "            }\n"),
+     "            }\n"
+     "        }\n"),
 
     ("*MontagePlayerTest*",
      "a montage that is not playing reports a rate of 1 rather than 0",
