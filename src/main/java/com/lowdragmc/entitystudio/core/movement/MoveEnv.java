@@ -151,11 +151,19 @@ public final class MoveEnv {
     /**
      * What this body's mesh is actually playing, or null where nothing on the tree plays montages.
      *
-     * <p>Unreal's {@code MoverComp->GetPrimaryVisualComponent()->GetAnimInstance()}, which
-     * {@code FLayeredMove_AnimRootMotion::GenerateMove} asks every tick so that a montage's travel
-     * ends when the montage does — see {@code MontageRootMotionMove.montageStillThere}. Beside
+     * <p>Unreal's {@code MoverComp->GetPrimaryVisualComponent()->GetAnimInstance()}. Beside
      * {@link #assets} rather than folded into it because they answer different questions: one is the
      * library an asset is resolved from, the other is the runtime playing it.
+     *
+     * <p>⚠️⚠️⚠️ <b>Nothing that decides where a body goes may read this</b>, and nothing does.
+     * {@code MontageRootMotionMove} used to — Unreal's game-thread variant asks it every tick — and
+     * that was a real, reported bug: a client advances its montages on the frame and a server on the
+     * tick, so the same question has different answers on the two copies and one ran a tick of root
+     * motion the other did not. The simulation owns that clock now; see the class comment there, and
+     * {@link #resimulating}, which was the failed attempt to paper over the same thing. It stays
+     * here because it is genuinely part of the environment a move is offered — a query node may want
+     * to know what is playing — and because the constraint is worth stating where it would be
+     * violated.
      *
      * <p>Not world state, on the same terms as {@link #assets}.
      */
@@ -179,11 +187,17 @@ public final class MoveEnv {
      * True while ticks that have already been simulated are being re-run — Unreal's
      * {@code FMoverTimeStep::bIsResimulating}.
      *
-     * <p><b>What it gates is anything a move reads from outside the state it rolls back.</b> The
-     * mesh's montages are exactly that: a replay restores the mover to how it was at tick N, but the
-     * montage player is where it is now, so "is my montage still playing" answers for the present and
-     * would end a move that was alive at the tick being replayed. Unreal guards the same question the
-     * same way, and Epic's own comment above it admits the pair can drift.
+     * <p><b>What it gates is anything a move reads from outside the state it rolls back.</b>
+     *
+     * <p>⚠️⚠️⚠️ <b>Which is not a thing a move may do, and this flag is the evidence.</b> It was
+     * added to gate exactly one such read — {@code MontageRootMotionMove} asking the mesh whether
+     * its montage was still playing — on the reasoning that a replay must not answer for the
+     * present. That is true and it was not enough: gating the read means the replay takes a
+     * <i>different branch</i> from the run it is reproducing, so the re-run produced a tick of
+     * travel the original never had. Same one-tick divergence, opposite sign. The move now keeps
+     * its clock in its own replicated state and the read is gone. Kept as a fact about the frame an
+     * authored graph may want to know, and as the warning above: a move that needs this flag to be
+     * correct is already reading something it should not.
      *
      * <p>Beside {@link #assets} rather than on {@link MoveInput} deliberately: an input is recorded
      * and replayed verbatim, so a flag living there would describe the original run for ever.

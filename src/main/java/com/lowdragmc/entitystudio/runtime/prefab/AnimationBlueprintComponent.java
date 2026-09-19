@@ -661,9 +661,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
             // ⚠️ Named, so that an exit arriving after the next montage has started is a no-op
             // rather than a theft — see MontageMoveIntentBlock.cancel(String).
-            if (byRequest && mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, assetRef, 0f, 1f)) {
-                // ends on both ends on the tick the request names; the montage's own end reaches
-                // the server k ticks after it happened here, and must not be what ends the move
+            if (byRequest) {
+                if (mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, assetRef, 0f, 1f)) {
+                    // ends on both ends on the tick the request names; the montage's own end reaches
+                    // the server k ticks after it happened here, and must not be what ends the move
+                    carriedMove = null;
+                    return;
+                }
+                // ⚠️ The stream went away under us — this copy stopped being the predicting owner
+                // while its montage was still playing. End the travel by name here, the way an
+                // authority does: the move no longer watches the mesh, so an exit that is simply
+                // dropped leaves a body carried until the asset runs out.
+                mover.cancelMontageTravel(assetRef);
                 carriedMove = null;
                 return;
             }

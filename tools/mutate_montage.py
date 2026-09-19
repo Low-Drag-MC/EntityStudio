@@ -59,32 +59,30 @@ TRAVEL = "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/Montage
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
-    # ---- the travel ending with the montage it belongs to (Mover's AnimRootMotionLayeredMove) ----
+    # ---- the simulation owning the montage's clock (Mover's AnimRootMotionLayeredMove_SimDriven) ----
+    # ⚠️⚠️⚠️ The four mutations that used to live here all poked at the move ASKING THE MESH whether
+    # its montage was still playing — Unreal's game-thread variant, transcribed. That question is
+    # gone, because it was the reported bug: a client advances its montages on the frame and a
+    # server on the tick, so the two ends ended their travel a fraction of a tick apart and the
+    # server corrected the owner for it. The mutations below are the replacement, and they poke at
+    # the thing that decides the travel now: the move's own replicated clock.
     ("*MontageRootMotionMoveTest*",
-     "a montage's travel never asks whether the montage is still there",
+     "the travel's reach is the whole asset rather than the section it was anchored in",
      TRAVEL,
-     "        if (!montageStillThere(env)) {\n",
-     "        if (false) {\n"),
+     "    private float clampToSection(float position) {\n        return Math.clamp(position, sectionStart, sectionEnd);\n",
+     "    private float clampToSection(float position) {\n        return position;\n"),
 
     ("*MontageRootMotionMoveTest*",
-     "travel whose montage has not reached this side yet ends on its absence",
+     "the elapsed time a replay restores is not the one the travel reads",
      TRAVEL,
-     "        return !sawMontagePlaying;\n",
-     "        return false;\n"),
+     "        float from = clampToSection(startPosition + elapsed * playRate);\n",
+     "        float from = clampToSection(startPosition);\n"),
 
     ("*MontageRootMotionMoveTest*",
-     "a replayed tick ends the travel of a montage that has stopped since",
+     "a restored snapshot forgets how far through the montage it was",
      TRAVEL,
-     "        if (env.resimulating || env.montages == null) {\n",
-     "        if (env.montages == null) {\n"),
-
-    # ⚠️ The decision the blend-out costs: Unreal's own question ends the travel the moment the
-    # montage is told to stop, which the two ends do not reach on the same tick.
-    ("*MontageRootMotionMoveTest*",
-     "the travel ends the moment its montage is told to stop",
-     TRAVEL,
-     "        if (env.montages.hasInstanceOf(montage)) {\n",
-     "        if (env.montages.isPlaying(montage)) {\n"),
+     "        startPosition = in.f32();\n",
+     "        startPosition = in.f32();\n        elapsed = 0f;\n"),
 
     (["*ClipNotifyWindowTest*", "*MontagePlayerTest*", "*AnimGraphInstanceTest*"],
      "playing backwards crosses no point notify",

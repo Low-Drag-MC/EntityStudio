@@ -625,29 +625,49 @@ public class MontageMoverGameTest {
             receiveAndTick(mover, new MoveIntent(seq));
         }
         assertTrue(helper, "the montage has run out", component.montages().instances().isEmpty());
-        // ⚠️ The owner's cancel is still what ends this move whenever one arrives — it is applied on
-        // the tick the owner named, and this copy's montage ends k ticks of flight later. But a move
-        // that could only be ended from outside outlived its montage every time that message did not
-        // come, so the montage's absence ends it as well: the backstop, not the schedule.
-        assertTrue(helper, "and the montage took its travel with it, with no cancel having arrived",
-                montageMove(mover) == null);
+        // ⚠️⚠️⚠️ And the travel is STILL THERE, on purpose. This used to assert the opposite — the
+        // montage's absence ended the move — and that is the bug this file's subject was rewritten
+        // for: the mesh's montage is not the same clock on the two ends, so ending on it made one
+        // end run a tick of root motion the other did not. What matters to a player is not whether
+        // the move object exists but whether it MOVES them, and the section clamp answers that: the
+        // body has been standing still ever since section F's edge.
+        assertTrue(helper, "the travel outlives the mesh's montage", montageMove(mover) != null);
+        double parked = pigOf.getX();
+        for (int seq = 27; seq < 33; seq++) {
+            receiveAndTick(mover, new MoveIntent(seq));
+        }
+        assertEq(helper, "but it carries the body nowhere past its section's edge",
+                0f, (float) (pigOf.getX() - parked), 0.05f);
+        // and the owner's cancel, when it comes, is what takes it away — on the tick it names
+        receiveAndTick(mover, cancelRequest(33));
+        assertTrue(helper, "the owner's cancel ends it", montageMove(mover) == null);
         helper.succeed();
     }
 
     /**
-     * <b>The travel ends with the montage it belongs to, and nothing has to say so</b> — Unreal's
-     * {@code FLayeredMove_AnimRootMotion::GenerateMove} asks the mesh whether its montage is still
-     * playing and ends itself when it is not ({@code AnimRootMotionLayeredMove.cpp:42-64}).
+     * ⭐⭐⭐ <b>What is on the mesh cannot change what the body does</b> — Unreal's
+     * {@code FLayeredMove_AnimRootMotion_SimDriven} ({@code AnimRootMotionLayeredMove.h:79}) and its
+     * own sentence for why it exists: "the simulation is authoritative over root motion position
+     * and blend-out timing".
      *
-     * <p>⚠️⚠️⚠️ The interruption is the case that matters, because it is the one where the message
-     * goes astray. A montage cut in its own cancel window reports its end on the copy that cut it;
-     * the other copy hears about it a round trip later, by which time the request stream has moved
-     * on. Everything this file tests above is that exit being delivered to the right move at the
-     * right tick — this is the move not needing it.
+     * <p>⚠️⚠️⚠️ <b>This test used to assert the exact opposite</b>, and that is worth keeping in
+     * view. It asserted that cutting the mesh's montage ended the travel with no cancel having
+     * arrived — Unreal's <i>game-thread</i> variant, transcribed. Unreal can afford that question
+     * because there the montage and the move are queued in one call on one machine; here the same
+     * question has a different answer on each copy, because <b>a client advances its montages on
+     * the frame and a server on the tick</b>. So the two ends ended their travel a fraction of a
+     * tick apart, one ran a tick of root motion the other did not, and the server corrected the
+     * owner for the difference — measured on master at 0.243 of a block a roll, and reported as
+     * <i>"翻滚完会闪回一段距离"</i>. The old assertion was the bug, written down as a requirement.
+     *
+     * <p>So: the mesh is cut here and <b>nothing about the body changes</b>. The lunge is a constant
+     * rate and the whole run stays inside section F, so the five ticks before the cut and the eight
+     * after it must cover the same distance <i>per tick</i> — which is a stronger statement than any
+     * threshold on a total, and the right shape for a failure that is exactly one tick.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void travelEndsWhenItsMontageIsCutEvenIfNoCancelEverArrives(GameTestHelper helper) {
+    public static void cuttingTheMeshsMontageDoesNotChangeWhereTheBodyGoes(GameTestHelper helper) {
         Clip lunge = lunge();
         Clip retreat = retreat();
         Montage montage = lungeThenRetreat(lunge, retreat);
@@ -662,22 +682,30 @@ public class MontageMoverGameTest {
         for (int seq = 3; seq < 8; seq++) {
             receiveAndTick(mover, new MoveIntent(seq));
         }
-        assertTrue(helper, "which is carrying the body: " + (pigOf.getX() - x0), pigOf.getX() - x0 < -0.2);
+        double beforeTheCut = pigOf.getX();
+        double perTickBefore = (beforeTheCut - x0) / 5.0;
+        assertTrue(helper, "which is carrying the body: " + (beforeTheCut - x0), beforeTheCut - x0 < -0.2);
 
         // cut, the way a combo cuts the swing before it — and no cancel request is ever sent
         assertTrue(helper, "the montage is cut", component.montages().stopInstance(id, 0.2f));
-        // its blend-out still carries the body: the travel ends with the instance, not with the
-        // moment it was told to stop — see MontagePlayer.hasInstanceOf
         for (int seq = 8; seq < 16; seq++) {
             receiveAndTick(mover, new MoveIntent(seq));
         }
         assertTrue(helper, "the montage has gone", component.montages().instances().isEmpty());
-        assertTrue(helper, "the travel went with it: " + mover.state().layered.moves(),
-                montageMove(mover) == null);
-        double atCut = pigOf.getX();
-        receiveAndTick(mover, new MoveIntent(16));
+        assertTrue(helper, "and the travel has not: " + mover.state().layered.moves(),
+                montageMove(mover) != null);
+        double perTickAfter = (pigOf.getX() - beforeTheCut) / 8.0;
+        assertEq(helper, "the cut changed the rate the body travels at: " + perTickBefore
+                        + " a tick before it, " + perTickAfter + " after",
+                (float) perTickBefore, (float) perTickAfter, 1e-3f);
+
+        // and the exit that names a tick is what ends it, as it does everywhere else in this file
+        receiveAndTick(mover, cancelRequest(16));
+        assertTrue(helper, "the owner's cancel ends it", montageMove(mover) == null);
+        double atCancel = pigOf.getX();
         receiveAndTick(mover, new MoveIntent(17));
-        assertEq(helper, "and the body stopped being carried", 0f, (float) (pigOf.getX() - atCut), 0.05f);
+        receiveAndTick(mover, new MoveIntent(18));
+        assertEq(helper, "and the body stops being carried", 0f, (float) (pigOf.getX() - atCancel), 0.05f);
         helper.succeed();
     }
 

@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageAssets;
-import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
@@ -30,9 +29,42 @@ import java.util.List;
  * track, through {@link MontageRootMotion#accumulate} — the same extraction the player uses, so a
  * body carried by this and a mesh posed by the graph travel the same distance.
  *
- * <p><b>It ends with its montage.</b> Every tick it asks the mesh whether that montage is still
- * there and stops being if it is not — {@link #montageStillThere}, and the reason nothing else has
- * to remember to end it.
+ * <h2>⭐⭐⭐ The simulation owns the clock, not the mesh</h2>
+ *
+ * <p>Unreal's {@code FLayeredMove_AnimRootMotion_SimDriven} ({@code AnimRootMotionLayeredMove.h:79})
+ * exists for one sentence in its own header — "use this variant when you need <b>the simulation to
+ * be authoritative over root motion position and blend-out timing</b>" — and this move is that
+ * variant. Everything that decides how far it carries a body and when it stops is in its own
+ * replicated state: {@link #startPosition}, {@link #playRate}, {@link #elapsed}, {@link #duration}.
+ * Nothing is read off the mesh.
+ *
+ * <p>⚠️⚠️⚠️ <b>It used to ask the mesh, and that was the bug.</b> Every tick it checked whether its
+ * montage was still on the body's {@code MontagePlayer} and ended itself when it was not. That
+ * question has three different answers on three copies of the same entity:
+ * <ul>
+ *   <li>a <b>client</b> advances its montages on the frame and a <b>server</b> on the tick, so the
+ *       instance disappears a fraction of a tick apart on the two machines;</li>
+ *   <li>a <b>replay</b> restores the mover to tick N but the mesh is still where the present left
+ *       it, so a re-run tick got an answer the original never saw — {@code env.resimulating} papered
+ *       over that by answering "still there", which made the replay produce travel the first run
+ *       had not;</li>
+ *   <li>and the observation itself was {@code transient}: a snapshot restored it as "never seen".</li>
+ * </ul>
+ * Whichever fired, one end ran <b>one more tick of root motion than the other</b> and the server
+ * corrected the owner for it. Measured on master at exactly that: two rolls, two corrections, each
+ * 0.243 of a block — one tick of travel — horizontal, at the instant the travel ended. Reported as
+ * <i>"按住 D 向右走，按一下 V 翻滚，翻滚完会闪回一段距离"</i>.
+ *
+ * <p>So the mesh no longer ends it. What does, in the order it happens:
+ * <ol>
+ *   <li>the montage's own end, carried as a {@link com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock}
+ *       {@code CANCEL} <b>stamped with the tick it happened on</b>, so both ends and every replay
+ *       drop the move on the same tick — {@code MovementComponent.applyMontageRequest};</li>
+ *   <li>for a body whose montage and mover run on the same machine (an authority's NPC), the
+ *       component's own {@code cancelLayeredMove} on the tick its montage ended, which is the same
+ *       tick on the only copy that simulates;</li>
+ *   <li>and behind both, {@link #duration} — the asset's remaining length, below.</li>
+ * </ol>
  *
  * <p>Two things it does not know, on purpose:
  * <ul>
@@ -106,8 +138,8 @@ public final class MontageRootMotionMove extends LayeredMove {
      * The move for a montage that has just started playing, or that has just been re-anchored at a
      * new section.
      *
-     * <p>Its duration is how long the montage has left at this rate — the backstop behind
-     * {@link #montageStillThere}, for a body whose mesh cannot be asked at all. ⚠️ Deliberately the
+     * <p>Its duration is how long the montage has left at this rate — the backstop behind the two
+     * exits above, for a body whose exit never arrives. ⚠️ Deliberately the
      * <b>asset's</b> end and not the anchored section's: the move has to stay alive across a section
      * boundary, because it is what overrides the walking mode's velocity and a tick without it is a
      * tick in which the movement keys drive the body through an attack. What is clamped to the
@@ -145,10 +177,6 @@ public final class MontageRootMotionMove extends LayeredMove {
         if (dt <= 0f || !bind(env.assets)) {
             return false;
         }
-        if (!montageStillThere(env)) {
-            duration = 0f;   // finished as of this tick; the group drops it on the next one
-            return false;
-        }
         float from = clampToSection(startPosition + elapsed * playRate);
         float to = clampToSection(from + dt * playRate);
         travel[0] = travel[1] = travel[2] = travel[3] = 0f;
@@ -163,64 +191,6 @@ public final class MontageRootMotionMove extends LayeredMove {
                 .div(dt);
         return true;
     }
-
-    /**
-     * <b>Whether the montage this travel belongs to is still on the body's mesh</b> — Unreal's
-     * {@code FLayeredMove_AnimRootMotion::GenerateMove} opens with the same question and ends itself
-     * when the answer is no ({@code AnimRootMotionLayeredMove.cpp:42-64}). Named for what it asks
-     * rather than for Unreal's line, because the second bullet below is a deliberate difference and
-     * a method called {@code ...StillPlaying} would be the wrong promise.
-     *
-     * <p><b>It is what makes this move the montage's dependant rather than something a message has to
-     * come and switch off.</b> Every other way of ending it is somebody telling it to: the player's
-     * end event, the owner's cancel request, the next montage replacing it. Each of those has to
-     * arrive, and has to arrive at the right copy of the entity at the right tick — and when one did
-     * not, a body went on being carried by travel that nothing was animating any more.
-     *
-     * <p>Three deliberate differences from Unreal's line, all forced by where our move comes from:
-     * <ul>
-     *   <li><b>A montage that has not started here yet keeps its travel.</b> Unreal queues the move
-     *       in the same call that played the montage, and only if it started, so "not playing" there
-     *       can only mean "it has ended". Ours is queued from the owner's request, which reaches a
-     *       server as a different message from the montage's own — so the travel legitimately exists
-     *       for a tick before the montage does. Hence {@link #sawMontagePlaying}: only a montage that
-     *       was seen playing can be seen to have gone.</li>
-     *   <li><b>{@link MontagePlayer#hasInstanceOf} and not {@code Montage_IsPlaying}</b>, so a
-     *       montage that is blending out still carries the body. ⚠️⚠️⚠️ Measured: asking Unreal's
-     *       question made this the <i>first</i> thing to end the travel rather than the last, and the
-     *       two ends do not reach a blend-out on the same tick — a client advances its montages on
-     *       the frame and a server on the tick — so every attack ended its lunge a fraction of a tick
-     *       apart on the two machines and the server corrected the owner for it, on a connection with
-     *       nothing wrong with it. This is the backstop behind an exit that is delivered on the tick
-     *       the owner named; a backstop that fires first is not one.</li>
-     *   <li><b>No player to ask means no opinion</b>, where Unreal ends the move. A Mover component
-     *       with no skeletal mesh cannot be running montage root motion at all; ours can be asked to
-     *       carry travel against a library alone.</li>
-     * </ul>
-     *
-     * <p>⚠️ Not asked while resimulating — see {@link MoveEnv#resimulating}.
-     */
-    private boolean montageStillThere(MoveEnv env) {
-        if (env.resimulating || env.montages == null) {
-            return true;
-        }
-        if (env.montages.hasInstanceOf(montage)) {
-            sawMontagePlaying = true;
-            return true;
-        }
-        return !sawMontagePlaying;
-    }
-
-    /**
-     * Whether this copy of the move has ever seen its montage on the mesh — see
-     * {@link #montageStillThere}.
-     *
-     * <p>Transient, and deliberately not carried by {@link #copy()} or the wire: it is an
-     * observation this machine made, not part of the state that rolls back, and the one thing a
-     * fresh copy losing it can cost is a tick before the move may end itself — which is the safe
-     * direction, and the direction a replay takes anyway.
-     */
-    private transient boolean sawMontagePlaying;
 
     /**
      * The bounds of the section this move was anchored in, resolved with the asset — the range of

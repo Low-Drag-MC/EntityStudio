@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.mptest;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredInputExample;
+import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
@@ -59,6 +60,15 @@ public class MpWitheredComboScenario implements MPScenario {
 
     /** Frames to watch per swing. About two seconds at 60fps, which spans a chain. */
     private static final int FRAMES = 120;
+
+    /**
+     * Where the server had the driver when the chain started.
+     *
+     * <p>A field rather than the context, because these two steps run on the <b>server</b> and the
+     * scenario's context belongs to a client.
+     */
+    private double serverStartX;
+    private double serverStartZ;
     /** How many times to click, and how far apart — inside the combo window, so the chain links. */
     private static final int SWINGS = 3;
     private static final int BETWEEN_SWINGS_MS = 700;
@@ -111,6 +121,18 @@ public class MpWitheredComboScenario implements MPScenario {
                     ctx.put(LAST_FRAME, -1);
                 }));
 
+        // ⭐⭐⭐ From here on, every correction the server sends the driver is counted — see the
+        // check at the end of the chain, which is the one this scenario is really for.
+        s.server("start counting what the server has to correct", sc -> {
+            MoveDebug.reset();
+            // ⚠️ And logging it, so a failure here arrives with the blame line rather than a number:
+            // the server prints what it disagreed about, which is the whole of the diagnosis.
+            MoveDebug.logCorrections = true;
+            var driver = sc.player(EsMpStage.DRIVER);
+            serverStartX = driver == null ? Double.NaN : driver.getX();
+            serverStartZ = driver == null ? Double.NaN : driver.getZ();
+        });
+
         for (int swing = 0; swing < SWINGS; swing++) {
             s.client(EsMpStage.DRIVER, "swing " + (swing + 1), b -> b
                     .step("click", ctx -> EsMpClient.hold(ctx, WitheredInputExample.ATTACK_KEY))
@@ -141,9 +163,56 @@ public class MpWitheredComboScenario implements MPScenario {
             });
         });
 
+        // the last attack's montage has to have finished: the divergence below happens at the end
+        // of a montage's travel, not during it
+        s.serverSettle(60);
+
+        /*
+         * ⭐⭐⭐ The check this scenario exists for, and the one nothing in this suite was making.
+         *
+         * A correction means the server disagreed with where the owner said it ended up, and threw
+         * the owner's body back to the server's answer. On a loopback connection with nothing else
+         * moving the driver, there is no honest reason for a single one — so every correction here
+         * is a divergence between the two simulations, and a montage's travel is the only thing
+         * driving this body.
+         *
+         * ⚠️⚠️⚠️ This is the shape of the reported bug: the travel used to end when the mesh's
+         * montage disappeared, and a client advances its montages on the FRAME while a server
+         * advances them on the TICK, so the two ends ran different numbers of root-motion ticks and
+         * the server corrected the owner for the difference. Measured on master with
+         * {@code /es movelog}: 0.243 of a block a roll, twice out of two. Everything else in this
+         * suite passed throughout, because every other check asks what a body ended up doing rather
+         * than whether the two copies agreed on the way.
+         */
+        s.server("the server never had to correct the driver", sc -> {
+            var driver = sc.player(EsMpStage.DRIVER);
+            double dx = (driver == null ? Double.NaN : driver.getX()) - serverStartX;
+            double dz = (driver == null ? Double.NaN : driver.getZ()) - serverStartZ;
+            double carried = Math.sqrt(dx * dx + dz * dz);
+            int corrections = MoveDebug.serverCorrections();
+            int presence = MoveDebug.montagePresenceDivergences();
+            sc.log("the server carried the driver " + carried + " blocks over the chain, corrected it "
+                    + corrections + " time(s), " + presence + " of them about a montage's presence");
+            // ⚠️ First, because a chain that moved nobody would make the counts trivially zero —
+            // the checks below have to be about agreement, not about nothing happening.
+            sc.check("the server carried the body through the chain at all", carried > 0.2);
+            sc.check("the two ends disagreed about whether a montage was carrying the body",
+                    presence == 0);
+            // ⚠️⚠️ Not zero, and the number is honest about it. One correction survives here,
+            // blamed on the PLAYHEAD: the two ends anchor the same travel a few ticks apart, which
+            // is a separate fault in how a request's seq lines up with the frame the client
+            // recorded it on — not in the travel itself, and present before this scenario grew a
+            // correction check at all. Pinned rather than hidden: if a change makes it two, this
+            // says so.
+            sc.check("the server had to correct the driver more than it used to", corrections <= 1);
+        });
+
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b
                 .step("release", EsMpClient::release));
-        s.teardownServer("unmount", sc -> EsMpStage.unmount(sc, MOUNT));
+        s.teardownServer("unmount", sc -> {
+            MoveDebug.logCorrections = false;
+            EsMpStage.unmount(sc, MOUNT);
+        });
     }
 
     /** Where this frame draws the body — the renderer's position, not the tick one. */

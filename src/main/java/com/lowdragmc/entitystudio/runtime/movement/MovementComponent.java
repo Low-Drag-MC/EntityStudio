@@ -720,10 +720,16 @@ public abstract class MovementComponent extends ESComponent
         if (MoveDebug.logCorrections) {
             Entity host = hostEntity();
             ServerPrediction stream = peekPrediction();
-            // the seq this is running for: the server's queue names the move it just took, and a
-            // predicting client is running the one it just minted
+            // ⚠️⚠️ The seq of the input being SIMULATED, on both ends, so the two lines can be lined
+            // up against each other and against the uplink's. The server has it on its queue; a
+            // predicting client has it on the input, because ReplayBackend stamps `input.tick` with
+            // the very seq the uplink sends (and stamps it again on every replayed frame, which is
+            // the case that matters). This used to fall back to `nextSeq - 1` — the seq most
+            // recently GATHERED, which is a different tick from the one being solved and no tick at
+            // all during a replay. It read as a one-tick skew between the two ends that was not
+            // there, and a session went into chasing it.
             MoveDebug.montageEvent(host != null && host.level().isClientSide ? "client ran" : "server ran",
-                    stream != null ? stream.lastAppliedSeq() : nextSeq - 1,
+                    stream != null ? stream.lastAppliedSeq() : input.tick,
                     request.op, request.montageRef);
         }
         // ⚠️⚠️ A START replaces whatever is running, so it cancels by kind; a CANCEL ends the one
@@ -748,6 +754,24 @@ public abstract class MovementComponent extends ESComponent
         if (changed) {
             markStateDirty();
         }
+    }
+
+    /**
+     * <b>Ends a named montage's travel here and now</b>, for a caller that could not get its exit
+     * onto the request stream.
+     *
+     * <p>⚠️ The fallback behind {@link #requestMontageMove}, and it exists because the move no
+     * longer watches the mesh: since {@code MontageRootMotionMove} ends only on an exit that names
+     * a tick, an exit that is dropped is travel nothing takes back until the asset runs out. A
+     * montage whose owner stopped being the predicting copy mid-play is the case — rare, and
+     * silently a second of a body carried by an animation that has finished if nobody catches it.
+     */
+    public boolean cancelMontageTravel(String montageRef) {
+        if (!cancelTravelOf(montageRef)) {
+            return false;
+        }
+        markStateDirty();
+        return true;
     }
 
     /**

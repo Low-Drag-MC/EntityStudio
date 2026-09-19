@@ -326,114 +326,152 @@ class MontageRootMotionMoveTest {
         assertEquals(0f, back.finish.velocity.length(), 0f);
     }
 
+    /** Every tick's velocity × dt, added up: how far this move actually carried the body. */
+    private float travelOver(LayeredMoveGroup group, int ticks, float dt) {
+        float total = 0f;
+        for (int tick = 0; tick < ticks; tick++) {
+            total += generate(group, dt) == null ? 0f : out.velocity.x * dt;
+        }
+        return total;
+    }
+
     /**
-     * ⚠️⚠️⚠️ <b>The move is the montage's dependant</b> — Unreal's
-     * {@code FLayeredMove_AnimRootMotion::GenerateMove} opens by asking the mesh whether its montage
-     * is still playing and ends itself when it is not ({@code AnimRootMotionLayeredMove.cpp:42-64}).
+     * ⭐⭐⭐ <b>The mesh's montage may not change the travel by so much as one tick.</b> This is the
+     * regression test for the reported "翻滚完会闪回一段距离", and for the reason it was a reported bug
+     * rather than an arithmetic one.
      *
-     * <p>Without it a move outlives its montage whenever the cancel that was meant to end it does not
-     * arrive, or arrives late, or names something else — and a body carried by travel nobody is
-     * animating is the drift a player reports as an attack they walked through.
+     * <p>The move used to ask the body's {@code MontagePlayer}, every tick, whether its montage was
+     * still there, and end itself when it was not. That is Unreal's <i>game-thread</i> variant
+     * ({@code AnimRootMotionLayeredMove.cpp:42-64}) and Unreal can afford it: there the montage and
+     * the move are queued in one call on one machine. Here the same question has a different answer
+     * on each copy of the entity — <b>a client advances its montages on the frame and a server on
+     * the tick</b> — so one end ran one tick of root motion the other did not and the server
+     * corrected the owner for the difference. On master, measured with {@code /es movelog}: two
+     * rolls, two corrections, <b>0.243 of a block each</b>, which is exactly one tick of this
+     * travel.
+     *
+     * <p>So the two runs below differ in nothing except what the mesh is doing, and they have to
+     * agree <b>exactly</b> — not within a tolerance, because the whole failure is one tick and a
+     * tolerance that admitted one tick would admit the bug.
      */
     @Test
-    void aMoveWhoseMontageIsNoLongerPlayingEndsItselfWithNobodyCancellingIt() {
+    void theTravelIsTheSameWhateverTheMeshsMontageIsDoing() {
         Clip lunge = lunge("lunge", 4f, true);
         Montage asset = montage(lunge);
         env.assets = library(asset, lunge);
-        MontagePlayer montages = player(lunge);
-        env.montages = montages;
-        montages.play(asset, "lib:m", 1f, 0f, true);
-
-        LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
         state.yaw = 180f;   // facing −z: the model's +x is the world's +x
-        generate(group, 0.05f);
-        assertEquals(4f, out.velocity.x, EPS, "while the montage plays, its travel carries the body");
 
-        // cut in its own cancel window, the way a combo cuts the swing before it: nothing tells the
-        // move, because the thing that would have is a message on its way to somebody else's machine
-        montages.stop(0.2f, asset);
-        generate(group, 0.05f);
-        assertEquals(4f, out.velocity.x, EPS, "a montage blending out still carries the body");
-        assertFalse(group.isEmpty());
+        // the server's copy: its montage is still on the mesh all the way through
+        MontagePlayer keeps = player(lunge);
+        keeps.play(asset, "lib:m", 1f, 0f, true);
+        env.montages = keeps;
+        LayeredMoveGroup onServer = new LayeredMoveGroup();
+        onServer.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
+        float server = travelOver(onServer, 4, 0.05f);
 
-        drain(montages);
-        assertNull(generate(group, 0.05f), "and once it has gone, no contribution");
-        generate(group, 0.05f);
-        assertTrue(group.isEmpty(), "the move ended itself, with nobody having cancelled it");
+        // the client's: the same four ticks, but its montage was let go a tick and a half in
+        MontagePlayer loses = player(lunge);
+        loses.play(asset, "lib:m", 1f, 0f, true);
+        env.montages = loses;
+        LayeredMoveGroup onClient = new LayeredMoveGroup();
+        onClient.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
+        generate(onClient, 0.05f);
+        loses.stop(0.2f, asset);
+        drain(loses);
+        float client = 0.05f * 4f + travelOver(onClient, 3, 0.05f);
+
+        assertEquals(server, client, 0f,
+                () -> "one tick of this travel is 0.2 of a block and that is the whole bug: "
+                        + server + " against " + client);
+        assertFalse(onClient.isEmpty(), "and the mesh losing its montage did not end the move");
     }
 
     /**
-     * ⚠️⚠️ The other side of it, and the reason this is not simply Unreal's line transcribed.
+     * ⭐⭐⭐ <b>A replay reproduces the run it is replaying</b>, which is the entire contract a
+     * layered move exists to keep — and the one the mesh poll could not, because the mover is put
+     * back to tick N while the montages are where the <i>present</i> left them.
      *
-     * <p>Unreal queues the move in the same call that played the montage and only when it started, so
-     * "no montage" there can only ever mean "it has ended". Ours is queued from the owner's
-     * <b>request</b>, and on the server that request and the montage's own RPC are two messages: the
-     * travel can be installed a tick before the montage it belongs to exists here. A check without
-     * this would delete every predicted montage's travel on the server, one tick after it arrived.
+     * <p>It was guarded by answering "still there" whenever {@code env.resimulating}, which made the
+     * replay differ in the other direction: a tick the first run had ended produced a full tick of
+     * travel on the re-run. Same one-tick divergence, same correction, harder to see.
+     *
+     * <p>Replayed through {@link LayeredMoveGroup#write}/{@code read} rather than by re-running the
+     * same objects: a snapshot is bytes, and anything a move kept in a field the wire does not carry
+     * is exactly what a replay loses.
      */
     @Test
-    void itWaitsForAMontageThatHasNotReachedThisSideYetRatherThanEnding() {
+    void aReplayedTickProducesExactlyTheTravelTheFirstRunDid() {
         Clip lunge = lunge("lunge", 4f, true);
         Montage asset = montage(lunge);
         env.assets = library(asset, lunge);
-        MontagePlayer montages = player(lunge);
-        env.montages = montages;   // resolving, but playing nothing yet
-
-        LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
         state.yaw = 180f;
-        generate(group, 0.05f);
-        assertEquals(4f, out.velocity.x, EPS, "it carries the body from the tick it was asked to");
-        assertFalse(group.isEmpty(), "and waits for the montage rather than ending on its absence");
-
-        montages.play(asset, "lib:m", 1f, 0.05f, true);
-        generate(group, 0.05f);
-        assertFalse(group.isEmpty());
-        assertEquals(4f, out.velocity.x, EPS);
-    }
-
-    /**
-     * ⚠️⚠️⚠️ A replayed tick may not ask. The mover is put back to how it was at tick N and re-run,
-     * but the <b>montages are where they are now</b> — so the question answers for the present, and a
-     * move that was alive at N would be deleted by every correction that replayed past it. Unreal
-     * guards the same read with {@code !TimeStep.bIsResimulating}.
-     */
-    @Test
-    void aReplayedTickDoesNotEndTheMoveOnAMontageThatHasSinceStopped() {
-        Clip lunge = lunge("lunge", 4f, true);
-        Montage asset = montage(lunge);
-        env.assets = library(asset, lunge);
         MontagePlayer montages = player(lunge);
         env.montages = montages;
         montages.play(asset, "lib:m", 1f, 0f, true);
 
-        LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
-        state.yaw = 180f;
-        generate(group, 0.05f);
+        LayeredMoveGroup live = new LayeredMoveGroup();
+        live.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
+        generate(live, 0.05f);                       // tick N−1, and the snapshot is taken after it
+        ESStateBytes snapshot = new ESStateBytes(64);
+        live.write(snapshot);
+
+        // ⚠️ The montage goes BEFORE the run that is replayed, not after it. That is what gives this
+        // test teeth: the old code ended the move here and then, on the re-run, did not — so the two
+        // numbers below were 0 and 0.6. Drained after the snapshot, so the snapshot is honest about
+        // what tick N started from.
         montages.stop(0.2f, asset);
         drain(montages);
+        float firstRun = travelOver(live, 3, 0.05f);  // ticks N, N+1, N+2 as they happened
 
+        LayeredMoveGroup replayed = new LayeredMoveGroup();
+        replayed.read(ESStateBytes.reading(snapshot.toByteArray()));
         env.resimulating = true;
-        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, generate(group, 0.05f));
-        assertEquals(4f, out.velocity.x, EPS, "the replayed tick carries the body as the first run did");
-        generate(group, 0.05f);
-        assertFalse(group.isEmpty(), "and the replay has not ended a move the original run kept");
+        float replay = travelOver(replayed, 3, 0.05f);
 
-        // ⚠️ The control, in the same fixture: it is the flag keeping this move alive and not some
-        // accident of the montage still being findable — the tick after the replay ends it.
-        env.resimulating = false;
-        assertNull(generate(group, 0.05f));
+        assertEquals(firstRun, replay, 0f,
+                () -> "the replay must land where the first run did: " + firstRun + " against " + replay);
+    }
+
+    /**
+     * ⚠️⚠️ <b>What ends it now</b>: an exit that names a tick, and nothing else. Both ends and every
+     * replay of that tick honour the same one, which is what
+     * {@code MovementComponent.applyMontageRequest} is for.
+     *
+     * <p>The montage going away is deliberately <i>not</i> an ending — see above — so this also
+     * pins the other half: a move whose exit never arrives is bounded by {@link LayeredMove#duration},
+     * the asset's remaining length, rather than running for ever.
+     */
+    @Test
+    void itEndsOnAnExitThatNamesItsTickAndOnTheAssetRunningOut() {
+        Clip lunge = lunge("lunge", 4f, true);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
+        state.yaw = 180f;
+
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f);
+        group.add(move);
         generate(group, 0.05f);
-        assertTrue(group.isEmpty(), "the first tick that is not a replay ends it");
+        assertEquals(4f, out.velocity.x, EPS);
+        assertTrue(group.cancel(move), "the exit takes the travel with it");
+        assertNull(generate(group, 0.05f));
+        assertTrue(group.isEmpty());
+
+        // and with no exit at all: the asset is one second long, so twenty ticks of it and no more
+        LayeredMoveGroup unattended = new LayeredMoveGroup();
+        unattended.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
+        for (int tick = 0; tick < 20; tick++) {
+            assertFalse(unattended.isEmpty(), "still carrying at tick " + tick);
+            generate(unattended, 0.05f);
+        }
+        generate(unattended, 0.05f);
+        assertTrue(unattended.isEmpty(), "the asset ran out and took the move with it");
     }
 
     /**
      * ⚠️ A mover whose tree plays no montages at all — a flying sword, every test above this one —
-     * keeps its travel. "Nothing to ask" is not "it has ended"; Unreal ends the move in that case,
-     * because a Mover component with no skeletal mesh has no business running a montage's root
-     * motion, while here the travel can be queued by a request against a library alone.
+     * carries its travel exactly as one with a mesh does. There is nothing to ask any more, and this
+     * says so: the two fixtures differ only in {@code env.montages} and produce the same distance.
      */
     @Test
     void withNoMontagePlayerToAskTheTravelIsLeftAlone() {
