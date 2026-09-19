@@ -93,6 +93,8 @@ UITEST_MUTATIONS = [
      "        return Minecraft.getInstance().player;",
      "        return null;"),
 
+    # ⚠️ Re-anchored 2026-09-19: master's 69dd8700 split the call into `var stack = …` plus an
+    # early return for an empty one, so the single line both of these hung off no longer exists.
     ("the drawer resolves the stack without a host, so a wearer's hand is never read",
      ITEM_DRAWER,
      "        var stack = component.stackFor(host);",
