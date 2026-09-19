@@ -98,6 +98,51 @@ public abstract class LayeredMove {
                                          MoveSettings settings, ProposedMove out);
 
     /**
+     * <b>Once, on the tick this move becomes active</b> — Unreal's {@code OnStart}, called from
+     * {@code StartMove} when the group flushes its queue.
+     *
+     * <h2>⭐ What it is really for: sampling</h2>
+     *
+     * <p>Not presentation. A move that means "push me the way I am facing <i>now</i>" has to read
+     * the facing at the moment it starts, and the moment it starts is not the moment it was
+     * queued: a queued move becomes active on the next tick, and a body can turn in between.
+     * Unreal's {@code FLayeredMove_LinearVelocity} with {@code VelocityStartRelative} does exactly
+     * this, and without the hook the only alternative is for the <i>caller</i> to resolve the
+     * direction at queue time — which is the same bug written one layer up.
+     *
+     * <p>⚠️ Whatever it writes must go into this move's own fields, which travel
+     * ({@link #write}/{@link #read}). Writing somewhere else makes the move un-replayable: a
+     * rollback restores the move from a snapshot and does <b>not</b> call this again.
+     */
+    public void onStart(Context context) {
+    }
+
+    /**
+     * <b>Once, when the move stops being active</b>, however it stopped — expiry or cancellation.
+     *
+     * <p>⚠️ Presentation and bookkeeping only. Anything the simulation reads belongs in
+     * {@link FinishVelocity}, which is the declared, replicated way a move says what it leaves
+     * behind; a velocity written from here would not survive a replay.
+     */
+    public void onEnd(Context context) {
+    }
+
+    /**
+     * The frame a move is handed when it starts or ends.
+     *
+     * <p>Narrow, and read-only apart from the move's own fields — the same argument
+     * {@code InstantMoveEffect.Context} makes. A hook that could reach the whole mover is a hook
+     * through which a replay stops matching.
+     */
+    public interface Context {
+        MoveState state();
+
+        MoveEnv env();
+
+        MoveSettings settings();
+    }
+
+    /**
      * Whether this move is done and may be dropped.
      *
      * <p>The default is {@link #duration}, which covers everything that is a shove for a while.

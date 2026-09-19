@@ -45,6 +45,38 @@ public final class LinearVelocityMove extends LayeredMove {
      */
     public boolean fadeOut;
 
+    /**
+     * <b>Whose axes {@link #velocity} is expressed in</b> — Unreal's
+     * {@code ELayeredMove_ConstantVelocitySettingsFlags}.
+     *
+     * <p>The two relative modes are the reason {@link LayeredMove#onStart} exists. Without them a
+     * caller wanting "push me the way I am facing" has to resolve the direction itself, at the
+     * moment it queues the move — and a body that turns between queueing and starting is then
+     * pushed the way it <i>used</i> to face.
+     */
+    public enum Space {
+        /** {@link #velocity} is already in world axes. The default, and what a knockback uses. */
+        WORLD,
+        /**
+         * Resolved against the body's facing <b>once, on the first tick</b>, then left alone.
+         *
+         * <p>A dash: it commits to a direction when it starts and turning afterwards does not
+         * steer it. Unreal clears its own flag after the first tick for exactly this reason.
+         */
+        START_RELATIVE,
+        /**
+         * Resolved against the body's facing <b>every tick</b>.
+         *
+         * <p>⚠️ This one cannot be emulated by the caller at all, which is what makes it worth
+         * having: it means "always push me forwards", so a body turning mid-move curves. A
+         * tractor beam, a conveyor that follows the rider, a charge that can be steered.
+         */
+        ALWAYS_RELATIVE
+    }
+
+    /** Which axes {@link #velocity} is in — see {@link Space}. */
+    public Space space = Space.WORLD;
+
     public LinearVelocityMove() {
     }
 
@@ -69,6 +101,24 @@ public final class LinearVelocityMove extends LayeredMove {
         return TYPE;
     }
 
+    /**
+     * ⭐ Resolves {@link Space#START_RELATIVE} against the facing the body has <b>now</b>, and
+     * rewrites {@link #velocity} in world axes so it is never resolved twice.
+     *
+     * <p>⚠️ Writing the field rather than remembering the facing is deliberate, and it is what
+     * makes this survive a rollback: {@code velocity} travels ({@link #write}), so a replay
+     * restoring this move from a snapshot gets the already-resolved world vector and does not
+     * re-resolve it against whatever the body happens to be facing during the replay. Unreal does
+     * the same thing — it clears its own {@code VelocityStartRelative} flag after converting.
+     */
+    @Override
+    public void onStart(Context context) {
+        if (space == Space.START_RELATIVE) {
+            rotateToWorld(velocity, context.state().yaw);
+            space = Space.WORLD;
+        }
+    }
+
     @Override
     public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
                                 MoveSettings settings, ProposedMove out) {
@@ -77,7 +127,29 @@ public final class LinearVelocityMove extends LayeredMove {
             scale = Math.max(0f, 1f - elapsed / duration);
         }
         out.velocity.set(velocity).mul(scale);
+        if (space == Space.ALWAYS_RELATIVE) {
+            // every tick, against the facing this tick — that is the whole difference from
+            // START_RELATIVE, and it is why the field is left in body axes
+            rotateToWorld(out.velocity, state.yaw);
+        }
         return true;
+    }
+
+    /**
+     * Turns a body-relative vector into a world one about the vertical axis.
+     *
+     * <p>⚠️ {@link StrictMath}, not {@link Math}, and the reason is
+     * {@code CharacterIntentBlock.worldPush}'s: both ends of a connection compute this, and
+     * {@code Math.sin} is only required to be within one ulp — which a JVM may satisfy differently
+     * on a different machine. One ulp per tick grows into a correction every time anybody dashes.
+     */
+    private static void rotateToWorld(Vector3f local, float yawDegrees) {
+        float radians = yawDegrees * ((float) StrictMath.PI / 180f);
+        float sin = (float) StrictMath.sin(radians);
+        float cos = (float) StrictMath.cos(radians);
+        float x = local.x;
+        float z = local.z;
+        local.set(x * cos - z * sin, local.y, z * cos + x * sin);
     }
 
     @Override
@@ -87,6 +159,7 @@ public final class LinearVelocityMove extends LayeredMove {
         out.f32(velocity.y);
         out.f32(velocity.z);
         out.bool(fadeOut);
+        out.varInt(space.ordinal());
     }
 
     @Override
@@ -94,6 +167,11 @@ public final class LinearVelocityMove extends LayeredMove {
         readBase(in);
         velocity.set(in.f32(), in.f32(), in.f32());
         fadeOut = in.bool();
+        int ordinal = in.varInt();
+        // ⚠️ Clamped rather than trusted: this comes off a wire and an out-of-range ordinal is an
+        // exception inside a decoder, which takes the whole state message with it.
+        Space[] spaces = Space.values();
+        space = ordinal >= 0 && ordinal < spaces.length ? spaces[ordinal] : Space.WORLD;
     }
 
     @Override
@@ -101,6 +179,7 @@ public final class LinearVelocityMove extends LayeredMove {
         LinearVelocityMove copy = copyBase(new LinearVelocityMove());
         copy.velocity.set(velocity);
         copy.fadeOut = fadeOut;
+        copy.space = space;
         return copy;
     }
 }

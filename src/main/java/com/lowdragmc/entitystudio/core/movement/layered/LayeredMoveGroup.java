@@ -90,12 +90,34 @@ public final class LayeredMoveGroup {
 
     public void clear() {
         moves.clear();
+        departed.clear();
     }
 
     /** Ends every move of a kind. What a cancel is. */
     public boolean cancel(LayeredMoveType<?> type) {
-        return moves.removeIf(move -> move.type() == type);
+        return removeIf(move -> move.type() == type);
     }
+
+    /**
+     * Removes, remembering what left so its {@code onEnd} can fire in the next flush.
+     *
+     * <p>⚠️ Deferred rather than fired here: a cancel can come from outside a tick — a script, a
+     * hit handler — and there is no frame to hand the hook there. The next {@code generate} has
+     * one. Same reasoning as {@code MovementModifierGroup.removeIf}.
+     */
+    private boolean removeIf(java.util.function.Predicate<LayeredMove> doomed) {
+        boolean removed = moves.removeIf(move -> {
+            if (doomed.test(move)) {
+                departed.add(move);
+                return true;
+            }
+            return false;
+        });
+        return removed;
+    }
+
+    /** Active moves that have left since the last flush, waiting for a frame to end in. */
+    private final List<LayeredMove> departed = new ArrayList<>(1);
 
     /**
      * Ends <b>one</b> move — the one handed in, if it is still running.
@@ -112,7 +134,7 @@ public final class LayeredMoveGroup {
      * question being asked is "is what I queued still the thing running".
      */
     public boolean cancel(LayeredMove move) {
-        return move != null && moves.remove(move);
+        return move != null && removeIf(candidate -> candidate == move);
     }
 
     /**
@@ -135,8 +157,15 @@ public final class LayeredMoveGroup {
                 return false;
             }
             gatherFinishVelocity(move);
+            departed.add(move);
             return true;
         });
+        LayeredMove.Context context = contextOf(state, env, settings);
+        for (int i = 0; i < departed.size(); i++) {
+            departed.get(i).onEnd(context);
+        }
+        departed.clear();
+
         if (moves.isEmpty()) {
             return null;
         }
@@ -147,6 +176,18 @@ public final class LayeredMoveGroup {
         MoveMixMode combined = null;
         for (int i = 0; i < moves.size(); i++) {
             LayeredMove move = moves.get(i);
+            // ⭐⭐ The move's first tick, and the only moment it may read the world — see
+            // LayeredMove.onStart.
+            //
+            // ⚠️ `elapsed` is the test rather than a separate "started" flag, and that is not
+            // shorthand: elapsed is ALREADY replicated and rolled back. A replay resuming from a
+            // snapshot taken mid-move arrives here with a non-zero elapsed and correctly does not
+            // start it again; one resuming from before the move ran arrives at zero and correctly
+            // does. A second flag saying the same thing is a second thing to keep in step, and
+            // rollback is exactly where the two would drift apart.
+            if (move.elapsed == 0f) {
+                move.onStart(context);
+            }
             scratch.reset();
             boolean contributed = move.generateMove(state, input, env, settings, scratch);
             move.elapsed += input.dt;
@@ -238,6 +279,43 @@ public final class LayeredMoveGroup {
      * property worth having and the reason both branches update the running answer rather than
      * short-circuiting on the first override seen.
      */
+    /**
+     * The frame handed to {@code onStart}/{@code onEnd}.
+     *
+     * <p>Rebuilt only when one of the three changes identity — once per mover in practice rather
+     * than once per tick, for the reason the scratch buffers above exist.
+     */
+    private LayeredMove.Context contextOf(MoveState state, MoveEnv env, MoveSettings settings) {
+        if (context == null || contextState != state || contextEnv != env
+                || contextSettings != settings) {
+            contextState = state;
+            contextEnv = env;
+            contextSettings = settings;
+            context = new LayeredMove.Context() {
+                @Override
+                public MoveState state() {
+                    return contextState;
+                }
+
+                @Override
+                public MoveEnv env() {
+                    return contextEnv;
+                }
+
+                @Override
+                public MoveSettings settings() {
+                    return contextSettings;
+                }
+            };
+        }
+        return context;
+    }
+
+    private LayeredMove.Context context;
+    private MoveState contextState;
+    private MoveEnv contextEnv;
+    private MoveSettings contextSettings;
+
     private boolean winsOverride(LayeredMove move) {
         if (move.priority > highestPriority) {
             highestPriority = move.priority;
@@ -385,22 +463,30 @@ public final class LayeredMoveGroup {
      * receiver which lacks a kind can skip exactly that move rather than losing the rest of them.
      */
     public void write(ESStateOut out) {
-        out.varInt(moves.size());
-        for (int i = 0; i < moves.size(); i++) {
-            LayeredMove move = moves.get(i);
+        writeList(moves, out);
+    }
+
+    public void read(ESStateIn in) {
+        readList(moves, in);
+    }
+
+    private void writeList(List<LayeredMove> list, ESStateOut out) {
+        out.varInt(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            LayeredMove move = list.get(i);
             out.varInt(move.type().index());
             writePayload(move, out);
         }
     }
 
-    public void read(ESStateIn in) {
-        moves.clear();
+    private void readList(List<LayeredMove> list, ESStateIn in) {
+        list.clear();
         int count = in.varInt();
         for (int i = 0; i < count; i++) {
             int index = in.varInt();
             byte[] raw = in.bytes();
             LayeredMoveType<?> type = LayeredMoves.byIndex(index);
-            if (type == null || moves.size() >= MAX_MOVES) {
+            if (type == null || list.size() >= MAX_MOVES) {
                 // Skipped rather than fatal: the frame told us its length precisely so the rest of
                 // the group still decodes. But said out loud, because an unresolved index is a bug
                 // now that LayeredMoves.bootstrap guarantees both ends registered the same list —
@@ -411,33 +497,41 @@ public final class LayeredMoveGroup {
             }
             LayeredMove move = type.create();
             move.read(ESStateBytes.reading(raw));
-            moves.add(move);
+            list.add(move);
         }
     }
 
     /** The id form, for a save that may be opened by a build with a different set of mods. */
     public void writeIds(ESStateOut out) {
-        out.varInt(moves.size());
-        for (int i = 0; i < moves.size(); i++) {
-            LayeredMove move = moves.get(i);
+        writeIdList(moves, out);
+    }
+
+    public void readIds(ESStateIn in) {
+        readIdList(moves, in);
+    }
+
+    private void writeIdList(List<LayeredMove> list, ESStateOut out) {
+        out.varInt(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            LayeredMove move = list.get(i);
             out.utf(move.type().id());
             writePayload(move, out);
         }
     }
 
-    public void readIds(ESStateIn in) {
-        moves.clear();
+    private void readIdList(List<LayeredMove> list, ESStateIn in) {
+        list.clear();
         int count = in.varInt();
         for (int i = 0; i < count; i++) {
             String id = in.utf();
             byte[] raw = in.bytes();
             LayeredMoveType<?> type = LayeredMoves.byId(id);
-            if (type == null || moves.size() >= MAX_MOVES) {
+            if (type == null || list.size() >= MAX_MOVES) {
                 continue;
             }
             LayeredMove move = type.create();
             move.read(ESStateBytes.reading(raw));
-            moves.add(move);
+            list.add(move);
         }
     }
 
