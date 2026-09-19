@@ -59,11 +59,36 @@ public final class MoveGraphAssets {
         if (graph == null) {
             return EventParams.parse(mirror);
         }
+        // ⚠️ The declared defaults travel with the names. An untouched pin reads back as zero, not
+        // as null, so a default left behind here is a default no caller can ever receive — see
+        // EventParams.Param, which has the story of the one that was.
+        float[] defaults = graph.newParameters();
         List<EventParams.Param> params = new ArrayList<>(graph.parameters().size());
         for (CompiledMoveGraph.Parameter parameter : graph.parameters()) {
-            params.add(new EventParams.Param(parameter.name(), handleOf(parameter.type())));
+            params.add(new EventParams.Param(parameter.name(), handleOf(parameter.type()),
+                    defaultOf(parameter, defaults)));
         }
         return params;
+    }
+
+    /**
+     * What the author's declaration put in the slot, as the pin's type wants it.
+     *
+     * <p>⚠️ A vector reads three slots. Answering a {@code Float} for one would set a pin of the
+     * wrong type, which the toolkit takes quietly.
+     */
+    @Nullable
+    private static Object defaultOf(CompiledMoveGraph.Parameter parameter, float[] defaults) {
+        int slot = parameter.slot();
+        int width = parameter.type().width();
+        if (slot < 0 || slot + width > defaults.length) {
+            return null;
+        }
+        return switch (width) {
+            case 1 -> defaults[slot];
+            case 3 -> new org.joml.Vector3f(defaults[slot], defaults[slot + 1], defaults[slot + 2]);
+            default -> null;
+        };
     }
 
     /**

@@ -332,9 +332,15 @@ public final class EsLatentNodes {
     static void defineParameterInputs(IPortDefinitionContext ctx, List<EventParams.Param> params) {
         for (int i = 0; i < params.size(); i++) {
             EventParams.Param param = params.get(i);
-            ctx.addInputPort(EventParams.portId(i), param.type())
-                    .withDisplayName(Component.literal(param.name()))
-                    .build();
+            var port = ctx.addInputPort(EventParams.portId(i), param.type())
+                    .withDisplayName(Component.literal(param.name()));
+            // ⭐ The declaration's own default, so the pin an author has not touched sends what the
+            // author said rather than zero — and so the box shows it, which is the only way anybody
+            // finds out a parameter has a default at all.
+            if (param.declaredDefault() != null) {
+                port.withDefaultValue(param.declaredDefault());
+            }
+            port.build();
         }
     }
 

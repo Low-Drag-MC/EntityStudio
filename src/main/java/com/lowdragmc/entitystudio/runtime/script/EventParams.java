@@ -43,20 +43,43 @@ import java.util.function.Supplier;
  */
 public final class EventParams {
 
-    /** One parameter: its name, as the pin is labelled, and the type the pin takes. */
-    public record Param(String name, TypeHandle type) {
+    /**
+     * One parameter: its name, as the pin is labelled, the type the pin takes, and what the pin
+     * starts out holding.
+     *
+     * <h2>⚠️⚠️⚠️ Why {@code declaredDefault} exists</h2>
+     *
+     * <p>An input pin nothing is wired to does <b>not</b> read back as null — it reads back as its
+     * type's zero. So a declaration that carries a default of its own has to put that default
+     * <i>on the pin</i>, because there is no later moment at which "the author did not touch this"
+     * can still be told apart from "the author typed 0".
+     *
+     * <p>It was missing, and what that cost is worth writing down: {@code KnockUpExample} declared
+     * a hang dial defaulting to 1, every caller that did not set the pin sent 0 instead, and the
+     * arc quietly came out as half the height it was asked for in a different shape. Nothing threw,
+     * nothing logged, and the handler's own comment said the untouched case would fall through to
+     * "the author's default" — a branch that could never be reached.
+     *
+     * <p>Null means the declaration has none, which is the ordinary case: a script's custom event
+     * parameters are named and typed but not given values.
+     */
+    public record Param(String name, TypeHandle type, @Nullable Object declaredDefault) {
 
         public Param {
             name = sanitizeName(name);
             type = type == null ? TypeHandles.UNKNOWN : type;
         }
 
+        public Param(String name, TypeHandle type) {
+            this(name, type, null);
+        }
+
         public Param withName(String newName) {
-            return new Param(newName, type);
+            return new Param(newName, type, declaredDefault);
         }
 
         public Param withType(TypeHandle newType) {
-            return new Param(name, newType);
+            return new Param(name, newType, declaredDefault);
         }
     }
 

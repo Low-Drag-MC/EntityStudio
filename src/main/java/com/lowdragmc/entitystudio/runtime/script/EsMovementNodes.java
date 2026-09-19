@@ -295,7 +295,10 @@ public class EsMovementNodes {
                 case Vector3f vector -> move.setParameter(param.name(), vector.x, vector.y, vector.z);
                 case Number number -> move.setParameter(param.name(), number.floatValue());
                 case Boolean flag -> move.setParameter(param.name(), flag ? 1f : 0f);
-                case null, default -> true;   // nothing wired and no constant: the author's default
+                // ⚠️ Reached only when the graph could not be resolved to declare a pin type at
+                // all. An untouched pin of a known type reads back as its type's zero, never as
+                // null — which is why the author's default has to be ON the pin, and is.
+                case null, default -> true;
             };
             if (!set) {
                 WarnOnce.warn("queue-layered-move-param:" + ref + ":" + param.name(),
