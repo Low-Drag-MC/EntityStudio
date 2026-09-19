@@ -33,6 +33,9 @@ public final class MoveSolver {
      */
     public static final int MAX_MODE_CHANGES = 8;
 
+    /** What "nothing is steering this body" writes into the state's intent. */
+    private static final org.joml.Vector3f ZERO_INTENT = new org.joml.Vector3f();
+
     private MoveSolver() {
     }
 
@@ -110,6 +113,12 @@ public final class MoveSolver {
 
             mode.simulate(state, scratch.slice, env, settings, scratch.proposed, executor,
                     scratch.sweep);
+
+            // ⭐ What the body decided it was trying to do, kept so it replicates — see
+            // MoveState.moveDirectionIntent. Written after simulate, so a mode that revised its
+            // own intent while moving is the one that is recorded.
+            state.moveDirectionIntent.set(scratch.proposed.hasDirectionIntent
+                    ? scratch.proposed.directionIntent : ZERO_INTENT);
 
             String next = scratch.proposed.requestedMode;
             boolean staying = next == null || next.equals(state.modeId) || !modes.has(next);
@@ -252,7 +261,10 @@ public final class MoveSolver {
      * plane, and a knockback that kept that flattening could not send a body up a slope. That is the
      * intent of an override and it is the reason the mix mode is a choice the shove makes.
      */
-    private static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix,
+    // ⚠️ Package-private rather than private so the mixing rules can be tested directly. They are
+    // the part of a tick with the most cases and the fewest observable symptoms — two of them were
+    // silently wrong for months because the only shipped consumer happened not to exercise them.
+    static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix,
                               float dt) {
         if (mix.overridesVelocity()) {
             // ⚠️ The vertical survives when the mode asked it to. Without this, a montage that
@@ -280,6 +292,13 @@ public final class MoveSolver {
             proposed.angularYaw = layered.angularYaw;
             proposed.angularPitch = layered.angularPitch;
             proposed.angularRoll = layered.angularRoll;
+        }
+        // ⚠️ Intent is taken only when the layers actually have one — a knockback does not make a
+        // body "want" to go anywhere, and overwriting the mode's intent with an empty one would
+        // make a character being shoved animate as though it had stopped trying to walk.
+        if (layered.hasDirectionIntent) {
+            proposed.directionIntent.set(layered.directionIntent);
+            proposed.hasDirectionIntent = true;
         }
         if (layered.requestedMode != null) {
             proposed.requestMode(layered.requestedMode, layered.remainingDt);

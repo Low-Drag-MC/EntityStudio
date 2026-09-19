@@ -217,6 +217,16 @@ public final class LayeredMoveGroup {
      */
     private MoveMixMode mix(LayeredMove move, MoveMixMode combined, ProposedMove out) {
         MoveMixMode mode = move.mixMode;
+        // ⚠️⚠️ Direction intent has its OWN rule, which is not the mix mode's — Unreal's
+        // MixLayeredMove takes it whenever the move has some, the combination is not a full
+        // override, and this move is at least as important as the best so far. So a move that
+        // merely adds velocity can still say which way the body is trying to go, which is the
+        // point of the quantity: it is about the character's decision, not about the arithmetic.
+        if (move.priority >= highestPriority && combined != MoveMixMode.OVERRIDE_ALL
+                && scratch.hasDirectionIntent) {
+            out.directionIntent.set(scratch.directionIntent);
+            out.hasDirectionIntent = true;
+        }
         // ⚠️⚠️⚠️ ONLY the two full overrides block an additive layer, which is Unreal's gate
         // verbatim: `MixMode != OverrideVelocity && MixMode != OverrideAll`. Asking
         // `overridesVelocity()` instead swept in OVERRIDE_EXCEPT_VERTICAL_VELOCITY — and that is

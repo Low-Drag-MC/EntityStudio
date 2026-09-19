@@ -106,6 +106,12 @@ public final class MoveState {
         int orientation = ESStateField.NET | ESStateField.SAVE;
         var builder = ESStateSchema.<MoveState>builder()
                 .vec3f("velocity", 0, state -> state.velocity)
+                // ⚠️⚠️ NET, unlike the velocity above, and the asymmetry is the point: vanilla
+                // broadcasts deltaMovement so the velocity has a donor, and nothing anywhere
+                // broadcasts what a body is TRYING to do. A watcher's animation graph and its
+                // orientation warping both want this, and without it they read the velocity —
+                // which is zero for a character pushing against a wall.
+                .vec3f("moveIntent", ESStateField.NET, state -> state.moveDirectionIntent)
                 .f32("yaw", orientation, state -> state.yaw, (state, value) -> state.yaw = value)
                 .f32("pitch", orientation, state -> state.pitch,
                         (state, value) -> state.pitch = value)
@@ -221,6 +227,16 @@ public final class MoveState {
      * added to {@link #velocity} directly, which is in none of the three things a replayed tick is
      * reproduced from and therefore vanished on the first correction after every shove.
      */
+    /**
+     * <b>Which way the body is trying to go</b>, world space, length 1 at full speed — Unreal's
+     * {@code FMoverDefaultSyncState::MoveDirectionIntent}.
+     *
+     * <p>Written from the tick's final proposal, so it is what the body <i>decided</i> rather than
+     * what any one input said. See {@link ProposedMove#directionIntent} for why it is not the same
+     * thing as a normalised velocity.
+     */
+    public final Vector3f moveDirectionIntent = new Vector3f();
+
     public final LayeredMoveGroup layered = new LayeredMoveGroup();
 
     /**
@@ -289,6 +305,7 @@ public final class MoveState {
         roll = other.roll;
         // deep, never by reference: a snapshot sharing move objects with the live state would have
         // the replay advance the very elapsed times it might need to restore from again
+        moveDirectionIntent.set(other.moveDirectionIntent);
         layered.copyFrom(other.layered);
         modifiers.copyFrom(other.modifiers);
 
@@ -349,7 +366,8 @@ public final class MoveState {
      */
     public boolean matches(MoveState other) {
         if (!modeId.equals(other.modeId) || !velocity.equals(other.velocity, 0f)
-                || yaw != other.yaw || pitch != other.pitch || roll != other.roll) {
+                || yaw != other.yaw || pitch != other.pitch || roll != other.roll
+                || !moveDirectionIntent.equals(other.moveDirectionIntent, 0f)) {
             return false;
         }
         if (!sameLayered(layered, other.layered)) {

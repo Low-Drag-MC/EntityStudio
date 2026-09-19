@@ -19,6 +19,35 @@ public final class ProposedMove {
     public final Vector3f delta = new Vector3f();
 
     /**
+     * <b>Which way the body is TRYING to go</b>, per axis in world space, length 1 meaning full
+     * speed — Unreal's {@code FProposedMove::DirectionIntent}.
+     *
+     * <h2>⭐ Why this is not just a normalised velocity</h2>
+     *
+     * <p>They come apart exactly where it matters. A body walking into a wall has a velocity of
+     * <b>zero</b> and an intent pointing at the wall; a body being carried by a conveyor has a
+     * velocity and no intent at all. Everything that wants to know what the <i>character</i> is
+     * doing — which locomotion animation to blend, which way to warp the feet, whether to play a
+     * push-against-wall pose — wants this and not the velocity.
+     *
+     * <p>⚠️⚠️ It is carried into {@link MoveState}, which means it <b>replicates</b>. That is the
+     * whole reason it belongs here rather than being read off {@code MoveInput}: input is not sent
+     * to watchers, so a remote copy computing its warping from input would be computing it from
+     * nothing. Unreal keeps {@code MoveDirectionIntent} in its sync state for the same reason.
+     */
+    public final Vector3f directionIntent = new Vector3f();
+
+    /**
+     * Whether {@link #directionIntent} means anything — Unreal's {@code bHasDirIntent}.
+     *
+     * <p>⚠️ A flag rather than "is it zero", because <b>zero is a real answer</b>: a body that is
+     * being steered and told to stand still has an intent of zero, and a body that nothing is
+     * steering has no intent. An animation graph should play an idle for the first and leave the
+     * blend where it was for the second.
+     */
+    public boolean hasDirectionIntent;
+
+    /**
      * How fast the body should be turning, degrees per second. Unreal's
      * {@code FProposedMove::AngularVelocityDegrees}.
      *
@@ -60,6 +89,8 @@ public final class ProposedMove {
     public void reset() {
         velocity.zero();
         delta.zero();
+        directionIntent.zero();
+        hasDirectionIntent = false;
         angularYaw = 0f;
         angularPitch = 0f;
         angularRoll = 0f;
