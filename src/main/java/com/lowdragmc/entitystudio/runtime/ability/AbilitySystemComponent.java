@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.VanillaTakeover;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
@@ -12,6 +13,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffects;
+import com.lowdragmc.entitystudio.core.effects.BuiltInEffects;
 import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
@@ -35,6 +37,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import com.lowdragmc.entitystudio.runtime.combat.DamageSources;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
@@ -109,6 +112,37 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
     @Configurable(name = "es.ability_system.abilities", tips = "es.ability_system.abilities.tips")
     @ConfigList
     private List<String> abilityRefs = new ArrayList<>();
+
+    /**
+     * Which of Minecraft's own behaviours this body's ability system owns — see
+     * {@link VanillaTakeover}, which is where the whole of that decision is documented.
+     *
+     * <p>⚠️ Stored by name and resolved lazily into {@link #takeover}: an asset naming a switch this
+     * build has not got should cost the switch, not the prefab.
+     */
+    @Configurable(name = "es.ability_system.vanilla_takeover", tips = "es.ability_system.vanilla_takeover.tips")
+    @ConfigList
+    private List<String> vanillaTakeover = new ArrayList<>();
+
+    /** {@link #vanillaTakeover}, resolved. Null until the first question is asked of it. */
+    @Nullable
+    private java.util.EnumSet<VanillaTakeover> takeover;
+
+    /** Whether {@link VanillaAttributeBridge} has found a body to bridge to yet. */
+    private boolean attributeBridgeInstalled;
+
+    /**
+     * The effect an incoming hit is run through when {@link VanillaTakeover#INCOMING_DAMAGE} is on,
+     * or empty for the built-in one that runs nothing but the damage formula.
+     */
+    @Configurable(name = "es.ability_system.incoming_damage_effect",
+            tips = "es.ability_system.incoming_damage_effect.tips")
+    private String incomingDamageEffect = "";
+
+    /** The same for healing, when {@link VanillaTakeover#HEALING} is on. */
+    @Configurable(name = "es.ability_system.incoming_healing_effect",
+            tips = "es.ability_system.incoming_healing_effect.tips")
+    private String incomingHealingEffect = "";
 
     private final List<AbilitySpec> abilities = new ArrayList<>(0);
     /**
@@ -440,6 +474,65 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
             }
             grantAbility(ability, 1);
         }
+        // ⚠️ Once, here, and not inside install(): install is retried until the body is in a world,
+        // and a listener added per attempt would push the same delta several times per change.
+        attributes.addListener((owner, def, oldValue, newValue) ->
+                VanillaAttributeBridge.onChanged(this, def.id()));
+        attributeBridgeInstalled = VanillaAttributeBridge.install(this);
+    }
+
+    // ---- what this body takes over from Minecraft (doc 33 §18) ----
+
+    /**
+     * Whether this body's ability system owns {@code behaviour} rather than Minecraft.
+     *
+     * <p>⚠️ Resolved on first ask and cached: this is read inside the damage sequence, which is a
+     * hot path, and re-parsing a list of strings per hit would be a cost paid for nothing.
+     */
+    public boolean takesOver(VanillaTakeover behaviour) {
+        if (takeover == null) {
+            java.util.EnumSet<VanillaTakeover> resolved = java.util.EnumSet.noneOf(VanillaTakeover.class);
+            for (String name : vanillaTakeover) {
+                VanillaTakeover value = VanillaTakeover.byName(name);
+                if (value == null) {
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.warn("vanilla-takeover-" + name,
+                            "[es] this build has no vanilla behaviour called '%s' — Minecraft keeps it", name);
+                    continue;
+                }
+                resolved.add(value);
+            }
+            takeover = resolved;
+        }
+        return takeover.contains(behaviour);
+    }
+
+    /** What this body takes over — for a prefab built in code, and for the debugger's reading. */
+    public void setVanillaTakeover(List<VanillaTakeover> behaviours) {
+        vanillaTakeover = new ArrayList<>(
+                (behaviours == null ? List.<VanillaTakeover>of() : behaviours).stream().map(VanillaTakeover::key).toList());
+        takeover = null;
+        attributeBridgeInstalled = VanillaAttributeBridge.install(this);
+    }
+
+    public List<String> vanillaTakeover() {
+        return List.copyOf(vanillaTakeover);
+    }
+
+    /** The effect an incoming hit is run through, or empty for the built-in damage formula. */
+    public String incomingDamageEffect() {
+        return incomingDamageEffect;
+    }
+
+    public void setIncomingDamageEffect(String ref) {
+        this.incomingDamageEffect = ref == null ? "" : ref;
+    }
+
+    public String incomingHealingEffect() {
+        return incomingHealingEffect;
+    }
+
+    public void setIncomingHealingEffect(String ref) {
+        this.incomingHealingEffect = ref == null ? "" : ref;
     }
 
     // ---- the ability layer ----
@@ -902,6 +995,15 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
             // component, so this is the only announcement a damage-over-time ever gets.
             markStateDirty();
         }
+        // ⚠️ Retried here because there is no event for "the body is in a world now". A component
+        // built before its entity exists — which is every prefab assembled in code — has nothing to
+        // bridge to at onLoaded, and the symptom of giving up there is an attribute takeover that
+        // works in the editor's preview and silently does nothing in the game.
+        if (!attributeBridgeInstalled) {
+            attributeBridgeInstalled = VanillaAttributeBridge.install(this);
+        } else if (isAuthority() && hostEntity() instanceof LivingEntity living) {
+            VanillaAttributeBridge.reconcileVitals(this, living);
+        }
     }
 
     /**
@@ -1037,8 +1139,19 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         // ⚠️ doc 33 §4.7 names this: zeroing the timer is this project's answer in place of a
         // {@code bypassCooldown} flag, and it is what the {@code Apply Damage} node already does.
         living.invulnerableTime = 0;
-        living.hurt(DamageSources.of(living.level(), spec.context().instigator(living.level()), ""),
-                amount);
+        // ⚠️⚠️⚠️ <b>This number is final.</b> An execution already read the attacker, the victim and
+        // their armour and said what the hit is worth; the incoming-damage bridge must let it
+        // through rather than working it out a second time off a body that would subtract armour
+        // again. Marked by the DamageSource's own identity — hurt() is synchronous, so the window is
+        // exactly this call, and the finally closes it even if a listener throws.
+        DamageSource source = DamageSources.of(living.level(),
+                spec.context().instigator(living.level()), "");
+        computedHit = source;
+        try {
+            living.hurt(source, amount);
+        } finally {
+            computedHit = null;
+        }
         mirrorVanillaHealth(living);
     }
 
@@ -1050,8 +1163,164 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
             EffectComponent.EffectTarget.super.heal(amount, spec);
             return;
         }
-        living.heal(amount);
+        computedHeal = true;
+        try {
+            living.heal(amount);
+        } finally {
+            computedHeal = false;
+        }
         mirrorVanillaHealth(living);
+    }
+
+    /**
+     * <b>Writing {@code es:health} writes the health bar.</b>
+     *
+     * <p>⚠️⚠️⚠️ Without this a plain {@code es:health} modifier is a <b>no-op on every living
+     * body</b>: it sets a number that {@link VanillaAttributeBridge#reconcileVitals} brings back in
+     * line with Minecraft on the next tick. Silently, and only on the bodies anyone cares about.
+     *
+     * <p>⚠️ {@code setHealth} and not {@code hurt}: see {@link EffectComponent.EffectTarget#writeBase}.
+     * Changing the number and being hit are different events, and only the second one has an
+     * attacker.
+     */
+    @Override
+    public void writeBase(String attributeId, float value) {
+        if (AttributeSets.HEALTH.equals(attributeId) && hostEntity() instanceof LivingEntity living) {
+            living.setHealth(value);
+            mirrorVanillaHealth(living);
+            return;
+        }
+        EffectComponent.EffectTarget.super.writeBase(attributeId, value);
+    }
+
+    // ---- taking Minecraft's damage sequence over (doc 33 §18) ---------------------------------
+
+    /**
+     * The damage source of a hit <b>we</b> worked out and are handing to Minecraft right now, so
+     * that {@link VanillaDamageBridge} can tell it apart from a hit the world produced.
+     */
+    @Nullable
+    private DamageSource computedHit;
+
+    /** The same for healing, where there is no source object to be identified by. */
+    private boolean computedHeal;
+
+    /**
+     * @return whether {@code source} is the hit this component is in the middle of delivering —
+     *         in which case the incoming pipeline must let it through untouched, because the number
+     *         on it is already the answer
+     */
+    public boolean isOwnComputedHit(DamageSource source) {
+        return computedHit != null && computedHit == source;
+    }
+
+    /** @return whether this component is in the middle of delivering a heal it already worked out */
+    public boolean isOwnComputedHeal() {
+        return computedHeal;
+    }
+
+    /**
+     * <b>What an incoming hit is worth</b>, according to this body's own effect.
+     *
+     * <p>⚠️ Run with a {@linkplain ActiveEffects#applyInto sink}: Minecraft is already inside
+     * {@code hurt()}, so the effect does everything except move the health, and the number comes
+     * back here to be handed to the {@code DamageContainer}.
+     *
+     * @param raw what Minecraft says the hit is worth before this body has had a say
+     * @return what it is worth after; {@code raw} unchanged when there is no usable effect
+     */
+    public float incomingDamage(@Nullable Entity attacker, float raw) {
+        return runIncoming(incomingDamageEffect, BuiltInEffects.incomingDamage(), AttributeSets.DAMAGE,
+                com.lowdragmc.entitystudio.core.effects.DamageExecution.DAMAGE_CALLER,
+                attacker, raw, true);
+    }
+
+    /**
+     * What an incoming heal is worth — {@link #incomingDamage}'s twin, run the same way through the
+     * same machinery so that an author writes one kind of thing.
+     */
+    public float incomingHealing(float raw) {
+        return runIncoming(incomingHealingEffect, BuiltInEffects.incomingHealing(), AttributeSets.HEALING,
+                com.lowdragmc.entitystudio.core.effects.IncomingHealingExecution.HEALING_CALLER,
+                null, raw, false);
+    }
+
+    /**
+     * One pass of "Minecraft handed us a number, what is it worth here".
+     *
+     * @param damage whether the sink's damage or its healing is the answer — the other one is
+     *               subtracted, so an incoming-damage effect that also heals nets out, which is
+     *               what a lifesteal-on-block effect means
+     */
+    private float runIncoming(String ref, EffectDef builtIn, String meta, String caller,
+                              @Nullable Entity attacker, float raw, boolean damage) {
+        EffectDef def = ref.isBlank() ? builtIn : resolveEffect(ref);
+        if (def == null) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("incoming-effect-" + ref,
+                    "[es] no effect asset called '%s' — this body's incoming %s is Minecraft's", ref, meta);
+            return raw;
+        }
+        if (!BuiltInEffects.produces(def, meta)) {
+            // ⚠️ Said once and the number left alone, rather than silently becoming zero: an effect
+            // with no such output is almost always a mistake, and "everything stopped hurting me"
+            // with no message is the worst way to find out.
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("incoming-effect-mute-" + def.id(),
+                    "[es] '%s' is this body's incoming effect but writes no %s — "
+                            + "leaving the number as Minecraft worked it out", def.id(), meta);
+            return raw;
+        }
+        AbilitySystemComponent from = AbilitySystems.of(attacker);
+        EffectSpec spec = new EffectSpec(def, 1,
+                EffectContext.from(attacker, attacker),
+                from == null ? null : from.attributes())
+                .setByCaller(caller, raw);
+        float[] result = {0f};
+        effects.applyInto(spec, attacker == null ? 0 : attacker.getId(), new ActiveEffects.MetaSink() {
+            @Override
+            public void damage(float amount, EffectSpec ignored) {
+                result[0] += damage ? amount : -amount;
+            }
+
+            @Override
+            public void heal(float amount, EffectSpec ignored) {
+                result[0] += damage ? -amount : amount;
+            }
+        });
+        markStateDirty();
+        return Math.max(0f, result[0]);
+    }
+
+    /** {@link #mirrorVanillaHealth} from outside, once Minecraft has finished with a hit. */
+    public void mirrorVanillaHealthNow() {
+        if (hostEntity() instanceof LivingEntity living) {
+            mirrorVanillaHealth(living);
+        }
+    }
+
+    /** The tag a body carries once it is dead, when {@code DEATH_CLEANUP} is taken over. */
+    public static final String DEAD_TAG = "state.dead";
+
+    /**
+     * <b>The teardown when this body dies</b> — every running ability cancelled, every effect gone,
+     * {@value #DEAD_TAG} granted.
+     *
+     * <p>⚠️ Cancelled rather than completed: an ability interrupted by its owner dying did not
+     * finish, and an {@code On End} that could not tell the difference would play the follow-through
+     * of a swing that never landed.
+     *
+     * <p>⚠️⚠️ Abilities before effects. An ability's {@code On End} may well remove an effect or
+     * read an attribute, and doing it the other way round hands it a body that has already been
+     * emptied — the same ordering Unreal's own death handling uses.
+     */
+    public void onDied() {
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            if (spec.isActive()) {
+                endAbility(spec.handle(), true);
+            }
+        }
+        effects.clear();
+        addReplicatedTag(GameplayTag.of(DEAD_TAG));
+        markStateDirty();
     }
 
     /**
@@ -1061,14 +1330,13 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
      * view of it; a two-way binding would have to decide which side wins every time they disagree,
      * and they disagree constantly — regeneration, food, potions, {@code /heal}, another mod.
      *
-     * <p>⚠️⚠️ <b>Health and not max health</b>, on purpose. Mirroring the ceiling as well is the
-     * right end state and belongs with the other direction (M3b-2), which has to watch vanilla's
-     * attribute anyway — doing it here, on every hit, silently overwrites an {@code es:max_health}
-     * that anything else was using. It already did: the ability tests count {@code On End Ability}
-     * calls in it, and seven of them started failing in ways that looked like damage arithmetic.
+     * <p>⚠️⚠️ <b>Health and not max health here.</b> The ceiling is the other bridge's job
+     * ({@link VanillaAttributeBridge#reconcileVitals}), which knows whether we are pushing a
+     * modifier onto Minecraft's max health and therefore which part of it is Minecraft's own. Doing
+     * it in this method — on every hit, from the whole value — folds our own contribution back in.
      */
     private void mirrorVanillaHealth(LivingEntity living) {
-        if (attributes.has(AttributeSets.HEALTH)) {
+        if (attributes.has(AttributeSets.HEALTH) && attributes.base(AttributeSets.HEALTH) != living.getHealth()) {
             attributes.setBase(AttributeSets.HEALTH, living.getHealth());
         }
     }

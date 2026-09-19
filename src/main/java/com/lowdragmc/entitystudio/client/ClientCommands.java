@@ -327,7 +327,10 @@ public class ClientCommands {
                         + "- and then a poison lands that bites once a second for five, holds the "
                         + "tag " + GasExample.POISONED_TAG + " while it is on, and stacks three "
                         + "deep. Both abilities are assets: open GasSwing or GasEnvenom in the "
-                        + "editor and the graph you see IS the ability";
+                        + "editor and the graph you see IS the ability. NOTE: es:health is the real "
+                        + "health bar now, so a fed body heals the damage back within a few seconds "
+                        + "- /gamerule naturalRegeneration false if you want the numbers to sit "
+                        + "still while you read them";
             } else if (which == Which.SWORD_STRAFE) {
                 // not oriented to its movement: the body stops turning to face its travel and stays on
                 // the camera — which is what makes the character strafe, and what gives Orientation

@@ -158,11 +158,32 @@ public interface EffectComponent {
 
         /** What {@link #damage} and {@link #heal} come to when nothing knows better. */
         private void moveHealth(float delta) {
-            var attributes = attributes();
             String id = com.lowdragmc.entitystudio.core.attributes.AttributeSets.HEALTH;
-            if (attributes.has(id)) {
-                attributes.setBase(id, attributes.base(id) + delta);
+            if (attributes().has(id)) {
+                writeBase(id, attributes().base(id) + delta);
             }
+        }
+
+        /**
+         * <b>An effect writing an attribute's base directly</b> — a plain modifier, not a damage
+         * event.
+         *
+         * <h2>⚠️⚠️⚠️ Why a body gets a say in this at all</h2>
+         *
+         * <p>Because for a {@code LivingEntity}, {@code es:health} is a <b>view of Minecraft's health
+         * bar</b>, and a view cannot be written to. An effect that set the base straight into the
+         * container moved a number that is brought back in line with the body on the very next tick
+         * — so a {@code −1 health} buff did nothing at all, silently, on exactly the bodies that
+         * matter.
+         *
+         * <p>⚠️ And the answer is {@code setHealth}, <b>not</b> {@code hurt}. This is the distinction
+         * Unreal draws and it is worth being exact about: a gameplay effect modifying the Health
+         * attribute just changes the number — no damage source, no attacker, no red flash, no aggro,
+         * no interrupted meal. Damage is the <i>other</i> path, the meta attribute one, which exists
+         * precisely so that "a number changed" and "something hit me" are different events.
+         */
+        default void writeBase(String attributeId, float value) {
+            attributes().setBase(attributeId, value);
         }
     }
 }

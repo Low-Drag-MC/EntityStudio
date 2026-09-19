@@ -57,24 +57,49 @@ public class AbilityGameTest {
     private static final String CANCEL_MARK_REF = "estest:ability_cancelled";
     private static final String SWING_REF = "estest:swing";
 
+    /**
+     * <b>This file's two counters, as attributes of its own.</b>
+     *
+     * <p>⚠️ Declared rather than borrowed. Every built-in attribute is now something the framework
+     * itself may reason about — a vital Minecraft owns, a number the damage formula reads, one the
+     * bridge pushes onto Minecraft's — so "nothing else touches this one" is no longer a property
+     * any of them have. A set nobody but this file grants is the only thing that keeps a counter a
+     * counter.
+     */
+    private static final String MARK_SET = "estest:ability_marks";
+    private static final String MARK_ENDS = "estest:ends";
+    private static final String MARK_CANCELLATIONS = "estest:cancellations";
+
+    static {
+        AttributeSets.define(com.lowdragmc.entitystudio.core.attributes.AttributeSetDef.of(MARK_SET,
+                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_ENDS, 0f, 0f),
+                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_CANCELLATIONS, 0f, 0f)));
+    }
+
     private static EffectDef damageOne() {
         return EffectDef.instant(DAMAGE_REF,
                 EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
     }
 
     /**
-     * ⚠️ On max health, which nothing else in this file touches. It was on stamina until the cost
-     * tests arrived and spent stamina too — and then "how many ends have there been" and "how much
-     * has been paid" were the same reading, which is a test that cannot fail for the right reason.
+     * ⚠️ On a counter of this test's own. It was on stamina until the cost tests arrived and spent
+     * stamina too — and then "how many ends have there been" and "how much has been paid" were the
+     * same reading, which is a test that cannot fail for the right reason.
+     *
+     * <p>⚠️⚠️ Then it was on {@code es:max_health}, "which nothing else in this file touches" — and
+     * M3b-2 gave that a meaning: for a {@code LivingEntity} the ceiling is now Minecraft's, brought
+     * back in line every tick. A counter parked on it was being <b>wiped between ends</b>. A
+     * declared test attribute cannot be taken over by anything, which is the property this needed
+     * all along.
      */
     private static EffectDef endMark() {
         return EffectDef.instant(END_MARK_REF,
-                EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f));
+                EffectModifier.of(MARK_ENDS, ModOp.ADD_BASE, 1f));
     }
 
     private static EffectDef cancelMark() {
         return EffectDef.instant(CANCEL_MARK_REF,
-                EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f));
+                EffectModifier.of(MARK_CANCELLATIONS, ModOp.ADD_BASE, 1f));
     }
 
     private static EffectDef effect(String ref) {
@@ -164,13 +189,15 @@ public class AbilityGameTest {
     private static Fixture fixture(GameTestHelper helper, float castSeconds, boolean endItself) {
         AbilityDef ability = swing(castSeconds, endItself);
         buildFloor(helper);
-        var pig = pig(helper, new BlockPos(1, 2, 1));
+        var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
         var assets = withAbilities(withEffects(
                         clipLibrary(ref -> null, ref -> null),
                         AbilityGameTest::effect),
                 ref -> SWING_REF.equals(ref) ? ability : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
-            root.addComponent(new AbilitySystemComponent());
+            AbilitySystemComponent system = new AbilitySystemComponent();
+            system.setAttributeSets(java.util.List.of(AttributeSets.VITALS, AttributeSets.COMBAT, MARK_SET));
+            root.addComponent(system);
             ScriptComponent scripted = new ScriptComponent();
             scripted.setScriptRef(SCRIPT_REF);
             root.addComponent(scripted);
@@ -190,14 +217,14 @@ public class AbilityGameTest {
         return f.system.attribute(AttributeSets.HEALTH);
     }
 
-    /** How many times {@code On End Ability} has run — max health starts at 20 and goes up one per end. */
+    /** How many times {@code On End Ability} has run — one per end. */
     private static float ends(Fixture f) {
-        return f.system.attribute(AttributeSets.MAX_HEALTH) - 20f;
+        return f.system.attribute(MARK_ENDS);
     }
 
-    /** How many of those ends were cancellations — armour goes up one per cancelled end. */
+    /** How many of those ends were cancellations. */
     private static float cancellations(Fixture f) {
-        return f.system.attribute(AttributeSets.ARMOR);
+        return f.system.attribute(MARK_CANCELLATIONS);
     }
 
     /**
@@ -758,7 +785,7 @@ public class AbilityGameTest {
      */
     private static Fixture montageFixture(GameTestHelper helper) {
         buildFloor(helper);
-        var pig = pig(helper, new BlockPos(1, 2, 1));
+        var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
         var montage = ESGameTestHelpers.montageOf("swing", "swing", 1f,
                 java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("A", 0f)),
                 new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.1f,
@@ -771,7 +798,9 @@ public class AbilityGameTest {
                         AbilityGameTest::effect),
                 ref -> null);
         var component = giveBlueprint(pig, montageSlotBlueprint("idle"), assets, root -> {
-            root.addComponent(new AbilitySystemComponent());
+            AbilitySystemComponent system = new AbilitySystemComponent();
+            system.setAttributeSets(java.util.List.of(AttributeSets.VITALS, AttributeSets.COMBAT, MARK_SET));
+            root.addComponent(system);
             root.addComponent(new ScriptComponent());
         });
         component.setUpdateRateOptimization(false);

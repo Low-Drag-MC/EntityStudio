@@ -47,7 +47,7 @@ public class AbilityDebugGameTest {
 
     private static AbilitySystemComponent body(GameTestHelper helper, BlockPos at) {
         buildFloor(helper);
-        var pig = pig(helper, at);
+        var pig = withPlayerHealth(pig(helper, at));
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"),
                 clipLibrary(ref -> null, ref -> null),
                 root -> root.addComponent(new AbilitySystemComponent()));

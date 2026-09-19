@@ -695,6 +695,64 @@ class ExecutionsTest {
         assertTrue(effect.executions().isEmpty());
     }
 
+    // ---- Minecraft's own armour curve (M3b-2) -------------------------------------------------
+
+    /**
+     * ⭐ <b>Against arithmetic done by hand from Minecraft's constants, not against our own output.</b>
+     *
+     * <pre>
+     *   armour 20, toughness 0, hit 8
+     *   f    = 2 + 0/4            = 2
+     *   eff  = clamp(20 − 8/2, 4, 20) = 16
+     *   out  = 8 × (1 − 16/25)    = 2.88
+     * </pre>
+     *
+     * <p>⚠️ 2.88, not "20% of 8". The familiar "full diamond is 80% reduction" is the value of the
+     * ceiling term alone and it is <b>not</b> what a hit of this size gets — my first cut of this
+     * test asserted the folklore and the formula was right.
+     */
+    @Test
+    void theVanillaArmourCurveMatchesMinecraftsArithmetic() {
+        assertEquals(2.88f, VanillaArmorExecution.afterArmor(8f, 20f, 0f), 1e-4f);
+    }
+
+    /**
+     * ⚠️⚠️ <b>Toughness matters more the bigger the hit</b>, which is the whole reason it exists: it
+     * is a divisor on the term that erodes armour, so it does nothing much against a nibble and a
+     * great deal against something that would otherwise punch straight through.
+     *
+     * <p>The gap it makes at a hit of 8 is under one; at 60 it is several times that.
+     */
+    @Test
+    void toughnessMattersMoreTheBiggerTheHit() {
+        float smallGap = VanillaArmorExecution.afterArmor(8f, 20f, 0f)
+                - VanillaArmorExecution.afterArmor(8f, 20f, 8f);
+        float bigGap = VanillaArmorExecution.afterArmor(60f, 20f, 0f)
+                - VanillaArmorExecution.afterArmor(60f, 20f, 8f);
+
+        assertEquals(0.64f, smallGap, 1e-3f);
+        assertEquals(2.4f, bigGap, 1e-3f);
+        assertTrue(bigGap > smallGap);
+    }
+
+    /**
+     * ⚠️ <b>Heavy armour always keeps a fifth of its value</b> ({@code MIN_ARMOR_RATIO}). Without
+     * that floor a big enough hit negates armour entirely, which is not how Minecraft behaves and is
+     * the difference between "diminishing" and "useless".
+     */
+    @Test
+    void armourIsNeverNegatedCompletelyByASingleHugeHit() {
+        float dealt = VanillaArmorExecution.afterArmor(1000f, 20f, 0f);
+        assertEquals(1000f * (1f - (20f * 0.2f) / 25f), dealt, 1e-2f);
+        assertTrue(dealt < 1000f);
+    }
+
+    /** No armour is no reduction, and it must not be a special case that rounds. */
+    @Test
+    void noArmourTakesNothingOff() {
+        assertEquals(7.5f, VanillaArmorExecution.afterArmor(7.5f, 0f, 0f), 1e-4f);
+    }
+
     // ---- fixtures ---------------------------------------------------------------------------
 
     /** A plain damage spec from {@code attacker}, snapshotting their power. */

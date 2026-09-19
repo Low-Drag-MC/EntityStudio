@@ -37,6 +37,17 @@ public final class AttributeSets {
     public static final String ATTACK_POWER = "es:attack_power";
     /** The victim's side of it. */
     public static final String ARMOR = "es:armor";
+    /**
+     * How well the armour holds up against a <b>big</b> hit — Minecraft's second armour number, and
+     * the reason a diamond set is not simply "more iron". Without it, taking armour over from
+     * vanilla ({@link com.lowdragmc.entitystudio.core.ability.VanillaTakeover#ARMOR}) would take
+     * over half of it and silently drop the other half.
+     */
+    public static final String ARMOR_TOUGHNESS = "es:armor_toughness";
+    /** 0 = knocked back as normal, 1 = not moved at all. Minecraft's range, so the bridge is 1:1. */
+    public static final String KNOCKBACK_RESISTANCE = "es:knockback_resistance";
+    /** Attacks per second. Minecraft's own unit for this one. */
+    public static final String ATTACK_SPEED = "es:attack_speed";
 
     /**
      * ⚠️⚠️ <b>Meta.</b> How much damage is being dealt <i>right now</i>, inside one execution —
@@ -68,6 +79,11 @@ public final class AttributeSets {
         define(AttributeSetDef.of(COMBAT,
                 AttributeDef.atLeast(ATTACK_POWER, 1f, 0f),
                 AttributeDef.atLeast(ARMOR, 0f, 0f),
+                AttributeDef.atLeast(ARMOR_TOUGHNESS, 0f, 0f),
+                // ⚠️ Bounded at one because that is what the number means — "all of it" — and not
+                // because Minecraft's attribute happens to stop there.
+                AttributeDef.of(KNOCKBACK_RESISTANCE, 0f, 0f, 1f),
+                AttributeDef.atLeast(ATTACK_SPEED, 4f, 0f),
                 AttributeDef.atLeast(MOVE_SPEED, 4.3f, 0f),
                 AttributeDef.meta(DAMAGE),
                 AttributeDef.meta(HEALING)));

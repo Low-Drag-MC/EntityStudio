@@ -96,5 +96,8 @@ public final class Executions {
 
     private static void installBuiltIns() {
         define(DamageExecution.ID, new DamageExecution());
+        define(VanillaArmorExecution.ID, new VanillaArmorExecution());
+        define(IncomingDamageExecution.ID, new IncomingDamageExecution());
+        define(IncomingHealingExecution.ID, new IncomingHealingExecution());
     }
 }

@@ -336,7 +336,7 @@ public class EffectNodesGameTest {
 
     private static Fixture fixture(GameTestHelper helper, CompoundTag scriptTag) {
         buildFloor(helper);
-        var pig = pig(helper, new BlockPos(1, 2, 1));
+        var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
         var assets = withEffects(
                 clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? scriptTag : null),
                 ref -> switch (ref) {
@@ -363,7 +363,7 @@ public class EffectNodesGameTest {
 
     /** A second body with an ability system and no script — something to be hit. */
     private static Fixture victim(GameTestHelper helper) {
-        var pig = pig(helper, new BlockPos(3, 2, 3));
+        var pig = withPlayerHealth(pig(helper, new BlockPos(3, 2, 3)));
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"),
                 clipLibrary(ref -> null, ref -> null),
                 root -> root.addComponent(new AbilitySystemComponent()));

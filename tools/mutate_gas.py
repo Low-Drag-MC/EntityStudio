@@ -50,6 +50,9 @@ NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsEffectNodes.j
 ACTIVATION = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/AbilityActivation.java"
 MONTAGE_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java"
 DEBUG = "src/main/java/com/lowdragmc/entitystudio/runtime/debug/AbilityDebug.java"
+#: M3b-2 — taking Minecraft's behaviours over (doc 33 §18).
+BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaDamageBridge.java"
+ATTR_BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaAttributeBridge.java"
 
 AGG_SUITE = "*AggregatorTest*"
 ATTR_SUITE = "*AttributeContainerTest*"
@@ -672,6 +675,69 @@ GAMETEST_MUTATIONS = [
      NODES,
      "                            .fromLibrary(ref2 -> resolve(from, ref2)), sourceId(source));",
      "                            , sourceId(source));"),
+    # ---- M3b-2: taking Minecraft's behaviours over (doc 33 §18) -------------------------------
+    # ⚠️ Every one of these leaves a switch looking implemented. The failure mode of this layer is
+    # "the tick box does nothing", which reads from outside exactly like "the author forgot to tick
+    # it" — so each entry breaks one switch and the paired tests are what tell them apart.
+    ("taking the incoming damage over does nothing, so a vanilla hit is still Minecraft's number",
+     BRIDGE,
+     "        container.setNewDamage(\n"
+     "                system.incomingDamage(container.getSource().getEntity(), container.getNewDamage()));",
+     "        { }"),
+    ("every body runs the incoming effect, whether its author asked for it or not",
+     BRIDGE,
+     "        if (!system.takesOver(VanillaTakeover.INCOMING_DAMAGE)) {\n            return;\n        }",
+     "        { }"),
+    ("a hit we worked out ourselves is worked out a second time, so armour comes off twice",
+     BRIDGE,
+     "        if (system.isOwnComputedHit(container.getSource())) {\n            return;\n        }",
+     "        { }"),
+    ("taking armour over leaves Minecraft's reduction on, so both apply",
+     BRIDGE,
+     "            container.addModifier(DamageContainer.Reduction.ARMOR, (c, reduction) -> 0f);",
+     "            { }"),
+    ("taking the hurt cooldown over leaves the twenty ticks on, so every second fast hit is eaten",
+     BRIDGE,
+     "            container.setPostAttackInvulnerabilityTicks(0);",
+     "            { }"),
+    ("knockback resistance is read but never applied",
+     BRIDGE,
+     "        event.setStrength(event.getStrength() * (1f - Math.max(0f, resistance)));",
+     "        { }"),
+    ("dying leaves the effects on the corpse",
+     BRIDGE,
+     "        system.onDied();",
+     "        { }"),
+    ("our attribute is pushed as its whole value rather than as what we added, so Minecraft's own "
+     "base is counted twice",
+     ATTR_BRIDGE,
+     "        float delta = system.attributes().current(link.ours()) - system.attributes().base(link.ours());",
+     "        float delta = system.attributes().current(link.ours());"),
+    ("the unit scale is dropped, so a speed buff is twenty times what it says",
+     ATTR_BRIDGE,
+     "                new AttributeModifier(ID, delta * link.scale(), AttributeModifier.Operation.ADD_VALUE));",
+     "                new AttributeModifier(ID, delta, AttributeModifier.Operation.ADD_VALUE));"),
+    ("turning a takeover off leaves our modifier on Minecraft's attribute for ever",
+     ATTR_BRIDGE,
+     "            instance.removeModifier(ID);\n                continue;",
+     "            continue;"),
+    ("the ceiling is read whole while we are contributing to it, so our own buff is folded into the "
+     "base once a tick, for ever",
+     ATTR_BRIDGE,
+     "            float theirs = ceiling != null && system.takesOver(VanillaTakeover.MAX_HEALTH)\n"
+     "                    ? (float) ceiling.getBaseValue()\n"
+     "                    : living.getMaxHealth();",
+     "            float theirs = living.getMaxHealth();"),
+    ("writing es:health writes our copy rather than the health bar, so a plain modifier is a no-op "
+     "on every living body",
+     ASC,
+     "            living.setHealth(value);\n            mirrorVanillaHealth(living);\n            return;",
+     "            EffectComponent.EffectTarget.super.writeBase(attributeId, value);\n            return;"),
+    ("an incoming effect that writes no damage deletes the hit instead of leaving it alone",
+     ASC,
+     "        if (!BuiltInEffects.produces(def, meta)) {",
+     "        if (false) {"),
+
     # ---- M3b: the bridge to Minecraft's health ------------------------------------------------
     # ⚠️ Every one of these leaves the effect layer's own arithmetic correct. They break the part
     # that only a world has: whether the number that moved was the one on the health bar. A unit
@@ -683,12 +749,13 @@ GAMETEST_MUTATIONS = [
     ("vanilla's melee invulnerability is left on, so a second hit inside twenty ticks is silently "
      "eaten and every fast periodic effect does half of what it says",
      ASC,
-     "        living.invulnerableTime = 0;\n        living.hurt(",
-     "        living.hurt("),
+     "        living.invulnerableTime = 0;\n        // ⚠️⚠️⚠️ <b>This number is final.</b>",
+     "        // ⚠️⚠️⚠️ <b>This number is final.</b>"),
     ("the hit has no attacker, so a kill credits nobody and nothing aggroes",
      ASC,
-     "        living.hurt(DamageSources.of(living.level(), spec.context().instigator(living.level()), \"\"),",
-     "        living.hurt(DamageSources.of(living.level(), null, \"\"),"),
+     "        DamageSource source = DamageSources.of(living.level(),\n"
+     "                spec.context().instigator(living.level()), \"\");",
+     "        DamageSource source = DamageSources.of(living.level(), null, \"\");"),
     ("our health is not brought back in line after the hit, so every reading lags Minecraft's",
      ASC,
      "        mirrorVanillaHealth(living);\n    }\n\n    /** The same, upwards",
@@ -701,11 +768,18 @@ GAMETEST_MUTATIONS = [
     # ceiling as well reads like an obvious completion of the same method, and it silently overwrites
     # an es:max_health anything else was using. It already did once: the ability tests count
     # `On End Ability` calls in it, and seven of them failed looking like damage arithmetic.
-    ("the ceiling is mirrored too, so anything else using es:max_health is overwritten on every hit",
+    # ⚠️ Kept as a mutation even though M3b-2 gave the ceiling a proper home
+    # (VanillaAttributeBridge.reconcileVitals): "finish the method by mirroring max health too" is
+    # still the obvious-looking edit, and here it is still wrong — this method does not know whether
+    # we are pushing a modifier onto Minecraft's ceiling, so it folds our own buff into our base.
+    ("the ceiling is mirrored here too, folding our own max-health buff back into the base",
      ASC,
-     "        if (attributes.has(AttributeSets.HEALTH)) {\n            attributes.setBase(AttributeSets.HEALTH, living.getHealth());\n        }",
-     "        if (attributes.has(AttributeSets.HEALTH)) {\n            attributes.setBase(AttributeSets.HEALTH, living.getHealth());\n        }\n"
-     "        if (attributes.has(AttributeSets.MAX_HEALTH)) {\n            attributes.setBase(AttributeSets.MAX_HEALTH, living.getMaxHealth());\n        }"),
+     "        if (attributes.has(AttributeSets.HEALTH) && attributes.base(AttributeSets.HEALTH) != living.getHealth()) {\n"
+     "            attributes.setBase(AttributeSets.HEALTH, living.getHealth());\n        }",
+     "        if (attributes.has(AttributeSets.HEALTH) && attributes.base(AttributeSets.HEALTH) != living.getHealth()) {\n"
+     "            attributes.setBase(AttributeSets.HEALTH, living.getHealth());\n        }\n"
+     "        if (attributes.has(AttributeSets.MAX_HEALTH)) {\n"
+     "            attributes.setBase(AttributeSets.MAX_HEALTH, living.getMaxHealth());\n        }"),
 
     # ⚠️⚠️ Here rather than in the world table, where it SURVIVED: ESStateSync audits every component
     # every 64 ticks and sends whatever it finds, so a client watching a poisoned body reaches the

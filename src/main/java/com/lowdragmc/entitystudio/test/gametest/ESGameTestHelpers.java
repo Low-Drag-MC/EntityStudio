@@ -447,9 +447,66 @@ public final class ESGameTestHelpers {
      */
     public static net.minecraft.world.entity.animal.Pig pig(GameTestHelper helper,
                                                             net.minecraft.core.BlockPos at) {
+        clearStanding(helper, at);
         var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, at);
         pig.goalSelector.removeAllGoals(goal -> true);
         return pig;
+    }
+
+    /**
+     * <b>Ground under the body and air where the body goes.</b>
+     *
+     * <p>⚠️⚠️⚠️ These bodies have been <b>suffocating</b> for as long as they have existed: one suite
+     * run logged 148 {@code inWall} hits across 24 pigs, some standing in the structure's barrier
+     * wall and some sinking into the floor. Nothing could see it, because {@code es:health} used to
+     * be a private number Minecraft could not reach — the moment it became a view of the real health
+     * bar (M3b-2), eleven gameplay tests started quietly measuring suffocation instead of whatever
+     * they were about.
+     *
+     * <p>⚠️ Ground and air rather than {@code setNoGravity} or invulnerability: a floating body is
+     * not what any of these tests mean, and an invulnerable one cannot be hurt by the effects they
+     * are about either — that would replace a wrong reading with no reading.
+     *
+     * <p>⚠️⚠️ <b>Only where it is actually wrong.</b> An earlier cut set stone below and air at the
+     * body unconditionally and broke {@code aBubbleColumnLiftsADrivenBody} — that test's pig stands
+     * in water over a magma block <b>on purpose</b>. So: ground only where there is none, and air
+     * only where the block would suffocate. Water does not, and magma is not air.
+     */
+    private static void clearStanding(GameTestHelper helper, net.minecraft.core.BlockPos at) {
+        if (helper.getBlockState(at.below()).isAir()) {
+            helper.setBlock(at.below(), net.minecraft.world.level.block.Blocks.STONE);
+        }
+        clearIfSuffocating(helper, at);
+        clearIfSuffocating(helper, at.above());
+    }
+
+    private static void clearIfSuffocating(GameTestHelper helper, net.minecraft.core.BlockPos at) {
+        if (helper.getBlockState(at).isSuffocating(helper.getLevel(), helper.absolutePos(at))) {
+            helper.setBlock(at, net.minecraft.world.level.block.Blocks.AIR);
+        }
+    }
+
+    /**
+     * <b>A test body with a player's twenty health</b>, set on Minecraft's attribute so that both
+     * sides of the bridge agree about it.
+     *
+     * <p>⚠️⚠️⚠️ This is a <b>declaration</b>, where it used to be an assumption. The gameplay tests
+     * have said "starts at 20, took one, now 19" since M1, and the bodies they say it about are
+     * pigs, who have ten — {@code es:health} simply never had to agree with anybody. Once it became a
+     * view of the real health bar (M3b-2) the fiction had to go one way or the other: either every
+     * assertion learns a different opaque number, or the fixture says out loud what it always meant.
+     * This is the second.
+     *
+     * <p>⚠️ On the vanilla attribute and then healed: raising a ceiling does not raise what is under
+     * it, so a body given 20 max health would otherwise stand there with 10 of 20.
+     */
+    public static <T extends net.minecraft.world.entity.LivingEntity> T withPlayerHealth(T living) {
+        var maxHealth = living.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        if (maxHealth != null) {
+            maxHealth.setBaseValue(20d);
+        }
+        living.setHealth(living.getMaxHealth());
+        return living;
     }
 
     /**
