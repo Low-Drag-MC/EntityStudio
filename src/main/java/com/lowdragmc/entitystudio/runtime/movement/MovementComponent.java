@@ -2040,6 +2040,11 @@ public abstract class MovementComponent extends ESComponent
      * <p>⚠️ The question a predicting proxy asks, and it is about <b>what can be computed without
      * input</b> rather than about how busy the mover is — see {@link ForwardPredictBackend}.
      */
+    /** ⚠️ For a scenario that has to say whether this copy was predicting at a given frame. */
+    public boolean hasLayeredMovesForTest() {
+        return hasLayeredMoves();
+    }
+
     boolean hasLayeredMoves() {
         return state.layered.size() > 0;
     }

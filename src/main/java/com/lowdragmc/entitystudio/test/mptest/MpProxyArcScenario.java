@@ -69,6 +69,7 @@ public class MpProxyArcScenario implements MPScenario {
     private static final String SAW_MOVER = "es.mp.arc.saw_mover";
     private static final String TRACE = "es.mp.arc.trace";
     private static final String LAST_FRAME = "es.mp.arc.last_frame";
+    private static final String WATCH_UNTIL = "es.mp.arc.watch_until";
 
     @Override
     public void configure(MPScenarioOptions options) {
@@ -179,12 +180,13 @@ public class MpProxyArcScenario implements MPScenario {
                 ctx.put(STALLED, 0);
                 ctx.put(TRACE, new ArrayList<String>());
                 ctx.put(LAST_FRAME, -1);
+                ctx.put(WATCH_UNTIL, System.currentTimeMillis() + WATCH_MS);
                 ctx.put(SAW_MOVER, "none the whole way");
             });
             // ⚠️ Every FRAME, not every N milliseconds. What a person sees is frames, and a window
             // measured in milliseconds means something different on every machine — the lesson
             // MpCharacterScenario records about sampling a walk.
-            b.timeoutMs(20_000).waitUntil("a flight's worth of frames", ctx -> {
+            b.timeoutMs(20_000).waitUntil("the whole flight, landing included", ctx -> {
                 Entity pig = clientPig(ctx);
                 List<Double> drawn = ctx.get(DRAWN);
                 // ⚠️⚠️⚠️ ONE SAMPLE PER RENDERED FRAME. A poll is not a frame: the runner polls far
@@ -193,7 +195,7 @@ public class MpProxyArcScenario implements MPScenario {
                 // this scenario produced before this line was measuring the polling rate.
                 int frame = com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame();
                 if (frame == ctx.<Integer>get(LAST_FRAME)) {
-                    return drawn.size() >= FRAMES_PER_FLIGHT;
+                    return System.currentTimeMillis() >= ctx.<Long>get(WATCH_UNTIL);
                 }
                 ctx.put(LAST_FRAME, frame);
                 if (pig != null) {
@@ -216,14 +218,20 @@ public class MpProxyArcScenario implements MPScenario {
                     // interpolate across (yOld != y), and is the smoothing carrying anything.
                     // ⚠️ The DRAWN height per frame, which is what a person sees — the same number
                     // the checks use, so the trace and the verdict cannot disagree.
-                    ctx.<List<String>>get(TRACE).add(String.format("%.3f", height));
+                    // ⚠️ With the two things that decide whether anything is driving it: is a
+                    // layered move still running (so this copy predicts), and does it have a
+                    // velocity for drift() to carry it on with once that ends.
+                    MovementComponent m = proxyMover(ctx);
+                    ctx.<List<String>>get(TRACE).add(String.format("%.3f%s%.2f", height,
+                            m != null && m.hasLayeredMovesForTest() ? "L" : "_",
+                            pig.getDeltaMovement().y));
                     MovementComponent mover = proxyMover(ctx);
                     if (mover != null) {
                         ctx.put(SAW_MOVER, mover.role() + "/" + mover.proxyNetworkLod()
                                 );
                     }
                 }
-                return drawn.size() >= FRAMES_PER_FLIGHT;
+                return System.currentTimeMillis() >= ctx.<Long>get(WATCH_UNTIL);
             });
             b.screenshot("6" + (lod == ProxyNetworkLod.INTERPOLATED ? "0" : "1")
                     + (index + 1) + "_" + lod + "_mid_flight");
@@ -232,9 +240,17 @@ public class MpProxyArcScenario implements MPScenario {
                 ctx.log(lod + " flight " + (index + 1) + ": the watcher drew a rise of " + rise
                         + " blocks, biggest single-frame jump " + ctx.<Double>get(BIGGEST_STEP)
                         + ", frames it did not move at all " + ctx.<Integer>get(STALLED)
-                        + " of " + FRAMES_PER_FLIGHT + ", mover on this side: " + ctx.<String>get(SAW_MOVER));
-                ctx.log("trace: " + String.join(" | ",
-                        ctx.<List<String>>get(TRACE).subList(0, Math.min(14, ctx.<List<String>>get(TRACE).size()))));
+                        + " of " + ctx.<List<Double>>get(DRAWN).size() + ", mover on this side: " + ctx.<String>get(SAW_MOVER));
+                // ⚠️ The WHOLE flight. The first version printed the first fourteen frames, which
+                // is the climb — and the climb was never what was wrong. A body reported as
+                // "teleporting to the ground" was being measured only while it went up.
+                ctx.log("trace: " + String.join(" ", ctx.<List<String>>get(TRACE)));
+                double worstStep = 0;
+                List<Double> path = ctx.get(DRAWN);
+                for (int i = 1; i < path.size(); i++) {
+                    worstStep = Math.max(worstStep, Math.abs(path.get(i) - path.get(i - 1)));
+                }
+                ctx.log("worst single-frame step over the WHOLE flight = " + worstStep);
                 // Loose on purpose: the window is frames and the flight is seconds, so how much of
                 // the arc it covers depends on the frame rate. What must be true is that this client
                 // saw it leave the ground.
@@ -287,8 +303,18 @@ public class MpProxyArcScenario implements MPScenario {
         s.serverSettle(30);   // let it land and the lent mover go back before the next throw
     }
 
-    /** Frames to watch per flight. About a second at 60fps, which covers the arc. */
-    private static final int FRAMES_PER_FLIGHT = 60;
+    /**
+     * How long to watch one flight, in milliseconds — <b>the whole of it, and the landing.</b>
+     *
+     * <p>⚠️⚠️⚠️ A FRAME COUNT was wrong here and hid the only part anybody complained about. The
+     * sampling has to be per frame (a poll is not a frame), but the <i>window</i> must not be: a
+     * headless client draws ten frames a tick and a windowed one about three, so sixty frames was
+     * three tenths of a second in one and a second in the other. Measured, it covered the climb and
+     * the hang and stopped before the descent — while the report was "it teleports to the ground".
+     *
+     * <p>So: window in time, samples per frame. {@code DURATION} plus enough to land and settle.
+     */
+    private static final int WATCH_MS = 2200;
 
     /**
      * Writes {@link KnockUpExample}'s graph as an asset file in this process, and hands back the

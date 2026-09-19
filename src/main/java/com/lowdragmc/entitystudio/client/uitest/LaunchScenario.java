@@ -143,8 +143,8 @@ public class LaunchScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
         s.settleMs(800).step("author the two launch scripts: one that hangs, one that does not", ctx -> {
-            ctx.put(PREFAB_HANG, writeLaunchPrefab("LaunchHang", true));
-            ctx.put(PREFAB_FLAT, writeLaunchPrefab("LaunchFlat", false));
+            ctx.put(PREFAB_HANG, writeLaunchPrefab("LaunchHang", 1f));
+            ctx.put(PREFAB_FLAT, writeLaunchPrefab("LaunchFlat", 0f));
             ctx.log("hanging " + ctx.get(PREFAB_HANG) + ", flat " + ctx.get(PREFAB_FLAT));
         }).step("close the editor", ctx -> ctx.mc().setScreen(null));
 
@@ -262,7 +262,8 @@ public class LaunchScenario implements UIScenario {
                 int flat = ctx.get(FLAT_TICKS);
                 ctx.log("hanging " + hanging + " samples at the top against " + flat + " with no hang");
                 // ⚠️ The two arcs are the SAME drawing with and without one multiply — see
-                // KnockUpExample.graph(boolean). A parabola is within a tenth of its peak for about
+                // KnockUpExample.graph(float), one at full hang and one at none. A parabola is
+                // within a tenth of its peak for about
                 // 18% of its flight against the cubic's 45%, so over fifteen readings this is
                 // roughly 3 against 7. Half again is the bar.
                 return hanging >= flat * 3 / 2 && flat <= 5;
@@ -354,7 +355,7 @@ public class LaunchScenario implements UIScenario {
      * <p>⚠️ {@code Launch Entity}'s {@code target} is left unwired, which outside a hit means
      * <b>this script's own body</b>. That is the pin rule under test as much as the arc is.
      */
-    private static ResourceLocation writeLaunchPrefab(String name, boolean hang) {
+    private static ResourceLocation writeLaunchPrefab(String name, float hang) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 

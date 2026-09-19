@@ -22,12 +22,16 @@ import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveReadingEditorNo
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import net.minecraft.core.BlockPos;
+
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.animal.Pig;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -312,12 +316,16 @@ public final class MoveGraphAuthoringGameTest {
      * names, so the arithmetic in the drawing is right; and it <b>hangs</b> — it spends far longer
      * near the top than a parabola reaching the same height would. An example whose comment claims
      * a hang and whose curve does not have one is worse than no example.
+     *
+     * <p>⚠️ At the dial's <b>top</b> rather than its default. The claim below is about what the
+     * cube does, so it is asked of the cube; {@code theHeightMeansBlocksAtEveryHangSetting} is
+     * what covers the settings a caller will actually use.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theKnockUpExampleReachesItsHeightAndHangs(GameTestHelper helper) {
         var asset = MoveGraphResource.INSTANCE.serializeGraphResource(
-                KnockUpExample.graph().graph());
+                KnockUpExample.graph(1f).graph());
         CompiledMoveGraph loaded = new MoveGraphCache().get("es:test/knock_up", asset);
         assertTrue(helper, "the example compiled", loaded != null);
 
@@ -392,13 +400,17 @@ public final class MoveGraphAuthoringGameTest {
         var asset = MoveGraphResource.INSTANCE.serializeGraphResource(KnockUpExample.graph().graph());
         CompiledMoveGraph graph = new MoveGraphCache().get("es:test/queued_knock_up", asset);
         assertTrue(helper, "the example compiled", graph != null);
-        assertEq(helper, "it exposes the height parameter", 1, graph.parameters().size());
-        assertEq(helper, "named as the author declared it", KnockUpExample.HEIGHT,
+        assertEq(helper, "it exposes the two parameters it declares", 2, graph.parameters().size());
+        assertEq(helper, "named as the author declared them, in order", KnockUpExample.HEIGHT,
                 graph.parameters().getFirst().name());
+        assertEq(helper, "and the hang dial after it", KnockUpExample.HANG,
+                graph.parameters().get(1).name());
 
         GraphLayeredMove move = GraphLayeredMove.of(graph);
         assertTrue(helper, "an override lands on a parameter the graph declares",
                 move.setParameter(KnockUpExample.HEIGHT, 4f));
+        assertTrue(helper, "and on the second one, so the order is not what makes it work",
+                move.setParameter(KnockUpExample.HANG, KnockUpExample.HANG_DEFAULT));
         assertTrue(helper, "and a name it does not declare is refused rather than ignored",
                 !move.setParameter("nosuch", 1f));
 
@@ -411,11 +423,272 @@ public final class MoveGraphAuthoringGameTest {
         group.add(move);
         ProposedMove out = new ProposedMove();
         group.generate(new MoveState(), input, env, new MoveSettings(), out);
-        // peak = 8 * height / duration, sampled half a slice in
-        float expected = 8f * 4f / KnockUpExample.DURATION;
+        // peak = 8 * height / (duration * (2 - hang)), sampled half a slice in
+        float expected = 8f * 4f
+                / (KnockUpExample.DURATION * (2f - KnockUpExample.HANG_DEFAULT));
         assertTrue(helper, "the first tick climbs at the overridden height's rate, got "
                         + out.velocity.y + " against about " + expected,
                 Math.abs(out.velocity.y - expected) < expected * 0.15f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A parameter's declared default reaches the pin that sends it.</b>
+     *
+     * <p>The defect this pins down was invisible in every way a defect can be. {@code Queue
+     * Layered Move} mirrors a graph's parameters as pins and sends what they hold; an input pin
+     * nothing is wired to reads back as its <b>type's zero</b>, not as null; so every declared
+     * default was overwritten with 0 by callers that never touched it. Nothing threw and nothing
+     * logged — the arc simply came out half the height it was asked for, in the wrong shape, and
+     * the handler's own comment claimed an untouched pin would fall through to "the author's
+     * default" through a branch that could not be reached.
+     *
+     * <p>⚠️ What makes it worth a test of its own rather than a line in another one: it is a
+     * property of the <b>seam</b>, not of any graph. It would come back the moment a pin is
+     * defined somewhere without carrying its declaration across, and the symptom would again be a
+     * number that is quietly wrong rather than anything that fails.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDeclaredDefaultSurvivesTheTripToThePin(GameTestHelper helper) {
+        var asset = MoveGraphResource.INSTANCE.serializeGraphResource(
+                KnockUpExample.graph(0.75f).graph());
+        CompiledMoveGraph graph = new MoveGraphCache().get(HANDOVER_REF, asset);
+        assertTrue(helper, "the example compiled", graph != null);
+
+        PrefabAssets.Resolver previous = PrefabAssets.server();
+        PrefabAssets.installServer(new HandoverResolver(graph));
+        try {
+            var declared = com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets
+                    .parameters(HANDOVER_REF, "");
+            assertEq(helper, "both parameters are mirrored", 2, declared.size());
+            for (var param : declared) {
+                assertTrue(helper, param.name() + " carries a default to put on its pin",
+                        param.declaredDefault() != null);
+            }
+            assertEq(helper, "and it is the value the author declared, not the type's zero",
+                    0.75f, ((Number) declared.get(1).declaredDefault()).floatValue(), 1e-4f);
+            assertEq(helper, "the same for the first one", 2.5f,
+                    ((Number) declared.getFirst().declaredDefault()).floatValue(), 1e-4f);
+        } finally {
+            PrefabAssets.installServer(previous);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>{@code height} means blocks wherever the hang dial is set.</b>
+     *
+     * <p>The dial changes the shape of the velocity curve, and the area under that curve is the
+     * height — so the peak coefficient has to move with it, {@code 8/(2-hang)}. That is the one
+     * piece of arithmetic in {@link KnockUpExample} that a reader cannot check by looking, and
+     * getting it wrong is <b>invisible</b>: the arc still runs, still hangs, still lands. It just
+     * stops going as high as it was asked to, and {@code height} quietly becomes a number with no
+     * unit — the kind of defect that gets discovered by someone tuning a boss fight.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theHeightMeansBlocksAtEveryHangSetting(GameTestHelper helper) {
+        float wanted = 2.5f;          // KnockUpExample's declared default for `height`
+        for (float hang : new float[]{0f, KnockUpExample.HANG_DEFAULT, 0.7f, 1f}) {
+            var asset = MoveGraphResource.INSTANCE.serializeGraphResource(
+                    KnockUpExample.graph(hang).graph());
+            CompiledMoveGraph loaded = new MoveGraphCache().get("es:test/hang_" + hang, asset);
+            assertTrue(helper, "hang " + hang + " compiled", loaded != null);
+
+            MoveEnv env = new MoveEnv();
+            env.moveGraphs = ref -> loaded;
+            MoveInput input = new MoveInput();
+            input.dt = 0.05f;
+            LayeredMoveGroup group = new LayeredMoveGroup();
+            group.add(GraphLayeredMove.of(loaded));
+            ProposedMove out = new ProposedMove();
+            MoveState state = new MoveState();
+
+            float height = 0f;
+            float peak = 0f;
+            float fastest = 0f;
+            for (int tick = 0; tick < Math.round(KnockUpExample.DURATION / input.dt); tick++) {
+                out.reset();
+                group.generate(state, input, env, new MoveSettings(), out);
+                height += out.velocity.y * input.dt;
+                peak = Math.max(peak, height);
+                fastest = Math.max(fastest, Math.abs(out.velocity.y) * input.dt);
+            }
+            assertTrue(helper, "at hang " + hang + " it peaked at " + peak + ", not " + wanted,
+                    Math.abs(peak - wanted) < 0.15f);
+            // ⭐ The cost of hang, as a number rather than an adjective: the same height in the
+            // same time, bought with a faster tick at the ends. This is what "it teleports to the
+            // ground" was, and why the dial does not rest at 1.
+            EntityStudio.LOGGER.info("[es] hang {} peaks at {} and its fastest tick covers {}",
+                    hang, peak, fastest);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The handover when a layered move ends, on the authority alone.</b>
+     *
+     * <p>Reported from a world as "it teleports to the ground": a knocked-up body drawn falling
+     * smoothly, then stopping dead for a beat, then finishing the drop. A watcher's trace put the
+     * stall exactly at the frame the move ended — and a watcher has a network, a proxy and an
+     * interpolator between it and the truth, any of which could own a stall.
+     *
+     * <p>So this asks the question with all three removed. One pig, one server, one tick at a time.
+     * If the body pauses here, nothing about replication is involved and every client is drawing a
+     * pause that is really there.
+     *
+     * <h2>⚠️⚠️⚠️ Two ways this measured nothing before it measured anything</h2>
+     *
+     * <p>The first version spawned the pig twelve blocks up in an empty room, so what it recorded
+     * was a nine-block free fall ending on the floor — and it read the landing as the dropped tick
+     * it was hunting for. A fall's last step is always followed by the body not moving again.
+     *
+     * <p>The second read as a clean fall and proved nothing at all, because the move was inert:
+     * {@link GraphLayeredMove} re-resolves its graph <b>by reference every tick</b> against
+     * {@code MoveEnv.moveGraphs}, and a graph compiled into a throwaway {@link MoveGraphCache} is
+     * not in the library that resolver reads. It bound to nothing on tick two, ended itself, and
+     * left the pig falling under plain gravity — evenly, which is what a check for evenness then
+     * happily confirmed. The graph has to be <b>written where the server reads assets from</b>,
+     * which is what {@code writeHandoverGraph} does and what the multiplayer scenario already did.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void theBodyDoesNotPauseWhenTheMoveEnds(GameTestHelper helper) {
+        // ⚠️ On the floor, not in the air: the arc has to be the only thing moving the body, or a
+        // free fall it was already in is what gets measured.
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 3, 1));
+        for (int tick = 0; tick < 2; tick++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        var asset = MoveGraphResource.INSTANCE.serializeGraphResource(
+                KnockUpExample.graph().duration(0.9f).graph());
+        CompiledMoveGraph graph = new MoveGraphCache().get(HANDOVER_REF, asset);
+        assertTrue(helper, "the example compiled", graph != null);
+
+        PrefabAssets.Resolver previous = PrefabAssets.server();
+        PrefabAssets.installServer(new HandoverResolver(graph));
+        try {
+            runTheHandover(helper, pig, graph);
+        } finally {
+            PrefabAssets.installServer(previous);
+        }
+    }
+
+    private static final String HANDOVER_REF = "es:test/handover";
+
+    /** A library with exactly one movement graph in it — what the solver re-resolves every tick. */
+    private record HandoverResolver(CompiledMoveGraph graph) implements PrefabAssets.Resolver {
+        @Override
+        public CompiledMoveGraph moveGraph(String ref) {
+            return HANDOVER_REF.equals(ref) ? graph : null;
+        }
+
+        // the rest of the library, which this test has none of
+        @Override
+        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
+                net.minecraft.resources.ResourceLocation ref) {
+            return null;
+        }
+
+        @Override
+        public net.minecraft.nbt.CompoundTag blueprintEventGraph(String ref) {
+            return null;
+        }
+
+        @Override
+        public net.minecraft.nbt.CompoundTag blueprintIr(String ref) {
+            return null;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+            return null;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+            return null;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
+            return null;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+            return null;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+            return null;
+        }
+    }
+
+    private static void runTheHandover(GameTestHelper helper, Pig pig, CompiledMoveGraph graph) {
+        GraphLayeredMove move = GraphLayeredMove.of(graph);
+        move.setParameter(KnockUpExample.HEIGHT, 3f);
+        assertTrue(helper, "the pig took the move", TemporaryMovers.start(pig, move));
+
+        // ⚠️ The per-tick heights, kept rather than summarised: what is in question is whether ONE
+        // tick is missing from an otherwise even sequence, and an average cannot answer that.
+        List<Double> heights = new ArrayList<>();
+        List<Boolean> carrying = new ArrayList<>();
+        for (int tick = 0; tick < 40; tick++) {
+            ESGameTestHelpers.tick(pig);
+            heights.add(pig.getY());
+            MovementComponent lent = DrivenEntities.drivingMover(pig);
+            carrying.add(lent != null && lent.hasLayeredMovesForTest());
+        }
+
+        // the descent: from the peak until it is back on the ground
+        int peak = 0;
+        for (int i = 1; i < heights.size(); i++) {
+            if (heights.get(i) > heights.get(peak)) {
+                peak = i;
+            }
+        }
+        // ⚠️⚠️ Stop at the ground. The last step of any fall is followed by the body not moving
+        // again, and a check that does not know that reports the landing as a dropped tick — which
+        // is exactly what the first version of this did, on a fall that was in fact perfectly even.
+        int landed = heights.size() - 1;
+        for (int i = peak + 1; i < heights.size() - 1; i++) {
+            if (Math.abs(heights.get(i) - heights.get(i + 1)) < 1e-6) {
+                landed = i;
+                break;
+            }
+        }
+        double worstPause = 0;
+        double previousStep = 0;
+        int pausedAt = -1;
+        for (int i = peak + 2; i < landed; i++) {
+            double step = heights.get(i - 1) - heights.get(i);
+            if (step < 0.05 && previousStep > 0.3 && worstPause < previousStep) {
+                // it was falling fast and then barely moved: a dropped tick mid-fall
+                worstPause = previousStep;
+                pausedAt = i;
+            }
+            previousStep = step;
+        }
+        com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
+                "[es] descent per tick = {}, carrying = {}",
+                heights.subList(peak, heights.size()), carrying.subList(peak, carrying.size()));
+
+        // ⚠️⚠️ The guard that makes everything below mean something. An inert move draws a
+        // textbook gravity curve, and a check for evenness passes on it — so establish first that
+        // the arc really ran. Eighteen ticks of a 0.9s move; ten carried is well clear of both a
+        // move that bound to nothing (one) and the handful either end.
+        int carried = (int) carrying.stream().filter(Boolean::booleanValue).count();
+        assertTrue(helper, "the move actually carried the body, got " + carried + " ticks",
+                carried >= 10);
+        assertTrue(helper, "and it rose, got " + (heights.get(peak) - heights.getFirst()),
+                heights.get(peak) - heights.getFirst() > 1.5);
+
+        assertTrue(helper, "the fall has no dropped tick; it was moving " + worstPause
+                        + " a tick and then stopped, at index " + pausedAt,
+                worstPause < 0.3);
         helper.succeed();
     }
 
