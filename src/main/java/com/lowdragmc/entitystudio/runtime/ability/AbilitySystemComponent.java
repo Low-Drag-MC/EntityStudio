@@ -190,6 +190,23 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         return true;
     }
 
+    /**
+     * The two tag layers, separately — <b>for the debugger and nothing else</b>.
+     *
+     * <p>⚠️ Gameplay must never ask which layer a tag is in: {@link #hasTag} and friends merge them
+     * on purpose, because where a tag came from is a replication detail and a rule that cared would
+     * behave differently on the two sides. The debugger is the one caller that has to know, because
+     * "a client would not have been told about this one" is exactly what it has to show.
+     */
+    public GameplayTagCountContainer localTagsForDebug() {
+        return localTags;
+    }
+
+    /** @see #localTagsForDebug() */
+    public GameplayTagCountContainer replicatedTagsForDebug() {
+        return replicatedTags;
+    }
+
     /** The count of {@code tag} and everything under it, both layers together. */
     public int tagCount(@Nullable GameplayTag tag) {
         return localTags.count(tag) + replicatedTags.count(tag);
@@ -619,23 +636,42 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
      * all. An ability that never commits never pays.
      */
     public boolean canActivateAbility(int handle) {
+        return whyNotActivate(handle) == null;
+    }
+
+    /**
+     * <b>The same gate, as the reason</b> — {@code null} when it would pass.
+     *
+     * <p>⚠️⚠️ Not a second implementation: {@link #canActivateAbility} <i>is</i> this method, asked
+     * whether it found anything. Two copies of a four-way ordered check is two copies that come to
+     * disagree, and the order is the part that matters (see above).
+     *
+     * <p>The reason is for a person — the attribute debugger's ability panel, where "it is on
+     * cooldown" and "something else is blocking it" look identical from outside and are the two
+     * answers somebody is actually after.
+     */
+    @Nullable
+    public String whyNotActivate(int handle) {
         AbilitySpec spec = ability(handle);
         if (spec == null) {
-            return false;
+            return "not granted";
         }
         AbilitySettings settings = spec.def().settings();
         if (isOnCooldown(settings)) {
-            return false;
+            return "on cooldown";
         }
         if (!canAfford(settings)) {
-            return false;
+            return "cannot afford the cost";
         }
         if (!settings.activationRequirements().met(ownedTags())) {
-            return false;
+            return "tag requirements not met";
         }
         // ⚠️ Blocked by ANOTHER ability that is running and named this one's asset tags. Asked last
         // because it is the only gate that depends on what else the body is doing.
-        return !blockedAbilityTags.hasAny(settings.assetTags());
+        if (blockedAbilityTags.hasAny(settings.assetTags())) {
+            return "blocked by another ability";
+        }
+        return null;
     }
 
     /**

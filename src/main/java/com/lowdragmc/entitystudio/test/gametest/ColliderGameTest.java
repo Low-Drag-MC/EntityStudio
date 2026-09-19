@@ -164,9 +164,20 @@ public final class ColliderGameTest {
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
 
-        // the test is only worth anything where a float cannot do the job
-        assertTrue(helper, "this scene really is far from spawn (" + pig.getX() + ")",
-                Math.abs(pig.getX()) > 1_000_000 || Math.abs(pig.getZ()) > 1_000_000);
+        // The test is only worth anything where a float cannot do the job — so that is what is
+        // asserted, rather than a coordinate being past a round number.
+        //
+        // ⚠️⚠️ It used to read `|x| > 1_000_000`, and that is a proxy for the real requirement
+        // rather than the requirement. Where the harness puts a scene depends on <b>how many tests
+        // are in the suite</b>, so adding seven elsewhere moved this one to −995 406 — just inside
+        // the round number, and the test failed on its own premise while the thing it guards was
+        // perfectly fine. A float's gap out there is still 12 cm against a tolerance of one
+        // millimetre, so the test was as meaningful as ever.
+        double ulpX = Math.ulp((float) pig.getX());
+        double ulpZ = Math.ulp((float) pig.getZ());
+        assertTrue(helper, "a float cannot hold this position to the tolerance, which is the premise"
+                        + " (x=" + pig.getX() + " ulp=" + ulpX + ", z=" + pig.getZ() + " ulp=" + ulpZ + ")",
+                Math.max(ulpX, ulpZ) > 0.001);
 
         // ⚠️ Nudged onto a coordinate a float cannot hold out here, and that is the difference
         // between this test and a decorative one. Game test scenes are placed at different offsets,

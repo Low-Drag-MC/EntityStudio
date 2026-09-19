@@ -49,6 +49,7 @@ CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/EffectCodec.java
 NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsEffectNodes.java"
 ACTIVATION = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/AbilityActivation.java"
 MONTAGE_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java"
+DEBUG = "src/main/java/com/lowdragmc/entitystudio/runtime/debug/AbilityDebug.java"
 
 AGG_SUITE = "*AggregatorTest*"
 ATTR_SUITE = "*AttributeContainerTest*"
@@ -507,9 +508,11 @@ GAMETEST_MUTATIONS = [
      "        if (true) {\n            return hasCost() ? java.util.List.of(costEffect) : java.util.List.of();\n        }\n"
      "        java.util.List<String> all = new java.util.ArrayList<>(additionalCosts.size() + 1);"),
 
+    # ⚠️ Re-anchored when the gate grew a reason: canActivateAbility now delegates to
+    # whyNotActivate, so each arm returns a string rather than false. One implementation, two shapes.
     ("an ability runs when it cannot pay for itself",
      ASC,
-     "        if (!canAfford(settings)) {\n            return false;\n        }",
+     "        if (!canAfford(settings)) {\n            return \"cannot afford the cost\";\n        }",
      "        { }"),
     ("the cost is checked and never spent, so every ability is free",
      ASC,
@@ -521,11 +524,12 @@ GAMETEST_MUTATIONS = [
      "        { }"),
     ("being on cooldown does not stop an ability",
      ASC,
-     "        if (isOnCooldown(settings)) {\n            return false;\n        }",
+     "        if (isOnCooldown(settings)) {\n            return \"on cooldown\";\n        }",
      "        { }"),
     ("the activation tag requirements are ignored",
      ASC,
-     "        if (!settings.activationRequirements().met(ownedTags())) {\n            return false;\n        }",
+     "        if (!settings.activationRequirements().met(ownedTags())) {\n"
+     "            return \"tag requirements not met\";\n        }",
      "        { }"),
     ("an ability never gives back the tags it held, so one cast stops the body acting for good",
      ASC,
@@ -631,6 +635,35 @@ GAMETEST_MUTATIONS = [
      NODES,
      "                EffectDef def = resolve(source != null ? source : system, ref);",
      "                EffectDef def = resolve(system, ref);"),
+    # ---- the attribute debugger's reading -----------------------------------------------------
+    # ⚠️ What is worth breaking here is the MARKERS. The numbers are a copy of numbers that are
+    # already tested; the claims that are only made here are "a client would not have known this"
+    # and "this term came from that effect", and those are the ones that can silently invert.
+    ("a modifier forgets which effect added it, so no number can be explained",
+     FX + "ActiveEffects.java",
+     "            attributes.addModifier(effect.handle(), modifier.attribute().id(), modifier.op(), magnitude);",
+     "            attributes.addModifier(0, modifier.attribute().id(), modifier.op(), magnitude);"),
+    ("every tag is reported as replicated, so the panel claims the client knew",
+     DEBUG,
+     "            read.add(new AbilityDebugSnapshot.Tag(tag.name(), system.localTagsForDebug().count(tag), false));",
+     "            read.add(new AbilityDebugSnapshot.Tag(tag.name(), system.localTagsForDebug().count(tag), true));"),
+    ("the local and replicated tag layers are swapped",
+     DEBUG,
+     "        for (GameplayTag tag : system.localTagsForDebug().explicitTags()) {",
+     "        for (GameplayTag tag : system.replicatedTagsForDebug().explicitTags()) {"),
+    ("an attribute's aggregator is not read, so nothing is ever explained",
+     DEBUG,
+     "        Aggregator aggregator = container.modifiers(id);",
+     "        Aggregator aggregator = null;"),
+    ("the reading reports current as base, which is what a client would have said anyway",
+     DEBUG,
+     "            read.add(new AbilityDebugSnapshot.Attribute(id, container.base(id), container.current(id),",
+     "            read.add(new AbilityDebugSnapshot.Attribute(id, container.base(id), container.base(id),"),
+    ("meta and replicate are swapped on the reading",
+     DEBUG,
+     "                    def.min(), def.max(), def.meta(), def.replicate(), modifiers(container, id)));",
+     "                    def.min(), def.max(), def.replicate(), def.meta(), modifiers(container, id)));"),
+
     # ⚠️ Only the world can kill this one. The unit test hands the spec a library function directly;
     # what nothing but a real tree can check is that the NODE attaches one at all — without it every
     # conditional, additional and overflow effect falls back to the receiver's library.
