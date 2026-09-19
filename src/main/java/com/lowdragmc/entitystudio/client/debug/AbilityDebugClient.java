@@ -50,9 +50,13 @@ public final class AbilityDebugClient {
         PacketDistributor.sendToServer(new AbilityDebugPayloads.Watch(watch));
     }
 
-    /** ⚠️ Leaving a world must not leave a subscription or a stale reading behind. */
+    /**
+     * ⚠️ Leaving a world must not leave a subscription, a stale reading, or a window describing a
+     * body that no longer exists.
+     */
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         AbilityDebugReceiver.reset();
+        AttributeDebuggerWindow.closeAll();
     }
 }

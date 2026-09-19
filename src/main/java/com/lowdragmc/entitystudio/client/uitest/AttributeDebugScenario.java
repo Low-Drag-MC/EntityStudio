@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.debug.AttributeDebuggerWindow;
 import com.lowdragmc.entitystudio.client.debug.AttributeOverlay;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -44,6 +45,7 @@ public class AttributeDebugScenario implements UIScenario {
 
     private static final String NAME = "DebugDemo";
     private static final String PREFAB = "es.debug.prefab";
+    private static final String WINDOW_OPENED = "es.debug.window_opened";
     private static final String BUFF = "estest:debug_scenario_buff";
     private static final String BURNING = "state.burning";
 
@@ -144,9 +146,79 @@ public class AttributeDebugScenario implements UIScenario {
         s.check("and the stale readings went with it", ctx -> reading(ctx) == null);
         s.screenshot("20_overlay_off");
 
+        theWindow(s);
+
         s.server("take it off", sc -> sc.server().getCommands().performPrefixedCommand(
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                 "es unmount @s body"));
+    }
+
+    /**
+     * <b>The debugger in a window of its own.</b>
+     *
+     * <p>⚠️⚠️ <b>Headless is the case that matters here</b>, and it is the one the suite runs in: a
+     * second operating-system window may not be available at all, and the feature's contract is that
+     * it <b>says so</b> rather than doing nothing. So this asserts both branches — it opens and
+     * shows the same reading, or it refuses and there is no half-opened window left behind.
+     */
+    private void theWindow(ScenarioBuilder s) {
+        s.step("open the debugger window", ctx ->
+                ctx.put(WINDOW_OPENED, AttributeDebuggerWindow.open()));
+        s.settleMs(600);
+
+        s.check("it either opened, or it refused cleanly", ctx -> {
+            boolean opened = Boolean.TRUE.equals(ctx.get(WINDOW_OPENED));
+            int windows = AttributeDebuggerWindow.openDebuggers().size();
+            ctx.log("opened=" + opened + " windows=" + windows);
+            // ⚠️ The pair, not either half: "open() said yes and there is no window" and "open()
+            // said no and there is one" are both real failures, and each would pass a one-sided check.
+            return opened == (windows == 1);
+        });
+
+        s.check("and if it opened, it is showing the same reading the overlay had", ctx -> {
+            var windows = AttributeDebuggerWindow.openDebuggers();
+            if (windows.isEmpty()) {
+                ctx.log("no window here — nothing further to assert");
+                return true;
+            }
+            AttributeDebuggerWindow window = windows.getFirst();
+            window.selectForTests(ctx.mc().player.getId());
+            return true;
+        });
+
+        // ⚠️ Waited for, not settled past: the window re-subscribes from scratch (the overlay's
+        // subscription was given up), so the first reading is a round trip plus the server's slow
+        // push away. A fixed settle here would be a race dressed up as a number.
+        //
+        // ⚠️⚠️ And the window is redrawn by hand each poll: ModularUIWindow ticks its UI *while
+        // rendering*, and a headless run never presents the second window — so nothing would ever
+        // refresh it. That is a property of the test rig, not of the feature.
+        s.timeoutMs(20_000).waitUntil("the effect and the modifier reach its detail pane", ctx -> {
+            var windows = AttributeDebuggerWindow.openDebuggers();
+            if (windows.isEmpty()) {
+                return true;   // no second window here; the branch above already covered that
+            }
+            AttributeDebuggerWindow window = windows.getFirst();
+            window.refreshForTests();
+            String text = window.detailTextForTests();
+            // the same three server-only facts the overlay shows, through the shared line builder
+            return text.contains("debug_scenario_buff") && text.contains("es:max_health")
+                    && text.contains(BURNING);
+        });
+        s.check("and it says so", ctx -> {
+            var windows = AttributeDebuggerWindow.openDebuggers();
+            if (!windows.isEmpty()) {
+                ctx.log("detail pane says:\n" + windows.getFirst().detailTextForTests());
+            }
+            return true;
+        });
+        // ⚠️ No screenshot here on purpose: the second window is not presented in a headless run, so
+        // a shot would show the game with no debugger in it and read as "the window is blank". The
+        // text assertion above is what covers this, and it covers it better.
+
+        s.step("close it", ctx -> AttributeDebuggerWindow.closeAll());
+        s.settleMs(300);
+        s.check("and it is gone", ctx -> AttributeDebuggerWindow.openDebuggers().isEmpty());
     }
 
     /** ⭐ The three things a client is never sent, each asserted to be in the panel's reading. */

@@ -34,6 +34,7 @@ public class ClientCommands {
                 (LiteralArgumentBuilder<S>) exampleCommand(),
                 (LiteralArgumentBuilder<S>) spikesCommand(),
                 (LiteralArgumentBuilder<S>) feetLogCommand(),
+                (LiteralArgumentBuilder<S>) debuggerCommand(),
                 (LiteralArgumentBuilder<S>) createLiteral("entitystudio_editor").executes(context -> {
                     if (Platform.getMinecraftServer() != null && !Platform.getMinecraftServer().isSingleplayer()) {
                         context.getSource().sendFailure(Component.literal("This command can only be used in singleplayer"));
@@ -57,6 +58,24 @@ public class ClientCommands {
                     return 1;
                 })
         );
+    }
+
+    /**
+     * {@code /entitystudio_debugger} — the attribute debugger, in a window of its own.
+     *
+     * <p>⚠️ Says so when it cannot open one. A second operating-system window is not guaranteed
+     * (headless, or a platform that refuses), and a command that did nothing would be
+     * indistinguishable from a broken one. {@code F3 + E} is the overlay that needs no window.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> debuggerCommand() {
+        return createLiteral("entitystudio_debugger").executes(context -> {
+            if (com.lowdragmc.entitystudio.client.debug.AttributeDebuggerWindow.open()) {
+                return 1;
+            }
+            context.getSource().sendFailure(Component.literal(
+                    "[es] no second window is available here — press F3+E for the overlay instead"));
+            return 0;
+        });
     }
 
     /** {@code /entitystudio_feetlog [seconds]} — see {@link FeetLog}. */
