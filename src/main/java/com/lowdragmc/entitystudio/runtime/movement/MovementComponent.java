@@ -1792,6 +1792,24 @@ public abstract class MovementComponent extends ESComponent
         lerpYRot = yRot;
         lerpSteps = Math.max(1, steps);
         notePositionReplicated();
+        if (predictingItsOwnArc()) {
+            // ⚠️⚠️⚠️ Deliberately NOT taken. This packet describes where the body was when the
+            // server sent it — one update interval ago — and this copy has been computing the same
+            // arc forward from the last one. Taking the position would drag it BACK to that moment,
+            // and the next tick would predict forward again: measured, a body oscillating between
+            // −55.64 and −57.30 on a rise, which is what "it jitters" was.
+            //
+            // The offset machinery cannot save it either, and the reason is worth stating: that
+            // offset decays toward the packet, which is right when the prediction was WRONG and
+            // exactly wrong when the prediction was merely NEWER. The two cases are the same
+            // arithmetic and opposite intentions.
+            //
+            // ⭐ So the packet reconciles rather than overrides — Unreal's forward-predicted proxy,
+            // where authority state is compared against the frame it belongs to instead of being
+            // written over the current one. What bounds the drift is not a tolerance anybody had to
+            // pick: a layered move ends, and the next packet after it lands normally.
+            return;
+        }
         double wasX = entity.getX();
         double wasY = entity.getY();
         double wasZ = entity.getZ();
@@ -1799,6 +1817,21 @@ public abstract class MovementComponent extends ESComponent
         noteVisualDisplacement(entity, wasX, wasY, wasZ);
         // rotation keeps the interpolation: nothing computes an angular velocity yet, so there is
         // nothing to carry it forward with and the packet really is the only source
+    }
+
+    /**
+     * Whether this copy is computing the body's path itself right now, rather than being told it.
+     *
+     * <p>⚠️ All three terms matter. A proxy — an autonomous copy has already returned above. Set to
+     * predict, because {@link ProxyNetworkLod#INTERPOLATED} means "do not". And <b>actually running
+     * a layered move</b>, which is the only thing this copy can compute without the input it is
+     * never sent: a mode reacting to steering it cannot see is a guess, and a guess has no business
+     * refusing the server's answer.
+     */
+    private boolean predictingItsOwnArc() {
+        return role == MovementRole.SIMULATED
+                && proxyNetworkLod == ProxyNetworkLod.FORWARD_PREDICT
+                && hasLayeredMoves();
     }
 
     /** One step of the rotation interpolation. Position is already where the server said. */

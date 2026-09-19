@@ -67,6 +67,7 @@ public class MpProxyArcScenario implements MPScenario {
     private static final String BIGGEST_STEP = "es.mp.arc.biggest_step";
     private static final String STALLED = "es.mp.arc.stalled";
     private static final String SAW_MOVER = "es.mp.arc.saw_mover";
+    private static final String TRACE = "es.mp.arc.trace";
 
     @Override
     public void configure(MPScenarioOptions options) {
@@ -175,6 +176,7 @@ public class MpProxyArcScenario implements MPScenario {
                 ctx.put(DRAWN, new ArrayList<Double>());
                 ctx.put(BIGGEST_STEP, 0.0);
                 ctx.put(STALLED, 0);
+                ctx.put(TRACE, new ArrayList<String>());
                 ctx.put(SAW_MOVER, "none the whole way");
             });
             // ⚠️ Every FRAME, not every N milliseconds. What a person sees is frames, and a window
@@ -198,6 +200,13 @@ public class MpProxyArcScenario implements MPScenario {
                         }
                     }
                     drawn.add(height);
+                    // ⚠️ The diagnostic that separates the three links in the chain: does the body
+                    // advance every tick (is prediction running), does the renderer have anything to
+                    // interpolate across (yOld != y), and is the smoothing carrying anything.
+                    ctx.<List<String>>get(TRACE).add(String.format("y=%.3f old=%.3f span=%.3f off=%.3f",
+                            pig.getY(), pig.yOld, pig.getY() - pig.yOld,
+                            com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset
+                                    .of(pig, 1f).y));
                     MovementComponent mover = proxyMover(ctx);
                     if (mover != null) {
                         ctx.put(SAW_MOVER, mover.role() + "/" + mover.proxyNetworkLod()
@@ -214,6 +223,8 @@ public class MpProxyArcScenario implements MPScenario {
                         + " blocks, biggest single-frame jump " + ctx.<Double>get(BIGGEST_STEP)
                         + ", frames it did not move at all " + ctx.<Integer>get(STALLED)
                         + " of " + FRAMES_PER_FLIGHT + ", mover on this side: " + ctx.<String>get(SAW_MOVER));
+                ctx.log("trace: " + String.join(" | ",
+                        ctx.<List<String>>get(TRACE).subList(0, Math.min(14, ctx.<List<String>>get(TRACE).size()))));
                 // Loose on purpose: the window is frames and the flight is seconds, so how much of
                 // the arc it covers depends on the frame rate. What must be true is that this client
                 // saw it leave the ground.
@@ -235,6 +246,30 @@ public class MpProxyArcScenario implements MPScenario {
             // ⚠️ The level this HALF asked for, not a fixed one: the point of running both is
             // that each half is what it says it is, and a check hard-coded to one of them goes red
             // on the other for a reason that has nothing to do with the code under test.
+            // ⭐⭐ The reading that "it jitters" turned out to be. A body on the way up that is
+            // drawn going DOWN is not smoothing and not lag: it is this copy predicting forward and
+            // then being dragged back to where a packet says it was an update interval ago. It was
+            // measured at 1.66 blocks of backwards travel on a rise before the packet stopped
+            // overriding a predicted arc.
+            //
+            // ⚠️ Logged for both levels and only asserted for the one that claims to fix it:
+            // INTERPOLATED does not predict, so it has nothing to be dragged back from, and holding
+            // it to this would be asserting something it never promised.
+            b.check("the drawn body does not travel backwards while it rises", ctx -> {
+                List<Double> path = ctx.get(DRAWN);
+                double worstBackwards = 0;
+                double peak = path.isEmpty() ? 0 : path.getFirst();
+                for (double y : path) {
+                    if (y > peak) {
+                        peak = y;
+                    } else if (peak - y > worstBackwards && peak < rise(path) * 0.6 + path.getFirst()) {
+                        // only while still climbing: coming down is not going backwards
+                        worstBackwards = peak - y;
+                    }
+                }
+                ctx.log(lod + ": worst backwards travel on the way up = " + worstBackwards);
+                return lod != ProxyNetworkLod.FORWARD_PREDICT || worstBackwards < 0.35;
+            });
             b.check("and this half ran as " + lod, ctx ->
                     ("" + ctx.<String>get(SAW_MOVER)).contains(lod.name()));
         });
