@@ -171,6 +171,24 @@ public final class SwordInputExample {
                         @Nullable String heavyActionRef, String dodgeActionRef) {
     }
 
+    /**
+     * Seconds the knock-up arc lasts.
+     *
+     * <p>⚠️⚠️ <b>This is the number that decides how it feels, and it is not a smoothing setting.</b>
+     * A knock-up of this height takes the same path however long it is given; what changes is how
+     * fast the body travels it. At 0.9 the peak is about 1.1 blocks per tick, and a simulation that
+     * advances twenty times a second draws that as roughly three frames per tick with a third of a
+     * block between them — which reads as coarse no matter how good the interpolation is. At 1.8 it
+     * is half that and the same arc reads as floaty.
+     *
+     * <p>⚠️ So a report of "the knock-up is not smooth" has two quite different possible answers,
+     * and they get confused constantly: the drawing being wrong (a bug), or the body simply moving
+     * fast (this number). {@code es_launch} uses <b>four</b> seconds because it is a measurement
+     * fixture, which is why the pig there looks far smoother than anything in combat does — it is
+     * four times slower, not better drawn.
+     */
+    public static final float KNOCK_UP_SECONDS = 1.8f;
+
     public static final String DRAW_KEY = "key.keyboard.r";
     public static final String ATTACK_KEY = "key.mouse.left";
     public static final String HEAVY_KEY = "key.mouse.right";
@@ -377,7 +395,7 @@ public final class SwordInputExample {
         // the victim is staggered rather than removed.
         String knockUp = CharacterExample.writeAsset(MoveGraphResource.INSTANCE, "SwordKnockUp",
                 MoveGraphResource.INSTANCE.serializeGraphResource(
-                        KnockUpExample.graph().duration(0.9f).graph()));
+                        KnockUpExample.graph().duration(KNOCK_UP_SECONDS).graph()));
         notifyBlock(model, montages, light, window, buffer, knockUp, y);
         y += 1400;
         bufferBlock(model, buffer, y);

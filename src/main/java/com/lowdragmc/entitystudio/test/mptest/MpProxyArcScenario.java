@@ -68,6 +68,7 @@ public class MpProxyArcScenario implements MPScenario {
     private static final String STALLED = "es.mp.arc.stalled";
     private static final String SAW_MOVER = "es.mp.arc.saw_mover";
     private static final String TRACE = "es.mp.arc.trace";
+    private static final String LAST_FRAME = "es.mp.arc.last_frame";
 
     @Override
     public void configure(MPScenarioOptions options) {
@@ -177,6 +178,7 @@ public class MpProxyArcScenario implements MPScenario {
                 ctx.put(BIGGEST_STEP, 0.0);
                 ctx.put(STALLED, 0);
                 ctx.put(TRACE, new ArrayList<String>());
+                ctx.put(LAST_FRAME, -1);
                 ctx.put(SAW_MOVER, "none the whole way");
             });
             // ⚠️ Every FRAME, not every N milliseconds. What a person sees is frames, and a window
@@ -185,6 +187,15 @@ public class MpProxyArcScenario implements MPScenario {
             b.timeoutMs(20_000).waitUntil("a flight's worth of frames", ctx -> {
                 Entity pig = clientPig(ctx);
                 List<Double> drawn = ctx.get(DRAWN);
+                // ⚠️⚠️⚠️ ONE SAMPLE PER RENDERED FRAME. A poll is not a frame: the runner polls far
+                // faster than the client draws, so without this the same frame is recorded several
+                // times over and every repeat counts as "it did not move". Every smoothness number
+                // this scenario produced before this line was measuring the polling rate.
+                int frame = com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame();
+                if (frame == ctx.<Integer>get(LAST_FRAME)) {
+                    return drawn.size() >= FRAMES_PER_FLIGHT;
+                }
+                ctx.put(LAST_FRAME, frame);
                 if (pig != null) {
                     // ⚠️⚠️ The DRAWN height, not the tick height. `getY()` changes twenty times a
                     // second whatever the frame rate, so counting frames in which it did not change
@@ -203,10 +214,9 @@ public class MpProxyArcScenario implements MPScenario {
                     // ⚠️ The diagnostic that separates the three links in the chain: does the body
                     // advance every tick (is prediction running), does the renderer have anything to
                     // interpolate across (yOld != y), and is the smoothing carrying anything.
-                    ctx.<List<String>>get(TRACE).add(String.format("y=%.3f old=%.3f span=%.3f off=%.3f",
-                            pig.getY(), pig.yOld, pig.getY() - pig.yOld,
-                            com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset
-                                    .of(pig, 1f).y));
+                    // ⚠️ The DRAWN height per frame, which is what a person sees — the same number
+                    // the checks use, so the trace and the verdict cannot disagree.
+                    ctx.<List<String>>get(TRACE).add(String.format("%.3f", height));
                     MovementComponent mover = proxyMover(ctx);
                     if (mover != null) {
                         ctx.put(SAW_MOVER, mover.role() + "/" + mover.proxyNetworkLod()
