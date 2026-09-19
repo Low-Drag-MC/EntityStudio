@@ -26,7 +26,8 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An ability is a document, and its editor is two panes</b> — doc 33 §14.
+ * <b>An ability is a document, and its editor is two panes</b> — doc 33 §13.8, and §14.4 for the
+ * close.
  *
  * <p>What this pins is the thing no unit test can: that double-clicking an {@code es_ability} opens
  * a graph <b>and</b> a Details pane beside it, that the pane is the ability's class defaults rather

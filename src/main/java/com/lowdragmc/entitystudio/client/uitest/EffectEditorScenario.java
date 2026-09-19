@@ -25,7 +25,7 @@ import java.util.List;
 
 /**
  * <b>The effect editor's two things an author actually clicks</b> — and both were broken when one
- * did (doc 33 §15).
+ * did (doc 33 §14).
  *
  * <ol>
  *   <li><b>Add on a tag row did nothing.</b> The modifier's {@code Only When} source and target tag

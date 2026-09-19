@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 
 /**
  * <b>The Gameplay Ability editor</b> — Unreal's ability Blueprint editor, in the two panes that
- * matter (doc 33 §14):
+ * matter (doc 33 §13.8):
  *
  * <pre>
  * ┌────────────────────────────────────┬──────────────┐
