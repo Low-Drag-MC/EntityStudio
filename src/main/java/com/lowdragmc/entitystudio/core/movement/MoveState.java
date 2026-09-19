@@ -355,6 +355,15 @@ public final class MoveState {
         if (!sameLayered(layered, other.layered)) {
             return false;
         }
+        // ⚠️⚠️⚠️ And the modifiers, for the reason stated above about layered moves — the two
+        // lists have exactly the same standing. Left out, a client carrying a slow the server does
+        // not (or the other way round) compares as IDENTICAL, so the correction that would fix it
+        // is never sent and the body runs at the wrong speed for as long as the modifier lasts.
+        // It was left out once: `copyFrom` was updated and this was not, which is precisely the
+        // disagreement about "what a state is" that this javadoc warns against.
+        if (!modifiers.matches(other.modifiers)) {
+            return false;
+        }
         int width = Math.max(blocks.length, other.blocks.length);
         for (int i = 0; i < width; i++) {
             MoveStateBlock mine = i < blocks.length ? blocks[i] : null;

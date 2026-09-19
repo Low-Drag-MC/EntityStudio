@@ -289,6 +289,52 @@ class MovementModifierTest {
                 "the snapshot kept its own");
     }
 
+    /**
+     * ⭐⭐⭐ <b>Two states that differ only in their modifiers are not the same state.</b>
+     *
+     * <p>{@code MoveState.matches} is what decides whether a replay reproduced a tick, and so
+     * whether a correction is needed. This was missed once — {@code copyFrom} was taught about
+     * modifiers and {@code matches} was not — and the consequence is the quiet kind: a client
+     * carrying a slow the server does not compares as <b>identical</b>, no correction is ever
+     * sent, and the body runs at the wrong speed for as long as the modifier lasts.
+     */
+    @Test
+    void aStateDifferingOnlyInItsModifiersIsNotAMatch() {
+        MoveState plain = new MoveState();
+        MoveState slowed = new MoveState();
+        assertTrue(plain.matches(slowed), "two fresh states are the same");
+
+        slowed.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        assertFalse(plain.matches(slowed), "a queued modifier is already a difference");
+
+        plain.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        assertTrue(plain.matches(slowed), "and the same one on both sides is not");
+
+        // the clock counts too: one that will expire a tick earlier is a different state
+        plain.modifiers.flush(DT, contextFor(plain));
+        assertFalse(plain.matches(slowed), "different elapsed is a difference");
+    }
+
+    /**
+     * ⚠️ But a handle is not part of the comparison. Handles are minted locally, so the same
+     * modifier legitimately has different ones on each machine — comparing them would report a
+     * mismatch on every tick and correct for ever.
+     */
+    @Test
+    void handlesAreNotPartOfTheComparison() {
+        MoveState left = new MoveState();
+        MoveState right = new MoveState();
+        // drive one group's handle counter forward so the two mint different numbers
+        right.modifiers.queue(ScaledSpeedModifier.of(1f, -1f).tagged("throwaway"));
+        right.modifiers.cancelByTag("throwaway");
+
+        left.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        right.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
+        assertNotEquals(left.modifiers.queuedCount(), 0);
+        assertTrue(left.matches(right),
+                "the same modifier with a different local handle is still the same modifier");
+    }
+
     /** ⚠️ A count read off a packet is a number an attacker chooses. */
     @Test
     void theGroupRefusesMoreThanItsLimit() {

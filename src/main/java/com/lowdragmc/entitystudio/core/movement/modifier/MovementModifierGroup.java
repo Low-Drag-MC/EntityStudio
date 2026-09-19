@@ -168,6 +168,45 @@ public final class MovementModifierGroup {
         }
     }
 
+    /**
+     * Exact equality, for {@code MoveState.matches} — "did the replay reproduce this".
+     *
+     * <p>⚠️ Both lists and their clocks. A modifier with a different {@code elapsed} is a
+     * modifier that will expire on a different tick, which is a divergence that only shows up
+     * later and is then impossible to trace back to here.
+     *
+     * <p>⚠️⚠️ Handles are deliberately NOT compared: they are minted locally, so the same
+     * modifier legitimately has different handles on the client and the server, and comparing
+     * them would report every modifier as a mismatch on every tick.
+     */
+    public boolean matches(MovementModifierGroup other) {
+        return other != null
+                && sameList(active, other.active)
+                && sameList(queued, other.queued);
+    }
+
+    private boolean sameList(List<MovementModifier> ours, List<MovementModifier> theirs) {
+        if (ours.size() != theirs.size()) {
+            return false;
+        }
+        for (int i = 0; i < ours.size(); i++) {
+            MovementModifier a = ours.get(i);
+            MovementModifier b = theirs.get(i);
+            if (a.type() != b.type() || a.duration != b.duration || a.elapsed != b.elapsed) {
+                return false;
+            }
+            payload.clear();
+            a.write(payload);
+            byte[] left = payload.toByteArray();
+            payload.clear();
+            b.write(payload);
+            if (!java.util.Arrays.equals(left, payload.toByteArray())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public void clear() {
         active.clear();
         queued.clear();
