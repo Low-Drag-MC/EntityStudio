@@ -40,5 +40,25 @@ public enum ProxyNetworkLod {
      * answer for a body whose movement is mostly steering: predicting with no input would guess
      * wrong every tick and be corrected every packet, which reads worse than lag.
      */
-    INTERPOLATED
+    INTERPOLATED;
+
+    /**
+     * What a mover takes when nobody says otherwise.
+     *
+     * <p>⚠️ A setting rather than a constant because Unreal makes it one — {@code
+     * SimulatedProxyNetworkLOD} lives in {@code DefaultNetworkPrediction.ini}, not in code. It is
+     * also what lets {@code MpProxyArcScenario} run the same flight both ways in one session, which
+     * is the only way a claim about one being smoother than the other can be a measurement rather
+     * than an impression.
+     */
+    private static volatile ProxyNetworkLod defaultLod = FORWARD_PREDICT;
+
+    public static ProxyNetworkLod defaultLod() {
+        return defaultLod;
+    }
+
+    /** ⚠️ Takes effect the next time a copy takes up a role, not on movers that already have one. */
+    public static void setDefaultLod(ProxyNetworkLod lod) {
+        defaultLod = lod;
+    }
 }

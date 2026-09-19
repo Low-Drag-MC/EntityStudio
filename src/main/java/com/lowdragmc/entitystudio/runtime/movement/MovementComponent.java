@@ -2026,7 +2026,7 @@ public abstract class MovementComponent extends ESComponent
         this.proxyNetworkLod = lod;
     }
 
-    private ProxyNetworkLod proxyNetworkLod = ProxyNetworkLod.FORWARD_PREDICT;
+    private ProxyNetworkLod proxyNetworkLod = ProxyNetworkLod.defaultLod();
 
     /**
      * Carries the entity forward by the velocity it already has — <b>no mode, no intent, no

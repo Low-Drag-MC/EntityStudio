@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.ProxyNetworkLod;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
@@ -118,8 +119,22 @@ public class MpProxyArcScenario implements MPScenario {
                 })
                 .screenshot("60_before_the_throw"));
 
-        for (int throwIndex = 0; throwIndex < THROWS; throwIndex++) {
-            throwOnce(s, throwIndex);
+        // ⚠️⚠️ <b>Both levels, in one run, on the same flight.</b> Without this the scenario can
+        // say "the new path is active" and nothing more — which is exactly as far as it got the
+        // first time, and left "is it actually smoother" resting on somebody's impression. The two
+        // halves are separated only by which level the proxies take, so anything that differs
+        // between them is that and nothing else.
+        for (ProxyNetworkLod lod : new ProxyNetworkLod[]{
+                ProxyNetworkLod.INTERPOLATED, ProxyNetworkLod.FORWARD_PREDICT}) {
+            // ⚠️ On every process. The default is read when a copy takes up a role, and the copy
+            // that matters is on the watcher — but the server builds movers too and a scenario that
+            // set this in one place would be comparing two different arrangements.
+            s.allClients("watch the next flights as " + lod, b -> b
+                    .step("set the level", ctx -> ProxyNetworkLod.setDefaultLod(lod)));
+            s.server("and the server agrees about it", sc -> ProxyNetworkLod.setDefaultLod(lod));
+            for (int throwIndex = 0; throwIndex < THROWS; throwIndex++) {
+                throwOnce(s, lod, throwIndex);
+            }
         }
     }
 
@@ -132,8 +147,8 @@ public class MpProxyArcScenario implements MPScenario {
      * reading is taken — and the reading belongs there anyway, because what is in question is what
      * the client <b>draws</b>.
      */
-    private void throwOnce(MPScenarioBuilder s, int index) {
-        s.server("throw it, " + (index + 1) + " of " + THROWS, sc -> {
+    private void throwOnce(MPScenarioBuilder s, ProxyNetworkLod lod, int index) {
+        s.server("throw it as " + lod + ", " + (index + 1) + " of " + THROWS, sc -> {
             Entity pig = sc.server().overworld().getEntity(sc.<Integer>get(PIG));
             if (pig == null) {
                 return;
@@ -155,7 +170,7 @@ public class MpProxyArcScenario implements MPScenario {
             sc.log("threw it: started=" + TemporaryMovers.start(pig, move));
         });
 
-        s.client(EsMpStage.WATCHER, "what the watcher draws, flight " + (index + 1), b -> {
+        s.client(EsMpStage.WATCHER, "what the watcher draws as " + lod + ", flight " + (index + 1), b -> {
             b.step("open a window on the flight", ctx -> {
                 ctx.put(DRAWN, new ArrayList<Double>());
                 ctx.put(BIGGEST_STEP, 0.0);
@@ -191,10 +206,11 @@ public class MpProxyArcScenario implements MPScenario {
                 }
                 return drawn.size() >= FRAMES_PER_FLIGHT;
             });
-            b.screenshot("6" + (index + 1) + "_mid_flight");
+            b.screenshot("6" + (lod == ProxyNetworkLod.INTERPOLATED ? "0" : "1")
+                    + (index + 1) + "_" + lod + "_mid_flight");
             b.check("the pig was thrown, seen from here", ctx -> {
                 double rise = rise(ctx.get(DRAWN));
-                ctx.log("flight " + (index + 1) + ": the watcher drew a rise of " + rise
+                ctx.log(lod + " flight " + (index + 1) + ": the watcher drew a rise of " + rise
                         + " blocks, biggest single-frame jump " + ctx.<Double>get(BIGGEST_STEP)
                         + ", frames it did not move at all " + ctx.<Integer>get(STALLED)
                         + " of " + FRAMES_PER_FLIGHT + ", mover on this side: " + ctx.<String>get(SAW_MOVER));
@@ -216,8 +232,11 @@ public class MpProxyArcScenario implements MPScenario {
             // what they are looking at. A proxy holding the last replicated velocity is carried by
             // something arriving every third tick; one running the arc has a fresh position every
             // frame.
-            b.check("it is being predicted here rather than only interpolated", ctx ->
-                    ("" + ctx.<String>get(SAW_MOVER)).contains("FORWARD_PREDICT"));
+            // ⚠️ The level this HALF asked for, not a fixed one: the point of running both is
+            // that each half is what it says it is, and a check hard-coded to one of them goes red
+            // on the other for a reason that has nothing to do with the code under test.
+            b.check("and this half ran as " + lod, ctx ->
+                    ("" + ctx.<String>get(SAW_MOVER)).contains(lod.name()));
         });
 
         s.serverSettle(30);   // let it land and the lent mover go back before the next throw
