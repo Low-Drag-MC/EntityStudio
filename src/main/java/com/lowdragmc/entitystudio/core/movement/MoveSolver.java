@@ -181,6 +181,38 @@ public final class MoveSolver {
         return null;
     }
 
+    /**
+     * <b>Enters a mode properly</b> — with the {@code onExit}/{@code onEnter} the modes are
+     * entitled to.
+     *
+     * <p>⚠️⚠️⚠️ For callers that changed {@link MoveState#modeId} by writing it, which an instant
+     * effect does ({@code ApplyVelocityEffect.forceMode}, {@code JumpImpulseEffect}). Writing the
+     * field alone <b>skips both hooks</b>: the mode being left never tidies up and the mode being
+     * entered never initialises, so a body launched out of walking keeps whatever the walking mode
+     * had cached about its floor. Unreal has the same seam and closes it in
+     * {@code UpdateWorkingStateFromSyncState}, which notices the sync state's mode no longer
+     * matches the machine's and calls {@code SetModeImmediately}.
+     *
+     * <p>{@code state.modeId} is expected to already hold the <i>new</i> id; {@code from} is what
+     * it held before. Does nothing when they are the same.
+     */
+    public static void enterModeAfterWrite(MoveState state, ModeTable modes, String from,
+                                           boolean reenter) {
+        if (!reenter && (from == null || from.equals(state.modeId))) {
+            return;
+        }
+        // a re-entry leaves and enters the same mode, which is the whole content of one
+        String left = from == null ? state.modeId : from;
+        MovementMode leaving = modes.get(left);
+        if (leaving != null) {
+            leaving.onExit(state, state.modeId);
+        }
+        MovementMode entering = modes.get(state.modeId);
+        if (entering != null) {
+            entering.onEnter(state, left);
+        }
+    }
+
     private static void switchMode(MoveState state, ModeTable modes, String next) {
         MovementMode from = modes.get(state.modeId);
         MovementMode to = modes.get(next);

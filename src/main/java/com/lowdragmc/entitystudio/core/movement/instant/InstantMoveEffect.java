@@ -79,6 +79,17 @@ public abstract class InstantMoveEffect {
          */
         void teleportTo(double x, double y, double z);
 
+        /**
+         * Asks for the movement mode's {@code onExit}/{@code onEnter} to run even though the id
+         * did not change — Unreal's {@code bShouldReenter}.
+         *
+         * <p>⚠️ A channel rather than something the effect can do itself, because an effect
+         * changes the mode by <b>writing the id</b> and the hooks are fired afterwards by whoever
+         * is driving the tick, from a comparison of before and after. A re-entry is by definition
+         * invisible to that comparison, so it has to be said out loud.
+         */
+        void reenterMode();
+
         MoveEnv env();
 
         MoveSettings settings();

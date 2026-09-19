@@ -158,6 +158,121 @@ public final class InstantEffectGameTest {
     }
 
     /**
+     * ⭐⭐⭐ <b>An effect that changes the mode runs the mode's own enter and exit hooks.</b>
+     *
+     * <p>An instant effect changes the mode by <b>writing {@code state.modeId}</b>, and the
+     * solver's {@code switchMode} — the only thing that fires {@code onExit}/{@code onEnter} — is
+     * reached from the transition rules and from a mode's own request, neither of which is
+     * involved here. So the hooks were skipped: the mode being left never tidied up and the mode
+     * being entered never initialised. Unreal has the same seam and closes it in
+     * {@code UpdateWorkingStateFromSyncState}.
+     *
+     * <p>⚠️⚠️ On a mover with <b>two modes of its own and no transition rules</b>, not on the stock
+     * character. The first version used the character's modes and read {@code es:falling} where it
+     * expected {@code es:flying} — which was the transition rules doing their job, exactly as
+     * {@code ChangeModeEffect} documents ("a request, not a lock"). A test of the hooks must not
+     * also be a test of the rules, or it cannot tell a missing hook from a rule disagreeing.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void changingModeRunsTheModesOwnHooks(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 4, 1));
+        HookRecordingMover mover = new HookRecordingMover();
+        mover.setTarget(new com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget(entity));
+
+        mover.tickMovement();
+        assertEq(helper, "it starts in the first mode", HookRecordingMover.FIRST, mover.modeId());
+        ENTERED.setLength(0);
+        EXITED.setLength(0);
+
+        assertTrue(helper, "queued", mover.queueNextMode(HookRecordingMover.SECOND));
+        mover.tickMovement();
+
+        assertEq(helper, "the body is in the mode it was sent to",
+                HookRecordingMover.SECOND, mover.modeId());
+        assertEq(helper, "the mode it left was told so", HookRecordingMover.FIRST, EXITED.toString());
+        assertEq(helper, "and the mode it entered was told so",
+                HookRecordingMover.SECOND, ENTERED.toString());
+
+        // ⭐ And a re-entry, which the before/after comparison cannot see on its own
+        ENTERED.setLength(0);
+        EXITED.setLength(0);
+        assertTrue(helper, "re-entry queued",
+                mover.queueNextMode(HookRecordingMover.SECOND, true));
+        mover.tickMovement();
+        assertEq(helper, "re-entering leaves the mode", HookRecordingMover.SECOND, EXITED.toString());
+        assertEq(helper, "and enters it again", HookRecordingMover.SECOND, ENTERED.toString());
+        helper.succeed();
+    }
+
+    private static final StringBuilder ENTERED = new StringBuilder();
+    private static final StringBuilder EXITED = new StringBuilder();
+
+    /** Two modes, no transition rules — so what happens is the effect and the hooks, nothing else. */
+    private static final class HookRecordingMover extends MovementComponent {
+        static final String FIRST = "test:first";
+        static final String SECOND = "test:second";
+
+        @Override
+        public String type() {
+            return "test_hook_recording_movement";
+        }
+
+        @Override
+        protected com.lowdragmc.entitystudio.core.movement.ModeTable buildModes(
+                com.lowdragmc.entitystudio.core.movement.ModeTable table) {
+            return table.put(recording(FIRST)).put(recording(SECOND)).starting(FIRST);
+        }
+    }
+
+    private static com.lowdragmc.entitystudio.core.movement.MovementMode recording(String id) {
+        return new com.lowdragmc.entitystudio.core.movement.MovementMode() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public boolean isFlying() {
+                return true;   // no gravity, no floor: nothing to make a rule want another mode
+            }
+
+            @Override
+            public void generateMove(com.lowdragmc.entitystudio.core.movement.MoveState state,
+                                     com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                                     com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                                     com.lowdragmc.entitystudio.core.movement.MoveSettings settings,
+                                     com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+            }
+
+            @Override
+            public void simulate(com.lowdragmc.entitystudio.core.movement.MoveState state,
+                                 com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                                 com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                                 com.lowdragmc.entitystudio.core.movement.MoveSettings settings,
+                                 com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
+                                 com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
+                                 com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult sweep) {
+            }
+
+            @Override
+            public void onEnter(com.lowdragmc.entitystudio.core.movement.MoveState state,
+                                String from) {
+                ENTERED.setLength(0);
+                ENTERED.append(id);
+            }
+
+            @Override
+            public void onExit(com.lowdragmc.entitystudio.core.movement.MoveState state,
+                               String to) {
+                EXITED.setLength(0);
+                EXITED.append(id);
+            }
+        };
+    }
+
+    /**
      * ⚠️ A proxy refuses. It does not simulate its own movement, so an effect applied there would
      * be overwritten by the next packet — and under forward prediction it would be applied twice,
      * once locally and once in the state that arrives.

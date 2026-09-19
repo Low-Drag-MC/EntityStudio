@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.InstantEffectIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
+import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
@@ -791,6 +792,27 @@ public abstract class MovementComponent extends ESComponent
     @Nullable
     private MovementModifier.Context modifierContext;
 
+    /**
+     * <b>Asks this body to enter a movement mode on its next tick</b> — Unreal's
+     * {@code QueueNextMode}.
+     *
+     * <p>⚠️ A request, not a lock: the transition rules still run afterwards and may disagree. See
+     * {@code ChangeModeEffect}, which is what this queues — changing the mode is on the instant
+     * effect channel because that is where Unreal says it belongs ("Common uses would be for
+     * Teleporting, changing Movement Modes directly, one time force application"), and because it
+     * gets prediction and rollback for free by being there.
+     *
+     * @param reenter run {@code onExit}/{@code onEnter} even if the body is already in that mode
+     * @return whether it was queued — false on a proxy, which does not simulate its own movement
+     */
+    public boolean queueNextMode(String modeId, boolean reenter) {
+        return queueInstantEffect(ChangeModeEffect.to(modeId).reentering(reenter));
+    }
+
+    public boolean queueNextMode(String modeId) {
+        return queueNextMode(modeId, false);
+    }
+
     /** What {@link #queueInstantEffect} was asked for, until a gather takes it onto a request. */
     private final InstantEffectIntentBlock instantRequest = new InstantEffectIntentBlock();
     /** The authority's own queue, for a mover with no request stream to ride. */
@@ -824,6 +846,9 @@ public abstract class MovementComponent extends ESComponent
         if (!any && pendingInstantEffects.isEmpty()) {
             return;
         }
+        // ⚠️ Remembered so the hooks can be fired below: an effect changes the mode by WRITING
+        // `state.modeId`, which skips onExit/onEnter — see MoveSolver.enterModeAfterWrite.
+        String wasMode = state.modeId;
         InstantMoveEffect.Context context = instantContext(executor);
         if (any) {
             // ⚠️ A COPY is applied, and the request's own queue is left alone: the request is
@@ -835,8 +860,15 @@ public abstract class MovementComponent extends ESComponent
         if (!pendingInstantEffects.isEmpty()) {
             pendingInstantEffects.applyAll(state, context);
         }
+        // ⚠️ A re-entry is asked for explicitly because the before/after comparison cannot see it.
+        MoveSolver.enterModeAfterWrite(state, modes(),
+                reenterModeRequested ? null : wasMode, reenterModeRequested);
+        reenterModeRequested = false;
         markStateDirty();
     }
+
+    /** Set by {@code InstantMoveEffect.Context.reenterMode} for the duration of one apply pass. */
+    private boolean reenterModeRequested;
 
     private final InstantEffectQueue scratchInstantEffects = new InstantEffectQueue();
 
@@ -851,6 +883,11 @@ public abstract class MovementComponent extends ESComponent
                     if (aimed != null) {
                         aimed.teleportTo(x, y, z);
                     }
+                }
+
+                @Override
+                public void reenterMode() {
+                    reenterModeRequested = true;
                 }
 
                 @Override

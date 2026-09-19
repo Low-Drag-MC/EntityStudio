@@ -36,6 +36,13 @@ class InstantMoveEffectTest {
             this.teleported = true;
         }
 
+        boolean reentered;
+
+        @Override
+        public void reenterMode() {
+            reentered = true;
+        }
+
         @Override
         public MoveEnv env() {
             return env;
@@ -159,6 +166,45 @@ class InstantMoveEffectTest {
         survivors.read(ESStateBytes.reading(mixed.toByteArray()));
         assertEquals(1, survivors.size(), "the unknown one is dropped and the known one is not");
         assertTrue(survivors.get(0) instanceof JumpImpulseEffect jump && jump.upwardsSpeed == 3f);
+    }
+
+    /**
+     * ⭐ <b>Changing the mode is an instant effect</b> — Unreal's own summary of this channel lists
+     * "changing Movement Modes directly" as one of its uses, which is why there is no fourth
+     * channel for {@code QueueNextMode}.
+     */
+    @Test
+    void changingModeSaysWhetherAnythingChanged() {
+        MoveState state = new MoveState();
+        state.modeId = "es:walking";
+
+        assertTrue(roundTrip(ChangeModeEffect.to("es:falling")).apply(state, new Recording()));
+        assertEquals("es:falling", state.modeId);
+
+        // ⚠️ Answering false for a no-op is the contract: the caller uses it to decide whether the
+        // mode has to be re-read, and saying "changed" when nothing did costs that every tick.
+        assertFalse(roundTrip(ChangeModeEffect.to("es:falling")).apply(state, new Recording()),
+                "already there, and not asked to re-enter");
+        assertFalse(roundTrip(ChangeModeEffect.to("")).apply(state, new Recording()),
+                "and a blank id does nothing at all");
+    }
+
+    /**
+     * ⚠️⚠️ Re-entering has to be <b>said out loud</b>, because the hooks are fired from a
+     * before/after comparison of the id and a re-entry is invisible to that by definition.
+     */
+    @Test
+    void reenteringAsksForTheHooksExplicitly() {
+        MoveState state = new MoveState();
+        state.modeId = "es:walking";
+
+        Recording plain = new Recording();
+        ChangeModeEffect.to("es:walking").apply(state, plain);
+        assertFalse(plain.reentered, "no re-entry was asked for");
+
+        Recording asked = new Recording();
+        assertTrue(roundTrip(ChangeModeEffect.to("es:walking").reentering(true)).apply(state, asked));
+        assertTrue(asked.reentered, "and one that was, was");
     }
 
     /** A queue applies in order and empties itself — an effect lives exactly one tick. */

@@ -47,6 +47,7 @@ public final class InstantMoveEffects {
         touch(TeleportEffect.TYPE);
         touch(JumpImpulseEffect.TYPE);
         touch(ApplyVelocityEffect.TYPE);
+        touch(ChangeModeEffect.TYPE);
     }
 
     private static void touch(InstantMoveEffectType<?> type) {
