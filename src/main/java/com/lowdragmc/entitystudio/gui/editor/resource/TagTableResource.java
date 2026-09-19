@@ -55,6 +55,14 @@ public class TagTableResource extends Resource<TagTableDocument> {
     public Tag serializeResource(TagTableDocument value, HolderLookup.Provider provider) {
         GameplayTagTable table = value.toTable();
         table.applyTo("library");
+        // ⚠️ After the table, not before: a row renamed since the last write turns into a redirect
+        // inside toTable(), and this is the moment its new name becomes the one the NEXT rename is
+        // measured against. Stamping first would mean no rename is ever seen.
+        //
+        // ⚠️⚠️ This covers a document written straight into the library (an example, a fixture). The
+        // editor's Save hands the provider a COPY, so the tab's own document is stamped where it is
+        // reachable — InputAssetContainer, once the write has landed.
+        value.markSaved();
         return TagTableCodec.write(table);
     }
 

@@ -137,8 +137,24 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
         if (!resourceProvider.addResource(path, copy.apply(edited))) {
             return false;
         }
+        // ⚠️ The COPY is what the resource serializes, so a document that needs to know what it last
+        // wrote cannot learn it there — it would be told on an object nobody is editing. It is told
+        // here, on the instance the tab keeps, and only once the write actually landed.
+        if (edited instanceof Written written) {
+            written.markSaved();
+        }
         reloadSpecificResource(path);
         return true;
+    }
+
+    /**
+     * A document that has to remember what it last wrote.
+     *
+     * <p>Only one so far: a tag table turns a renamed row into a redirect, which means comparing the
+     * name now against the name then ({@code TagTableDocument.toTable}).
+     */
+    public interface Written {
+        void markSaved();
     }
 
     private static void bringToFront(InputAssetEditorView<?> view) {

@@ -134,8 +134,18 @@ public final class GameplayTag implements Comparable<GameplayTag> {
         return true;
     }
 
-    /** Lower-cased and trimmed, validated — the one spelling a name has. */
-    static String canonical(String name) {
+    /**
+     * Lower-cased and trimmed, validated — the one spelling a name has.
+     *
+     * <p>⚠️⚠️ <b>The spelling, not the destination.</b> {@link #of} resolves redirects, which is
+     * right for a <i>reference</i> and wrong for the two places that talk about a name as a name: a
+     * tag <b>table</b>, whose rows declare literal names and whose redirects are keyed by the old
+     * one. Fold {@code a} through {@code of} while {@code a → b} is live and you get {@code b},
+     * so a redirect re-read from its own table reads as {@code b → b} and deletes itself.
+     *
+     * @throws IllegalArgumentException when the name is not well-formed
+     */
+    public static String canonical(String name) {
         String folded = name.trim().toLowerCase(Locale.ROOT);
         if (folded.isEmpty()) {
             return "";

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -50,6 +51,8 @@ public class TagEditorScenario implements UIScenario {
     private static final GameplayTag ADDED = GameplayTag.of("scenario.added");
     /** Never declared anywhere: the picker still offers it once typed. */
     private static final GameplayTag TYPED = GameplayTag.of("scenario.typed.later");
+    /** What {@link #ADDED} is renamed to, so the rename has to leave a redirect behind. */
+    private static final GameplayTag RENAMED = GameplayTag.of("scenario.renamed");
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -85,7 +88,16 @@ public class TagEditorScenario implements UIScenario {
                         return view(ctx).working() != stored;
                     })
                     .check("with the declared row in it", ctx -> working(ctx).rows().size() == 1
-                            && working(ctx).rows().get(0).tag == DECLARED)
+                            && working(ctx).rows().getFirst().name.equals(DECLARED.name()))
+                    // ⚠️⚠️ The field a tag is DECLARED in is a text box, not a picker. It was a
+                    // picker for a while — the widget for referring to a tag that exists, in the one
+                    // place whose job is to create one. Unreal's SAddNewGameplayTagWidget is an
+                    // SEditableTextBox hinted X.Y.Z; its picker never appears on this page.
+                    .check("and the name is typed, not picked", ctx -> {
+                        int pickers = pickers(view(ctx)).size();
+                        ctx.log("pickers on the declaration rows: " + pickers);
+                        return pickers == 0;
+                    })
                     // ⚠️ Reading the file into the library is what declares its tags — the same
                     // path the runtime takes at startup, so an author opening the project sees the
                     // vocabulary without restarting anything.
@@ -117,13 +129,13 @@ public class TagEditorScenario implements UIScenario {
             EsUiTest.clickPoint(g, "press the table's +", EsUiTest.at("#es_tag_table_add"));
             g.settleMs(400)
                     .check("a second row appeared", ctx -> working(ctx).rows().size() == 2)
-                    .step("pick the new tag in the new row's picker", ctx -> {
-                        List<GameplayTagConfigurator> pickers = pickers(view(ctx));
-                        ctx.require("two tag pickers, one per row", pickers.size() >= 2);
-                        pickers.get(pickers.size() - 1).searchComponent.setSelected(ADDED.name());
+                    .step("type the new tag into the new row", ctx -> {
+                        List<StringConfigurator> fields = nameFields(view(ctx));
+                        ctx.require("two name fields, one per row", fields.size() >= 2);
+                        fields.get(fields.size() - 1).textField.setText(ADDED.name(), true);
                     })
                     .settleMs(300)
-                    .check("the row holds it", ctx -> working(ctx).rows().get(1).tag == ADDED)
+                    .check("the row holds it", ctx -> working(ctx).rows().get(1).name.equals(ADDED.name()))
                     .check("and the tab is dirty", ctx -> view(ctx).isDirty())
                     .check("while the library still has one entry", ctx ->
                             EsUiTest.fileProvider(TagTableResource.INSTANCE)
@@ -136,6 +148,46 @@ public class TagEditorScenario implements UIScenario {
                             EsUiTest.fileProvider(TagTableResource.INSTANCE)
                                     .getResource(ctx.<IResourcePath>get(TABLE_PATH)).rows().size() == 2)
                     .check("and the saved tag is registered now", ctx -> ADDED.isRegistered())
+                    .check("with no redirect invented along the way", ctx ->
+                            working(ctx).toTable().redirects().isEmpty());
+        });
+
+        // ---- 3b. ⭐ renaming a row writes the redirect, the way Unreal's Rename dialog does ----
+        // A rename without a redirect is every asset that named the old tag quietly breaking. Unreal
+        // makes you go through SRenameGameplayTagDialog for it; RenameTagInINI ends in
+        // GameplayTagRedirects.AddUnique(Redirect). Here the row IS the tag, so the edit is the rename.
+        s.group("renaming a declared tag leaves a redirect behind", g -> {
+            g.step("rename the second row", ctx -> {
+                List<StringConfigurator> fields = nameFields(view(ctx));
+                ctx.require("both rows still have their name field", fields.size() >= 2);
+                fields.get(fields.size() - 1).textField.setText(RENAMED.name(), true);
+            });
+            g.settleMs(300)
+                    .check("the row holds the new name", ctx ->
+                            working(ctx).rows().get(1).name.equals(RENAMED.name()))
+                    .check("and the table it would write carries the redirect", ctx -> {
+                        var moved = working(ctx).toTable().redirects();
+                        ctx.log("redirects: " + moved);
+                        return moved.size() == 1
+                                && moved.getFirst().from().equals(ADDED.name())
+                                && moved.getFirst().to().equals(RENAMED.name());
+                    });
+            EsUiTest.clickPoint(g, "press Save", EsUiTest.at("#es_input_save"));
+            g.settleMs(600)
+                    // ⚠️ The redirect has to be LIVE, not just stored: the point of it is that a
+                    // field still naming the old tag resolves to the new one.
+                    .check("the old name now resolves to the new tag", ctx -> {
+                        GameplayTag resolved = GameplayTag.of(ADDED.name());
+                        ctx.log(ADDED.name() + " resolves to " + resolved);
+                        return resolved == RENAMED;
+                    })
+                    // ⚠️ And exactly once. Saving again must not re-emit it against the name it has
+                    // now — that is what markSaved() is for, and without it every save would pile on.
+                    .check("and saving again adds nothing", ctx -> {
+                        var moved = working(ctx).toTable().redirects();
+                        ctx.log("redirects after the save: " + moved);
+                        return moved.size() == 1;
+                    })
                     .step("close the tab", ctx -> view(ctx).removeSelf());
         });
 
@@ -214,14 +266,31 @@ public class TagEditorScenario implements UIScenario {
         return found.isEmpty() ? null : found.get(0);
     }
 
-    /** What the first picker in the tab answers for a word. */
+    /**
+     * What the picker answers for a word.
+     *
+     * <p>⚠️ Asked of a picker built here rather than one found in the tab: the declaration rows do
+     * not have one any more, on purpose (a name is typed into this table, not chosen from it), and
+     * the montage group below covers a picker that is really on screen. This is the production
+     * class running its production search.
+     */
     private static List<String> pickerSearch(TestContext ctx, String word) {
-        List<GameplayTagConfigurator> pickers = pickers(view(ctx));
         List<String> hits = new ArrayList<>();
-        if (!pickers.isEmpty()) {
-            pickers.get(0).search(word, hits::add);
-        }
+        new GameplayTagConfigurator("", () -> "", name -> { }, false).search(word, hits::add);
         return hits;
+    }
+
+    /** The declaration rows' name fields, in row order. */
+    private static List<StringConfigurator> nameFields(@Nullable UIElement root) {
+        List<StringConfigurator> found = new ArrayList<>();
+        if (root != null) {
+            for (UIElement element : EsUiTest.descendantsWithIdPrefix(root, TagTableDocument.NAME_FIELD_ID)) {
+                if (element instanceof StringConfigurator field) {
+                    found.add(field);
+                }
+            }
+        }
+        return found;
     }
 
     private static List<GameplayTagConfigurator> pickers(@Nullable UIElement root) {
