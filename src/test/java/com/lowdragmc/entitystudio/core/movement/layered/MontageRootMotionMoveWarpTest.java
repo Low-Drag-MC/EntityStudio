@@ -70,7 +70,7 @@ class MontageRootMotionMoveWarpTest {
         env.assets = library(montage, clip);
         state.yaw = 180f;
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
         return group;
     }
 
@@ -144,7 +144,7 @@ class MontageRootMotionMoveWarpTest {
         env.assets = library(montage, still);
         state.yaw = 180f;
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
         env.warpTargets.addOrUpdate(WarpTarget.at("target", 0f, 0f, 20f));   // due +z of the origin
         for (int i = 0; i < 20; i++) {
             tick(group, 0.05f);
@@ -230,7 +230,7 @@ class MontageRootMotionMoveWarpTest {
         MoveState committed = new MoveState();
         committed.modeId = MovementModes.FALLING;
         committed.yaw = 180f;
-        committed.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        committed.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
         MoveSettings defaults = new MoveSettings();
         for (int tick = 0; tick < 10; tick++) {
             MoveSolver.step(committed, sideways, air, defaults, modes, new OpenAir(), new MoveSolver.Scratch());
@@ -240,7 +240,7 @@ class MontageRootMotionMoveWarpTest {
         MoveState free = new MoveState();
         free.modeId = MovementModes.FALLING;
         free.yaw = 180f;
-        free.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        free.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
         MoveSettings allowing = new MoveSettings();
         allowing.allowTurningDuringRootMotion = true;
         for (int tick = 0; tick < 10; tick++) {
@@ -279,7 +279,7 @@ class MontageRootMotionMoveWarpTest {
             MoveState committed = new MoveState();
             committed.modeId = MovementModes.FALLING;
             committed.yaw = 180f;
-            committed.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+            committed.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
             MoveSettings defaults = new MoveSettings();
             defaults.bodyLookLeash = leash;
             for (int tick = 0; tick < 10; tick++) {
@@ -293,7 +293,7 @@ class MontageRootMotionMoveWarpTest {
         MoveState free = new MoveState();
         free.modeId = MovementModes.FALLING;
         free.yaw = 180f;
-        free.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        free.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
         MoveSettings allowing = new MoveSettings();
         allowing.allowTurningDuringRootMotion = true;
         allowing.bodyLookLeash = 0f;
