@@ -36,15 +36,21 @@ public class StudioEntityRenderer extends EntityRenderer<StudioEntity> {
     public void render(StudioEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight) {
         poseStack.pushPose();
-        // ⚠️⚠️ The correction offset used to be applied HERE, and that was the bug: it made a
-        // smoothing mechanism that every driven body needs into something one entity type had. A
-        // prefab on a player and a mover lent to a mob got vanilla's own smoothing removed
-        // (EntityMixin cancels lerpTo) and nothing put back, so every packet landed as a jump.
+        // What a correction cost, spent slowly. The entity itself is already where the server said;
+        // this is the distance the drawn body still has to travel to agree with it, and it decays to
+        // nothing over a few ticks. Unreal offsets the mesh for the same reason and leaves the
+        // capsule corrected — smoothing the simulation instead would have collision and the next
+        // prediction both reading a position that is a lie.
         //
-        // It is now applied once, to the position every renderer is handed —
-        // EntityRenderDispatcherMixin. Nothing must add it again here or a body would be offset
-        // twice, which overshoots and springs back: it reads as "the smoothing is broken" rather
-        // than as "something is doing this twice".
+        // The only thing this renderer still does itself. Everything else — which prefabs, the
+        // facing, the fit to the entity's height — is the same for a prefab that IS this entity and
+        // a prefab hung on a pig, so it is the same code.
+        var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(entity);
+        var offset = mover == null ? net.minecraft.world.phys.Vec3.ZERO
+                : mover.visualOffset(partialTicks);
+        if (offset.lengthSqr() > 1e-12) {
+            poseStack.translate(offset.x, offset.y, offset.z);
+        }
         ESMountRenderer.drawMounts(entity, poseStack, bufferSource, packedLight, partialTicks, true);
         poseStack.popPose();
         super.render(entity, entityYaw, partialTicks, poseStack, bufferSource, packedLight);
