@@ -175,6 +175,40 @@ public class AttributeDebugScenario implements UIScenario {
             return opened == (windows == 1);
         });
 
+        // ⚠️⚠️ These three were all missing from the first version and nothing noticed, because the
+        // only thing asserted was the text. A window with no title bar cannot be moved at all; a
+        // hand-rolled row of two elements is not a split. "It rendered the right words" is not the
+        // same as "it is a usable window".
+        s.check("it has a title bar with the pin, maximise and close on it", ctx -> {
+            var windows = AttributeDebuggerWindow.openDebuggers();
+            if (windows.isEmpty()) {
+                return true;
+            }
+            String bar = windows.getFirst().titleBarForTests();
+            ctx.log("title bar: " + bar);
+            // follow-crosshair and always-on-top are the two toggles; maximise and close the buttons
+            return bar.equals("attached toggles=2 buttons=2");
+        });
+        s.check("and two panes in a split, like every other document editor here", ctx -> {
+            var windows = AttributeDebuggerWindow.openDebuggers();
+            if (windows.isEmpty()) {
+                return true;
+            }
+            int panes = windows.getFirst().paneCountForTests();
+            ctx.log("panes: " + panes);
+            return panes == 2;
+        });
+        s.check("and the body list offers at least this player", ctx -> {
+            var windows = AttributeDebuggerWindow.openDebuggers();
+            if (windows.isEmpty()) {
+                return true;
+            }
+            windows.getFirst().refreshForTests();
+            int bodies = windows.getFirst().bodyCountForTests();
+            ctx.log("bodies listed: " + bodies);
+            return bodies >= 1;
+        });
+
         s.check("and if it opened, it is showing the same reading the overlay had", ctx -> {
             var windows = AttributeDebuggerWindow.openDebuggers();
             if (windows.isEmpty()) {
