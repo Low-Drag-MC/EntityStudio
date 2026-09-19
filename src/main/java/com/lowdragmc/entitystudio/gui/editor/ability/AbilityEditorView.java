@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.ability;
 
+import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
@@ -112,6 +114,41 @@ public class AbilityEditorView extends View {
             panes.add(view);
             DocumentPanes.confine(view);
         }
+    }
+
+    /**
+     * ⚠️⚠️ <b>Closing a clean ability asks nothing.</b>
+     *
+     * <p>{@code View.onClose()} — the base — shows a confirm dialog <b>unconditionally</b>, with no
+     * idea whether anything was edited, so an ability opened and closed again asked "are you sure"
+     * for nothing. Every other document editor in this project overrides it ({@code ABPEditorView},
+     * {@code ClipEditorView}); this one did not, which is the whole of that bug.
+     *
+     * <p>Dirty, it asks the question worth asking — save first? — rather than "are you sure".
+     */
+    @Override
+    protected void onClose() {
+        if (!graphEditor.isDirty()) {
+            graphEditor.clear();
+            removeSelf();
+            return;
+        }
+        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
+                save -> {
+                    if (save) {
+                        graphEditor.notifySaved();
+                    }
+                    graphEditor.clear();
+                    removeSelf();
+                }, Runnables.doNothing()).show(getModularUI());
+    }
+
+    /** The tab's name carries the unsaved marker, as every other document editor's does. */
+    @Override
+    protected net.minecraft.network.chat.Component getViewName() {
+        String name = super.getViewName().getString();
+        return net.minecraft.network.chat.Component.literal(
+                graphEditor.isDirty() ? name + " *" : name);
     }
 
     public void setAssetPath(@Nullable IResourcePath path) {

@@ -4,13 +4,18 @@ import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilityEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Tab;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -38,6 +43,8 @@ public class AbilityEditorScenario implements UIScenario {
 
     private static final String NAME = "ScenarioAbility";
     private static final String PATH = "es.ability.path";
+    /** Where the tab's × was, remembered because pressing it removes the tab. */
+    private static final String CLOSE_AT = "es.ability.close_at";
     /** What the Details pane is asked to hold, and what has to survive a save. */
     private static final String TAG = "ability.scenario";
 
@@ -123,6 +130,22 @@ public class AbilityEditorScenario implements UIScenario {
                     com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TAG));
         });
 
+        // ---- ⚠️ the field is the value; the list explains it ----
+        // The picker used to put the tag's comment in the FIELD — "state.stunned  — cannot act" —
+        // and leave the dropdown rows to LDLib2's default mapping, which is a translation-key lookup
+        // and so showed the bare name. Backwards both ways: the field held something that is not a
+        // tag (and is what clicking into it starts the search with), and the list explained nothing.
+        s.check("the tag field holds the tag, and the list row explains it", ctx -> {
+            var picker = tagPicker(ctx);
+            if (picker == null) {
+                return false;
+            }
+            String field = picker.resultText(TAG);
+            String listed = GameplayTagConfigurator.describe(TAG).getString();
+            ctx.log("field: '" + field + "', list row: '" + listed + "'");
+            return field.equals(TAG) && listed.startsWith(TAG) && !listed.equals(TAG);
+        });
+
         // ---- ⚠️ and editing the defaults dirties the document's one Save ----
         // The row's own setter goes through AbilityDocument.changed(...), which is what lights the
         // graph editor's Save — an edit on the right that left the Save dark would be an edit lost
@@ -159,6 +182,112 @@ public class AbilityEditorScenario implements UIScenario {
                     && def.settings().assetTags().hasTag(
                             com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TAG));
         });
+
+        // ---- ⚠️⚠️ closing a clean ability asks nothing ----
+        // View.onClose() — the base — prompts UNCONDITIONALLY, with no idea whether anything was
+        // edited, so an ability opened and closed again asked "are you sure" for nothing. Every other
+        // document editor overrides it; this one did not. Nothing above would have noticed.
+        s.check("no dialog is up before we close", ctx -> dialogs(ctx) == 0);
+        clickTheX(s);
+        s.settleMs(400);
+        s.check("a clean ability just closes", ctx -> {
+            ctx.log("dialogs: " + dialogs(ctx) + ", editor still open: " + (view(ctx) != null));
+            return dialogs(ctx) == 0 && view(ctx) == null;
+        });
+        s.screenshot("30_closed_clean");
+
+        // ⚠️ And the prompt is still there when it is worth having — the fix is a condition, not a
+        // deletion, and a scenario that only checked the clean case would pass on a deleted prompt.
+        s.step("open it again", ctx -> EsUiTest.openByRef(ctx, AbilityResource.INSTANCE, NAME))
+                .settleMs(400);
+        s.step("edit a tag", ctx -> tagRow(ctx).addRow());
+        s.settleMs(300);
+        s.check("which dirties it", ctx -> view(ctx) != null && view(ctx).graphEditor().isDirty());
+        clickTheX(s);
+        s.settleMs(400);
+        s.check("a dirty ability asks whether to save first", ctx -> {
+            ctx.log("dialogs: " + dialogs(ctx) + ", editor still open: " + (view(ctx) != null));
+            return dialogs(ctx) == 1 && view(ctx) != null;
+        });
+        s.screenshot("40_asked_when_dirty");
+    }
+
+    private static int dialogs(TestContext ctx) {
+        return ctx.query().type(Dialog.class).count();
+    }
+
+    /**
+     * Presses the × on the ability's tab, as a person does.
+     *
+     * <p>⚠️⚠️ Not {@code s.click("#id")}. LDLib2's {@code Button} fires on <b>MOUSE_DOWN</b>, so the
+     * view is already gone by the time that helper's third step re-resolves the selector to release
+     * on it — the scenario died with "no element matched" on a close that had worked. The release is
+     * sent at the remembered point instead, so the pointer does not stay logically held.
+     */
+    private static void clickTheX(ScenarioBuilder s) {
+        s.step("hover the tab's close button", ctx -> {
+            Button close = closeButton(ctx, view(ctx));
+            ctx.require("the tab has a close button", close != null);
+            float[] at = {close.getPositionX() + close.getSizeWidth() / 2f,
+                    close.getPositionY() + close.getSizeHeight() / 2f};
+            ctx.put(CLOSE_AT, at);
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.settleMs(120);
+        s.step("press it", ctx -> {
+            float[] at = (float[]) ctx.get(CLOSE_AT);
+            ctx.input().mouseDown(at[0], at[1], 0);
+        });
+        s.step("let go", ctx -> {
+            float[] at = (float[]) ctx.get(CLOSE_AT);
+            ctx.input().mouseUp(at[0], at[1], 0);
+        });
+    }
+
+    /**
+     * The × on the view's own tab.
+     *
+     * <p>⚠️ The real button, not {@code onClose()} called by hand — what is under test is a close
+     * gesture, and a test that invoked the handler would pass even if the tab were not wired to it.
+     */
+    @Nullable
+    private static Button closeButton(TestContext ctx, @Nullable AbilityEditorView view) {
+        if (view == null) {
+            return null;
+        }
+        for (ViewContainer container : containers(EsUiTest.editor(ctx).rootWindow)) {
+            Tab tab = container.tabView.getTabContents().inverse().get(view);
+            if (tab != null) {
+                return firstButton(tab);
+            }
+        }
+        return null;
+    }
+
+    private static java.util.List<ViewContainer> containers(
+            com.lowdragmc.lowdraglib2.gui.ui.UIElement element) {
+        java.util.List<ViewContainer> found = new java.util.ArrayList<>();
+        if (element instanceof ViewContainer container) {
+            found.add(container);
+        }
+        for (var child : element.getChildren()) {
+            found.addAll(containers(child));
+        }
+        return found;
+    }
+
+    @Nullable
+    private static Button firstButton(com.lowdragmc.lowdraglib2.gui.ui.UIElement element) {
+        if (element instanceof Button button) {
+            return button;
+        }
+        for (var child : element.getChildren()) {
+            Button found = firstButton(child);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     @Nullable
@@ -201,6 +330,28 @@ public class AbilityEditorScenario implements UIScenario {
         }
         for (var child : element.getChildren()) {
             var found = firstTagRow(child);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** The picker on the first tag row — the widget an author types a tag into. */
+    @Nullable
+    private static GameplayTagConfigurator tagPicker(TestContext ctx) {
+        var row = tagRow(ctx);
+        return row == null ? null : firstPicker(row);
+    }
+
+    @Nullable
+    private static GameplayTagConfigurator firstPicker(
+            com.lowdragmc.lowdraglib2.gui.ui.UIElement element) {
+        if (element instanceof GameplayTagConfigurator picker) {
+            return picker;
+        }
+        for (var child : element.getChildren()) {
+            var found = firstPicker(child);
             if (found != null) {
                 return found;
             }
