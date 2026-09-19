@@ -85,8 +85,12 @@ public class MpWitheredComboScenario implements MPScenario {
         s.serverSettle(40);
 
         s.client(EsMpStage.WATCHER, "the watcher looks at the driver", b -> b
-                .step("third person, facing them", ctx -> {
-                    EsMpClient.thirdPerson(ctx);
+                // ⚠️⚠️ FIRST person, and it is a fix rather than a detail: in third person the
+                // watcher's own body is drawn in the middle of its own camera, directly between it
+                // and the thing it is here to look at, so the screenshots were mostly the back of a
+                // player's head. First person removes the body without moving the camera.
+                .step("first person, facing them", ctx -> {
+                    EsMpClient.firstPerson(ctx);
                     EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
                 })
                 .settleMs(600)
