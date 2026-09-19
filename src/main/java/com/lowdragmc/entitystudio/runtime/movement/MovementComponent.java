@@ -879,10 +879,8 @@ public abstract class MovementComponent extends ESComponent
             IMovementTarget aimed = executor instanceof IMovementTarget targeted ? targeted : null;
             instantContext = new InstantMoveEffect.Context() {
                 @Override
-                public void teleportTo(double x, double y, double z) {
-                    if (aimed != null) {
-                        aimed.teleportTo(x, y, z);
-                    }
+                public boolean teleportTo(double x, double y, double z) {
+                    return aimed != null && aimed.teleportResolved(x, y, z);
                 }
 
                 @Override

@@ -273,6 +273,36 @@ public final class InstantEffectGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A teleport into a wall lifts the body clear instead of burying it.</b>
+     *
+     * <p>A body placed inside a block suffocates, and vanilla's own push-out then moves it
+     * somewhere the mover did not decide — a displacement nothing predicted. Unreal's
+     * {@code TeleportTo} resolves the destination for the same reason.
+     *
+     * <p>⚠️ Only a world can answer this: the unit test can say the effect honours a refusal, but
+     * whether a real destination is refused is a question about blocks.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aTeleportIntoSolidGroundLiftsClearOfIt(GameTestHelper helper) {
+        var entity = body(helper);
+        MovementComponent mover = entity.movement();
+        tick(entity, 4);
+
+        // aim at the floor itself — the y the floor blocks occupy
+        double floorY = helper.absolutePos(new BlockPos(1, 2, 1)).getY();
+        mover.queueInstantEffect(TeleportEffect.to(entity.getX(), floorY, entity.getZ()));
+        tick(entity, 1);
+
+        assertTrue(helper, "it was lifted out of the floor, ended at " + entity.getY()
+                        + " against a floor at " + floorY,
+                entity.getY() > floorY);
+        assertTrue(helper, "and it is not inside anything",
+                entity.level().noCollision(entity, entity.getBoundingBox()));
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ A proxy refuses. It does not simulate its own movement, so an effect applied there would
      * be overwritten by the next packet — and under forward prediction it would be applied twice,
      * once locally and once in the state that arrives.

@@ -28,12 +28,19 @@ class InstantMoveEffectTest {
         private final MoveEnv env = new MoveEnv();
         private final MoveSettings settings = new MoveSettings();
 
+        /** Set to false to stand in for a destination the body does not fit in. */
+        boolean allowTeleport = true;
+
         @Override
-        public void teleportTo(double x, double y, double z) {
+        public boolean teleportTo(double x, double y, double z) {
+            if (!allowTeleport) {
+                return false;
+            }
             this.x = x;
             this.y = y;
             this.z = z;
             this.teleported = true;
+            return true;
         }
 
         boolean reentered;
@@ -78,6 +85,28 @@ class InstantMoveEffectTest {
 
         roundTrip(TeleportEffect.to(0, 0, 0).facing(90f)).apply(state, context);
         assertEquals(90f, state.yaw, 1e-4f, "and asking for a facing sets the STATE's, not only the body's");
+    }
+
+    /**
+     * ⭐⭐ <b>A teleport that finds nowhere to land does not half-happen.</b>
+     *
+     * <p>Unreal's {@code TeleportTo} resolves the destination and can refuse; ours does the same,
+     * and the point of the return value is this test. A teleport that turned the body and then
+     * failed to move it would be exactly the partially-applied effect this whole channel exists to
+     * avoid — and it would be invisible, because the facing is not where anybody looks when a
+     * teleport does not happen.
+     */
+    @Test
+    void aTeleportWithNowhereToLandChangesNothing() {
+        MoveState state = new MoveState();
+        state.yaw = 10f;
+        Recording blocked = new Recording();
+        blocked.allowTeleport = false;
+
+        assertFalse(roundTrip(TeleportEffect.to(1.5, 64, -3.25).facing(90f)).apply(state, blocked),
+                "it says it did not happen");
+        assertFalse(blocked.teleported);
+        assertEquals(10f, state.yaw, 1e-4f, "and the facing is untouched — no half-applied effect");
     }
 
     /**

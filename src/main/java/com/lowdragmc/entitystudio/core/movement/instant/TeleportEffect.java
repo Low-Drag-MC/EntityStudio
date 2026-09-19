@@ -47,7 +47,12 @@ public final class TeleportEffect extends InstantMoveEffect {
 
     @Override
     public boolean apply(MoveState state, Context context) {
-        context.teleportTo(x, y, z);
+        // ⚠️ The facing is only written if the body actually moved. A teleport that could not
+        // find a spot has not happened, and turning the body on the way to not happening is a
+        // half-applied effect — the shape this whole channel exists to avoid.
+        if (!context.teleportTo(x, y, z)) {
+            return false;
+        }
         if (!keepFacing) {
             // ⚠️ The STATE's facing, not only the body's. MoveState.yaw is what the solver reads
             // next tick and what replicates; writing the entity alone would be undone by the first

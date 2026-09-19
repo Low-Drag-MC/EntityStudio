@@ -71,13 +71,17 @@ public abstract class InstantMoveEffect {
     public interface Context {
 
         /**
-         * Puts the body somewhere, with no sweep and no collision.
+         * Puts the body somewhere, <b>lifting it clear if that exact spot is solid</b>.
          *
-         * <p>⚠️ Genuinely a teleport: nothing is swept, so it will happily place a body inside a
-         * wall. That is what the caller asked for, and the alternative — sweeping — is
-         * {@code LinearVelocityMove} with a very short duration, which already exists.
+         * <p>⚠️ Not a sweep — nothing traces the path, so it will pass straight through a wall to
+         * get there. What it will not do is <b>end</b> inside one: a body placed in a block
+         * suffocates and is then pushed out by vanilla, and that push does not go through the
+         * mover, so it is a displacement nothing predicted. Unreal's {@code TeleportTo} resolves
+         * the same way and can refuse for the same reason.
+         *
+         * @return whether a spot was found and the body moved
          */
-        void teleportTo(double x, double y, double z);
+        boolean teleportTo(double x, double y, double z);
 
         /**
          * Asks for the movement mode's {@code onExit}/{@code onEnter} to run even though the id

@@ -145,4 +145,51 @@ public final class EntityMovementTarget implements IMovementTarget {
         entity.setPos(x, y, z);
         entity.setDeltaMovement(Vec3.ZERO);
     }
+
+    /**
+     * <b>Puts the body down somewhere it fits</b>, lifting it clear of geometry if the exact spot
+     * is solid — Unreal's {@code AActor::TeleportTo}, which does its own encroachment resolve and
+     * can refuse.
+     *
+     * <h2>⚠️⚠️ Why a plain {@code setPos} is not good enough</h2>
+     *
+     * <p>A body placed inside a block is not simply "in the wrong place": it suffocates, and
+     * vanilla's own push-out then moves it somewhere <b>the mover did not decide and cannot
+     * predict</b>. So a teleport either lands the body somewhere it fits or does not happen — the
+     * same two outcomes Unreal has, and the reason its teleport returns a bool at all.
+     *
+     * <p>⚠️ This is not a sweep. It does not trace the path and stop at the first obstruction —
+     * that is a very fast move, which is {@code LinearVelocityMove}. It resolves the destination
+     * and only the destination.
+     *
+     * @return whether a spot was found, and the body moved
+     */
+    @Override
+    public boolean teleportResolved(double x, double y, double z) {
+        net.minecraft.world.phys.AABB box = entity.getBoundingBox();
+        double height = box.getYsize();
+        double halfWidth = box.getXsize() * 0.5;
+        for (int step = 0; step <= RESOLVE_STEPS; step++) {
+            double candidateY = y + step * RESOLVE_STEP_HEIGHT;
+            net.minecraft.world.phys.AABB at = new net.minecraft.world.phys.AABB(
+                    x - halfWidth, candidateY, z - halfWidth,
+                    x + halfWidth, candidateY + height, z + halfWidth);
+            if (entity.level().noCollision(entity, at)) {
+                teleportTo(x, candidateY, z);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * How far up a blocked destination may be lifted, and in what increments.
+     *
+     * <p>Upwards only, and not far. Searching outwards in every direction finds a spot for almost
+     * any destination, which sounds better and is worse: a teleport that lands four blocks from
+     * where it was aimed is a teleport the author cannot reason about. Failing is the honest
+     * answer, and the caller is told.
+     */
+    private static final int RESOLVE_STEPS = 4;
+    private static final double RESOLVE_STEP_HEIGHT = 0.5;
 }
