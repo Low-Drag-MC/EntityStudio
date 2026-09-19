@@ -284,14 +284,21 @@ public final class MoveSolver {
         // it. Gated on OVERRIDE_ALL — as this was — an authored graph that proposed a turn under
         // "Override Velocity" had the turn dropped here even after the layered group had kept it,
         // and an additive move could never contribute a turn at all.
-        if (mix == MoveMixMode.ADDITIVE_VELOCITY) {
-            proposed.angularYaw += layered.angularYaw;
-            proposed.angularPitch += layered.angularPitch;
-            proposed.angularRoll += layered.angularRoll;
-        } else {
-            proposed.angularYaw = layered.angularYaw;
-            proposed.angularPitch = layered.angularPitch;
-            proposed.angularRoll = layered.angularRoll;
+        // ⚠️⚠️⚠️ Only when the layers actually proposed a turn. Unreal's rule — every override
+        // takes the angular velocity — is right for Unreal, whose root motion move EXTRACTS one
+        // from the animation. Ours deliberately produces none (doc 19 §6.7: the body keeps its
+        // mode's turning), so taking it unconditionally set the turn to zero for the length of
+        // every roll and lunge. Reported as "hold right, roll, and the body snaps back".
+        if (layered.hasAngularVelocity) {
+            if (mix == MoveMixMode.ADDITIVE_VELOCITY) {
+                proposed.angularYaw += layered.angularYaw;
+                proposed.angularPitch += layered.angularPitch;
+                proposed.angularRoll += layered.angularRoll;
+            } else {
+                proposed.angularYaw = layered.angularYaw;
+                proposed.angularPitch = layered.angularPitch;
+                proposed.angularRoll = layered.angularRoll;
+            }
         }
         // ⚠️ Intent is taken only when the layers actually have one — a knockback does not make a
         // body "want" to go anywhere, and overwriting the mode's intent with an empty one would

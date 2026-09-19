@@ -136,6 +136,7 @@ class LayeredMoveMixingTest {
         public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
                                     MoveSettings settings, ProposedMove out) {
             out.angularYaw = degreesPerSecond;
+            out.hasAngularVelocity = true;   // it really does have an opinion about turning
             return true;
         }
 

@@ -48,6 +48,27 @@ public final class ProposedMove {
     public boolean hasDirectionIntent;
 
     /**
+     * Whether this proposal has an opinion about <b>turning</b>.
+     *
+     * <h2>⚠️⚠️⚠️ Why this exists, and what it cost not to have it</h2>
+     *
+     * <p>Zero is a legitimate angular velocity — "hold still" — so "is it zero" cannot be asked
+     * instead. Without the flag, an overriding layer with no opinion about turning set the
+     * combination's turn to zero, and the mode's own turn was lost.
+     *
+     * <p>That was reported from a world: hold a direction, roll, and the body snaps back when the
+     * roll ends. A roll is a {@code MontageRootMotionMove} — an override that deliberately
+     * produces no angular velocity — so the body stopped turning toward the held direction for the
+     * whole roll and the facing had to catch up all at once when it finished.
+     *
+     * <p>⭐ Unreal has no such flag because it does not need one: its root motion move
+     * <b>extracts</b> an angular velocity from the animation, so its overrides always have one to
+     * give. Copying its mixing rule without copying that is what produced the bug — half of a pair
+     * is worse than neither half.
+     */
+    public boolean hasAngularVelocity;
+
+    /**
      * How fast the body should be turning, degrees per second. Unreal's
      * {@code FProposedMove::AngularVelocityDegrees}.
      *
@@ -91,6 +112,7 @@ public final class ProposedMove {
         delta.zero();
         directionIntent.zero();
         hasDirectionIntent = false;
+        hasAngularVelocity = false;
         angularYaw = 0f;
         angularPitch = 0f;
         angularRoll = 0f;

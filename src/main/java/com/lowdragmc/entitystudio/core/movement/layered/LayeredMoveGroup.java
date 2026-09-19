@@ -241,9 +241,12 @@ public final class LayeredMoveGroup {
             }
             // `out` was reset before the first contribution, so adding is right for that one too
             out.velocity.add(scratch.velocity);
-            out.angularYaw += scratch.angularYaw;
-            out.angularPitch += scratch.angularPitch;
-            out.angularRoll += scratch.angularRoll;
+            if (scratch.hasAngularVelocity) {
+                out.angularYaw += scratch.angularYaw;
+                out.angularPitch += scratch.angularPitch;
+                out.angularRoll += scratch.angularRoll;
+                out.hasAngularVelocity = true;
+            }
             if (scratch.requestedMode != null) {
                 out.requestMode(scratch.requestedMode, scratch.remainingDt);
             }
@@ -263,9 +266,14 @@ public final class LayeredMoveGroup {
         // its own way instead. It survived because the only override-mixing move that existed,
         // MontageRootMotionMove, is deliberately built to produce no angular velocity — so the
         // one consumer could not see the hole. MoveGraphResult can.
-        out.angularYaw = scratch.angularYaw;
-        out.angularPitch = scratch.angularPitch;
-        out.angularRoll = scratch.angularRoll;
+        // ⚠️ Only a move that HAS a turn overrides one — see ProposedMove.hasAngularVelocity. A
+        // root motion move produces none, and taking its zero was "hold right, roll, snap back".
+        if (scratch.hasAngularVelocity) {
+            out.angularYaw = scratch.angularYaw;
+            out.angularPitch = scratch.angularPitch;
+            out.angularRoll = scratch.angularRoll;
+            out.hasAngularVelocity = true;
+        }
         if (scratch.requestedMode != null) {
             out.requestMode(scratch.requestedMode, scratch.remainingDt);
         }
