@@ -6,7 +6,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.movement.InstantEffectIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
+import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
@@ -700,6 +703,121 @@ public abstract class MovementComponent extends ESComponent
     private boolean montageRequested;
 
     /**
+     * <b>Queues an instant movement effect</b> — Unreal's {@code QueueInstantMovementEffect}, and
+     * the thing to reach for instead of the {@code addImpulse} neither engine has.
+     *
+     * <p>Takes effect on the <b>next</b> tick this mover simulates, once, and is then gone.
+     *
+     * <h2>⚠️ Two routes, and the caller does not choose</h2>
+     *
+     * <p>On the predicting owner it rides the request stream, so the owner's tick, the server's
+     * simulation of that same request and any replay of it all apply it at the same point — see
+     * {@link InstantEffectIntentBlock}, which is the whole reason this is not a setter. On an
+     * authority it goes into a local queue that the next {@link #solve} drains, because there is no
+     * request to ride and none is needed: the authority is the only copy simulating.
+     *
+     * <p>⚠️⚠️ A proxy answers <b>false</b> and queues nothing. It does not simulate its own
+     * movement, so an effect applied there would be overwritten by the next packet — and worse,
+     * under {@link ProxyNetworkLod#FORWARD_PREDICT} it would be applied twice, once locally and
+     * once in the state that arrives.
+     *
+     * @return whether it was queued anywhere
+     */
+    public boolean queueInstantEffect(InstantMoveEffect effect) {
+        if (effect == null) {
+            return false;
+        }
+        if (role == MovementRole.SIMULATED) {
+            return false;
+        }
+        if (role == MovementRole.AUTONOMOUS && !producers().isEmpty()) {
+            return instantRequest.add(effect);
+        }
+        return pendingInstantEffects.add(effect);
+    }
+
+    /** What {@link #queueInstantEffect} was asked for, until a gather takes it onto a request. */
+    private final InstantEffectIntentBlock instantRequest = new InstantEffectIntentBlock();
+    /** The authority's own queue, for a mover with no request stream to ride. */
+    private final InstantEffectQueue pendingInstantEffects = new InstantEffectQueue();
+
+    /** Whether anything is waiting to ride the next request — read by {@link #gatherInput}. */
+    boolean hasInstantEffectRequest() {
+        return !instantRequest.isEmpty();
+    }
+
+    /** Hands the queued effects to the request being built, and empties the holding queue. */
+    void drainInstantEffectRequest(InstantEffectIntentBlock into) {
+        into.effects.drainFrom(instantRequest.effects);
+    }
+
+    /**
+     * Applies whatever this tick is carrying, before the solver runs.
+     *
+     * <p>⚠️⚠️⚠️ Both sources, and in this order. The request's effects come first because they are
+     * part of what the tick <i>is</i> — every copy simulating this tick has them — while the local
+     * queue is this copy's own and exists only where there is no request stream. A mover is never
+     * both, so the order is about being obviously right rather than about a case that happens.
+     *
+     * <p>⭐ Unreal re-reads the mode after applying, because an effect may have changed it
+     * ({@code UpdateWorkingStateFromSyncState}). We get that for free: {@code MoveSolver.step}
+     * reads {@code state.modeId} at the top of its own loop, which is after this.
+     */
+    private void applyInstantEffects(MoveInput input, MoveExecutor executor) {
+        InstantEffectIntentBlock carried = input.peekIntentBlock(InstantEffectIntentBlock.TYPE);
+        boolean any = carried != null && !carried.isEmpty();
+        if (!any && pendingInstantEffects.isEmpty()) {
+            return;
+        }
+        InstantMoveEffect.Context context = instantContext(executor);
+        if (any) {
+            // ⚠️ A COPY is applied, and the request's own queue is left alone: the request is
+            // replayed, so consuming it here would make the second run of a corrected tick a tick
+            // in which the effect never happened.
+            scratchInstantEffects.copyFrom(carried.effects);
+            scratchInstantEffects.applyAll(state, context);
+        }
+        if (!pendingInstantEffects.isEmpty()) {
+            pendingInstantEffects.applyAll(state, context);
+        }
+        markStateDirty();
+    }
+
+    private final InstantEffectQueue scratchInstantEffects = new InstantEffectQueue();
+
+    /** The narrow view an effect gets of the world — see {@link InstantMoveEffect.Context}. */
+    private InstantMoveEffect.Context instantContext(MoveExecutor executor) {
+        if (instantContext == null || instantContextFor != executor) {
+            instantContextFor = executor;
+            IMovementTarget aimed = executor instanceof IMovementTarget targeted ? targeted : null;
+            instantContext = new InstantMoveEffect.Context() {
+                @Override
+                public void teleportTo(double x, double y, double z) {
+                    if (aimed != null) {
+                        aimed.teleportTo(x, y, z);
+                    }
+                }
+
+                @Override
+                public MoveEnv env() {
+                    return env;
+                }
+
+                @Override
+                public MoveSettings settings() {
+                    return settings;
+                }
+            };
+        }
+        return instantContext;
+    }
+
+    @Nullable
+    private MoveExecutor instantContextFor;
+    @Nullable
+    private InstantMoveEffect.Context instantContext;
+
+    /**
      * Honours the request's {@link MontageMoveIntentBlock}, before the step that will run the move.
      *
      * <p>Here and nowhere earlier, because this is the one place every way of simulating a tick
@@ -1307,6 +1425,11 @@ public abstract class MovementComponent extends ESComponent
             intentBuilder.block(MontageMoveIntentBlock.TYPE).copyFrom(montageRequest);
             montageRequest.reset();
             montageRequested = false;
+        }
+        if (hasInstantEffectRequest()) {
+            // the same "once, on this request" rule: an effect is an event, and a tick that does
+            // not carry one is a tick in which nothing was asked for
+            drainInstantEffectRequest(intentBuilder.block(InstantEffectIntentBlock.TYPE));
         }
         if (intentBuilder.touched()) {
             orientation.apply(intentBuilder, settings);
@@ -2213,6 +2336,11 @@ public abstract class MovementComponent extends ESComponent
      */
     void solve(MoveInput input, MoveExecutor executor) {
         applyMontageRequest(input);
+        // ⚠️ BEFORE the solver, which is Unreal's order too (MovementModeStateMachine applies
+        // instant effects and only then reads the mode). An effect may force the mode, and the
+        // transition rules run inside the step — so applying afterwards would run a whole tick in
+        // the mode the caller was trying to replace.
+        applyInstantEffects(input, executor);
         MoveSolver.step(state, input, env, settings, modes(), executor, scratch);
         // and nothing else. Putting the facing onto the body used to happen here, which meant a
         // replay did it once per replayed tick and a proxy — whose backend never calls this — never

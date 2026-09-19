@@ -41,6 +41,11 @@ public class EntityStudio {
                     // is decoded by the SERVER, which never runs a producer and so has no reason to
                     // have touched the class at all. See MoveIntentBlocks.bootstrap.
                     com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks.bootstrap();
+                    // ⚠️ And the instant effect channel, which travels the same way for the same
+                    // reason: an effect is an index into the registered list, so a teleport sent by
+                    // one side would arrive as whatever kind sits at that index on the other. See
+                    // InstantMoveEffects.bootstrap.
+                    com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffects.bootstrap();
                     // ⚠️ And a fourth. A named flag's BIT is decided by which names are registered,
                     // so a name that registers lazily shifts every other name's bit on one machine
                     // and not the other. See MoveFlags.bootstrap.

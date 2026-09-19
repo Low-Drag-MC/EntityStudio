@@ -1,0 +1,106 @@
+package com.lowdragmc.entitystudio.core.movement.instant;
+
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+
+/**
+ * <b>An impulse, optionally after forcing the body into a mode</b> — Unreal's
+ * {@code FApplyVelocityEffect}, and the answer to "where is {@code AddImpulse}".
+ *
+ * <p>⭐ There is no {@code AddImpulse} anywhere in Mover — grepping the plugin for it returns
+ * nothing. This is what Unreal has instead, and the difference is not cosmetic: an impulse here is
+ * queued onto a <b>channel that replays</b>, so the owner predicting it, the server simulating the
+ * owner's request and the owner re-running a corrected tick all apply the same impulse on the same
+ * tick. A method that reached in and added to a velocity field would be a prediction mismatch by
+ * construction.
+ *
+ * <h2>⚠️ {@link #forceMode} happens first, and that is the point of it</h2>
+ *
+ * <p>Launching a walking body upward and leaving it in the walking mode gives a mode that thinks
+ * it is on the ground one tick and is not the next, and the usual result is the impulse being
+ * eaten by ground friction before anything moves. Forcing {@code falling} first is what makes a
+ * launch a launch. Blank leaves the mode alone.
+ */
+public final class ApplyVelocityEffect extends InstantMoveEffect {
+
+    public static final InstantMoveEffectType<ApplyVelocityEffect> TYPE =
+            InstantMoveEffects.register("es:apply_velocity", ApplyVelocityEffect::new);
+
+    /** Blocks per second, world space. */
+    public float x;
+    public float y;
+    public float z;
+
+    /** Added to what the body has, rather than replacing it. Unreal's {@code bAdditiveVelocity}. */
+    public boolean additive;
+
+    /** A mode to switch to before applying, or blank to leave the mode alone. */
+    public String forceMode = "";
+
+    public ApplyVelocityEffect() {
+    }
+
+    public static ApplyVelocityEffect of(float x, float y, float z) {
+        ApplyVelocityEffect effect = new ApplyVelocityEffect();
+        effect.x = x;
+        effect.y = y;
+        effect.z = z;
+        return effect;
+    }
+
+    public ApplyVelocityEffect additive(boolean additive) {
+        this.additive = additive;
+        return this;
+    }
+
+    public ApplyVelocityEffect forcing(String modeId) {
+        this.forceMode = modeId == null ? "" : modeId;
+        return this;
+    }
+
+    @Override
+    public InstantMoveEffectType<?> type() {
+        return TYPE;
+    }
+
+    @Override
+    public boolean apply(MoveState state, Context context) {
+        if (!forceMode.isEmpty() && !forceMode.equals(state.modeId)) {
+            // ⚠️ Written straight onto the state rather than asked for as a transition: a
+            // transition is evaluated by rules that are about to disagree — the body is still
+            // standing on the ground this tick — and the impulse would be applied in the mode the
+            // rules chose instead of the one the caller named.
+            state.modeId = forceMode;
+        }
+        if (additive) {
+            state.velocity.add(x, y, z);
+        } else {
+            state.velocity.set(x, y, z);
+        }
+        return true;
+    }
+
+    @Override
+    public void write(ESStateOut out) {
+        out.f32(x);
+        out.f32(y);
+        out.f32(z);
+        out.bool(additive);
+        out.utf(forceMode);
+    }
+
+    @Override
+    public void read(ESStateIn in) {
+        x = in.f32();
+        y = in.f32();
+        z = in.f32();
+        additive = in.bool();
+        forceMode = in.utf();
+    }
+
+    @Override
+    public InstantMoveEffect copy() {
+        return of(x, y, z).additive(additive).forcing(forceMode);
+    }
+}
