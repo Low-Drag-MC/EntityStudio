@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -170,6 +171,25 @@ public class MpOrientationScenario implements MPScenario {
                 sc -> EsMpStage.driverDouble(sc, MovementComponent::horizontalSpeed));
         s.fetch(SERVER_TRAVEL_YAW, "which way the server has the driver travelling", Double.class,
                 MpOrientationScenario::serverTravelYaw);
+
+        /*
+         * ⭐ A steady-state reading from both ends, and the control for {@code es_mp_dodge}.
+         *
+         * That scenario found the example character walking at different speeds on the two ends and
+         * never reaching its own maxWalkSpeed. The prefab here has no geometry and no collider at
+         * all, so the two bodies differ in exactly that — if this one settles at its walk speed and
+         * agrees across the wire, the fault is the body rather than the mover, and the search is
+         * over the character's collider instead of over the solver.
+         *
+         * ⚠️ After the fetches, not before: the fetch above reads a speed the moment the key goes
+         * down, and several checks are written against that number.
+         */
+        s.client(EsMpStage.DRIVER, "hold it long enough to reach a steady speed", b -> b
+                .settleMs(1200)
+                .step("what a body with no collider settles at", ctx ->
+                        ctx.log("CLIENT " + MoveDebug.terms(EsMpClient.ownMover(ctx)))));
+        s.server("and what the server has for the same body", sc ->
+                sc.log("SERVER " + MoveDebug.terms(EsMpStage.driverMover(sc))));
 
         s.client(EsMpStage.WATCHER,
                 "the watcher answers for where the driver points (" + what + ")", b -> {

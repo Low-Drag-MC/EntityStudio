@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A roll, on a real connection, with nobody cancelling it</b> — the shape of the bug a player
@@ -96,8 +97,13 @@ public class MpDodgeScenario implements MPScenario {
         s.server("stand the watcher off to the side", sc -> EsMpStage.stand(sc, -5, 3, 100f));
         s.serverSettle(20);
 
-        s.server("mount the character on the driver",
-                sc -> EsMpStage.mount(sc, MOUNT, CHARACTER, "replace"));
+        // ⚠️ Reset first. Scenarios in one run share a world and a driver, and this one follows a
+        // scenario that throws snowballs at them; starting from wherever the last one finished is
+        // how a body ends up mounted twice or standing somewhere the walk does not fit.
+        s.server("mount the character on the driver", sc -> {
+            EsMpStage.resetDriver(sc);
+            EsMpStage.mount(sc, MOUNT, CHARACTER, "replace");
+        });
         s.serverWaitUntil("the server builds its tree and has a mover",
                 sc -> EsMpStage.driverMover(sc) != null);
 
@@ -140,21 +146,27 @@ public class MpDodgeScenario implements MPScenario {
             MoveDebug.reset();
             MoveDebug.logCorrections = true;
         });
-        s.client(EsMpStage.DRIVER, "keep walking, and nothing else", b -> b
-                .settleMs(1500)
-                // ⚠️ Logged from BOTH ends, because "the server ends up further along" has two very
-                // different causes and the correction line cannot tell them apart: the two sides
-                // running at different speeds, or running a different NUMBER of ticks each.
-                .step("how fast this end thinks it is going", ctx -> {
-                    var mover = EsMpClient.ownMover(ctx);
-                    ctx.log("client horizontalSpeed = " + (mover == null ? "no mover" : mover.horizontalSpeed()));
-                }));
+        // ⚠️⚠️ Sampled repeatedly rather than once at the end. A single reading cannot tell a body
+        // that is steadily slower from one that is oscillating between accelerating and braking,
+        // and those have completely different causes — the second means the input is arriving on
+        // some ticks and not others.
+        s.client(EsMpStage.DRIVER, "keep walking, and nothing else", b -> {
+            for (int sample = 0; sample < 6; sample++) {
+                // ⚠️ The ENTITY's own deltaMovement beside the mover's state, because they answer
+                // different questions: the state is what the simulation decided and the delta is
+                // what the body was actually given. A state that oscillates while the delta is
+                // steady is a sampling artefact; both oscillating is a real one.
+                b.settleMs(250).step("sample " + sample, ctx ->
+                        ctx.log("CLIENT " + MoveDebug.terms(EsMpClient.ownMover(ctx))
+                                + " " + body(EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME))));
+            }
+        });
         s.server("what an ordinary walk costs", sc -> {
             walkCorrections = MoveDebug.serverCorrections();
-            var mover = EsMpStage.driverMover(sc);
             sc.log("over a second and a half of plain walking the server corrected the driver "
-                    + walkCorrections + " time(s); server horizontalSpeed = "
-                    + (mover == null ? "no mover" : mover.horizontalSpeed()));
+                    + walkCorrections + " time(s)");
+            sc.log("SERVER " + MoveDebug.terms(EsMpStage.driverMover(sc))
+                    + " " + body(sc.player(EsMpStage.DRIVER)));
         });
 
         s.server("start counting what the roll costs", sc -> {
@@ -258,7 +270,13 @@ public class MpDodgeScenario implements MPScenario {
                 // scenario never happened: W had been held continuously since before the first one,
                 // so the chord was already satisfied and tapping V again was not the edge the
                 // action triggers on. A person doing this twice lets go in between; so does this.
-                .step("hands off", EsMpClient::release)
+                // ⚠️ false, not null: the context is backed by a map that will not hold one, and
+                // clearing the latch with null threw an NPE whose only trace was "step 'hands off'
+                // ERROR - null".
+                .step("hands off", ctx -> {
+                    ctx.put(SAID_NO_ROLL, false);
+                    EsMpClient.release(ctx);
+                })
                 .settleMs(250)
                 .step("hold W", EsMpClient::holdForward)
                 .settleMs(WALK_BEFORE_ROLL_MS)
@@ -273,21 +291,70 @@ public class MpDodgeScenario implements MPScenario {
     }
 
     /**
-     * {@link #rolling} with the montage list attached when the answer is no.
+     * {@link #rolling} with the montage list attached, <b>once</b>, when the answer is no.
      *
      * <p>⚠️ A wait that times out reports the sentence it was given and nothing else, so "the roll
      * has started" failing says only that it did not — not whether the montage was missing, or
      * playing under another name, or that the blueprint was never found here at all. Those have
-     * three different fixes.
+     * three different fixes, so one line of what was actually there is worth having.
+     *
+     * <p>⚠️⚠️⚠️ <b>Once, and the latch is not tidiness.</b> A {@code waitUntil} predicate is polled
+     * every <i>frame</i>, so logging from inside one writes tens of lines a second into the report
+     * for as long as the wait runs. The first version of this did, and it did not fail the
+     * scenario — it wedged the whole multi-process run: the report grew without bound, this
+     * scenario ate its entire 300 s budget, and the run aborted the next scenario along with it.
+     * Reported as "mp 卡住不动了，两个窗口开着但是没有任何测试的迹象".
      */
     private static boolean rollingAndSaying(TestContext ctx) {
         if (rolling(ctx)) {
             return true;
         }
-        var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
-        ctx.log("no roll yet; montages = "
-                + (blueprint == null ? "no blueprint on this client" : blueprint.montages().instances()));
+        if (!Boolean.TRUE.equals(ctx.get(SAID_NO_ROLL))) {
+            ctx.put(SAID_NO_ROLL, true);
+            var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
+            ctx.log("no roll yet; montages = "
+                    + (blueprint == null ? "no blueprint on this client" : blueprint.montages().instances()));
+        }
         return false;
+    }
+
+    /** Latch for {@link #rollingAndSaying} — cleared before each roll so both rolls may say it once. */
+    private static final String SAID_NO_ROLL = "es.mp.dodge.said_no_roll";
+
+    /**
+     * What the <b>entity</b> says about itself, beside what the simulation says.
+     *
+     * <p>⚠️⚠️⚠️ <b>{@code Entity}, and never {@code ctx.mc().player}</b> — nor anything else whose
+     * type is client-only. A scenario class is instantiated on <i>every</i> process, the dedicated
+     * server included: {@code AutoRegistry.noArgsCreator} news one up to register it, and loading a
+     * class that mentions {@code LocalPlayer} there throws "Attempted to load class
+     * net/minecraft/client/player/LocalPlayer for invalid dist DEDICATED_SERVER".
+     *
+     * <p>⚠️⚠️ And the way that fails is the worst kind. The throw is swallowed into one line during
+     * mod construction, the server simply ends up with <b>one fewer scenario than the clients</b>,
+     * and the clients then sit at the first barrier waiting for a server segment that will never
+     * run — until the scenario's whole timeout budget is gone and it takes the next scenario down
+     * with it. It reads exactly like a hang in the thing being tested. Go through
+     * {@link EsMpClient}, whose accessors return {@code Player}.
+     *
+     * <p>⚠️ {@code horizontalCollision} is the one that matters here and it is vanilla's own field:
+     * {@code WalkingMode} hands the velocity over to {@link
+     * com.lowdragmc.entitystudio.core.movement.MovementUtils#adoptSweptVelocity} whenever it is set,
+     * which replaces the speed the mode asked for with the speed the world allowed. A body that
+     * reports a collision every tick on flat ground therefore never reaches its own walk speed, and
+     * the size of its box is the first thing to ask about when it does.
+     */
+    private static String body(@Nullable net.minecraft.world.entity.Entity entity) {
+        if (entity == null) {
+            return "no entity";
+        }
+        var box = entity.getBoundingBox();
+        return "delta=" + entity.getDeltaMovement()
+                + " hCollision=" + entity.horizontalCollision
+                + " vCollision=" + entity.verticalCollision
+                + " onGround=" + entity.onGround()
+                + " box=" + String.format("%.3fx%.3fx%.3f", box.getXsize(), box.getYsize(), box.getZsize())
+                + " y=" + String.format("%.4f", entity.getY());
     }
 
     /** Whether this client's own body is playing the dodge montage. */

@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Why a correction happened</b>, written to the log when somebody asks for it
@@ -58,6 +61,41 @@ public final class MoveDebug {
 
     public static int clientCorrections() {
         return clientCorrections;
+    }
+
+    /**
+     * <b>Everything that decides how fast a body moves, on one line</b>, so the same line can be
+     * read from two machines and diffed.
+     *
+     * <p>⭐ The reason this exists rather than a handful of getters: a correction blamed
+     * {@code NOTHING UPSTREAM} says the two sides ran the same mode with the same playhead and the
+     * same facing and still parted, which leaves exactly two places for the difference to be — the
+     * settings a mode reads, and the environment it was sampled into. Asking for them one at a time
+     * across a test harness is how you find four of the five and miss the one that mattered.
+     *
+     * <p>Here rather than on {@link MovementComponent} because {@code env} is not public and should
+     * not become public for a diagnosis; this class is in the same package and is already the place
+     * the movement layer says things out loud.
+     */
+    public static String terms(@Nullable MovementComponent mover) {
+        if (mover == null) {
+            return "no mover";
+        }
+        MoveState state = mover.state();
+        MoveSettings settings = mover.settings();
+        MoveEnv env = mover.env;
+        return "role=" + mover.role()
+                + " mode=" + state.modeId
+                + " vel=" + round(state.velocity.x) + "," + round(state.velocity.y) + "," + round(state.velocity.z)
+                + " speed=" + round(state.horizontalSpeed())
+                + " | maxWalk=" + round(settings.maxWalkSpeed)
+                + " accel=" + round(settings.acceleration)
+                + " braking=" + round(settings.braking)
+                + " | speedFactor=" + round(env.speedFactor)
+                + " blockSpeed=" + round(env.blockSpeedFactor)
+                + " friction=" + round(env.groundFriction)
+                + " step=" + round(env.stepHeight)
+                + " fluid=" + round(env.fluidHeight);
     }
 
     /** One side is carrying a montage's travel and the other is not — the worst kind of disagreement. */
