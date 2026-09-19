@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import net.minecraft.world.entity.Entity;
@@ -84,8 +85,15 @@ public final class MoveDebug {
         MoveState state = mover.state();
         MoveSettings settings = mover.settings();
         MoveEnv env = mover.env;
+        // ⚠️ The stance, because the walking target is maxWalkSpeed × stanceMultiplier(state) and a
+        // stance that disagrees between two copies is a speed that disagrees between them — with
+        // every other term identical, which is exactly how it presents.
+        var legs = state.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
         return "role=" + mover.role()
                 + " mode=" + state.modeId
+                + " stance=" + (legs == null ? "none"
+                        : (legs.crouching ? "crouch" : legs.sprinting ? "sprint" : "walk")
+                                + (legs.grounded ? "" : "/air"))
                 + " vel=" + round(state.velocity.x) + "," + round(state.velocity.y) + "," + round(state.velocity.z)
                 + " speed=" + round(state.horizontalSpeed())
                 + " | maxWalk=" + round(settings.maxWalkSpeed)
@@ -95,7 +103,59 @@ public final class MoveDebug {
                 + " blockSpeed=" + round(env.blockSpeedFactor)
                 + " friction=" + round(env.groundFriction)
                 + " step=" + round(env.stepHeight)
-                + " fluid=" + round(env.fluidHeight);
+                + " fluid=" + round(env.fluidHeight)
+                // ⚠️ Last, and never omitted: a layered move with an OVERRIDE mix mode replaces the
+                // velocity the mode computed, so "the mode says 4.317 and the body does something
+                // else" is answered here before it is answered anywhere else.
+                + " carrying=" + state.layered.moves();
+    }
+
+    /**
+     * <b>Log {@link #terms} once per solved tick, for the next {@code ticks} ticks.</b>
+     *
+     * <p>⭐ Why this exists rather than more sampling from a test: a scenario step fires every few
+     * hundred milliseconds, which is five or ten simulated ticks, so what it reads is one point of
+     * a waveform. That is enough to see that a body never reaches its walk speed and useless for
+     * seeing <i>why</i> — "it alternates between two values" and "it is reset every third tick and
+     * climbs" look identical through that window, and they have different causes. A countdown here
+     * costs one volatile read per solve when it is off.
+     */
+    public static void trace(int ticks) {
+        traceTicks = ticks;
+    }
+
+    private static volatile int traceTicks;
+
+    /**
+     * A shove {@code MovementComponent.absorbExternalPush} decided was somebody else's.
+     *
+     * <p>⚠️ Behind the same countdown as {@link #trace}, because what matters is not that one
+     * happened but <b>what it was</b>: a body walking on flat ground with nothing near it should
+     * produce none at all, and when it produces one every tick the difference between what we left
+     * and what we found is the whole diagnosis.
+     */
+    static void push(MovementComponent mover, float ourX, float ourY, float ourZ,
+                     float nowX, float nowY, float nowZ) {
+        if (traceTicks <= 0) {
+            return;
+        }
+        Entity host = mover.hostEntity();
+        EntityStudio.LOGGER.info("[es][{}] absorbed push: we left {},{},{} and found {},{},{}",
+                host != null && host.level().isClientSide ? "trace client" : "trace server",
+                round(ourX), round(ourY), round(ourZ), round(nowX), round(nowY), round(nowZ));
+    }
+
+    /** Called at the end of every solve — see {@link #trace}. */
+    static void traced(MovementComponent mover, MoveInput input) {
+        if (traceTicks <= 0) {
+            return;
+        }
+        traceTicks--;
+        Entity host = mover.hostEntity();
+        EntityStudio.LOGGER.info("[es][{}] tick {} {} | intent={},{},{}",
+                host != null && host.level().isClientSide ? "trace client" : "trace server",
+                input.tick, terms(mover),
+                round(input.intent.x), round(input.intent.y), round(input.intent.z));
     }
 
     /** One side is carrying a montage's travel and the other is not — the worst kind of disagreement. */

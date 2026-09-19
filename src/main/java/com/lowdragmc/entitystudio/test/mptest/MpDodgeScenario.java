@@ -145,7 +145,10 @@ public class MpDodgeScenario implements MPScenario {
         s.server("count a plain walk, with no montage anywhere near it", sc -> {
             MoveDebug.reset();
             MoveDebug.logCorrections = true;
+            MoveDebug.trace(40);   // two seconds of ticks, both ends, one line each — see MoveDebug.trace
         });
+        s.client(EsMpStage.DRIVER, "trace this end's ticks too", b ->
+                b.step("on", ctx -> MoveDebug.trace(40)));
         // ⚠️⚠️ Sampled repeatedly rather than once at the end. A single reading cannot tell a body
         // that is steadily slower from one that is oscillating between accelerating and braking,
         // and those have completely different causes — the second means the input is arriving on

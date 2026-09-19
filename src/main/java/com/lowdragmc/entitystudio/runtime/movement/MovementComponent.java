@@ -1578,12 +1578,34 @@ public abstract class MovementComponent extends ESComponent
             return;   // no baseline yet: the first tick would read the body's whole existing motion
         }
         Vec3 now = entity.getDeltaMovement();
+        /*
+         * ⚠️⚠️⚠️ A velocity that has been CLEARED is not a shove, and reading it as one is how a
+         * driven body came to walk at half speed.
+         *
+         * Measured on a player walking forward on flat ground with nothing within five blocks:
+         * "we left 0.000,-0.000,0.078 and found 0.000,0.000,0.000", every single tick. Something in
+         * vanilla's own per-tick handling zeroes what we wrote — so the difference below is exactly
+         * MINUS our own walk, and this turned that into an additive layered move that cancelled it.
+         * The result was a body oscillating between 1.567 and 2.750 blocks/s against a walk speed
+         * of 4.317, on both ends and out of phase, which the server then corrected the owner for
+         * about seven times a second. With this guard: a flat 4.317 every tick and no corrections
+         * at all.
+         *
+         * A shove leaves motion behind. "Everything we asked for is gone" is the signature of
+         * somebody else's bookkeeping, not of being hit, and the one interpretation it can never
+         * deserve is "you were hit backwards at exactly your own speed".
+         */
+        if (isOurOwnVelocityDecaying(now)) {
+            return;
+        }
         float dx = (float) now.x - ourLastVelocity.x;
         float dy = (float) now.y - ourLastVelocity.y;
         float dz = (float) now.z - ourLastVelocity.z;
         if (dx * dx + dy * dy + dz * dz < PUSH_EPSILON * PUSH_EPSILON) {
             return;
         }
+        MoveDebug.push(this, ourLastVelocity.x, ourLastVelocity.y, ourLastVelocity.z,
+                (float) now.x, (float) now.y, (float) now.z);
         // per tick out there, per second in here
         queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
                 new Vector3f(dx * 20f, dy * 20f, dz * 20f), 0f,
@@ -1626,6 +1648,47 @@ public abstract class MovementComponent extends ESComponent
      */
     private boolean mayAbsorbPushes() {
         return pushedByTheWorld && role.simulates();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Whether what we are looking at is our own velocity being damped rather than a shove.</b>
+     *
+     * <p>This is the difference between {@link #absorbExternalPush} working and it cancelling the
+     * walk, and the distinction is geometric: <b>vanilla's own per-tick handling only ever scales
+     * our velocity down along the direction it already had</b> — friction, drag, the slowdown on
+     * soul sand — while <b>a shove adds a component</b>. A firework, an explosion, a current, one
+     * entity walking into another: every one of them either changes the direction or makes it
+     * bigger. None of them can be written as {@code k × ours} with {@code k} in 0..1.
+     *
+     * <p>⚠️⚠️⚠️ Measured, because the old code had no such test and read damping as a shove. A
+     * player walking forward on flat ground with nothing within five blocks: the server left
+     * {@code 0.200} and found {@code 0.100} the next tick, the client left {@code 0.078} and found
+     * {@code 0.000}. So every tick this manufactured an additive layered move of "minus half your
+     * own walk" and the mode spent the next tick climbing back — a body oscillating between 1.567
+     * and 2.750 against a walk speed of 4.317, <b>on both ends and out of phase</b>, which the
+     * server corrected the owner for about seven times a second. Every one of those corrections is
+     * the player's body being pulled. With this test: a flat 4.317, and no corrections at all.
+     *
+     * <p>⚠️ The tolerance is on the <i>perpendicular</i> part, not on the length. A shove directly
+     * along the direction of travel is the one case that looks most like damping, so it is judged
+     * by {@code k} alone: anything that makes the body faster, or sends it backwards, is a shove.
+     */
+    private boolean isOurOwnVelocityDecaying(Vec3 now) {
+        float lengthSq = ourLastVelocity.lengthSquared();
+        if (lengthSq < 1e-10f) {
+            return false;   // we left nothing, so anything there arrived from outside
+        }
+        // k is how much of our own velocity survives, as a projection; the rest is what is new
+        float dot = (float) (now.x * ourLastVelocity.x + now.y * ourLastVelocity.y
+                + now.z * ourLastVelocity.z);
+        float k = dot / lengthSq;
+        if (k < 0f || k > 1f) {
+            return false;   // reversed or sped up: nothing vanilla's own damping can do
+        }
+        float perpX = (float) now.x - k * ourLastVelocity.x;
+        float perpY = (float) now.y - k * ourLastVelocity.y;
+        float perpZ = (float) now.z - k * ourLastVelocity.z;
+        return perpX * perpX + perpY * perpY + perpZ * perpZ < PUSH_EPSILON * PUSH_EPSILON;
     }
 
     /** The other half of {@link #absorbExternalPush}: what we leave is what we compare against. */
@@ -2138,6 +2201,7 @@ public abstract class MovementComponent extends ESComponent
     void solve(MoveInput input, MoveExecutor executor) {
         applyMontageRequest(input);
         MoveSolver.step(state, input, env, settings, modes(), executor, scratch);
+        MoveDebug.traced(this, input);
         // and nothing else. Putting the facing onto the body used to happen here, which meant a
         // replay did it once per replayed tick and a proxy — whose backend never calls this — never
         // did it at all, so a body whose orientation arrived over the wire was drawn facing wherever
