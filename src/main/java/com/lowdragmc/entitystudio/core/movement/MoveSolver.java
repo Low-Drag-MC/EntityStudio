@@ -235,7 +235,16 @@ public final class MoveSolver {
             proposed.delta.add(layered.velocity.x * dt, layered.velocity.y * dt,
                     layered.velocity.z * dt);
         }
-        if (mix.overridesEverything()) {
+        // ⚠️⚠️⚠️ The angular velocity follows the SAME rule as the linear one, which is Unreal's
+        // MixProposedMoves in all three of its branches: additive adds it, every override takes
+        // it. Gated on OVERRIDE_ALL — as this was — an authored graph that proposed a turn under
+        // "Override Velocity" had the turn dropped here even after the layered group had kept it,
+        // and an additive move could never contribute a turn at all.
+        if (mix == MoveMixMode.ADDITIVE_VELOCITY) {
+            proposed.angularYaw += layered.angularYaw;
+            proposed.angularPitch += layered.angularPitch;
+            proposed.angularRoll += layered.angularRoll;
+        } else {
             proposed.angularYaw = layered.angularYaw;
             proposed.angularPitch = layered.angularPitch;
             proposed.angularRoll = layered.angularRoll;

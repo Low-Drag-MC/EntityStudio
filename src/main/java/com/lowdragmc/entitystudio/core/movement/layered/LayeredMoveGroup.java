@@ -176,7 +176,14 @@ public final class LayeredMoveGroup {
      */
     private MoveMixMode mix(LayeredMove move, MoveMixMode combined, ProposedMove out) {
         MoveMixMode mode = move.mixMode;
-        boolean alreadyOverridden = combined != null && combined.overridesVelocity();
+        // ⚠️⚠️⚠️ ONLY the two full overrides block an additive layer, which is Unreal's gate
+        // verbatim: `MixMode != OverrideVelocity && MixMode != OverrideAll`. Asking
+        // `overridesVelocity()` instead swept in OVERRIDE_EXCEPT_VERTICAL_VELOCITY — and that is
+        // the mix mode every MontageRootMotionMove uses, so a character playing an attack with
+        // root motion silently absorbed every knockback, wind volume and conveyor pushing it.
+        // Nothing threw; the push just did not happen.
+        boolean alreadyOverridden = combined == MoveMixMode.OVERRIDE_VELOCITY
+                || combined == MoveMixMode.OVERRIDE_ALL;
         if (mode == MoveMixMode.ADDITIVE_VELOCITY) {
             if (alreadyOverridden) {
                 return combined;   // skipped, not layered on top — see the note above
@@ -196,11 +203,18 @@ public final class LayeredMoveGroup {
             return combined;
         }
         out.velocity.set(scratch.velocity);
-        if (mode.overridesEverything()) {
-            out.angularYaw = scratch.angularYaw;
-            out.angularPitch = scratch.angularPitch;
-            out.angularRoll = scratch.angularRoll;
-        }
+        // ⚠️⚠️⚠️ EVERY override takes the angular velocity, not only OVERRIDE_ALL. Unreal's
+        // EMoveMixMode::OverrideVelocity is documented as "Velocity (linear AND angular) should
+        // override others" and all four of its mixing branches assign it.
+        //
+        // Gated on OVERRIDE_ALL, an author who picked "Override Velocity" on a movement graph and
+        // wired up Angular Yaw had the turn silently dropped and watched the mode turn the body
+        // its own way instead. It survived because the only override-mixing move that existed,
+        // MontageRootMotionMove, is deliberately built to produce no angular velocity — so the
+        // one consumer could not see the hole. MoveGraphResult can.
+        out.angularYaw = scratch.angularYaw;
+        out.angularPitch = scratch.angularPitch;
+        out.angularRoll = scratch.angularRoll;
         if (scratch.requestedMode != null) {
             out.requestMode(scratch.requestedMode, scratch.remainingDt);
         }
