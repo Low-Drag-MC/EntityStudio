@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.CustomMagnitudes;
@@ -13,6 +12,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -283,17 +283,16 @@ public class EffectDocument implements IConfigurable {
      */
     private Configurator modifierRow(Supplier<Row> get, Consumer<Row> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        // ⚠️ Both routes, not just the registry: an attribute an author declared in an
-        // es_attribute_set is as real as es:health, and listing only the built-ins made the asset
-        // type look broken to the one person using it.
-        List<String> attributes = com.lowdragmc.entitystudio.gui.editor.attributes.AuthoredAttributes.allIds();
-        row.addConfigurators(new SelectorConfigurator<>("es.effect.attribute",
+        // ⚠️⚠️ A picker, not a dropdown. How many attributes a project has is up to the project —
+        // the built-ins are already nine and an es_attribute_set adds as many as it likes — so the
+        // field that names one is a search box, like the tag field beside it. It also lists both
+        // routes: an attribute an author declared in an es_attribute_set is as real as es:health.
+        row.addConfigurators(new AttributeConfigurator("es.effect.attribute",
                 () -> get.get().attribute.id(),
                 id -> {
-                    get.get().attribute = AttributeRef.of(id);
+                    get.get().attribute = AttributeRef.of(id == null ? "" : id);
                     set.accept(get.get());
-                },
-                attributes.isEmpty() ? "" : attributes.getFirst(), true, attributes, id -> id));
+                }, true));
         row.addConfigurators(new SelectorConfigurator<>("es.effect.op",
                 () -> get.get().op,
                 op -> {
@@ -316,14 +315,14 @@ public class EffectDocument implements IConfigurable {
                 }, 0f, true));
 
         ConfiguratorGroup capture = new ConfiguratorGroup("es.effect.capture", true);
-        List<String> ids = new ArrayList<>(attributes);
-        ids.addFirst("");
-        capture.addConfigurators(new SelectorConfigurator<>("es.effect.capture_attribute",
+        // ⚠️ allowNone: a capture is optional — most modifiers compute from a number — so the empty
+        // search offers "<none>" as a real answer here, which the modifier's own attribute must not.
+        capture.addConfigurators(new AttributeConfigurator("es.effect.capture_attribute",
                 () -> get.get().captureAttribute,
                 id -> {
                     get.get().captureAttribute = id == null ? "" : id;
                     set.accept(get.get());
-                }, "", true, ids, id -> id.isEmpty() ? "-" : id));
+                }, true, true));
         capture.addConfigurators(new SelectorConfigurator<>("es.effect.capture_side",
                 () -> get.get().captureSide,
                 side -> {

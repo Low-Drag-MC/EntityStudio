@@ -4,13 +4,14 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -87,6 +88,20 @@ public class EffectEditorScenario implements UIScenario {
             return ids.contains(AttributeSets.HEALTH) && ids.contains(MANA);
         });
 
+        // ⚠️ The field holds the id; the list explains it. A field reading "es:health — starts at 20"
+        // is a field you cannot type into, and it is what the tag picker next to it used to do.
+        s.check("the attribute field holds the id, and the list row explains it", ctx -> {
+            AttributeConfigurator picker = attributePicker(ctx);
+            if (picker == null) {
+                return false;
+            }
+            String field = picker.resultText(AttributeSets.HEALTH);
+            String listed = AttributeConfigurator.describe(AttributeSets.HEALTH).getString();
+            ctx.log("field: '" + field + "', list row: '" + listed + "'");
+            return field.equals(AttributeSets.HEALTH) && listed.startsWith(AttributeSets.HEALTH)
+                    && !listed.equals(AttributeSets.HEALTH);
+        });
+
         // ---- ⚠️ and Add on the modifier's tag rows puts a row there that stays ----
         s.check("the modifier's tag row starts empty", ctx -> {
             var tags = firstTagRow(ctx);
@@ -102,6 +117,39 @@ public class EffectEditorScenario implements UIScenario {
             return rows == 1;
         });
         s.screenshot("20_row_added");
+
+        // ---- ⚠️ an attribute set dropped on the field ----
+        s.check("the modifier starts on health", ctx -> firstRow(ctx).attribute.id().equals(AttributeSets.HEALTH));
+
+        s.step("drag a one-attribute set onto the field", ctx -> dropOnAttributeField(ctx, setOf(MANA)));
+        s.settleMs(200);
+        s.step("let go", ctx -> release(ctx));
+        s.settleMs(300);
+        s.check("the field took the set's only attribute", ctx -> {
+            String id = firstRow(ctx).attribute.id();
+            ctx.log("attribute after the drop: " + id);
+            return MANA.equals(id);
+        });
+        s.screenshot("30_dropped");
+
+        // ⚠️ Two attributes is not "take the first". A set is a group, so the drop asks which.
+        s.step("drag a two-attribute set onto the field", ctx ->
+                dropOnAttributeField(ctx, setOf("demo:stamina", "demo:focus")));
+        s.settleMs(200);
+        s.step("let go", ctx -> release(ctx));
+        s.settleMs(300);
+        s.check("it asks which one rather than guessing", ctx -> {
+            int menus = openMenus(ctx).size();
+            String id = firstRow(ctx).attribute.id();
+            ctx.log("menus open: " + menus + ", attribute still: " + id);
+            return menus == 1 && MANA.equals(id);
+        });
+        s.screenshot("40_which_one");
+    }
+
+    private static EffectDocument.Row firstRow(TestContext ctx) {
+        InputAssetEditorView<?> open = view(ctx);
+        return ((EffectDocument) open.working()).rows().getFirst();
     }
 
     @Nullable
@@ -115,31 +163,75 @@ public class EffectEditorScenario implements UIScenario {
     }
 
     /**
-     * The attribute dropdown's candidates.
+     * What the attribute picker offers for an empty search — everything it knows.
      *
-     * <p>⚠️ Found by <b>what it offers</b> rather than by position: the modifier row has several
-     * dropdowns (the operator, the magnitude type, the capture side) and which comes first is a
-     * layout decision this should not be pinned to. The attribute one is the one offering
-     * {@code es:health}.
+     * <p>⚠️ Asked of the picker itself rather than of a dropdown's candidate list, because it is no
+     * longer a dropdown: how many attributes a project has is up to the project, so the field that
+     * names one is a search box (see {@link AttributeConfigurator}). The search is the same code
+     * path typing into it runs.
      */
     private static List<String> attributeCandidates(TestContext ctx) {
-        UIElement root = view(ctx);
-        if (root == null) {
+        AttributeConfigurator picker = attributePicker(ctx);
+        if (picker == null) {
             return List.of();
         }
-        List<SelectorConfigurator<?>> found = new ArrayList<>();
-        collect(root, SelectorConfigurator.class, found);
-        for (SelectorConfigurator<?> selector : found) {
-            List<?> candidates = selector.selector.getCandidates();
-            if (candidates.contains(AttributeSets.HEALTH)) {
-                List<String> ids = new ArrayList<>(candidates.size());
-                for (Object candidate : candidates) {
-                    ids.add(String.valueOf(candidate));
-                }
-                return ids;
-            }
+        List<String> ids = new ArrayList<>();
+        picker.search("", ids::add);
+        return ids;
+    }
+
+    /** The modifier's own attribute field — the first of the two, the capture's being the other. */
+    @Nullable
+    private static AttributeConfigurator attributePicker(TestContext ctx) {
+        UIElement root = view(ctx);
+        if (root == null) {
+            return null;
         }
-        return List.of();
+        List<AttributeConfigurator> found = new ArrayList<>();
+        collect(root, AttributeConfigurator.class, found);
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
+    /** An attribute set built here rather than saved — a drag payload is an object, not a path. */
+    private static AttributeSetDocument setOf(String... ids) {
+        AttributeSetDocument set = new AttributeSetDocument();
+        for (String id : ids) {
+            AttributeSetDocument.Row row = new AttributeSetDocument.Row();
+            row.id = id;
+            set.rows().add(row);
+        }
+        return set;
+    }
+
+    /**
+     * Drops {@code payload} on the attribute field, through the real drag handler.
+     *
+     * <p>⚠️ Not by calling the drop handler: {@code ModularUI} only dispatches {@code DRAG_PERFORM}
+     * to the element under the pointer, so a test that skipped the hover would pass with the field
+     * nowhere near the cursor.
+     */
+    private static void dropOnAttributeField(TestContext ctx, Object payload) {
+        AttributeConfigurator picker = attributePicker(ctx);
+        ctx.require("the attribute field is there to drop on", picker != null);
+        var mui = picker.getModularUI();
+        float[] at = EsUiTest.clickPointInside(ctx, "attribute field", picker, mui.ui.rootElement);
+        mui.getDragHandler().startDrag(payload, null, mui.ui.rootElement);
+        ctx.input().moveTo(at[0], at[1]);
+    }
+
+    /** Releases over the attribute field — the same point the hover moved to; nothing has re-laid out. */
+    private static void release(TestContext ctx) {
+        AttributeConfigurator picker = attributePicker(ctx);
+        ctx.require("the attribute field is still there to release over", picker != null);
+        ctx.input().mouseUp(picker.getPositionX() + picker.getSizeWidth() / 2f,
+                picker.getPositionY() + picker.getSizeHeight() / 2f, 0);
+    }
+
+    /** Every open popup menu — the drop raises one when the set declares more than one attribute. */
+    private static List<Menu<?, ?>> openMenus(TestContext ctx) {
+        List<Menu<?, ?>> found = new ArrayList<>();
+        collect(EsUiTest.editor(ctx).getModularUI().ui.rootElement, Menu.class, found);
+        return found;
     }
 
     @Nullable
