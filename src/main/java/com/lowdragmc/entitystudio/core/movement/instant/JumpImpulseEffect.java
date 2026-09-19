@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.instant;
 
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
@@ -17,17 +18,21 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
  * {@code additive = true} — the distinction is Unreal's and worth keeping, because the two read
  * identically at the call site and behave differently on a body that is already moving.
  *
- * <h2>⚠️⚠️⚠️ On its own it does nothing to a body standing on the ground</h2>
+ * <h2>⚠️⚠️⚠️ It puts the body into the air mode, and that is not optional</h2>
  *
- * <p>It sets the vertical speed and <b>does not change the movement mode</b>. A walking mode is
- * entitled to assume it is on the ground and to zero the vertical speed, and it does — on the same
- * tick, before anything moves. Unreal's {@code FJumpImpulseEffect} has exactly this shape and its
- * callers change the mode themselves.
+ * <p>A walking mode is entitled to assume it is on the ground and to zero the vertical speed, and
+ * it does — on the same tick, before anything moves. So an impulse that did not change the mode
+ * would do <b>nothing at all</b> to a body standing on the ground.
  *
- * <p>So this is the right effect for a body that is <b>already airborne</b> — a double jump, an
- * updraft, a bounce. To launch one off the ground, use {@link ApplyVelocityEffect} with
- * {@code forceMode} naming the falling mode, which is what that field is for. Found by a GameTest
- * that queued this on a standing body and measured nothing at all.
+ * <p>Unreal does exactly this, in {@code FJumpImpulseEffect::ApplyMovementEffect}:
+ * {@code OutputState.MovementMode = CommonSettings->AirMovementModeName;}, written before the
+ * velocity.
+ *
+ * <p>⚠️ This javadoc previously claimed the opposite — that Unreal left the mode alone and its
+ * callers changed it — and told authors to reach for {@link ApplyVelocityEffect} instead. That was
+ * wrong, and the way it got written is worth remembering: a GameTest queued this on a standing
+ * body, measured nothing, and the empty reading was explained away as "Unreal is like this too"
+ * instead of being read as the defect it was. The test had found the bug.
  */
 public final class JumpImpulseEffect extends InstantMoveEffect {
 
@@ -36,6 +41,13 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
 
     /** Blocks per second, up. */
     public float upwardsSpeed;
+
+    /**
+     * Which mode a jumping body belongs in — Unreal's {@code AirMovementModeName}, which it reads
+     * off the shared settings for the same reason this is a field: a mover whose air mode is not
+     * the stock one (a glider, a swimmer surfacing) still has to be able to jump.
+     */
+    public String airMode = MovementModes.FALLING;
 
     public JumpImpulseEffect() {
     }
@@ -46,6 +58,12 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
         return effect;
     }
 
+    /** Sends it into a mode other than the stock air one. Blank leaves the mode alone. */
+    public JumpImpulseEffect into(String airMode) {
+        this.airMode = airMode == null ? "" : airMode;
+        return this;
+    }
+
     @Override
     public InstantMoveEffectType<?> type() {
         return TYPE;
@@ -53,6 +71,11 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
 
     @Override
     public boolean apply(MoveState state, Context context) {
+        // ⚠️ The mode FIRST, as Unreal writes it first: the velocity below means nothing to a
+        // walking mode, which zeroes it on the same tick before anything moves.
+        if (!airMode.isEmpty()) {
+            state.modeId = airMode;
+        }
         state.velocity.y = upwardsSpeed;
         return true;
     }
@@ -60,15 +83,17 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
     @Override
     public void write(ESStateOut out) {
         out.f32(upwardsSpeed);
+        out.utf(airMode);
     }
 
     @Override
     public void read(ESStateIn in) {
         upwardsSpeed = in.f32();
+        airMode = in.utf();
     }
 
     @Override
     public InstantMoveEffect copy() {
-        return of(upwardsSpeed);
+        return of(upwardsSpeed).into(airMode);
     }
 }

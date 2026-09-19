@@ -109,17 +109,15 @@ public final class InstantEffectGameTest {
         var entity = body(helper);
         MovementComponent mover = entity.movement();
 
-        // ⚠️ It has to be genuinely airborne, not merely told it is: forcing the falling mode on a
-        // body standing on the floor is undone by the transition rules on the same tick — that is
-        // them working — and what this then measured was a jump applied to a body at rest, which
-        // proves nothing about replacing a fall. So throw it up first and wait for the way down.
-        // ⚠️⚠️ And it is thrown up with ApplyVelocity rather than JumpImpulse, which is a fact
-        // about JumpImpulse worth knowing: it sets the vertical speed and does NOT change the mode,
-        // so on a body standing on the floor the walking mode absorbs it on the same tick. Unreal's
-        // FJumpImpulseEffect is the same and its callers change the mode themselves.
+        // ⚠️ It has to be genuinely airborne to prove anything: a jump applied to a body at rest
+        // says nothing about REPLACING a fall. So throw it up first and wait for the way down.
+        // ⚠️⚠️ Thrown up with JumpImpulse ITSELF, from the ground. This used to use ApplyVelocity
+        // because JumpImpulse did not change the movement mode and so did nothing to a standing
+        // body — and that was written up as "Unreal is the same". It is not: UE's
+        // FJumpImpulseEffect writes AirMovementModeName before the velocity. The empty reading was
+        // the bug, not a fact about the engine.
         tick(entity, 4);
-        mover.queueInstantEffect(ApplyVelocityEffect.of(0f, 8f, 0f)
-                .forcing(com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING));
+        mover.queueInstantEffect(JumpImpulseEffect.of(8f));
         float falling = 0f;
         for (int i = 0; i < 60 && falling > -1f; i++) {
             tick(entity, 1);
