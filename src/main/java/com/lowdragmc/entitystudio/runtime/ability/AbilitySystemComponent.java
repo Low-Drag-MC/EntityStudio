@@ -34,7 +34,9 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import com.lowdragmc.entitystudio.runtime.combat.DamageSources;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -996,6 +998,86 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         PrefabInstance tree = owner() == null ? null : owner().tree();
         Entity host = tree == null ? null : tree.host();
         return host == null ? null : host.level();
+    }
+
+    // ---- health, where Minecraft owns it ------------------------------------------------------
+
+    /**
+     * <b>Damage this body</b> — through Minecraft, when Minecraft is what has the health.
+     *
+     * <p>⚠️⚠️⚠️ <b>Until M3b this wrote {@code es:health} and nothing else</b>, which meant the whole
+     * effect layer moved a number that was <i>not</i> the player's health: no death, no death
+     * message, no aggro, no armour, no absorption, no invulnerability frames, no enchantments — and
+     * a creative player took it anyway. The gameplay example's "20 → 19 → 18 → 17" was a private
+     * counter.
+     *
+     * <p>So for a {@link LivingEntity} the number goes into {@code hurt()} with the attacker's
+     * damage source ({@link DamageSources}), and {@code es:health} becomes a <b>mirror</b> of what
+     * Minecraft decided — which may be less than asked for, or nothing at all. That is the answer
+     * being correct, not the hit being lost.
+     *
+     * <p>Anything else — a {@code StudioEntity}, a body in a test — keeps the old behaviour, because
+     * for those {@code es:health} <i>is</i> the health.
+     */
+    @Override
+    public void damage(float amount, EffectSpec spec) {
+        Entity host = hostEntity();
+        if (!(host instanceof LivingEntity living) || living.level() == null) {
+            EffectComponent.EffectTarget.super.damage(amount, spec);
+            return;
+        }
+        // ⚠️⚠️⚠️ <b>Past the melee cooldown.</b> Minecraft gives ten ticks of invulnerability after a
+        // hit so a sword cannot be spammed — and that is vanilla's rate limit for vanilla's melee.
+        // A gameplay effect already has its own: an ability's cooldown, an effect's period, an
+        // attack window's re-hit time. Leaving vanilla's on top means a poison ticking faster than
+        // twice a second is <b>silently</b> eaten, and "half my ticks did nothing" is the worst kind
+        // of bug to be handed. Measured, not assumed: with it on, the ability tests reported
+        // {@code took=false iframes=18} on every hit after the first.
+        //
+        // ⚠️ doc 33 §4.7 names this: zeroing the timer is this project's answer in place of a
+        // {@code bypassCooldown} flag, and it is what the {@code Apply Damage} node already does.
+        living.invulnerableTime = 0;
+        living.hurt(DamageSources.of(living.level(), spec.context().instigator(living.level()), ""),
+                amount);
+        mirrorVanillaHealth(living);
+    }
+
+    /** The same, upwards — {@code heal()} so regeneration events and mods see it. */
+    @Override
+    public void heal(float amount, EffectSpec spec) {
+        Entity host = hostEntity();
+        if (!(host instanceof LivingEntity living)) {
+            EffectComponent.EffectTarget.super.heal(amount, spec);
+            return;
+        }
+        living.heal(amount);
+        mirrorVanillaHealth(living);
+    }
+
+    /**
+     * Copies Minecraft's health onto ours.
+     *
+     * <p>⚠️ <b>One direction only.</b> For a {@code LivingEntity} vanilla is the truth and this is a
+     * view of it; a two-way binding would have to decide which side wins every time they disagree,
+     * and they disagree constantly — regeneration, food, potions, {@code /heal}, another mod.
+     *
+     * <p>⚠️⚠️ <b>Health and not max health</b>, on purpose. Mirroring the ceiling as well is the
+     * right end state and belongs with the other direction (M3b-2), which has to watch vanilla's
+     * attribute anyway — doing it here, on every hit, silently overwrites an {@code es:max_health}
+     * that anything else was using. It already did: the ability tests count {@code On End Ability}
+     * calls in it, and seven of them started failing in ways that looked like damage arithmetic.
+     */
+    private void mirrorVanillaHealth(LivingEntity living) {
+        if (attributes.has(AttributeSets.HEALTH)) {
+            attributes.setBase(AttributeSets.HEALTH, living.getHealth());
+        }
+    }
+
+    /** The entity this body hangs off, or null before it is in a world. */
+    @Nullable
+    public Entity hostEntity() {
+        PrefabInstance tree = owner() == null ? null : owner().tree();
+        return tree == null ? null : tree.host();
     }
 
     /** What gameplay reads — the base seen through every modifier currently on it. */

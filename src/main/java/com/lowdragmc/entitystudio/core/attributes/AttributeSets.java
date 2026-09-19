@@ -158,9 +158,19 @@ public final class AttributeSets {
      *         that was entirely blocked
      */
     public static boolean consumeMeta(AttributeContainer container) {
+        return consumeMeta(container, null, null);
+    }
+
+    /**
+     * @param onDamage  what to do with the damage, or null to move {@link #HEALTH} directly
+     * @param onHealing the same, upwards
+     */
+    public static boolean consumeMeta(AttributeContainer container,
+                                      @Nullable java.util.function.Consumer<Float> onDamage,
+                                      @Nullable java.util.function.Consumer<Float> onHealing) {
         boolean any = false;
-        any |= consume(container, DAMAGE, -1f);
-        any |= consume(container, HEALING, 1f);
+        any |= consume(container, DAMAGE, -1f, onDamage);
+        any |= consume(container, HEALING, 1f, onHealing);
         return any;
     }
 
@@ -171,7 +181,8 @@ public final class AttributeSets {
      * execution, so a leftover would be added again by the next effect to touch this body — a
      * poison tick silently carrying the last sword hit's damage.
      */
-    private static boolean consume(AttributeContainer container, String meta, float sign) {
+    private static boolean consume(AttributeContainer container, String meta, float sign,
+                                   @Nullable java.util.function.Consumer<Float> handler) {
         if (!container.has(meta)) {
             return false;
         }
@@ -180,7 +191,12 @@ public final class AttributeSets {
             return false;
         }
         container.setBase(meta, 0f);
-        if (container.has(HEALTH)) {
+        if (handler != null) {
+            // ⚠️ Emptied FIRST, then handed over. The handler may route the number through
+            // Minecraft's own damage pipeline, which can re-enter this layer; a scratchpad still
+            // holding the number at that moment would be consumed twice.
+            handler.accept(amount);
+        } else if (container.has(HEALTH)) {
             container.setBase(HEALTH, container.base(HEALTH) + sign * amount);
         }
         return true;

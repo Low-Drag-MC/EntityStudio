@@ -370,8 +370,8 @@ MUTATIONS = [
     (EXEC_SUITE,
      "damage heals instead of hurting",
      ATTR + "AttributeSets.java",
-     "        any |= consume(container, DAMAGE, -1f);",
-     "        any |= consume(container, DAMAGE, 1f);"),
+     "        any |= consume(container, DAMAGE, -1f, onDamage);",
+     "        any |= consume(container, DAMAGE, 1f, onDamage);"),
     (EXEC_SUITE,
      "the scratchpad is left full, so the next effect adds the last hit again",
      ATTR + "AttributeSets.java",
@@ -672,6 +672,41 @@ GAMETEST_MUTATIONS = [
      NODES,
      "                            .fromLibrary(ref2 -> resolve(from, ref2)), sourceId(source));",
      "                            , sourceId(source));"),
+    # ---- M3b: the bridge to Minecraft's health ------------------------------------------------
+    # ⚠️ Every one of these leaves the effect layer's own arithmetic correct. They break the part
+    # that only a world has: whether the number that moved was the one on the health bar. A unit
+    # test cannot fail any of them — es:health moves either way.
+    ("an execution's damage writes our number instead of hurting the body, so nothing ever dies",
+     ASC,
+     "        living.invulnerableTime = 0;",
+     "        if (true) {\n            EffectComponent.EffectTarget.super.damage(amount, spec);\n            return;\n        }"),
+    ("vanilla's melee invulnerability is left on, so a second hit inside twenty ticks is silently "
+     "eaten and every fast periodic effect does half of what it says",
+     ASC,
+     "        living.invulnerableTime = 0;\n        living.hurt(",
+     "        living.hurt("),
+    ("the hit has no attacker, so a kill credits nobody and nothing aggroes",
+     ASC,
+     "        living.hurt(DamageSources.of(living.level(), spec.context().instigator(living.level()), \"\"),",
+     "        living.hurt(DamageSources.of(living.level(), null, \"\"),"),
+    ("our health is not brought back in line after the hit, so every reading lags Minecraft's",
+     ASC,
+     "        mirrorVanillaHealth(living);\n    }\n\n    /** The same, upwards",
+     "    }\n\n    /** The same, upwards"),
+    ("healing writes our number rather than going through Minecraft, so nothing sees a heal",
+     ASC,
+     "        living.heal(amount);",
+     "        EffectComponent.EffectTarget.super.heal(amount, spec);"),
+    # ⚠️⚠️ The one that goes the OTHER way — mutations usually remove, this one adds. Mirroring the
+    # ceiling as well reads like an obvious completion of the same method, and it silently overwrites
+    # an es:max_health anything else was using. It already did once: the ability tests count
+    # `On End Ability` calls in it, and seven of them failed looking like damage arithmetic.
+    ("the ceiling is mirrored too, so anything else using es:max_health is overwritten on every hit",
+     ASC,
+     "        if (attributes.has(AttributeSets.HEALTH)) {\n            attributes.setBase(AttributeSets.HEALTH, living.getHealth());\n        }",
+     "        if (attributes.has(AttributeSets.HEALTH)) {\n            attributes.setBase(AttributeSets.HEALTH, living.getHealth());\n        }\n"
+     "        if (attributes.has(AttributeSets.MAX_HEALTH)) {\n            attributes.setBase(AttributeSets.MAX_HEALTH, living.getMaxHealth());\n        }"),
+
     # ⚠️⚠️ Here rather than in the world table, where it SURVIVED: ESStateSync audits every component
     # every 64 ticks and sends whatever it finds, so a client watching a poisoned body reaches the
     # right number anyway, ~3 s late, through the safety net. Only the flag itself separates them.

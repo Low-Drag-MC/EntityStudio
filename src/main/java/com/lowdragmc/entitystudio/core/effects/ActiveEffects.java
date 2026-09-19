@@ -460,12 +460,29 @@ public final class ActiveEffects {
                 continue;
             }
             float magnitude = stacked(spec.magnitudeOf(modifier, attributes), modifier.op(), stacks);
+            // ⚠️⚠️ A plain modifier on es:health is still a <b>direct write</b>, and on a
+            // LivingEntity that number is not the health bar — no death, no message, no armour, and
+            // a creative player takes it. That is the trap M3c closes, and it closes it the way
+            // Unreal does rather than by patching here: health is not modifier-writable at all
+            // (Lyra marks it {@code HideFromModifiers}; only its damage execution may touch it), so
+            // the examples move to an execution and this shape stops existing.
+            //
+            // ⚠️ Routing it through target.damage() was tried and reverted in M3b-1 (doc 33 §17.4),
+            // and not because it was hard: a plain "-1 health" buff is not a damage event, and
+            // sending it through hurt() gives it a damage source, a red flash, an interrupted meal
+            // and a place in the aggro table. Unreal keeps the two apart for the same reason.
             attributes.setBase(id, EffectApplication.applyToBase(attributes.base(id), modifier.op(), magnitude));
         }
         runExecutions(spec, stacks);
         // ⚠️ After both, and once: the modifiers and the executions may each have written a meta
         // attribute, and what they add up to is the number that becomes a change to health.
-        AttributeSets.consumeMeta(attributes);
+        //
+        // ⚠️⚠️ Handed to the TARGET rather than subtracted here — see EffectComponent.EffectTarget#damage.
+        // For a LivingEntity, Minecraft owns the health, and a number written straight into
+        // es:health is not the one on the player's health bar.
+        AttributeSets.consumeMeta(attributes,
+                amount -> target.damage(amount, spec),
+                amount -> target.heal(amount, spec));
     }
 
     /**

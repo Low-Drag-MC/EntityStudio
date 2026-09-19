@@ -70,6 +70,8 @@ public class EffectNodesGameTest {
     /** The same, with an effect it brings along when the hit lands. */
     private static final String FIRE_STRIKE_REF = "estest:fire_strike";
     private static final String IGNITE_REF = "estest:ignite";
+    /** An effect whose whole content is the healing scratchpad — the upward half of the bridge. */
+    private static final String MEND_REF = "estest:mend";
     private static final String BURNING_TAG = "state.burning";
     private static final String STRIKE_EVENT = "strike";
     /** What a cure asks for, and what only the poison carries. */
@@ -132,6 +134,12 @@ public class EffectNodesGameTest {
                 .execution(new ExecutionDef(DamageExecution.ID, GameplayTagContainer.EMPTY,
                         java.util.List.of(), java.util.List.of(ConditionalEffect.of(IGNITE_REF))))
                 .build();
+    }
+
+    /** Four health, written to the healing scratchpad rather than to health. */
+    private static EffectDef mend() {
+        return EffectDef.instant(MEND_REF,
+                EffectModifier.of(AttributeSets.HEALING, ModOp.ADD_BASE, 4f));
     }
 
     private static EffectDef ignite() {
@@ -339,6 +347,7 @@ public class EffectNodesGameTest {
                     case EXECUTION_REF -> damageByExecution();
                     case FIRE_STRIKE_REF -> fireStrike();
                     case IGNITE_REF -> ignite();
+                    case MEND_REF -> mend();
                     default -> null;
                 });
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
@@ -563,9 +572,19 @@ public class EffectNodesGameTest {
         attacker.system.attributes().setBase(AttributeSets.ARMOR, 99f);   // the attacker's armour is irrelevant
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         ticks(attacker.pig, 2);
+        // ⚠️⚠️ Read off <b>Minecraft's</b> health, and that is the M3b claim: an execution's damage
+        // goes through {@code hurt()}, so it is the health bar that moves, not a private number
+        // beside it.
+        //
+        // ⚠️ As a <b>delta</b>, not "a pig has ten so it now has seven": nothing between the two
+        // readings ticks the world, whereas the absolute is only right while no other test fixture
+        // and no stray suffocation has touched this body first.
+        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "the victim took power minus their own armour", 17f,
+        float victimHealth = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+        assertEq(helper, "the pig really lost power minus its own armour", 3f, before - victimHealth, EPS);
+        assertEq(helper, "and our reading mirrors it", victimHealth,
                 victim.system.attribute(AttributeSets.HEALTH), EPS);
         assertEq(helper, "and the attacker is untouched", 20f,
                 attacker.system.attribute(AttributeSets.HEALTH), EPS);
@@ -586,12 +605,12 @@ public class EffectNodesGameTest {
         Fixture victim = victim(helper);
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 3f);
         victim.system.attributes().setBase(AttributeSets.ARMOR, 9f);
-        victim.system.attributes().setBase(AttributeSets.HEALTH, 10f);
         ticks(attacker.pig, 2);
+        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "the victim is no better and no worse", 10f,
-                victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "the pig is no better and no worse", before,
+                ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
     }
 
@@ -607,9 +626,11 @@ public class EffectNodesGameTest {
         Fixture victim = victim(helper);
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
         ticks(attacker.pig, 2);
+        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "the hit landed", 15f, victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "the hit landed on the pig itself", 5f,
+                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
         assertTrue(helper, "and it set them alight",
                 victim.system.ownedTags().hasTag(
                         com.lowdragmc.entitystudio.core.tags.GameplayTag.of(BURNING_TAG)));
@@ -650,11 +671,110 @@ public class EffectNodesGameTest {
         Fixture victim = victim(helper);
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
         ticks(attacker.pig, 2);
+        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
 
         assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "the hit landed", 15f, victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "the hit landed on the pig itself", 5f,
+                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
         assertEq(helper, "and the scratchpad is empty", 0f,
                 victim.system.attributes().base(AttributeSets.DAMAGE), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>Two hits in the same tick both land.</b> Minecraft grants twenty ticks of
+     * invulnerability after every hit so a sword cannot be spammed, and that rate limit belongs to
+     * vanilla melee — a gameplay effect has its own (an ability's cooldown, an effect's period, an
+     * attack window's re-hit time). Left on, the second hit is refused <b>silently</b>: {@code hurt}
+     * returns false, no effect reports a failure, and a poison ticking faster than twice a second
+     * simply does half of what it says.
+     *
+     * <p>⚠️ Three and not five: two hits have to leave the pig alive, or the second one is refused
+     * for a different reason and this passes for the wrong one.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void twoHitsInOneTickBothLandPastVanillasInvulnerability(GameTestHelper helper) {
+        Fixture attacker = fixture(helper, strikeScript(EXECUTION_REF));
+        Fixture victim = victim(helper);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 3f);
+        ticks(attacker.pig, 2);
+        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+
+        assertTrue(helper, "the first strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertTrue(helper, "and so did the second", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertEq(helper, "both of them took three", 6f,
+                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>The hit is credited to whoever swung.</b> The amount landing is only half of what a
+     * damage source is for: the other half is the attacker on it, which is what decides the death
+     * message, the kill credit, the aggro and every {@code LivingDamageEvent} listener's idea of who
+     * did this. A build that passed {@code null} there takes exactly the same health off.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theHitIsCreditedToWhoeverSwung(GameTestHelper helper) {
+        Fixture attacker = fixture(helper, strikeScript(EXECUTION_REF));
+        Fixture victim = victim(helper);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 3f);
+        ticks(attacker.pig, 2);
+
+        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        var source = ((net.minecraft.world.entity.LivingEntity) victim.pig).getLastDamageSource();
+        assertTrue(helper, "the damage carried a source", source != null);
+        assertTrue(helper, "and the attacker is the one on it",
+                source != null && source.getEntity() == attacker.pig);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A hit does not overwrite our own ceiling.</b> Mirroring {@code getMaxHealth()} beside
+     * {@code getHealth()} reads like finishing the method, and it silently replaces whatever
+     * {@code es:max_health} anything else was holding — a boss phase, a buff, a counter — on every
+     * single hit. That direction belongs to M3b-2, which watches vanilla's attribute rather than
+     * sampling it mid-damage.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHitDoesNotOverwriteOurOwnCeiling(GameTestHelper helper) {
+        Fixture attacker = fixture(helper, strikeScript(EXECUTION_REF));
+        Fixture victim = victim(helper);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 3f);
+        victim.system.attributes().setBase(AttributeSets.MAX_HEALTH, 99f);
+        ticks(attacker.pig, 2);
+
+        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertEq(helper, "the ceiling is still the one we set", 99f,
+                victim.system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>The other half of the bridge.</b> {@code es:healing} is the same kind of scratchpad as
+     * {@code es:damage} and goes out through {@code LivingEntity.heal}, so a regeneration effect
+     * moves the health bar and anything watching for a heal sees one.
+     *
+     * <p>⚠️ The pig is hurt first on purpose: at full health Minecraft's own ceiling swallows the
+     * heal, and a build that healed nothing at all would read exactly the same.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theHealingScratchpadGoesOutThroughMinecraftsHeal(GameTestHelper helper) {
+        Fixture attacker = fixture(helper, strikeScript(MEND_REF));
+        Fixture victim = victim(helper);
+        var body = (net.minecraft.world.entity.LivingEntity) victim.pig;
+        body.setHealth(4f);
+        ticks(attacker.pig, 2);
+
+        assertTrue(helper, "the mend went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertEq(helper, "the pig really got the health back", 8f, body.getHealth(), EPS);
+        assertEq(helper, "and our reading mirrors it", 8f,
+                victim.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "and the scratchpad is empty", 0f,
+                victim.system.attributes().base(AttributeSets.HEALING), EPS);
         helper.succeed();
     }
 }

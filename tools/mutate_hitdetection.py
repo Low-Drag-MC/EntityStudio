@@ -46,6 +46,9 @@ SWORD = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/SwordCharac
 LEVEL_QUERY = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/LevelSweepQuery.java"
 NOTIFY = "src/main/java/com/lowdragmc/entitystudio/runtime/notify/AttackNotify.java"
 SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/ColliderAttackSource.java"
+#: ⚠️ The damage source moved out of ``EsCombatNodes`` when the ability system became its second
+#: caller (GAS M3b-1). Same text, its own file — the mutation is unchanged, only re-anchored.
+DAMAGE_SOURCES = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/DamageSources.java"
 BONE_SOURCE = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/BoneAttackSource.java"
 EXCLUSION = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackExclusion.java"
 QUERIES = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQueries.java"
@@ -389,13 +392,13 @@ GAMETEST_MUTATIONS = [
 
     # ---- the graph: On Hit, Apply Damage, and the pipeline without a notify ----
     ("damage is dealt with nobody on it — no death message, no aggro, no statistic",
-     NODES,
-     "            if (attacker instanceof Player player) {\n"
-     "                return level.damageSources().playerAttack(player);\n"
-     "            }\n"
-     "            if (attacker instanceof LivingEntity living) {\n"
-     "                return level.damageSources().mobAttack(living);\n"
-     "            }\n",
+     DAMAGE_SOURCES,
+     "        if (attacker instanceof Player player) {\n"
+     "            return level.damageSources().playerAttack(player);\n"
+     "        }\n"
+     "        if (attacker instanceof LivingEntity living) {\n"
+     "            return level.damageSources().mobAttack(living);\n"
+     "        }\n",
      ""),
 
     ("Apply Damage ignores the amount it was given and hurts by one",

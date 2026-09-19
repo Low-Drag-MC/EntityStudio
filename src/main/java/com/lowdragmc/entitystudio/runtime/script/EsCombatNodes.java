@@ -22,14 +22,9 @@ import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
-import net.minecraft.core.Holder;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -300,28 +295,16 @@ public final class EsCombatNodes {
             return victim.hurt(damageSource(victim.level(), attacker, type), amount);
         }
 
-        /** The source, with the attacker on it — see the class note. */
+        /**
+         * The source, with the attacker on it — see the class note.
+         *
+         * <p>⚠️ Moved to {@link com.lowdragmc.entitystudio.runtime.combat.DamageSources} when the
+         * ability system gained a second need for it: an effect's damage now goes through
+         * {@code hurt()} too, and two spellings of "who hit you" would make the death message depend
+         * on whether the author used a node or an effect.
+         */
         private static DamageSource damageSource(Level level, @Nullable Entity attacker, @Nullable String type) {
-            if (type != null && !type.isBlank()) {
-                ResourceLocation id = ResourceLocation.tryParse(type.trim());
-                Holder<DamageType> holder = id == null ? null
-                        : level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
-                                .getHolder(net.minecraft.resources.ResourceKey.create(Registries.DAMAGE_TYPE, id))
-                                .orElse(null);
-                if (holder != null) {
-                    return new DamageSource(holder, attacker, attacker);
-                }
-                WarnOnce.warn("apply-damage-type-" + type,
-                        "[es] Apply Damage names the damage type '{}', which nothing registered — "
-                                + "falling back to the attacker's own kind", type);
-            }
-            if (attacker instanceof Player player) {
-                return level.damageSources().playerAttack(player);
-            }
-            if (attacker instanceof LivingEntity living) {
-                return level.damageSources().mobAttack(living);
-            }
-            return level.damageSources().generic();
+            return com.lowdragmc.entitystudio.runtime.combat.DamageSources.of(level, attacker, type);
         }
     }
 

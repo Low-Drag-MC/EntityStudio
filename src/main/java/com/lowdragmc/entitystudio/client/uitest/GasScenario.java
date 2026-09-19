@@ -151,10 +151,20 @@ public class GasScenario implements UIScenario {
     private static void poison(ScenarioBuilder s) {
         s.step("press H", ctx -> HeldKeys.raw(GasExample.POISON_KEY))
                 .settleMs(120)
-                .step("let go of H", ctx -> HeldKeys.release(ctx.mc().player))
-                .settleMs(400);
+                .step("let go of H", ctx -> HeldKeys.release(ctx.mc().player));
 
-        // ⚠️⚠️ The wind-up, in the world. 400 ms after the press and the ability's own graph is
+        // ⚠️⚠️⚠️ Waited for rather than slept through. This used to be `settleMs(400)`, and together
+        // with the two settles below that put the readings ~840 ms after the press against a 0.75 s
+        // wind-up — i.e. it only ever passed because the key took a round trip to become an
+        // activation, and it FAILED whenever the machine was quick. Nothing here wants a duration;
+        // what it wants is "once the cast is up", so ask for that and spend the remaining budget on
+        // the interlock.
+        s.timeoutMs(5_000).waitUntil("the cast is up", ctx -> {
+            AbilitySystemComponent system = serverSystem(ctx);
+            return system != null && system.hasTag(GameplayTag.of(GasExample.CASTING_TAG));
+        });
+
+        // ⚠️⚠️ The wind-up, in the world. A quarter second into the cast the ability's own graph is
         // still inside its 0.75 s Wait — so it is RUNNING and nothing has happened yet. That pair of
         // readings is the whole difference between an ability and a function call, and it is the one
         // the first cut of this layer could not produce: an ability whose body was a custom event on
@@ -165,7 +175,7 @@ public class GasScenario implements UIScenario {
         s.step("press G during the wind-up", ctx -> HeldKeys.raw(GasExample.SWING_KEY))
                 .settleMs(120)
                 .step("let go of G", ctx -> HeldKeys.release(ctx.mc().player))
-                .settleMs(200);
+                .settleMs(120);
         s.check("the swing was refused while the cast is up", ctx -> {
             AbilitySystemComponent system = serverSystem(ctx);
             ctx.log("health " + health(ctx) + ", tags " + (system == null ? "-" : system.ownedTags()));

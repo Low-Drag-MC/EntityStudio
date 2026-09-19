@@ -121,5 +121,48 @@ public interface EffectComponent {
         default net.minecraft.world.level.Level level() {
             return null;
         }
+
+        /**
+         * <b>Health goes down by this much</b> — the number an execution worked out, handed to
+         * whoever knows what health <i>is</i> for this body.
+         *
+         * <h2>⚠️⚠️⚠️ Why this is a question and not a subtraction</h2>
+         *
+         * <p>Because for a {@code LivingEntity} <b>Minecraft owns the health</b>, not us. Writing
+         * {@code es:health} directly gives a number that is not the player's health bar: no death,
+         * no death message, no aggro, no armour, no absorption, no invulnerability frames, no
+         * enchantments — and a creative player takes it anyway. That was the state of this layer
+         * through M1–M3a, and the gameplay example's "20 → 19 → 18 → 17" was moving a number nobody
+         * else could see.
+         *
+         * <p>So the effect layer stops at "this hit is worth 3" and the body decides: an ability
+         * system on a {@code LivingEntity} routes it through {@code hurt()} with the attacker's
+         * damage source, so all of the above happens; anything else moves {@code es:health} and that
+         * <i>is</i> its health.
+         *
+         * <p>⚠️ The default is the old behaviour, and deliberately: a body in a unit test has no
+         * world and no entity, and the whole effect layer stays testable in milliseconds because of
+         * it.
+         *
+         * @param amount how much, always positive
+         * @param spec   what is doing it — for the attacker, which a damage source needs
+         */
+        default void damage(float amount, EffectSpec spec) {
+            moveHealth(-amount);
+        }
+
+        /** The same, upwards. @param amount how much, always positive */
+        default void heal(float amount, EffectSpec spec) {
+            moveHealth(amount);
+        }
+
+        /** What {@link #damage} and {@link #heal} come to when nothing knows better. */
+        private void moveHealth(float delta) {
+            var attributes = attributes();
+            String id = com.lowdragmc.entitystudio.core.attributes.AttributeSets.HEALTH;
+            if (attributes.has(id)) {
+                attributes.setBase(id, attributes.base(id) + delta);
+            }
+        }
     }
 }
