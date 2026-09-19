@@ -94,9 +94,13 @@ public class MpWitheredComboScenario implements MPScenario {
         });
         s.serverSettle(40);
 
+        // ⚠️⚠️ FIRST person, and it is the subject of the screenshot that decides it. This client
+        // wears no tree, so there is nothing of its own worth drawing — and in third person its own
+        // player model sits in the middle of the frame, between the camera and the only thing this
+        // scenario is a picture of. Reported as "看不太清，都被本人的模型挡住了".
         s.client(EsMpStage.WATCHER, "the watcher looks at the driver", b -> b
-                .step("third person, facing them", ctx -> {
-                    EsMpClient.thirdPerson(ctx);
+                .step("out of its own way, facing them", ctx -> {
+                    EsMpClient.firstPerson(ctx);
                     EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
                 })
                 .settleMs(600)
@@ -162,6 +166,10 @@ public class MpWitheredComboScenario implements MPScenario {
                 }
                 return drawn.size() >= FRAMES;
             });
+            // ⚠️ Re-aimed right before the shutter: the driver has been attacking and travelling
+            // since the camera was last pointed at them, and a stale aim puts the subject at the
+            // edge of the frame.
+            b.step("face them again", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
             b.screenshot("81_mid_chain");
             b.check("the watcher saw the chain carry it", ctx -> {
                 List<Double> drawn = ctx.get(DRAWN);
