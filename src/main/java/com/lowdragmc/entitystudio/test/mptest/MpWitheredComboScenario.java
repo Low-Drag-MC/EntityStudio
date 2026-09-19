@@ -163,13 +163,15 @@ public class MpWitheredComboScenario implements MPScenario {
                 Player driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
                 if (driver != null) {
                     drawn.add(drawnZ(ctx, driver));
+                    // ⚠️⚠️ Aimed every frame, not once before the shutter. Re-aiming in a step
+                    // swings the whole view in one go, and in first person that is indistinguishable
+                    // from the CAMERA teleporting — reported as "观察者会自己瞬移一个位置". Tracking
+                    // costs nothing here (this poll already runs per frame) and it keeps the subject
+                    // centred without ever moving the picture under the viewer.
+                    EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
                 }
                 return drawn.size() >= FRAMES;
             });
-            // ⚠️ Re-aimed right before the shutter: the driver has been attacking and travelling
-            // since the camera was last pointed at them, and a stale aim puts the subject at the
-            // edge of the frame.
-            b.step("face them again", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
             b.screenshot("81_mid_chain");
             b.check("the watcher saw the chain carry it", ctx -> {
                 List<Double> drawn = ctx.get(DRAWN);

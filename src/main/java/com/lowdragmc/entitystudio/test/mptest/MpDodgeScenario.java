@@ -184,14 +184,17 @@ public class MpDodgeScenario implements MPScenario {
         // ---- the measured roll ----
         rollOnce(s, "roll again, with both ends being watched");
 
-        s.client(EsMpStage.WATCHER, "what it looks like from over there", b -> b
-                // ⚠️ Re-aimed, not aimed once at the start. The driver walks the better part of
-                // twenty blocks between the two shots, and a camera pointed at where they used to
-                // be puts them half out of the right-hand edge — which is what the first version of
-                // this scenario filed as evidence.
-                .step("face them again", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME))
-                .settleMs(200)
-                .screenshot("91_after_the_roll"));
+        // ⚠️⚠️ Tracked, not re-aimed in one step. The driver walks the better part of twenty blocks
+        // between the two shots, so the camera has to follow — but swinging it in a single step
+        // reads, in first person, as the camera itself teleporting. Aiming inside a per-frame poll
+        // keeps the subject centred without ever jerking the view.
+        s.client(EsMpStage.WATCHER, "what it looks like from over there", b -> {
+            for (int follow = 0; follow < 8; follow++) {
+                b.step("follow " + follow, ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME))
+                        .settleMs(60);
+            }
+            b.screenshot("91_after_the_roll");
+        });
 
         s.serverSettle(20);
         s.server("the server never had to correct the driver through a roll", sc -> {
