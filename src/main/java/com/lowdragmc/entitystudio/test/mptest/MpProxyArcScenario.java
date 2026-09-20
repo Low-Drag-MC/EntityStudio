@@ -284,15 +284,31 @@ public class MpProxyArcScenario implements MPScenario {
             // INTERPOLATED does not predict, so it has nothing to be dragged back from, and holding
             // it to this would be asserting something it never promised.
             b.check("the drawn body does not travel backwards while it rises", ctx -> {
+                /*
+                 * ⚠️⚠️⚠️ Bounded by the APEX, not by a fraction of the rise.
+                 *
+                 * This used to ignore a dip once the running peak had passed 60% of the total rise,
+                 * as a stand-in for "it is coming down now". It is not one: the window covers the
+                 * whole flight on purpose, the total rise is measured over that same window, and
+                 * the descent — three blocks of it — got through often enough to fail this check on
+                 * a flight a person watching called smooth. The apex is where the climb ends, by
+                 * definition and without a constant.
+                 */
                 List<Double> path = ctx.get(DRAWN);
+                int apex = 0;
+                for (int i = 1; i < path.size(); i++) {
+                    if (path.get(i) > path.get(apex)) {
+                        apex = i;
+                    }
+                }
                 double worstBackwards = 0;
                 double peak = path.isEmpty() ? 0 : path.getFirst();
-                for (double y : path) {
+                for (int i = 0; i <= apex && i < path.size(); i++) {
+                    double y = path.get(i);
                     if (y > peak) {
                         peak = y;
-                    } else if (peak - y > worstBackwards && peak < rise(path) * 0.6 + path.getFirst()) {
-                        // only while still climbing: coming down is not going backwards
-                        worstBackwards = peak - y;
+                    } else {
+                        worstBackwards = Math.max(worstBackwards, peak - y);
                     }
                 }
                 ctx.log(lod + ": worst backwards travel on the way up = " + worstBackwards);

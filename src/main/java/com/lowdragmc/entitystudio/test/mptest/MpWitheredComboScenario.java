@@ -200,14 +200,22 @@ public class MpWitheredComboScenario implements MPScenario {
          * it would otherwise land on whichever swing happened to be first. MpDodgeScenario pays the
          * same toll the same way.
          */
-        s.client(EsMpStage.DRIVER, "warm the clips with a swing nobody is counting", b -> b
+        s.client(EsMpStage.DRIVER, "warm the clips with a chain nobody is counting", b -> b
                 .step("click", ctx -> EsMpClient.hold(ctx, WitheredInputExample.ATTACK_KEY))
                 .settleMs(60)
                 .step("let go", EsMpClient::release)
                 .timeoutMs(20_000)
-                .waitUntil("it played", ctx -> lightSection(ctx) != null)
+                .waitUntil("the light played", ctx -> lightSection(ctx) != null)
+                // ⚠️ The HEAVY too, and that is not thoroughness: the toll is paid per montage, on
+                // its own first play. Warming only the light left the heavy to pay it inside the
+                // counted window, which is one correction — sometimes two — every run.
+                .step("right click", ctx -> EsMpClient.hold(ctx, WitheredInputExample.HEAVY_KEY))
+                .settleMs(60)
+                .step("let go", EsMpClient::release)
                 .timeoutMs(20_000)
-                .waitUntil("and finished", ctx -> {
+                .waitUntil("the heavy played", ctx -> heavySection(ctx) != null)
+                .timeoutMs(20_000)
+                .waitUntil("and everything finished", ctx -> {
                     var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
                     return blueprint != null && blueprint.montages().instances().isEmpty();
                 }));
