@@ -257,9 +257,12 @@ public final class MoveDebug {
      * the same {@code seq} — a request that appears once has gone missing between them, and a
      * request that never appears at all was never made.
      */
-    static void montageEvent(String where, int seq, int op, String ref) {
-        EntityStudio.LOGGER.info("[es][{}] montage event seq={} op={} ref={}",
-                where, seq, op == 1 ? "START" : op == 2 ? "CANCEL" : "NONE", shortRef(ref));
+    static void montageEvent(String where, int seq, int op, String ref, float at) {
+        // ⚠️ WITH the anchor. A re-anchor and the start that made the montage are both "op=START
+        // ref=X" and the pair is unreadable without it: the question these lines are here to
+        // answer is which section the travel was pinned to, and only the position says.
+        EntityStudio.LOGGER.info("[es][{}] montage event seq={} op={} ref={} at={}",
+                where, seq, op == 1 ? "START" : op == 2 ? "CANCEL" : "NONE", shortRef(ref), at);
     }
 
     /** The tail of an asset path — the whole thing is a directory nobody reading a log needs. */

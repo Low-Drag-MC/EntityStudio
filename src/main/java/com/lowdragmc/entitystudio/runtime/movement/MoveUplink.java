@@ -56,7 +56,8 @@ final class MoveUplink {
         if (MoveDebug.logCorrections) {
             var block = move.peek(MontageMoveIntentBlock.TYPE);
             if (block != null && !block.isEmpty()) {
-                MoveDebug.montageEvent("client sent", move.seq(), block.op, block.montageRef);
+                MoveDebug.montageEvent("client sent", move.seq(), block.op, block.montageRef,
+                        block.startPosition);
             }
         }
         buffer.clear();

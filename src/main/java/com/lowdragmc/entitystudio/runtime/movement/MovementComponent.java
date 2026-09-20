@@ -779,7 +779,7 @@ public abstract class MovementComponent extends ESComponent
             // there, and a session went into chasing it.
             MoveDebug.montageEvent(host != null && host.level().isClientSide ? "client ran" : "server ran",
                     stream != null ? stream.lastAppliedSeq() : input.tick,
-                    request.op, request.montageRef);
+                    request.op, request.montageRef, request.startPosition);
         }
         // ⚠️⚠️ A START replaces whatever is running, so it cancels by kind; a CANCEL ends the one
         // montage it names — see MontageMoveIntentBlock.cancel(String). An exit that arrives after

@@ -377,7 +377,12 @@ public final class MontageRootMotionMove extends LayeredMove {
 
     @Override
     public String toString() {
+        // ⚠️ The section bounds and the fade belong here as much as the anchor does. A move that
+        // exists and carries nothing looks identical without them — and that is exactly the report
+        // "montage 只有动画但原地不动", where the only thing to go on was this line.
         return "MontageRootMotionMove[" + montageRef + " from " + startPosition + " x" + playRate
-                + ", elapsed " + elapsed + "/" + duration + "]";
+                + ", elapsed " + elapsed + "/" + duration
+                + ", section " + sectionStart + ".." + sectionEnd
+                + (fadeFrom < 0f ? "" : ", fading from " + fadeFrom + " over " + fadeSeconds) + "]";
     }
 }

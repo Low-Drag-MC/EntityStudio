@@ -193,7 +193,7 @@ public final class ServerPrediction {
         }
         if (MoveDebug.logCorrections) {
             MoveDebug.montageEvent("server carried forward", survivor.getKey(),
-                    decision.op, decision.montageRef);
+                    decision.op, decision.montageRef, decision.startPosition);
         }
     }
 

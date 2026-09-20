@@ -203,14 +203,53 @@ public class WitheredScenario implements UIScenario {
      * once in the middle of chasing a real montage bug, where it cost an afternoon of suspecting
      * the wrong change.
      *
-     * <p>⭐ The proposition is "holding the keys does not carry the body <i>further</i>", which is a
-     * comparison between the two runs and should be scaled by them. The sharp version of this
-     * scenario's real invariant is the one beside it — an attack owns the body at every single
-     * poll — and that one is exact and needs no slack at all.
+     * <p>⚠️⚠️⚠️ <b>And making the slack proportional did not fix that — the bug was the
+     * MEASUREMENT, not the threshold.</b> Five runs of the mash group say so:
+     * <pre>
+     *   free  2.727  4.732  4.737  (and once above 6.1)
+     *   held  6.842  6.832  6.808   — three samples, spread 0.03
+     * </pre>
+     * The held run is <i>rock stable</i>; only the free one swings. Both readings are
+     * {@code max distance from where the run started}, and this flourish's chain <b>steps
+     * backwards</b> in places: with nothing held the body swings out and returns, so its maximum
+     * is decided by which stage the chain happened to stop in, while a held direction walks the
+     * whole chain forward and the maximum just grows. <b>The two numbers do not measure the same
+     * thing</b>, so no slack can make comparing them sound — the check passed by luck, roughly
+     * half the time. Scaling a threshold is never the answer to a bimodal reading; find the
+     * quantity that is not bimodal.
+     *
+     * <p>⚠️⚠️ Path-while-live per <i>frame</i> was the next thing tried and was bimodal too —
+     * {@code 0.0094 / 0.0094 / 0.0132} free against {@code 0.0101 / 0.0101 / 0.0135} held, with
+     * the mode landing on a different run each time. The live frame count barely moves (857–883 of
+     * 900) while the path does (8.3 or 11.6), and the recorded {@code .stages} say why:
+     * {@code [37:1, 37:2, 37:3, 38:1, 38:2, 38:3]} is <b>two whole chains, six stages</b>, and the
+     * high mode is eight. Same seconds on screen, two more stages of lunge in them. Which stages a
+     * mash gets through is decided by whether each press lands inside the combo window, and that
+     * is frame timing — so <b>every whole-run total is bimodal, and always will be</b>.
+     *
+     * <p>⭐⭐⭐ The quantity that is not is {@link #perStageTravel}: the path walked while an attack
+     * was live, <b>per completed stage</b>. 8.3/6 and 11.6/8 are 1.38 and 1.46 — the same number,
+     * and the one {@link #LUNGE_MIN} already records a stage as being worth. Dividing by the stage
+     * count is what cancels the mode out; banking a stage's path only when the <i>next</i> begins
+     * is what keeps the run's final half-played stage from dragging the average down.
+     *
+     * <p>Also used, unchanged, by the single-attack-from-a-standstill pair
+     * ({@link #ATTACK_TRAVEL_FREE}/{@link #ATTACK_TRAVEL_HELD}). That comparison was always sound:
+     * one attack, one clip, both runs starting from rest.
      */
     private static final double ATTACK_TRAVEL_SLACK_FRACTION = 0.12;
     /** A floor, for the case where the free run barely moved at all. */
     private static final double ATTACK_TRAVEL_SLACK_MIN = 0.25;
+
+    /**
+     * How little of its own section's travel a stage may deliver before it counts as <b>dead</b>.
+     *
+     * <p>Half. Deliberately nowhere near 1: a stage cut short by the next press delivers part of
+     * its section honestly, and the defect this separates that from is not a near miss — a stage
+     * whose move was never re-anchored delivers <b>0.009 of 3.43</b>, which is a quarter of one
+     * percent. See {@code MontagePlayer.setPositionOf} for what put it there.
+     */
+    private static final double DEAD_STAGE_FRACTION = 0.5;
 
     /**
      * What {@code Speed} may reach while nothing at all is held.
@@ -1468,6 +1507,14 @@ public class WitheredScenario implements UIScenario {
                         + ctx.<Integer>get(HELD_MASH_HELD + ".polls") + " held");
                 return free > 0 && held > 0;
             });
+            // ⭐⭐⭐ What each section of the chain is WORTH, straight out of the asset through the
+            // solver's own extraction. Without it a section that carries the body nowhere reads the
+            // same as a section whose travel the solver lost, and those are opposite bugs.
+            g.check("every section of the chain has travel of its own to give", ctx -> {
+                var travel = sectionTravel(ctx);
+                ctx.log("the light montage's sections offer " + travel + " model units of travel");
+                return travel.size() == 3 && travel.stream().allMatch(d -> d > 0.1);
+            });
             g.check("the held run really was asking to move the whole time", ctx -> {
                 double asked = ctx.get(HELD_MASH_HELD + ".asked");
                 ctx.log("the held run's requested move summed to " + asked
@@ -1509,16 +1556,59 @@ public class WitheredScenario implements UIScenario {
                 return free >= LUNGE_MIN && held >= LUNGE_MIN;
             });
             g.check("and the chain carried it no further for it", ctx -> {
-                double free = ctx.get(HELD_MASH_FREE);
-                double held = ctx.get(HELD_MASH_HELD);
-                ctx.log("mashing out of a dodge carried the body " + free + " blocks free ("
+                double free = perStageTravel(ctx, HELD_MASH_FREE);
+                double held = perStageTravel(ctx, HELD_MASH_HELD);
+                ctx.log("one completed stage of the chain carried the body " + free + " blocks free "
+                        + ctx.<java.util.List<Double>>get(HELD_MASH_FREE + ".stagePaths")
+                        + " over " + ctx.<java.util.List<Integer>>get(HELD_MASH_FREE + ".stagePollCounts")
+                        + " polls, and " + held + " held "
+                        + ctx.<java.util.List<Double>>get(HELD_MASH_HELD + ".stagePaths")
+                        + " over " + ctx.<java.util.List<Integer>>get(HELD_MASH_HELD + ".stagePollCounts"));
+                ctx.log("every anchor that carried each stage — free "
+                        + ctx.<java.util.List<String>>get(HELD_MASH_FREE + ".stageAnchorSets")
+                        + ", held " + ctx.<java.util.List<String>>get(HELD_MASH_HELD + ".stageAnchorSets"));
+                ctx.log("whole-run readings, for diagnosis only — path while live "
+                        + ctx.<Double>get(HELD_MASH_FREE + ".livePath") + " free over "
                         + ctx.<Integer>get(HELD_MASH_FREE + ".live") + " of "
-                        + ctx.<Integer>get(HELD_MASH_FREE + ".polls") + " polls had an attack live)"
-                        + " and " + held + " held ("
+                        + ctx.<Integer>get(HELD_MASH_FREE + ".polls") + " polls, "
+                        + ctx.<Double>get(HELD_MASH_HELD + ".livePath") + " held over "
                         + ctx.<Integer>get(HELD_MASH_HELD + ".live") + " of "
-                        + ctx.<Integer>get(HELD_MASH_HELD + ".polls") + ")");
-                return held <= free + Math.max(ATTACK_TRAVEL_SLACK_MIN,
-                        Math.abs(free) * ATTACK_TRAVEL_SLACK_FRACTION);
+                        + ctx.<Integer>get(HELD_MASH_HELD + ".polls")
+                        + "; furthest from the start " + ctx.<Double>get(HELD_MASH_FREE)
+                        + " free and " + ctx.<Double>get(HELD_MASH_HELD) + " held — see"
+                        + " ATTACK_TRAVEL_SLACK_FRACTION for why neither pair is what is judged");
+                return held <= free * (1 + ATTACK_TRAVEL_SLACK_FRACTION);
+            });
+            // ⭐⭐⭐ The check that catches the real defect, and the reason the per-stage numbers
+            // were worth building. Every completed stage must carry the body SOMETHING: a stage
+            // that plays its animation and moves the body nowhere is the reported "第三段 light
+            // 只有动画但原地不动", and it is invisible in any total — six stages of which one is
+            // dead still add up to a run that looks like it travelled.
+            //
+            // ⚠️ Against the ASSET rather than a constant: `sectionTravel` says what each section
+            // is worth, so a stage that delivers a fraction of its own section is caught without
+            // anybody having to keep a number here in step with the animation.
+            g.check("and no stage played its animation without carrying the body", ctx -> {
+                var offered = sectionTravel(ctx);
+                boolean ok = true;
+                for (String run : new String[]{HELD_MASH_FREE, HELD_MASH_HELD}) {
+                    java.util.List<Double> paths = ctx.get(run + ".stagePaths");
+                    java.util.List<String> stages = ctx.get(run + ".stages");
+                    for (int i = 0; i < paths.size(); i++) {
+                        // stages[i] is "instance:section"; the section names are 1-based
+                        int section = Integer.parseInt(
+                                stages.get(i).substring(stages.get(i).indexOf(':') + 1)) - 1;
+                        double should = section < offered.size() ? offered.get(section) : 0;
+                        if (should > 0.1 && paths.get(i) < should * DEAD_STAGE_FRACTION) {
+                            ctx.log("stage " + stages.get(i) + " of the " + run + " run carried "
+                                    + paths.get(i) + " where its section offers " + should
+                                    + "; the anchors it was carried by were "
+                                    + ctx.<java.util.List<String>>get(run + ".stageAnchorSets").get(i));
+                            ok = false;
+                        }
+                    }
+                }
+                return ok;
             });
             g.step("let go", ctx -> release(ctx));
         });
@@ -1728,6 +1818,23 @@ public class WitheredScenario implements UIScenario {
             // ⚠️ An empty array rather than null: the context stores values, not absences.
             ctx.put(into + ".from", new double[0]);
             ctx.put(into + ".live", 0);
+            // ⭐⭐⭐ The phase-free half of the travel reading — see ATTACK_TRAVEL_SLACK_FRACTION.
+            // Path walked ACROSS CONSECUTIVE LIVE POLLS, so neither the chain's backsteps nor the
+            // walking between chains can reach it; `.from` measures neither.
+            ctx.put(into + ".livePath", 0d);
+            ctx.put(into + ".lastLive", new double[0]);
+            ctx.put(into + ".stagePath", 0d);
+            ctx.put(into + ".stagePaths", new java.util.ArrayList<Double>());
+            // ⚠️⚠️⚠️ The control that makes a stage's path readable at all. "Stage 3 carried the
+            // body 0.009" has two causes that no distance can tell apart — travel that went
+            // missing, and a stage that only got five frames on screen — and this is which.
+            ctx.put(into + ".stagePolls", 0);
+            ctx.put(into + ".stagePollCounts", new java.util.ArrayList<Integer>());
+            // ⚠️ EVERY anchor that carried the stage, not the one that happened to be there as it
+            // ended — by then the next montage's move is already in the list, and sampling that
+            // reported a stage as carried by a move anchored in a section it had left.
+            ctx.put(into + ".stageAnchors", new java.util.LinkedHashSet<Float>());
+            ctx.put(into + ".stageAnchorSets", new java.util.ArrayList<String>());
             ctx.put(into + ".carry", Integer.MAX_VALUE);
             ctx.put(into + ".anchor", Float.NaN);
             ctx.put(into + ".reanchors", 0);
@@ -1791,8 +1898,24 @@ public class WitheredScenario implements UIScenario {
                 java.util.List<String> stages = ctx.get(into + ".stages");
                 String stage = light.instanceId() + ":" + light.currentSection();
                 if (stages.isEmpty() || !stages.get(stages.size() - 1).equals(stage)) {
+                    // ⭐ The stage that just ended is a COMPLETE one, so its path can be compared
+                    // with any other complete stage. The one still running is banked here only
+                    // when the next begins, which is what leaves the run's final, half-played
+                    // stage out of the reckoning — see ATTACK_TRAVEL_SLACK_FRACTION.
+                    if (!stages.isEmpty()) {
+                        ctx.<java.util.List<Double>>get(into + ".stagePaths")
+                                .add(ctx.<Double>get(into + ".stagePath"));
+                        ctx.<java.util.List<Integer>>get(into + ".stagePollCounts")
+                                .add(ctx.<Integer>get(into + ".stagePolls"));
+                        ctx.<java.util.List<String>>get(into + ".stageAnchorSets")
+                                .add(ctx.get(into + ".stageAnchors").toString());
+                    }
+                    ctx.put(into + ".stageAnchors", new java.util.LinkedHashSet<Float>());
+                    ctx.put(into + ".stagePath", 0d);
+                    ctx.put(into + ".stagePolls", 0);
                     stages.add(stage);
                 }
+                ctx.put(into + ".stagePolls", ctx.<Integer>get(into + ".stagePolls") + 1);
                 ctx.put(into + ".live", ctx.<Integer>get(into + ".live") + 1);
                 // ⚠️ The answer to "why was the lunge missing": travel comes from a layered move,
                 // so a chain that stayed put either never had one or lost it.
@@ -1817,6 +1940,7 @@ public class WitheredScenario implements UIScenario {
                         continue;
                     }
                     float anchor = root.startPosition;
+                    ctx.<java.util.Set<Float>>get(into + ".stageAnchors").add(anchor);
                     if (Float.compare(anchor, ctx.<Float>get(into + ".anchor")) != 0) {
                         ctx.put(into + ".anchor", anchor);
                         ctx.put(into + ".reanchors", ctx.<Integer>get(into + ".reanchors") + 1);
@@ -1834,6 +1958,20 @@ public class WitheredScenario implements UIScenario {
                 if (from.length == 2) {
                     ctx.put(into, Math.max(ctx.<Double>get(into), moved(ctx, from)));
                 }
+                // the same two frames the attack was live for, end to end — a step of the path
+                double[] wasLive = ctx.get(into + ".lastLive");
+                if (wasLive.length == 2) {
+                    double step = moved(ctx, wasLive);
+                    ctx.put(into + ".livePath", ctx.<Double>get(into + ".livePath") + step);
+                    ctx.put(into + ".stagePath", ctx.<Double>get(into + ".stagePath") + step);
+                }
+                if (player != null) {
+                    ctx.put(into + ".lastLive", new double[]{player.getX(), player.getZ()});
+                }
+            } else {
+                // ⚠️ The chain is between stages or over: this frame's movement is walking, and
+                // joining across it would put the walk back into the attack's own path.
+                ctx.put(into + ".lastLive", new double[0]);
             }
             // ⚠️ Bounded by polls rather than only by "the chain is over": a wait that times out
             // reports an ERROR and no numbers, and the numbers are the whole point. Giving up
@@ -1847,6 +1985,19 @@ public class WitheredScenario implements UIScenario {
                     || (ctx.<Integer>get(into + ".live") >= 8 && lightInstance(ctx) == null);
         });
         g.step(label + ": release", ctx -> release(ctx));
+    }
+
+    /**
+     * How far one <b>completed</b> stage of the chain carried the body, averaged over the stages a
+     * mash run got through — the quantity the two mash runs are judged by, and the only one of this
+     * helper's readings that two runs can be compared on at all.
+     *
+     * <p>See {@link #ATTACK_TRAVEL_SLACK_FRACTION} for the measurements that ruled the others out.
+     */
+    private static double perStageTravel(TestContext ctx, String into) {
+        java.util.List<Double> paths = ctx.get(into + ".stagePaths");
+        return paths.isEmpty() ? 0
+                : paths.stream().mapToDouble(Double::doubleValue).sum() / paths.size();
     }
 
     /** Everything one mash run recorded, on one line — the numbers two runs are compared by. */
@@ -2078,6 +2229,51 @@ public class WitheredScenario implements UIScenario {
             return 0;
         }
         return Math.hypot(player.getX() - from[0], player.getZ() - from[1]);
+    }
+
+    /**
+     * How far each section of the light montage carries the body, in model units, read with
+     * {@code MontageRootMotion.accumulate} — <b>the very call the solver's move makes</b>, over the
+     * very range {@code MontageRootMotionMove} clamps itself to.
+     *
+     * <p>⭐⭐⭐ It is the control for the mash group's per-stage readings. "The body did not move
+     * during stage 3" has two opposite causes — a section that was authored to stay put, and a
+     * section whose travel the solver failed to extract — and the measured distance alone cannot
+     * tell them apart. This can: it asks the asset directly.
+     */
+    private static java.util.List<Double> sectionTravel(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        var tree = player == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(player, MOUNT);
+        var resolver = tree == null ? null : tree.assets();
+        var montage = resolver == null ? null : resolver.montage(built(ctx).lightMontageRef());
+        java.util.List<Double> travelled = new java.util.ArrayList<>();
+        if (montage == null || montage.slotTrackCount() == 0) {
+            return travelled;
+        }
+        var segments = montage.slotTrack(0).segments();
+        com.lowdragmc.entitystudio.core.montage.MontageRootMotion.SegmentClips clips = i ->
+                i < 0 || i >= segments.size() ? null : resolver.clip(segments.get(i).clipName());
+        float[] out = new float[4];
+        var scratch = new org.joml.Vector3f();
+        for (int section = 0; section < montage.sectionCount(); section++) {
+            java.util.Arrays.fill(out, 0f);
+            // ⚠️ In steps rather than one call spanning the section: the extraction integrates a
+            // path, and asking for the whole section at once would report the straight line between
+            // its ends — a section that lunges and recovers would come back as zero.
+            float start = montage.sectionStart(section);
+            float end = montage.sectionEnd(section);
+            double path = 0;
+            for (float at = start; at < end; at += 0.05f) {
+                java.util.Arrays.fill(out, 0f);
+                float to = Math.min(at + 0.05f, end);
+                com.lowdragmc.entitystudio.core.montage.MontageRootMotion
+                        .accumulate(montage, clips, at, to, out, scratch);
+                path += Math.hypot(out[0], out[2]);
+            }
+            travelled.add(path);
+        }
+        return travelled;
     }
 
     /** A segment's clip on the dodge montage's first slot track, through the solver's own resolver. */
