@@ -532,8 +532,8 @@ GAMETEST_MUTATIONS = [
      "        return ScriptContext.of(system.owner(), system, 0f, extra);"),
     ("a resume that arrives after the ability ended is run anyway",
      ACTIVATION,
-     "        if (!ended) {\n            runner.execute(context(extra), List.of(node));\n        }",
-     "        runner.execute(context(extra), List.of(node));"),
+     "        if (!ended && runner != null) {\n            runner.execute(context(extra), List.of(node));\n        }",
+     "        if (runner != null) {\n            runner.execute(context(extra), List.of(node));\n        }"),
     ("revoking a running ability ends it as a completion rather than a cancellation",
      ASC,
      "            endAbility(handle, true);",
@@ -712,6 +712,47 @@ GAMETEST_MUTATIONS = [
      "                            .fromLibrary(ref2 -> resolve(from, ref2), from::calculation),\n"
      "                            sourceId(source));",
      "                            , sourceId(source));"),
+    # ---- an ability written in Java (doc 33 §20) ----------------------------------------------
+    # ⚠️ The point of these is not "Java code ran" — it is that a Java ability goes through the SAME
+    # machinery in the SAME order as a graph one. A second, parallel path that happened to work would
+    # pass a test that only checked the ability did its job.
+    ("an ability written in Java is never looked for, so only graphs exist",
+     ACTIVATION,
+     "        GameplayAbility written = GameplayAbilities.create(spec.def().id());\n"
+     "        if (written != null) {\n            return new AbilityActivation(system, spec, written);\n        }",
+     "        { }"),
+    ("a Java ability is reported as having no entry, so activating it is refused",
+     ACTIVATION,
+     "        return java != null || !activateEntries.isEmpty();",
+     "        return !activateEntries.isEmpty();"),
+    ("a Java ability is never granted, because only the library is asked",
+     ASC,
+     "        AbilityDef written = GameplayAbilities.def(ref);\n"
+     "        if (written != null) {\n            return written;\n        }",
+     "        { }"),
+    ("activating a Java ability does not run it",
+     ACTIVATION,
+     "        if (java != null) {\n            java.onActivate(this);\n            return;\n        }",
+     "        if (java != null) {\n            return;\n        }"),
+    ("a Java ability's On End never runs",
+     ACTIVATION,
+     "                java.onEnd(this, cancelled);",
+     "                { }"),
+    ("every activation of a Java ability shares one instance, so two casts tread on each other",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/ability/GameplayAbilities.java",
+     "        REGISTERED.put(def.id(), new Registered(def, factory));",
+     "        GameplayAbility one = factory.get();\n"
+     "        REGISTERED.put(def.id(), new Registered(def, () -> one));"),
+    ("an asset can take a registered ability's name",
+     ASC,
+     "        AbilityDef written = GameplayAbilities.def(ref);\n"
+     "        if (written != null) {\n            return written;\n        }\n"
+     "        PrefabInstance tree = owner() == null ? null : owner().tree();\n"
+     "        return tree == null ? null : tree.assets().ability(ref);",
+     "        PrefabInstance tree = owner() == null ? null : owner().tree();\n"
+     "        AbilityDef fromLibrary = tree == null ? null : tree.assets().ability(ref);\n"
+     "        return fromLibrary != null ? fromLibrary : GameplayAbilities.def(ref);"),
+
     # ---- M3c: a damage formula an author wrote (doc 33 §19) -----------------------------------
     # ⚠️ The whole chain fails as "the hit did nothing", which is also what a correctly blocked hit
     # looks like — so each of these is paired with a test that asserts a hit LANDING.

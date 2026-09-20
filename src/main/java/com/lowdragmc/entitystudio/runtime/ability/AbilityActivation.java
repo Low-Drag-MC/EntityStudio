@@ -49,7 +49,18 @@ public final class AbilityActivation implements LatentHost {
 
     private final AbilitySystemComponent system;
     private final AbilitySpec spec;
+    /**
+     * The graph this activation runs, or null when the ability is {@linkplain GameplayAbility
+     * written in Java}.
+     *
+     * <p>⚠️⚠️ Exactly one of {@code runner} and {@link #java} is set. Both routes end up acting on
+     * this same object — every node in the ability library is a thin call onto it — so nothing below
+     * these two fields has to know which kind it is running.
+     */
+    @Nullable
     private final EsScriptRunner runner;
+    @Nullable
+    private final GameplayAbility java;
 
     private final List<NodeModel> activateEntries;
     private final List<NodeModel> endEntries;
@@ -63,10 +74,22 @@ public final class AbilityActivation implements LatentHost {
     /** ⚠️ True only while the end entries are running — see {@link #end}. */
     private boolean ending;
 
+    /** The Java route: no graph, no entries, and {@link #hasEntry()} is true by construction. */
+    private AbilityActivation(AbilitySystemComponent system, AbilitySpec spec, GameplayAbility java) {
+        this.system = system;
+        this.spec = spec;
+        this.runner = null;
+        this.java = java;
+        this.activateEntries = List.of();
+        this.endEntries = List.of();
+        this.customEvents = Map.of();
+    }
+
     private AbilityActivation(AbilitySystemComponent system, AbilitySpec spec, EsScriptRunner runner) {
         this.system = system;
         this.spec = spec;
         this.runner = runner;
+        this.java = null;
         EsScriptGraph graph = runner.graph();
         activateEntries = graph.entriesOf(EsAbilityGraphNodes.OnActivate.class);
         endEntries = graph.entriesOf(EsAbilityGraphNodes.OnEnd.class);
@@ -93,13 +116,31 @@ public final class AbilityActivation implements LatentHost {
      */
     @Nullable
     public static AbilityActivation of(AbilitySystemComponent system, AbilitySpec spec) {
+        // ⚠️ Registry first, asset second — the rule Executions follows, for the same reason: a file
+        // dropped into a pack must not silently take over behaviour a mod registered under that name.
+        GameplayAbility written = GameplayAbilities.create(spec.def().id());
+        if (written != null) {
+            return new AbilityActivation(system, spec, written);
+        }
         EsScriptRunner runner = EsScriptRunner.of(spec.def().graph(), EsAbilityGraph::new);
         return runner == null ? null : new AbilityActivation(system, spec, runner);
     }
 
-    /** Whether the ability's graph has an {@code Activate Ability} entry to run at all. */
+    /**
+     * Whether there is anything to run at all — an {@code Activate Ability} entry in the graph, or a
+     * Java ability.
+     *
+     * <p>⚠️ A Java one always has one: the interface's {@code onActivate} is not optional, which is
+     * the whole difference between "an ability that does nothing" and "an ability somebody wrote".
+     */
     public boolean hasEntry() {
-        return !activateEntries.isEmpty();
+        return java != null || !activateEntries.isEmpty();
+    }
+
+    /** The Java ability this activation is running, or null when it is running a graph. */
+    @Nullable
+    public GameplayAbility written() {
+        return java;
     }
 
     public AbilitySpec spec() {
@@ -137,6 +178,10 @@ public final class AbilityActivation implements LatentHost {
 
     /** Runs the {@code Activate Ability} entries. Called once, by the ability system. */
     void start() {
+        if (java != null) {
+            java.onActivate(this);
+            return;
+        }
         runner.execute(context(null), activateEntries);
     }
 
@@ -166,7 +211,14 @@ public final class AbilityActivation implements LatentHost {
             timers.clearAll(this);
         }
         latentTimers.clear();
-        if (!endEntries.isEmpty()) {
+        if (java != null) {
+            ending = true;
+            try {
+                java.onEnd(this, cancelled);
+            } finally {
+                ending = false;
+            }
+        } else if (!endEntries.isEmpty()) {
             ending = true;
             try {
                 runner.execute(context(null), endEntries);
@@ -203,7 +255,7 @@ public final class AbilityActivation implements LatentHost {
         // ⚠️ An ability that has ended still gets its timers cleared above, but a resume can also
         // arrive from a montage callback or an event; refusing it here is the second gate, and the
         // one that covers anything whose cancellation is not a timer.
-        if (!ended) {
+        if (!ended && runner != null) {
             runner.execute(context(extra), List.of(node));
         }
     }
@@ -230,6 +282,10 @@ public final class AbilityActivation implements LatentHost {
      */
     @Override
     public boolean callEvent(String name, @Nullable Map<String, Object> args) {
+        if (java != null) {
+            return (!ended || ending)
+                    && java.onEvent(this, name, args == null ? Map.of() : args);
+        }
         List<NodeModel> entries = customEvents.get(name);
         if (entries == null || entries.isEmpty()) {
             return false;
@@ -248,7 +304,12 @@ public final class AbilityActivation implements LatentHost {
         return ScriptContext.of(system.owner(), system, 0f, extra, this);
     }
 
-    /** For tests and {@code /es attr}: the runner, so a variable it set can be read back. */
+    /**
+     * For tests and {@code /es attr}: the runner, so a variable it set can be read back.
+     *
+     * <p>⚠️ Null for a Java ability, which has no blackboard — its state is its own fields.
+     */
+    @Nullable
     public EsScriptRunner runner() {
         return runner;
     }

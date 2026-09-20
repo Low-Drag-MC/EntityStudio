@@ -523,6 +523,13 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
 
     @Nullable
     private AbilityDef resolveAbility(String ref) {
+        // ⚠️ Registry first, library second — the rule Executions follows. An ability written in
+        // Java is granted by the same reference an asset would be, so a body's ability list does not
+        // care which route its abilities came from.
+        AbilityDef written = GameplayAbilities.def(ref);
+        if (written != null) {
+            return written;
+        }
         PrefabInstance tree = owner() == null ? null : owner().tree();
         return tree == null ? null : tree.assets().ability(ref);
     }
