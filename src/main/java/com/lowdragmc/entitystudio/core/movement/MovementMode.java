@@ -57,6 +57,26 @@ public interface MovementMode {
     String id();
 
     /**
+     * <b>How this mode turns the body</b>, or null to use the solver's default — Unreal's
+     * {@code TurnGenerator}, an {@code EditAnywhere, Instanced} property that
+     * {@code UWalkingMode}, {@code UNavWalkingMode} and their async twins each carry
+     * ({@code WalkingMode.h}), and which {@code GenerateMove} lets replace the turn the shared
+     * helper had already filled in.
+     *
+     * <p>⭐ <b>Per mode and not per mover</b>, which is the whole point of the slot being here: a
+     * body that snaps its heading while walking and eases it while flying is two generators on two
+     * modes, and neither mode has to know the other exists.
+     *
+     * <p>Null by default, and null means <i>the default rule</i> rather than <i>no turning</i> —
+     * {@code MoveSolver} turns at {@code MoveSettings.turnRate} when a mode has no opinion, exactly
+     * as Unreal falls back to {@code ComputeAngularVelocityDegrees(..., TurningRate)}.
+     */
+    @org.jetbrains.annotations.Nullable
+    default com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator turnGenerator() {
+        return null;
+    }
+
+    /**
      * Turn intent into a desired velocity and displacement. <b>Reads only its arguments and its own
      * authored numbers.</b>
      *

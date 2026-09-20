@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
+import org.joml.Vector3f;
 
 /**
  * One tick of movement: decide, execute, and switch modes if the mode says so.
@@ -85,9 +87,27 @@ public final class MoveSolver {
             // helper computes a turn and the mode's own TurnGenerator replaces it — and the
             // alternative, asking every mode to remember, is a rule that the fourth mode somebody
             // writes silently does not follow.
-            scratch.proposed.angularYaw = MovementUtils.turnToward(state.yaw,
-                    MovementUtils.desiredYaw(state, scratch.slice, settings),
-                    settings.turnRate, scratch.slice.dt);
+            //
+            // ⭐⭐⭐ The mode's own generator wins when it has one, which is Unreal's shape exactly:
+            // ComputeControlledGroundMove fills in a turn from the shared helper, and then
+            // `if (TurnGenerator) { AngularVelocity = Execute_GetTurn(...) }` replaces it
+            // (WalkingMode.cpp:116-119). Absent means "use the default", which is why the slot is
+            // nullable rather than pre-filled with a linear one.
+            float targetYaw = MovementUtils.desiredYaw(state, scratch.slice, settings);
+            TurnGenerator turning = mode.turnGenerator();
+            if (turning == null) {
+                scratch.proposed.angularYaw = MovementUtils.turnToward(state.yaw, targetYaw,
+                        settings.turnRate, scratch.slice.dt);
+            } else {
+                // ⚠️ Pitch and roll targets are the body's own, so a generator that turns all three
+                // axes contributes nothing to the two nobody has an opinion about. Unreal passes a
+                // whole FRotator target for the same reason and the same effect.
+                Vector3f turn = turning.getTurn(targetYaw, state.pitch, state.roll, state,
+                        scratch.slice, settings, scratch.slice.dt, scratch.proposed, scratch.turn);
+                scratch.proposed.angularPitch = turn.x;
+                scratch.proposed.angularYaw = turn.y;
+                scratch.proposed.angularRoll = turn.z;
+            }
 
             // Layered moves first, the mode second, then merged — Unreal's order in
             // MovementModeStateMachine, and it has to be this way round: a move that overrides
@@ -318,6 +338,8 @@ public final class MoveSolver {
         public final ProposedMove proposed = new ProposedMove();
         /** Where the layered moves' combination is built, before it is merged into {@link #proposed}. */
         public final ProposedMove layered = new ProposedMove();
+        /** Handed to a {@link TurnGenerator} to write into, so asking one allocates nothing. */
+        final org.joml.Vector3f turn = new org.joml.Vector3f();
         public final MoveExecutor.SweepResult sweep = new MoveExecutor.SweepResult();
         /**
          * This tick's settings, derived from the authored ones by the active modifiers.
