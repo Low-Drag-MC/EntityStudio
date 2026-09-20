@@ -603,7 +603,8 @@ public class EsMovementNodes {
      * here during an attack would additionally freeze the <i>camera</i>, which is a different and
      * much more noticeable thing.
      */
-    @NodeAttribute(name = "es_set_input_lock", group = GROUP, graphTypes = EsScriptGraph.class)
+    @NodeAttribute(name = "es_set_input_lock", group = EsControllerNodes.GROUP,
+            graphTypes = EsScriptGraph.class)
     public static class SetInputLock extends AnnotatedNode {
 
         @ExecInputPort
@@ -672,7 +673,8 @@ public class EsMovementNodes {
      * player another script had deliberately frozen. Reach for it at the end of a sequence that
      * owns the whole screen, not in the middle of one that shares it.
      */
-    @NodeAttribute(name = "es_release_input_locks", group = GROUP, graphTypes = EsScriptGraph.class)
+    @NodeAttribute(name = "es_release_input_locks", group = EsControllerNodes.GROUP,
+            graphTypes = EsScriptGraph.class)
     public static class ReleaseInputLocks extends AnnotatedNode {
 
         @ExecInputPort
@@ -700,7 +702,8 @@ public class EsMovementNodes {
     }
 
     /**
-     * The controller steering {@code entity}, or null with one warning.
+     * The controller steering {@code entity} — {@link EsControllerNodes#controllerFor}, shared with
+     * the rotation nodes because it is the same lookup for the same reason.
      *
      * <p>⚠️ <b>No client-side gate, unlike {@code queueInstant}.</b> An instant effect has to ride a
      * channel that replays or the two ends disagree; a lock is not simulation state at all — it is
@@ -715,16 +718,7 @@ public class EsMovementNodes {
      */
     @Nullable
     private static ControllerComponent controllerFor(@Nullable Entity entity, String node) {
-        if (entity == null) {
-            return null;
-        }
-        ControllerComponent controller = DrivenEntities.drivingController(entity);
-        if (controller == null) {
-            WarnOnce.warn("movement-node-nocontroller:" + node,
-                    "[es] {} was told to lock a body with no controller component on it — add one "
-                            + "to the prefab (it comes with Player Input)", node);
-        }
-        return controller;
+        return EsControllerNodes.controllerFor(entity, node);
     }
 
 }

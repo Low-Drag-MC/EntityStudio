@@ -24,6 +24,8 @@ _notify.loader.exec_module(_mod)
 
 CONTROLLER = "src/main/java/com/lowdragmc/entitystudio/runtime/control/ControllerComponent.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
+SOLVER = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSolver.java"
+ROOT_MOTION = "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/MontageRootMotionMove.java"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
@@ -71,6 +73,42 @@ MUTATIONS = [
      MOVER,
      "            asked.forward = 0f;\n            asked.strafe = 0f;",
      "            asked.forward += 0f;\n            asked.strafe += 0f;"),
+
+    # --- allowTurnDuringRootMotion, Unreal's bAllowPhysicsRotationDuringAnimRootMotion ---
+    ("*MergeRulesTest*",
+     "allowing a turn during root motion lets the clip win anyway",
+     SOLVER,
+     "            boolean compose = mix == MoveMixMode.ADDITIVE_VELOCITY\n                    || (allowTurnDuringRootMotion && layered.angularIsRootMotion);",
+     "            boolean compose = mix == MoveMixMode.ADDITIVE_VELOCITY;"),
+
+    ("*MergeRulesTest*",
+     "the opt-in composes every override, not only an animation's",
+     SOLVER,
+     "                    || (allowTurnDuringRootMotion && layered.angularIsRootMotion);",
+     "                    || allowTurnDuringRootMotion;"),
+
+    ("*MergeRulesTest*",
+     "the flag ships on",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSettings.java",
+     "    public boolean allowTurnDuringRootMotion = false;",
+     "    public boolean allowTurnDuringRootMotion = true;"),
+
+    ("*MontageRootMotionMoveTest*",
+     "a montage's turn is not marked as an animation's",
+     ROOT_MOTION,
+     "        out.angularIsRootMotion = true;",
+     "        out.angularIsRootMotion = false;"),
+
+    # ⚠️ The seam this one stands for was found by the mutation above surviving: the marker is set
+    # by the move and read by the solver, and the GROUP in between copies fields one at a time.
+    # There is no mutation here for the additive branch's `|=`, because nothing additive proposes
+    # root motion today — it is there for symmetry, and a table entry that is known to survive is
+    # noise rather than coverage.
+    ("*MontageRootMotionMoveTest*",
+     "the layered group drops the marker on its way through",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/LayeredMoveGroup.java",
+     "            out.hasAngularVelocity = true;\n            // ⚠️ Assigned, not or-ed",
+     "            out.hasAngularVelocity = true;\n            if (false)\n            // ⚠️ Assigned, not or-ed"),
 
     ("*MoveInputGateTest*",
      "a switched-off controller still answers for the body",

@@ -758,10 +758,28 @@ public final class EsInputNodes {
 
         @Override
         public void execute(ExecContext ctx) {
+            Vector2f value = ctx.getInput("look", Vector2f.class, ZERO_2);
             Aim aim = aimOf(ctx, "Add Control Rotation");
             if (aim != null) {
-                Vector2f value = ctx.getInput("look", Vector2f.class, ZERO_2);
                 aim.addControlRotation(value.x, value.y);
+                ctx.flow("next");
+                return;
+            }
+            // ⚠️⚠️ No input component on that object — but the view belongs to the CONTROLLER, and a
+            // graph that is not an input handler is entitled to turn it. Without this fallback the
+            // camera was reachable only from a prefab carrying Player Input, which made "aim the
+            // view" a thing only a keyboard could do: an ability, a cutscene or a mob's script had
+            // no way in at all. Unreal puts AddYawInput on the controller for the same reason.
+            //
+            // Applied at once rather than batched to the end of a frame, which is what the external
+            // path does too: the frame this ran on is not a frame that host is collecting.
+            com.lowdragmc.entitystudio.runtime.control.ControllerComponent controller =
+                    ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx), "Add Control Rotation",
+                            com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class);
+            if (controller != null) {
+                controller.addYawInput(value.x);
+                controller.addPitchInput(value.y);
+                controller.updateRotation();
             }
             ctx.flow("next");
         }

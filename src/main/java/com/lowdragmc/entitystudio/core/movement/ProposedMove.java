@@ -69,6 +69,19 @@ public final class ProposedMove {
     public boolean hasAngularVelocity;
 
     /**
+     * <b>Whether that turn came out of an animation</b> — set by {@code MontageRootMotionMove} and
+     * by nothing else.
+     *
+     * <p>The one thing {@link MoveSettings#allowTurnDuringRootMotion} needs to know. Unreal asks the
+     * same question as {@code HasAnimRootMotion()} and gates the identical decision on it
+     * ({@code CharacterMovementComponent.cpp:3044}): a clip's own rotation is a different kind of
+     * claim on the body's facing from a knockback's, because the author animated it, and only that
+     * kind is what the opt-in is about. A graph-authored move that proposes a turn keeps overriding
+     * whatever the flag says.
+     */
+    public boolean angularIsRootMotion;
+
+    /**
      * How fast the body should be turning, degrees per second. Unreal's
      * {@code FProposedMove::AngularVelocityDegrees}.
      *
@@ -113,6 +126,7 @@ public final class ProposedMove {
         directionIntent.zero();
         hasDirectionIntent = false;
         hasAngularVelocity = false;
+        angularIsRootMotion = false;
         angularYaw = 0f;
         angularPitch = 0f;
         angularRoll = 0f;

@@ -160,6 +160,46 @@ public final class MoveSettings {
     @ConfigNumber(range = {-1, 3600}, wheel = 10)
     public float turnRate = 500f;
 
+    /**
+     * <b>Whether the body may still be turned while a root motion animation is carrying it.</b>
+     * Unreal's {@code bAllowPhysicsRotationDuringAnimRootMotion}, default and all
+     * ({@code CharacterMovementComponent.cpp:785}: <i>"Old default behavior"</i>).
+     *
+     * <h2>What "both" means</h2>
+     *
+     * <p>On, the two rotations <b>compose</b>: the mode's turn — whatever its
+     * {@link com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator} or {@link #turnRate} asked
+     * for, which is how the camera and the movement direction reach the body — runs, and the clip's
+     * own rotation is applied on top of it. Unreal's is the same two statements in the same order:
+     *
+     * <pre>{@code
+     * if (bAllowPhysicsRotationDuringAnimRootMotion || !HasAnimRootMotion()) { PhysicsRotation(dt); }
+     * if (HasAnimRootMotion()) { ...apply RootMotionRotationQuat... }      // cpp:3044-3056
+     * }</pre>
+     *
+     * <p>Off, the clip owns the facing outright for as long as it plays. That is what an attack
+     * animation with a turn in it normally wants: the author decided where the body ends up
+     * pointing, and a player holding a direction must not be able to steer out of it.
+     *
+     * <h2>⚠️ Where Unreal keeps it, and where it does not</h2>
+     *
+     * <p>This is {@code UCharacterMovementComponent}'s flag. <b>Mover 2.0 has no equivalent</b> —
+     * its {@code FLayeredMove_AnimRootMotion} runs at {@code EMoveMixMode::OverrideAll}, the mixer's
+     * override branch is a whole-struct assignment ({@code OutCumulativeMove = MoveStep}), and a
+     * cvar even skips asking the mode at all
+     * ({@code mover.perf.SkipGenerateMoveIfOverridden}). So a root motion montage there takes the
+     * turning and nothing can opt out. Taken from the older component because the behaviour is
+     * wanted and the engine does have it, named after the engine's so the two can be compared.
+     *
+     * <p>⚠️ It reaches only turns that came out of an <i>animation</i>
+     * ({@link ProposedMove#angularIsRootMotion}). A graph-authored move that proposes a turn under
+     * an override still overrides, because that is what its author asked for by choosing the mix
+     * mode.
+     */
+    @Configurable(name = "es.movement.allow_turn_during_root_motion",
+            tips = "es.movement.allow_turn_during_root_motion.tips")
+    public boolean allowTurnDuringRootMotion = false;
+
     public static MoveSettings defaults() {
         return new MoveSettings();
     }
@@ -175,5 +215,6 @@ public final class MoveSettings {
         orientToMovement = other.orientToMovement;
         maintainLastOrientation = other.maintainLastOrientation;
         turnRate = other.turnRate;
+        allowTurnDuringRootMotion = other.allowTurnDuringRootMotion;
     }
 }

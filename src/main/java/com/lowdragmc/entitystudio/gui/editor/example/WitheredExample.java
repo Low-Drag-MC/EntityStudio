@@ -977,6 +977,15 @@ public final class WitheredExample {
         // because the two have to be the same number and one of them is in an asset.
         mover.settings().maxWalkSpeed = WALK_SPEED;
         mover.settings().jumpVelocity = JUMP_VELOCITY;
+        // ⭐ The one prefab that turns this on, so there is somewhere to see what it does. Withered
+        // is a four-hit combo with root motion in every swing, and with the default - the clip owns
+        // the facing outright - a player who starts the chain pointing the wrong way cannot correct
+        // it until the whole thing is over. On, the two compose: the animation still turns the body
+        // by whatever the author animated, AND the ordinary turning toward the camera happens on
+        // top. Unreal's bAllowPhysicsRotationDuringAnimRootMotion, and the same two statements in
+        // the same order. Every other prefab here leaves it off, which is the engine's default and
+        // what a committed attack normally wants.
+        mover.settings().allowTurnDuringRootMotion = true;
         root.addComponent(mover);
 
         root.addComponent(new PlayerInputComponent());

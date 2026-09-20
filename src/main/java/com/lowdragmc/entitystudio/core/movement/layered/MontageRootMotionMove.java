@@ -297,6 +297,11 @@ public final class MontageRootMotionMove extends LayeredMove {
         // would want different weights.
         out.angularYaw = (float) -Math.toDegrees(travel[3]) * fadeWeight(dt) / dt;
         out.hasAngularVelocity = true;
+        // ⭐ And that this turn is an ANIMATION's, which is the one thing
+        // MoveSettings.allowTurnDuringRootMotion needs in order to be about root motion rather than
+        // about every override — Unreal asks the same question as HasAnimRootMotion(). This move is
+        // the only thing that sets it.
+        out.angularIsRootMotion = true;
         return true;
     }
 

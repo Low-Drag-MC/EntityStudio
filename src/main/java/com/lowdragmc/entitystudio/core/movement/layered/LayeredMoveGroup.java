@@ -291,6 +291,10 @@ public final class LayeredMoveGroup {
                 out.angularPitch += scratch.angularPitch;
                 out.angularRoll += scratch.angularRoll;
                 out.hasAngularVelocity = true;
+                // ⚠️ Carried, because it decides what the SECOND mixing step does with the result
+                // (MoveSettings.allowTurnDuringRootMotion). Dropping it here leaves a flag that
+                // works in a unit test of the solver and never once fires in a world.
+                out.angularIsRootMotion |= scratch.angularIsRootMotion;
             }
             if (scratch.requestedMode != null) {
                 out.requestMode(scratch.requestedMode, scratch.remainingDt);
@@ -318,6 +322,10 @@ public final class LayeredMoveGroup {
             out.angularPitch = scratch.angularPitch;
             out.angularRoll = scratch.angularRoll;
             out.hasAngularVelocity = true;
+            // ⚠️ Assigned, not or-ed: the turn that survives is this move's, so where it came from
+            // is this move's answer too. An override by a graph-authored move after a montage's
+            // must not inherit "this came out of a clip" and become composable behind its author.
+            out.angularIsRootMotion = scratch.angularIsRootMotion;
         }
         if (scratch.requestedMode != null) {
             out.requestMode(scratch.requestedMode, scratch.remainingDt);

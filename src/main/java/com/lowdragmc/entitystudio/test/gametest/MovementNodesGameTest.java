@@ -450,6 +450,15 @@ public final class MovementNodesGameTest {
         assertTrue(helper, "and so is Release All Input Locks",
                 placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsMovementNodes
                         .ReleaseInputLocks.class));
+        // ⚠️ And the two that answer "is the controller any use without a keyboard": these reach
+        // the view from a graph that is not an input handler, so they are the whole of what makes
+        // a cutscene or an ability able to aim a camera.
+        assertTrue(helper, "Set Control Rotation is placeable",
+                placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsControllerNodes
+                        .SetControlRotation.class));
+        assertTrue(helper, "and Get Control Rotation",
+                placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsControllerNodes
+                        .GetControlRotation.class));
         helper.succeed();
     }
 }

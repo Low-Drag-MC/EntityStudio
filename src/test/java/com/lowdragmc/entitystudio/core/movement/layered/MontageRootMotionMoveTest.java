@@ -178,6 +178,11 @@ class MontageRootMotionMoveTest {
         generate(group, 0.05f);
         assertTrue(out.hasAngularVelocity, "this one really does turn");
         assertTrue(Math.abs(out.angularYaw) > 1f, "and by a real amount, got " + out.angularYaw);
+        // ⚠️ And that the turn is an ANIMATION's. This move is the only thing that says so, and it
+        // is the one thing MoveSettings.allowTurnDuringRootMotion tests for — unmarked, the opt-in
+        // that lets a player keep steering during an attack would be about a kind of move that
+        // never occurs, and would silently do nothing with every assertion above still green.
+        assertTrue(out.angularIsRootMotion, "and it came out of a clip");
     }
 
     @Test

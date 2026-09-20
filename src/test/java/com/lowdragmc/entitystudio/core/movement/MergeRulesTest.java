@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * <b>Folding the layers' combined answer into the mode's</b> — {@code MoveSolver.merge}, on its own.
@@ -77,6 +78,67 @@ class MergeRulesTest {
 
         MoveSolver.merge(proposed, layers, MoveMixMode.ADDITIVE_VELOCITY, 0.05f);
         assertEquals(130f, proposed.angularYaw, 1e-4f);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Allow Turn During Root Motion: both rotations apply.</b> Unreal's
+     * {@code bAllowPhysicsRotationDuringAnimRootMotion}, whose two statements are
+     * <i>"{@code if (flag || !HasAnimRootMotion()) PhysicsRotation(dt);}"</i> and then
+     * <i>"apply Root Motion rotation after movement is complete"</i>
+     * ({@code CharacterMovementComponent.cpp:3044-3056}).
+     *
+     * <p>Composed rather than one winning, which is the whole ask: the player keeps steering while
+     * the clip's own turn is added on top. Off — the default — the clip takes it outright.
+     */
+    @Test
+    void allowingATurnDuringRootMotionComposesTheClipsTurnWithTheModes() {
+        ProposedMove proposed = new ProposedMove();
+        proposed.angularYaw = 240f;                      // the mode turning toward the stick
+
+        ProposedMove layers = new ProposedMove();
+        layers.angularYaw = -90f;                        // the clip's own turn
+        layers.hasAngularVelocity = true;
+        layers.angularIsRootMotion = true;
+
+        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_ALL, 0.05f, true);
+        assertEquals(150f, proposed.angularYaw, 1e-4f, "both applied");
+    }
+
+    /** And off — the default — the clip owns the facing, which is what the flag opts out of. */
+    @Test
+    void theClipOwnsTheFacingByDefault() {
+        ProposedMove proposed = new ProposedMove();
+        proposed.angularYaw = 240f;
+
+        ProposedMove layers = new ProposedMove();
+        layers.angularYaw = -90f;
+        layers.hasAngularVelocity = true;
+        layers.angularIsRootMotion = true;
+
+        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_ALL, 0.05f, false);
+        assertEquals(-90f, proposed.angularYaw, 1e-4f);
+        assertFalse(MoveSettings.defaults().allowTurnDuringRootMotion,
+                "and that default is Unreal's: \"Old default behavior\"");
+    }
+
+    /**
+     * ⚠️⚠️ <b>The flag is about animation, not about overriding.</b> Unreal gates it on
+     * {@code HasAnimRootMotion()}, and a move somebody authored in a movement graph that proposes a
+     * turn under an override chose that override — turning it into an addition behind their back
+     * would make a lock-on or a scripted spin silently blend with the walk's turning.
+     */
+    @Test
+    void anAuthoredMovesTurnStillOverridesEvenWhenTurningIsAllowed() {
+        ProposedMove proposed = new ProposedMove();
+        proposed.angularYaw = 240f;
+
+        ProposedMove layers = new ProposedMove();
+        layers.angularYaw = -90f;
+        layers.hasAngularVelocity = true;
+        // no angularIsRootMotion: this turn did not come out of a clip
+
+        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_ALL, 0.05f, true);
+        assertEquals(-90f, proposed.angularYaw, 1e-4f);
     }
 
     /**

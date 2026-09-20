@@ -122,7 +122,8 @@ public final class MoveSolver {
                 mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
             }
             if (mix != null) {
-                merge(scratch.proposed, scratch.layered, mix, scratch.slice.dt);
+                merge(scratch.proposed, scratch.layered, mix, scratch.slice.dt,
+                        settings.allowTurnDuringRootMotion);
             }
             // And what a move that ENDED this tick asked to leave behind — after the merge, and
             // ⚠️ unconditionally, because the tick a move ends on is a tick where `mix` is usually
@@ -287,8 +288,12 @@ public final class MoveSolver {
     // ⚠️ Package-private rather than private so the mixing rules can be tested directly. They are
     // the part of a tick with the most cases and the fewest observable symptoms — two of them were
     // silently wrong for months because the only shipped consumer happened not to exercise them.
-    static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix,
-                              float dt) {
+    static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix, float dt) {
+        merge(proposed, layered, mix, dt, false);
+    }
+
+    static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix, float dt,
+                      boolean allowTurnDuringRootMotion) {
         if (mix.overridesVelocity()) {
             // ⚠️ The vertical survives when the mode asked it to. Without this, a montage that
             // carries a body horizontally also deletes the gravity the mode just computed, and a
@@ -312,8 +317,16 @@ public final class MoveSolver {
         // from the animation. Ours deliberately produces none (doc 19 §6.7: the body keeps its
         // mode's turning), so taking it unconditionally set the turn to zero for the length of
         // every roll and lunge. Reported as "hold right, roll, and the body snaps back".
+        // ⭐⭐⭐ ...unless the body is allowed to keep being turned while an animation carries it,
+        // which is Unreal's bAllowPhysicsRotationDuringAnimRootMotion (default off). On, the two
+        // compose — the mode's turn happened above, and the clip's rotation goes on top of it,
+        // which is exactly what CharacterMovementComponent.cpp:3044-3056 does in those two
+        // statements. ⚠️ Only for a turn that came out of an animation: a graph-authored move that
+        // proposed one under an override chose that override and keeps it.
         if (layered.hasAngularVelocity) {
-            if (mix == MoveMixMode.ADDITIVE_VELOCITY) {
+            boolean compose = mix == MoveMixMode.ADDITIVE_VELOCITY
+                    || (allowTurnDuringRootMotion && layered.angularIsRootMotion);
+            if (compose) {
                 proposed.angularYaw += layered.angularYaw;
                 proposed.angularPitch += layered.angularPitch;
                 proposed.angularRoll += layered.angularRoll;
