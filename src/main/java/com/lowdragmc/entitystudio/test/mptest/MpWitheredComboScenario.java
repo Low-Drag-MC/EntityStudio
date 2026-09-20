@@ -80,6 +80,8 @@ public class MpWitheredComboScenario implements MPScenario {
     private static final String HEAVY_SECTION = "es.mp.withered.heavy_section";
     /** The light chain's opening stage, so "it advanced" can be asked without naming stages. */
     private static final String FIRST_STAGE = "es.mp.withered.first_stage";
+    /** Which stage the light chain was on when the heavy was asked for — the combo table's input. */
+    private static final String STAGE_AT_CLICK = "es.mp.withered.stage_at_click";
 
     /** How many dodges to take at a walk — enough that a once-in-a-while fault has to show. */
     private static final int DODGES = 3;
@@ -347,8 +349,10 @@ public class MpWitheredComboScenario implements MPScenario {
                 // ⚠️ What the light chain is doing AT THE MOMENT of the right click is the whole
                 // input to the combo table: the heavy's stage is read off the stage that is
                 // playing, so "nothing is playing" and "stage 2 is playing" give different heavies.
-                .step("what is playing when the heavy is asked for", ctx ->
-                        ctx.log("at the right click, light = " + lightState(ctx)))
+                .step("what is playing when the heavy is asked for", ctx -> {
+                    ctx.log("at the right click, light = " + lightState(ctx));
+                    ctx.put(STAGE_AT_CLICK, lightSection(ctx));
+                })
                 .step("right click", ctx -> EsMpClient.hold(ctx, WitheredInputExample.HEAVY_KEY))
                 .settleMs(60)
                 .step("let go", EsMpClient::release)
@@ -359,10 +363,21 @@ public class MpWitheredComboScenario implements MPScenario {
                 .screenshot("82_the_heavy"));
 
         s.client(EsMpStage.DRIVER, "check the combo table picked the right stage", b -> b
-                .check("the heavy played the stage the two lights earned", ctx -> {
+                /*
+                 * ⚠️⚠️ Against the stage the chain was ACTUALLY on when the right click landed, not
+                 * against the number of times this scenario clicked. That is the rule the combo
+                 * table implements — the heavy's stage is the stage that was playing, because a
+                 * right click cancels the light it queued and a light that never played must not be
+                 * counted — and writing the expected number in by hand instead made this check fail
+                 * on the run where the second light had not quite reached its stage yet. A test
+                 * that restates the rule cannot tell you the rule is broken.
+                 */
+                .check("the heavy played the stage the light chain had reached", ctx -> {
                     String section = ctx.get(HEAVY_SECTION);
-                    ctx.log("the heavy came in at section '" + section + "' after " + LIGHTS + " lights");
-                    return String.valueOf(LIGHTS).equals(section);
+                    String atClick = ctx.get(STAGE_AT_CLICK);
+                    ctx.log("the heavy came in at section '" + section + "'; the light chain was on '"
+                            + atClick + "' when the heavy was asked for");
+                    return section != null && section.equals(atClick);
                 }));
 
         // ⚠️ And then walk, because "the montage ended and the body carried on" is the part a

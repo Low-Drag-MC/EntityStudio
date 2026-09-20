@@ -617,6 +617,37 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 return;
             }
             carriedByRequest = false;
+            /*
+             * ⭐⭐⭐ <b>A copy that predicts may not invent travel.</b>
+             *
+             * The branch below queues the move locally, which is right for an authority and is a
+             * guaranteed desynchronisation for a predicting client: the server never hears about a
+             * move that did not ride the request stream, so this copy carries the body and the
+             * authority does not, and the next comparison drags the player back by exactly the
+             * travel this produced.
+             *
+             * ⚠️⚠️⚠️ Measured on the reported "hf_man 翻滚完往回闪现一小段", from the player's own
+             * {@code /es movelog}: four rolls, four corrections, every one of them
+             * {@code BLAME MONTAGE PRESENCE | track -1.000 vs 0.050} — the server with no montage
+             * move at all and the client with one that had run for exactly one tick, worth exactly
+             * the 0.243 of a block it was pulled back by. No START was logged for it, because a
+             * move queued here never goes through {@code applyMontageRequest}.
+             *
+             * ⚠️ Reached when the montage carries no prediction key — something played it outside
+             * the ability that owns this body's input — or when the request stream is not there to
+             * ride. Either way the honest answer is no travel: an animation this copy plays for
+             * itself is cosmetic, and the body's position belongs to the authority.
+             */
+            if (mover.role() == com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS) {
+                carried = -1;
+                carriedMove = null;
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("es-predicted-montage-travel",
+                        "montage '{}' has root motion but was played on a predicting client without a "
+                                + "prediction key, so the server will never carry it; its travel is "
+                                + "dropped rather than desynchronising the body",
+                        instance.montage().name());
+                return;
+            }
             mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);
             ESObject root = owner();
             var tree = root == null ? null : root.tree();

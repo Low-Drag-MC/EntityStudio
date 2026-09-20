@@ -901,6 +901,12 @@ public class SwordCharacterScenario implements UIScenario {
             g.timeoutMs(10_000).waitUntil("the forward dodge is over, blend-out included",
                     ctx -> idle(playerBlueprint(ctx)));
             g.step("let go of everything", ctx -> release(ctx));
+            // ⭐⭐⭐ From here the server's corrections are counted. This group is the reported bug,
+            // step for step — dodge, cut it short in its own cancel window, walk out of it — and
+            // until now it only ever asked whether the MONTAGE was cut, never where the BODY ended
+            // up. A player watching it said the body "往回闪现一小段" and every check here was green.
+            g.step("start counting corrections", ctx ->
+                    com.lowdragmc.entitystudio.runtime.movement.MoveDebug.reset());
             g.settleMs(400).step("tap V, standing still", ctx -> HeldKeys.raw(SwordInputExample.DODGE_KEY));
             g.settleMs(150).step("and let go of V", ctx -> release(ctx));
             g.timeoutMs(8_000).waitUntil("the dodge reaches the part of itself it will be cut short in",
@@ -934,6 +940,29 @@ public class SwordCharacterScenario implements UIScenario {
                 // a whole blend-out's worth of margin: the cut takes CANCEL_BLEND_OUT (0.08 s) and a
                 // natural end would have been reached within a frame of endsAt
                 return lastAt >= 0f && endsAt > 0f && lastAt < endsAt - 0.2f;
+            });
+            g.settleMs(600).step("keep walking a moment longer", ctx -> {});
+            /*
+             * ⭐⭐⭐ And the body was never pulled.
+             *
+             * A correction is the server throwing this body back to where it says it should be, and
+             * in a single-player world — one JVM, an integrated server, nothing else touching the
+             * player — there is no honest reason for one. What the player sees when it happens is
+             * the snap they reported.
+             *
+             * ⚠️ Measured from their own {@code /es movelog}: four rolls, four corrections,
+             * 0.243 of a block each, every one of them
+             * {@code BLAME MONTAGE PRESENCE | track -1.000 vs 0.050} — the server carrying no
+             * montage travel at all while this copy carried some that had run for exactly one tick.
+             * That is a predicting client inventing travel the authority will never have; see
+             * {@code AnimationBlueprintComponent.carry}.
+             */
+            g.check("the server pulled the body during the dodge", ctx -> {
+                int corrections =
+                        com.lowdragmc.entitystudio.runtime.movement.MoveDebug.serverCorrections();
+                ctx.log("over the dodge and the walk out of it the server corrected this body "
+                        + corrections + " time(s)");
+                return corrections == 0;
             });
             g.step("stop walking", ctx -> release(ctx));
         });
