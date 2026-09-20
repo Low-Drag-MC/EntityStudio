@@ -72,6 +72,24 @@ DOCUMENT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectDo
 EXEC_ROW = "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectExecutionRow.java"
 
 MUTATIONS = [
+    # ---- a calculation's class defaults, round-tripped and enforced ----
+    ("com.lowdragmc.entitystudio.runtime.asset.CalculationCodecTest",
+     "an empty declaration denies everything, which zeroes every formula written before the field existed",
+     "src/main/java/com/lowdragmc/entitystudio/core/effects/CalculationSettings.java",
+     "        if (capture.isEmpty() || wanted == null || wanted.isEmpty()) {",
+     "        if (wanted == null || wanted.isEmpty()) {"),
+    ("com.lowdragmc.entitystudio.runtime.asset.CalculationCodecTest",
+     "a declaration ignores which side it named, so declaring the target's armour allows the source's",
+     "src/main/java/com/lowdragmc/entitystudio/core/effects/CalculationSettings.java",
+     "            if (declared.attribute().id().equals(wanted.attribute().id())\n"
+     "                    && declared.side() == wanted.side()) {",
+     "            if (declared.attribute().id().equals(wanted.attribute().id())) {"),
+    ("com.lowdragmc.entitystudio.runtime.asset.CalculationCodecTest",
+     "a capture's snapshot flag is dropped on the way to disk",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/CalculationCodec.java",
+     "            tag.put(\"capture\", writeCaptures(settings.capture()));",
+     "            tag.put(\"capture\", new ListTag());"),
+
     # ---- the aggregation formula, which every buff in the game is a term in ----
     (AGG_SUITE,
      "the additive multiply composes instead of adding its fractions, so 50% + 50% is 2.25",
@@ -493,7 +511,30 @@ MUTATIONS = [
      "            effects.add(row.toConditional());"),
 ]
 
+EXEC_CTX = "src/main/java/com/lowdragmc/entitystudio/core/effects/ExecutionContext.java"
+CALC_CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/CalculationCodec.java"
+
 GAMETEST_MUTATIONS = [
+    # ---- a formula's class defaults are a permission, not a hint (doc 33 section 24) ----
+    ("a graph formula reads attributes it never declared",
+     EXEC_CTX,
+     "        if (declaredByGraph && !declared.allows(capture)) {",
+     "        if (false) {"),
+    ("the row's passed-in tags reach a formula that never asked for them",
+     EXEC_CTX,
+     "        return !declaredByGraph || declared.requiresPassedInTags()\n"
+     "                ? passedInTags : GameplayTagContainer.EMPTY;",
+     "        return passedInTags;"),
+    ("a formula's declaration is never applied, so every class default is decoration",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/CalculationExecution.java",
+     "                    new EsCalculationNodes.Run(context.declaring(settings), output), 0f), entries);",
+     "                    new EsCalculationNodes.Run(context, output), 0f), entries);"),
+    # ⚠️ The migration guard. Every other calculation test hands the library a BARE graph, which is
+    # what every file on disk is, so this one mutation is checked by six tests at once.
+    ("a calculation written before the payload had two halves is read as having no graph",
+     CALC_CODEC,
+     "        return payload.contains(SETTINGS) && payload.size() == 1 ? new CompoundTag() : payload;",
+     "        return new CompoundTag();"),
     ("an ability that is already running may be activated again",
      ASC,
      "        if (spec == null || spec.isActive() || !canActivateAbility(handle)) {",

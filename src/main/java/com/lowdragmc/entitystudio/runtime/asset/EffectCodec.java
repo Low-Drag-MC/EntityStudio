@@ -294,8 +294,12 @@ public final class EffectCodec {
                 capture, tag.getFloat("preAdd"), tag.getFloat("postAdd"), tag.getString("name"));
     }
 
-    /** One capture, written the same way wherever it appears — a magnitude's, or a scoped modifier's. */
-    private static CompoundTag writeCapture(AttributeCapture capture) {
+    /**
+     * One capture, written the same way wherever it appears — a magnitude's, a scoped modifier's, or
+     * a calculation's declared list ({@code CalculationCodec}, which is why these two are shared
+     * rather than package-private to this file).
+     */
+    static CompoundTag writeCapture(AttributeCapture capture) {
         CompoundTag tag = new CompoundTag();
         tag.putString("attribute", capture.attribute().id());
         tag.putString("side", capture.side().name());
@@ -304,7 +308,7 @@ public final class EffectCodec {
         return tag;
     }
 
-    private static AttributeCapture readCapture(CompoundTag tag) {
+    static AttributeCapture readCapture(CompoundTag tag) {
         return new AttributeCapture(AttributeRef.of(tag.getString("attribute")),
                 AttributeCapture.Side.byName(tag.getString("side")),
                 AttributeCapture.Calculation.byName(tag.getString("calculation")),

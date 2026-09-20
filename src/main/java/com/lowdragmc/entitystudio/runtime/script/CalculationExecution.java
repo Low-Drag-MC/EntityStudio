@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
 import com.lowdragmc.entitystudio.core.effects.ExecutionContext;
 import com.lowdragmc.entitystudio.core.effects.ExecutionOutput;
 import com.lowdragmc.entitystudio.core.effects.Executions;
@@ -26,8 +27,13 @@ public final class CalculationExecution implements Executions.Execution {
      * ⚠️ Kept so that an edit is noticed. A resolver hands back the <b>same instance</b> for the
      * same reference until the file changes (the {@code PrefabAssets.Resolver} contract), so a
      * different instance means somebody saved, and the runner has to be rebuilt.
+     *
+     * <p>⚠️⚠️ This is the whole <b>payload</b>, not the graph inside it — identity is what the cache
+     * compares, and the nested graph is a fresh object on every {@code getCompound}.
      */
-    private final CompoundTag graph;
+    private final CompoundTag payload;
+    /** The class defaults beside the graph — see {@link CalculationSettings}. */
+    private final CalculationSettings settings;
 
     /**
      * ⚠️⚠️⚠️ <b>One runner, reused, and a flag saying it is busy.</b> Two things pull in opposite
@@ -49,20 +55,29 @@ public final class CalculationExecution implements Executions.Execution {
     private EsScriptRunner runner;
     private boolean busy;
 
-    private CalculationExecution(String ref, CompoundTag graph) {
+    private CalculationExecution(String ref, CompoundTag payload, CalculationSettings settings) {
         this.ref = ref;
-        this.graph = graph;
+        this.payload = payload;
+        this.settings = settings;
     }
 
-    /** @return null when the asset holds no graph this build can read */
+    /** @return null when the asset holds no payload this build can read */
     @Nullable
-    public static CalculationExecution of(String ref, @Nullable CompoundTag graph) {
-        return graph == null ? null : new CalculationExecution(ref, graph);
+    public static CalculationExecution of(String ref, @Nullable CompoundTag payload,
+                                          CalculationSettings settings) {
+        return payload == null ? null
+                : new CalculationExecution(ref, payload,
+                        settings == null ? CalculationSettings.NONE : settings);
     }
 
-    /** Whether this is still the asset's current contents — see {@link #graph}. */
+    /** Whether this is still the asset's current contents — see {@link #payload}. */
     public boolean isFor(CompoundTag current) {
-        return graph == current;
+        return payload == current;
+    }
+
+    /** What this formula declares about itself — read by {@code ExecutionContext}. */
+    public CalculationSettings settings() {
+        return settings;
     }
 
     @Override
@@ -83,8 +98,12 @@ public final class CalculationExecution implements Executions.Execution {
                                 + "and every effect that names it deals no damage", ref);
                 return;
             }
+            // ⚠️⚠️ The formula runs against a context that knows what this formula DECLARED —
+            // which attributes it may read, and whether the effect's passed-in tags reach it at
+            // all. Unreal's two class defaults, honoured where they are honoured there: inside the
+            // capture, not as a check somebody has to remember to write in the graph.
             active.execute(ScriptContext.standalone(
-                    new EsCalculationNodes.Run(context, output), 0f), entries);
+                    new EsCalculationNodes.Run(context.declaring(settings), output), 0f), entries);
         } finally {
             if (!nested) {
                 busy = false;
@@ -107,7 +126,11 @@ public final class CalculationExecution implements Executions.Execution {
 
     @Nullable
     private EsScriptRunner build() {
-        EsScriptRunner built = EsScriptRunner.of(graph, EsCalculationGraph::new);
+        // ⚠️ The graph INSIDE the payload — and `graphOf` also reads a file written before the
+        // payload had a second half, so an older calculation is not read as an empty graph.
+        EsScriptRunner built = EsScriptRunner.of(
+                com.lowdragmc.entitystudio.runtime.asset.CalculationCodec.graphOf(payload),
+                EsCalculationGraph::new);
         if (built == null) {
             WarnOnce.warn("calculation-unreadable-" + ref,
                     "[es] the calculation '%s' could not be read as a graph — every effect that "

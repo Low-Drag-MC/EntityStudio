@@ -4,7 +4,10 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
+import com.lowdragmc.entitystudio.core.effects.CalculationDef;
+import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
 import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
+import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
@@ -59,6 +62,12 @@ public class CalculationGraphGameTest {
     private static final String BLOCKED_FORMULA_REF = "estest:blocked_formula";
     private static final String IGNITE_REF = "estest:ignite";
     private static final String BURNING_TAG = "state.burning";
+    /** The same subtraction, but as a document that declares only ONE of the two captures. */
+    private static final String HALF_DECLARED_REF = "estest:half_declared";
+    /** One that reads the row's passed-in tags, and a document that asks for them. */
+    private static final String PASSED_IN_REF = "estest:passed_in";
+    private static final String PASSED_IN_MUTE_REF = "estest:passed_in_mute";
+    private static final String PASSED_TAG = "hit.critical";
 
     /**
      * <b>{@code dealt = attack power (source) − armour (target)}</b>, as a graph.
@@ -98,6 +107,38 @@ public class CalculationGraphGameTest {
     }
 
     /**
+     * The same formula, as a <b>document</b> — a graph and the class defaults beside it (doc 33 §24).
+     *
+     * <p>⚠️ Everything else in this file hands the library a <b>bare graph</b>, which is the shape
+     * every {@code es_calculation} written before the Details pane existed has on disk. That those
+     * tests still pass is the migration guarantee, exercised six times over; this is the other shape.
+     */
+    private static CompoundTag declaring(CompoundTag graph, CalculationSettings settings) {
+        return CalculationCodec.write(new CalculationDef("", graph, settings));
+    }
+
+    /** {@code [Event Calculate] → Branch(HasTag PASSED_IN) → AddOutput es:damage 5}. */
+    private static CompoundTag passedInTagFormula() {
+        EsCalculationGraph graph = new EsCalculationGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel entry = addNode(model, EsCalculationNodes.OnCalculate.class, new Vector2f(0, 0));
+        NodeModel has = addNode(model, EsCalculationNodes.HasTag.class, new Vector2f(0, 220));
+        setOption(has, "tag", PASSED_TAG);
+        setOption(has, "side", "PASSED_IN");
+        NodeModel branch = addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
+        wire(model, entry, "next", branch, "in");
+        wire(model, has, "has", branch, "cond");
+        NodeModel out = addNode(model, EsCalculationNodes.AddOutput.class, new Vector2f(600, 0));
+        setOption(out, "attribute", AttributeSets.DAMAGE);
+        setOption(out, "op", ModOp.ADD_BASE.name());
+        setInputConstant(out, "magnitude", 5f);
+        wire(model, branch, "trueExec", out, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
      * One that writes nothing and turns the row's conditional effects off — what a formula does when
      * it decides the hit was stopped.
      */
@@ -131,9 +172,11 @@ public class CalculationGraphGameTest {
     }
 
     private static EffectDef strikeEffect(String formulaRef, boolean withIgnite) {
+        // ⚠️ The row always carries the tag. Whether the formula SEES it is the formula's own
+        // declaration — which is the thing under test, so the effect side must not vary.
         return EffectDef.builder(STRIKE_REF)
-                .execution(new ExecutionDef(formulaRef, GameplayTagContainer.EMPTY, List.of(),
-                        withIgnite ? List.of(ConditionalEffect.of(IGNITE_REF)) : List.of()))
+                .execution(new ExecutionDef(formulaRef, GameplayTagContainer.parse(PASSED_TAG),
+                        List.of(), withIgnite ? List.of(ConditionalEffect.of(IGNITE_REF)) : List.of()))
                 .build();
     }
 
@@ -168,6 +211,19 @@ public class CalculationGraphGameTest {
                     // anAssetCannotShadowABuiltInFormula.
                     case String r when r.equalsIgnoreCase(
                             com.lowdragmc.entitystudio.core.effects.DamageExecution.ID) -> blockedFormula();
+                    // ⚠️ Declares the TARGET's armour and nothing else, so the source capture the
+                    // very same graph performs is one it is not allowed to make.
+                    case String r when r.equalsIgnoreCase(HALF_DECLARED_REF) -> declaring(formula(),
+                            new CalculationSettings(
+                                    List.of(AttributeCapture.of(AttributeSets.ARMOR,
+                                            AttributeCapture.Side.TARGET, false)),
+                                    false, List.of(), GameplayTagContainer.EMPTY));
+                    case String r when r.equalsIgnoreCase(PASSED_IN_REF) ->
+                            declaring(passedInTagFormula(), new CalculationSettings(
+                                    List.of(), true, List.of(), GameplayTagContainer.EMPTY));
+                    // the same graph, declaring nothing — so the tags must not reach it
+                    case String r when r.equalsIgnoreCase(PASSED_IN_MUTE_REF) ->
+                            declaring(passedInTagFormula(), CalculationSettings.NONE);
                     default -> null;
                 });
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
@@ -194,6 +250,66 @@ public class CalculationGraphGameTest {
         for (int i = 0; i < times; i++) {
             frameThenTick(pig);
         }
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A formula only reads what it declared</b> — Unreal's
+     * {@code RelevantAttributesToCapture}, which is a <b>permission</b> and not a hint
+     * ({@code AttemptCalculateCapturedAttributeMagnitude} returns false for anything else).
+     *
+     * <p>The graph is the identical one every other test here uses: attack power (source) minus
+     * armour (target). The document declares the target's armour and nothing more, so the source
+     * capture the same graph performs reads <b>0</b> — power 7, armour 2, and the answer is −2
+     * rather than 5, which then does nothing to the health bar because a negative hit is not a heal.
+     *
+     * <p>⚠️ The reading is the damage, not a log line: a check that the warning was printed would
+     * pass for an implementation that warned and then read the attribute anyway.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFormulaOnlyReadsWhatItDeclares(GameTestHelper helper) {
+        Fixture attacker = attacker(helper, HALF_DECLARED_REF, false);
+        Fixture victim = victim(helper);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 7f);
+        victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
+        ticks(attacker.pig, 2);
+        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+
+        assertTrue(helper, "the strike went through", attacker.script.callEvent(STRIKE_EVENT, victim.pig));
+
+        assertEq(helper, "the undeclared capture read nothing, so nothing was dealt", 0f,
+                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>The row's passed-in tags reach a formula that asked for them, and only that one.</b>
+     * Unreal's {@code bRequiresPassedInTags}, and the default is off there too.
+     *
+     * <p>Two runs of the <b>same graph</b> against the <b>same effect row</b> — the only difference
+     * is one word in the formula's Details — so nothing but the declaration can explain the two
+     * answers.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void passedInTagsReachOnlyAFormulaThatAsked(GameTestHelper helper) {
+        Fixture asking = attacker(helper, PASSED_IN_REF, false);
+        Fixture victim = victim(helper);
+        ticks(asking.pig, 2);
+        float before = ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth();
+        assertTrue(helper, "the strike went through", asking.script.callEvent(STRIKE_EVENT, victim.pig));
+        assertEq(helper, "the formula that asked saw the row's tag", 5f,
+                before - ((net.minecraft.world.entity.LivingEntity) victim.pig).getHealth(), EPS);
+
+        Fixture mute = attacker(helper, PASSED_IN_MUTE_REF, false);
+        Fixture second = victim(helper);
+        ticks(mute.pig, 2);
+        float was = ((net.minecraft.world.entity.LivingEntity) second.pig).getHealth();
+        assertTrue(helper, "and the second strike went through",
+                mute.script.callEvent(STRIKE_EVENT, second.pig));
+        assertEq(helper, "the one that did not ask saw nothing, on the very same row", 0f,
+                was - ((net.minecraft.world.entity.LivingEntity) second.pig).getHealth(), EPS);
+        helper.succeed();
     }
 
     /**

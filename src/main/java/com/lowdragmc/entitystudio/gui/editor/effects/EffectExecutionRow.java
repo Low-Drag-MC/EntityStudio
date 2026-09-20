@@ -155,9 +155,13 @@ public class EffectExecutionRow {
         row.addConfigurators(GameplayTagContainerConfigurator.of("es.effect.execution_passed_in_tags",
                 () -> get.get().passedInTags, value -> set.accept(get.get()), true));
 
+        // ⚠️⚠️ The rows are built knowing which formula this execution names, because the formula
+        // decides what may be scope-modified on it (Unreal's InvalidScopedModifierAttributes) and
+        // which names count as temporary variables (ValidTransientAggregatorIdentifiers). Without
+        // the reference those two class defaults have no reader and are decoration.
         ArrayConfiguratorGroup<ScopedRow> scoped = new ArrayConfiguratorGroup<>(
                 "es.effect.execution_scoped", true, () -> get.get().scoped,
-                EffectExecutionRow::scopedRow, true);
+                (rowGet, rowSet) -> scopedRow(rowGet, rowSet, () -> get.get().calculation), true);
         scoped.setAddDefault(ScopedRow::new);
         scoped.setCanAdd(true);
         scoped.setCanRemove(true);
@@ -185,7 +189,15 @@ public class EffectExecutionRow {
         return row;
     }
 
-    private static Configurator scopedRow(Supplier<ScopedRow> get, Consumer<ScopedRow> set) {
+    /**
+     * One scoped modifier.
+     *
+     * @param formula what the execution row names — read live, because an author may change the
+     *                formula with these rows open, and the formula is what decides which of them
+     *                are legal (doc 33 §24)
+     */
+    private static Configurator scopedRow(Supplier<ScopedRow> get, Consumer<ScopedRow> set,
+                                          Supplier<String> formula) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         row.addConfigurators(new BooleanConfigurator("es.effect.scoped_is_transient",
                 () -> get.get().isTransient,
@@ -193,18 +205,23 @@ public class EffectExecutionRow {
                     get.get().isTransient = Boolean.TRUE.equals(value);
                     set.accept(get.get());
                 }, false, true));
-        row.addConfigurators(new StringConfigurator("es.effect.scoped_transient_name",
+        // ⚠️ A picker over the names the formula declares, not a free text box — a transient whose
+        // name the formula never mentions is a modifier that silently does nothing, and this is the
+        // one place the author could have been told.
+        row.addConfigurators(TransientNameConfigurator.of("es.effect.scoped_transient_name",
                 () -> get.get().transientName,
                 value -> {
                     get.get().transientName = value == null ? "" : value;
                     set.accept(get.get());
-                }, "", true));
+                }, formula));
         row.addConfigurators(new AttributeConfigurator("es.effect.scoped_attribute",
                 () -> get.get().attribute.id(),
                 id -> {
                     get.get().attribute = AttributeRef.of(id == null ? "" : id);
                     set.accept(get.get());
-                }, true));
+                }, true, false,
+                id -> com.lowdragmc.entitystudio.gui.editor.calculation.CalculationLookup
+                        .allowsScopedModifier(formula.get(), id)));
         row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_side",
                 () -> get.get().side,
                 value -> {

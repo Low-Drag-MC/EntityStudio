@@ -38,11 +38,35 @@ public final class ExecutionContext {
     private final Map<String, Float> scopedCaptures;
     /** Transient name → its value, the "temporary variables" of this execution. */
     private final Map<String, Float> transients;
+    /** What the formula currently running declared about itself. */
+    private final CalculationSettings declared;
+    /**
+     * ⚠️⚠️⚠️ <b>Whether there was a Details pane to declare in at all.</b>
+     *
+     * <p>False for an execution registered from Java, and that is the whole distinction: Unreal's
+     * {@code RelevantAttributesToCapture} and {@code bRequiresPassedInTags} are
+     * {@code EditDefaultsOnly} properties of a <b>Blueprint</b>, and the C++ equivalent of "declare
+     * what you read" is the code that reads it. Gating a Java execution on a list it has no way to
+     * fill in would mean {@code Executions.define} could never read a passed-in tag — which a unit
+     * test caught the moment it was tried, because a Java formula is a first-class one here.
+     */
+    private final boolean declaredByGraph;
 
     ExecutionContext(EffectSpec spec, @Nullable AttributeContainer source, AttributeContainer target,
                      GameplayTagContainer sourceTags, GameplayTagContainer targetTags,
                      GameplayTagContainer passedInTags, int stacks,
                      Map<String, Float> scopedCaptures, Map<String, Float> transients) {
+        this(spec, source, target, sourceTags, targetTags, passedInTags, stacks, scopedCaptures,
+                transients, CalculationSettings.NONE, false);
+    }
+
+    ExecutionContext(EffectSpec spec, @Nullable AttributeContainer source, AttributeContainer target,
+                     GameplayTagContainer sourceTags, GameplayTagContainer targetTags,
+                     GameplayTagContainer passedInTags, int stacks,
+                     Map<String, Float> scopedCaptures, Map<String, Float> transients,
+                     CalculationSettings declared, boolean declaredByGraph) {
+        this.declared = declared == null ? CalculationSettings.NONE : declared;
+        this.declaredByGraph = declaredByGraph;
         this.spec = spec;
         this.source = source;
         this.target = target;
@@ -85,9 +109,38 @@ public final class ExecutionContext {
         return targetTags;
     }
 
-    /** The tags this execution row carries — {@code GameplayEffect.h:548}. */
+    /**
+     * The tags this execution row carries — {@code GameplayEffect.h:548}.
+     *
+     * <p>⚠️ Empty unless the formula <b>declared</b> that it reads them
+     * ({@code bRequiresPassedInTags}, {@link CalculationSettings#requiresPassedInTags}). Unreal's
+     * default is off for the same reason: a formula that never asks should not make every effect
+     * naming it gather a container.
+     *
+     * <p>⚠️⚠️ <b>Strict for a graph, unlike {@link CalculationSettings#allows}</b> — and the
+     * difference is worth knowing. An empty capture list is ambiguous ("declares nothing" or "was
+     * written before the field existed"), so it means unrestricted; a boolean is not ambiguous, and
+     * {@code false} is exactly as much a declaration as {@code true}.
+     */
     public GameplayTagContainer passedInTags() {
-        return passedInTags;
+        return !declaredByGraph || declared.requiresPassedInTags()
+                ? passedInTags : GameplayTagContainer.EMPTY;
+    }
+
+    /**
+     * The same context, told what the graph formula about to run declares about itself.
+     *
+     * <p>⚠️⚠️ A new instance rather than a field somebody sets: one context is handed to a chain of
+     * formulas (a conditional effect brought along by a hit has its own), and a declaration that
+     * leaked from one to the next would let a formula read what its neighbour was allowed to.
+     *
+     * <p>⚠️ Called only by {@code CalculationExecution} — i.e. only for a graph. A Java execution
+     * keeps the undeclared context it was handed; see {@link #declaredByGraph}.
+     */
+    public ExecutionContext declaring(CalculationSettings settings) {
+        return new ExecutionContext(spec, source, target, sourceTags, targetTags, passedInTags,
+                stacks, scopedCaptures, transients,
+                settings == null ? CalculationSettings.NONE : settings, true);
     }
 
     /**
@@ -99,6 +152,17 @@ public final class ExecutionContext {
      */
     public float capture(AttributeCapture capture) {
         if (capture == null || capture.isEmpty()) {
+            return 0f;
+        }
+        // ⚠️⚠️⚠️ Unreal's RelevantAttributesToCapture, enforced where it is enforced there: an
+        // attribute the formula did not declare reads as nothing. Said out loud, because "the
+        // formula decided zero" and "the formula was not allowed to look" are the same number.
+        if (declaredByGraph && !declared.allows(capture)) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                    "capture-undeclared-" + capture.attribute().id() + "-" + capture.side(),
+                    "[es] a formula read %s on the %s without declaring it, so it read 0 — "
+                            + "add it to Relevant Attributes To Capture in the formula's Details",
+                    capture.attribute().id(), capture.side().name().toLowerCase(java.util.Locale.ROOT));
             return 0f;
         }
         Float adjusted = scopedCaptures.get(keyOf(capture));

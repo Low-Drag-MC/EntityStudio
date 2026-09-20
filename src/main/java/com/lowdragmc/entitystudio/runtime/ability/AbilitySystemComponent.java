@@ -658,7 +658,12 @@ public class AbilitySystemComponent extends ESComponent
         }
         var cached = calculations.get(ref);
         if (cached == null || !cached.isFor(graph)) {
-            cached = com.lowdragmc.entitystudio.runtime.script.CalculationExecution.of(ref, graph);
+            // ⚠️ The payload is a document now — a graph AND the class defaults beside it (doc 33
+            // §24). `graphOf` also reads a file written in the old bare-graph shape, because an
+            // asset that silently becomes empty is a weapon that silently stops hurting.
+            cached = com.lowdragmc.entitystudio.runtime.script.CalculationExecution.of(ref, graph,
+                    com.lowdragmc.entitystudio.runtime.asset.CalculationCodec.readSettings(
+                            graph.getCompound("settings")));
             calculations.put(ref, cached);
         }
         return cached;

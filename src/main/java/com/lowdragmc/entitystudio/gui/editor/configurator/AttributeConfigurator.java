@@ -54,7 +54,21 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
      */
     public AttributeConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
                                  boolean forceUpdate, boolean allowNone) {
-        super(name, supplier, onUpdate, new Search(allowNone), forceUpdate);
+        this(name, supplier, onUpdate, forceUpdate, allowNone, id -> true);
+    }
+
+    /**
+     * @param offered which ids this particular field may offer — Unreal's
+     *                {@code InvalidScopedModifierAttributes}, which exists so that a formula can
+     *                <b>capture</b> an attribute for its own arithmetic while refusing to let an
+     *                effect reach in and move it. The predicate is consulted on every search rather
+     *                than a list being snapshotted, because which formula the row names can change
+     *                while the row is open.
+     */
+    public AttributeConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
+                                 boolean forceUpdate, boolean allowNone,
+                                 java.util.function.Predicate<String> offered) {
+        super(name, supplier, onUpdate, new Search(allowNone, offered), forceUpdate);
     }
 
     /**
@@ -142,7 +156,8 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
         mui.ui.rootElement.addChild(picker);
     }
 
-    private record Search(boolean allowNone) implements ISearchConfigurator<String> {
+    private record Search(boolean allowNone, java.util.function.Predicate<String> offered)
+            implements ISearchConfigurator<String> {
 
         @Override
         public String defaultValue() {
@@ -169,13 +184,14 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
                 if (Thread.currentThread().isInterrupted()) {
                     return;
                 }
-                if (wanted.isEmpty() || id.contains(wanted)) {
+                if ((wanted.isEmpty() || id.contains(wanted)) && offered.test(id)) {
                     handler.acceptResult(id);
                     exact |= id.equals(wanted);
                 }
             }
-            // what was typed, as an id of its own — for a set that has not been written yet
-            if (!exact && !wanted.isEmpty()) {
+            // what was typed, as an id of its own — for a set that has not been written yet.
+            // ⚠️ Still filtered: a refused attribute must not come back through the free-text door.
+            if (!exact && !wanted.isEmpty() && offered.test(wanted)) {
                 handler.acceptResult(wanted);
             }
             if (allowNone && wanted.isEmpty()) {
