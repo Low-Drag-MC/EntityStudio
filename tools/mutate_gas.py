@@ -718,6 +718,16 @@ GAMETEST_MUTATIONS = [
      "                            .fromLibrary(ref2 -> resolve(from, ref2), from::calculation),\n"
      "                            sourceId(source));",
      "                            , sourceId(source));"),
+    # ---- a studio entity that is alive (doc 33 §22) -------------------------------------------
+    ("a living entity type is registered with no attribute supplier, so spawning one throws",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntities.java",
+     "        modEventBus.addListener(ESEntities::createAttributes);",
+     "        { }"),
+    ("vanilla's own walking is switched off even with no mover, so a bare body hangs in the air",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/StudioLivingEntity.java",
+     "        if (body.movement() == null) {\n            super.travel(input);\n        }",
+     "        { }"),
+
     # ---- knockback the author controls (doc 33 §21.4) -----------------------------------------
     # ⚠️ Minecraft shoves 0.4 on every hit by itself, so three of these leave a swing that still
     # shoves — just not by the amount anybody asked for. "It moved" is not the assertion.

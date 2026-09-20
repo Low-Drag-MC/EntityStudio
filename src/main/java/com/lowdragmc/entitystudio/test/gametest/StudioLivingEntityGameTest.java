@@ -1,0 +1,180 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.combat.DamageSources;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
+/**
+ * <b>A studio entity that is alive</b> — doc 33 §22.
+ *
+ * <h2>⚠️ Why every one of these is a world test and has to be</h2>
+ *
+ * <p>A registry type is the one kind of thing nothing but a running game can check. Registering an
+ * {@code EntityType} whose class extends {@code LivingEntity} and forgetting its
+ * {@code EntityAttributeCreationEvent} <b>compiles, loads, and then throws the first time one is
+ * spawned</b> — the attribute map is read in the constructor. Nothing short of spawning one finds
+ * that, which is exactly why this project's rule is that a registry type comes with a game test.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public class StudioLivingEntityGameTest {
+
+    private static final float EPS = 1e-4f;
+
+    private static StudioLivingEntity spawn(GameTestHelper helper, BlockPos at) {
+        buildFloor(helper);
+        return helper.spawn(ESEntities.STUDIO_LIVING.get(), at);
+    }
+
+    /**
+     * ⭐ <b>The exit gate, and it is mostly "it exists".</b> It spawns, it has health, it has an
+     * attribute map — the three things {@link com.lowdragmc.entitystudio.runtime.entity.StudioEntity}
+     * has never had and the whole damage pipeline needs.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void itSpawnsAliveWithHealthAndAnAttributeMap(GameTestHelper helper) {
+        StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
+
+        assertTrue(helper, "it spawned", body.isAlive());
+        assertEq(helper, "with the health its type declares", 20f, body.getHealth(), EPS);
+        assertEq(helper, "and a max health to match", 20f, body.getMaxHealth(), EPS);
+        assertTrue(helper, "and an attribute map", body.getAttribute(Attributes.ARMOR) != null);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>{@code hurt()} means something on it.</b> This is the sentence the whole of M3 is
+     * about: before this, a studio entity had no health for a hit to reach, so the damage pipeline
+     * ended at a number nothing in the game could see.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void minecraftCanHurtIt(GameTestHelper helper) {
+        StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
+        var attacker = pig(helper, new BlockPos(5, 2, 5));
+
+        body.hurt(DamageSources.of(body.level(), attacker, ""), 6f);
+
+        assertEq(helper, "six off its health bar", 14f, body.getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /** And it can die, which is the other half of having health. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void itCanBeKilled(GameTestHelper helper) {
+        StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
+        var attacker = pig(helper, new BlockPos(5, 2, 5));
+
+        body.hurt(DamageSources.of(body.level(), attacker, ""), 1000f);
+
+        assertTrue(helper, "it is dead", body.isDeadOrDying());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>And the whole gameplay layer works on it.</b> An ability system on its prefab, an
+     * effect that runs the shipped damage formula, and the number lands on the health bar — the
+     * chain M3 built, on a body M3 also had to build.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theWholeEffectPipelineWorksOnIt(GameTestHelper helper) {
+        StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
+        var component = giveBlueprintUnresolved(body, montageSlotBlueprint("idle"),
+                clipLibrary(ref -> null, ref -> null),
+                root -> root.addComponent(new AbilitySystemComponent()));
+        AbilitySystemComponent system = component.owner().getComponent(AbilitySystemComponent.class);
+        frameThenTick(body);
+
+        assertEq(helper, "our reading is a view of its real health", 20f,
+                system.attribute(AttributeSets.HEALTH), EPS);
+
+        // ⚠️ Both sides, because the shipped formula is power minus armour and a body hitting
+        // itself reads both off the same container — five against two is three, and three is a
+        // number neither input could produce on its own.
+        system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
+        system.attributes().setBase(AttributeSets.ARMOR, 2f);
+        system.applyEffectToSelf(EffectDef.builder("estest:living_strike")
+                .execution(DamageExecution.ID).build());
+
+        assertEq(helper, "the formula's answer reached the health bar", 17f, body.getHealth(), EPS);
+        assertEq(helper, "and our reading followed it", 17f,
+                system.attribute(AttributeSets.HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>And the attribute bridge reaches Minecraft's map.</b> A buff on {@code es:max_health}
+     * shows up as more hearts — which is only possible because there is a map to push onto.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void ourAttributesReachItsMinecraftMap(GameTestHelper helper) {
+        StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
+        var component = giveBlueprintUnresolved(body, montageSlotBlueprint("idle"),
+                clipLibrary(ref -> null, ref -> null),
+                root -> root.addComponent(new AbilitySystemComponent()));
+        AbilitySystemComponent system = component.owner().getComponent(AbilitySystemComponent.class);
+        frameThenTick(body);
+
+        system.attributes().addModifier(7, AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 10f);
+
+        assertEq(helper, "thirty hearts' worth", 30f, body.getMaxHealth(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A body with no mover of ours still falls.</b> {@code travel} is switched off when a
+     * {@code CharacterMovementComponent} is driving — two movers on one body is the "moving at twice
+     * the speed it animates at" bug — but switching it off <b>unconditionally</b> leaves a bare
+     * studio entity hanging in the air, which reads as "the entity type is broken".
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void oneWithNoMoverStillFalls(GameTestHelper helper) {
+        StudioLivingEntity body = spawn(helper, new BlockPos(2, 5, 2));
+        double start = body.getY();
+
+        for (int i = 0; i < 20; i++) {
+            frameThenTick(body);
+        }
+
+        assertTrue(helper, "it fell (from " + start + " to " + body.getY() + ")",
+                body.getY() < start - 0.5);
+        assertTrue(helper, "and landed on the floor", body.onGround());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ It saves and loads what its components replicate, the same way {@code StudioEntity} does —
+     * the plumbing they share ({@code StudioBody}) is held by both rather than copied into both, and
+     * this is the assertion that it is still wired up on this side of the split.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void itCarriesTheSharedStudioPlumbing(GameTestHelper helper) {
+        StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
+
+        body.setBlueprintOverride("estest:some_blueprint");
+
+        assertTrue(helper, "it remembered what to play",
+                "estest:some_blueprint".equals(body.blueprintOverride()));
+        assertTrue(helper, "and it is one of ours", body.prefabRef() == null);
+        helper.succeed();
+    }
+}

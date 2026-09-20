@@ -61,17 +61,11 @@ public class StudioEntity extends Entity implements IESEntity {
      */
     @Nullable
     public ResourceLocation prefabRef() {
-        ESMount body = esMounts().stream()
-                .filter(mount -> ESMount.BODY.equals(mount.id())).findFirst().orElse(null);
-        return body == null ? null : body.prefab();
+        return body.prefabRef();
     }
 
     public void setPrefabRef(@Nullable ResourceLocation prefabRef) {
-        if (prefabRef == null) {
-            removeESMount(ESMount.BODY);
-        } else {
-            addESMount(ESMount.body(prefabRef));
-        }
+        body.setPrefabRef(prefabRef);
     }
 
     // ---- client-side smoothing: NOT HERE ANY MORE ----
@@ -102,8 +96,7 @@ public class StudioEntity extends Entity implements IESEntity {
      */
     @Nullable
     public CharacterMovementComponent movement() {
-        return ESEntityRuntime.mover(this) instanceof CharacterMovementComponent character
-                ? character : null;
+        return body.movement();
     }
 
     /**
@@ -119,7 +112,7 @@ public class StudioEntity extends Entity implements IESEntity {
         if (level().isClientSide) {
             return;
         }
-        applyPendingToTree();
+        body.applyPendingToTree();
     }
 
 
@@ -129,8 +122,7 @@ public class StudioEntity extends Entity implements IESEntity {
 
     /** Whose copy this is, as the mover sees it. */
     public MovementRole movementRole() {
-        CharacterMovementComponent mover = movement();
-        return mover == null ? MovementRole.unclaimed(level().isClientSide) : mover.role();
+        return body.movementRole();
     }
 
 
@@ -169,49 +161,19 @@ public class StudioEntity extends Entity implements IESEntity {
      */
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
-        savedState = tag.getCompound("state");
+        body.read(tag);
     }
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
-        ESEntityRuntime handle = ESEntityRuntime.of(this);
-        CompoundTag saved = handle == null ? new CompoundTag()
-                : ESStateSync.capture(handle.replicating());
-        if (!saved.isEmpty()) {
-            tag.put("state", saved);
-        }
+        body.write(tag);
     }
-
-    /** What was loaded, until a tick has a tree to put it on. */
-    private CompoundTag savedState = new CompoundTag();
-
-    /** What a spawn asked for, until a tick has a tree to put it on. */
-    @Nullable
-    private String pendingBlueprint;
 
     /**
-     * Puts what arrived before the tree existed onto the tree. Server side, from the tick.
-     *
-     * <p>Two things land in that gap and they are the same shape: a saved blob, and the blueprint a
-     * spawn command asked for. Both are set on an entity whose prefab has not been instantiated yet
-     * — the mount is a synced attachment, and the tree is built by the tick that follows — so both
-     * wait here rather than being lost.
+     * ⚠️ Held rather than inherited — see {@link StudioBody}. There are two studio entity classes
+     * and Java has one superclass.
      */
-    private void applyPendingToTree() {
-        if (pendingBlueprint != null) {
-            AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
-                    this, AnimationBlueprintComponent.class);
-            if (blueprint != null) {
-                blueprint.setBlueprintRef(pendingBlueprint);
-                pendingBlueprint = null;
-            }
-        }
-        ESEntityRuntime handle = ESEntityRuntime.of(this);
-        if (!savedState.isEmpty() && handle != null
-                && ESStateSync.restore(handle.replicating(), savedState)) {
-            savedState = new CompoundTag();
-        }
-    }
+    private final StudioBody body = new StudioBody(this);
 
     /**
      * Play this blueprint instead of the prefab's own.
@@ -221,26 +183,12 @@ public class StudioEntity extends Entity implements IESEntity {
      * matched back to a component by name.
      */
     public void setBlueprintOverride(String blueprintRef) {
-        if (blueprintRef == null || blueprintRef.isEmpty()) {
-            return;
-        }
-        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
-                this, AnimationBlueprintComponent.class);
-        if (blueprint != null) {
-            blueprint.setBlueprintRef(blueprintRef);
-        } else {
-            pendingBlueprint = blueprintRef;
-        }
+        body.setBlueprintOverride(blueprintRef);
     }
 
     /** Which blueprint the body is playing, or empty. */
     public String blueprintOverride() {
-        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
-                this, AnimationBlueprintComponent.class);
-        if (blueprint != null && !blueprint.blueprintRef().isEmpty()) {
-            return blueprint.blueprintRef();
-        }
-        return pendingBlueprint == null ? "" : pendingBlueprint;
+        return body.blueprintOverride();
     }
 
     /**
@@ -254,12 +202,6 @@ public class StudioEntity extends Entity implements IESEntity {
      * @return false when this entity has no animation blueprint component, so a command can say so
      */
     public boolean setAnimVar(java.util.function.Consumer<AnimContext> edit) {
-        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
-                this, AnimationBlueprintComponent.class);
-        if (blueprint == null) {
-            return false;
-        }
-        edit.accept(blueprint.animContext());
-        return true;
+        return body.setAnimVar(edit);
     }
 }

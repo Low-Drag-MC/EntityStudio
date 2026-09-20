@@ -27,10 +27,32 @@ public final class ESEntities {
                     .updateInterval(2)
                     .build("studio_entity"));
 
+    /**
+     * <b>The same thing, alive</b> — see {@link StudioLivingEntity} for why it is a second type
+     * rather than the first one growing health.
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<StudioLivingEntity>> STUDIO_LIVING =
+            ENTITY_TYPES.register("studio_living", () -> EntityType.Builder
+                    .<StudioLivingEntity>of(StudioLivingEntity::new, MobCategory.MISC)
+                    .sized(0.8f, 1.9f)
+                    .clientTrackingRange(12)
+                    .updateInterval(2)
+                    .build("studio_living"));
+
     private ESEntities() {
     }
 
     public static void register(IEventBus modEventBus) {
         ENTITY_TYPES.register(modEventBus);
+        // ⚠️⚠️ Without this the type registers and then CRASHES the first time one spawns:
+        // LivingEntity reads its attribute map in the constructor, and a type with no supplier has
+        // none. It is a separate event from the registry's own, which is exactly why it is easy to
+        // ship a living entity type that has never been spawned in a test.
+        modEventBus.addListener(ESEntities::createAttributes);
+    }
+
+    private static void createAttributes(
+            net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent event) {
+        event.put(STUDIO_LIVING.get(), StudioLivingEntity.createAttributes().build());
     }
 }
