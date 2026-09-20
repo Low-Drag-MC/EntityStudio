@@ -245,8 +245,16 @@ MUTATIONS = [
     ("*MontageRootMotionMoveWarpTest*",
      "the warp's turn is dropped",
      MOVE,
-     "        out.angularYaw = turns ? yawDeltaDeg / dt : 0f;",
+     "        out.angularYaw = turns ? yawDeltaDeg * fade / dt : 0f;",
      "        out.angularYaw = 0f;"),
+    # ⭐ The fade reaching the turn, not just the travel. This shipped: the blend-out fade and the
+    # rotation output were written on two branches, the merge scaled one of them, and a cut lunge
+    # stood still while it went on whipping round at full rate.
+    ("*MontageRootMotionMoveWarpTest*",
+     "a cut montage hands over its whole turn instead of fading it",
+     MOVE,
+     "yawDeltaDeg * fade / dt",
+     "yawDeltaDeg / (dt)"),
     ("*MontageRootMotionMoveWarpTest*",
      "the group drops a move's claim on the turn",
      GROUP,
@@ -290,7 +298,7 @@ GAMETEST_MUTATIONS = [
      ""),
     ("the warp's turn never reaches the body",
      MOVE,
-     "        out.angularYaw = turns ? yawDeltaDeg / dt : 0f;",
+     "        out.angularYaw = turns ? yawDeltaDeg * fade / dt : 0f;",
      "        out.angularYaw = 0f;"),
     # ---- the memo of which components the warp samples from ----
     ("the mover keeps a warping component that has been switched off",

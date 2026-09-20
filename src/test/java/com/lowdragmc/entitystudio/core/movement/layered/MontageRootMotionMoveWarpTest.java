@@ -110,6 +110,56 @@ class MontageRootMotionMoveWarpTest {
         assertEquals(4f, env.position.x, EPS);
     }
 
+    /**
+     * ⚠️⚠️⚠️ <b>A cut montage fades its TURN on the same curve as its travel.</b>
+     *
+     * <p>The fade and the turn were built on two branches that never met — the blend-out fade by the
+     * movement line, the rotation output by the ability line — and the merge scaled one and not the
+     * other. What that looks like in play: dodge out of a lunge and the body stops moving at the cut
+     * and goes on whipping round to face the target at full rate for the whole blend-out, which
+     * reads as the warp being broken.
+     *
+     * <p>The claim is the <b>ratio</b>, not either number: the same weight has to reach both. Unreal
+     * scales the whole transform by the montage's weight
+     * ({@code FRootMotionMovementParams::Accumulate}), so half a fade is half of each.
+     *
+     * <p>⚠️ Two runs from identical state rather than two ticks of one run: a facing warp converges
+     * on its target, so its turn is different on every tick and tick N is not a control for N+1.
+     */
+    @Test
+    void aCutMontageFadesItsTurnOnTheSameCurveAsItsTravel() {
+        float[] uncut = turnAndSpeedOnTheNextTick(false);
+        float[] cut = turnAndSpeedOnTheNextTick(true);
+
+        assertTrue(Math.abs(uncut[0]) > 1f, "the control is turning at all: " + uncut[0]);
+        assertTrue(uncut[1] > 0.1f, "and moving at all: " + uncut[1]);
+        float turnLeft = cut[0] / uncut[0];
+        float travelLeft = cut[1] / uncut[1];
+        assertTrue(travelLeft < 0.99f, "the cut faded the travel: " + travelLeft);
+        assertEquals(travelLeft, turnLeft, EPS,
+                "the turn is faded by the same weight as the travel, not handed over whole: "
+                        + turnLeft + " of the turn against " + travelLeft + " of the travel");
+    }
+
+    /**
+     * One facing-warp lunge run five ticks in, optionally cut, then one more tick — the turn and the
+     * speed it proposes on that last tick.
+     */
+    private float[] turnAndSpeedOnTheNextTick(boolean cut) {
+        env.position.zero();
+        LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target")
+                .rotationType(WarpRotationType.FACING).build());
+        env.warpTargets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 8f));
+        for (int i = 0; i < 5; i++) {
+            tick(group, 0.05f);
+        }
+        if (cut) {
+            ((MontageRootMotionMove) group.moves().getFirst()).cutAfter(0.2f);
+        }
+        tick(group, 0.05f);
+        return new float[]{out.angularYaw, out.velocity.length()};
+    }
+
     @Test
     void theMoveOwnsTheTurnByDefaultAndTheSettingHandsItBack() {
         // no rotation warp: the animation's own turn, which is none — so the move says "turns"

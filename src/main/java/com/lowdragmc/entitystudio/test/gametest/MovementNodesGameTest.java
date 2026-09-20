@@ -529,6 +529,28 @@ public final class MovementNodesGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>And the last millimetre of momentum is nothing too</b> — the {@code deadZone} pin, reached
+     * through a real graph rather than by calling the arithmetic with the number by hand.
+     *
+     * <p>⚠️⚠️⚠️ <b>This is the only test that can see the pin at all.</b> The test above it drives a
+     * velocity of exactly zero, so it answers 0 down the {@code == 0} branch whatever the dead zone
+     * is, and {@code CalculateDirectionTest} passes {@code 0.01f} straight to the static helper —
+     * which is a number the graph would only send if the pin actually carried it. It did not: an
+     * unwired primitive pin arrives as its type's zero, not as "unset", so the fallback beside
+     * {@code ctx.getFloat} was dead code and every shipped graph ran with no dead zone.
+     *
+     * <p>5 mm/s: inside the 0.01 threshold, and far enough outside floating-point noise that a node
+     * with no dead zone answers a confident −135° instead.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void avelocityInsideTheDeadZoneReadsZero(GameTestHelper helper) {
+        assertEq(helper, "a body with 5 mm/s left in it is standing still", 0f,
+                directionOf(helper, 0.005f, 0f, 0f), EPS);
+        helper.succeed();
+    }
+
     /** The angle {@code Calculate Direction} gives for a body moving this way while facing that way. */
     private static float directionOf(GameTestHelper helper, float velocityX, float velocityZ, float yaw) {
         CharacterMovementComponent mover = new CharacterMovementComponent();

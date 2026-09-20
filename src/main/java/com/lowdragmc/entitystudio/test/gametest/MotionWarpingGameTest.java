@@ -565,4 +565,50 @@ public class MotionWarpingGameTest {
                         .noneMatch(move -> move instanceof MontageRootMotionMove));
         helper.succeed();
     }
+
+    /**
+     * ⚠️⚠️⚠️ <b>And so does a body whose moves are cleared out from under it</b> — the same claim as
+     * the test above, through the <b>other</b> door.
+     *
+     * <p>That one cuts the montage; this one runs what the shipped {@code Cancel Movement Effects}
+     * node runs, {@code MovementComponent.clearLayeredMoves}. They read like the same path and were
+     * not: a cancel is a request that the group's flush carries out, and flush is where a move is
+     * told it is going — while clearing used to empty the list directly and skip all of it. A lunge
+     * ended that way fired {@code On Warp Begin} and never {@code On Warp End}, and nothing was
+     * logged, because from the group's side a move that has been removed is just a move that is not
+     * there.
+     *
+     * <p>⚠️ Two branches that never met: the deferred cancel and {@code clearLayeredMoves} came from
+     * the movement line, {@code onRemoved} from the ability line. Each was right alone. Nothing
+     * failed when they were merged, which is why this test exists rather than a fix on its own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void clearingEveryMoveAlsoEndsAnOpenWindow(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = montageOf("warp_cleared", lunge, translationWindow());
+        var component = onAWarpingPig(helper, montage, true, warpEventScript(), lunge);
+        letTheScriptResolve(helper);
+        MotionWarpings.of(body).addOrUpdateWarpTargetFromLocation(TARGET,
+                body.getX() - 6, body.getY(), body.getZ());
+
+        play(component, montage, helper);
+        for (int i = 0; i < 6 && scriptVariable("begunOn") == null; i++) {
+            frameThenTick(body);
+        }
+        assertEq(helper, "the window is open and the script heard it", TARGET, scriptVariable("begunOn"));
+        assertTrue(helper, "and has not heard it end, because it has not", scriptVariable("endedOn") == null);
+
+        assertTrue(helper, "there is something to clear",
+                ESEntityRuntime.mover(body).clearLayeredMoves());
+        // the cancel is a request; the flush that carries it out is the next generate
+        for (int i = 0; i < 4 && scriptVariable("endedOn") == null; i++) {
+            frameThenTick(body);
+        }
+        assertEq(helper, "clearing every move ends the window too", TARGET, scriptVariable("endedOn"));
+        assertTrue(helper, "and the move is gone with it",
+                ESEntityRuntime.mover(body).state().layered.moves().stream()
+                        .noneMatch(move -> move instanceof MontageRootMotionMove));
+        helper.succeed();
+    }
 }

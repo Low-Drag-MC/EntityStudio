@@ -66,13 +66,13 @@ public class EntityStudio {
                     com.lowdragmc.entitystudio.runtime.prefab.BuiltInBlueprints.bootstrap();
                     // and Unreal's shipped layered moves, which a script names like a movement graph
                     com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs.bootstrap();
-                    // ⚠️ And a fifth, whose failure is the loudest: an rpc argument type's ID is
+                    // ⚠️ And another, whose failure is the loudest: an rpc argument type's ID is
                     // folded into the schema digest, and a digest mismatch makes the receiver drop
                     // EVERY remote call on that entity — the Java ones too — with one warning. See
                     // RpcArgTypes.bootstrap.
                     com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.bootstrap();
                     com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes.bootstrap();
-                    // ⚠️ And a sixth, with the same hazard for the same reason: a collision
+                    // ⚠️ And a seventh, with the same hazard for the same reason: a collision
                     // channel's BIT is its position in the sorted list of registered ids, so a
                     // channel that registers lazily renumbers every channel after it on one machine
                     // and not the other — and a mask travels as a number. Until this line, the only

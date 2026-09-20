@@ -1957,10 +1957,13 @@ public abstract class MovementComponent extends ESComponent
         if (ref == null || ref.isEmpty()) {
             return state.layered.cancel(MontageRootMotionMove.TYPE);
         }
-        // ⚠️ Backwards over the group's own list rather than over a copy of it. This runs on the
-        // movement tick, and a copy here would be an allocation per cancel on exactly the path
-        // MoveSolver.Scratch exists to keep free of them; going backwards is what makes removing
-        // while indexing safe.
+        // ⚠️ The list is taken once and walked backwards. Both halves of the reason this used to
+        // give have evaporated and are written down rather than left as a rule to obey: cancelling
+        // no longer removes anything from the group (it marks, and the flush carries it out), so
+        // nothing is being removed while indexing; and `moves()` already allocates a copy the moment
+        // anything is queued or cancelled — which is this very path from its second match on — so
+        // "not a copy" was not true either. It is correct as written for a plainer reason: marking
+        // does not disturb the list, so one pass over one snapshot sees every match exactly once.
         boolean removed = false;
         var moves = state.layered.moves();
         for (int i = moves.size() - 1; i >= 0; i--) {
@@ -3825,19 +3828,25 @@ public abstract class MovementComponent extends ESComponent
 
     /**
      * The montages of the animation this mover's own tree plays, or null where it plays none —
-     * Unreal's {@code MoverComp->GetPrimaryVisualComponent()}, which a montage's travel asks every
-     * tick whether it is still wanted.
+     * Unreal's {@code MoverComp->GetPrimaryVisualComponent()}.
+     *
+     * <p>⚠️⚠️⚠️ <b>A montage's travel does NOT ask this, and this javadoc used to say it did.</b>
+     * It described the game-thread variant — the move polling every tick whether its montage was
+     * still playing — which was removed because a client advances its montages on the frame and a
+     * server on the tick, so the same question got different answers on the two copies. The
+     * simulation owns that clock now: see {@code MoveEnv.montages}, whose own comment states the
+     * constraint in bold, and {@code MontageRootMotionMove}. Every claim below that turned on the
+     * polling went with it — including "a mover with no montages to ask never ends a travel early",
+     * which was the quiet failure the lookup was said to protect against.
      *
      * <p>This tree's, not the entity's: a sword hanging off a hand plays its own montages and a
-     * montage of the <i>character's</i> travel must not be ended by one of them finishing. The
-     * lookup is the boundary-respecting one, so a nested prefab's is out of reach for the same
-     * reason.
+     * montage of the <i>character's</i> travel must not be confused with one of them. The lookup is
+     * the boundary-respecting one, so a nested prefab's is out of reach for the same reason.
      *
      * <p>⚠️ From the tree's <b>root</b>, not from this component's own object, which is the one
      * difference from {@link #bodyShape()}: a body shape belongs to whatever object carries the
      * mover, while the blueprint is the tree's and is usually above it. Searching from here would
-     * find nothing on a mover mounted below the root — and find nothing <i>quietly</i>, since a
-     * mover with no montages to ask simply never ends a travel early.
+     * find nothing on a mover mounted below the root.
      *
      * <p>Cached by the root it was found under <b>and</b> that root's structure epoch: an epoch is
      * only unique within one object, so keying on the number alone would keep a previous tree's

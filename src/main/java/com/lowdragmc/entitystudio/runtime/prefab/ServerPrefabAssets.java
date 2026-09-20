@@ -121,16 +121,18 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
         return scripts.get(ref);
     }
 
-    /** Drops every parsed asset. For a server shutting down, so one world does not feed the next. */
-    public void clear() {
-        prefabs.clear();
-        scripts.clear();
-        montages.clear();
-        clips.clear();
-        skeletons.clear();
-        moveGraphAssets.clear();
-        moveGraphs.clear();
-    }
+    // ---- "Drops every parsed asset": NOT HERE ANY MORE
+    //
+    // ⚠️⚠️⚠️ It had zero callers, and it dropped SEVEN of the eleven caches on this class — the four
+    // the ability system added (effects, abilities, attribute sets, calculations) were never added
+    // to it, and nothing said so. A method like that is worse than no method: the first caller gets
+    // a library four caches stale and no way to tell.
+    //
+    // It is deleted rather than completed because the job it names is already done. Its comment said
+    // "for a server shutting down, so one world does not feed the next" — but every cache here keys
+    // on a file and re-reads it when its timestamp moves (PrefabLoader.Cache, AssetFile.Cache), so an
+    // asset edited between worlds, or saved by the editor mid-session, is picked up without anybody
+    // dropping anything. That is also why ESLevelRuntime.reloadPrefabs only drops the TREES.
 
     /** A montage, read from its file: the server plays them (doc 24 §4.5). */
     @Nullable

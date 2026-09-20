@@ -935,7 +935,7 @@ GAMETEST_MUTATIONS = [
     # none of it. Both of those shipped — see MontageRootMotionMove.fadeFrom.
     ("a cut montage's travel does not fade at all",
      "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/MontageRootMotionMove.java",
-     "                .mul(modelScale * fadeWeight(dt))\n",
+     "                .mul(modelScale * fade)\n",
      "                .mul(modelScale)\n"),
 
     # the wiring the unit table cannot reach: which montages a mover's travel is asked about

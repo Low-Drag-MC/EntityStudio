@@ -675,9 +675,17 @@ public final class EsEventNodes {
          * Below this, the body counts as not moving, blocks/s. A velocity of a few millimetres is
          * numerically a direction and visually nothing, and letting it through makes a body that is
          * standing still flick between strafes as the last of its momentum drains.
+         *
+         * <p>⚠️⚠️⚠️ <b>The initialiser is what makes this number exist.</b> An unwired {@code float}
+         * pin does not arrive as "unset": {@code NodeMetadata.applyPort} reads the field off a fresh
+         * node, a primitive boxes to a non-null {@code 0.0f}, and that becomes the pin's constant —
+         * so {@code pullFloat} finds a {@code Number} and the fallback written beside
+         * {@code ctx.getFloat} is never reached. Without this {@code = 0.01f} every shipped graph ran
+         * with no dead zone at all and the pin drew a 0 under a tooltip describing a threshold.
+         * Same shape as {@code 20442f5a}; covered by {@code aVelocityInsideTheDeadZoneReadsZero}.
          */
         @InputPort
-        public float deadZone;
+        public float deadZone = 0.01f;
 
         /**
          * <b>The up the facing is measured about</b> — {@code es_get_up_direction}, Unreal's

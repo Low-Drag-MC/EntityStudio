@@ -580,19 +580,6 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * The light chain: <b>one montage, one section per stage, named {@code 1..n}</b>, none linked
-     * to the next — a stage plays out and ends unless the script jumps to the next one. That is
-     * Unreal's combo idiom ({@code Montage_JumpToSection} inside a notify window), and it is what
-     * makes the chain one asset: the section in play <i>is</i> the stage, so the script keeps no
-     * counter to drift.
-     *
-     * <p>Each stage but the last carries a {@link #COMBO_WINDOW} tag window from its cancel point to
-     * its end, which is when the next stage's first frame matches the pose; every stage carries a
-     * {@value #DAMAGE_WINDOW} around its blade's fastest moment, and a {@link #warpWindow Motion
-     * Warping window} from its start to that moment, so the lunge lands on whatever the script aimed
-     * it at. Each clip is an editable copy with root motion offered, because a stage lunges.
-     */
-    /**
      * A clip a <b>full-body</b> montage plays, written out with {@link #DISABLE_FOOT_IK} on it and
      * its root motion offered.
      *
@@ -618,6 +605,19 @@ public final class SwordCharacterExample {
         return CharacterExample.writeAsset(ClipResource.INSTANCE, assetName, written);
     }
 
+    /**
+     * The light chain: <b>one montage, one section per stage, named {@code 1..n}</b>, none linked
+     * to the next — a stage plays out and ends unless the script jumps to the next one. That is
+     * Unreal's combo idiom ({@code Montage_JumpToSection} inside a notify window), and it is what
+     * makes the chain one asset: the section in play <i>is</i> the stage, so the script keeps no
+     * counter to drift.
+     *
+     * <p>Each stage but the last carries a {@link #COMBO_WINDOW} tag window from its cancel point to
+     * its end, which is when the next stage's first frame matches the pose; every stage carries a
+     * {@value #DAMAGE_WINDOW} around its blade's fastest moment, and a {@link #warpWindow Motion
+     * Warping window} from its start to that moment, so the lunge lands on whatever the script aimed
+     * it at. Each clip is an editable copy with root motion offered, because a stage lunges.
+     */
     private static String writeLightMontage(String name, SwordSet set, Clips clips,
                                             String damageRef) {
         List<MontageSegment> segments = new ArrayList<>();
@@ -1020,26 +1020,6 @@ public final class SwordCharacterExample {
     }
 
     /**
-     * Unreal's foot IK in its own shape (doc 36 §3.1): a <b>Foot Placement</b> after the full-body
-     * slot finds the ground under each foot, holds a planted foot where it landed and drops or
-     * raises the pelvis so the legs can reach — writing the IK markers and the pelvis — and a
-     * <b>Leg IK</b> after it bends each leg onto its marker. On hf_man a leg is a thigh and a shin
-     * with the marker at the shin's tail, so both nodes name the shin as the lower bone
-     * ({@link SwordSet.LegBones}). The speed that decides a plant is measured off the pose
-     * ({@code Graph}): these clips carry no speed curves.
-     *
-     * @return the Leg IK, whose pose is the graph's output
-     */
-    /**
-     * Stride Warping, driven by {@link #STRIDE_SCALE}: the feet made to cover the ground the body
-     * covers, at the cadence the walk was authored with.
-     *
-     * <p>⚠️ <b>Manual mode</b>, not Graph. Graph mode divides the body's speed by the animation's own
-     * root motion speed, and every locomotion clip here is authored in place — its root motion is
-     * zero, and the node would hold at a scale of 1 for ever. The event graph divides instead, by a
-     * number measured off the clip ({@link SwordSet#walkStrideSpeed()}).
-     */
-    /**
      * <b>Orientation Warping</b>, driven by {@link #LOCOMOTION_ANGLE}: the lower body turned onto
      * the direction of travel while the spine turns back, so the one forward walk strafes.
      *
@@ -1092,6 +1072,15 @@ public final class SwordCharacterExample {
         return warp;
     }
 
+    /**
+     * Stride Warping, driven by {@link #STRIDE_SCALE}: the feet made to cover the ground the body
+     * covers, at the cadence the walk was authored with.
+     *
+     * <p>⚠️ <b>Manual mode</b>, not Graph. Graph mode divides the body's speed by the animation's own
+     * root motion speed, and every locomotion clip here is authored in place — its root motion is
+     * zero, and the node would hold at a scale of 1 for ever. The event graph divides instead, by a
+     * number measured off the clip ({@link SwordSet#walkStrideSpeed()}).
+     */
     private static NodeModel addStrideWarping(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
         NodeModel warp = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode.class,
                 new Vector2f(800, 320));
@@ -1145,6 +1134,17 @@ public final class SwordCharacterExample {
         setOption(control, "alphaScaleBiasClamp/clampMax", 1f);
     }
 
+    /**
+     * Unreal's foot IK in its own shape (doc 36 §3.1): a <b>Foot Placement</b> after the full-body
+     * slot finds the ground under each foot, holds a planted foot where it landed and drops or
+     * raises the pelvis so the legs can reach — writing the IK markers and the pelvis — and a
+     * <b>Leg IK</b> after it bends each leg onto its marker. On hf_man a leg is a thigh and a shin
+     * with the marker at the shin's tail, so both nodes name the shin as the lower bone
+     * ({@link SwordSet.LegBones}). The speed that decides a plant is measured off the pose
+     * ({@code Graph}): these clips carry no speed curves.
+     *
+     * @return the Leg IK, whose pose is the graph's output
+     */
     private static NodeModel addFootPlacement(CustomGraphModelImpl model, NodeModel source, SwordSet set) {
         NodeModel feet = addNode(model, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.FootPlacementEditorNode.class,
                 new Vector2f(1020, 160));
