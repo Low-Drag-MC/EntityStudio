@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.turn;
 
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -58,7 +59,7 @@ public class LinearTurnGenerator extends TurnGenerator {
 
     @Override
     public Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
-                            MoveState state, MoveInput input, MoveSettings settings,
+                            MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
                             float dt, ProposedMove proposed, Vector3f out) {
         if (dt <= 0f) {
             return out.zero();
@@ -72,6 +73,18 @@ public class LinearTurnGenerator extends TurnGenerator {
         out.y = MovementUtils.turnToward(state.yaw, targetYaw, headingRate, dt);
         out.z = MovementUtils.turnToward(state.roll, targetRoll, rollRate, dt);
         return out;
+    }
+
+    @Override
+    protected String writeFields() {
+        return headingRate + " " + pitchRate + " " + rollRate;
+    }
+
+    @Override
+    protected void readFields(String[] fields) {
+        headingRate = floatAt(fields, 0, headingRate);
+        pitchRate = floatAt(fields, 1, pitchRate);
+        rollRate = floatAt(fields, 2, rollRate);
     }
 
     @Override

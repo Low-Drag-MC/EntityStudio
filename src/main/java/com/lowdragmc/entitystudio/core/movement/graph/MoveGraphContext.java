@@ -131,8 +131,26 @@ public final class MoveGraphContext {
     public static final int MAX_JUMPS = 25;
     public static final int TURN_RATE = 26;
 
+    /**
+     * <b>Where the body has been asked to face</b>, for a graph acting as a
+     * {@link com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator} — Unreal hands its own
+     * {@code GetTurn} a {@code TargetOrientation} and this is that argument.
+     *
+     * <p>⚠️ Not the same as {@link #ORIENTATION_YAW}, which is the raw intent the producer wrote.
+     * This is what the solver <b>resolved</b> it to, including the fallback to the direction of
+     * travel for a mover nobody is steering. A generator reading the raw one would turn a mob
+     * towards due south.
+     *
+     * <p>⚠️ Zero for every other kind of graph, which is why it is patched in beside the move's own
+     * three ({@link #patchTurn}) rather than filled by {@code fillFrame}: a layered move has no
+     * target orientation and reading these there would be reading last caller's.
+     */
+    public static final int TARGET_YAW = 27;
+    public static final int TARGET_PITCH = 28;
+    public static final int TARGET_ROLL = 29;
+
     /** Where the derived half starts. Everything below is hand-written; everything above is walked. */
-    private static final int HEAD_SIZE = 27;
+    private static final int HEAD_SIZE = 30;
 
     /** What tells an intent block's reading from a state block's — see where it is applied. */
     private static final String INTENT_PREFIX = "intent.";
@@ -165,6 +183,13 @@ public final class MoveGraphContext {
         head.put("jump_velocity", new int[]{JUMP_VELOCITY, 1});
         head.put("max_jumps", new int[]{MAX_JUMPS, 1});
         head.put("turn_rate", new int[]{TURN_RATE, 1});
+        // ⚠️ Listed, or a graph acting as a turn generator has no way to read the one argument it
+        // exists to be given — the palette is built from this map, so a slot that is not in it is a
+        // slot the author cannot name. That is the shape this project keeps repeating: the
+        // mechanism wired up and the way to reach it left out.
+        head.put("target_yaw", new int[]{TARGET_YAW, 1});
+        head.put("target_pitch", new int[]{TARGET_PITCH, 1});
+        head.put("target_roll", new int[]{TARGET_ROLL, 1});
         return Map.copyOf(head);
     }
 
@@ -388,5 +413,12 @@ public final class MoveGraphContext {
         ctx[ELAPSED] = elapsed;
         ctx[DURATION] = duration;
         ctx[REMAINING] = remaining;
+    }
+
+    /** The three that belong to a turn generator — see {@link #TARGET_YAW}. */
+    public static void patchTurn(float[] ctx, float targetYaw, float targetPitch, float targetRoll) {
+        ctx[TARGET_YAW] = targetYaw;
+        ctx[TARGET_PITCH] = targetPitch;
+        ctx[TARGET_ROLL] = targetRoll;
     }
 }

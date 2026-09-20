@@ -31,6 +31,7 @@ public final class TurnGenerators {
     static {
         register(LinearTurnGenerator.ID, LinearTurnGenerator::new);
         register(ExactDampedTurnGenerator.ID, ExactDampedTurnGenerator::new);
+        register(GraphTurnGenerator.ID, GraphTurnGenerator::new);
     }
 
     private TurnGenerators() {
@@ -58,5 +59,34 @@ public final class TurnGenerators {
     public static synchronized TurnGenerator create(String id) {
         Supplier<? extends TurnGenerator> factory = TYPES.get(id);
         return factory == null ? null : factory.get();
+    }
+
+    /**
+     * Reads back what {@link TurnGenerator#write()} wrote.
+     *
+     * <p>⚠️ Null for an empty string and for a kind this build does not have, and those are the
+     * same answer on purpose: both mean "turn the way the mode turns by default", which is what a
+     * mode with no generator does. A prefab authored against a mod that is not installed should
+     * behave like one that never named a generator — not like one that named a different generator.
+     */
+    @Nullable
+    public static TurnGenerator parse(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String trimmed = text.trim();
+        int split = trimmed.indexOf(' ');
+        String id = split < 0 ? trimmed : trimmed.substring(0, split);
+        TurnGenerator generator = create(id);
+        if (generator == null) {
+            return null;
+        }
+        generator.readFields(split < 0 ? new String[0] : trimmed.substring(split + 1).split(" "));
+        return generator;
+    }
+
+    /** The inverse, null-safe: a generator that is not there writes the empty string. */
+    public static String write(@Nullable TurnGenerator generator) {
+        return generator == null ? "" : generator.write();
     }
 }

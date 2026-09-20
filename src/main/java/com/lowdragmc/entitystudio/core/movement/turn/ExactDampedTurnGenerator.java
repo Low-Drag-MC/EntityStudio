@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.turn;
 
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -55,7 +56,7 @@ public class ExactDampedTurnGenerator extends TurnGenerator {
 
     @Override
     public Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
-                            MoveState state, MoveInput input, MoveSettings settings,
+                            MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
                             float dt, ProposedMove proposed, Vector3f out) {
         if (dt <= 0f || halfLifeSeconds <= 1e-5f) {
             return out.zero();
@@ -71,6 +72,16 @@ public class ExactDampedTurnGenerator extends TurnGenerator {
 
     private static float damped(float from, float to, float covered, float dt) {
         return MovementUtils.wrapDegrees(to - from) * covered / dt;
+    }
+
+    @Override
+    protected String writeFields() {
+        return Float.toString(halfLifeSeconds);
+    }
+
+    @Override
+    protected void readFields(String[] fields) {
+        halfLifeSeconds = floatAt(fields, 0, halfLifeSeconds);
     }
 
     @Override

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.movement.turn.LinearTurnGenerator;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,6 +38,45 @@ class MovementComponentNbtTest {
     @BeforeAll
     static void registerAccessors() {
         HeadlessAccessors.registerAll();
+    }
+
+    /**
+     * <b>A mode's turn generator survives the round trip, kind and dials both.</b>
+     *
+     * <p>⚠️⚠️⚠️ The first version of this field broke <b>every</b> test in this class with
+     * {@code "No payload found for class TurnGenerator"} — a {@code @Configurable} field of a type
+     * LDLib2 has no accessor for takes the whole component's serialisation down with it, not just
+     * its own row. That is why the accessor exists ({@code ESAccessors}) and why this test does not
+     * stop at "the tag contains something": a generator that wrote its id and lost its numbers
+     * would leave a character turning at somebody else's speed, silently.
+     */
+    @Test
+    void aModesTurnGeneratorSurvivesTheRoundTrip() {
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        WalkingMode walking = (WalkingMode) authored.modes().get(MovementModes.WALKING);
+        LinearTurnGenerator linear = new LinearTurnGenerator();
+        linear.headingRate = 42f;
+        linear.pitchRate = 7f;
+        walking.setTurnGenerator(linear);
+
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(authored.serialize());
+
+        WalkingMode reloaded = (WalkingMode) loaded.modes().get(MovementModes.WALKING);
+        assertInstanceOf(LinearTurnGenerator.class, reloaded.turnGenerator(),
+                "the KIND has to come back, or a damped turn silently becomes a linear one");
+        LinearTurnGenerator back = (LinearTurnGenerator) reloaded.turnGenerator();
+        assertEquals(42f, back.headingRate, 1e-4f);
+        assertEquals(7f, back.pitchRate, 1e-4f);
+    }
+
+    /** ⚠️ And an empty slot comes back empty, which is "turn by the mover's own rate". */
+    @Test
+    void aModeWithNoTurnGeneratorLoadsWithoutOne() {
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(authored.serialize());
+        assertNull(((WalkingMode) loaded.modes().get(MovementModes.WALKING)).turnGenerator());
     }
 
     /** Walking's sprint multiplier is the mode's own — it has to travel under the mode's id. */

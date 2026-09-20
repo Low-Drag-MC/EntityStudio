@@ -39,11 +39,21 @@ class TurnGeneratorSlotTest {
 
         @Override
         public Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
-                                MoveState state, MoveInput input, MoveSettings settings,
-                                float dt, ProposedMove proposed, Vector3f out) {
+                                MoveState state, MoveInput input, MoveEnv env,
+                                MoveSettings settings, float dt, ProposedMove proposed,
+                                Vector3f out) {
             asked++;
             sawTargetYaw = targetYaw;
             return out.set(0f, ANSWER, 0f);
+        }
+
+        @Override
+        protected String writeFields() {
+            return "";
+        }
+
+        @Override
+        protected void readFields(String[] fields) {
         }
 
         @Override

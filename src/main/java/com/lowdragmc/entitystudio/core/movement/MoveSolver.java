@@ -103,7 +103,8 @@ public final class MoveSolver {
                 // axes contributes nothing to the two nobody has an opinion about. Unreal passes a
                 // whole FRotator target for the same reason and the same effect.
                 Vector3f turn = turning.getTurn(targetYaw, state.pitch, state.roll, state,
-                        scratch.slice, settings, scratch.slice.dt, scratch.proposed, scratch.turn);
+                        scratch.slice, env, settings, scratch.slice.dt, scratch.proposed,
+                        scratch.turn);
                 scratch.proposed.angularPitch = turn.x;
                 scratch.proposed.angularYaw = turn.y;
                 scratch.proposed.angularRoll = turn.z;

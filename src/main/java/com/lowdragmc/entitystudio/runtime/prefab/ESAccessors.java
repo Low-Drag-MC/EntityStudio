@@ -80,6 +80,28 @@ public final class ESAccessors {
                 .copyMark(com.lowdragmc.entitystudio.core.collision.ChannelRule::copy)
                 .build(), 100);
 
+        // A movement mode's turn generator. Registered for the BASE type, so a field declared as
+        // TurnGenerator persists whichever kind was chosen — the id leads the string and
+        // TurnGenerators.parse resolves it, which is how one accessor covers a type nobody has
+        // written yet.
+        //
+        // ⚠️ The codec lives HERE rather than beside the type: ArchitectureGuardTest forbids
+        // core/movement from naming com/mojang at all, so what core declares is a pair of plain
+        // String methods and the Codec is assembled out of them on this side.
+        //
+        // ⚠️⚠️ Mutable and shared-by-reference if copied naively — a generator holds the author's
+        // dials, and two movers sharing one instance would be two bodies tuned by one slider.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator.class)
+                .codec(com.mojang.serialization.Codec.STRING.xmap(
+                        com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators::parse,
+                        com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators::write))
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators::parse,
+                        com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators::write))
+                .copyMark(generator -> generator == null ? null : generator.copy())
+                .build(), 100);
+
         // An Anim Dynamics sphere limit — same shape, same reason, same mutability.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
                         com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit.class)

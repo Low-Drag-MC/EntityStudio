@@ -12,8 +12,10 @@ import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -25,6 +27,29 @@ import java.util.List;
  * alone. Subclassable — see {@link MovementMode}.
  */
 public class WalkingMode implements MovementMode {
+
+    /**
+     * <b>Optional modular object for generating rotation towards the desired orientation. If not
+     * specified, linear interpolation will be used.</b> Unreal's {@code UWalkingMode::TurnGenerator}
+     * ({@code WalkingMode.h:58-60}), whose own comment that sentence is.
+     *
+     * <p>⚠️ On <b>this</b> mode rather than on {@link MovementMode}, because that is where Unreal
+     * puts it: {@code UWalkingMode}, {@code UNavWalkingMode} and their async twins each carry one,
+     * and falling, flying and swimming carry none. A mode that wants one declares one.
+     *
+     * <p>Reached through {@link #turnGenerator()} and {@link #setTurnGenerator}; null is the
+     * default rule, which is what {@code SetTurnGeneratorClass}'s "To set it back to the default
+     * implementation pass in none" means.
+     *
+     * <p>⚠️ {@code @Configurable} because it <b>is</b> authored data, which is what
+     * {@code MovementModeContractTest} asks every field on a mode to declare. The rows an inspector
+     * draws for whichever generator is chosen cannot be built here — the replayed packages may not
+     * name LDLib2, see {@link TurnGenerator} — so they are built on the runtime side, the same way
+     * a mode's own numbers are.
+     */
+    @Configurable(name = "es.movement.turn.generator", tips = "es.movement.turn.generator.tip")
+    @Nullable
+    protected TurnGenerator turnGenerator;
 
     /** Multiplier applied while sprinting. Vanilla is 1.3. */
     @Configurable(name = "es.movement.sprint_multiplier")
@@ -56,6 +81,32 @@ public class WalkingMode implements MovementMode {
     @Override
     public String id() {
         return MovementModes.WALKING;
+    }
+
+    /**
+     * The active turn generator, or null when this mode is using the default rule — Unreal's
+     * {@code GetTurnGenerator}, whose own note is "it can also be none".
+     */
+    @Override
+    @Nullable
+    public TurnGenerator turnGenerator() {
+        return turnGenerator;
+    }
+
+    /**
+     * Sets the turn generator this mode turns with. Unreal's {@code SetTurnGeneratorClass}, and its
+     * own note carries over exactly: <b>to set it back to the default implementation pass in
+     * none</b>.
+     *
+     * <p>⚠️ An instance rather than a class, which is the Java of the same thing: Unreal takes a
+     * {@code TSubclassOf} because it has to construct the {@code UObject} itself and cannot be
+     * handed one that some other mode is also using. A generator holds authored numbers and no
+     * simulation state, so sharing one would still be wrong — two movers tuned apart would read as
+     * one tuned wrong — which is why {@link TurnGenerator#copy()} exists and why a caller handing
+     * the same instance to two modes should hand the second a copy.
+     */
+    public void setTurnGenerator(@Nullable TurnGenerator generator) {
+        this.turnGenerator = generator;
     }
 
     @Override

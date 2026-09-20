@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.turn;
 
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -64,17 +65,61 @@ public abstract class TurnGenerator {
      * {@code state}. A generator that wants to do nothing returns a zero vector, which is not the
      * same as being absent — see {@code MoveSolver}, where absent means "use the default".
      *
+     * @param env      the world as this tick sees it, and the asset libraries with it. Unreal's
+     *                 {@code GetTurn} takes {@code FMoverTickStartData} and a {@code UMoverBlackboard}
+     *                 for the same purpose; a generator whose rule lives in an authored graph needs
+     *                 somewhere to resolve that graph from, and this is it.
      * @param proposed what the mode has proposed so far this slice, for a generator that wants to
      *                 turn towards where the body is actually going. Unreal passes the same thing
      *                 and for the same reason ({@code ModularMovement.h:35}).
      * @param out      written and returned, so a per-tick path allocates nothing
      */
     public abstract Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
-                                     MoveState state, MoveInput input, MoveSettings settings,
-                                     float dt, ProposedMove proposed, Vector3f out);
+                                     MoveState state, MoveInput input, MoveEnv env,
+                                     MoveSettings settings, float dt, ProposedMove proposed,
+                                     Vector3f out);
 
     /** An independent copy — a mover gets its own, so one body's dials are not every body's. */
     public abstract TurnGenerator copy();
+
+    /**
+     * This generator's dials, as one string — the form it is saved and sent in.
+     *
+     * <p>⚠️ <b>A string rather than a codec, because a codec cannot be declared here.</b>
+     * {@code ArchitectureGuardTest} forbids {@code core/movement} from naming {@code com/mojang} at
+     * all, so the {@code Codec} that persists this is assembled on the runtime side out of these
+     * two methods ({@code ESAccessors}) — which is the same arrangement {@code ChannelRule} and
+     * {@code AnimPhysSphericalLimit} already use, for the same reason.
+     *
+     * <p>The id comes first and the fields after it, space separated. Only {@link #writeFields} is
+     * overridden: the id is not a subclass's to forget.
+     */
+    public final String write() {
+        String fields = writeFields();
+        return fields.isEmpty() ? id() : id() + " " + fields;
+    }
+
+    /** This generator's own dials, space separated; empty when it has none. */
+    protected abstract String writeFields();
+
+    /**
+     * Reads back what {@link #writeFields} wrote. The array is what followed the id, and may be
+     * shorter than this generator expects — an older save, or one written by a build whose version
+     * of this generator had fewer dials. A field with nothing to read keeps its default.
+     */
+    protected abstract void readFields(String[] fields);
+
+    /** Reads {@code fields[index]} as a float, or leaves {@code fallback} when it is not there. */
+    protected static float floatAt(String[] fields, int index, float fallback) {
+        if (index < 0 || index >= fields.length) {
+            return fallback;
+        }
+        try {
+            return Float.parseFloat(fields[index]);
+        } catch (NumberFormatException malformed) {
+            return fallback;
+        }
+    }
 
     @Override
     public String toString() {
