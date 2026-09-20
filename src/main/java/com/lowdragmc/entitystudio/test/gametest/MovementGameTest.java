@@ -803,7 +803,9 @@ public final class MovementGameTest {
     public static void aBodyWhoseMoveInputIsIgnoredDoesNotWalk(GameTestHelper helper) {
         StudioEntity locked = spawnMover(helper, new BlockPos(1, 2, 1));
         StudioEntity control = spawnMover(helper, new BlockPos(3, 2, 1));
-        locked.movement().setIgnoreMoveInput(true);
+        // ⚠️ On the controller, and found the way production finds it. The mover asks its
+        // controller exactly as APawn::IsMoveInputIgnored does, so a broken lookup fails here.
+        MoverPrefabs.controller(locked).setIgnoreMoveInput(true);
 
         double lockedFrom = locked.getZ();
         double controlFrom = control.getZ();
@@ -833,23 +835,24 @@ public final class MovementGameTest {
     public static void twoLocksBothHaveToBeReleased(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = entity.movement();
+        var controller = MoverPrefabs.controller(entity);
 
-        mover.setIgnoreMoveInput(true);
-        mover.setIgnoreMoveInput(true);
+        controller.setIgnoreMoveInput(true);
+        controller.setIgnoreMoveInput(true);
         assertTrue(helper, "two locks held", mover.isMoveInputIgnored());
 
-        mover.setIgnoreMoveInput(false);
+        controller.setIgnoreMoveInput(false);
         assertTrue(helper, "one released is still locked", mover.isMoveInputIgnored());
 
-        mover.setIgnoreMoveInput(false);
+        controller.setIgnoreMoveInput(false);
         assertTrue(helper, "and both released is free", !mover.isMoveInputIgnored());
 
         // ⚠️ and it does not go negative, or the next lock would take two calls to undo
-        mover.setIgnoreMoveInput(false);
-        mover.setIgnoreMoveInput(true);
+        controller.setIgnoreMoveInput(false);
+        controller.setIgnoreMoveInput(true);
         assertTrue(helper, "one lock after an over-release still locks", mover.isMoveInputIgnored());
 
-        mover.resetIgnoreMoveInput();
+        controller.resetIgnoreMoveInput();
         assertTrue(helper, "and a reset undoes all of them", !mover.isMoveInputIgnored());
         helper.succeed();
     }
@@ -877,7 +880,7 @@ public final class MovementGameTest {
         assertEq(helper, "it is on the ground before the jump", MovementModes.WALKING,
                 locked.movement().modeId());
 
-        locked.movement().setIgnoreMoveInput(true);
+        MoverPrefabs.controller(locked).setIgnoreMoveInput(true);
         for (int i = 0; i < 2; i++) {
             locked.movement().setIntentFlag(
                     com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP, true);

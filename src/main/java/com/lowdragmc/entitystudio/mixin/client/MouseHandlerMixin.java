@@ -61,7 +61,9 @@ public abstract class MouseHandlerMixin {
         // ⚠️ AFTER the offer, for the reason the offer's own note gives: a held camera is still a
         // moving mouse, and a script reading it should see the number. This is Unreal's check in
         // AddYawInput — the input is discarded at the moment it would have become a rotation, not
-        // somewhere downstream — see MovementComponent.setIgnoreLookInput.
+        // somewhere downstream — see ControllerComponent.setIgnoreLookInput. ⚠️ And the OTHER place
+        // that check lives is ControllerComponent.addYawInput, for the prefab that consumes the
+        // mouse itself and therefore never reaches this line at all.
         if (ESClientInput.isLocalLookIgnored()) {
             return;
         }

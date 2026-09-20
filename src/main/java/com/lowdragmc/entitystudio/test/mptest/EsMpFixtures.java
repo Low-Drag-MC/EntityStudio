@@ -222,6 +222,8 @@ public final class EsMpFixtures {
         ESObject root = new ESObject("ScriptMontage");
         root.addComponent(new CharacterMovementComponent());
         root.addComponent(new PlayerInputComponent());
+        root.addComponent(
+                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         // ⚠️ No blueprint and no skeleton. What plays here is the montage player alone, which is
         // exactly what the server has — and enough for a client to carry the body and hear the
         // events. Adding a graph would need a .glb, which is the distribution problem this class
@@ -354,6 +356,8 @@ public final class EsMpFixtures {
         ESObject root = new ESObject("ScriptRpc");
         root.addComponent(new CharacterMovementComponent());
         root.addComponent(new PlayerInputComponent());
+        root.addComponent(
+                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         script.setScriptRef(ref);
         root.addComponent(script);
@@ -440,6 +444,8 @@ public final class EsMpFixtures {
         ESObject root = new ESObject("ScriptRole");
         root.addComponent(new CharacterMovementComponent());
         root.addComponent(new PlayerInputComponent());
+        root.addComponent(
+                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         script.setScriptRef(ref);
         root.addComponent(script);
@@ -553,6 +559,8 @@ public final class EsMpFixtures {
 
         var input = clientInputAssets();
         root.addComponent(new PlayerInputComponent());
+        root.addComponent(
+                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         if (input != null) {
             script.setScriptRef(input.scriptRef());

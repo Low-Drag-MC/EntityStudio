@@ -977,6 +977,9 @@ public final class SwordCharacterExample {
         }
         root.addComponent(mover);
         root.addComponent(new PlayerInputComponent());
+        // Unreal's AController: what a Look action turns, and what a cutscene locks.
+        root.addComponent(
+                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         ScriptComponent script = new ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);

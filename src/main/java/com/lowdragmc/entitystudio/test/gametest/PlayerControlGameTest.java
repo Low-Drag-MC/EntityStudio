@@ -455,6 +455,7 @@ public final class PlayerControlGameTest {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
             root.addComponent(new PlayerInputComponent());
+            root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
             return root;
         });
         return entity;

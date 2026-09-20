@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
@@ -635,18 +637,28 @@ public class EsMovementNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            MovementComponent mover = moverFor(victim(ctx), "Set Input Lock");
-            if (mover != null) {
+            Entity target = victim(ctx);
+            ControllerComponent controller = controllerFor(target, "Set Input Lock");
+            if (controller != null) {
                 boolean on = ctx.getInput("locked", Boolean.class, true);
+                boolean owned = ESEntityRuntime.owningPlayer(target) != null;
                 if (ctx.getInput("look", Boolean.class, false)) {
-                    mover.setIgnoreLookInput(on);
+                    if (owned) {
+                        controller.clientIgnoreLookInput(on);
+                    } else {
+                        controller.setIgnoreLookInput(on);
+                    }
                 }
                 if (ctx.getInput("move", Boolean.class, false)) {
-                    mover.setIgnoreMoveInput(on);
+                    if (owned) {
+                        controller.clientIgnoreMoveInput(on);
+                    } else {
+                        controller.setIgnoreMoveInput(on);
+                    }
                 }
             }
-            ctx.setOutput("lookLocked", mover != null && mover.isLookInputIgnored());
-            ctx.setOutput("moveLocked", mover != null && mover.isMoveInputIgnored());
+            ctx.setOutput("lookLocked", controller != null && controller.isLookInputIgnored());
+            ctx.setOutput("moveLocked", controller != null && controller.isMoveInputIgnored());
             ctx.flow("next");
         }
     }
@@ -674,34 +686,45 @@ public class EsMovementNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            MovementComponent mover = moverFor(victim(ctx), "Release Input Locks");
-            if (mover != null) {
-                mover.resetIgnoreInputFlags();
+            Entity target = victim(ctx);
+            ControllerComponent controller = controllerFor(target, "Release Input Locks");
+            if (controller != null) {
+                if (ESEntityRuntime.owningPlayer(target) != null) {
+                    controller.clientResetIgnoreInputFlags();
+                } else {
+                    controller.resetIgnoreInputFlags();
+                }
             }
             ctx.flow("next");
         }
     }
 
     /**
-     * The mover driving {@code entity}, or null with one warning.
+     * The controller steering {@code entity}, or null with one warning.
      *
      * <p>⚠️ <b>No client-side gate, unlike {@code queueInstant}.</b> An instant effect has to ride a
      * channel that replays or the two ends disagree; a lock is not simulation state at all — it is
-     * the same call Unreal makes on a controller, which is not a replicated actor's movement state
-     * — so a graph running on the owning client locking its own camera is exactly right, and is the
-     * only place that can. A graph that wants both ends locked runs on both.
+     * the same call Unreal makes on a controller, which is not a replicated actor's movement state.
+     *
+     * <p>⚠️⚠️⚠️ <b>Which side the lock lands on is decided by whether a player owns the body</b>, and
+     * that is the whole of what the two branches above are for. A player's request is produced on
+     * their own machine, so a lock set anywhere else gates a path nothing walks; an AI's is produced
+     * wherever the AI runs, so a client call for one would be sent down a connection that does not
+     * exist. Unreal draws the line in the same place by having {@code ClientIgnoreMoveInput} on
+     * {@code APlayerController} and {@code SetIgnoreMoveInput} on {@code AController}.
      */
     @Nullable
-    private static MovementComponent moverFor(@Nullable Entity entity, String node) {
+    private static ControllerComponent controllerFor(@Nullable Entity entity, String node) {
         if (entity == null) {
             return null;
         }
-        MovementComponent mover = DrivenEntities.drivingMover(entity);
-        if (mover == null) {
-            WarnOnce.warn("movement-node-nomover:" + node,
-                    "[es] {} was aimed at a body with no mover, so it has no controls to take away.",
-                    node);
+        ControllerComponent controller = DrivenEntities.drivingController(entity);
+        if (controller == null) {
+            WarnOnce.warn("movement-node-nocontroller:" + node,
+                    "[es] {} was told to lock a body with no controller component on it — add one "
+                            + "to the prefab (it comes with Player Input)", node);
         }
-        return mover;
+        return controller;
     }
+
 }

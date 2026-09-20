@@ -225,6 +225,36 @@ public final class ESEntityRuntime {
         return null;
     }
 
+    /**
+     * The controller <b>steering</b> this entity, or null when nothing is — Unreal's
+     * {@code APawn::GetController}, answered from the mount flags the way {@link #drivingMover} is.
+     *
+     * <p>Same question as that one and the same reason it is not {@code find(ControllerComponent)}:
+     * an <i>observing</i> prefab may perfectly well carry a controller — a vehicle's dashboard
+     * binding its own keys while riding on a player — and a camera lock, or a look, taken from one
+     * of those would be a prefab holding a body it was explicitly not attached to drive.
+     */
+    @Nullable
+    public com.lowdragmc.entitystudio.runtime.control.ControllerComponent drivingController() {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (mounts == null) {
+            return null;
+        }
+        for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
+            ESMount mount = mounts.find(entry.getKey());
+            if (mount == null || !mount.controls()) {
+                continue;
+            }
+            var found = entry.getValue().root().getComponentInChildren(
+                    com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
+                    ESComponent::isActive);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
     @Nullable
     public PrefabInstance instance(String mountId) {
         return instances.get(mountId);
@@ -341,6 +371,13 @@ public final class ESEntityRuntime {
     public static MovementComponent drivingMover(Entity entity) {
         ESEntityRuntime runtime = of(entity);
         return runtime == null ? null : runtime.drivingMover();
+    }
+
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent drivingController(
+            Entity entity) {
+        ESEntityRuntime runtime = of(entity);
+        return runtime == null ? null : runtime.drivingController();
     }
 
     @Nullable

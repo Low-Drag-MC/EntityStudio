@@ -83,6 +83,20 @@ public final class MoverPrefabs {
     }
 
     /**
+     * The controller steering this entity — Unreal's {@code GetController}, and where the two input
+     * locks are.
+     *
+     * <p>Through {@code drivingController} rather than off the tree the test built, deliberately:
+     * that is the lookup production uses, so a test reaching the locks proves the lookup reaches
+     * them too.
+     */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent controller(
+            Entity entity) {
+        return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingController(entity);
+    }
+
+    /**
      * Attaches the same prefab as decoration — no {@code ESMountFlags.CONTROL} — so its mover
      * <b>watches</b> the entity instead of moving it.
      *
@@ -287,6 +301,10 @@ public final class MoverPrefabs {
             root.addComponent(mover);
             // the stand-in for an AI, at zero until a test asks for a speed — see MoverPrefabs.walk
             root.addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+            // ⚠️ And whoever is steering it. Unreal's AController, which is where the input locks
+            // live: a test that reached for them on the mover would be testing an API the engine
+            // does not have there, and a body with no controller is — correctly — never ignored.
+            root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
             return root;
         }
 

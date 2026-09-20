@@ -279,6 +279,7 @@
   "es.fx_player.attached.tips": "Follow the object after spawning; off leaves the FX where it was spawned.",
   "prefab_instance": "Prefab Instance",
   "player_input": "Player Input",
+  "controller": "Controller",
   "script": "Script",
   "input_context": "Input Context",
   "walk_forward": "Walk Forward",

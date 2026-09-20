@@ -1227,6 +1227,11 @@ public final class CharacterExample {
         // pawn binds actions and the PlayerController owns the mapping contexts. A weapon prefab
         // mounted on a hand contributes a context and no script at all.
         root.addComponent(new PlayerInputComponent());
+        // Unreal's AController, and the reason it is not the component above: that one is
+        // UEnhancedInputComponent, whose whole content there is a BindAction table. This owns the
+        // control rotation - so a Look action has something to turn - and the two input locks.
+        root.addComponent(
+                new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         // The script itself is a third component: Unreal's actor blueprint, which also runs on the
         // server and answers to notifies - the input component only binds actions to it.
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();

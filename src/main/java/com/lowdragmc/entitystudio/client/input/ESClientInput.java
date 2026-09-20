@@ -287,6 +287,10 @@ public final class ESClientInput {
      */
     private static void assumeRole(@Nullable LocalPlayer player) {
         MovementComponent driving = player == null ? null : ESEntityRuntime.drivingMover(player);
+        // ⚠️ On the same poll, not on a lookup from the mouse hook. The mouse hook runs per mouse
+        // event — several times a rendered frame while somebody is turning — and a tree walk there
+        // would be the one place this costs anything.
+        predictingController = player == null ? null : ESEntityRuntime.drivingController(player);
         if (driving == predicting) {
             return;
         }
@@ -309,6 +313,10 @@ public final class ESClientInput {
     @Nullable
     private static MovementComponent predicting;
 
+    /** The controller of the same body — see {@link #isLocalLookIgnored}. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.runtime.control.ControllerComponent predictingController;
+
     /** Whether this client is driving its player through a mover — the gate the mixins ask. */
     public static boolean isDrivingLocalPlayer() {
         return predicting != null;
@@ -316,16 +324,17 @@ public final class ESClientInput {
 
     /**
      * Whether the body this client is driving has asked for its camera to be held still — see
-     * {@code MovementComponent.setIgnoreLookInput}, and {@code MouseHandlerMixin}, which is the one
-     * caller.
+     * {@code ControllerComponent.setIgnoreLookInput}, and {@code MouseHandlerMixin}, which is the
+     * one caller.
      *
-     * <p>⚠️ False when nothing is being driven, rather than "no opinion". A player whose body
-     * vanilla is moving has no mover to ask, and a camera that stopped turning because a prefab was
-     * unmounted would be a lock nobody could release.
+     * <p>⚠️ False when nothing is steering, rather than "no opinion" — the same answer Unreal gives
+     * for a pawn with no controller. A player whose body vanilla is moving has nobody to ask, and a
+     * camera that stopped turning because a prefab was unmounted would be a lock nobody could
+     * release.
      */
     public static boolean isLocalLookIgnored() {
-        MovementComponent mover = predicting;
-        return mover != null && mover.isLookInputIgnored();
+        var controller = predictingController;
+        return controller != null && controller.isLookInputIgnored();
     }
 
     /** Leaving a world: nothing pushed, nothing predicted, no stale timers. */
@@ -340,5 +349,6 @@ public final class ESClientInput {
         // whatever it was holding would be waiting for the first frame of the next world.
         ClientMouse.clear();
         predicting = null;
+        predictingController = null;
     }
 }

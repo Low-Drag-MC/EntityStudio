@@ -161,7 +161,20 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new)
                 .category(ESComponentType.CONTROL)
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS)
-                .companions(com.lowdragmc.entitystudio.runtime.input.InputContextComponent.TYPE));
+                .companions(com.lowdragmc.entitystudio.runtime.input.InputContextComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.control.ControllerComponent.TYPE));
+        // Unreal's AController: the control rotation and the two input locks. Its own component
+        // rather than fields on the two above, which is where both of those used to live — see
+        // ControllerComponent for the table of who owns what.
+        //
+        // ⚠️ Separate from player_input, not merged into it, because they are separate classes in
+        // the engine and the split is load-bearing: an AI has a controller and no enhanced input
+        // component at all, and a prefab that binds actions for a body somebody ELSE is steering
+        // (a vehicle's dashboard) has the input component and must not hold the camera.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.control.ControllerComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.control.ControllerComponent::new)
+                .category(ESComponentType.CONTROL));
         // The script — Unreal's actor blueprint. Both sides: Begin Play, End Play and Tick run on
         // the server and on every client copy, and the input entries run on the client that steers
         // the body, driven by the player input component above (see ScriptComponent).

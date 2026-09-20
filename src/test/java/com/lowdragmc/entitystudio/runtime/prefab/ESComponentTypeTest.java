@@ -352,10 +352,14 @@ class ESComponentTypeTest {
      * about why.
      */
     @Test
-    void thePlayerInputComponentBringsAnInputContext() {
+    void thePlayerInputComponentBringsAnInputContextAndAController() {
         ESCommonComponents.register();
 
-        assertEquals(java.util.List.of("input_context"),
+        // ⚠️ Both, and neither is optional for a prefab that is supposed to walk. On its own this
+        // component binds no key (the context is what says which keys exist) and holds no camera
+        // (the controller is what turns it) — the two things an author most reasonably assumes
+        // "Player Input" already does.
+        assertEquals(java.util.List.of("input_context", "controller"),
                 ESComponents.of("player_input").companions());
     }
 }

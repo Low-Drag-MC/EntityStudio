@@ -46,4 +46,17 @@ public final class DrivenEntities {
     public static MovementComponent drivingMover(Entity entity) {
         return entity.isPassenger() ? null : ESEntityRuntime.drivingMover(entity);
     }
+
+    /**
+     * The controller steering this body, or null — the same two halves as {@link #drivingMover}.
+     *
+     * <p>⚠️ Passengers are excluded here too, and for a sharper reason than the mover's: a player in
+     * a boat is being moved by the boat, so a move lock on them would gate a push nothing is making,
+     * and something waiting to release it would be holding a lock that never did anything.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static com.lowdragmc.entitystudio.runtime.control.ControllerComponent drivingController(
+            Entity entity) {
+        return entity.isPassenger() ? null : ESEntityRuntime.drivingController(entity);
+    }
 }

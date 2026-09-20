@@ -6,7 +6,6 @@ import java.util.List;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
-import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
@@ -58,6 +57,8 @@ import org.jetbrains.annotations.Nullable;
  *       bindings whose action fired</td></tr>
  *   <tr><td><b>{@code InputContextComponent}, not this class</b></td>
  *       <td>{@code APlayerController::DefaultMappingContexts} + {@code AddMappingContext}</td></tr>
+ *   <tr><td><b>{@link ControllerComponent}, not this class</b></td>
+ *       <td>{@code AController} — the control rotation and the two input locks</td></tr>
  *   <tr><td>{@link #produceInput} filling a {@code MoveIntentBuilder}</td>
  *       <td>{@code OnProduceInput} filling an {@code FMoverInputCmdContext}</td></tr>
  * </table>
@@ -76,16 +77,19 @@ import org.jetbrains.annotations.Nullable;
  * {@code ATP_ThirdPersonCharacter::SetupPlayerInputComponent} does nothing but {@code BindAction}.
  * <b>The thing that binds actions never pushes a context.</b>
  *
- * <p>That separation is worth keeping even though we have no controller to put it on, because the
- * alternative gives "which contexts are live" two answers — a field here plus however many
- * {@code InputContextComponent}s — and a reader has to know both. One rule instead: <b>a context is
- * declared by an {@code input_context} component</b>, however many of them, and this class only ever
- * says what an action <i>means</i>. Adding this component brings one along
+ * <p>⚠️ <b>Nor does it go on {@link ControllerComponent} now that one exists.</b> Unreal's default
+ * list does live on the controller, but {@code AddMappingContext} is callable by anything, and here
+ * anything is what wants it: a weapon prefab mounted on a hand, an ability, a vehicle. None of those
+ * is "the thing steering the body". One rule instead: <b>a context is declared by an
+ * {@code input_context} component</b>, however many of them, and this class only ever says what an
+ * action <i>means</i>. Adding this component brings one along
  * ({@code ESComponentType#companions}) so that a fresh prefab still walks.
  *
- * <p>The one thing that is not the script's and <i>is</i> here: the control rotation, stated
- * unconditionally because a request is a level and the frame its forward is measured in has to
- * travel with it.
+ * <p>The one thing that is not the script's and <i>is</i> stated here: the control rotation, put on
+ * every request unconditionally, because a request is a level and the frame its forward is measured
+ * in has to travel with it. <b>Owning</b> that rotation — accumulating asks, clamping the pitch,
+ * turning the entity, refusing to when the look is locked — is {@link ControllerComponent}'s, and
+ * was this class's until it existed.
  *
  * <h2>Not persisted, not replicated — except the authoring</h2>
  *
@@ -276,14 +280,20 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             return;
         }
         frameCache.reset(controlYaw(), controlPitch());
-        pendingYaw = 0f;
-        pendingPitch = 0f;
         boolean ran = false;
         for (int i = 0; i < scripts.size(); i++) {
             ran |= scripts.get(i).runInput(this, deltaSeconds);
         }
         if (ran) {
-            applyControlRotation();
+            // ⚠️ Here rather than from a frame hook on the controller itself. The handlers above ask
+            // for turns and this spends them, so the two have to happen in that order — and two
+            // components each with their own hook would settle the order by document position.
+            // Unreal has the same single caller for the same reason: TickActor runs
+            // ProcessPlayerInput and then UpdateRotation.
+            ControllerComponent controller = controller();
+            if (controller != null) {
+                controller.updateRotation();
+            }
         }
         // ⚠️ The edges, taken before the next reset can drop them, and WITHOUT the two bits that
         // qualify an angle rather than request anything. LOOK and ORIENT are levels — they describe
@@ -321,43 +331,21 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     private int accumulatedFlags = MoveFlags.NONE;
 
     /**
-     * Turns the host by everything this frame's handlers asked for, once.
+     * The controller of the body these handlers are steering, or null.
      *
-     * <p>⚠️ <b>{@code Entity.turn}, not {@code setYRot}.</b> It is the method that also advances
-     * {@code xRotO}/{@code yRotO} — the previous-frame angles the renderer interpolates from — and a
-     * camera moved without them jitters at every frame rate but the tick rate. It is also where the
-     * pitch is clamped to ±90, which is not ours to reinvent.
+     * <p>⚠️⚠️⚠️ <b>Turning the view used to be this class's own job</b> — an accumulator, a pitch
+     * clamp and an {@code Entity.turn} — and that was {@code AController}'s work living on
+     * {@code UEnhancedInputComponent}, which in the engine holds nothing but a table of
+     * {@code BindAction}s. It moved to {@link ControllerComponent}; this is how the handlers still
+     * reach it.
      *
-     * <p>Exactly the call vanilla was going to make, with the number the graph decided instead of
-     * the one the mouse arrived with. A script that wires the two together is bit-identical.
+     * <p>Found per frame rather than cached, like {@link #findScripts}: the tree is editable while
+     * it runs, and at most one entity on a client gets this far ({@link #steeredHere}).
      */
-    private void applyControlRotation() {
-        if (pendingYaw == 0f && pendingPitch == 0f) {
-            return;
-        }
-        Entity host = hostEntity();
-        if (host != null) {
-            host.turn(pendingYaw, allowedPitch(host, pendingPitch));
-        }
-        pendingYaw = 0f;
-        pendingPitch = 0f;
+    @Nullable
+    private ControllerComponent controller() {
+        return ControllerComponent.of(ControllerComponent.searchRoot(tree(), owner()));
     }
-
-    /**
-     * <b>As much of the asked-for pitch as this prefab's camera allows.</b>
-     *
-     * <p>Wiring only — the arithmetic is {@link FollowCameraComponent#allowedPitchDelta}, which is where a
-     * test can reach it. Costs one component lookup per frame on the one entity that gets this far
-     * at all ({@link #steeredHere} has already answered yes).
-     */
-    private static float allowedPitch(Entity host, float asked) {
-        FollowCameraComponent camera = ESEntityRuntime.find(host, FollowCameraComponent.class);
-        return camera == null ? asked : camera.allowedPitchDelta(host.getXRot(), asked);
-    }
-
-    /** What this frame's handlers have asked the view to turn by — see {@link #addControlRotation}. */
-    private float pendingYaw;
-    private float pendingPitch;
 
     /**
      * <b>Whether the person at this keyboard is the one steering this body.</b>
@@ -392,15 +380,20 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * ⚠️ <b>No guard on where this was called from, and one would be dead code.</b>
-     * {@link #applyControlRotation} is called from {@link #updateFrame} and nowhere else, and that
-     * method zeroes the accumulator before it runs a single handler. A guard was written first, and
-     * a mutation that removed it changed no test — which is what said it was protecting nothing.
+     * Hands the ask to the controller — Unreal's {@code AddYawInput} / {@code AddPitchInput}, which
+     * is where the look lock is checked and where the accumulation happens.
+     *
+     * <p>⚠️ Silent with no controller on the prefab, which is the same answer an unpossessed pawn
+     * gives. {@link #controlYaw()} still reads, because reading where a body faces needs nobody's
+     * permission; asking it to turn does.
      */
     @Override
     public void addControlRotation(float yaw, float pitch) {
-        pendingYaw += yaw;
-        pendingPitch += pitch;
+        ControllerComponent controller = controller();
+        if (controller != null) {
+            controller.addYawInput(yaw);
+            controller.addPitchInput(pitch);
+        }
     }
 
     /** Every script on the tree, root down; empty for a tree with none. */
@@ -447,9 +440,13 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
 
     @Override
     public void addExternalControlRotation(float yaw, float pitch) {
-        pendingYaw += yaw;
-        pendingPitch += pitch;
-        applyControlRotation();
+        ControllerComponent controller = controller();
+        if (controller != null) {
+            controller.addYawInput(yaw);
+            controller.addPitchInput(pitch);
+            // at once, rather than at the end of a frame this host may not be running
+            controller.updateRotation();
+        }
     }
 
     /**
@@ -459,6 +456,14 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * the mouse to them every frame. Reading them rather than intercepting the mouse is what keeps
      * cinematic smoothing, spyglass sensitivity and inverted-Y working; see
      * {@code client/input/ClientLookDelta} for the same decision made once more.
+     *
+     * <p>⚠️ <b>Read here rather than through {@link ControllerComponent#controlYaw()}, even though
+     * that is the same number from the same place.</b> A request has to state the frame its forward
+     * is measured in whether or not this prefab carries a controller, and a prefab authored before
+     * that component existed carries none: routing the read through it would leave every such prefab
+     * stating a control rotation of zero, which is not "no opinion" — it is a body walking towards
+     * world north whatever the camera does. Asking the view to <i>turn</i> is the half that needs a
+     * controller, and {@link #addControlRotation} is silent without one.
      */
     @Override
     public float controlYaw() {

@@ -943,6 +943,9 @@ public final class EsFixtures {
         ESObject root = new ESObject("PlayerControl");
         root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
         root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        // Unreal's AController: what turns the view and what holds the two input locks. The input
+        // component binds actions; this is what an action asking to look is asking.
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);
@@ -968,6 +971,9 @@ public final class EsFixtures {
         ESObject root = new ESObject("NoFlyControl");
         root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
         root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        // Unreal's AController: what turns the view and what holds the two input locks. The input
+        // component binds actions; this is what an action asking to look is asking.
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);
@@ -1023,6 +1029,9 @@ public final class EsFixtures {
                 .set(com.lowdragmc.entitystudio.core.movement.Stance.CROUCHING, 1.0f,
                         BODY_CROUCH_HEIGHT, BODY_CROUCH_EYE));
         root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        // Unreal's AController: what turns the view and what holds the two input locks. The input
+        // component binds actions; this is what an action asking to look is asking.
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);

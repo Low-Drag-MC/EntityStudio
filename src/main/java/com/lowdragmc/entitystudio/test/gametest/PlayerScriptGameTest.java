@@ -1226,6 +1226,8 @@ public final class PlayerScriptGameTest {
                 root.removeComponent(root.getComponent(PlayerInputComponent.class));
                 ESObject controls = new ESObject("controls");
                 controls.addComponent(new PlayerInputComponent());
+                controls.addComponent(
+                        new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
                 root.addChild(controls);
                 ESObject other = new ESObject("other");
                 other.addComponent(new PlayerInputComponent());
@@ -1330,6 +1332,7 @@ public final class PlayerScriptGameTest {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
             root.addComponent(new PlayerInputComponent());
+            root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
             var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
             script.setScriptRef(SCRIPT_REF);
             root.addComponent(script);

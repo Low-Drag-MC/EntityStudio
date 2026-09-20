@@ -559,7 +559,7 @@ public final class ESCommands {
     }
 
     /**
-     * <b>Holds the camera still, or takes the walk away</b> — {@code MovementComponent}'s look and
+     * <b>Holds the camera still, or takes the walk away</b> — {@code ControllerComponent}'s look and
      * move locks, on the <b>player running the command</b>.
      *
      * <p>⚠️ On the player and not on the nearest subject, unlike every other command here. These
@@ -568,42 +568,50 @@ public final class ESCommands {
      * on a subject, but splitting the two across different targets would be a command whose two
      * halves mean different things.
      *
+     * <p>⚠️⚠️⚠️ <b>Sent to the player's own client, not set here.</b> A command runs on the server;
+     * a player's request is built on their machine and sent upstream, and the server replays what
+     * arrived rather than reading a keyboard. So the first version of this set a counter on the
+     * server's copy, reported success, and changed <b>nothing</b> — the camera still turned, the
+     * body still walked. This is the same hop Unreal makes, {@code ClientIgnoreLookInput}, and it is
+     * why the controller has client calls at all.
+     *
      * <p>⚠️⚠️ <b>They stack</b>, so two {@code true}s need two {@code false}s —
      * {@code /es lock reset} is the way out of a camera you have locked twice and cannot turn. That
-     * is the behaviour, not a wrinkle; see {@code setIgnoreLookInput}.
+     * is the behaviour, not a wrinkle; see {@code ControllerComponent.setIgnoreLookInput}.
      */
     private static int setLock(CommandContext<CommandSourceStack> context, boolean look) {
         var source = context.getSource();
         net.minecraft.world.entity.player.Player player = source.getPlayer();
-        var mover = player == null ? null : ESEntityRuntime.drivingMover(player);
-        if (mover == null) {
-            source.sendFailure(Component.literal("no mover is driving you — mount a prefab first"));
+        var controller = player == null ? null : ESEntityRuntime.drivingController(player);
+        if (controller == null) {
+            source.sendFailure(Component.literal(
+                    "no controller is steering you — mount a prefab with a controller component"));
             return 0;
         }
         boolean locked = BoolArgumentType.getBool(context, "locked");
-        if (look) {
-            mover.setIgnoreLookInput(locked);
-        } else {
-            mover.setIgnoreMoveInput(locked);
-        }
-        source.sendSuccess(() -> Component.literal(
-                (look ? "look" : "move") + " input ignored: "
-                        + (look ? mover.isLookInputIgnored() : mover.isMoveInputIgnored())), false);
-        return 1;
+        boolean sent = look ? controller.clientIgnoreLookInput(locked)
+                : controller.clientIgnoreMoveInput(locked);
+        source.sendSuccess(() -> Component.literal(sent
+                ? (look ? "look" : "move") + " input ignored: " + locked + " (sent to your client)"
+                : "nothing owns that body, so there is no client to tell"), false);
+        return sent ? 1 : 0;
     }
 
     /** Releases every lock at once, however many times they were taken. */
     private static int resetLocks(CommandContext<CommandSourceStack> context) {
         var source = context.getSource();
         net.minecraft.world.entity.player.Player player = source.getPlayer();
-        var mover = player == null ? null : ESEntityRuntime.drivingMover(player);
-        if (mover == null) {
-            source.sendFailure(Component.literal("no mover is driving you — mount a prefab first"));
+        var controller = player == null ? null : ESEntityRuntime.drivingController(player);
+        if (controller == null) {
+            source.sendFailure(Component.literal(
+                    "no controller is steering you — mount a prefab with a controller component"));
             return 0;
         }
-        mover.resetIgnoreInputFlags();
-        source.sendSuccess(() -> Component.literal("look and move locks released"), false);
-        return 1;
+        boolean sent = controller.clientResetIgnoreInputFlags();
+        source.sendSuccess(() -> Component.literal(sent
+                ? "look and move locks released"
+                : "nothing owns that body, so there is no client to tell"), false);
+        return sent ? 1 : 0;
     }
 
     private static int clear(CommandContext<CommandSourceStack> context) {

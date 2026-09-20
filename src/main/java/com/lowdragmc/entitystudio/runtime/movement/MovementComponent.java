@@ -28,9 +28,11 @@ import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -1196,17 +1198,55 @@ public abstract class MovementComponent extends ESComponent
      * conveyor — which is exactly why Unreal's is an accumulator too.
      */
     public void addInputVector(float x, float y, float z) {
-        // ⚠️ Unreal guards the same call and only this one — APawn::AddMovementInput,
-        // "if (bForce || !IsMoveInputIgnored())" (Pawn.cpp:861). Flags, orientation and intent
-        // blocks are not movement input and are not gated; see setIgnoreMoveInput for what that
-        // separation is worth.
-        if (ignoreMoveInput == 0) {
+        addInputVector(x, y, z, false);
+    }
+
+    /**
+     * The same, ignoring the move lock — Unreal's {@code bForce}.
+     *
+     * <p>For a push that is not the player's: a conveyor, a wind volume, a leash. The lock is about
+     * <b>input</b>, and something that shoves a stunned body is not asking the stunned body to walk.
+     */
+    public void addInputVector(float x, float y, float z, boolean force) {
+        // ⚠️ Unreal guards the same call and only this one — APawn::AddMovementInput →
+        // Internal_AddMovementInput, "if (bForce || !IsMoveInputIgnored())" (Pawn.cpp:861), where
+        // IsMoveInputIgnored is "GetController() != nullptr && GetController()->IsMoveInputIgnored()"
+        // (Pawn.cpp:810). Flags, orientation and intent blocks are not movement input and are not
+        // gated; see ControllerComponent.setIgnoreMoveInput for what that separation is worth.
+        if (force || !isMoveInputIgnored()) {
             pendingInput.add(x, y, z);
         }
     }
 
     public void addInputVector(Vector3fc worldVector) {
-        addInputVector(worldVector.x(), worldVector.y(), worldVector.z());
+        addInputVector(worldVector.x(), worldVector.y(), worldVector.z(), false);
+    }
+
+    /**
+     * <b>Whether this body's controller is refusing movement input</b> — Unreal's
+     * {@code APawn::IsMoveInputIgnored}, which is one line and reads exactly like this.
+     *
+     * <p>⚠️ <b>No controller means not ignored</b>, not "no opinion". An unpossessed pawn is not a
+     * locked one, and a body whose prefab simply does not carry a controller has to keep walking —
+     * that is every prefab authored before the component existed.
+     */
+    public boolean isMoveInputIgnored() {
+        ControllerComponent controller = controller();
+        return controller != null && controller.isMoveInputIgnored();
+    }
+
+    /**
+     * The controller steering this body, or null — Unreal's {@code GetController}.
+     *
+     * <p>⚠️ <b>Not cached, unlike {@link #producers()} one screen down.</b> That one caches because
+     * it builds a list; this allocates nothing and the walk prunes on {@code hasComponentsInSubtree},
+     * so a cache would buy a few instructions and cost the two cases a structure epoch cannot see —
+     * a controller switched off, and one switched back on — each of which would leave a body locked
+     * or unlocked with no way to tell from the outside.
+     */
+    @Nullable
+    public ControllerComponent controller() {
+        return ControllerComponent.of(ControllerComponent.searchRoot(tree(), owner()));
     }
 
     public void setIntentFlag(int flag, boolean on) {
@@ -1336,85 +1376,12 @@ public abstract class MovementComponent extends ESComponent
         return state.pitch;
     }
 
-    /**
-     * <b>Locks or unlocks movement input.</b> Unreal's {@code AController::SetIgnoreMoveInput}, and
-     * its own sentence carries over exactly: <i>consecutive calls stack up and require the same
-     * amount of calls to undo, or can all be undone using {@link #resetIgnoreMoveInput}</i>.
-     *
-     * <h2>⭐⭐⭐ Why it counts instead of being a boolean</h2>
-     *
-     * <p>Because two things can want it at once. A cutscene starts and locks the controls; an
-     * ability the player fired a moment earlier ends and unlocks them; the player walks out of the
-     * cutscene. With a counter the cutscene's lock is still held and nothing happens, which is the
-     * only behaviour that composes. Unreal's arithmetic, term for term
-     * ({@code Controller.cpp:185-193}):
-     *
-     * <pre>{@code IgnoreMoveInput = Max(IgnoreMoveInput + (b ? +1 : -1), 0)}</pre>
-     *
-     * <p>⚠️⚠️ <b>This replaced a boolean that blocked everything and had no callers.</b> The old
-     * {@code setIgnoreInput} also swallowed flags, orientation and intent blocks, so "stunned"
-     * meant "cannot jump, cannot parry, cannot be aimed by a script" as well as "cannot walk".
-     * Unreal keeps those separate — {@code IgnoreMoveInput} gates {@code AddMovementInput} and
-     * nothing else, and a game that wants to take the jump away takes the jump away — and one flag
-     * for four decisions is how a stun ends up eating a mechanic nobody connected to it.
-     *
-     * <p>⚠️ Engaging it clears what has already been pushed this tick. Unreal has no equivalent
-     * because its input is consumed every frame; ours accumulates until the solver takes it, so a
-     * vector pushed a moment before the lock would arrive after it.
-     */
-    public void setIgnoreMoveInput(boolean ignore) {
-        ignoreMoveInput = Math.max(ignoreMoveInput + (ignore ? 1 : -1), 0);
-        if (ignoreMoveInput > 0) {
-            pendingInput.zero();
-        }
-    }
-
-    /** Stops ignoring move input by resetting the state. Unreal's {@code ResetIgnoreMoveInput}. */
-    public void resetIgnoreMoveInput() {
-        ignoreMoveInput = 0;
-    }
-
-    /** Whether movement input is ignored. Unreal's {@code IsMoveInputIgnored}. */
-    public boolean isMoveInputIgnored() {
-        return ignoreMoveInput > 0;
-    }
-
-    /**
-     * <b>Locks or unlocks look input</b> — the camera stops turning. Unreal's
-     * {@code AController::SetIgnoreLookInput}, stacking exactly as the move one does.
-     *
-     * <p>⚠️ <b>A different question from "may the body turn", and both are real.</b> The body's
-     * facing during an attack is the montage's — see {@code MontageRootMotionMove}, where a root
-     * motion move claims the turning for as long as it plays. This is about the <i>camera</i>,
-     * which no movement system anywhere owns: Unreal keeps it on the controller, and its gameplay
-     * ability plugin never touches it — the whole of GameplayAbilities has no reference to
-     * {@code SetIgnoreLookInput}, it blocks ability <i>bindings</i> and not the view. A game that
-     * wants a held camera during a cutscene asks for one.
-     *
-     * <p>Read where the mouse would become a turn ({@code MouseHandlerMixin}), which is where
-     * Unreal checks it too — inside {@code AddYawInput}, {@code PlayerController.cpp:6082-6092}.
-     * The movement it swallows is still offered to scripts: a script reading the mouse while the
-     * camera is held is asking a question the lock does not answer.
-     */
-    public void setIgnoreLookInput(boolean ignore) {
-        ignoreLookInput = Math.max(ignoreLookInput + (ignore ? 1 : -1), 0);
-    }
-
-    /** Stops ignoring look input by resetting the state. Unreal's {@code ResetIgnoreLookInput}. */
-    public void resetIgnoreLookInput() {
-        ignoreLookInput = 0;
-    }
-
-    /** Whether look input is ignored. Unreal's {@code IsLookInputIgnored}. */
-    public boolean isLookInputIgnored() {
-        return ignoreLookInput > 0;
-    }
-
-    /** Both at once. Unreal's {@code ResetIgnoreInputFlags}. */
-    public void resetIgnoreInputFlags() {
-        resetIgnoreMoveInput();
-        resetIgnoreLookInput();
-    }
+    // ⚠️⚠️⚠️ The two input locks were HERE, as a pair of counters on this class, and they have moved
+    // to ControllerComponent — which is where Unreal keeps them (AController) and where the thing
+    // that takes them can be addressed. A UMoverComponent has no such API in the engine; these were
+    // put on the mover because this project had no controller object at all, and the only reason
+    // they worked is that the mover happened to be the one per-body thing everything could find.
+    // What is left here is the question a pawn asks its controller: isMoveInputIgnored(), above.
 
     /**
      * Takes the accumulated intent and clears it — Unreal's {@code ConsumeInputVector}.
@@ -1425,6 +1392,11 @@ public abstract class MovementComponent extends ESComponent
     protected MoveInput consumeInput() {
         MoveInput input = pending;
         input.clear();
+        // ⚠️⚠️ A lock taken AFTER something pushed this tick still takes that push — one tick of
+        // walking, and Unreal has exactly the same window (it gates AddMovementInput and nothing
+        // downstream). There WAS a clear-on-engage here, and it had to go when `force` arrived:
+        // a gate at consume time cannot tell a forced push from an ordinary one, so it silently
+        // swallowed the conveyor as well as the walk. One gate, where the engine puts it.
         input.intent.set(pendingInput);
         input.flags = pendingFlags;
         input.controlYaw = controlYaw();
@@ -1714,31 +1686,30 @@ public abstract class MovementComponent extends ESComponent
         // tick the lock came off. Everything else a producer writes still counts: "cannot walk" is
         // not "cannot look, jump, or be steered by a script".
         //
-        // ⚠️⚠️⚠️ Only when a producer actually wrote something. `move` is a CONTRIBUTION: calling it
-        // on an untouched builder makes `touched()` true, and `gatherAndApply` then applies a
-        // request full of zeros — and MoveIntent.applyTo is absolute, so it clears every flag
-        // something had set by hand. Measured: a body with a move lock could not jump, because the
-        // zeroing meant to take its walk away took the flag with it. That is the exact hazard
-        // gatherAndApply's own note describes, reached from a new direction.
-        if (ignoreMoveInput > 0 && intentBuilder.touched()) {
-            intentBuilder.move(0f, 0f);
+        // ⚠️⚠️⚠️ AND THIS IS WHAT DECIDES WHAT GOES ON THE WIRE, which is the whole reason it is
+        // not redundant with the gate in addInputVector. The request built here is recorded and
+        // sent upstream; the server replays it and has no lock of its own to refuse it with. A
+        // client that locked its own movement and still asked the server to walk would be corrected
+        // every tick, and it would read as a network fault.
+        //
+        // ⚠️⚠️⚠️ Written into the block rather than through `move`, which ADDS: `move(0, 0)`
+        // contributed nothing and left the walk standing, so this was a no-op from the day it was
+        // written — found by MoveInputGateTest, because the end-to-end tests all loop back round
+        // through MoveIntent.applyTo into addInputVector and pass either way. peekCharacter also
+        // returns null on an untouched builder, which is what the old `touched()` guard was for:
+        // calling `move` created the block, and an all-zero request applied absolutely cleared a
+        // JUMP something had set by hand.
+        com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock asked =
+                intentBuilder.peekCharacter();
+        if (asked != null && isMoveInputIgnored()) {
+            asked.forward = 0f;
+            asked.strafe = 0f;
         }
         if (intentBuilder.touched()) {
             orientation.apply(intentBuilder, settings);
         }
         return intentBuilder.build(nextSeq++);
     }
-
-    /**
-     * ⚠️ <b>Not replicated and not rolled back</b>, and that is the same call Unreal makes: these
-     * are {@code uint8} fields on the controller, which is not a replicated actor's movement state.
-     * A lock is a decision something takes and releases — the authority takes it on the authority
-     * and tells the client through whatever channel asked for it, exactly as
-     * {@code ClientIgnoreLookInput} is a client RPC there. Putting them in {@code MoveState} would
-     * make every lock a byte on the wire and a rollback able to undo one.
-     */
-    private int ignoreMoveInput;
-    private int ignoreLookInput;
 
     /**
      * Gathers, and pushes the result in — <b>only when something actually asked for it</b>.
