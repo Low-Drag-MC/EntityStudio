@@ -70,6 +70,7 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
                     .utf("montageRef", ESStateField.NET, b -> b.montageRef, (b, v) -> b.montageRef = v)
                     .f32("startPosition", ESStateField.NET, b -> b.startPosition, (b, v) -> b.startPosition = v)
                     .f32("playRate", ESStateField.NET, b -> b.playRate, (b, v) -> b.playRate = v)
+                    .f32("fadeOut", ESStateField.NET, b -> b.fadeOut, (b, v) -> b.fadeOut = v)
                     .build();
 
     public static final MoveIntentBlockType<MontageMoveIntentBlock> TYPE =
@@ -93,6 +94,29 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
     /** The montage's play rate; the move reads the asset at this speed. */
     public float playRate = 1f;
 
+    /**
+     * ⭐⭐⭐ <b>How long a cancelled montage's travel takes to fade</b>, seconds — the blend-out the
+     * cut itself named, not the asset's.
+     *
+     * <p>A cut montage does not stop moving the body; it stops moving it <b>as it fades</b>. That is
+     * Unreal's arrangement and it is load-bearing in two directions at once:
+     * {@code PhysWalking} skips {@code CalcVelocity} while {@code HasAnimRootMotion()}, which stays
+     * true for as long as a blending-out montage still has weight, so the attack keeps owning the
+     * body instead of the movement keys grabbing it mid-animation; and because the contribution is
+     * scaled by that weight, what the body receives fades out with the picture rather than stopping
+     * dead under it.
+     *
+     * <p>⚠️⚠️ Both failures were seen. Carrying the travel at full strength through the blend gave
+     * "翻滚完会往回闪现一小段" — the tail of a dodge played into a body whose player was already
+     * walking. Ending it at the cut instead gave "闪身取消后的动画直接跳到走路,没有插值" and,
+     * worse, handed the body to the walking keys while the attack was still on screen.
+     *
+     * <p>⚠️ It travels because it is the <b>cut's</b> number and a different caller may use a
+     * different one; and because the move fades on its own replicated clock rather than by asking
+     * the mesh how much weight is left, which is a question the two ends answer differently.
+     */
+    public float fadeOut;
+
     public boolean isStart() {
         return op == START;
     }
@@ -112,12 +136,20 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         montageRef = ref == null ? "" : ref;
         startPosition = position;
         playRate = rate;
+        fadeOut = 0f;
         return this;
     }
 
     /** Fills this in as a CANCEL of whatever montage travel is running. */
     public MontageMoveIntentBlock cancel() {
         return cancel("");
+    }
+
+    /** A CANCEL that lets the travel fade over {@code fade} seconds — see {@link #fadeOut}. */
+    public MontageMoveIntentBlock cancel(String ref, float fade) {
+        cancel(ref);
+        fadeOut = Math.max(0f, fade);
+        return this;
     }
 
     /**
@@ -137,6 +169,7 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         montageRef = ref == null ? "" : ref;
         startPosition = 0f;
         playRate = 1f;
+        fadeOut = 0f;
         return this;
     }
 
@@ -147,6 +180,7 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
         montageRef = o.montageRef;
         startPosition = o.startPosition;
         playRate = o.playRate;
+        fadeOut = o.fadeOut;
     }
 
     @Override

@@ -74,9 +74,12 @@ import java.util.List;
  *       {@code AnimationBlueprintComponent.onMontageSectionChanged}. Unreal's game-thread move has
  *       the same limit; its simulation-driven variant is the fix, and doc 24 §4.4 lists it as the
  *       second step.</li>
- *   <li><b>Blend weight.</b> The travel is not scaled by the montage's weight during its blend
- *       out, as the game-thread move in Unreal does not scale it either.</li>
  * </ul>
+ *
+ * <p><b>Blend weight it does know about</b>, and on its own clock rather than the mesh's: a montage
+ * that is cut fades its travel out over the blend the cut asked for, instead of stopping dead under
+ * the animation or carrying on at full strength underneath it — see {@link #fadeFrom}, where both
+ * of those are written down as things that shipped and were reported.
  *
  * <p>{@link MoveMixMode#OVERRIDE_EXCEPT_VERTICAL_VELOCITY}, not {@code OverrideAll}: doc 19 §6.7
  * settled that a body keeps its mode's turning while a layered move carries it, and the same
@@ -112,6 +115,31 @@ public final class MontageRootMotionMove extends LayeredMove {
      * survive a replay.
      */
     public float modelScale = 1f;
+
+    /**
+     * ⭐⭐⭐ <b>The fade a cut started</b>: {@link #elapsed} at the cut, and how long it lasts.
+     * {@code fadeFrom < 0} means nothing has cut this move.
+     *
+     * <p>A cut montage does not stop carrying the body; it carries less of it every tick until the
+     * animation has gone. That is Unreal's arrangement — {@code HasAnimRootMotion()} stays true for
+     * as long as a blending-out montage has weight, so {@code PhysWalking} goes on skipping
+     * {@code CalcVelocity} and the attack keeps owning the body, while the contribution itself is
+     * scaled by that weight and so fades out with the picture.
+     *
+     * <p>⚠️⚠️⚠️ Both ways of getting this wrong were shipped and both were reported. Carrying the
+     * travel at <b>full strength</b> through the blend played the tail of a dodge — which steps
+     * backwards — into a body whose player had already started walking: "翻滚完会往回闪现一小段".
+     * <b>Ending</b> it at the cut instead broke the other half: the walking keys took the body while
+     * the attack was still on screen, and the transition became a jump — "闪身取消后的动画直接跳到
+     * 走路,没有插值".
+     *
+     * <p>⚠️ Replicated, and read from here rather than from the mesh's blend weight. The weight is
+     * the montage player's, advanced on the frame on a client and on the tick on a server; deriving
+     * the body's motion from it would put the two ends a fraction of a tick apart again, which is
+     * the fault this whole class was rewritten to remove.
+     */
+    public float fadeFrom = -1f;
+    public float fadeSeconds;
 
     // the asset, re-resolved whenever the reference or the library changes; never on the wire
     @Nullable
@@ -186,7 +214,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         // model space → the world: the model's half turn, then the body's facing (the same two
         // turns the renderer applies to the mesh — PrefabInstance.toHostSpace and the body yaw)
         out.velocity.set(travel[0], travel[1], travel[2])
-                .mul(modelScale)
+                .mul(modelScale * fadeWeight(dt))
                 .rotateY((float) Math.toRadians(MontageRootMotion.MODEL_HALF_TURN - state.yaw))
                 .div(dt);
         return true;
@@ -223,6 +251,45 @@ public final class MontageRootMotionMove extends LayeredMove {
      */
     private transient float sectionStart;
     private transient float sectionEnd = Float.MAX_VALUE;
+
+    /**
+     * How much of this move's travel still reaches the body — the montage's blend weight, derived
+     * from {@link #fadeFrom} rather than read off the mesh. 1 until something cuts it.
+     *
+     * <p>Linear, as {@code MontageBlend}'s own default is, and taken at the START of the slice: the
+     * same convention the position uses, so the two cannot disagree about which tick is which.
+     */
+    private float fadeWeight(float dt) {
+        if (fadeFrom < 0f) {
+            return 1f;
+        }
+        if (fadeSeconds <= 1e-5f) {
+            return 0f;
+        }
+        // ⚠️ Sampled at the MIDDLE of the slice, not at its start. The travel this scales is the
+        // integral over the slice, and a weight taken at the leading edge over-delivers it by half
+        // a tick's worth every tick: measured, a linear fade handed the body 1.52 blocks of a clip
+        // where the exact answer is 1.0. Midpoint sampling is the integral of a linear ramp.
+        float gone = (elapsed + dt * 0.5f - fadeFrom) / fadeSeconds;
+        return gone <= 0f ? 1f : gone >= 1f ? 0f : 1f - gone;
+    }
+
+    /**
+     * <b>Something cut the montage</b>: fade the travel out over {@code seconds} and end there.
+     *
+     * <p>⚠️ The duration is shortened as well as the fade started, so the move still leaves through
+     * the group's one door — {@code LayeredMoveGroup.flush} — and still hands over the
+     * {@link FinishVelocity} its constructor asked for. A move that faded to nothing and stayed
+     * would go on overriding the mode's velocity with zero.
+     */
+    public void cutAfter(float seconds) {
+        if (fadeFrom >= 0f) {
+            return;   // already fading; the first cut is the one that happened
+        }
+        fadeFrom = elapsed;
+        fadeSeconds = Math.max(0f, seconds);
+        duration = elapsed + fadeSeconds;
+    }
 
     /** The track position, held inside {@link #sectionStart}..{@link #sectionEnd}. */
     private float clampToSection(float position) {
@@ -281,6 +348,8 @@ public final class MontageRootMotionMove extends LayeredMove {
         out.f32(startPosition);
         out.f32(playRate);
         out.f32(modelScale);
+        out.f32(fadeFrom);
+        out.f32(fadeSeconds);
     }
 
     @Override
@@ -290,6 +359,8 @@ public final class MontageRootMotionMove extends LayeredMove {
         startPosition = in.f32();
         playRate = in.f32();
         modelScale = in.f32();
+        fadeFrom = in.f32();
+        fadeSeconds = in.f32();
     }
 
     @Override
@@ -299,6 +370,8 @@ public final class MontageRootMotionMove extends LayeredMove {
         copy.startPosition = startPosition;
         copy.playRate = playRate;
         copy.modelScale = modelScale;
+        copy.fadeFrom = fadeFrom;
+        copy.fadeSeconds = fadeSeconds;
         return copy;
     }
 

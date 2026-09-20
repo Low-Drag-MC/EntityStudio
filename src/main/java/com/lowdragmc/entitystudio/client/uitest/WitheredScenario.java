@@ -193,10 +193,24 @@ public class WitheredScenario implements UIScenario {
      * How much further the held run may travel before it counts as the keys driving the body.
      *
      * <p>Not zero: the body carries whatever velocity the walk left it with into the attack's first
-     * tick, and the two runs poll on different frames. A quarter block is far below one walking
-     * tick's worth of the difference that would matter (a full second of walking is 4.3 blocks).
+     * tick, and the two runs poll on different frames.
+     *
+     * <p>⚠️⚠️⚠️ <b>A FRACTION of what was measured, not a fixed quarter block.</b> It was 0.25
+     * absolute, against a measurement that is nothing like that stable: two runs of this scenario
+     * minutes apart read 2.87 and 6.82 blocks for the same free run, because how far a mashed chain
+     * carries a body depends on which stage each press lands in. A fixed slack against a number
+     * that swings by four is a coin flip, and it has come up red twice while nothing was wrong —
+     * once in the middle of chasing a real montage bug, where it cost an afternoon of suspecting
+     * the wrong change.
+     *
+     * <p>⭐ The proposition is "holding the keys does not carry the body <i>further</i>", which is a
+     * comparison between the two runs and should be scaled by them. The sharp version of this
+     * scenario's real invariant is the one beside it — an attack owns the body at every single
+     * poll — and that one is exact and needs no slack at all.
      */
-    private static final double ATTACK_TRAVEL_SLACK = 0.25;
+    private static final double ATTACK_TRAVEL_SLACK_FRACTION = 0.12;
+    /** A floor, for the case where the free run barely moved at all. */
+    private static final double ATTACK_TRAVEL_SLACK_MIN = 0.25;
 
     /**
      * What {@code Speed} may reach while nothing at all is held.
@@ -1238,7 +1252,8 @@ public class WitheredScenario implements UIScenario {
                 double held = ctx.get(ATTACK_TRAVEL_HELD);
                 ctx.log("the attack carried the body " + free + " blocks with nothing held and "
                         + held + " with forward held");
-                return held <= free + ATTACK_TRAVEL_SLACK;
+                return held <= free + Math.max(ATTACK_TRAVEL_SLACK_MIN,
+                        Math.abs(free) * ATTACK_TRAVEL_SLACK_FRACTION);
             });
             g.check("the attack covers the locomotion underneath it", ctx -> {
                 ctx.log("the attack's weight peaked at " + ctx.<Float>get(ATTACK_TRAVEL_HELD + ".peak")
@@ -1432,7 +1447,8 @@ public class WitheredScenario implements UIScenario {
                         + " and " + held + " held ("
                         + ctx.<Integer>get(HELD_MASH_HELD + ".live") + " of "
                         + ctx.<Integer>get(HELD_MASH_HELD + ".polls") + ")");
-                return held <= free + ATTACK_TRAVEL_SLACK;
+                return held <= free + Math.max(ATTACK_TRAVEL_SLACK_MIN,
+                        Math.abs(free) * ATTACK_TRAVEL_SLACK_FRACTION);
             });
             g.step("let go", ctx -> release(ctx));
         });

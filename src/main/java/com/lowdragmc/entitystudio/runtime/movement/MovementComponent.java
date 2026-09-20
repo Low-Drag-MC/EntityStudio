@@ -693,6 +693,15 @@ public abstract class MovementComponent extends ESComponent
      *         move itself, the way an authority does
      */
     public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate) {
+        return requestMontageMove(op, montageRef, startPosition, playRate, 0f);
+    }
+
+    /**
+     * The same, with the blend-out a CANCEL should let the travel fade over — see
+     * {@link MontageMoveIntentBlock#fadeOut}.
+     */
+    public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate,
+                                      float fadeOut) {
         if (role != MovementRole.AUTONOMOUS || producers().isEmpty()) {
             return false;
         }
@@ -705,7 +714,7 @@ public abstract class MovementComponent extends ESComponent
             if (montageRequested && montageRequest.isStart()) {
                 return true;
             }
-            montageRequest.cancel(montageRef);
+            montageRequest.cancel(montageRef, fadeOut);
         } else {
             montageRequest.start(montageRef, startPosition, playRate);
         }
@@ -755,7 +764,7 @@ public abstract class MovementComponent extends ESComponent
         // the next montage has already started must not take the newcomer's travel with it.
         boolean changed = request.isStart()
                 ? state.layered.cancel(MontageRootMotionMove.TYPE)
-                : cancelTravelOf(request.montageRef);
+                : cancelTravelOf(request.montageRef, request.fadeOut);
         if (request.isStart()) {
             var montage = env.assets == null ? null : env.assets.montage(request.montageRef);
             if (montage == null) {
@@ -801,6 +810,26 @@ public abstract class MovementComponent extends ESComponent
      * travel from an attack's.
      */
     private boolean cancelTravelOf(String ref) {
+        return cancelTravelOf(ref, 0f);
+    }
+
+    /**
+     * The same, letting the travel <b>fade</b> over {@code fade} seconds rather than stopping dead
+     * — see {@link MontageRootMotionMove#fadeFrom}. A fade of zero is the old behaviour.
+     */
+    private boolean cancelTravelOf(String ref, float fade) {
+        if (fade > 0f) {
+            boolean faded = false;
+            var running = state.layered.moves();
+            for (int i = 0; i < running.size(); i++) {
+                if (running.get(i) instanceof MontageRootMotionMove montage
+                        && (ref == null || ref.isEmpty() || ref.equals(montage.montageRef))) {
+                    montage.cutAfter(fade);
+                    faded = true;
+                }
+            }
+            return faded;
+        }
         if (ref == null || ref.isEmpty()) {
             return state.layered.cancel(MontageRootMotionMove.TYPE);
         }

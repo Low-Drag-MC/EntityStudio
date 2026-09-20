@@ -705,7 +705,24 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (!interrupted || instance.instanceId() != carried) {
                 return;
             }
-            endCarriedTravel(instance.assetRef());
+            // ⚠️ FADED over the blend the cut asked for, not ended. The montage is still on screen
+            // for that long and must still own the body — Unreal's PhysWalking goes on skipping
+            // CalcVelocity while HasAnimRootMotion(), which a blending-out montage keeps true — so
+            // ending here hands the body to the movement keys mid-animation. What has to go is the
+            // travel's STRENGTH, on the same curve as the picture.
+            float fade = instance.blendTime();
+            var mover = hostMover();
+            if (mover == null) {
+                return;
+            }
+            if (carriedByRequest
+                    && mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, instance.assetRef(),
+                            0f, 1f, fade)) {
+                return;   // the tick the request names is where both ends start the fade
+            }
+            if (carriedMove instanceof MontageRootMotionMove montage) {
+                montage.cutAfter(fade);
+            }
         }
 
         /** Takes back the travel this listener installed — see the two callers. */

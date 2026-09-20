@@ -225,6 +225,19 @@ public final class MontageInstance {
         return blendStartAlpha;
     }
 
+    /**
+     * How long the blend now running takes, seconds — the blend-out's own time once something has
+     * stopped this instance.
+     *
+     * <p>⚠️ The time the <b>cut</b> asked for, which is not the asset's: {@code Montage_Stop} takes
+     * a blend-out as an argument and a cancel window uses a much shorter one than a montage's own
+     * ending. A listener that has to fade something alongside the picture — the root-motion move
+     * does exactly that — needs this number and cannot derive it.
+     */
+    public float blendTime() {
+        return blend.blendTime();
+    }
+
     /** {@code IsValid}: not yet terminated. */
     public boolean isValid() {
         return !terminated;

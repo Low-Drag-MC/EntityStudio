@@ -46,6 +46,9 @@ public class MontageMoverGameTest {
 
     private static final String MONTAGE_REF = "lunge_m";
 
+    /** The blend-out a cut asks for, seconds — what the travel fades over. */
+    private static final float FADE = 0.25f;
+
     /** {@code SequencePlayer(idle) → Slot(DefaultSlot) → Output}: the shape a montage needs. */
     private static AnimationBlueprint slotBlueprint() {
         return montageSlotBlueprint("idle");
@@ -761,37 +764,43 @@ public class MontageMoverGameTest {
         double atTheFarPoint = pigOf.getX();
         assertTrue(helper, "it lunged out first: " + (atTheFarPoint - x0), atTheFarPoint - x0 < -1.0);
 
-        // cut it, the way a cancel window does
-        assertTrue(helper, "the montage is cut", component.montages().stopInstance(id, 0.25f));
-        // ⚠️⚠️ ONE tick, and the travel must already be gone. The latency is the measurement: the
-        // clip returns four blocks in half a second, so every tick the cut is late is four tenths
-        // of a block of backwards travel handed to a body whose player is walking forward. A cut
-        // that lands two or three ticks late is exactly the "往回闪现一小段" that was reported.
-        frameThenTick(pigOf);
-        assertTrue(helper, "the travel went with the cut, not with the blend-out: "
-                        + mover.state().layered.moves(),
-                mover.state().layered.moves().isEmpty());
+        // cut it, the way a cancel window does, with a blend-out to fade over
+        assertTrue(helper, "the montage is cut", component.montages().stopInstance(id, FADE));
         for (int i = 0; i < 12; i++) {
             frameThenTick(pigOf);
         }
+        // ⚠️ The travel FADES with the picture rather than ending at the cut — see
+        // MontageRootMotionMove.fadeFrom — so what must be true once the blend is over is that it
+        // has gone, on its own clock, through the group's one door.
+        assertTrue(helper, "the travel outlived its own fade: " + mover.state().layered.moves(),
+                mover.state().layered.moves().isEmpty());
         /*
-         * ⚠️⚠️ ONE TICK of the clip's travel, and the bound is the point.
+         * ⭐⭐⭐ <b>The fade has to ATTENUATE the rest of the clip, not deliver it.</b>
          *
-         * This clip returns four blocks in half a second, so a tick of it is 0.4. That one tick is
-         * structural: the mover solves early in the tick and the montage is cut later in the same
-         * one, during the animation update, so the travel for the tick the cut lands on has already
-         * been applied. Everything after it must not be.
+         * Everything after the far point in this clip is backwards, so the travel the body receives
+         * after the cut measures the fade directly. Un-faded, {@code FADE} seconds of it is
+         * {@code 8 b/s × FADE}; a linear fade halves that. The bound below is the midpoint of the
+         * two, so it fails whichever way it goes wrong.
          *
-         * ⭐ What this caught was much bigger than a tick. {@code LayeredMoveGroup.cancel} removed
-         * the move without collecting its {@link FinishVelocity} — only the natural-expiry path did
-         * — so a cut montage left the body carrying the clip's last velocity and COASTING on it:
-         * measured at 1.0 blocks backwards, which is v²/2a for eight blocks a second against the
-         * walk's braking. {@code MontageRootMotionMove}'s constructor sets {@code finish.stop()}
-         * precisely so "a lunge ends where it lands, it does not slide on at the speed of its last
-         * frame", and on the cancel path that instruction was being dropped on the floor.
+         * ⚠️⚠️ Both ways have shipped. Full strength through the blend played a dodge's backward
+         * tail into a walking body — "翻滚完会往回闪现一小段". Stopping dead at the cut handed the
+         * body to the movement keys while the attack was still on screen, and the transition became
+         * a jump — "闪身取消后的动画直接跳到走路,没有插值".
+         *
+         * ⚠️ And it must then STOP, rather than coasting on the clip's last velocity:
+         * {@code LayeredMoveGroup.cancel} once removed a move without collecting its
+         * {@link FinishVelocity}, which is a block of backwards slide on its own.
          */
-        assertTrue(helper, "the body slid on past the cut: " + (pigOf.getX() - atTheFarPoint),
-                Math.abs(pigOf.getX() - atTheFarPoint) <= 0.45);
+        float unfaded = 8f * FADE;
+        double afterTheCut = Math.abs(pigOf.getX() - atTheFarPoint);
+        assertTrue(helper, "the fade delivered the clip rather than attenuating it: " + afterTheCut
+                        + " against " + unfaded + " un-faded",
+                afterTheCut < unfaded * 0.75);
+        double settled = pigOf.getX();
+        for (int i = 0; i < 6; i++) {
+            frameThenTick(pigOf);
+        }
+        assertEq(helper, "and then it coasted on", 0f, (float) (pigOf.getX() - settled), 0.05f);
         helper.succeed();
     }
 

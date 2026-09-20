@@ -233,13 +233,18 @@ public final class SwordInputExample {
      * How long a cancelled montage takes to go away — the blend-out a <b>cut</b> uses, not the
      * montage's own.
      *
-     * <p>⚠️ Short on purpose: a montage's authored blend-out is what it wears when it <i>finishes</i>,
-     * and during it the montage is still playing — pose, root motion and all. Cancelling with it makes
-     * walking out of a recovery look like the recovery still happening for another three ticks, which
-     * is the whole complaint the cancel window exists to answer. Unreal draws the same distinction:
-     * {@code Montage_Stop} takes the blend-out as an argument rather than reading the asset's.
+     * <p>Its own value rather than the asset's, as Unreal does it: {@code Montage_Stop} takes the
+     * blend-out as an argument.
+     *
+     * <p>⚠️⚠️⚠️ <b>It used to be 0.08 s, which was a workaround for a bug and not a judgement about
+     * feel.</b> A cut montage went on carrying the body for the whole blend-out — pose and
+     * <i>root motion</i> alike — so any blend long enough to look like one made walking out of a
+     * recovery look like the recovery still happening. Making the blend almost instant hid that and
+     * cost the transition: cancelling read as a hard cut to the walk. A cut montage now stops
+     * carrying the body at the cut ({@code AnimationBlueprintComponent.onMontageBlendingOut}), so
+     * the blend can be a blend again.
      */
-    public static final float CANCEL_BLEND_OUT = 0.08f;
+    public static final float CANCEL_BLEND_OUT = 0.15f;
     /** Move's magnitude above which a dodge is forward rather than a back-flip. */
     static final float MOVING_THRESHOLD = 0.1f;
 

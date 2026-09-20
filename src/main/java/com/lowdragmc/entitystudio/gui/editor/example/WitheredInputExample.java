@@ -296,13 +296,24 @@ public final class WitheredInputExample {
     /**
      * How long a <b>cancelled</b> montage takes to go away — not the montage's authored blend-out.
      *
-     * <p>⚠️ Short on purpose, and it is half the answer to the pause at the end of a dodge: a
-     * montage's own blend-out is what it wears when it <i>finishes</i>, and it is still playing
-     * throughout — pose, root motion and all. Cancelling with it makes walking out of a dodge look
-     * like the dodge still happening for another three ticks. Unreal draws the same line:
-     * {@code Montage_Stop} takes the blend-out as an argument rather than reading the asset's.
+     * <p>Its own value, rather than the asset's, because the two answer different questions: the
+     * asset's is what a montage wears when it <i>finishes</i>, and this is what it wears when
+     * something cuts it short. Unreal draws the same line — {@code Montage_Stop} takes the
+     * blend-out as an argument rather than reading the asset's.
+     *
+     * <p>⚠️⚠️⚠️ <b>It used to be 0.08 s, and that was a workaround for a bug rather than a
+     * judgement about feel.</b> Back then a cut montage went on carrying the body for the whole
+     * blend-out — pose and <i>root motion</i> alike — so any blend long enough to look like one
+     * made walking out of a dodge look like the dodge still happening. The only way to hide that
+     * was to make the blend almost instant, which is why cancelling read as a hard cut to the walk
+     * with no transition at all: reported as "闪身取消后的动画直接跳到走路,没有插值".
+     *
+     * <p>⭐ A cut montage now stops carrying the body <b>at the cut</b>
+     * ({@code AnimationBlueprintComponent.onMontageBlendingOut}), which is what Unreal does, so the
+     * blend is free to be a blend again. Long enough to see, short enough that the walk answers
+     * immediately — the body is already walking underneath it the whole time.
      */
-    static final float CANCEL_BLEND_OUT = 0.08f;
+    static final float CANCEL_BLEND_OUT = 0.15f;
 
     public static Built build(String name, String dodgeMontageRef, String lightMontageRef,
                               int lightStages, String heavyMontageRef, String skillsMontageRef,
