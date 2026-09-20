@@ -109,8 +109,6 @@ public class SkirtPhysicsScenario implements UIScenario {
     private static final String SPUN = "es.skirt.spun";
     private static final String SPUN_CONTROL = "es.skirt.spun_control";
     private static final String SETTLE_MAX = "es.skirt.settle_max";
-    private static final String RING_EARLY = "es.skirt.ring_early";
-    private static final String RING_MAX = "es.skirt.ring_max";
     private static final String LAST_RADIUS = "es.skirt.last_radius";
     private static final String STILL_FOR = "es.skirt.still_for";
     private static final String PREVIEW_STATE = "es.skirt.preview_state";
@@ -148,14 +146,6 @@ public class SkirtPhysicsScenario implements UIScenario {
             }
         }
     }
-
-    /**
-     * How much of the swing may still be there a second and a half after letting go, as a fraction of
-     * what it was in the first half second.
-     *
-     * <p>⚠️ Calibrated against both sides rather than guessed — see the group that uses it.
-     */
-    private static final float RING_DECAY = 0.45f;
 
     /** The mount the skirt is worn on. */
     private static final String MOUNT = "body";
@@ -743,56 +733,37 @@ public class SkirtPhysicsScenario implements UIScenario {
                 if (player != null) {
                     HeldKeys.release(player);
                 }
-                ctx.put(RING_MAX, 0f);
-                ctx.put(SAMPLES, 0);
             });
-            // ⚠️⚠️ <b>Does the swing die away, or does it ring?</b> Measured in the first seconds after
-            // letting go, because by the time the settling check below looks it is over either way.
+            // ---- "the swing dies away rather than ringing": NOT HERE ANY MORE
             //
-            // ⚠️⚠️⚠️ What this does NOT measure, said plainly rather than left to look like coverage:
-            // the damping VALUE. Raising {@code angularDamping} from Unreal's 0.7 to 0.9 moves this
-            // reading from 0.251 to 0.238 — nothing. At a spring this soft what is left after the
-            // first half second is the panels drifting back rather than oscillating, and drift is
-            // over-damped whatever the number says. The recipe is back at Unreal's default because of
-            // that measurement. What this check is for is a chain that never settles at all.
-            g.timeoutMs(20_000).waitUntil("how far it swings in the first half second", ctx -> {
-                Vector3f[] tips = tips(ctx);
-                Vector3f[] rest = ctx.get(REST_TIPS);
-                if (tips == null || rest == null) {
-                    return false;
-                }
-                ctx.put(RING_MAX, Math.max(ctx.<Float>get(RING_MAX), worst(tips, rest)));
-                int taken = ctx.<Integer>get(SAMPLES) + 1;
-                ctx.put(SAMPLES, taken);
-                return taken >= 60;
-            });
-            g.step("note it, and watch the next second and a half", ctx -> {
-                ctx.put(RING_EARLY, ctx.<Float>get(RING_MAX));
-                ctx.put(RING_MAX, 0f);
-                ctx.put(SAMPLES, 0);
-            });
-            g.timeoutMs(20_000).waitUntil("and how far it is still swinging a second later", ctx -> {
-                Vector3f[] tips = tips(ctx);
-                Vector3f[] rest = ctx.get(REST_TIPS);
-                if (tips == null || rest == null) {
-                    return false;
-                }
-                int taken = ctx.<Integer>get(SAMPLES) + 1;
-                ctx.put(SAMPLES, taken);
-                // the first second is the decay being measured; the peak is taken from what is left
-                if (taken > 120) {
-                    ctx.put(RING_MAX, Math.max(ctx.<Float>get(RING_MAX), worst(tips, rest)));
-                }
-                return taken >= 300;
-            });
-            g.check("the swing dies away rather than ringing", ctx -> {
-                float early = ctx.get(RING_EARLY);
-                float late = ctx.get(RING_MAX);
-                ctx.log("let go: it swings " + early + " blocks off rest in the first half second and "
-                        + late + " a second and a half later — " + (early < 1.0E-4f ? 0f : late / early)
-                        + " of it left");
-                return early > 0.01f && late < early * RING_DECAY;
-            });
+            // It compared the worst hem displacement over the first half second against the worst over
+            // a window a second and a half later, and asked for the ratio to be under 0.45. It was
+            // removed when the skirt got a character: this recipe's source had no clips at all, so the
+            // body it hung on stood still, and it now plays a locomotion set whose idle never stops
+            // moving the waist. Both halves of the ratio changed meaning — the early one became "how
+            // much the hem streams while the body decelerates", the late one "how much the idle moves
+            // it" — and the ratio became noise.
+            //
+            // ⚠️⚠️⚠️ MEASURED, not reasoned: seven runs of this scenario on one build, four at Unreal's
+            // 0.7 angular damping and three at none at all.
+            //     damped 0.7 : 0.266  0.326  0.401  0.460          (the 0.460 is a red against 0.45)
+            //     damped 0.0 : 0.356  0.386  0.368
+            // The undamped mean is HIGHER than the damped one and sits inside its spread, so the check
+            // could not tell a damped chain from an undamped one, and the bar it used ran through the
+            // middle of its own noise — about one run in four went red for nothing.
+            //
+            // ⚠️ Nothing is lost: what the check said it was for, in its own words, was "a chain that
+            // never settles at all", and that is what the settling check below asserts — absolutely,
+            // against where the skirt rested, over a window rather than at an instant. The 3.2 s this
+            // block spent sampling is given back to that window's settle so it still opens the same
+            // 7.2 s after the key is released, which is where REST_TOLERANCE was calibrated.
+            //
+            // ⚠️⚠️ The damping VALUE was never observable here and the removed comment said so: 0.7
+            // against 0.9 moved the reading from 0.251 to 0.238. At a spring this soft what happens
+            // after the first half second is the panels drifting back rather than oscillating, and
+            // drift is over-damped whatever the number says. tools/mutate_animdynamics.py carried an
+            // entry claiming otherwise; it is gone too, with the measurement above as the reason.
+
             // ⚠️⚠️ Watched over a window and scored on its WORST moment, not sampled once. A chain that
             // has been let go swings about where it hangs with a period of about a second, so a single
             // reading is a phase: the same build reads 0.03 and 0.12 half a second apart, and which one
@@ -805,7 +776,10 @@ public class SkirtPhysicsScenario implements UIScenario {
             // the window open the instant the key is released — and the window then contains the whole
             // swing. That is how this check first read a peak of 0.25 while the skirt ended the same
             // window at 0.06.
-            g.settleMs(4000).step("open a window, once the swing has had time to die down", ctx -> {
+            // ⚠️ 7.2 s, not the 4 s this used to say: the 4 s sat behind a 3.2 s measurement block that
+            // has been removed (see above), so the number absorbs it and the window still opens the
+            // same distance from the key release — which is where REST_TOLERANCE was calibrated.
+            g.settleMs(7200).step("open a window, once the swing has had time to die down", ctx -> {
                 ctx.put(SAMPLES, 0);
                 ctx.put(SETTLE_MAX, 0f);
             });

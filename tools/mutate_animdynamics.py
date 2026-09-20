@@ -619,13 +619,23 @@ SKIRT_MUTATIONS = [
      "            body.boundBone = BoneName.of(chain.bones().get(i));",
      "            body.boundBone = BoneName.of(chain.root());"),
 
-    # ⚠️ Zero rather than a different sensible value. 0.9 against Unreal's 0.7 is not observable at
-    # this spring — measured, 0.238 against 0.251 of the swing left after a second and a half — so an
-    # entry that changed it would be a permanent survivor. No damping at all is a chain that rings.
-    ("nothing damps the cloth, so it rings instead of settling",
-     EDITOR + "example/SkirtExample.java",
-     "    public static final float ANGULAR_DAMPING = 0.7f;",
-     "    public static final float ANGULAR_DAMPING = 0f;"),
+    # ⚠️⚠️⚠️ "nothing damps the cloth, so it rings instead of settling" (ANGULAR_DAMPING 0.7 -> 0)
+    # USED TO BE HERE and is gone, because it is a permanent survivor and the table must not carry one
+    # (a green entry that cannot go red is coverage that is not there).
+    #
+    # It was written when this recipe's skirt hung on a body with no clips at all. The body plays a
+    # locomotion set now, and its idle never stops moving the waist, so the chains are excited
+    # continuously and the damping is not observable in any reading the scenario takes. Measured over
+    # seven runs of es_skirt on one build, as the fraction of the swing left a second and a half after
+    # letting go:
+    #     damped 0.7 : 0.266  0.326  0.401  0.460
+    #     damped 0.0 : 0.356  0.386  0.368
+    # The undamped mean is the HIGHER of the two. The check that read this number went with it — see
+    # SkirtPhysicsScenario, "NOT HERE ANY MORE".
+    #
+    # ⚠️ The value was never observable even before that: 0.9 against Unreal's 0.7 moved the reading
+    # from 0.251 to 0.238. What a soft spring does after the first half second is drift back, and
+    # drift is over-damped whatever the number says.
 
     ("the chains run at the default rate rather than a cloth rate",
      EDITOR + "example/SkirtExample.java",
