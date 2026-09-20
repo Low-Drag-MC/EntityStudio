@@ -540,7 +540,16 @@ public final class MovementNodesGameTest {
         return runBlueprintOnTree(helper, root, directionReadingBlueprint(), null, "Direction");
     }
 
-    /** {@link #speedReadingBlueprint()} with the direction node in place of the speed one. */
+    /**
+     * {@link #speedReadingBlueprint()} with {@code Calculate Direction} in place of the speed node —
+     * and, deliberately, <b>the composition an author writes</b> rather than one node: the velocity
+     * and the yaw come off {@code Get Owning Movement} through {@code Get Velocity} and
+     * {@code Get Body Yaw}, exactly as {@code SwordCharacterExample} wires them.
+     *
+     * <p>⚠️ There WAS a single node doing the fetching, and it registered under the same name as
+     * this one — so a graph built with either got the other's pins. {@code CalculateDirectionTest}
+     * covers the arithmetic on its own; this covers it reaching a real mover.
+     */
     private static AnimationBlueprint directionReadingBlueprint() {
         AnimGraph main = new AnimGraph(true);
         CustomGraphModelImpl pose = main.graphModel;
@@ -555,13 +564,20 @@ public final class MovementNodesGameTest {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
         NodeModel owning = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
-                new Vector2f(-660, 0));
-        NodeModel direction = ESGameTestHelpers.addNode(event, EsMovementNodes.CalculateDirection.class,
+                new Vector2f(-920, 0));
+        NodeModel velocity = ESGameTestHelpers.addNode(event, EsMovementNodes.GetVelocity.class,
+                new Vector2f(-660, -80));
+        NodeModel yaw = ESGameTestHelpers.addNode(event, EsMovementNodes.GetActorYaw.class,
+                new Vector2f(-660, 80));
+        NodeModel direction = ESGameTestHelpers.addNode(event, EsEventNodes.CalculateDirection.class,
                 new Vector2f(-400, 0));
         NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Direction");
-        ESGameTestHelpers.wire(event, owning, "out", direction, "target");
+        ESGameTestHelpers.wire(event, owning, "out", velocity, "target");
+        ESGameTestHelpers.wire(event, owning, "out", yaw, "target");
+        ESGameTestHelpers.wire(event, velocity, "out", direction, "velocity");
+        ESGameTestHelpers.wire(event, yaw, "out", direction, "facing");
         ESGameTestHelpers.wire(event, direction, "out", set, "value");
         ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
         return blueprint;

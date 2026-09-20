@@ -346,7 +346,6 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
         AssetPickers.register(ESAssetKinds.MONTAGE, MontageResource.INSTANCE,
                 Montage.class, ref -> Icons.FILE);
-<<<<<<< HEAD
         AssetPickers.register(ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE,
                 CompoundTag.class, ref -> Icons.NODE);
         // and its own row on top: Unreal's shipped moves are Java, with no file to browse to — see

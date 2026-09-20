@@ -375,15 +375,6 @@ public final class LayeredMoveGroup {
     private boolean clampOverridden;
 
     /**
-     * Collects one finished move's {@link FinishVelocity} — <b>Unreal's
-     * {@code GatherResidualVelocitySettings}, transcribed</b>.
-     *
-     * <p>The combination rules mirror the mixing ones, and for the same reason: a move that
-     * <i>overrode</i> the velocity while it ran gets to say what is left when it stops, and one that
-     * merely added to it does not get to overrule that. Two overriding moves finishing on the same
-     * tick is the one case with no good answer; Unreal logs and takes the last, so we do.
-     */
-    /**
      * ⭐⭐⭐ <b>The one place a layered move joins this group or leaves it</b> — Unreal's
      * {@code FlushMoveArrays}, "clears out any finished or invalid active moves and adds any queued
      * moves to the active moves".
@@ -424,6 +415,15 @@ public final class LayeredMoveGroup {
         }
     }
 
+    /**
+     * Collects one finished move's {@link FinishVelocity} — <b>Unreal's
+     * {@code GatherResidualVelocitySettings}, transcribed</b>.
+     *
+     * <p>The combination rules mirror the mixing ones, and for the same reason: a move that
+     * <i>overrode</i> the velocity while it ran gets to say what is left when it stops, and one that
+     * merely added to it does not get to overrule that. Two overriding moves finishing on the same
+     * tick is the one case with no good answer; Unreal logs and takes the last, so we do.
+     */
     private void gatherFinishVelocity(LayeredMove move) {
         FinishVelocity finish = move.finish;
         switch (finish.mode) {

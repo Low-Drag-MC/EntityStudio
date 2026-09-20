@@ -888,12 +888,6 @@ public final class SwordCharacterExample {
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsCrouching.class, CROUCHING, -1100, 0);
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsSprinting.class, SPRINTING, -1100, 80);
         last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.GetActorYaw.class, FACING, -1100, 160);
-        // ⚠️ Written for both variants, read by one. Unreal's CalculateDirection: how far the travel
-        // differs from the facing. On the ordinary character the mover turns the body to face its
-        // travel, so this sits at zero and the strafe variant's node would do nothing — which is the
-        // honest reading, not a bug to hide.
-        last = CharacterExample.setFrom(event, last, mover,
-                EsMovementNodes.CalculateDirection.class, LOCOMOTION_ANGLE, -1100, 240);
 
         NodeModel breakVelocity = addNode(event, VectorNodes.Break.class, new Vector2f(-820, 300));
         wire(event, velocity, "out", breakVelocity, "in");
@@ -947,7 +941,16 @@ public final class SwordCharacterExample {
         // about the body's up, as its facing is (doc 43)
         wire(event, CharacterExample.read(event, mover, EsMovementNodes.GetUpDirection.class, -1020, 690),
                 "out", wrapped, "up");
-        CharacterExample.set(event, last, "next", DIRECTION, wrapped, "out", 60, 620);
+        last = CharacterExample.set(event, last, "next", DIRECTION, wrapped, "out", 60, 620);
+        // ⚠️ The same number under a second name, off the SAME node: DIRECTION is what a strafe set
+        // blends on and LOCOMOTION_ANGLE is what Orientation Warping turns the lower body by, so
+        // this file writes both and each variant reads one. Written for both variants, read by one —
+        // on the ordinary character the mover turns the body to face its travel, so it sits at zero
+        // and the warp does nothing, which is the honest reading rather than a bug to hide.
+        //
+        // ⚠️⚠️ A second Calculate Direction here would be the fourth hand-built copy this file's
+        // comment above is about, with the added twist that the two could disagree.
+        CharacterExample.set(event, last, "next", LOCOMOTION_ANGLE, wrapped, "out", 260, 620);
     }
 
     /** Two state machines picked by {@code Armed}, then the slot the montages play through. */
