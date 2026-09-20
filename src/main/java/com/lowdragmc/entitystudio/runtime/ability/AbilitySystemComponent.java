@@ -824,12 +824,27 @@ public class AbilitySystemComponent extends ESComponent
         applyCancelAndBlock(settings);
         spec.setActive(true);
         activations.put(handle, activation);
-        activation.start();
-        // ⚠️ Read back rather than assumed: an ability whose whole body is "apply an effect and end"
-        // has already finished by the time start() returns, and saying it is still running would
-        // block the next press forever.
-        if (activation.hasEnded()) {
-            finish(handle);
+        // ⚠️⚠️⚠️ The finally is load-bearing. Everything above — the owned tags, the cancel and
+        // block sets, the running flag — is already applied, and a body that throws (an unwired pin
+        // in a graph is enough) used to leave all of it in place: the tag stayed on the body for the
+        // rest of its life, everything that tag blocked stayed blocked, and the grant stayed
+        // "active" so it could never be pressed again. `AbilityActivation.end` already guarded its
+        // own callback this way, which is what made the asymmetry look accidental rather than meant.
+        //
+        // ⚠️ The exception still propagates: swallowing it would turn "a node in your ability is
+        // broken" into "your ability quietly does nothing", which is the failure this layer keeps
+        // being bitten by. What is cleaned up is the wreckage, not the noise.
+        boolean started = false;
+        try {
+            activation.start();
+            started = true;
+        } finally {
+            // ⚠️ Read back rather than assumed: an ability whose whole body is "apply an effect and
+            // end" has already finished by the time start() returns, and saying it is still running
+            // would block the next press forever.
+            if (!started || activation.hasEnded()) {
+                finish(handle);
+            }
         }
         return true;
     }
@@ -873,7 +888,7 @@ public class AbilitySystemComponent extends ESComponent
         if (isOnCooldown(settings)) {
             return "on cooldown";
         }
-        if (!canAfford(settings)) {
+        if (!canAfford(settings, spec.level())) {
             return "cannot afford the cost";
         }
         if (!settings.activationRequirements().met(ownedTags())) {
@@ -897,7 +912,14 @@ public class AbilitySystemComponent extends ESComponent
      * commit and clamped. Doing better would mean evaluating the whole effect twice, and the answer
      * would still be a guess the moment anything else modifies the same attribute in between.
      */
-    public boolean canAfford(AbilitySettings settings) {
+    /**
+     * ⚠️⚠️⚠️ <b>At the ability's level, not at one.</b> Both this and {@code commitAbility} built
+     * their specs with a literal {@code 1} while {@code AbilitySpec.level()} sat in the caller's
+     * hand. A cost written as a curve — Unreal's ordinary way of making a rank-5 spell cost more —
+     * was therefore checked against the rank-1 number and then spent at the rank-1 number, for ever.
+     * Unreal passes {@code GetAbilityLevel(Handle, ActorInfo)} to both.
+     */
+    public boolean canAfford(AbilitySettings settings, int level) {
         for (String ref : settings.allCosts()) {
             EffectDef cost = resolveEffect(ref);
             if (cost == null) {
@@ -906,7 +928,7 @@ public class AbilitySystemComponent extends ESComponent
                                 + "it is treated as free", ref);
                 continue;
             }
-            EffectSpec spec = new EffectSpec(cost, 1, EffectContext.NONE, attributes);
+            EffectSpec spec = new EffectSpec(cost, level, EffectContext.NONE, attributes);
             for (EffectModifier modifier : cost.modifiers()) {
                 if (modifier.op() != ModOp.ADD_BASE) {
                     continue;
@@ -957,26 +979,27 @@ public class AbilitySystemComponent extends ESComponent
             return false;
         }
         AbilitySettings settings = spec.def().settings();
-        if (isOnCooldown(settings) || !canAfford(settings)) {
+        if (isOnCooldown(settings) || !canAfford(settings, spec.level())) {
             return false;
         }
         // ⚠️ Every cost, then the cooldown — the extras are not a special case, they are the same
         // loop. An ability whose stamina cost applied and whose charge cost did not would be paid
         // for twice as often as it should be.
         for (String ref : settings.allCosts()) {
-            applyCommitEffect(ref);
+            applyCommitEffect(ref, spec.level());
         }
-        applyCommitEffect(settings.cooldownEffect());
+        applyCommitEffect(settings.cooldownEffect(), spec.level());
         return true;
     }
 
-    private void applyCommitEffect(String ref) {
+    /** ⚠️ At the ability's level — see {@link #canAfford} for what a literal 1 here cost. */
+    private void applyCommitEffect(String ref, int level) {
         if (ref.isEmpty()) {
             return;
         }
         EffectDef def = resolveEffect(ref);
         if (def != null) {
-            applyEffectToSelf(def);
+            applyEffectToSelf(def, level);
         }
     }
 
@@ -1549,7 +1572,19 @@ public class AbilitySystemComponent extends ESComponent
      * @return true if it applied
      */
     public boolean applyEffectToSelf(EffectDef effect) {
-        return effect != null && applyEffect(new EffectSpec(effect, 1, EffectContext.NONE, attributes)
+        return applyEffectToSelf(effect, 1);
+    }
+
+    /**
+     * The same, at a level.
+     *
+     * <p>⚠️ A level is not decoration: every {@code SCALABLE_FLOAT} magnitude with a curve reads it,
+     * which is how one cost asset serves a rank-1 and a rank-5 ability. The one-argument form is
+     * level 1 because that is what a caller with no ability in hand means; a caller that has one
+     * must pass it.
+     */
+    public boolean applyEffectToSelf(EffectDef effect, int level) {
+        return effect != null && applyEffect(new EffectSpec(effect, level, EffectContext.NONE, attributes)
                 .fromLibrary(this::resolveEffect, this::calculation), 0) >= 0;
     }
 

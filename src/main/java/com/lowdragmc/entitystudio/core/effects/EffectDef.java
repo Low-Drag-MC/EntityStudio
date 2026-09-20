@@ -140,9 +140,14 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         return tags == null ? GameplayTagContainer.EMPTY : tags.tags();
     }
 
-    /** Whether it ticks while it lasts. */
+    /**
+     * Whether it ticks while it lasts.
+     *
+     * <p>⚠️ By value — see {@link EffectMagnitude#isNothing()} for what the identity comparison
+     * this used to be cost.
+     */
     public boolean isPeriodic() {
-        return duration.lasts() && period != EffectMagnitude.ZERO;
+        return duration.lasts() && !period.isNothing();
     }
 
     /**
@@ -206,7 +211,20 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
 
         /** Ticks every {@code seconds}; {@code now} fires one immediately on application. */
         public Builder every(float seconds, boolean now) {
-            this.period = EffectMagnitude.constant(seconds);
+            return every(EffectMagnitude.constant(seconds), now);
+        }
+
+        /**
+         * The same, for a period the author did not write as a number — one an ability sets by name,
+         * or one read off an attribute.
+         *
+         * <p>⚠️ The codec has always round-tripped these; only the builder could not make one, so
+         * nothing in Java could produce the case where the period is known at runtime and comes out
+         * as nothing. That case then behaved as a thousand executions a second — see
+         * {@code ActiveEffects.tick}.
+         */
+        public Builder every(EffectMagnitude magnitude, boolean now) {
+            this.period = magnitude == null ? EffectMagnitude.ZERO : magnitude;
             this.executeOnApplication = now;
             return this;
         }

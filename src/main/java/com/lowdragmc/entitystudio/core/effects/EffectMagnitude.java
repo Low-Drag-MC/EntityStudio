@@ -33,6 +33,23 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
     /** A magnitude of nothing — what an unfilled row means. */
     public static final EffectMagnitude ZERO = constant(0f);
 
+    /**
+     * Whether this is <b>nothing at all</b>, by value rather than by identity.
+     *
+     * <p>⚠️⚠️⚠️ {@code EffectDef.isPeriodic()} used to ask {@code period != EffectMagnitude.ZERO},
+     * which is a reference comparison on a record: <b>any other</b> {@code constant(0f)} — one a
+     * codec read back, one a Java-built asset made — answered "this effect is periodic", and the
+     * period then clamped to a millisecond and executed about a thousand times a second.
+     *
+     * <p>⚠️ A form whose value is only known at runtime ({@code SET_BY_CALLER},
+     * {@code ATTRIBUTE_BASED}, {@code CUSTOM}) is <b>never</b> "nothing": its author declared a
+     * period, and whether the number comes out zero is a question for the moment it is evaluated —
+     * see {@code ActiveEffects.tick}, which says so out loud rather than spinning.
+     */
+    public boolean isNothing() {
+        return type == MagnitudeType.SCALABLE_FLOAT && value == 0f && curve == null;
+    }
+
     public EffectMagnitude {
         type = type == null ? MagnitudeType.SCALABLE_FLOAT : type;
         capture = capture == null

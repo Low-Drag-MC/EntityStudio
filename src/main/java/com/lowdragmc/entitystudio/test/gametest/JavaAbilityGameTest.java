@@ -52,6 +52,8 @@ public class JavaAbilityGameTest {
     private static final String HOLDER_A = "estest:java_holder_a";
     private static final String HOLDER_B = "estest:java_holder_b";
     private static final String HELD_TAG = "state.busy";
+    /** One that throws out of its body, holding a tag while it does — see the wedging test. */
+    private static final String EXPLODING = "estest:java_exploding";
     private static final String COST_REF = "estest:java_cost";
     private static final String BLOCKING_TAG = "state.stunned";
 
@@ -109,6 +111,20 @@ public class JavaAbilityGameTest {
         }
     }
 
+    /** One whose body throws — for "a broken ability does not wedge the body for ever". */
+    private static class Exploding implements GameplayAbility {
+        @Override
+        public void onActivate(AbilityActivation run) {
+            ACTIVATIONS.incrementAndGet();
+            throw new IllegalStateException("an unwired pin, as a graph would throw");
+        }
+
+        @Override
+        public void onEnd(AbilityActivation run, boolean cancelled) {
+            ENDS.incrementAndGet();
+        }
+    }
+
     /** One with an event, so that "an ended ability refuses its events" has a reading. */
     private static class Listening implements GameplayAbility {
         @Override
@@ -139,6 +155,8 @@ public class JavaAbilityGameTest {
         GameplayAbilities.define(LISTENING, Listening::new);
         // ⚠️ Both hold the same tag, and neither ends itself — which is the only shape in which a
         // count of two is reachable, and therefore the only one in which a double removal shows.
+        GameplayAbilities.define(EXPLODING, AbilitySettings.of(null, null,
+                GameplayTagContainer.parse(HELD_TAG), null, null, "", ""), Exploding::new);
         for (String ref : List.of(HOLDER_A, HOLDER_B)) {
             GameplayAbilities.define(ref, AbilitySettings.of(null, null,
                     GameplayTagContainer.parse(HELD_TAG), null, null, "", ""), Waiting::new);
@@ -323,6 +341,54 @@ public class JavaAbilityGameTest {
         assertEq(helper, "its body ran", 1f, ACTIVATIONS.get(), EPS);
         assertEq(helper, "and it was charged what the REGISTRATION says, not what the file says",
                 before - 4f, system.attribute(AttributeSets.STAMINA), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>An ability whose body throws does not wedge the body for ever.</b>
+     *
+     * <p>{@code tryActivateAbility} adds the owned tags, applies the cancel/block sets and marks the
+     * grant running, and only then calls {@code activation.start()} — with <b>no try/finally</b>.
+     * A graph that threw (an unwired pin is enough) left every one of those in place: the tag stayed
+     * on the body for the rest of its life, everything blocked by that tag stayed blocked, and
+     * {@code spec.isActive()} stayed true so the ability could never be activated again.
+     *
+     * <p>⚠️ The asymmetry is what gave it away — {@code AbilityActivation.end} already guards
+     * {@code onEnd} with a finally, so nobody decided that start should not be guarded.
+     *
+     * <p>⚠️⚠️ The exception still propagates. Swallowing it would turn "a node in your ability is
+     * broken" into "your ability quietly does nothing", which is the failure mode this whole layer
+     * keeps being bitten by. What is fixed is the wreckage it left behind, not the noise it makes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityWhoseBodyThrowsLetsGoOfWhatItWasHolding(GameTestHelper helper) {
+        Fixture f = body(helper, EXPLODING);
+        GameplayTag held = GameplayTag.of(HELD_TAG);
+        int handle = handle(f, EXPLODING);
+
+        boolean threw = false;
+        try {
+            f.system.tryActivateAbility(handle);
+        } catch (RuntimeException expected) {
+            threw = true;
+        }
+
+        assertTrue(helper, "the body threw, as a broken graph would", threw);
+        assertEq(helper, "and it did run", 1f, ACTIVATIONS.get(), EPS);
+        assertTrue(helper, "⚠️ the tag it was holding is back", !f.system.hasTag(held));
+        assertTrue(helper, "and the grant is ready again rather than stuck running",
+                !f.system.ability(handle).isActive());
+
+        // the proof that "ready again" is not just a flag: it can actually be activated
+        boolean second = false;
+        try {
+            f.system.tryActivateAbility(handle);
+        } catch (RuntimeException expected) {
+            second = true;
+        }
+        assertTrue(helper, "so a second press reaches it at all", second);
+        assertEq(helper, "and ran it again", 2f, ACTIVATIONS.get(), EPS);
         helper.succeed();
     }
 

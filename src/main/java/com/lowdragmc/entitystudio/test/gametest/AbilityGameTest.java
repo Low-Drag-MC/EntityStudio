@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -60,6 +61,8 @@ public class AbilityGameTest {
     private static final String SWING_REF = "estest:swing";
     /** What the swing <b>is</b>, for the cancel set to match — a tag, not the id. */
     private static final String CANCELLABLE_TAG = "ability.swing";
+    /** A cost whose magnitude is a curve over level — {@code level → level} stamina. */
+    private static final String SCALING_COST_REF = "estest:scaling_cost";
 
     /**
      * <b>This file's two counters, as attributes of its own.</b>
@@ -118,6 +121,14 @@ public class AbilityGameTest {
             case CANCEL_MARK_REF -> cancelMark();
             case EVENT_MARK_REF -> EffectDef.instant(EVENT_MARK_REF,
                     EffectModifier.of(MARK_EVENTS, ModOp.ADD_BASE, 1f));
+            // ⚠️ A curve over level, which is the only magnitude form that can tell "checked at
+            // level 5" apart from "checked at level 1" — a constant reads the same either way.
+            case SCALING_COST_REF -> EffectDef.instant(SCALING_COST_REF,
+                    EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE,
+                            EffectMagnitude.scalable(-1f,
+                                    new com.lowdragmc.entitystudio.core.clip.ClipCurve("level",
+                                            com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                                            new float[]{1f, 5f}, new float[]{1f, 5f}))));
             case COST_REF -> costFive();
             case ARMOUR_COST_REF -> EffectDef.instant(ARMOUR_COST_REF,
                     EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f));
@@ -245,6 +256,35 @@ public class AbilityGameTest {
     /** How many of those ends were cancellations. */
     private static float cancellations(Fixture f) {
         return f.system.attribute(MARK_CANCELLATIONS);
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A cost is checked and spent at the ability's level, not at one.</b>
+     *
+     * <p>{@code canAfford} and {@code commitAbility} both built their specs with a literal {@code 1}
+     * while {@code AbilitySpec.level()} sat in the caller's hand — so a cost written as a curve,
+     * which is Unreal's ordinary way of making a rank-5 spell cost more, was checked against the
+     * rank-1 number and then spent at the rank-1 number. A level-5 fireball cost a level-1
+     * fireball's mana, for ever, and nothing said anything.
+     *
+     * <p>⚠️ The reading is the stamina, not the refusal: an ability granted at level 5 with a curve
+     * of {@code level → level} must take <b>five</b>.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCostIsSpentAtTheAbilitysLevel(GameTestHelper helper) {
+        Fixture f = fixture(helper, true);
+        ticks(f.pig, 2);
+        AbilityDef costly = new AbilityDef(SWING_REF, f.ability.graph(),
+                AbilitySettings.of(null, null, null, null, null, SCALING_COST_REF, ""));
+        int handle = f.system.grantAbility(costly, 5);
+        float before = f.system.attribute(AttributeSets.STAMINA);
+
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+
+        assertEq(helper, "⚠️ and the curve was read at level 5, not level 1", 5f,
+                before - f.system.attribute(AttributeSets.STAMINA), EPS);
+        helper.succeed();
     }
 
     /**

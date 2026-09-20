@@ -339,6 +339,66 @@ class ActiveEffectsTest {
     }
 
     /**
+     * ⚠️⚠️⚠️ <b>"No period" is a value, not an object.</b>
+     *
+     * <p>{@code isPeriodic()} asked {@code period != EffectMagnitude.ZERO} — a reference comparison
+     * on a record. {@code ZERO} is one particular {@code constant(0f)}; any other instance of the
+     * same value — one a codec read back, one a Java-built asset made — answered "periodic", and
+     * {@code tick} then clamped the period to a millisecond and executed it about a thousand times
+     * a second.
+     */
+    @Test
+    void aPeriodOfZeroIsNotPeriodicWhicheverInstanceItIs() {
+        EffectDef same = EffectDef.builder("es:same").lasting(10f)
+                .every(EffectMagnitude.ZERO, false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
+        EffectDef other = EffectDef.builder("es:other").lasting(10f)
+                // ⚠️ A different object of the same value — which is what everything but the
+                // constant itself hands in.
+                .every(EffectMagnitude.constant(0f), false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
+
+        assertFalse(same.isPeriodic());
+        assertFalse(other.isPeriodic(), "⚠️ and so is every other instance of the same nothing");
+
+        // and the consequence, on a body: a lasting modifier, not a thousand executions a second
+        Body body = new Body();
+        body.effects.apply(EffectSpec.of(other), 0);
+        float before = body.attributes.current(AttributeSets.HEALTH);
+        body.effects.tick(1f);
+        assertEquals(before, body.attributes.current(AttributeSets.HEALTH), EPS,
+                "a second of ticking executed it zero times");
+    }
+
+    /**
+     * ⚠️⚠️ <b>A period that is only known at runtime and comes out as nothing is said, not spun.</b>
+     *
+     * <p>This is the other half: a {@code SET_BY_CALLER} period IS a declared period, so the effect
+     * is periodic — but an ability that forgets to set it is an ordinary mistake, and the old code
+     * clamped the answer to a millisecond and executed about a thousand times a second on a body
+     * that was meant to be bitten once.
+     */
+    @Test
+    void aPeriodTheCallerNeverSetDoesNotSpin() {
+        EffectDef dot = EffectDef.builder("es:dot").lasting(10f)
+                .every(EffectMagnitude.setByCaller("tick_rate"), false)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build();
+        assertTrue(dot.isPeriodic(), "it declared a period, so it is periodic");
+
+        Body body = new Body();
+        body.effects.apply(EffectSpec.of(dot), 0);   // ⚠️ nobody sets "tick_rate"
+        float before = body.attributes.current(AttributeSets.HEALTH);
+
+        body.effects.tick(1f);
+
+        assertEquals(before, body.attributes.current(AttributeSets.HEALTH), EPS,
+                "⚠️ nothing was executed — a period of nothing cannot tick");
+    }
+
+    /**
      * ⚠️⚠️⚠️ <b>The same rule for an effect that is dormant from the first frame.</b>
      *
      * <p>The test above covers an aura that <i>becomes</i> dormant, and that path went through

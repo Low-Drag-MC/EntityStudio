@@ -359,8 +359,20 @@ public final class ActiveEffects {
             }
 
             if (def.isPeriodic()) {
+                float period = effect.spec().periodSeconds(target.attributes());
+                // ⚠️⚠️⚠️ Said, and skipped — it used to be clamped to a millisecond, which turns
+                // "the period evaluated to nothing" into about a thousand executions a second on a
+                // body that was meant to be bitten once. A period only known at runtime (set by the
+                // caller, read off an attribute) is exactly where that happens: an ability that
+                // forgets one set-by-caller is an ordinary mistake, and the layer has to name it
+                // rather than melt.
+                if (period <= 0f) {
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.warn("period-zero-" + def.id(),
+                            "[es] '%s' declares a period that evaluated to %s, so it cannot tick — "
+                                    + "set it, or make the effect a plain lasting one", def.id(), period);
+                    continue;
+                }
                 effect.setUntilNextTick(effect.untilNextTick() - seconds);
-                float period = Math.max(0.001f, effect.spec().periodSeconds(target.attributes()));
                 // ⚠️ A while rather than an if: a long frame must not silently swallow ticks, which
                 // is what turns a damage-over-time into "less damage when the server is busy"
                 while (effect.untilNextTick() <= 0f) {
