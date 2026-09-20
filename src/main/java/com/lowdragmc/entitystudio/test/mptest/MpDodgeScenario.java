@@ -102,6 +102,13 @@ public class MpDodgeScenario implements MPScenario {
         // how a body ends up mounted twice or standing somewhere the walk does not fit.
         s.server("mount the character on the driver", sc -> {
             EsMpStage.resetDriver(sc);
+            // ⚠️⚠️⚠️ Take the OTHER scenarios' prefabs off first. Scenarios in one run share a
+            // driver, and a mount left behind by an earlier one is a second prefab carrying a
+            // second mover — which nothing refuses: both trees say they control the host, so both
+            // movers drive it. The leftover has no input producer on the server, so it solved with
+            // an empty intent and braked the body every tick while the real one walked it, and the
+            // server then corrected the owner for the difference about seven times a second.
+            EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
             EsMpStage.mount(sc, MOUNT, CHARACTER, "replace");
         });
         s.serverWaitUntil("the server builds its tree and has a mover",

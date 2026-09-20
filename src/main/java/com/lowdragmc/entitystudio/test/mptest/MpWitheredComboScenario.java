@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
@@ -69,9 +70,63 @@ public class MpWitheredComboScenario implements MPScenario {
      */
     private double serverStartX;
     private double serverStartZ;
-    /** How many times to click, and how far apart — inside the combo window, so the chain links. */
-    private static final int SWINGS = 3;
+    /** How many light clicks before the heavy, and how far apart — inside the combo window. */
+    private static final int LIGHTS = 2;
     private static final int BETWEEN_SWINGS_MS = 700;
+
+    /** Which stage the heavy came in at, read on the driver and checked a step later. */
+    private static final String HEAVY_SECTION = "es.mp.withered.heavy_section";
+    /** The light chain's opening stage, so "it advanced" can be asked without naming stages. */
+    private static final String FIRST_STAGE = "es.mp.withered.first_stage";
+
+    /**
+     * The stage the heavy is playing on this client, or null while no heavy is on the mesh.
+     *
+     * <p>Matched on the montage's <b>name</b> ending in "Heavy" rather than on a reference, because
+     * what a library resolves a montage by is a file path on the machine that wrote it.
+     */
+    /** The stage the light chain is on, or null while no light is playing. */
+    @Nullable
+    private static String lightSection(TestContext ctx) {
+        var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
+        if (blueprint == null) {
+            return null;
+        }
+        return blueprint.montages().instances().stream()
+                .filter(instance -> instance.montage().name().endsWith("Light") && instance.isActive())
+                .map(instance -> instance.currentSection())
+                .findFirst().orElse(null);
+    }
+
+    /** Every montage on the mesh and the stage it is in — for the one question the table reads. */
+    private static String lightState(TestContext ctx) {
+        var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
+        if (blueprint == null) {
+            return "no blueprint";
+        }
+        var instances = blueprint.montages().instances();
+        if (instances.isEmpty()) {
+            return "nothing playing";
+        }
+        StringBuilder out = new StringBuilder();
+        for (var instance : instances) {
+            out.append(instance.montage().name()).append('@').append(instance.currentSection())
+                    .append(instance.isActive() ? "" : "(blending out)").append(' ');
+        }
+        return out.toString().trim();
+    }
+
+    @Nullable
+    private static String heavySection(TestContext ctx) {
+        var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
+        if (blueprint == null) {
+            return null;
+        }
+        return blueprint.montages().instances().stream()
+                .filter(instance -> instance.montage().name().endsWith("Heavy"))
+                .map(instance -> instance.currentSection())
+                .findFirst().orElse(null);
+    }
 
     @Override
     public void configure(MPScenarioOptions options) {
@@ -89,6 +144,11 @@ public class MpWitheredComboScenario implements MPScenario {
 
         s.server("mount the withered character on the driver", sc -> {
             EsMpStage.resetDriver(sc);
+            // ⚠️⚠️ Take an earlier scenario's prefab off first: two mounts that both control the
+            // host are two movers driving one body, and the leftover has no input producer here, so
+            // it brakes every tick against the one that is walking. See MpDodgeScenario, which is
+            // where that was measured.
+            EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
             EsMpStage.mount(sc, MOUNT, WITHERED, "replace");
             sc.put(MOUNTED, true);
         });
@@ -132,6 +192,26 @@ public class MpWitheredComboScenario implements MPScenario {
         s.client(EsMpStage.DRIVER, "log what this end does with its montage requests",
                 b -> b.step("on", ctx -> MoveDebug.logCorrections = true));
 
+        /*
+         * ⚠️ A swing nobody counts, first. The FIRST montage of a session decodes its clips on the
+         * spot — about 190 ms — which is long enough that the client misses ticks, bursts them, and
+         * overruns the server's request queue, so the server starts that montage's travel several
+         * ticks late and corrects the owner for it. That is a real fault and a different one, and
+         * it would otherwise land on whichever swing happened to be first. MpDodgeScenario pays the
+         * same toll the same way.
+         */
+        s.client(EsMpStage.DRIVER, "warm the clips with a swing nobody is counting", b -> b
+                .step("click", ctx -> EsMpClient.hold(ctx, WitheredInputExample.ATTACK_KEY))
+                .settleMs(60)
+                .step("let go", EsMpClient::release)
+                .timeoutMs(20_000)
+                .waitUntil("it played", ctx -> lightSection(ctx) != null)
+                .timeoutMs(20_000)
+                .waitUntil("and finished", ctx -> {
+                    var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
+                    return blueprint != null && blueprint.montages().instances().isEmpty();
+                }));
+
         // ⭐⭐⭐ From here on, every correction the server sends the driver is counted — see the
         // check at the end of the chain, which is the one this scenario is really for.
         s.server("start counting what the server has to correct", sc -> {
@@ -144,13 +224,88 @@ public class MpWitheredComboScenario implements MPScenario {
             serverStartZ = driver == null ? Double.NaN : driver.getZ();
         });
 
-        for (int swing = 0; swing < SWINGS; swing++) {
-            s.client(EsMpStage.DRIVER, "swing " + (swing + 1), b -> b
-                    .step("click", ctx -> EsMpClient.hold(ctx, WitheredInputExample.ATTACK_KEY))
-                    .settleMs(60)
-                    .step("let go", EsMpClient::release)
-                    .settleMs(BETWEEN_SWINGS_MS));
-        }
+        /*
+         * ⚠️⚠️⚠️ Driven by the STAGE the chain has reached, not by a stopwatch.
+         *
+         * The first version clicked and then waited a flat 700 ms. Measured: by the second click
+         * the mesh reported "nothing playing" — the stage had ended and each click started a fresh
+         * chain, so the heavy that followed correctly came in at stage "0" and the scenario read
+         * that as the combo table being broken. It was the scenario being broken.
+         *
+         * A combo is a chain because each input lands while the previous stage is still running, so
+         * that is what this waits for. Clicking promptly is safe: an input arriving before the
+         * window opens is held by the example's press buffer rather than dropped.
+         */
+        s.client(EsMpStage.DRIVER, "light 1", b -> b
+                .step("click", ctx -> EsMpClient.hold(ctx, WitheredInputExample.ATTACK_KEY))
+                .settleMs(60)
+                .step("let go", EsMpClient::release)
+                .timeoutMs(20_000)
+                // ⚠️ "a stage is playing", not a stage by name. The first version waited for "0"
+                // and timed out: the heavy's stages are named for how many lights came before it,
+                // but the LIGHT's are named for its own clips, and assuming the two share a naming
+                // scheme is assuming something nobody wrote down.
+                .waitUntil("the first stage is on the mesh", ctx -> lightSection(ctx) != null)
+                .step("remember which stage that is", ctx -> ctx.put(FIRST_STAGE, lightSection(ctx))));
+
+        s.client(EsMpStage.DRIVER, "light 2, while the first is still running", b -> b
+                .step("click", ctx -> EsMpClient.hold(ctx, WitheredInputExample.ATTACK_KEY))
+                .settleMs(60)
+                .step("let go", EsMpClient::release)
+                .timeoutMs(20_000)
+                .waitUntil("the chain advanced to the next stage", ctx -> {
+                    String stage = lightSection(ctx);
+                    return stage != null && !stage.equals(ctx.get(FIRST_STAGE));
+                }));
+
+        /*
+         * ⭐⭐⭐ Light, light, HEAVY — the combo table, driven the way a player drives it.
+         *
+         * The heavy's section name <b>is how many lights came before it</b>: the table reads the
+         * stage that is playing rather than counting clicks, because a right click cancels the
+         * stage it queued and a stage that never played must not be counted. So two lights then a
+         * right click has to land on section "2", and that is what is asserted below — a heavy
+         * that played its opening section instead would look identical on screen and be the whole
+         * combo table not working.
+         *
+         * ⚠️ And it is QUEUED, not immediate: a right click inside a light's window waits for the
+         * stage boundary rather than cutting it. So the wait below is for the heavy to appear, not
+         * for the click to have been taken.
+         */
+        s.client(EsMpStage.DRIVER, "and a heavy to finish the chain", b -> b
+                // ⚠️ What the light chain is doing AT THE MOMENT of the right click is the whole
+                // input to the combo table: the heavy's stage is read off the stage that is
+                // playing, so "nothing is playing" and "stage 2 is playing" give different heavies.
+                .step("what is playing when the heavy is asked for", ctx ->
+                        ctx.log("at the right click, light = " + lightState(ctx)))
+                .step("right click", ctx -> EsMpClient.hold(ctx, WitheredInputExample.HEAVY_KEY))
+                .settleMs(60)
+                .step("let go", EsMpClient::release)
+                .timeoutMs(20_000)
+                .waitUntil("the heavy reaches the mesh", ctx -> heavySection(ctx) != null)
+                .step("say which stage it came in at", ctx ->
+                        ctx.put(HEAVY_SECTION, heavySection(ctx)))
+                .screenshot("82_the_heavy"));
+
+        s.client(EsMpStage.DRIVER, "check the combo table picked the right stage", b -> b
+                .check("the heavy played the stage the two lights earned", ctx -> {
+                    String section = ctx.get(HEAVY_SECTION);
+                    ctx.log("the heavy came in at section '" + section + "' after " + LIGHTS + " lights");
+                    return String.valueOf(LIGHTS).equals(section);
+                }));
+
+        // ⚠️ And then walk, because "the montage ended and the body carried on" is the part a
+        // player feels and no check in this file was making: the travel has to hand back to the
+        // walking mode rather than leaving the body stuck or sliding.
+        s.client(EsMpStage.DRIVER, "walk out of it", b -> b
+                .timeoutMs(20_000)
+                .waitUntil("the chain is over", ctx -> {
+                    var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
+                    return blueprint != null && blueprint.montages().instances().isEmpty();
+                })
+                .step("hold W", EsMpClient::holdForward)
+                .settleMs(1200)
+                .step("let go", EsMpClient::release));
 
         s.client(EsMpStage.WATCHER, "what it drew while the chain ran", b -> {
             b.timeoutMs(30_000).waitUntil("a chain's worth of frames", ctx -> {
