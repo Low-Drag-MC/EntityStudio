@@ -160,6 +160,60 @@ class MontageRootMotionMoveWarpTest {
         return new float[]{out.angularYaw, out.velocity.length()};
     }
 
+    /**
+     * ⚠️⚠️⚠️ <b>{@code allowTurningDuringRootMotion} hands the STICK the turn; it does not throw the
+     * CLIP's away.</b>
+     *
+     * <p>Unreal is explicit, and in two separate blocks: the flag guards {@code PhysicsRotation}
+     * alone ({@code CharacterMovementComponent.cpp:3043}), and the root motion's own rotation is
+     * applied immediately after in a block of its own, on its own condition — that the rotation is
+     * not identity ({@code .cpp:2143}, {@code .cpp:3049}). Both were gated on this one setting here,
+     * so switching it on discarded the animation's heading.
+     *
+     * <p>⚠️ It cost nothing for as long as the importer produced no yaw curve at all
+     * ({@code RootMotionTrack}: "the importer simply passes null"), which is why no test caught it.
+     * The curve, its delta maths and this fixture have been correct the whole time — so this drives
+     * the runtime path the importer is about to start feeding.
+     */
+    @Test
+    void theSettingHandsInputTheTurnWithoutThrowingAwayTheClipsOwn() {
+        LayeredMoveGroup group = turningLunge();
+        settings.allowTurningDuringRootMotion = true;
+        tick(group, 0.05f);
+
+        assertTrue(out.hasAngularVelocity,
+                "a clip that turns carries a turn whatever the setting says about the stick");
+        assertTrue(Math.abs(out.angularYaw) > 1f,
+                "and it is the clip's own heading, not zero: " + out.angularYaw);
+    }
+
+    /**
+     * The same again with a clip that does <b>not</b> turn — the case the setting is actually for,
+     * and the one that must keep working: nothing to contribute, so the mode's turn stands and the
+     * leash goes on pointing the body where the stick asks.
+     */
+    @Test
+    void aClipWithNoHeadingStillHandsTheTurnBackWhenTheSettingSaysSo() {
+        LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target")
+                .warpRotation(false).build());
+        settings.allowTurningDuringRootMotion = true;
+        tick(group, 0.05f);
+
+        assertFalse(out.hasAngularVelocity, "nothing in the clip to turn with, so the mode keeps it");
+        assertEquals(0f, out.angularYaw, EPS);
+    }
+
+    /** A 1 s lunge whose clip also turns a quarter circle, with no warp window on it. */
+    private LayeredMoveGroup turningLunge() {
+        Clip clip = WarpFixtures.turning("turning_lunge", 1f, 4f, (float) Math.toRadians(90));
+        Montage montage = WarpFixtures.montage(new NotifyEvent[0], clip);
+        env.assets = library(montage, clip);
+        state.yaw = 180f;
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, montage, 1f));
+        return group;
+    }
+
     @Test
     void theMoveOwnsTheTurnByDefaultAndTheSettingHandsItBack() {
         // no rotation warp: the animation's own turn, which is none — so the move says "turns"

@@ -240,8 +240,17 @@ MUTATIONS = [
     ("*MontageRootMotionMoveWarpTest*",
      "the montage never owns the turn",
      MOVE,
-     "        boolean turns = !settings.allowTurningDuringRootMotion;",
+     "        boolean turns = yawDeltaDeg != 0f || !settings.allowTurningDuringRootMotion;",
      "        boolean turns = false;"),
+    # ⭐ The half of that line the setting must NOT reach: a clip that carries a heading turns the
+    # body whatever the project said about the stick. Unreal keeps the two in separate blocks
+    # (CharacterMovementComponent.cpp:3043 guards PhysicsRotation, .cpp:3049 applies root motion's
+    # own rotation ungated). Gating both on the setting is what shipped.
+    ("*MontageRootMotionMoveWarpTest*",
+     "the setting that hands input the turn also throws the clip's own away",
+     MOVE,
+     "        boolean turns = yawDeltaDeg != 0f || !settings.allowTurningDuringRootMotion;",
+     "        boolean turns = (!settings.allowTurningDuringRootMotion);"),
     ("*MontageRootMotionMoveWarpTest*",
      "the warp's turn is dropped",
      MOVE,
