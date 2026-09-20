@@ -106,6 +106,12 @@ public final class MoveState {
         int orientation = ESStateField.NET | ESStateField.SAVE;
         var builder = ESStateSchema.<MoveState>builder()
                 .vec3f("velocity", 0, state -> state.velocity)
+                // ⚠️⚠️ NET, unlike the velocity above, and the asymmetry is the point: vanilla
+                // broadcasts deltaMovement so the velocity has a donor, and nothing anywhere
+                // broadcasts what a body is TRYING to do. A watcher's animation graph and its
+                // orientation warping both want this, and without it they read the velocity —
+                // which is zero for a character pushing against a wall.
+                .vec3f("moveIntent", ESStateField.NET, state -> state.moveDirectionIntent)
                 .f32("yaw", orientation, state -> state.yaw, (state, value) -> state.yaw = value)
                 .f32("pitch", orientation, state -> state.pitch,
                         (state, value) -> state.pitch = value)
@@ -119,7 +125,14 @@ public final class MoveState {
                 // mid-dash should not land having never dashed.
                 .custom("layered", ESStateField.NET | ESStateField.SAVE,
                         (state, out) -> state.layered.write(out),
-                        (state, in) -> state.layered.read(in));
+                        (state, in) -> state.layered.read(in))
+                // ⚠️ The same flags and the same reasoning, one channel over. NET because a
+                // modifier changes what a watcher should expect the body to do — a slowed body
+                // that replicated as unslowed is a proxy predicting the wrong speed for as long
+                // as it lasts; SAVE because a debuff should survive a relog exactly as a dash does.
+                .custom("modifiers", ESStateField.NET | ESStateField.SAVE,
+                        (state, out) -> state.modifiers.write(out),
+                        (state, in) -> state.modifiers.read(in));
         for (MoveStateBlockType<?> type : ordered) {
             embed(builder, type);
         }
@@ -214,7 +227,27 @@ public final class MoveState {
      * added to {@link #velocity} directly, which is in none of the three things a replayed tick is
      * reproduced from and therefore vanished on the first correction after every shove.
      */
+    /**
+     * <b>Which way the body is trying to go</b>, world space, length 1 at full speed — Unreal's
+     * {@code FMoverDefaultSyncState::MoveDirectionIntent}.
+     *
+     * <p>Written from the tick's final proposal, so it is what the body <i>decided</i> rather than
+     * what any one input said. See {@link ProposedMove#directionIntent} for why it is not the same
+     * thing as a normalised velocity.
+     */
+    public final Vector3f moveDirectionIntent = new Vector3f();
+
     public final LayeredMoveGroup layered = new LayeredMoveGroup();
+
+    /**
+     * What is changing the terms this body moves under — see {@code MovementModifier}.
+     *
+     * <p>State rather than a field on the mover, for the reason {@link #layered} is: a correction
+     * rewinds it and a replay re-runs with it, and a modifier that lived outside the state would
+     * be applied during the original tick and not during the replay of it.
+     */
+    public final com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierGroup modifiers =
+            new com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierGroup();
 
     /**
      * This mover's slice of the named kind, created if it does not have one yet.
@@ -272,7 +305,9 @@ public final class MoveState {
         roll = other.roll;
         // deep, never by reference: a snapshot sharing move objects with the live state would have
         // the replay advance the very elapsed times it might need to restore from again
+        moveDirectionIntent.set(other.moveDirectionIntent);
         layered.copyFrom(other.layered);
+        modifiers.copyFrom(other.modifiers);
 
         if (blocks.length < other.blocks.length) {
             MoveStateBlock[] grown = new MoveStateBlock[other.blocks.length];
@@ -331,10 +366,20 @@ public final class MoveState {
      */
     public boolean matches(MoveState other) {
         if (!modeId.equals(other.modeId) || !velocity.equals(other.velocity, 0f)
-                || yaw != other.yaw || pitch != other.pitch || roll != other.roll) {
+                || yaw != other.yaw || pitch != other.pitch || roll != other.roll
+                || !moveDirectionIntent.equals(other.moveDirectionIntent, 0f)) {
             return false;
         }
         if (!sameLayered(layered, other.layered)) {
+            return false;
+        }
+        // ⚠️⚠️⚠️ And the modifiers, for the reason stated above about layered moves — the two
+        // lists have exactly the same standing. Left out, a client carrying a slow the server does
+        // not (or the other way round) compares as IDENTICAL, so the correction that would fix it
+        // is never sent and the body runs at the wrong speed for as long as the modifier lasts.
+        // It was left out once: `copyFrom` was updated and this was not, which is precisely the
+        // disagreement about "what a state is" that this javadoc warns against.
+        if (!modifiers.matches(other.modifiers)) {
             return false;
         }
         int width = Math.max(blocks.length, other.blocks.length);

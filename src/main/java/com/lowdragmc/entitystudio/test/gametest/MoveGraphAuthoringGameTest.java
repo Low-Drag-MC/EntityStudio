@@ -433,6 +433,136 @@ public final class MoveGraphAuthoringGameTest {
     }
 
     /**
+     * ⭐⭐⭐ <b>A vector state variable starts at the default it was declared with — all three
+     * components of it.</b>
+     *
+     * <p>An activation's starting state comes from one of two places and they have to agree. With
+     * no {@code Initial State} node anywhere, {@code CompiledMoveGraph.defaultState} is used, and
+     * that is built slot by slot — correct. With one, {@code OnStart} runs instead, and variables
+     * it has no node for fall back to their declared default there too.
+     *
+     * <p>⚠️⚠️⚠️ That fallback was <b>one float</b>, broadcast across the variable's width, so a
+     * vector declared {@code (1, 2, 3)} began at {@code (1, 1, 1)}. What makes it nasty is the
+     * trigger: the graph below is correct until somebody adds an {@code Initial State} node for
+     * {@code hops}, a completely unrelated scalar — that switches {@code push} onto the other path
+     * and changes its starting value, with nothing said anywhere.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aVectorStateVariableStartsAtItsWholeDeclaredDefault(GameTestHelper helper) {
+        MoveGraphDocument document = new MoveGraphDocument()
+                .mixMode(MoveMixMode.OVERRIDE_VELOCITY)
+                .duration(1f)
+                .declare(MoveGraphDocument.Var.of("push", VarType.VECTOR, 1f, 2f, 3f))
+                .declare(MoveGraphDocument.Var.of("hops", VarType.FLOAT, 0f));
+
+        CustomGraphModelImpl model = document.graph().graphModel;
+        // the proposal is simply the variable, so the first tick reports what it started at
+        NodeModel push = add(model, GetVariableEditorNodes.GetVector.class, -200, 0);
+        GraphAuthoring.setOption(push, "var", "push");
+        GraphAuthoring.wire(model, push, "out", proposalOf(model), "velocity");
+
+        // ⚠️⚠️ And it has to be written somewhere, or it is not STATE at all — `stateVariablesOf`
+        // decides that from what writes a variable, so a vector only ever read is a parameter and
+        // takes the (correct) parameter-defaults path. The first version of this test had no Set
+        // State node and passed with the defect in place, for exactly that reason.
+        NodeModel carry = add(model, MoveResultEditorNodes.SetStateVector.class, 60, 200);
+        GraphAuthoring.setOption(carry, "var", "push");
+        GraphAuthoring.wire(model, push, "out", carry, "value");
+
+        // ⚠️ An Initial State node for the OTHER variable. This is the whole trigger: it makes
+        // OnStart exist, which puts `push` on the fallback path without mentioning `push`.
+        NodeModel initial = add(model, MoveResultEditorNodes.InitialState.class, -200, 200);
+        GraphAuthoring.setOption(initial, "var", "hops");
+        GraphAuthoring.setInputConstant(initial, "value", 7f);
+
+        CompileReport report = new CompileReport();
+        CompiledMoveGraph graph = document.compile("es:test/vector_start", report);
+        assertTrue(helper, "it compiled: " + report.errors(), graph != null);
+
+        MoveEnv env = new MoveEnv();
+        env.moveGraphs = ref -> graph;
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(GraphLayeredMove.of(graph));
+        ProposedMove out = new ProposedMove();
+        group.generate(new MoveState(), input, env, new MoveSettings(), out);
+
+        assertTrue(helper, "it starts at the whole declared vector, got " + out.velocity,
+                Math.abs(out.velocity.x - 1f) < 1e-4f
+                        && Math.abs(out.velocity.y - 2f) < 1e-4f
+                        && Math.abs(out.velocity.z - 3f) < 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Is Finished, placed the way an author places it.</b>
+     *
+     * <p>{@code MoveGraphCompilerTest} covers what the compiler does with a {@code rule.result}
+     * node — by hand-building that node in IR. That is the right shape for a compiler test and it
+     * is exactly why this was missed: <b>no editor node emitted that id for a movement graph</b>.
+     * {@code RuleResultEditorNode} declares {@code graphTypes = TransitionRuleGraph.class} and
+     * {@code graphTypes} is an exact match, so Is Finished was absent from the node menu, and a
+     * feature that compiled, was documented and had a green test could not be authored at all.
+     *
+     * <h2>⚠️⚠️⚠️ The registry assertion is the one that catches it</h2>
+     *
+     * <p>The first version of this test only built and ran the graph, and it <b>passed with the
+     * defect deliberately put back</b> — {@code GraphAuthoring.addNode} instantiates a node class
+     * directly and never consults {@code graphTypes}, so a test that authors through it proves the
+     * compiler works and says nothing about whether an author could have placed the node. Checking
+     * {@code MoveGraph.NODE_REGISTRY} is checking the list the node menu is actually built from,
+     * which is the thing that was wrong.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAuthoredIsFinishedNodeEndsTheMove(GameTestHelper helper) {
+        // ⭐ First: an author can actually reach it. This is the assertion the defect fails.
+        assertTrue(helper, "Is Finished is in the movement graph's node menu",
+                com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph.NODE_REGISTRY
+                        .getNodeClasses().contains(MoveResultEditorNodes.IsFinished.class));
+
+        MoveGraphDocument document = new MoveGraphDocument()
+                .mixMode(MoveMixMode.OVERRIDE_VELOCITY)
+                .duration(10f)                       // long, so only the condition can end it
+                .declare(MoveGraphDocument.Var.of("stop", VarType.FLOAT, 0f));
+
+        CustomGraphModelImpl model = document.graph().graphModel;
+        GraphAuthoring.setInputConstant(proposalOf(model), "velocity", 0f);
+
+        // finished = stop > 0.5, with `stop` a parameter the caller sets
+        NodeModel stop = add(model, GetVariableEditorNodes.GetFloat.class, -200, 0);
+        GraphAuthoring.setOption(stop, "var", "stop");
+        NodeModel greater = add(model, ExprEditorNodes.Gt.class, -40, 0);
+        GraphAuthoring.wire(model, stop, "out", greater, "a");
+        GraphAuthoring.setInputConstant(greater, "b", 0.5f);
+        NodeModel finished = add(model, MoveResultEditorNodes.IsFinished.class, 140, 0);
+        GraphAuthoring.wire(model, greater, "out", finished, "in");
+
+        CompileReport report = new CompileReport();
+        CompiledMoveGraph graph = document.compile("es:test/is_finished", report);
+        assertTrue(helper, "it compiled: " + report.errors(), graph != null);
+
+        MoveEnv env = new MoveEnv();
+        env.moveGraphs = ref -> graph;
+        MoveInput input = new MoveInput();
+        input.dt = 0.05f;
+        MoveSettings settings = new MoveSettings();
+        MoveState state = new MoveState();
+
+        GraphLayeredMove running = GraphLayeredMove.of(graph);
+        assertTrue(helper, "with the condition false it keeps going",
+                !running.isFinished(state, input, env, settings));
+
+        GraphLayeredMove ending = GraphLayeredMove.of(graph);
+        assertTrue(helper, "the graph declares the parameter", ending.setParameter("stop", 1f));
+        assertTrue(helper, "and with it true the move is over, well inside its 10s duration",
+                ending.isFinished(state, input, env, settings));
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐⭐ <b>A parameter's declared default reaches the pin that sends it.</b>
      *
      * <p>The defect this pins down was invisible in every way a defect can be. {@code Queue
@@ -470,6 +600,53 @@ public final class MoveGraphAuthoringGameTest {
                     0.75f, ((Number) declared.get(1).declaredDefault()).floatValue(), 1e-4f);
             assertEq(helper, "the same for the first one", 2.5f,
                     ((Number) declared.getFirst().declaredDefault()).floatValue(), 1e-4f);
+        } finally {
+            PrefabAssets.installServer(previous);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A declared default has to arrive as the type of the pin it is going on.</b>
+     *
+     * <p>The two sides of that are derived differently and do not agree by construction: the pin's
+     * type comes from the variable's <b>kind</b> ({@code EsTypeHandles.forVarType} gives a boolean
+     * a {@code BOOL} pin) and the default came from its <b>width</b>, which is 1 for a boolean just
+     * as it is for a float. So a bool parameter got a {@code Float} default on a checkbox, and the
+     * toolkit accepts a mismatched default without a word.
+     *
+     * <p>⚠️ Covered here rather than left to the float case because floats are the only kind any
+     * example currently declares — the mismatch is invisible until somebody authors the first bool,
+     * which is exactly when nobody will be looking for it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDeclaredDefaultArrivesAsThePinsOwnType(GameTestHelper helper) {
+        MoveGraphDocument document = new MoveGraphDocument()
+                .mixMode(MoveMixMode.ADDITIVE_VELOCITY)
+                .duration(1f)
+                .declare(MoveGraphDocument.Var.of("enabled", VarType.BOOL, 1f))
+                .declare(MoveGraphDocument.Var.of("push", VarType.VECTOR, 1f, 2f, 3f));
+        GraphAuthoring.setInputConstant(proposalOf(document.graph().graphModel), "velocity", 0f);
+
+        CompileReport report = new CompileReport();
+        CompiledMoveGraph graph = document.compile(HANDOVER_REF, report);
+        assertTrue(helper, "it compiled: " + report.errors(), graph != null);
+
+        PrefabAssets.Resolver previous = PrefabAssets.server();
+        PrefabAssets.installServer(new HandoverResolver(graph));
+        try {
+            var declared = com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets
+                    .parameters(HANDOVER_REF, "");
+            assertEq(helper, "both are mirrored", 2, declared.size());
+            assertTrue(helper, "a bool default is a Boolean, not a Float, got "
+                            + declared.getFirst().declaredDefault(),
+                    declared.getFirst().declaredDefault() instanceof Boolean flag && flag);
+            assertTrue(helper, "and a vec3 default is the whole vector, got "
+                            + declared.get(1).declaredDefault(),
+                    declared.get(1).declaredDefault() instanceof org.joml.Vector3f v
+                            && Math.abs(v.x - 1f) < 1e-4f && Math.abs(v.y - 2f) < 1e-4f
+                            && Math.abs(v.z - 3f) < 1e-4f);
         } finally {
             PrefabAssets.installServer(previous);
         }
@@ -640,7 +817,7 @@ public final class MoveGraphAuthoringGameTest {
             ESGameTestHelpers.tick(pig);
             heights.add(pig.getY());
             MovementComponent lent = DrivenEntities.drivingMover(pig);
-            carrying.add(lent != null && lent.hasLayeredMovesForTest());
+            carrying.add(lent != null && lent.hasLayeredMoves());
         }
 
         // the descent: from the peak until it is back on the ground

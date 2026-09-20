@@ -155,7 +155,9 @@ public final class LayeredMoveGroup {
     public boolean cancel(LayeredMoveType<?> type) {
         // ⚠️ A move that has not started yet simply goes: it produced nothing, so it has nothing to
         // leave behind, and running it through the flush would hand the body a finish velocity for
-        // a move that never moved it.
+        // a move that never moved it. Unreal cancels queued moves the same way and says so where it
+        // processes the requests — "Only removing active ones because queued ones were cancelled at
+        // the time the request was added" (LayeredMove.cpp:394).
         boolean any = queued.removeIf(move -> move.type() == type);
         for (int i = 0; i < moves.size(); i++) {
             LayeredMove move = moves.get(i);
@@ -207,7 +209,8 @@ public final class LayeredMoveGroup {
      */
     public MoveMixMode generate(MoveState state, MoveInput input, MoveEnv env,
                                 MoveSettings settings, ProposedMove out) {
-        flush(state, input, env, settings);
+        LayeredMove.Context context = contextOf(state, env, settings);
+        flush(state, input, env, settings, context);
         if (moves.isEmpty()) {
             return null;
         }
@@ -218,6 +221,18 @@ public final class LayeredMoveGroup {
         MoveMixMode combined = null;
         for (int i = 0; i < moves.size(); i++) {
             LayeredMove move = moves.get(i);
+            // ⭐⭐ The move's first tick, and the only moment it may read the world — see
+            // LayeredMove.onStart.
+            //
+            // ⚠️ `elapsed` is the test rather than a separate "started" flag, and that is not
+            // shorthand: elapsed is ALREADY replicated and rolled back. A replay resuming from a
+            // snapshot taken mid-move arrives here with a non-zero elapsed and correctly does not
+            // start it again; one resuming from before the move ran arrives at zero and correctly
+            // does. A second flag saying the same thing is a second thing to keep in step, and
+            // rollback is exactly where the two would drift apart.
+            if (move.elapsed == 0f) {
+                move.onStart(context);
+            }
             scratch.reset();
             boolean contributed = move.generateMove(state, input, env, settings, scratch);
             move.elapsed += input.dt;
@@ -247,16 +262,36 @@ public final class LayeredMoveGroup {
      */
     private MoveMixMode mix(LayeredMove move, MoveMixMode combined, ProposedMove out) {
         MoveMixMode mode = move.mixMode;
-        boolean alreadyOverridden = combined != null && combined.overridesVelocity();
+        // ⚠️⚠️ Direction intent has its OWN rule, which is not the mix mode's — Unreal's
+        // MixLayeredMove takes it whenever the move has some, the combination is not a full
+        // override, and this move is at least as important as the best so far. So a move that
+        // merely adds velocity can still say which way the body is trying to go, which is the
+        // point of the quantity: it is about the character's decision, not about the arithmetic.
+        if (move.priority >= highestPriority && combined != MoveMixMode.OVERRIDE_ALL
+                && scratch.hasDirectionIntent) {
+            out.directionIntent.set(scratch.directionIntent);
+            out.hasDirectionIntent = true;
+        }
+        // ⚠️⚠️⚠️ ONLY the two full overrides block an additive layer, which is Unreal's gate
+        // verbatim: `MixMode != OverrideVelocity && MixMode != OverrideAll`. Asking
+        // `overridesVelocity()` instead swept in OVERRIDE_EXCEPT_VERTICAL_VELOCITY — and that is
+        // the mix mode every MontageRootMotionMove uses, so a character playing an attack with
+        // root motion silently absorbed every knockback, wind volume and conveyor pushing it.
+        // Nothing threw; the push just did not happen.
+        boolean alreadyOverridden = combined == MoveMixMode.OVERRIDE_VELOCITY
+                || combined == MoveMixMode.OVERRIDE_ALL;
         if (mode == MoveMixMode.ADDITIVE_VELOCITY) {
             if (alreadyOverridden) {
                 return combined;   // skipped, not layered on top — see the note above
             }
             // `out` was reset before the first contribution, so adding is right for that one too
             out.velocity.add(scratch.velocity);
-            out.angularYaw += scratch.angularYaw;
-            out.angularPitch += scratch.angularPitch;
-            out.angularRoll += scratch.angularRoll;
+            if (scratch.hasAngularVelocity) {
+                out.angularYaw += scratch.angularYaw;
+                out.angularPitch += scratch.angularPitch;
+                out.angularRoll += scratch.angularRoll;
+                out.hasAngularVelocity = true;
+            }
             if (scratch.requestedMode != null) {
                 out.requestMode(scratch.requestedMode, scratch.remainingDt);
             }
@@ -267,10 +302,22 @@ public final class LayeredMoveGroup {
             return combined;
         }
         out.velocity.set(scratch.velocity);
-        if (mode.overridesEverything()) {
+        // ⚠️⚠️⚠️ EVERY override takes the angular velocity, not only OVERRIDE_ALL. Unreal's
+        // EMoveMixMode::OverrideVelocity is documented as "Velocity (linear AND angular) should
+        // override others" and all four of its mixing branches assign it.
+        //
+        // Gated on OVERRIDE_ALL, an author who picked "Override Velocity" on a movement graph and
+        // wired up Angular Yaw had the turn silently dropped and watched the mode turn the body
+        // its own way instead. It survived because the only override-mixing move that existed,
+        // MontageRootMotionMove, is deliberately built to produce no angular velocity — so the
+        // one consumer could not see the hole. MoveGraphResult can.
+        // ⚠️ Only a move that HAS a turn overrides one — see ProposedMove.hasAngularVelocity. A
+        // root motion move produces none, and taking its zero was "hold right, roll, snap back".
+        if (scratch.hasAngularVelocity) {
             out.angularYaw = scratch.angularYaw;
             out.angularPitch = scratch.angularPitch;
             out.angularRoll = scratch.angularRoll;
+            out.hasAngularVelocity = true;
         }
         if (scratch.requestedMode != null) {
             out.requestMode(scratch.requestedMode, scratch.remainingDt);
@@ -295,6 +342,43 @@ public final class LayeredMoveGroup {
      * property worth having and the reason both branches update the running answer rather than
      * short-circuiting on the first override seen.
      */
+    /**
+     * The frame handed to {@code onStart}/{@code onEnd}.
+     *
+     * <p>Rebuilt only when one of the three changes identity — once per mover in practice rather
+     * than once per tick, for the reason the scratch buffers above exist.
+     */
+    private LayeredMove.Context contextOf(MoveState state, MoveEnv env, MoveSettings settings) {
+        if (context == null || contextState != state || contextEnv != env
+                || contextSettings != settings) {
+            contextState = state;
+            contextEnv = env;
+            contextSettings = settings;
+            context = new LayeredMove.Context() {
+                @Override
+                public MoveState state() {
+                    return contextState;
+                }
+
+                @Override
+                public MoveEnv env() {
+                    return contextEnv;
+                }
+
+                @Override
+                public MoveSettings settings() {
+                    return contextSettings;
+                }
+            };
+        }
+        return context;
+    }
+
+    private LayeredMove.Context context;
+    private MoveState contextState;
+    private MoveEnv contextEnv;
+    private MoveSettings contextSettings;
+
     private boolean winsOverride(LayeredMove move) {
         if (move.priority > highestPriority) {
             highestPriority = move.priority;
@@ -351,7 +435,8 @@ public final class LayeredMoveGroup {
      * did not collect its {@link FinishVelocity}, so a <b>cut</b> montage left the body coasting on
      * the clip's last velocity. See {@link #queued}.
      */
-    private void flush(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings) {
+    private void flush(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+                       LayeredMove.Context context) {
         moves.removeIf(move -> {
             // ⚠️ With the frame, not without: a move whose ending is a rule rather than a duration
             // is being asked before anything has generated this tick, so its own cached view of the
@@ -359,10 +444,19 @@ public final class LayeredMoveGroup {
             if (!move.cancelRequested && !move.isFinished(state, input, env, settings)) {
                 return false;
             }
+            // ⭐ Gather, then tell it. Unreal's order in the same place, for both the cancelled and
+            // the finished sweep: GatherResidualVelocitySettings(Move, ...) and then
+            // Move->EndMove(MoverComp, SimBlackboard, CurrentSimTimeMs) (LayeredMove.cpp:398-408,
+            // 424-434). The hook is presentation and bookkeeping; what the simulation reads is the
+            // FinishVelocity, which is why it is collected first and not from inside the hook.
             gatherFinishVelocity(move);
+            move.onEnd(context);
             return true;
         });
         if (!queued.isEmpty()) {
+            // ⚠️ onStart is NOT fired here, unlike Unreal's StartMove on this same path: ours keys
+            // off `elapsed == 0` in the generate loop instead, because that marker is replicated
+            // and rolled back and a hook fired here would not be. See the note there.
             moves.addAll(queued);
             queued.clear();
         }
@@ -492,6 +586,7 @@ public final class LayeredMoveGroup {
     }
 
     public void read(ESStateIn in) {
+        List<LayeredMove> list = moves;
         moves.clear();
         queued.clear();
         int count = in.varInt();
@@ -499,7 +594,7 @@ public final class LayeredMoveGroup {
             int index = in.varInt();
             byte[] raw = in.bytes();
             LayeredMoveType<?> type = LayeredMoves.byIndex(index);
-            if (type == null || moves.size() >= MAX_MOVES) {
+            if (type == null || list.size() >= MAX_MOVES) {
                 // Skipped rather than fatal: the frame told us its length precisely so the rest of
                 // the group still decodes. But said out loud, because an unresolved index is a bug
                 // now that LayeredMoves.bootstrap guarantees both ends registered the same list —
@@ -510,7 +605,7 @@ public final class LayeredMoveGroup {
             }
             LayeredMove move = type.create();
             move.read(ESStateBytes.reading(raw));
-            moves.add(move);
+            list.add(move);
         }
     }
 
@@ -526,6 +621,7 @@ public final class LayeredMoveGroup {
     }
 
     public void readIds(ESStateIn in) {
+        List<LayeredMove> list = moves;
         moves.clear();
         queued.clear();
         int count = in.varInt();
@@ -533,12 +629,12 @@ public final class LayeredMoveGroup {
             String id = in.utf();
             byte[] raw = in.bytes();
             LayeredMoveType<?> type = LayeredMoves.byId(id);
-            if (type == null || moves.size() >= MAX_MOVES) {
+            if (type == null || list.size() >= MAX_MOVES) {
                 continue;
             }
             LayeredMove move = type.create();
             move.read(ESStateBytes.reading(raw));
-            moves.add(move);
+            list.add(move);
         }
     }
 

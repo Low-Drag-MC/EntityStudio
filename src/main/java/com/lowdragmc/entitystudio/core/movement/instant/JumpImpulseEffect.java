@@ -1,0 +1,99 @@
+package com.lowdragmc.entitystudio.core.movement.instant;
+
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+
+/**
+ * <b>A kick straight up, once</b> — Unreal's {@code FJumpImpulseEffect}.
+ *
+ * <p>⚠️ It <b>replaces</b> the vertical component rather than adding to it, which is Unreal's
+ * behaviour and the one that makes a jump feel like a jump: a body already falling at 8 blocks a
+ * second would otherwise get a jump that barely showed, and the same button would do different
+ * things depending on when it was pressed. Horizontal motion is untouched, so a running jump keeps
+ * its run.
+ *
+ * <p>For "add to whatever it is doing", that is {@link ApplyVelocityEffect} with
+ * {@code additive = true} — the distinction is Unreal's and worth keeping, because the two read
+ * identically at the call site and behave differently on a body that is already moving.
+ *
+ * <h2>⚠️⚠️⚠️ It puts the body into the air mode, and that is not optional</h2>
+ *
+ * <p>A walking mode is entitled to assume it is on the ground and to zero the vertical speed, and
+ * it does — on the same tick, before anything moves. So an impulse that did not change the mode
+ * would do <b>nothing at all</b> to a body standing on the ground.
+ *
+ * <p>Unreal does exactly this, in {@code FJumpImpulseEffect::ApplyMovementEffect}:
+ * {@code OutputState.MovementMode = CommonSettings->AirMovementModeName;}, written before the
+ * velocity.
+ *
+ * <p>⚠️ This javadoc previously claimed the opposite — that Unreal left the mode alone and its
+ * callers changed it — and told authors to reach for {@link ApplyVelocityEffect} instead. That was
+ * wrong, and the way it got written is worth remembering: a GameTest queued this on a standing
+ * body, measured nothing, and the empty reading was explained away as "Unreal is like this too"
+ * instead of being read as the defect it was. The test had found the bug.
+ */
+public final class JumpImpulseEffect extends InstantMoveEffect {
+
+    public static final InstantMoveEffectType<JumpImpulseEffect> TYPE =
+            InstantMoveEffects.register("es:jump_impulse", JumpImpulseEffect::new);
+
+    /** Blocks per second, up. */
+    public float upwardsSpeed;
+
+    /**
+     * Which mode a jumping body belongs in — Unreal's {@code AirMovementModeName}, which it reads
+     * off the shared settings for the same reason this is a field: a mover whose air mode is not
+     * the stock one (a glider, a swimmer surfacing) still has to be able to jump.
+     */
+    public String airMode = MovementModes.FALLING;
+
+    public JumpImpulseEffect() {
+    }
+
+    public static JumpImpulseEffect of(float upwardsSpeed) {
+        JumpImpulseEffect effect = new JumpImpulseEffect();
+        effect.upwardsSpeed = upwardsSpeed;
+        return effect;
+    }
+
+    /** Sends it into a mode other than the stock air one. Blank leaves the mode alone. */
+    public JumpImpulseEffect into(String airMode) {
+        this.airMode = airMode == null ? "" : airMode;
+        return this;
+    }
+
+    @Override
+    public InstantMoveEffectType<?> type() {
+        return TYPE;
+    }
+
+    @Override
+    public boolean apply(MoveState state, Context context) {
+        // ⚠️ The mode FIRST, as Unreal writes it first: the velocity below means nothing to a
+        // walking mode, which zeroes it on the same tick before anything moves.
+        if (!airMode.isEmpty()) {
+            state.modeId = airMode;
+        }
+        state.velocity.y = upwardsSpeed;
+        return true;
+    }
+
+    @Override
+    public void write(ESStateOut out) {
+        out.f32(upwardsSpeed);
+        out.utf(airMode);
+    }
+
+    @Override
+    public void read(ESStateIn in) {
+        upwardsSpeed = in.f32();
+        airMode = in.utf();
+    }
+
+    @Override
+    public InstantMoveEffect copy() {
+        return of(upwardsSpeed).into(airMode);
+    }
+}

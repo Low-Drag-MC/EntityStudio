@@ -123,6 +123,58 @@ class MontageRootMotionMoveTest {
         return group.generate(state, input, env, settings, out);
     }
 
+    /** A clip that travels and also turns — the shape the importer does not produce yet. */
+    static Clip turning(String name, float x, float yawRadians) {
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, x, 0f, 0f});
+        float half = yawRadians * 0.5f;
+        Track spin = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR,
+                new float[]{0f, 1f},
+                new float[]{0f, 0f, 0f, 1f, 0f, (float) Math.sin(half), 0f, (float) Math.cos(half)});
+        return new Clip(name, 1f, false, new Track[0], Clip.NO_NOTIFIES,
+                new RootMotionTrack(travel, spin, 1f)).withRootMotionEnabled(true);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A clip with no heading does not claim the body's turning.</b>
+     *
+     * <p>Reported from a world: hold a direction, roll, and the body snaps back when the roll
+     * ends. This move mixes as an override, so once the mixer was corrected to Unreal's rule — an
+     * override carries its angular velocity — it became an override proposing <b>zero</b> turn,
+     * and it erased the turn the walking mode had proposed toward the held direction.
+     *
+     * <p>⚠️⚠️ Unreal never hits this because its root motion always carries a rotation. Ours does
+     * not yet: {@code RootMotionTrack} records that the importer passes null for the yaw curve
+     * until a swing-twist decomposition lands. So the move has to be able to say "no opinion",
+     * which is what {@code ProposedMove.hasAngularVelocity} is for.
+     */
+    @Test
+    void aClipWithNoHeadingLeavesTheTurningToTheMode() {
+        Clip straight = lunge("straight", 4f, true);
+        Montage asset = montage(straight);
+        env.assets = library(asset, straight);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
+
+        generate(group, 0.05f);
+        assertFalse(out.hasAngularVelocity,
+                "a clip that does not turn must not propose a turn — not even a zero one");
+    }
+
+    /** And one that does carry a heading owns it, which is Unreal's behaviour. */
+    @Test
+    void aClipWithAHeadingTurnsTheBody() {
+        Clip spinning = turning("spinning", 0f, (float) Math.PI * 0.5f);
+        Montage asset = montage(spinning);
+        env.assets = library(asset, spinning);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
+
+        generate(group, 0.05f);
+        assertTrue(out.hasAngularVelocity, "this one really does turn");
+        assertTrue(Math.abs(out.angularYaw) > 1f, "and by a real amount, got " + out.angularYaw);
+    }
+
     @Test
     void theClipsTravelBecomesAVelocityTurnedIntoTheBodysFacing() {
         Clip lunge = lunge("lunge", 4f, true);

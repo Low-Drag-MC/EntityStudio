@@ -6,7 +6,12 @@ import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.movement.InstantEffectIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
+import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
+import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
@@ -749,6 +754,209 @@ public abstract class MovementComponent extends ESComponent
     private boolean montageRequested;
 
     /**
+     * <b>Queues an instant movement effect</b> — Unreal's {@code QueueInstantMovementEffect}, and
+     * the thing to reach for instead of the {@code addImpulse} neither engine has.
+     *
+     * <p>Takes effect on the <b>next</b> tick this mover simulates, once, and is then gone.
+     *
+     * <h2>⚠️ Two routes, and the caller does not choose</h2>
+     *
+     * <p>On the predicting owner it rides the request stream, so the owner's tick, the server's
+     * simulation of that same request and any replay of it all apply it at the same point — see
+     * {@link InstantEffectIntentBlock}, which is the whole reason this is not a setter. On an
+     * authority it goes into a local queue that the next {@link #solve} drains, because there is no
+     * request to ride and none is needed: the authority is the only copy simulating.
+     *
+     * <p>⚠️⚠️ A proxy answers <b>false</b> and queues nothing. It does not simulate its own
+     * movement, so an effect applied there would be overwritten by the next packet — and worse,
+     * under {@link ProxyNetworkLod#FORWARD_PREDICT} it would be applied twice, once locally and
+     * once in the state that arrives.
+     *
+     * @return whether it was queued anywhere
+     */
+    public boolean queueInstantEffect(InstantMoveEffect effect) {
+        if (effect == null) {
+            return false;
+        }
+        if (role == MovementRole.SIMULATED) {
+            return false;
+        }
+        if (role == MovementRole.AUTONOMOUS && !producers().isEmpty()) {
+            return instantRequest.add(effect);
+        }
+        return pendingInstantEffects.add(effect);
+    }
+
+    /**
+     * <b>Queues a movement modifier</b> — Unreal's {@code QueueMovementModifier}. It becomes
+     * active at the start of the next tick and lasts for its duration.
+     *
+     * <p>⚠️⚠️ Unlike {@link #queueInstantEffect} this does <b>not</b> ride the request stream, and
+     * the difference is worth stating. An instant effect is an <i>event</i> on one tick, so which
+     * tick it lands on is the whole question and the request is what pins it down. A modifier is
+     * <i>state</i> — it lives in {@link MoveState#modifiers}, which replicates and rolls back like
+     * anything else there — so the server queues it, it arrives in the state, and a predicting
+     * client replays with it because it was in the snapshot the replay started from.
+     *
+     * <p>So this is the authority's call to make. A client queueing one locally would have it
+     * removed by the next correction, which is the honest behaviour: the server decides who is
+     * slowed.
+     *
+     * @return the handle to cancel it with, or {@link MovementModifier#NO_HANDLE} if it was refused
+     */
+    public int queueModifier(MovementModifier modifier) {
+        int handle = state.modifiers.queue(modifier);
+        if (handle != MovementModifier.NO_HANDLE) {
+            markStateDirty();
+        }
+        return handle;
+    }
+
+    /** Ends the modifier with this handle — Unreal's {@code CancelModifierFromHandle}. */
+    public boolean cancelModifier(int handle) {
+        boolean cancelled = state.modifiers.cancel(handle);
+        if (cancelled) {
+            markStateDirty();
+        }
+        return cancelled;
+    }
+
+    /** Ends every modifier carrying {@code tag} — Unreal's {@code CancelModifiersByTag}. */
+    public boolean cancelModifiersByTag(String tag) {
+        boolean cancelled = state.modifiers.cancelByTag(tag);
+        if (cancelled) {
+            markStateDirty();
+        }
+        return cancelled;
+    }
+
+    /** What a modifier's start/end event may reach. */
+    private MovementModifier.Context modifierContext() {
+        if (modifierContext == null) {
+            modifierContext = () -> state;
+        }
+        return modifierContext;
+    }
+
+    @Nullable
+    private MovementModifier.Context modifierContext;
+
+    /**
+     * <b>Asks this body to enter a movement mode on its next tick</b> — Unreal's
+     * {@code QueueNextMode}.
+     *
+     * <p>⚠️ A request, not a lock: the transition rules still run afterwards and may disagree. See
+     * {@code ChangeModeEffect}, which is what this queues — changing the mode is on the instant
+     * effect channel because that is where Unreal says it belongs ("Common uses would be for
+     * Teleporting, changing Movement Modes directly, one time force application"), and because it
+     * gets prediction and rollback for free by being there.
+     *
+     * @param reenter run {@code onExit}/{@code onEnter} even if the body is already in that mode
+     * @return whether it was queued — false on a proxy, which does not simulate its own movement
+     */
+    public boolean queueNextMode(String modeId, boolean reenter) {
+        return queueInstantEffect(ChangeModeEffect.to(modeId).reentering(reenter));
+    }
+
+    public boolean queueNextMode(String modeId) {
+        return queueNextMode(modeId, false);
+    }
+
+    /** What {@link #queueInstantEffect} was asked for, until a gather takes it onto a request. */
+    private final InstantEffectIntentBlock instantRequest = new InstantEffectIntentBlock();
+    /** The authority's own queue, for a mover with no request stream to ride. */
+    private final InstantEffectQueue pendingInstantEffects = new InstantEffectQueue();
+
+    /** Whether anything is waiting to ride the next request — read by {@link #gatherInput}. */
+    boolean hasInstantEffectRequest() {
+        return !instantRequest.isEmpty();
+    }
+
+    /** Hands the queued effects to the request being built, and empties the holding queue. */
+    void drainInstantEffectRequest(InstantEffectIntentBlock into) {
+        into.effects.drainFrom(instantRequest.effects);
+    }
+
+    /**
+     * Applies whatever this tick is carrying, before the solver runs.
+     *
+     * <p>⚠️⚠️⚠️ Both sources, and in this order. The request's effects come first because they are
+     * part of what the tick <i>is</i> — every copy simulating this tick has them — while the local
+     * queue is this copy's own and exists only where there is no request stream. A mover is never
+     * both, so the order is about being obviously right rather than about a case that happens.
+     *
+     * <p>⭐ Unreal re-reads the mode after applying, because an effect may have changed it
+     * ({@code UpdateWorkingStateFromSyncState}). We get that for free: {@code MoveSolver.step}
+     * reads {@code state.modeId} at the top of its own loop, which is after this.
+     */
+    private void applyInstantEffects(MoveInput input, MoveExecutor executor) {
+        InstantEffectIntentBlock carried = input.peekIntentBlock(InstantEffectIntentBlock.TYPE);
+        boolean any = carried != null && !carried.isEmpty();
+        if (!any && pendingInstantEffects.isEmpty()) {
+            return;
+        }
+        // ⚠️ Remembered so the hooks can be fired below: an effect changes the mode by WRITING
+        // `state.modeId`, which skips onExit/onEnter — see MoveSolver.enterModeAfterWrite.
+        String wasMode = state.modeId;
+        InstantMoveEffect.Context context = instantContext(executor);
+        if (any) {
+            // ⚠️ A COPY is applied, and the request's own queue is left alone: the request is
+            // replayed, so consuming it here would make the second run of a corrected tick a tick
+            // in which the effect never happened.
+            scratchInstantEffects.copyFrom(carried.effects);
+            scratchInstantEffects.applyAll(state, context);
+        }
+        if (!pendingInstantEffects.isEmpty()) {
+            pendingInstantEffects.applyAll(state, context);
+        }
+        // ⚠️ A re-entry is asked for explicitly because the before/after comparison cannot see it.
+        MoveSolver.enterModeAfterWrite(state, modes(),
+                reenterModeRequested ? null : wasMode, reenterModeRequested);
+        reenterModeRequested = false;
+        markStateDirty();
+    }
+
+    /** Set by {@code InstantMoveEffect.Context.reenterMode} for the duration of one apply pass. */
+    private boolean reenterModeRequested;
+
+    private final InstantEffectQueue scratchInstantEffects = new InstantEffectQueue();
+
+    /** The narrow view an effect gets of the world — see {@link InstantMoveEffect.Context}. */
+    private InstantMoveEffect.Context instantContext(MoveExecutor executor) {
+        if (instantContext == null || instantContextFor != executor) {
+            instantContextFor = executor;
+            IMovementTarget aimed = executor instanceof IMovementTarget targeted ? targeted : null;
+            instantContext = new InstantMoveEffect.Context() {
+                @Override
+                public boolean teleportTo(double x, double y, double z) {
+                    return aimed != null && aimed.teleportResolved(x, y, z);
+                }
+
+                @Override
+                public void reenterMode() {
+                    reenterModeRequested = true;
+                }
+
+                @Override
+                public MoveEnv env() {
+                    return env;
+                }
+
+                @Override
+                public MoveSettings settings() {
+                    return settings;
+                }
+            };
+        }
+        return instantContext;
+    }
+
+    @Nullable
+    private MoveExecutor instantContextFor;
+    @Nullable
+    private InstantMoveEffect.Context instantContext;
+
+    /**
      * Honours the request's {@link MontageMoveIntentBlock}, before the step that will run the move.
      *
      * <p>Here and nowhere earlier, because this is the one place every way of simulating a tick
@@ -1401,6 +1609,11 @@ public abstract class MovementComponent extends ESComponent
             montageRequest.reset();
             montageRequested = false;
         }
+        if (hasInstantEffectRequest()) {
+            // the same "once, on this request" rule: an effect is an event, and a tick that does
+            // not carry one is a tick in which nothing was asked for
+            drainInstantEffectRequest(intentBuilder.block(InstantEffectIntentBlock.TYPE));
+        }
         if (intentBuilder.touched()) {
             orientation.apply(intentBuilder, settings);
         }
@@ -1959,7 +2172,7 @@ public abstract class MovementComponent extends ESComponent
         lerpYRot = yRot;
         lerpSteps = Math.max(1, steps);
         notePositionReplicated();
-        if (predictingItsOwnArc()) {
+        if (predictingItsOwnArc() && agreesWithPrediction(entity, x, y, z)) {
             // ⚠️⚠️⚠️ Deliberately NOT taken. This packet describes where the body was when the
             // server sent it — one update interval ago — and this copy has been computing the same
             // arc forward from the last one. Taking the position would drag it BACK to that moment,
@@ -1971,10 +2184,10 @@ public abstract class MovementComponent extends ESComponent
             // exactly wrong when the prediction was merely NEWER. The two cases are the same
             // arithmetic and opposite intentions.
             //
-            // ⭐ So the packet reconciles rather than overrides — Unreal's forward-predicted proxy,
-            // where authority state is compared against the frame it belongs to instead of being
-            // written over the current one. What bounds the drift is not a tolerance anybody had to
-            // pick: a layered move ends, and the next packet after it lands normally.
+            // ⭐ Unreal's forward-predicted proxy: authority state is compared against the frame it
+            // belongs to rather than written over the current one. `agreesWithPrediction` is the
+            // comparison — without it this is not a reconcile, it is a refusal, which is a
+            // different and much worse thing. See that method.
             return;
         }
         double wasX = entity.getX();
@@ -2000,6 +2213,92 @@ public abstract class MovementComponent extends ESComponent
                 && proxyNetworkLod == ProxyNetworkLod.FORWARD_PREDICT
                 && hasLayeredMoves();
     }
+
+    /**
+     * <b>Whether the server's position is close enough to this copy's to be the one it already
+     * predicted</b> — and therefore safe to drop.
+     *
+     * <h2>⚠️⚠️⚠️ Why refusing needs a test at all</h2>
+     *
+     * <p>Without one, "a predicted proxy declines the packet" has <b>no bound whatsoever</b>, and
+     * the three that look like they would catch it do not:
+     * {@link #notePositionReplicated} is called before the refusal, so {@code sinceAuthoritative}
+     * is reset by a packet that was then thrown away, and both {@code MAX_DRIFT_TICKS} and
+     * {@code ForwardPredictBackend.MAX_PREDICTED_TICKS} count ticks since a packet <i>arrived</i>.
+     * Packets keep arriving. So every one of those bounds sits at zero for as long as a layered
+     * move runs, and a body whose prediction has gone wrong — a block this copy has and the server
+     * does not, a montage that started a tick apart, a move nothing ever ends — can never be put
+     * back. A refusal with no test is not Unreal's forward predict; it is a client that has stopped
+     * listening.
+     *
+     * <h2>The two bounds, and why each is needed</h2>
+     *
+     * <p><b>Distance</b>, scaled by how fast the body is going. A correct prediction is not at the
+     * packet's position and is not supposed to be: the packet is an update interval old, so the
+     * honest expectation is that this copy is <i>ahead</i> of it by roughly that many ticks of
+     * travel. {@code deltaMovement} is what a tick of travel currently measures, so the allowance
+     * is derived from the body rather than picked — a knock-up moving 0.7 a tick may legitimately
+     * be a couple of blocks ahead, and a montage creeping 0.03 a tick may not.
+     *
+     * <p><b>Time</b>, as a floor under the whole thing. The distance test compares against the
+     * body's <i>current</i> speed, and a prediction that has gone wrong slowly — or gone wrong
+     * while stopped — can sit just inside it indefinitely. Re-anchoring every
+     * {@link #MAX_REFUSED_POSITIONS} packets means the error is bounded by construction and not by
+     * a threshold being well chosen, which is the property that matters for something nobody will
+     * look at again.
+     *
+     * <p>⭐ Both outcomes are smooth: taking the packet goes through
+     * {@link #noteVisualDisplacement}, so the simulation snaps and only the drawing eases.
+     */
+    private boolean agreesWithPrediction(Entity entity, double x, double y, double z) {
+        double dx = entity.getX() - x;
+        double dy = entity.getY() - y;
+        double dz = entity.getZ() - z;
+        return mayKeepPrediction(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * Whether a prediction that far from the packet may still be preferred to it.
+     *
+     * <h2>⚠️⚠️⚠️ This is a safety valve, NOT a reconcile — read before tightening it</h2>
+     *
+     * <p>A forward-predicted proxy is <b>supposed</b> to disagree with the packet: the packet is an
+     * update interval old, so a correct prediction is ahead of it by exactly that much travel.
+     * There is therefore no threshold on the <i>current</i> gap that separates "predicted well"
+     * from "predicted wrong" — both look the same from here, and that is not a tuning problem, it
+     * is missing information.
+     *
+     * <p>Three tighter rules were built and measured on {@code es_mp_proxy_arc}, watcher-side,
+     * biggest single-frame step (lower is smoother; refusing everything scores <b>0.09</b>):
+     *
+     * <pre>{@code   take a packet every 5              1.66 / 1.61 / 1.16   worse than not predicting
+     *   gap vs entity deltaMovement × 4    1.48 / 1.55 / 0.12
+     *   gap vs mover velocity × 4          1.08 / 1.88 / 1.34   and a check went red }</pre>
+     *
+     * <p>Every one of them is a <b>backwards</b> jerk, because every packet taken is a body put
+     * back where it was an interval ago. So the allowance is set far outside anything an ordinary
+     * arc produces — a knock-up leads by about 1.5 blocks at its fastest — and catches only the
+     * case it is really for: a prediction that has genuinely come off, which cannot happen slowly
+     * because the gap is measured afresh against every packet rather than accumulated.
+     *
+     * <p>⭐ What would let this be a real reconcile is the thing Unreal has and we do not: a short
+     * history of predicted positions by frame, so the packet is compared against <b>the frame it
+     * describes</b> instead of against now. That is {@code FNetworkPredictionData}, and it is a
+     * mechanism rather than a threshold. Until then the honest description of this line is "stop a
+     * proxy that has come off its arc entirely", and it should not be tuned downward in the belief
+     * that it is doing more.
+     */
+    static boolean mayKeepPrediction(double gapSquared) {
+        return gapSquared <= RUNAWAY_PREDICTION_BLOCKS * RUNAWAY_PREDICTION_BLOCKS;
+    }
+
+    /**
+     * How far wrong a prediction has to be before the packet wins regardless.
+     *
+     * <p>Five times the lead an ordinary knock-up takes, so it cannot fire on a healthy arc, and
+     * far inside the distance at which a body being in the wrong place stops being cosmetic.
+     */
+    static final double RUNAWAY_PREDICTION_BLOCKS = 8;
 
     /** One step of the rotation interpolation. Position is already where the server said. */
     public void clientLerpStep(Entity entity) {
@@ -2206,13 +2505,13 @@ public abstract class MovementComponent extends ESComponent
      *
      * <p>⚠️ The question a predicting proxy asks, and it is about <b>what can be computed without
      * input</b> rather than about how busy the mover is — see {@link ForwardPredictBackend}.
+     *
+     * <p>Public because it is an ordinary question about a body that callers outside this package
+     * legitimately ask — a scenario saying whether this copy was predicting at a given frame, for
+     * one. It was briefly a package-private method with a {@code ForTest} twin in front of it,
+     * which is a test fixture wearing the production API as a disguise.
      */
-    /** ⚠️ For a scenario that has to say whether this copy was predicting at a given frame. */
-    public boolean hasLayeredMovesForTest() {
-        return hasLayeredMoves();
-    }
-
-    boolean hasLayeredMoves() {
+    public boolean hasLayeredMoves() {
         return state.layered.size() > 0;
     }
 
@@ -2251,7 +2550,7 @@ public abstract class MovementComponent extends ESComponent
      * removed either one changed nothing anybody could observe.
      */
     boolean drift(Entity entity) {
-        if (target == null || ++sinceAuthoritative > MAX_DRIFT_TICKS) {
+        if (target == null || ++sinceAuthoritative > MAX_UNCONFIRMED_TICKS) {
             return false;
         }
         Vec3 velocity = entity.getDeltaMovement();
@@ -2261,13 +2560,27 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * How long a proxy may carry on without being told where it is, in ticks.
+     * How long a proxy may carry its own position forward without being told where it is, in ticks.
      *
      * <p>Half a second. A position arrives every {@code updateInterval} ticks while an entity is
      * moving — two, for {@code studio_entity} — so ten is far outside anything a working connection
      * produces and well inside the distance a guess stays worth making.
+     *
+     * <p>Shared with {@link ForwardPredictBackend} rather than restated there: both are the same
+     * question about the same counter, and two copies of a number whose whole content is a
+     * justification is two places for that justification to stop being true.
      */
-    private static final int MAX_DRIFT_TICKS = 10;
+    static final int MAX_UNCONFIRMED_TICKS = 10;
+
+    /**
+     * Says a predicting proxy computed this tick itself, so the unconfirmed count advances.
+     *
+     * <p>⚠️ Needed because {@link #drift} advances the counter as a side effect of drifting, and the
+     * predict path does not drift — see the call site.
+     */
+    void notePredictedTick() {
+        sinceAuthoritative++;
+    }
 
     /**
      * Runs the solver once, against whatever was last sampled, and puts the facing it decided on.
@@ -2280,7 +2593,17 @@ public abstract class MovementComponent extends ESComponent
      */
     void solve(MoveInput input, MoveExecutor executor) {
         applyMontageRequest(input);
-        MoveSolver.step(state, input, env, settings, modes(), executor, scratch);
+        // ⚠️ BEFORE the solver, which is Unreal's order too (MovementModeStateMachine applies
+        // instant effects and only then reads the mode). An effect may force the mode, and the
+        // transition rules run inside the step — so applying afterwards would run a whole tick in
+        // the mode the caller was trying to replace.
+        applyInstantEffects(input, executor);
+        // ⚠️ After the instant effects and before the step. After, because an effect may have
+        // forced a mode and a remap modifier is entitled to redirect the mode the tick actually
+        // runs in; before, because the settings a tick uses must not change part-way through it.
+        MoveSettings effective = MoveSolver.deriveSettings(
+                state, input.dt, settings, scratch, modifierContext());
+        MoveSolver.step(state, input, env, effective, modes(), executor, scratch);
         MoveDebug.traced(this, input);
         // and nothing else. Putting the facing onto the body used to happen here, which meant a
         // replay did it once per replayed tick and a proxy — whose backend never calls this — never

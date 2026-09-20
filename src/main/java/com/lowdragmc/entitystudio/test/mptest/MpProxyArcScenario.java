@@ -225,7 +225,7 @@ public class MpProxyArcScenario implements MPScenario {
                     // velocity for drift() to carry it on with once that ends.
                     MovementComponent m = proxyMover(ctx);
                     ctx.<List<String>>get(TRACE).add(String.format("%.3f%s%.2f", height,
-                            m != null && m.hasLayeredMovesForTest() ? "L" : "_",
+                            m != null && m.hasLayeredMoves() ? "L" : "_",
                             pig.getDeltaMovement().y));
                     MovementComponent mover = proxyMover(ctx);
                     if (mover != null) {
@@ -295,15 +295,18 @@ public class MpProxyArcScenario implements MPScenario {
                  * definition and without a constant.
                  */
                 List<Double> path = ctx.get(DRAWN);
-                int apex = 0;
-                for (int i = 1; i < path.size(); i++) {
-                    if (path.get(i) > path.get(apex)) {
-                        apex = i;
-                    }
-                }
+                // ⚠️⚠️⚠️ BOTH ends of the climb are found, and both had to be: starting at the
+                // first sample counts the tail of the PREVIOUS flight's descent as backwards travel
+                // (see bottomOfTheClimb), and running past the apex counts this flight's own fall.
+                // Each of those was a separate red on this check, fixed at different times, and a
+                // merge that kept only one of the two fixes would quietly bring the other back.
+                int bottom = bottomOfTheClimb(path);
+                int apex = apexAfter(path);
                 double worstBackwards = 0;
-                double peak = path.isEmpty() ? 0 : path.getFirst();
-                for (int i = 0; i <= apex && i < path.size(); i++) {
+                // ⚠️ Against the RUNNING PEAK, so only a reversal counts. Comparing consecutive
+                // samples instead counts the ordinary slowing near the apex as backwards travel.
+                double peak = path.isEmpty() ? 0 : path.get(bottom);
+                for (int i = bottom; i <= apex && i < path.size(); i++) {
                     double y = path.get(i);
                     if (y > peak) {
                         peak = y;
@@ -350,6 +353,40 @@ public class MpProxyArcScenario implements MPScenario {
             throw new IllegalStateException("could not write the knock-up graph into " + file);
         }
         return com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(file);
+    }
+
+    /**
+     * Where the climb this flight actually starts, as an index.
+     *
+     * <p>⚠️⚠️⚠️ The lowest sample, <b>not the first</b>, and the difference is a bug this check
+     * carried: the watch window opens before the throw, so its first samples can still be the tail
+     * of the previous flight coming down. Measuring "backwards travel" from the first sample then
+     * treats that whole descent as backwards travel — it reported exactly {@code rise(path)}, the
+     * giveaway that it was measuring the flight itself — and the guard meant to stop that
+     * ({@code peak < rise*0.6 + first}) is vacuously true when the peak IS the first sample. It
+     * went red on whichever arm happened to open its window mid-descent, which made the whole
+     * comparison look like noise.
+     */
+    private static int bottomOfTheClimb(List<Double> path) {
+        int bottom = 0;
+        for (int i = 1; i < path.size(); i++) {
+            if (path.get(i) < path.get(bottom)) {
+                bottom = i;
+            }
+        }
+        return bottom;
+    }
+
+    /** The top of the climb that starts at {@link #bottomOfTheClimb} — where "on the way up" ends. */
+    private static int apexAfter(List<Double> path) {
+        int bottom = bottomOfTheClimb(path);
+        int apex = bottom;
+        for (int i = bottom + 1; i < path.size(); i++) {
+            if (path.get(i) > path.get(apex)) {
+                apex = i;
+            }
+        }
+        return apex;
     }
 
     /** How far the highest sample is above the lowest. */

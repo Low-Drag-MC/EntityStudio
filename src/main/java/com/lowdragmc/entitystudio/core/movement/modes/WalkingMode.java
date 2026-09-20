@@ -104,6 +104,14 @@ public class WalkingMode implements MovementMode {
         // MoveSolver.Scratch exists to avoid.
         MovementUtils.clampIntent(input.intent, out.delta);
 
+        // ⭐ Recorded before the speed and the friction are folded in, because this is the
+        // character's DECISION rather than what the world let it achieve — see
+        // ProposedMove.directionIntent. A body walking into a wall ends the tick with a velocity of
+        // zero and this still pointing at the wall, which is what an animation graph and the
+        // orientation warping both need in order to keep pushing rather than snap to idle.
+        out.directionIntent.set(out.delta);
+        out.hasDirectionIntent = true;
+
         // The stance, not the keys. CharacterMoveBlock.observeInput has already turned the request
         // into "is it crouching / is it sprinting", and reading that rather than the flags means
         // there is one definition of each: the number this scales by and the boolean a watcher is

@@ -354,6 +354,185 @@ public class EsMovementNodes {
     }
 
     /**
+     * Queues an instant effect on whatever mover is driving {@code entity}.
+     *
+     * <p>⚠️⚠️ The <b>driving mover only</b>, and no {@link TemporaryMovers} lending — which is the
+     * opposite call from {@link #queue}, so it is worth saying why. A layered move lasts, so
+     * lending a body a mover for its duration buys something real: a vanilla pig gets to fly. An
+     * instant effect writes {@code MoveState} once and is gone, so a mover lent to receive one
+     * would hand itself back on the same tick and vanilla's own {@code aiStep} would overwrite the
+     * velocity before anything drew a frame. A body with no mover has no movement state to set.
+     *
+     * <p>For "shove a pig", the layered move channel is the right one and already does it.
+     *
+     * @return whether it was queued
+     */
+    private static boolean queueInstant(@Nullable Entity entity,
+                                        com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect effect,
+                                        String node) {
+        if (entity == null) {
+            return false;
+        }
+        if (entity.level().isClientSide()) {
+            WarnOnce.warn("movement-node-client:" + node,
+                    "[es] {} ran on a client and did nothing: an instant effect rides the request "
+                            + "stream or the authority's own queue, and one a client invented would "
+                            + "be undone by the next correction. Gate the graph on Has Authority.",
+                    node);
+            return false;
+        }
+        MovementComponent mover = DrivenEntities.drivingMover(entity);
+        if (mover == null) {
+            WarnOnce.warn("movement-node-nomover:" + node,
+                    "[es] {} was aimed at a body with no mover, which has no movement state to set. "
+                            + "A lasting push is a layered move — Queue Layered Move — which lends a "
+                            + "mover to a body that has none.", node);
+            return false;
+        }
+        return mover.queueInstantEffect(effect);
+    }
+
+    /**
+     * <b>Puts a body somewhere, this tick</b> — Unreal's {@code FTeleportEffect}.
+     *
+     * <p>No sweep and no collision: it will place a body inside a wall if that is what it was
+     * given. A move that stops at what is in the way is {@code Queue Layered Move}.
+     */
+    @NodeAttribute(name = "es_teleport_body", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class TeleportBody extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering. */
+        @InputPort
+        public Entity target;
+
+        /** Where to, in world space. */
+        @InputPort
+        public Vector3f destination;
+
+        /** Which way to face afterwards, in degrees. Leave {@code keepFacing} on to not turn it. */
+        @InputPort
+        public float yaw;
+
+        /** Off to turn the body to {@code yaw}; on to leave its facing alone. */
+        @InputPort
+        public boolean keepFacing = true;
+
+        @OutputPort
+        public boolean queued;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Vector3f to = ctx.getInput("destination", Vector3f.class, null);
+            boolean done = false;
+            if (to != null) {
+                var effect = com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect
+                        .to(to.x, to.y, to.z);
+                if (!ctx.getInput("keepFacing", Boolean.class, true)) {
+                    effect.facing(ctx.getInput("yaw", Float.class, 0f));
+                }
+                done = queueInstant(victim(ctx), effect, "Teleport Body");
+            }
+            ctx.setOutput("queued", done);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>A kick straight up, once</b> — Unreal's {@code FJumpImpulseEffect}.
+     *
+     * <p>⚠️ It <b>replaces</b> the vertical speed rather than adding to it, so a body already
+     * falling gets the same jump as one standing still. That is deliberate and is Unreal's; for
+     * "add to what it is doing", use Apply Velocity with Additive on.
+     */
+    @NodeAttribute(name = "es_jump_impulse", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class JumpImpulse extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering. */
+        @InputPort
+        public Entity target;
+
+        /** Blocks per second, up. */
+        @InputPort
+        public float upwardsSpeed = 8f;
+
+        @OutputPort
+        public boolean queued;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            var effect = com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect
+                    .of(ctx.getInput("upwardsSpeed", Float.class, 8f));
+            ctx.setOutput("queued", queueInstant(victim(ctx), effect, "Jump Impulse"));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>An impulse, optionally after forcing a mode</b> — Unreal's {@code FApplyVelocityEffect},
+     * and the answer to "where is Add Impulse".
+     *
+     * <p>⭐ There is no {@code AddImpulse} in Mover either. An impulse has to ride a channel that
+     * <b>replays</b>, or the owner predicting it and the server simulating the same tick disagree
+     * and the body is corrected every time anybody uses it.
+     *
+     * <p>⚠️ {@code forceMode} runs first and that is what it is for: an impulse applied to a body
+     * still in its walking mode is eaten by ground friction on the same tick. Naming the falling
+     * mode is what makes a launch a launch.
+     */
+    @NodeAttribute(name = "es_apply_velocity", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ApplyVelocity extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering. */
+        @InputPort
+        public Entity target;
+
+        /** Blocks per second, world space. */
+        @InputPort
+        public Vector3f velocity;
+
+        /** On to add to what the body has; off to replace it. */
+        @InputPort
+        public boolean additive;
+
+        /** A movement mode to switch to first, or blank to leave the mode alone. */
+        @InputPort
+        public String forceMode = "";
+
+        @OutputPort
+        public boolean queued;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Vector3f v = ctx.getInput("velocity", Vector3f.class, null);
+            boolean done = false;
+            if (v != null) {
+                var effect = com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect
+                        .of(v.x, v.y, v.z)
+                        .additive(ctx.getInput("additive", Boolean.class, false))
+                        .forcing(ctx.getInput("forceMode", String.class, ""));
+                done = queueInstant(victim(ctx), effect, "Apply Velocity");
+            }
+            ctx.setOutput("queued", done);
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>How fast a body is actually moving</b>, in blocks per second, as the mover sees it.
      *
      * <p>Different from {@code Entity.getDeltaMovement}, which is per <i>tick</i> and which for a

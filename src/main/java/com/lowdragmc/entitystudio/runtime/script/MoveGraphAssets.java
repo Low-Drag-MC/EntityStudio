@@ -72,21 +72,35 @@ public final class MoveGraphAssets {
     }
 
     /**
-     * What the author's declaration put in the slot, as the pin's type wants it.
+     * What the author's declaration put in the slot, <b>as the type of the pin it is going on</b>.
      *
-     * <p>⚠️ A vector reads three slots. Answering a {@code Float} for one would set a pin of the
-     * wrong type, which the toolkit takes quietly.
+     * <p>⚠️⚠️⚠️ It has to agree with {@link #handleOf}, which is {@code EsTypeHandles.forVarType},
+     * and the two do not agree by construction — this reads a width and that reads a <i>kind</i>.
+     * A {@code BOOL} parameter is width 1 and gets a {@code BOOL} pin, so answering the raw float
+     * for it would put a {@code Float} default on a checkbox. The toolkit takes a mismatched
+     * default <b>quietly</b>, which is the kind of wrong that turns up much later as a pin that
+     * will not edit.
+     *
+     * <p>Null for anything not covered, which is the safe direction: no default simply means the
+     * pin starts at its type's zero, the behaviour before declared defaults existed at all.
      */
     @Nullable
     private static Object defaultOf(CompiledMoveGraph.Parameter parameter, float[] defaults) {
         int slot = parameter.slot();
-        int width = parameter.type().width();
-        if (slot < 0 || slot + width > defaults.length) {
+        VarType type = parameter.type();
+        int width = type.width();
+        if (slot < 0 || width < 1 || slot + width > defaults.length || type.isReference()) {
             return null;
+        }
+        if (type.kind() == VarType.Kind.BOOLEAN) {
+            return defaults[slot] != 0f;
         }
         return switch (width) {
             case 1 -> defaults[slot];
+            case 2 -> new org.joml.Vector2f(defaults[slot], defaults[slot + 1]);
             case 3 -> new org.joml.Vector3f(defaults[slot], defaults[slot + 1], defaults[slot + 2]);
+            case 4 -> new org.joml.Vector4f(defaults[slot], defaults[slot + 1],
+                    defaults[slot + 2], defaults[slot + 3]);
             default -> null;
         };
     }
