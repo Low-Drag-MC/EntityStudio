@@ -2247,6 +2247,8 @@
   "es.ability.group.activation.tips": "Whether it may START. Checked before the graph is entered, in Unreal's order: cooldown, then cost, then these tags, then whether something else is blocking it.",
   "es.ability.group.others.tips": "What it does TO OTHER abilities the moment it starts: which ones it interrupts, and which ones it holds shut while it runs.",
   "es.ability.group.costs.tips": "What it spends. Checked before it starts and paid by the Commit Ability node inside it — so an ability may begin, look around and decide not to happen without charging for it.",
+  "es.calculation.capture.tips": "Every attribute this formula may read, and from whose side. A capture it does not declare reads as zero — declaring is a permission, not a hint.",
+  "es.calculation.invalid_scoped.tips": "Attributes an effect may NOT scope-modify on a row that names this formula, even though the formula itself reads them. Captured for the arithmetic, closed to a debuff.",
   "es.calculation.group.attributes.tips": "What this formula is allowed to read. A capture it does not declare reads as zero and says so in the log — Unreal's RelevantAttributesToCapture is a permission, not a hint.",
   "es.calculation.group.scoped.tips": "What an EFFECT that names this formula may adjust for one run. Editor-only, as in Unreal: these two decide what the effect editor offers, and never reach the running game.",
   "es.calculation.passed_in_tags.tips": "Whether the tags on an effect's execution row reach this formula at all. Off by default, as in Unreal: a formula that never asks should not make every effect that names it gather a container.",

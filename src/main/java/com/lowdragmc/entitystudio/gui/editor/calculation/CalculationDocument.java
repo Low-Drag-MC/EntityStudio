@@ -117,7 +117,7 @@ public class CalculationDocument implements IConfigurable {
     public void buildConfigurator(ConfiguratorGroup father) {
         ConfiguratorGroup attributes = new ConfiguratorGroup("es.calculation.group.attributes", false);
         attributes.setTips("es.calculation.group.attributes.tips");
-        attributes.addConfigurators(captureRows("es.calculation.capture", capture));
+        attributes.addConfigurators(captureRows("es.calculation.capture", "es.calculation.capture.tips", capture));
         // ⚠️ Passed-in tags are OFF by default, which is Unreal's default too: a formula that never
         // asks about them should not make every effect that names it gather a container.
         attributes.addConfigurators(new BooleanConfigurator("es.calculation.passed_in_tags",
@@ -131,7 +131,7 @@ public class CalculationDocument implements IConfigurable {
         // scoped modifier on a row naming this formula. "Captured so the formula can read it, but
         // not something an effect may move" is a real distinction — an armour value a formula reads
         // is not necessarily one a debuff may reach into.
-        scoped.addConfigurators(captureRows("es.calculation.invalid_scoped", invalidScoped));
+        scoped.addConfigurators(captureRows("es.calculation.invalid_scoped", "es.calculation.invalid_scoped.tips", invalidScoped));
         scoped.addConfigurators(GameplayTagContainerConfigurator.of(
                         "es.calculation.transient_names", () -> transientNames,
                         changed(edited -> { }), true)
@@ -139,11 +139,11 @@ public class CalculationDocument implements IConfigurable {
         father.addConfigurators(scoped);
     }
 
-    private ArrayConfiguratorGroup<AttributeCapture> captureRows(String name,
+    private ArrayConfiguratorGroup<AttributeCapture> captureRows(String name, String tipKey,
                                                                  List<AttributeCapture> into) {
         ArrayConfiguratorGroup<AttributeCapture> rows = new ArrayConfiguratorGroup<>(
                 name, false, () -> into, this::captureRow, true);
-        rows.setTips(name + ".tips");
+        rows.setTips(tipKey);
         // ⚠️ A legal placeholder, not an empty one. An ArrayConfiguratorGroup re-derives its rows
         // from the source, and a row the source cannot represent does not survive the frame — the
         // bug that made every tag field's Add button look broken (doc 33 §14).

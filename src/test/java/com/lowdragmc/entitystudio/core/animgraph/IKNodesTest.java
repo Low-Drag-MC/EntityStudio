@@ -561,13 +561,9 @@ class IKNodesTest {
         // t2's LOCAL rotation is what the limit acts on: t1World^-1 * t2World
         Quaternionf t2Local = new Quaternionf(t1World).invert().mul(t2World).normalize();
         float t2LocalDegrees = (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(t2Local.w))));
-        System.out.println("PROBE t1 world " + degreesOf(t1World) + ", t2 local " + t2LocalDegrees);
         assertEquals(30f, t2LocalDegrees, 1f, "the second limited bone was clamped too");
     }
 
-    private static float degreesOf(Quaternionf q) {
-        return (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(q.w))));
-    }
 
     /** A name the rig does not have is skipped, and the rows beside it still apply. */
     @Test

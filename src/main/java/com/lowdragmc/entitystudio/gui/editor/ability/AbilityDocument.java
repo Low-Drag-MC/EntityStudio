@@ -87,14 +87,19 @@ public class AbilityDocument implements IConfigurable {
      *
      * <p>⚠️ The container is edited <b>in place</b>, so the setter only has to say "something moved"
      * — which is what lights the document's Save.
+     *
+     * <p>⚠️ Every row carries its own tip. Six tag containers whose names are "asset", "owned",
+     * "require", "ignore", "cancel" and "block" are six things an author cannot tell apart from the
+     * label — and this whole editor surface had no tips at all until it was asked about.
+     *
+     * <p>⚠️⚠️ The tip key is spelled out by the caller rather than composed from {@code name}:
+     * {@code LangCoverageTest} scans string literals, so a composed key cannot be checked to exist
+     * and a deleted translation would show the raw key with nothing failing.
      */
-    private com.lowdragmc.lowdraglib2.configurator.ui.Configurator tagRow(String name,
+    private com.lowdragmc.lowdraglib2.configurator.ui.Configurator tagRow(String name, String tipKey,
                                                                           GameplayTagContainer container) {
-        // ⚠️ Every row carries its own tip. Six tag containers whose names are "asset", "owned",
-        // "require", "ignore", "cancel" and "block" are six things an author cannot tell apart from
-        // the label — and this whole editor surface had no tips at all until it was asked about.
         return GameplayTagContainerConfigurator.of(name, () -> container,
-                changed(edited -> { }), true).setTips(name + ".tips");
+                changed(edited -> { }), true).setTips(tipKey);
     }
 
     private <T> java.util.function.Consumer<T> changed(java.util.function.Consumer<T> setter) {
@@ -181,22 +186,22 @@ public class AbilityDocument implements IConfigurable {
         ConfiguratorGroup tags = new ConfiguratorGroup("es.ability.group.tags", false);
         tags.setTips("es.ability.group.tags.tips");
         tags.addConfigurators(
-                tagRow("es.ability.asset_tags", assetTags),
-                tagRow("es.ability.owned_tags", ownedTags));
+                tagRow("es.ability.asset_tags", "es.ability.asset_tags.tips", assetTags),
+                tagRow("es.ability.owned_tags", "es.ability.owned_tags.tips", ownedTags));
         father.addConfigurators(tags);
 
         ConfiguratorGroup activation = new ConfiguratorGroup("es.ability.group.activation", false);
         activation.setTips("es.ability.group.activation.tips");
         activation.addConfigurators(
-                tagRow("es.ability.require_tags", requireTags),
-                tagRow("es.ability.ignore_tags", ignoreTags));
+                tagRow("es.ability.require_tags", "es.ability.require_tags.tips", requireTags),
+                tagRow("es.ability.ignore_tags", "es.ability.ignore_tags.tips", ignoreTags));
         father.addConfigurators(activation);
 
         ConfiguratorGroup others = new ConfiguratorGroup("es.ability.group.others", false);
         others.setTips("es.ability.group.others.tips");
         others.addConfigurators(
-                tagRow("es.ability.cancel_tags", cancelTags),
-                tagRow("es.ability.block_tags", blockTags));
+                tagRow("es.ability.cancel_tags", "es.ability.cancel_tags.tips", cancelTags),
+                tagRow("es.ability.block_tags", "es.ability.block_tags.tips", blockTags));
         father.addConfigurators(others);
 
         ConfiguratorGroup costs = new ConfiguratorGroup("es.ability.group.costs", false);

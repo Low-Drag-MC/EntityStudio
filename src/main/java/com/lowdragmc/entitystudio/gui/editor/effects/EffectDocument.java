@@ -237,34 +237,37 @@ public class EffectDocument implements IConfigurable {
      * {@link #modifierRow}'s own javadoc even said <i>"the tips say which apply to which"</i>, which
      * was describing code nobody had written.
      *
-     * <p>⚠️ The key is always the row's own name plus {@code .tips}, so a row that gains a tip and a
-     * row that gains a label are one edit each and {@code LangCoverageTest} catches either half
-     * being missing.
+     * <p>⚠️⚠️ <b>The whole key is spelled out at the call site, not composed from the row's name.</b>
+     * It was composed for one commit — {@code tipped("es.effect.timing", row)} doing
+     * {@code setTips(key + ".tips")} — which reads better and is <b>invisible to
+     * {@code LangCoverageTest}</b>: that test scans string literals, so a key nothing spells cannot
+     * be checked to exist, and a deleted translation would show the raw key with nothing failing.
+     * Trading "wired up" for "unverifiable" is not an improvement.
      */
-    private static <T extends Configurator> T tipped(String key, T row) {
-        row.setTips(key + ".tips");
+    private static <T extends Configurator> T tipped(String tipKey, T row) {
+        row.setTips(tipKey);
         return row;
     }
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        ConfiguratorGroup timing = tipped("es.effect.timing",
+        ConfiguratorGroup timing = tipped("es.effect.timing.tips",
                 new ConfiguratorGroup("es.effect.timing", false));
-        timing.addConfigurators(tipped("es.effect.duration",
+        timing.addConfigurators(tipped("es.effect.duration.tips",
                 new SelectorConfigurator<>("es.effect.duration",
                         this::duration, this::setDuration, EffectDuration.INSTANT, true,
                         List.of(EffectDuration.values()), EffectDuration::name)));
-        timing.addConfigurators(tipped("es.effect.duration_seconds",
+        timing.addConfigurators(tipped("es.effect.duration_seconds.tips",
                 new NumberConfigurator("es.effect.duration_seconds",
                         () -> durationSeconds, value -> durationSeconds = value.floatValue(), 5f, true)));
-        timing.addConfigurators(tipped("es.effect.period", new NumberConfigurator("es.effect.period",
+        timing.addConfigurators(tipped("es.effect.period.tips", new NumberConfigurator("es.effect.period",
                 () -> period, value -> period = value.floatValue(), 0f, true)));
-        timing.addConfigurators(tipped("es.effect.execute_on_application",
+        timing.addConfigurators(tipped("es.effect.execute_on_application.tips",
                 new BooleanConfigurator("es.effect.execute_on_application",
                         () -> executeOnApplication, value -> executeOnApplication = value, true, true)));
         father.addConfigurators(timing);
 
-        ArrayConfiguratorGroup<Row> lines = tipped("es.effect.modifiers",
+        ArrayConfiguratorGroup<Row> lines = tipped("es.effect.modifiers.tips",
                 new ArrayConfiguratorGroup<>("es.effect.modifiers", false,
                         () -> rows, this::modifierRow, true));
         lines.setAddDefault(Row::new);
@@ -279,32 +282,32 @@ public class EffectDocument implements IConfigurable {
         lines.removeButton.setId("es_effect_modifier_remove");
         father.addConfigurators(lines);
 
-        ConfiguratorGroup stack = tipped("es.effect.stacking",
+        ConfiguratorGroup stack = tipped("es.effect.stacking.tips",
                 new ConfiguratorGroup("es.effect.stacking", true));
-        stack.addConfigurators(tipped("es.effect.stacking_type",
+        stack.addConfigurators(tipped("es.effect.stacking_type.tips",
                 new SelectorConfigurator<>("es.effect.stacking_type",
                         () -> stacking, value -> stacking = value, Stacking.Type.NONE, true,
                         List.of(Stacking.Type.values()), Stacking.Type::name)));
-        stack.addConfigurators(tipped("es.effect.stack_limit",
+        stack.addConfigurators(tipped("es.effect.stack_limit.tips",
                 new NumberConfigurator("es.effect.stack_limit",
                         () -> stackLimit, value -> stackLimit = value.intValue(), 0, true)));
-        stack.addConfigurators(tipped("es.effect.stack_duration",
+        stack.addConfigurators(tipped("es.effect.stack_duration.tips",
                 new SelectorConfigurator<>("es.effect.stack_duration",
                         () -> stackDuration, value -> stackDuration = value,
                         Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION, true,
                         List.of(Stacking.DurationPolicy.values()), Stacking.DurationPolicy::name)));
-        stack.addConfigurators(tipped("es.effect.stack_period",
+        stack.addConfigurators(tipped("es.effect.stack_period.tips",
                 new SelectorConfigurator<>("es.effect.stack_period",
                         () -> stackPeriod, value -> stackPeriod = value, Stacking.PeriodPolicy.NEVER_RESET, true,
                         List.of(Stacking.PeriodPolicy.values()), Stacking.PeriodPolicy::name)));
-        stack.addConfigurators(tipped("es.effect.stack_expiration",
+        stack.addConfigurators(tipped("es.effect.stack_expiration.tips",
                 new SelectorConfigurator<>("es.effect.stack_expiration",
                         () -> stackExpiration, value -> stackExpiration = value,
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK, true,
                         List.of(Stacking.ExpirationPolicy.values()), Stacking.ExpirationPolicy::name)));
         father.addConfigurators(stack);
 
-        ArrayConfiguratorGroup<EffectComponentRow> parts = tipped("es.effect.components",
+        ArrayConfiguratorGroup<EffectComponentRow> parts = tipped("es.effect.components.tips",
                 new ArrayConfiguratorGroup<>(
                         "es.effect.components", true, () -> componentRows,
                         EffectComponentRow::configurator, true));
@@ -321,7 +324,7 @@ public class EffectDocument implements IConfigurable {
         father.addConfigurators(parts);
 
         // ⚠️⚠️ Last, because it is the heaviest row and an effect that has one usually has one.
-        ArrayConfiguratorGroup<EffectExecutionRow> executions = tipped("es.effect.executions",
+        ArrayConfiguratorGroup<EffectExecutionRow> executions = tipped("es.effect.executions.tips",
                 new ArrayConfiguratorGroup<>(
                         "es.effect.executions", true, () -> executionRows,
                         EffectExecutionRow::configurator, true));
@@ -381,7 +384,7 @@ public class EffectDocument implements IConfigurable {
                     set.accept(get.get());
                 }, 0f, true).setTips("es.effect.magnitude.tips"));
 
-        ConfiguratorGroup capture = tipped("es.effect.capture",
+        ConfiguratorGroup capture = tipped("es.effect.capture.tips",
                 new ConfiguratorGroup("es.effect.capture", true));
         // ⚠️ allowNone: a capture is optional — most modifiers compute from a number — so the empty
         // search offers "<none>" as a real answer here, which the modifier's own attribute must not.
@@ -439,7 +442,7 @@ public class EffectDocument implements IConfigurable {
 
         // ⚠️ Containers, through the row's container form — a modifier's filters are two sets of
         // tags, and an editor row holding them as packed text was the adapter pointing the wrong way.
-        ConfiguratorGroup filters = tipped("es.effect.filters",
+        ConfiguratorGroup filters = tipped("es.effect.filters.tips",
                 new ConfiguratorGroup("es.effect.filters", true));
         filters.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator
                 .GameplayTagContainerConfigurator.of("es.effect.source_tags",
