@@ -763,10 +763,19 @@ GAMETEST_MUTATIONS = [
 
     # re-anchored 2026-09-16: a CANCEL now names the montage it ends, so the one line both ops
     # went through became a choice between them — see MontageMoveIntentBlock.cancel(String).
+    # re-anchored 2026-09-20: and it carries the blend-out the cut asked for, because a cut montage
+    # fades its travel rather than ending it — see MontageRootMotionMove.fadeFrom.
     ("a cancel request is ignored",
      "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java",
-     "                : cancelTravelOf(request.montageRef);\n",
+     "                : cancelTravelOf(request.montageRef, request.fadeOut);\n",
      "                : false;\n"),
+
+    # ⭐ The fade itself: a cut montage must hand the body LESS every tick, not all of it and not
+    # none of it. Both of those shipped — see MontageRootMotionMove.fadeFrom.
+    ("a cut montage's travel does not fade at all",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/MontageRootMotionMove.java",
+     "                .mul(modelScale * fadeWeight(dt))\n",
+     "                .mul(modelScale)\n"),
 
     # the wiring the unit table cannot reach: which montages a mover's travel is asked about
     ("a mover never finds the montages of its own tree",
