@@ -362,13 +362,16 @@ public final class EditorAssetBridge {
                 com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator::new);
         AssetPickers.register(ESAssetKinds.EFFECT, EffectResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument.class, ref -> Icons.FILE);
-        // ⚠️ CompoundTag, like a script and a blueprint: an ability asset IS a graph now, and a
-        // graph resource's stored value is its tag.
-        AssetPickers.register(ESAssetKinds.ABILITY, AbilityResource.INSTANCE, CompoundTag.class,
-                ref -> Icons.NODE);
-        AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument.class,
-                ref -> Icons.FILE);
+        // ⚠️⚠️ These two are NOT the library picker, and it is not an oversight. An ability and an
+        // attribute set each arrive by two routes — registered from Java, or authored as an asset —
+        // and the resource browser can only show the second. On the fields that grant them, the
+        // library picker would have offered the drawn ones and hidden every built-in, including the
+        // three sets sitting in the field by default. A search row lists both and says which is
+        // which in the LIST, which is the rule this project keeps relearning.
+        AssetPickers.register(ESAssetKinds.ABILITY,
+                com.lowdragmc.entitystudio.gui.editor.configurator.AbilityRefConfigurator::new);
+        AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET,
+                com.lowdragmc.entitystudio.gui.editor.configurator.AttributeSetConfigurator::new);
         // ⚠️ CompoundTag, for the same reason as an ability: a calculation IS a graph.
         AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, CompoundTag.class,
                 ref -> Icons.NODE);

@@ -1152,6 +1152,28 @@ UITEST_MUTATIONS = [
     # in the log. The scenario would have to race the audit to see it. The entry lives in the
     # GameTest table, where the dirty flag itself is a reading.
 
+    # ---- the ability system's own fields are pickers, and two of them list BOTH routes ----
+    # ⚠️ The failure these guard is not "the row looks wrong". It is that a Java-registered ability
+    # or a built-in attribute set becomes UNPICKABLE while the drawn ones still show, so the field
+    # looks like it is working and half the game is missing from it.
+    ("es_effect_editor",
+     "the ability field lists only the authored ones, so a Java ability cannot be chosen",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/configurator/AbilityRefConfigurator.java",
+     "        List<String> ids = new ArrayList<>(GameplayAbilities.all());",
+     "        List<String> ids = new ArrayList<>();"),
+    ("es_effect_editor",
+     "the attribute-set field lists only the authored ones, so es:vitals cannot be chosen",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/configurator/AttributeSetConfigurator.java",
+     "        List<String> ids = new ArrayList<>(AttributeSets.allSetIds());",
+     "        List<String> ids = new ArrayList<>();"),
+    ("es_effect_editor",
+     "an ability field is the plain library picker again, which can only see assets",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/EditorAssetBridge.java",
+     "        AssetPickers.register(ESAssetKinds.ABILITY,\n"
+     "                com.lowdragmc.entitystudio.gui.editor.configurator.AbilityRefConfigurator::new);",
+     "        AssetPickers.register(ESAssetKinds.ABILITY, AbilityResource.INSTANCE, CompoundTag.class,\n"
+     "                ref -> Icons.NODE);"),
+
     # ---- M3c-4: the sword's hit IS the effect its window names (doc 33 section 23) ----
     # ⚠️ These are the world's own, not a second copy of HitEffectGameTest. What the game test
     # cannot say is whether the EXAMPLE is wired up — every line below is example-authoring code,

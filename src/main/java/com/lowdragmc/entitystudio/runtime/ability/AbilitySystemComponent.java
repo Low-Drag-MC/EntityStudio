@@ -29,6 +29,9 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -99,8 +102,11 @@ public class AbilitySystemComponent extends ESComponent
      * bug that only appears in a boss fight. See {@link AttributeContainer#grant}.
      */
     @Configurable(name = "es.ability_system.attribute_sets", tips = "es.ability_system.attribute_sets.tips")
-    @ConfigList
-    private List<String> attributeSets = new ArrayList<>(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
+    @ConfigList(canReorder = false)
+    @ESAssetRef(ESAssetKinds.ATTRIBUTE_SET_ID)
+    private List<AssetRef> attributeSets = new ArrayList<>(List.of(
+            AssetRef.of(AttributeSets.VITALS), AssetRef.of(AttributeSets.COMBAT),
+            AssetRef.of(AttributeSets.VANILLA)));
 
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
@@ -112,8 +118,9 @@ public class AbilitySystemComponent extends ESComponent
      * again, and the thing an {@code es_ability_set} will replace when M4 brings one.
      */
     @Configurable(name = "es.ability_system.abilities", tips = "es.ability_system.abilities.tips")
-    @ConfigList
-    private List<String> abilityRefs = new ArrayList<>();
+    @ConfigList(canReorder = false)
+    @ESAssetRef(ESAssetKinds.ABILITY_ID)
+    private List<AssetRef> abilityRefs = new ArrayList<>();
 
     /** Whether {@link VanillaAttributeBridge} has found a body to bridge to yet. */
     private boolean attributeBridgeInstalled;
@@ -124,12 +131,14 @@ public class AbilitySystemComponent extends ESComponent
      */
     @Configurable(name = "es.ability_system.incoming_damage_effect",
             tips = "es.ability_system.incoming_damage_effect.tips")
-    private String incomingDamageEffect = "";
+    @ESAssetRef(ESAssetKinds.EFFECT_ID)
+    private AssetRef incomingDamageEffect = AssetRef.EMPTY;
 
     /** The same for healing. */
     @Configurable(name = "es.ability_system.incoming_healing_effect",
             tips = "es.ability_system.incoming_healing_effect.tips")
-    private String incomingHealingEffect = "";
+    @ESAssetRef(ESAssetKinds.EFFECT_ID)
+    private AssetRef incomingHealingEffect = AssetRef.EMPTY;
 
     private final List<AbilitySpec> abilities = new ArrayList<>(0);
     /**
@@ -429,7 +438,7 @@ public class AbilitySystemComponent extends ESComponent
     @Override
     public void onLoaded() {
         super.onLoaded();
-        for (String id : attributeSets) {
+        for (String id : attributeSets()) {
             // ⚠️ Both routes, in the order doc 33 §8 Q2 settled: the registry first, because that is
             // where the sets the framework itself reasons about live and a game must not be able to
             // shadow es:vitals with a file; then the library, which is where a game's own numbers are
@@ -452,7 +461,7 @@ public class AbilitySystemComponent extends ESComponent
         // itself never looks an asset up, so that all of it stays testable without a library
         effects.setResolver(this::resolveEffect);
 
-        for (String ref : abilityRefs) {
+        for (String ref : abilityRefs()) {
             AbilityDef ability = resolveAbility(ref);
             if (ability == null) {
                 com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-ref-" + ref,
@@ -549,37 +558,69 @@ public class AbilitySystemComponent extends ESComponent
         return vanillaFactor(rule) > 0f;
     }
 
+    /**
+     * ⚠️ The four fields above are {@link AssetRef} so the Inspector gives them a picker, and every
+     * accessor here is in plain references — which is what the runtime resolves and what a prefab
+     * built in code writes. {@code AssetRef} is a <b>widget type</b>: it serialises as the bare
+     * string it wraps, so nothing about storage or the wire changed when they stopped being
+     * {@code String}.
+     */
+    private static List<String> refs(List<AssetRef> values) {
+        List<String> out = new ArrayList<>(values.size());
+        for (AssetRef value : values) {
+            if (value != null && !value.isEmpty()) {
+                out.add(value.ref());
+            }
+        }
+        return out;
+    }
+
+    private static List<AssetRef> wrap(@Nullable List<String> refs) {
+        List<AssetRef> out = new ArrayList<>();
+        if (refs != null) {
+            for (String ref : refs) {
+                out.add(AssetRef.of(ref));
+            }
+        }
+        return out;
+    }
+
     /** The effect an incoming hit is run through, or empty for the built-in damage formula. */
     public String incomingDamageEffect() {
-        return incomingDamageEffect;
+        return incomingDamageEffect.ref();
     }
 
     public void setIncomingDamageEffect(String ref) {
-        this.incomingDamageEffect = ref == null ? "" : ref;
+        this.incomingDamageEffect = AssetRef.of(ref);
     }
 
     public String incomingHealingEffect() {
-        return incomingHealingEffect;
+        return incomingHealingEffect.ref();
     }
 
     public void setIncomingHealingEffect(String ref) {
-        this.incomingHealingEffect = ref == null ? "" : ref;
+        this.incomingHealingEffect = AssetRef.of(ref);
     }
 
     // ---- the ability layer ----
 
     /** Which abilities this body will be granted when it loads — for a prefab built in code. */
     public void setAbilityRefs(List<String> refs) {
-        abilityRefs = new ArrayList<>(refs == null ? List.of() : refs);
+        abilityRefs = wrap(refs);
     }
 
     public List<String> abilityRefs() {
-        return List.copyOf(abilityRefs);
+        return refs(abilityRefs);
     }
 
     /** Which attribute sets this body will be given — same, for a prefab built in code. */
     public void setAttributeSets(List<String> sets) {
-        attributeSets = new ArrayList<>(sets == null ? List.of() : sets);
+        attributeSets = wrap(sets);
+    }
+
+    /** Which attribute sets this body will be given. */
+    public List<String> attributeSets() {
+        return refs(attributeSets);
     }
 
     @Nullable
@@ -1336,7 +1377,7 @@ public class AbilitySystemComponent extends ESComponent
      * @return what it is worth after; {@code raw} unchanged when there is no usable effect
      */
     public float incomingDamage(@Nullable Entity attacker, float raw) {
-        return runIncoming(incomingDamageEffect, BuiltInEffects.incomingDamage(), AttributeSets.DAMAGE,
+        return runIncoming(incomingDamageEffect.ref(), BuiltInEffects.incomingDamage(), AttributeSets.DAMAGE,
                 com.lowdragmc.entitystudio.core.effects.DamageExecution.DAMAGE_CALLER,
                 attacker, raw, true);
     }
@@ -1346,7 +1387,7 @@ public class AbilitySystemComponent extends ESComponent
      * same machinery so that an author writes one kind of thing.
      */
     public float incomingHealing(float raw) {
-        return runIncoming(incomingHealingEffect, BuiltInEffects.incomingHealing(), AttributeSets.HEALING,
+        return runIncoming(incomingHealingEffect.ref(), BuiltInEffects.incomingHealing(), AttributeSets.HEALING,
                 com.lowdragmc.entitystudio.core.effects.IncomingHealingExecution.HEALING_CALLER,
                 null, raw, false);
     }

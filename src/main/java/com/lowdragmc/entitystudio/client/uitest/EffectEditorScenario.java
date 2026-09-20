@@ -57,6 +57,9 @@ public class EffectEditorScenario implements UIScenario {
                 .guiScale(2).scenarioTimeoutMs(180_000).settleAfterAssertions(false);
     }
 
+    /** A name nothing authored — so "it came from Java" is the only way it can be on offer. */
+    private static final String JAVA_ABILITY = "estest:scenario_java_ability";
+
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
@@ -188,6 +191,85 @@ public class EffectEditorScenario implements UIScenario {
             return executions.size() == 1 && DamageExecution.ID.equals(executions.getFirst().calculation());
         });
         s.screenshot("50_execution_added");
+
+        abilitySystemRows(s);
+    }
+
+    /**
+     * <b>⚠️⚠️⚠️ The ability system's own fields are pickers too</b> — the fourth time this project
+     * has had to be told (doc 33 §14, §14.6, §21.2).
+     *
+     * <p>{@code AbilitySystemComponent} named its abilities, its attribute sets and its two incoming
+     * effects as <b>bare strings</b>, so the Inspector gave each of them a text box — on a component
+     * whose whole job is to refer to four kinds of asset, every one of which already had a
+     * registered picker sitting unused. An author had to know {@code es:vitals} by heart.
+     *
+     * <p>⚠️ Two of the four are <b>not</b> the library picker, and that is the part worth pinning: an
+     * ability and an attribute set each come from a Java registration <i>or</i> an asset, and a
+     * widget that browses the resource panel would offer the second and hide the first — including
+     * the three sets that are in the field by default. So the assertions below are that the list
+     * contains <b>both routes</b>, not merely that a picker appeared.
+     *
+     * <p>It lives in this scenario because this is where the gameplay layer's editor rows are
+     * checked; it needs no effect editor open and touches nothing above.
+     */
+    private static void abilitySystemRows(ScenarioBuilder s) {
+        s.step("register an ability from Java, as a mod would", ctx ->
+                com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities.define(
+                        JAVA_ABILITY, () -> run -> { }));
+        s.step("and author one as an asset", ctx -> {
+            var provider = EsUiTest.fileProvider(
+                    com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource.INSTANCE);
+            provider.addResource(provider.createSubPath("ScenarioAbility"),
+                    new net.minecraft.nbt.CompoundTag());
+        });
+        s.settleMs(300);
+
+        s.check("the ability field offers BOTH routes, not just the drawn ones", ctx -> {
+            List<String> ids = com.lowdragmc.entitystudio.gui.editor.configurator
+                    .AbilityRefConfigurator.allIds();
+            ctx.log("abilities on offer: " + ids);
+            return ids.contains(JAVA_ABILITY)
+                    && ids.stream().anyMatch(id -> id.contains("ScenarioAbility"));
+        });
+        s.check("and the list says which is which", ctx -> {
+            String listed = com.lowdragmc.entitystudio.gui.editor.configurator
+                    .AbilityRefConfigurator.describe(JAVA_ABILITY).getString();
+            ctx.log("list row: '" + listed + "'");
+            return listed.startsWith(JAVA_ABILITY) && listed.contains("written in Java");
+        });
+
+        s.check("the attribute-set field offers the built-in sets, which are not assets at all", ctx -> {
+            List<String> ids = com.lowdragmc.entitystudio.gui.editor.configurator
+                    .AttributeSetConfigurator.allIds();
+            ctx.log("sets on offer: " + ids);
+            return ids.contains(AttributeSets.VITALS) && ids.contains(AttributeSets.VANILLA)
+                    && ids.stream().anyMatch(id -> id.contains("ScenarioAttributes"));
+        });
+
+        // ⭐ The row itself, through the same seam the Inspector uses — so this fails if the field
+        // ever goes back to being a bare String, or if the kind loses its registration.
+        s.check("and each of the four kinds builds a picker rather than a text box", ctx -> {
+            var abilityRow = row(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.ABILITY);
+            var setRow = row(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.ATTRIBUTE_SET);
+            var effectRow = row(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.EFFECT);
+            ctx.log("ability=" + abilityRow.getClass().getSimpleName()
+                    + " set=" + setRow.getClass().getSimpleName()
+                    + " effect=" + effectRow.getClass().getSimpleName());
+            return abilityRow instanceof com.lowdragmc.entitystudio.gui.editor.configurator
+                            .AbilityRefConfigurator
+                    && setRow instanceof com.lowdragmc.entitystudio.gui.editor.configurator
+                            .AttributeSetConfigurator
+                    // an effect IS assets-only, so the library picker is the right widget for it
+                    && effectRow instanceof com.lowdragmc.entitystudio.gui.editor.configurator
+                            .AssetRefConfigurator<?>;
+        });
+    }
+
+    private static com.lowdragmc.lowdraglib2.configurator.ui.Configurator row(
+            com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind kind) {
+        return com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers.row(
+                "row", kind, () -> "", ref -> { });
     }
 
     private static EffectDocument document(TestContext ctx) {

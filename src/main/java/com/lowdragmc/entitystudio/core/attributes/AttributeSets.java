@@ -138,6 +138,23 @@ public final class AttributeSets {
         return List.copyOf(DEFS.values());
     }
 
+    /**
+     * Every registered set's <b>id</b>, for the picker on the field that grants them.
+     *
+     * <p>⚠️ This did not exist until an ability system's {@code attributeSets} field got a picker,
+     * and its absence was the whole of the problem: {@link #allAttributeIds} listed the attributes
+     * for the effect editor, so the one list nobody could get was the one the granting field needs.
+     * An author had to know {@code es:vitals} by heart or read the source.
+     */
+    public static List<String> allSetIds() {
+        return List.copyOf(DEFS.keySet());
+    }
+
+    /** Whether a set is registered from Java, as opposed to being an asset. */
+    public static boolean has(String id) {
+        return id != null && DEFS.containsKey(id.toLowerCase(Locale.ROOT));
+    }
+
     /** Every attribute id any registered set declares, for the attribute picker. */
     public static List<String> allAttributeIds() {
         List<String> ids = new ArrayList<>();
