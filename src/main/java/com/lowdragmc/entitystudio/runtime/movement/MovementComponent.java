@@ -2836,6 +2836,9 @@ public abstract class MovementComponent extends ESComponent
     private static void addGroup(ConfiguratorGroup father, String title, Object annotated) {
         ConfiguratorGroup group = new ConfiguratorGroup(title, false);
         ConfiguratorParser.createConfigurators(group, annotated);
+        if (annotated instanceof com.lowdragmc.entitystudio.core.movement.modes.WalkingMode walking) {
+            TurnGeneratorRows.add(group, walking);
+        }
         if (!group.getConfigurators().isEmpty()) {
             father.addConfigurators(group);
         }

@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -41,13 +42,16 @@ public class WalkingMode implements MovementMode {
      * default rule, which is what {@code SetTurnGeneratorClass}'s "To set it back to the default
      * implementation pass in none" means.
      *
-     * <p>⚠️ {@code @Configurable} because it <b>is</b> authored data, which is what
-     * {@code MovementModeContractTest} asks every field on a mode to declare. The rows an inspector
-     * draws for whichever generator is chosen cannot be built here — the replayed packages may not
-     * name LDLib2, see {@link TurnGenerator} — so they are built on the runtime side, the same way
-     * a mode's own numbers are.
+     * <p>⚠️ {@code @Persisted} and <b>not</b> {@code @Configurable}, though it is authored data and
+     * an author does choose it. The two annotations are what {@code MovementModeContractTest} asks
+     * a mode's fields to declare themselves with, and this one has to be the persisted kind because
+     * its row is not the one the annotation walk would draw: picking a <i>kind</i> and then showing
+     * that kind's own dials is {@code TurnGeneratorRows}, built on the runtime side because the
+     * replayed packages may not name LDLib2 (see {@link TurnGenerator}). Leaving
+     * {@code @Configurable} on as well drew the row twice — once as a picker and once as whatever
+     * the walk makes of an object it has no accessor row for.
      */
-    @Configurable(name = "es.movement.turn.generator", tips = "es.movement.turn.generator.tip")
+    @Persisted
     @Nullable
     protected TurnGenerator turnGenerator;
 
