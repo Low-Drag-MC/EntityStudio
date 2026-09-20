@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.test.mptest;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredInputExample;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -78,6 +80,30 @@ public class MpWitheredComboScenario implements MPScenario {
     private static final String HEAVY_SECTION = "es.mp.withered.heavy_section";
     /** The light chain's opening stage, so "it advanced" can be asked without naming stages. */
     private static final String FIRST_STAGE = "es.mp.withered.first_stage";
+
+    /** How many dodges to take at a walk — enough that a once-in-a-while fault has to show. */
+    private static final int DODGES = 3;
+    /** Latch for the dodge wait's one diagnostic line — a predicate is polled every frame. */
+    private static final String SAID_NO_DODGE = "es.mp.withered.said_no_dodge";
+    /** Every montage the WATCHER played, recorded by a listener rather than sampled. */
+    private static final String WATCHER_SAW = "es.mp.withered.watcher_saw";
+
+    private int dodgeCorrections;
+    private int lightCorrections;
+    private double speedAfterLight;
+
+    /** The stage the dodge is playing, or null while no dodge is on the mesh. */
+    @Nullable
+    private static String dodgeSection(TestContext ctx) {
+        var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
+        if (blueprint == null) {
+            return null;
+        }
+        return blueprint.montages().instances().stream()
+                .filter(instance -> instance.montage().name().endsWith("Dodge"))
+                .map(instance -> instance.currentSection())
+                .findFirst().orElse(null);
+    }
 
     /**
      * The stage the heavy is playing on this client, or null while no heavy is on the mesh.
@@ -179,10 +205,35 @@ public class MpWitheredComboScenario implements MPScenario {
                 .waitUntil("its mover is the one predicting",
                         ctx -> EsMpClient.ownMover(ctx) != null));
 
+        /*
+         * ⭐⭐⭐ Every montage this side actually PLAYS, recorded as it happens.
+         *
+         * Reported by eye: "withered 的第二个 montage 在观察者这直接丢失了，然后还看 withered 瞬移了
+         * 一段". Those two are one fault — a body carried by travel whose animation never arrived is
+         * a body that slides — and nothing in this suite could see it, because every check here
+         * asks the DRIVER what it played and the watcher only ever got asked how evenly it drew.
+         *
+         * ⚠️ A listener rather than a poll: a montage that starts and ends between two frames is
+         * invisible to sampling, and "it was missing" is exactly the case where it never draws.
+         */
         s.client(EsMpStage.WATCHER, "open a window on what it draws", b -> b
                 .step("start", ctx -> {
                     ctx.put(DRAWN, new ArrayList<Double>());
                     ctx.put(LAST_FRAME, -1);
+                })
+                .step("and listen for every montage that reaches this side", ctx -> {
+                    var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
+                    ctx.check("the watcher built the driver's animation component", blueprint != null);
+                    if (blueprint != null) {
+                        List<String> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
+                        ctx.put(WATCHER_SAW, seen);
+                        blueprint.montages().addListener(new MontageListener() {
+                            @Override
+                            public void onMontageStarted(MontageInstance instance) {
+                                seen.add(instance.montage().name());
+                            }
+                        });
+                    }
                 }));
 
         // ⚠️ On the driver too, and in its own JVM: MoveDebug's switch is a plain static, so the
@@ -216,6 +267,18 @@ public class MpWitheredComboScenario implements MPScenario {
                 .waitUntil("the heavy played", ctx -> heavySection(ctx) != null)
                 .timeoutMs(20_000)
                 .waitUntil("and everything finished", ctx -> {
+                    var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
+                    return blueprint != null && blueprint.montages().instances().isEmpty();
+                })
+                // ⚠️ The dodge pays the same toll on its own first play, and it is counted further
+                // down — so it is warmed here with the rest.
+                .step("and a dodge", EsMpClient::holdForwardAndSneak)
+                .settleMs(120)
+                .step("let go", EsMpClient::release)
+                .timeoutMs(20_000)
+                .waitUntil("the dodge played", ctx -> dodgeSection(ctx) != null)
+                .timeoutMs(20_000)
+                .waitUntil("and everything finished again", ctx -> {
                     var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
                     return blueprint != null && blueprint.montages().instances().isEmpty();
                 }));
@@ -315,6 +378,104 @@ public class MpWitheredComboScenario implements MPScenario {
                 .settleMs(1200)
                 .step("let go", EsMpClient::release));
 
+        /*
+         * ⭐⭐⭐ Two things a player does constantly and nothing here was measuring, both of the same
+         * shape: <b>a montage that begins and ends while a movement key is never released</b>.
+         *
+         * That is the case where the travel has to hand the body back to the walking mode cleanly.
+         * A montage cut by the next one — which is all the chain above does — never exercises it,
+         * and it is exactly where the reported "翻滚完会闪回一段距离" lived. Each window is counted
+         * on its own, so a failure names which of the two broke.
+         */
+        s.server("count what dodging while walking costs", sc -> MoveDebug.reset());
+        for (int dodge = 0; dodge < DODGES; dodge++) {
+            s.client(EsMpStage.DRIVER, "dodge " + (dodge + 1) + ", walking into it", b -> b
+                    // ⚠️⚠️ W and sneak go down TOGETHER, and then W stays. Holding W first and
+                    // adding sneak half a second later never produced a dodge at all — measured,
+                    // the mesh reported "nothing playing" for the full twenty seconds — while this
+                    // order fires it every time, which is also the order the warm-up above uses.
+                    // What the test is about is the other end anyway: W is still down while the
+                    // dodge plays and after it ends, which is the hand-back this exists to check.
+                    .step("hands off", EsMpClient::release)
+                    .settleMs(200)
+                    .step("W and sneak together", EsMpClient::holdForwardAndSneak)
+                    .settleMs(120)
+                    .step("drop sneak only, keep walking", EsMpClient::holdForward)
+                    .step("clear the diagnosis latch", ctx -> ctx.put(SAID_NO_DODGE, false))
+                    .timeoutMs(20_000)
+                    // ⚠️ A wait that times out reports only the sentence it was given. One line of
+                    // what WAS on the mesh separates "the dodge never fired" from "it fired under
+                    // a name this does not match" — see the latch, which is there because a
+                    // waitUntil predicate is polled every frame.
+                    .waitUntil("the dodge reached the mesh", ctx -> {
+                        if (dodgeSection(ctx) != null) {
+                            return true;
+                        }
+                        if (!Boolean.TRUE.equals(ctx.get(SAID_NO_DODGE))) {
+                            ctx.put(SAID_NO_DODGE, true);
+                            ctx.log("no dodge yet; on the mesh: " + lightState(ctx));
+                        }
+                        return false;
+                    })
+                    .timeoutMs(20_000)
+                    .waitUntil("and ended by itself", ctx -> dodgeSection(ctx) == null)
+                    // still walking, which is the half that was reported broken
+                    .settleMs(400));
+        }
+        s.server("what the dodges cost", sc -> {
+            dodgeCorrections = MoveDebug.serverCorrections();
+            sc.log("over " + DODGES + " dodges taken at a walk the server corrected the driver "
+                    + dodgeCorrections + " time(s)");
+        });
+
+        s.server("count what a light taken at a walk costs", sc -> MoveDebug.reset());
+        s.client(EsMpStage.DRIVER, "a light with W held down the whole time", b -> b
+                .step("hold W", EsMpClient::holdForward)
+                .settleMs(500)
+                .step("left click, W still down", ctx ->
+                        EsMpClient.holdForwardAnd(ctx, WitheredInputExample.ATTACK_KEY))
+                .settleMs(60)
+                .step("release the mouse only, W stays", EsMpClient::holdForward)
+                .timeoutMs(20_000)
+                .waitUntil("the light reached the mesh", ctx -> lightSection(ctx) != null)
+                .timeoutMs(20_000)
+                .waitUntil("and ran out on its own", ctx -> {
+                    var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
+                    return blueprint != null && blueprint.montages().instances().isEmpty();
+                })
+                // long enough for the walking mode to have taken the body back over
+                .settleMs(600));
+        s.server("what the light cost, and whether the walk came back", sc -> {
+            lightCorrections = MoveDebug.serverCorrections();
+            var mover = EsMpStage.driverMover(sc);
+            speedAfterLight = mover == null ? Double.NaN : mover.horizontalSpeed();
+            sc.log("a light taken at a walk cost " + lightCorrections
+                    + " correction(s), and the body is now going " + speedAfterLight + " b/s");
+        });
+        s.client(EsMpStage.DRIVER, "hands off", b -> b.step("release", EsMpClient::release));
+
+        s.client(EsMpStage.WATCHER, "every montage the chain contains reached this side", b -> b
+                .check("the watcher played a light, a heavy and a dodge", ctx -> {
+                    List<String> seen = ctx.get(WATCHER_SAW);
+                    ctx.log("the watcher played: " + seen);
+                    if (seen == null) {
+                        return false;
+                    }
+                    boolean light = seen.stream().anyMatch(n -> n.endsWith("Light"));
+                    boolean heavy = seen.stream().anyMatch(n -> n.endsWith("Heavy"));
+                    boolean dodge = seen.stream().anyMatch(n -> n.endsWith("Dodge"));
+                    return light && heavy && dodge;
+                })
+                // ⭐ And more than one light: the report was that the SECOND montage went missing,
+                // which a check for "a light arrived" would pass straight over.
+                .check("more than one light reached the watcher", ctx -> {
+                    List<String> seen = ctx.get(WATCHER_SAW);
+                    long lights = seen == null ? 0
+                            : seen.stream().filter(n -> n.endsWith("Light")).count();
+                    ctx.log("lights the watcher played: " + lights);
+                    return lights >= 2;
+                }));
+
         s.client(EsMpStage.WATCHER, "what it drew while the chain ran", b -> {
             b.timeoutMs(30_000).waitUntil("a chain's worth of frames", ctx -> {
                 List<Double> drawn = ctx.get(DRAWN);
@@ -398,6 +559,19 @@ public class MpWitheredComboScenario implements MPScenario {
              * bit, has no scenario here yet.
              */
             sc.check("the server had to correct the driver more than once", corrections <= 1);
+
+            // ⭐⭐⭐ The two windows where a montage begins AND ends with the movement key never
+            // released — the shape the reported snap-back lived in. Zero, not a bound: nothing is
+            // paying a first-play toll in these (everything is warmed above) and nothing else is
+            // touching the body, so a single correction here is a real disagreement.
+            sc.log("dodges cost " + dodgeCorrections + " correction(s); the light at a walk cost "
+                    + lightCorrections + " and left the body at " + speedAfterLight + " b/s");
+            sc.check("dodging at a walk pulled the driver", dodgeCorrections == 0);
+            sc.check("a light taken at a walk pulled the driver", lightCorrections == 0);
+            // ⚠️ And the body is WALKING again, not stuck and not sliding: the travel has to hand
+            // back to the mode. A scenario that only counted corrections would pass on a body that
+            // had stopped dead, because a body nobody is moving is one both ends agree about.
+            sc.check("the walk came back after the montage", speedAfterLight > 4.0);
         });
 
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b

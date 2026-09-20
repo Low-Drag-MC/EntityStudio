@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
+import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
@@ -14,8 +15,12 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 import org.joml.Vector3f;
 
 /**
@@ -71,6 +76,13 @@ public class MpOrientationScenario implements MPScenario {
     private static final String SERVER_YAW = "es.mp.server_yaw";
     private static final String SERVER_SPEED = "es.mp.server_speed";
     private static final String SERVER_TRAVEL_YAW = "es.mp.server_travel_yaw";
+
+    /** The watcher's per-frame record of where it drew the driver — see the check that reads it. */
+    private static final String DRAWN_PATH = "es.mp.orientation.drawn";
+    private static final String PATH_FRAME = "es.mp.orientation.path_frame";
+    private static final String WORST_BACKWARDS = "es.mp.orientation.worst_backwards";
+    /** About a second at 60fps — long enough to see pacing, short enough not to leave the field. */
+    private static final int PATH_FRAMES = 60;
 
     @Override
     public void configure(MPScenarioOptions options) {
@@ -190,6 +202,70 @@ public class MpOrientationScenario implements MPScenario {
                         ctx.log("CLIENT " + MoveDebug.terms(EsMpClient.ownMover(ctx)))));
         s.server("and what the server has for the same body", sc ->
                 sc.log("SERVER " + MoveDebug.terms(EsMpStage.driverMover(sc))));
+
+        /*
+         * ⭐⭐⭐ <b>How evenly the WATCHER draws it</b>, measured rather than felt.
+         *
+         * This scenario has always shown two views of a strafing body and never put a number on
+         * either. Reported by eye: "以前观察者看感觉还挺丝滑，现在一卡一卡的" — and there was nothing
+         * here that could agree or disagree with that, which is the whole problem with a judgement
+         * that only exists in somebody's head.
+         *
+         * ⚠️ Sampled once per RENDERED frame, because what a person sees is frames and a poll is
+         * not one; and the DRAWN position, because {@code getX()} changes twenty times a second
+         * whatever the frame rate. MpProxyArcScenario records both lessons at length.
+         *
+         * ⚠️⚠️ Logged, not asserted, for the same reason the arc's smoothness reading is: headless
+         * and windowed disagree about frame pacing by roughly ten times. What IS asserted is the
+         * one thing that cannot be a frame-rate artefact — a body drawn travelling <b>backwards</b>
+         * along a strafe it is holding.
+         */
+        s.client(EsMpStage.WATCHER, "how evenly this side draws the strafe", b -> {
+            b.step("open a window", ctx -> {
+                ctx.put(DRAWN_PATH, new ArrayList<Double>());
+                ctx.put(PATH_FRAME, -1);
+            });
+            b.timeoutMs(20_000).waitUntil("a second of frames", ctx -> {
+                List<Double> path = ctx.get(DRAWN_PATH);
+                int frame = ESFrameDriver.frame();
+                if (frame == ctx.<Integer>get(PATH_FRAME)) {
+                    return path.size() >= PATH_FRAMES;
+                }
+                ctx.put(PATH_FRAME, frame);
+                Player driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                if (driver != null) {
+                    float partial = ctx.mc().getTimer().getGameTimeDeltaPartialTick(true);
+                    path.add(Mth.lerp(partial, driver.xOld, driver.getX()));
+                }
+                return path.size() >= PATH_FRAMES;
+            });
+            b.check("the watcher drew it moving", ctx -> {
+                List<Double> path = ctx.get(DRAWN_PATH);
+                double worstStep = 0;
+                double worstBackwards = 0;
+                int stalled = 0;
+                double travelled = path.isEmpty() ? 0 : path.getLast() - path.getFirst();
+                for (int i = 1; i < path.size(); i++) {
+                    double step = path.get(i) - path.get(i - 1);
+                    worstStep = Math.max(worstStep, Math.abs(step));
+                    if (Math.abs(step) < 1e-9) {
+                        stalled++;
+                    } else if (Math.signum(step) != Math.signum(travelled)) {
+                        worstBackwards = Math.max(worstBackwards, Math.abs(step));
+                    }
+                }
+                ctx.log("over " + path.size() + " frames the watcher drew it travel " + travelled
+                        + " blocks; biggest single-frame step " + worstStep
+                        + ", frames it did not move at all " + stalled
+                        + ", worst backwards step " + worstBackwards);
+                ctx.put(WORST_BACKWARDS, worstBackwards);
+                return Math.abs(travelled) > 0.5;
+            });
+            // ⭐ The one that is not a frame-rate artefact: a body being strafed one way and drawn
+            // going the other is this copy being dragged back, not this copy drawing coarsely.
+            b.check("the watcher drew it travelling backwards along its own strafe", ctx ->
+                    ctx.<Double>get(WORST_BACKWARDS) < 0.15);
+        });
 
         s.client(EsMpStage.WATCHER,
                 "the watcher answers for where the driver points (" + what + ")", b -> {
