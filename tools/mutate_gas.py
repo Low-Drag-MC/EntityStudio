@@ -1024,6 +1024,7 @@ GAMETEST_MUTATIONS = [
 
 
 EXAMPLE = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/GasExample.java"
+SWORD = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/SwordCharacterExample.java"
 
 #:
 #: ⚠️ The world table. Everything above is about one link at a time; these are about the CHAIN —
@@ -1132,6 +1133,28 @@ UITEST_MUTATIONS = [
     # finds, so the client reaches the right health anyway, about three seconds late, with an error
     # in the log. The scenario would have to race the audit to see it. The entry lives in the
     # GameTest table, where the dirty flag itself is a reading.
+
+    # ---- M3c-4: the sword's hit IS the effect its window names (doc 33 section 23) ----
+    # ⚠️ These are the world's own, not a second copy of HitEffectGameTest. What the game test
+    # cannot say is whether the EXAMPLE is wired up — every line below is example-authoring code,
+    # reached by nothing but a running client that builds the prefab and swings it.
+    # ⚠️ "blade" is in all three labels on purpose: it is what `--only blade` selects, and no other
+    # entry in any table uses the word (the GAS example has a key, not a weapon).
+    ("es_sword",
+     "the blade's window never names an effect, so a hit that lands carries nothing",
+     SWORD,
+     "        attack.setEffect(damageRef);",
+     "        { }"),
+    ("es_sword",
+     "the blade's effect asset has no formula on it, so it applies and decides nothing",
+     SWORD,
+     "        row.calculation = com.lowdragmc.entitystudio.core.effects.DamageExecution.ID;",
+     "        row.calculation = \"\";"),
+    ("es_sword",
+     "the blade's payload never reaches the effect, so all three stages hit for the same amount",
+     SWORD,
+     "        attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(damage));",
+     "        attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(1f));"),
 ]
 
 
