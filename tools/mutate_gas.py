@@ -543,6 +543,27 @@ EXEC_CTX = "src/main/java/com/lowdragmc/entitystudio/core/effects/ExecutionConte
 CALC_CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/CalculationCodec.java"
 
 GAMETEST_MUTATIONS = [
+    # ---- ability tasks (doc 33 §26) ----
+    # ⭐ The teardown, which is the whole reason AbilityTask exists rather than a node registering a
+    # listener itself. ⚠️ Killable only because the test counts LISTENERS: the first version of it
+    # asserted "the graph did not resume", which a second guard already guarantees, and it stayed
+    # green with this line deleted.
+    ("a task's subscription outlives the ability that took it on",
+     ACTIVATION,
+     "            for (AbilityTask task : running) {\n                task.cancel();\n            }",
+     "            running.clear();"),
+    # the other half: a wait that never registers is a graph that stops dead at the node
+    ("a started task is never registered, so the wait hangs and the ability never continues",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsAbilityTasks.java",
+     "        if (task != null) {\n            activation.beginTask(id, task);\n        }",
+     "        if (task == null) {\n            activation.beginTask(id, task);\n        }"),
+    # ⚠️ Unreal answers a body already in the state being waited for AT ONCE; waiting for the next
+    # change would hang for ever on the case an author most often means.
+    ("a tag task on a body that already holds the tag waits for it to be applied again",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsAbilityTaskNodes.java",
+     "        if (system.hasTag(tag) == wantPresent) {\n            ctx.flow(pin);\n            return;\n        }",
+     "        if (false) {\n            ctx.flow(pin);\n            return;\n        }"),
+
     # ---- review round 2026-09-20: two agents found these, I reproduced each before fixing ----
     ("an ability whose body throws keeps the tags it was holding and can never run again",
      ASC,

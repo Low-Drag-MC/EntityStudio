@@ -382,6 +382,27 @@ public class AbilitySystemComponent extends ESComponent
         return registration;
     }
 
+    /**
+     * <b>How many tag listeners are registered right now.</b>
+     *
+     * <p>⚠️⚠️ The reading that makes a <b>leaked subscription</b> visible, and there is no other. An
+     * ability task takes a listener on and the activation gives it back when the ability ends
+     * ({@link AbilityTask}); getting that wrong is invisible from the outside — nothing misbehaves,
+     * the body simply goes on hearing about tags for the rest of its life, and the only symptom is
+     * a number that climbs.
+     *
+     * <p>⚠️ Asserting "the graph did not resume" does <b>not</b> cover it: a resume onto an ended
+     * activation is refused by a second guard, so that assertion passes whether or not the listener
+     * was ever removed. Found by removing the teardown and watching the test stay green.
+     */
+    public int tagListenerCount() {
+        int total = anyTagListeners.size();
+        for (List<TagRegistration> on : tagListeners.values()) {
+            total += on.size();
+        }
+        return total;
+    }
+
     public void removeTagListener(@Nullable TagRegistration registration) {
         if (registration == null) {
             return;

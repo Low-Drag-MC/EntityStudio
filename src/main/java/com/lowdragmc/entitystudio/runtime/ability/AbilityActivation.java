@@ -60,6 +60,16 @@ public final class AbilityActivation implements LatentHost {
     /** The timer each waiting node has pending, by node — what tells a re-trigger apart. */
     private final Map<UUID, ESTimers.Handle> latentTimers = new HashMap<>();
 
+    /**
+     * The {@link AbilityTask} each waiting node has running, by node — Unreal's task list on
+     * {@code UGameplayAbility}.
+     *
+     * <p>⚠️ Separate from {@link #latentTimers} because the two are given back differently: a timer
+     * is cleared by owner in one sweep, a subscription has to be handed its own listener back. Both
+     * are keyed by node for the same reason — one node waits on one thing at a time.
+     */
+    private final Map<UUID, AbilityTask> tasks = new HashMap<>();
+
     private boolean ended;
     private boolean cancelled;
     /** ⚠️ True only while the end entries are running — see {@link #end}. */
@@ -182,6 +192,16 @@ public final class AbilityActivation implements LatentHost {
             timers.clearAll(this);
         }
         latentTimers.clear();
+        // ⚠️⚠️ The subscriptions, which the timer sweep above cannot reach. Copied first: a task's
+        // cancel is allowed to end another one (a montage stopped here tells its own watcher), and
+        // a ConcurrentModificationException inside `end` would leave the ability half-ended.
+        if (!tasks.isEmpty()) {
+            List<AbilityTask> running = new ArrayList<>(tasks.values());
+            tasks.clear();
+            for (AbilityTask task : running) {
+                task.cancel();
+            }
+        }
         // ⚠️ Always, even for a body with no teardown: one path beats a test for "does this body
         // have an end", and `ending` being true around a no-op is unobservable.
         ending = true;
@@ -237,6 +257,46 @@ public final class AbilityActivation implements LatentHost {
         } else {
             latentTimers.put(node, handle);
         }
+    }
+
+    // ---- ability tasks: the waits that are subscriptions rather than timers ----
+
+    /**
+     * <b>Starts a task under {@code node}</b>, cancelling whatever that node was waiting on.
+     *
+     * <p>⚠️ Refused, and the task cancelled on the spot, once the ability has ended — otherwise a
+     * node reached from inside {@code On End Ability} could install a listener onto an activation
+     * that is never going to clear it. Unreal's tasks are equally unable to start after
+     * {@code EndAbility}.
+     *
+     * @return false when the activation had already ended, so nothing is waiting
+     */
+    public boolean beginTask(UUID node, AbilityTask task) {
+        if (task == null) {
+            return false;
+        }
+        if (ended) {
+            task.cancel();
+            return false;
+        }
+        AbilityTask previous = tasks.put(node, task);
+        if (previous != null) {
+            previous.cancel();
+        }
+        return true;
+    }
+
+    /** Ends the task {@code node} started, if it is still running. What a task calls when it fires. */
+    public void endTask(UUID node) {
+        AbilityTask task = tasks.remove(node);
+        if (task != null) {
+            task.cancel();
+        }
+    }
+
+    /** Whether {@code node} is waiting on a task right now — what tells a re-trigger apart. */
+    public boolean hasTask(UUID node) {
+        return tasks.containsKey(node);
     }
 
     /**

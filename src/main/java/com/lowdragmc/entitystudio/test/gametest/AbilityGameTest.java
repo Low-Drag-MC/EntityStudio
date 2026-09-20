@@ -13,7 +13,9 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -218,7 +220,12 @@ public class AbilityGameTest {
     }
 
     private static Fixture fixture(GameTestHelper helper, float castSeconds, boolean endItself) {
-        AbilityDef ability = swing(castSeconds, endItself);
+        return fixtureWith(helper, abilityGraph(castSeconds, endItself));
+    }
+
+    /** The same body and library, with an ability whose graph the caller drew. */
+    private static Fixture fixtureWith(GameTestHelper helper, CompoundTag graph) {
+        AbilityDef ability = AbilityDef.of(SWING_REF, graph);
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
         var assets = withAbilities(withEffects(
@@ -1062,6 +1069,159 @@ public class AbilityGameTest {
         assertTrue(helper, "and left ready rather than stuck running",
                 !f.system.ability(handle).isActive());
         assertEq(helper, "having changed nothing", 20f, health(f), EPS);
+        helper.succeed();
+    }
+
+    // ---- ability tasks (doc 33 §26): the waits that are subscriptions ------------------------
+
+    /** A tag this body is not born with, for the tag tasks to wait on. */
+    private static final String WAITED_TAG = "state.charged";
+
+    /**
+     * {@code On Activate → Wait Gameplay Tag Added/Removed(tag) → Apply Effect(event mark)}.
+     *
+     * <p>⚠️ It never ends itself: the point of every test below is what the <b>wait</b> does, and an
+     * ability that ended would sweep the wait up before anything could be observed about it.
+     */
+    private static CompoundTag waitTagGraph(boolean added) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = added
+                ? addNode(model, EsAbilityTaskNodes.WaitTagAdded.class, new Vector2f(200, 0))
+                : addNode(model, EsAbilityTaskNodes.WaitTagRemoved.class, new Vector2f(200, 0));
+        setOption(wait, "tag", WAITED_TAG);
+        wire(model, activate, "next", wait, "trigger");
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        wire(model, wait, added ? "added" : "removed", mark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** {@code On Activate → Wait Attribute Change(armor) → Apply Effect(event mark)}. */
+    private static CompoundTag waitAttributeGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitAttributeChange.class, new Vector2f(200, 0));
+        // ⚠️⚠️ Stamina, and NOT armour, which is what this was written with first: armour on this
+        // body has base 0 and a floor of 0 (AttributeSets.COMBAT), so the effect that was supposed to
+        // move it was clamped back to where it started and the value never changed at all. The task
+        // was right and the test was asking it to notice nothing happening.
+        setInputConstant(wait, "attribute", AttributeSets.STAMINA);
+        wire(model, activate, "next", wait, "trigger");
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        wire(model, wait, "changed", mark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** How many times a waiting task has resumed — one per fire. */
+    private static float resumes(Fixture f) {
+        return f.system.attribute(MARK_EVENTS);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>An ability can wait on something that is not the clock.</b>
+     *
+     * <p>The first ability task — Unreal's {@code UAbilityTask_WaitGameplayTagAdded}. The graph
+     * stops at the wait and goes no further until the tag arrives, which is the verb an ability
+     * graph did not have: a {@code Delay} could wait for a number of seconds, and nothing could
+     * wait for something to <i>happen</i>.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityTaskWaitsForATagAndResumesWhenItArrives(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, waitTagGraph(true));
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        assertTrue(helper, "it activates", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 3);
+        assertEq(helper, "and stops at the wait — the tag is not on the body", 0f, resumes(f), EPS);
+
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 2);
+        assertEq(helper, "the tag arriving resumes the graph", 1f, resumes(f), EPS);
+        assertTrue(helper, "and the ability is still running — a task does not end it",
+                f.system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A body already in the state being waited for answers now, not never.</b>
+     *
+     * <p>Unreal's task does the same, and the alternative is the failure an author cannot see: "wait
+     * until stunned" on a body that is already stunned would hang until it was stunned a
+     * <i>second</i> time, and the graph past it would simply never run.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTagTaskThatIsAlreadySatisfiedFiresAtOnce(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, waitTagGraph(true));
+        ticks(f.pig, 2);
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        assertTrue(helper, "it activates", f.system.tryActivateAbility(handle));
+        assertEq(helper, "and went straight through the wait", 1f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Ending the ability gives the subscription back</b> — Unreal's
+     * {@code bStopWhenAbilityEnds}, and the whole reason {@code AbilityTask} exists rather than a
+     * node registering a listener itself.
+     *
+     * <p>⚠️⚠️⚠️ <b>The listener COUNT is the assertion, and "the graph did not resume" is not.</b>
+     * This test was written the second way first and it passed with the teardown deleted — because a
+     * resume onto an ended activation is refused by a second guard, so the graph stays quiet whether
+     * or not anybody removed the listener. The leak is invisible from the outside: nothing
+     * misbehaves, the body simply goes on hearing about tags for ever. Checked by deleting the
+     * teardown and watching this go red.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void endingTheAbilityTakesTheWaitingTasksListenerBack(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, waitTagGraph(true));
+        ticks(f.pig, 2);
+        int before = f.system.tagListenerCount();
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it activates", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 2);
+        assertEq(helper, "it is waiting", 0f, resumes(f), EPS);
+        assertEq(helper, "on a listener it took on", before + 1f, f.system.tagListenerCount(), EPS);
+
+        f.system.endAbility(handle, true);
+        ticks(f.pig, 2);
+
+        assertEq(helper, "⚠️ and the ability ending handed that listener back",
+                (float) before, f.system.tagListenerCount(), EPS);
+        // and the belt beside the braces: a resume onto an ended activation is refused too
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 3);
+        assertEq(helper, "the tag arriving after the cancel resumes nothing", 0f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * The same shape on an attribute — Unreal's {@code UAbilityTask_WaitAttributeChange}. The
+     * <b>current</b> value, so a modifier that never touches the base still counts as a change.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityTaskWaitsForAnAttributeToMove(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, waitAttributeGraph());
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        assertTrue(helper, "it activates", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 3);
+        assertEq(helper, "and waits — nothing has touched stamina", 0f, resumes(f), EPS);
+
+        assertTrue(helper, "the effect applied", f.system.applyEffectToSelf(effect(COST_REF)));
+        ticks(f.pig, 2);
+        assertEq(helper, "stamina moving resumes the graph", 1f, resumes(f), EPS);
         helper.succeed();
     }
 }
