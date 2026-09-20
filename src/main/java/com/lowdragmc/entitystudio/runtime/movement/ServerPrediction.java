@@ -307,6 +307,7 @@ public final class ServerPrediction {
                 due.add(next.getValue());
             }
         }
+        MoveDebug.drained(due);
         for (MoveIntent move : due) {
             move.applyTo(mover);
             mover.tickMovement();

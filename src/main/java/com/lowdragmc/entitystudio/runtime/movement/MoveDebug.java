@@ -89,7 +89,12 @@ public final class MoveDebug {
         // stance that disagrees between two copies is a speed that disagrees between them — with
         // every other term identical, which is exactly how it presents.
         var legs = state.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
-        return "role=" + mover.role()
+        // ⚠️⚠️ WHICH mover, because a tree can carry more than one and only one of them drives the
+        // body. Two lines a tick that look like one mover contradicting itself are two movers.
+        return "mover=" + Integer.toHexString(System.identityHashCode(mover))
+                + (mover.ownsTarget() ? "" : "(observing)")
+                + " prediction=" + (mover.peekPrediction() != null)
+                + " role=" + mover.role()
                 + " mode=" + state.modeId
                 + " stance=" + (legs == null ? "none"
                         : (legs.crouching ? "crouch" : legs.sprinting ? "sprint" : "walk")
@@ -143,6 +148,28 @@ public final class MoveDebug {
         EntityStudio.LOGGER.info("[es][{}] absorbed push: we left {},{},{} and found {},{},{}",
                 host != null && host.level().isClientSide ? "trace client" : "trace server",
                 round(ourX), round(ourY), round(ourZ), round(nowX), round(nowY), round(nowZ));
+    }
+
+    /**
+     * What one server tick took off the request queue — see {@link #trace}.
+     *
+     * <p>⚠️ The server simulates <b>once per queued request</b>, so "how fast is this body going"
+     * and "how many requests arrived" are the same question asked twice. A tick that drains two
+     * requests when the client sends one a tick is a body being simulated twice, and if one of the
+     * two asked for nothing it is a body braking every other tick for no reason the client can see.
+     */
+    static void drained(java.util.List<com.lowdragmc.entitystudio.core.movement.MoveIntent> due) {
+        if (traceTicks <= 0 || due.isEmpty()) {
+            return;
+        }
+        StringBuilder out = new StringBuilder();
+        for (var move : due) {
+            var block = move.peek(com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock.TYPE);
+            out.append(" seq=").append(move.seq())
+                    .append(block == null ? "(no character block)"
+                            : "(fwd=" + round(block.forward) + " strafe=" + round(block.strafe) + ")");
+        }
+        EntityStudio.LOGGER.info("[es][trace server] drained {} request(s):{}", due.size(), out);
     }
 
     /** Called at the end of every solve — see {@link #trace}. */

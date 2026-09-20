@@ -257,6 +257,24 @@ public abstract class MovementComponent extends ESComponent
      */
     private void refreshOwnership(Entity entity) {
         boolean may = tree() != null && tree().controlsHost();
+        /*
+         * ⚠️⚠️⚠️ <b>And only ONE of them may.</b> "This tree controls the host" is a question about
+         * a mount, and a body can wear two prefabs that both answer yes — at which point two movers
+         * both drove it and nothing refused. Measured: the second had no input producer, so it
+         * solved with an empty intent and braked the body every tick while the first walked it;
+         * each then read the other's write to the entity as an external shove and absorbed it. The
+         * body walked at roughly half speed, the two ends disagreed, and the server corrected the
+         * owner about seven times a second — every one of those a visible pull.
+         *
+         * {@code ESEntityRuntime.drivingMover} already names which one drives; it simply was not
+         * consulted here. Asked only when the answer could be yes, so a mover on a decorative
+         * mount — the common case — never pays for the search.
+         */
+        if (may) {
+            MovementComponent driving =
+                    com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
+            may = driving == null || driving == this;
+        }
         if (may == ownsTarget) {
             return;
         }
@@ -1674,21 +1692,32 @@ public abstract class MovementComponent extends ESComponent
      * by {@code k} alone: anything that makes the body faster, or sends it backwards, is a shove.
      */
     private boolean isOurOwnVelocityDecaying(Vec3 now) {
-        float lengthSq = ourLastVelocity.lengthSquared();
+        // ⚠️⚠️⚠️ The two axes are judged SEPARATELY, and mixing them was a regression of its own.
+        // Judged as one 3-D vector, "sped up along the direction we were already going" reads as a
+        // shove — which is exactly what gravity does to a body on its way DOWN and not on its way
+        // up. A knock-up therefore had its fall absorbed and its rise ignored, and the arc a
+        // watcher drew went back to stuttering. Reported as "猪的上升下降又有卡顿感了".
+        float ourY = ourLastVelocity.y;
+        // vanilla's gravity, as the per-tick step it writes into deltaMovement (blocks/s² → /tick²)
+        float gravityStep = env.gravity / 400f + PUSH_EPSILON;
+        if (Math.abs((float) now.y - ourY) > gravityStep) {
+            return false;   // more vertical change than falling can account for: somebody shoved
+        }
+        float ourX = ourLastVelocity.x;
+        float ourZ = ourLastVelocity.z;
+        float lengthSq = ourX * ourX + ourZ * ourZ;
         if (lengthSq < 1e-10f) {
-            return false;   // we left nothing, so anything there arrived from outside
+            // we were going nowhere horizontally, so any horizontal motion arrived from outside
+            return (float) (now.x * now.x + now.z * now.z) < PUSH_EPSILON * PUSH_EPSILON;
         }
-        // k is how much of our own velocity survives, as a projection; the rest is what is new
-        float dot = (float) (now.x * ourLastVelocity.x + now.y * ourLastVelocity.y
-                + now.z * ourLastVelocity.z);
-        float k = dot / lengthSq;
+        // k is how much of our own horizontal velocity survives; friction only ever shrinks it
+        float k = (float) (now.x * ourX + now.z * ourZ) / lengthSq;
         if (k < 0f || k > 1f) {
-            return false;   // reversed or sped up: nothing vanilla's own damping can do
+            return false;   // reversed or sped up: nothing vanilla's own drag can do
         }
-        float perpX = (float) now.x - k * ourLastVelocity.x;
-        float perpY = (float) now.y - k * ourLastVelocity.y;
-        float perpZ = (float) now.z - k * ourLastVelocity.z;
-        return perpX * perpX + perpY * perpY + perpZ * perpZ < PUSH_EPSILON * PUSH_EPSILON;
+        float perpX = (float) now.x - k * ourX;
+        float perpZ = (float) now.z - k * ourZ;
+        return perpX * perpX + perpZ * perpZ < PUSH_EPSILON * PUSH_EPSILON;
     }
 
     /** The other half of {@link #absorbExternalPush}: what we leave is what we compare against. */
