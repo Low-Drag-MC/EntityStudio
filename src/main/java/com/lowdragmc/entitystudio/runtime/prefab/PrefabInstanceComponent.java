@@ -29,7 +29,8 @@ public class PrefabInstanceComponent extends ESComponent {
      * same way a model or a texture is. An unparseable value resolves to nothing, which is what a
      * missing prefab already did.
      */
-    @Configurable(name = "entitystudio.prefab_instance.prefab")
+    @Configurable(name = "entitystudio.prefab_instance.prefab",
+            tips = "entitystudio.prefab_instance.prefab.tips")
     private String prefab = "";
 
     /**

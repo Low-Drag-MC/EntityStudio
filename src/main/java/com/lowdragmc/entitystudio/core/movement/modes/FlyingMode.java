@@ -53,17 +53,19 @@ import java.util.List;
 public class FlyingMode implements MovementMode {
 
     /** Level speed under full intent, blocks/s. Vanilla's creative flight is about 10.9. */
-    @Configurable(name = "es.movement.fly_speed")
+    @Configurable(name = "es.movement.fly_speed", tips = "es.movement.fly_speed.tips")
     @ConfigNumber(range = {0, 100}, wheel = 0.5)
     protected float flySpeed = 10.9f;
 
     /** Multiplier while sprinting. Vanilla doubles the flying speed. */
-    @Configurable(name = "es.movement.fly_sprint_multiplier")
+    @Configurable(name = "es.movement.fly_sprint_multiplier",
+            tips = "es.movement.fly_sprint_multiplier.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.1)
     protected float sprintMultiplier = 2f;
 
     /** Climb and dive speed, blocks/s. Vanilla's is about 7.5. */
-    @Configurable(name = "es.movement.fly_vertical_speed")
+    @Configurable(name = "es.movement.fly_vertical_speed",
+            tips = "es.movement.fly_vertical_speed.tips")
     @ConfigNumber(range = {0, 100}, wheel = 0.5)
     protected float verticalSpeed = 7.5f;
 
@@ -74,7 +76,7 @@ public class FlyingMode implements MovementMode {
      * creative flight coasts rather than stopping dead, and it is a feel knob rather than a physical
      * constant, which is why it is authored.
      */
-    @Configurable(name = "es.movement.fly_drag")
+    @Configurable(name = "es.movement.fly_drag", tips = "es.movement.fly_drag.tips")
     @ConfigNumber(range = {0, 40}, wheel = 0.1)
     protected float drag = 1.8f;
 
@@ -85,7 +87,8 @@ public class FlyingMode implements MovementMode {
      * else. Sharing one number would either make rising sluggish or make level flight twitchy; the
      * asymmetry is what makes creative flight feel the way it does.
      */
-    @Configurable(name = "es.movement.fly_vertical_drag")
+    @Configurable(name = "es.movement.fly_vertical_drag",
+            tips = "es.movement.fly_vertical_drag.tips")
     @ConfigNumber(range = {0, 40}, wheel = 0.1)
     protected float verticalDrag = 8f;
 

@@ -55,7 +55,7 @@ import java.util.List;
 public class ClimbingMode implements MovementMode {
 
     /** Horizontal speed while on a climbable, blocks/s. Vanilla clamps to 0.15/tick. */
-    @Configurable(name = "es.movement.climb_speed")
+    @Configurable(name = "es.movement.climb_speed", tips = "es.movement.climb_speed.tips")
     @ConfigNumber(range = {0, 20}, wheel = 0.1)
     protected float climbSpeed = 3f;
 
@@ -64,12 +64,13 @@ public class ClimbingMode implements MovementMode {
      *
      * <p>Not the speed a body actually climbs at — see the class note.
      */
-    @Configurable(name = "es.movement.climb_up_speed")
+    @Configurable(name = "es.movement.climb_up_speed", tips = "es.movement.climb_up_speed.tips")
     @ConfigNumber(range = {0, 20}, wheel = 0.1)
     protected float climbUpSpeed = 4f;
 
     /** Fastest a body may slide down, blocks/s. Vanilla's −0.15/tick floor. */
-    @Configurable(name = "es.movement.climb_slide_speed")
+    @Configurable(name = "es.movement.climb_slide_speed",
+            tips = "es.movement.climb_slide_speed.tips")
     @ConfigNumber(range = {0, 20}, wheel = 0.1)
     protected float slideSpeed = 3f;
 

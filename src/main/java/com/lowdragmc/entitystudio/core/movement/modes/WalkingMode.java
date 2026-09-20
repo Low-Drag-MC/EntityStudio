@@ -56,12 +56,14 @@ public class WalkingMode implements MovementMode {
     protected TurnGenerator turnGenerator;
 
     /** Multiplier applied while sprinting. Vanilla is 1.3. */
-    @Configurable(name = "es.movement.sprint_multiplier")
+    @Configurable(name = "es.movement.sprint_multiplier",
+            tips = "es.movement.sprint_multiplier.tips")
     @ConfigNumber(range = {0, 5}, wheel = 0.05)
     protected float sprintMultiplier = 1.3f;
 
     /** Multiplier applied while sneaking. Vanilla is ~0.3. */
-    @Configurable(name = "es.movement.sneak_multiplier")
+    @Configurable(name = "es.movement.sneak_multiplier",
+            tips = "es.movement.sneak_multiplier.tips")
     @ConfigNumber(range = {0, 5}, wheel = 0.05)
     protected float sneakMultiplier = 0.3f;
 

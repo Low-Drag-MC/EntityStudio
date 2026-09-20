@@ -36,22 +36,22 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 public final class MoveSettings {
 
     /** Blocks per second on the ground. Vanilla's walk is 4.317. Also what air control steers toward. */
-    @Configurable(name = "es.movement.max_walk_speed")
+    @Configurable(name = "es.movement.max_walk_speed", tips = "es.movement.max_walk_speed.tips")
     @ConfigNumber(range = {0, 40}, wheel = 0.1)
     public float maxWalkSpeed = 4.317f;
 
     /** How hard the mover accelerates toward the intended velocity, blocks/s². */
-    @Configurable(name = "es.movement.acceleration")
+    @Configurable(name = "es.movement.acceleration", tips = "es.movement.acceleration.tips")
     @ConfigNumber(range = {1, 200}, wheel = 1)
     public float acceleration = 55f;
 
     /** Deceleration applied when there is no intent, blocks/s². */
-    @Configurable(name = "es.movement.braking")
+    @Configurable(name = "es.movement.braking", tips = "es.movement.braking.tips")
     @ConfigNumber(range = {0, 200}, wheel = 1)
     public float braking = 40f;
 
     /** Upward velocity a jump imparts, blocks/s. Vanilla's 0.42/tick is 8.4. */
-    @Configurable(name = "es.movement.jump_velocity")
+    @Configurable(name = "es.movement.jump_velocity", tips = "es.movement.jump_velocity.tips")
     @ConfigNumber(range = {0, 40}, wheel = 0.1)
     public float jumpVelocity = 8.4f;
 
@@ -61,7 +61,7 @@ public final class MoveSettings {
      * <p>Shared rather than walking's, because the budget is spent across modes: the first jump
      * leaves the ground and every one after it is taken while falling.
      */
-    @Configurable(name = "es.movement.max_jumps")
+    @Configurable(name = "es.movement.max_jumps", tips = "es.movement.max_jumps.tips")
     @ConfigNumber(range = {0, 5}, type = ConfigNumber.Type.INTEGER)
     public int maxJumps = 1;
 
@@ -71,7 +71,7 @@ public final class MoveSettings {
      * <p>Without it exponential braking approaches zero and never arrives, so a "stopped" character
      * keeps a millimetre of drift forever — which locomotion blends read as walking.
      */
-    @Configurable(name = "es.movement.stop_threshold")
+    @Configurable(name = "es.movement.stop_threshold", tips = "es.movement.stop_threshold.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
     public float stopThreshold = 0.05f;
 
@@ -83,7 +83,7 @@ public final class MoveSettings {
      * not a third answer to "face which of these two things": both of those are rules about
      * <i>where</i> to face, and this is the absence of the rule.
      */
-    @Configurable(name = "es.movement.turn_body")
+    @Configurable(name = "es.movement.turn_body", tips = "es.movement.turn_body.tips")
     public boolean turnBody = true;
 
     /**
@@ -134,7 +134,8 @@ public final class MoveSettings {
      * way, let go before the turn completes, and the body stops at whatever angle it had reached.
      * Nothing about that looks like an input decision when you are looking at it.
      */
-    @Configurable(name = "es.movement.maintain_last_orientation")
+    @Configurable(name = "es.movement.maintain_last_orientation",
+            tips = "es.movement.maintain_last_orientation.tips")
     public boolean maintainLastOrientation = true;
 
     /**
@@ -155,7 +156,7 @@ public final class MoveSettings {
      * constraint applied <i>after</i> the rate so that a spun camera could not be outrun. It is
      * gone with the leash; see {@link #orientToMovement}.
      */
-    @Configurable(name = "es.movement.turn_rate")
+    @Configurable(name = "es.movement.turn_rate", tips = "es.movement.turn_rate.tips")
     @ConfigNumber(range = {-1, 3600}, wheel = 10)
     public float turnRate = 500f;
 

@@ -89,7 +89,8 @@ public abstract class MovementComponent extends ESComponent
      * change a walk speed on a component that had ever been attached or deserialised. One
      * declaration, in {@link MoveSettings}, annotated where it lives.
      */
-    @Configurable(name = "es.movement.settings", subConfigurable = true)
+    @Configurable(name = "es.movement.settings", tips = "es.movement.settings.tips",
+            subConfigurable = true)
     protected final MoveSettings settings = new MoveSettings();
 
     protected final MoveState state = new MoveState();
@@ -1875,7 +1876,8 @@ public abstract class MovementComponent extends ESComponent
      * {@code EXPLOSION_KNOCKBACK_RESISTANCE}, both applied before the push ever reaches us), and a
      * second scale on top of those would be two answers to one question.
      */
-    @Configurable(name = "es.movement.pushed_by_the_world")
+    @Configurable(name = "es.movement.pushed_by_the_world",
+            tips = "es.movement.pushed_by_the_world.tips")
     protected boolean pushedByTheWorld = true;
 
     /** Whether the world may shove this body — see {@link #pushedByTheWorld}. */

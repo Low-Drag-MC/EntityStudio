@@ -38,17 +38,18 @@ import java.util.List;
 public class SwimmingMode implements MovementMode {
 
     /** Horizontal speed under full intent, blocks/s. Vanilla's swim is around 2.2. */
-    @Configurable(name = "es.movement.swim_speed")
+    @Configurable(name = "es.movement.swim_speed", tips = "es.movement.swim_speed.tips")
     @ConfigNumber(range = {0, 20}, wheel = 0.1)
     protected float swimSpeed = 2.2f;
 
     /** Vertical speed while asking to rise or dive, blocks/s. */
-    @Configurable(name = "es.movement.vertical_swim_speed")
+    @Configurable(name = "es.movement.vertical_swim_speed",
+            tips = "es.movement.vertical_swim_speed.tips")
     @ConfigNumber(range = {0, 20}, wheel = 0.1)
     protected float verticalSwimSpeed = 2.0f;
 
     /** Downward drift with nothing asked for, blocks/s. Zero floats, negative would rise. */
-    @Configurable(name = "es.movement.sink_speed")
+    @Configurable(name = "es.movement.sink_speed", tips = "es.movement.sink_speed.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.05)
     protected float sinkSpeed = 0.6f;
 
@@ -66,12 +67,12 @@ public class SwimmingMode implements MovementMode {
      * {@code v * (1 - k·dt) + target * k·dt}, whose steady state is exactly the target — so the
      * numbers below still mean the speeds they say, and nothing oscillates around them.
      */
-    @Configurable(name = "es.movement.water_drag")
+    @Configurable(name = "es.movement.water_drag", tips = "es.movement.water_drag.tips")
     @ConfigNumber(range = {0, 40}, wheel = 0.5)
     protected float waterDrag = 4f;
 
     /** Everything above, multiplied by this while the fluid is lava rather than water. */
-    @Configurable(name = "es.movement.lava_factor")
+    @Configurable(name = "es.movement.lava_factor", tips = "es.movement.lava_factor.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     protected float lavaFactor = 0.35f;
 

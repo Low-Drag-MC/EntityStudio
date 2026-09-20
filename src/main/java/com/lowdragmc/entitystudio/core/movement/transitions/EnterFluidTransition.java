@@ -35,7 +35,7 @@ public class EnterFluidTransition implements MoveTransition {
      * short one are the same number, which is the behaviour anyone would expect and not the one a
      * block-count would give.
      */
-    @Configurable(name = "es.movement.swim_depth")
+    @Configurable(name = "es.movement.swim_depth", tips = "es.movement.swim_depth.tips")
     @ConfigNumber(range = {0, 3}, wheel = 0.05)
     protected float swimDepth = 0.6f;
 

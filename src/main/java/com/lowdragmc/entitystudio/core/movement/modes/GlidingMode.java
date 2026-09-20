@@ -74,12 +74,13 @@ public class GlidingMode implements MovementMode {
     private static final float SAFE_SINK_SPEED = -10f;
 
     /** Vanilla's per-tick horizontal drag, 0.99, as a per-second rate. */
-    @Configurable(name = "es.movement.glide_drag")
+    @Configurable(name = "es.movement.glide_drag", tips = "es.movement.glide_drag.tips")
     @ConfigNumber(range = {0, 20}, wheel = 0.05)
     protected float drag = 0.2f;
 
     /** Vanilla's per-tick vertical drag, 0.98, as a per-second rate. */
-    @Configurable(name = "es.movement.glide_vertical_drag")
+    @Configurable(name = "es.movement.glide_vertical_drag",
+            tips = "es.movement.glide_vertical_drag.tips")
     @ConfigNumber(range = {0, 20}, wheel = 0.05)
     protected float verticalDrag = 0.4f;
 
@@ -88,17 +89,19 @@ public class GlidingMode implements MovementMode {
      *
      * <p>The dive-accelerates term. Zero makes a glide a controlled fall and nothing more.
      */
-    @Configurable(name = "es.movement.glide_dive_conversion")
+    @Configurable(name = "es.movement.glide_dive_conversion",
+            tips = "es.movement.glide_dive_conversion.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
     protected float diveConversion = 0.1f;
 
     /** How much speed a climb costs. Vanilla's 0.04 per tick, with 3.2× of it going upward. */
-    @Configurable(name = "es.movement.glide_climb_conversion")
+    @Configurable(name = "es.movement.glide_climb_conversion",
+            tips = "es.movement.glide_climb_conversion.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.005)
     protected float climbConversion = 0.04f;
 
     /** How fast the velocity swings toward where the body is looking. Vanilla's 0.1 per tick. */
-    @Configurable(name = "es.movement.glide_steering")
+    @Configurable(name = "es.movement.glide_steering", tips = "es.movement.glide_steering.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
     protected float steering = 0.1f;
 

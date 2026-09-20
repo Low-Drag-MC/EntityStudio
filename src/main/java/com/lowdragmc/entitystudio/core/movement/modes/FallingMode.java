@@ -26,12 +26,13 @@ import java.util.List;
 public class FallingMode implements MovementMode {
 
     /** Fraction of {@link MoveSettings#acceleration} usable while airborne. 0 is no air control. */
-    @Configurable(name = "es.movement.air_control")
+    @Configurable(name = "es.movement.air_control", tips = "es.movement.air_control.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     protected float airControl = 0.2f;
 
     /** Terminal downward speed, blocks/s. Vanilla's is about 78. */
-    @Configurable(name = "es.movement.terminal_velocity")
+    @Configurable(name = "es.movement.terminal_velocity",
+            tips = "es.movement.terminal_velocity.tips")
     @ConfigNumber(range = {0, 200}, wheel = 1)
     protected float terminalVelocity = 78.4f;
 
