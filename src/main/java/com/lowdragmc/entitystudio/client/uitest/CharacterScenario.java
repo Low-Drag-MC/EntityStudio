@@ -143,7 +143,7 @@ public class CharacterScenario implements UIScenario {
             // not going. An author who adds strafe clips drags this to 0 in the Inspector; nothing
             // in the framework infers it, and an earlier version of this line did.
             CharacterExample.Installed built =
-                    CharacterExample.install(SOURCE, ClipSet.MC_MAN, NAME, 180f);
+                    CharacterExample.install(SOURCE, ClipSet.MC_MAN, NAME, true);
             ctx.put(BUILT, built);
             ctx.log("prefab " + built.prefabRef());
             ctx.log("blueprint " + built.blueprintRef());
@@ -171,8 +171,8 @@ public class CharacterScenario implements UIScenario {
                 // bug (legs pointing somewhere the character is not going) rather than as a lost
                 // setting.
                 .check("and the feel it was authored with reached the prefab", ctx -> {
-                    ctx.log("body/look leash " + built(ctx).bodyLookLeash() + " degrees");
-                    return built(ctx).bodyLookLeash() == 180f;
+                    ctx.log("orients to movement: " + built(ctx).orientToMovement());
+                    return built(ctx).orientToMovement();
                 })
                 // the three states the vanilla-behaviour round added. Two of them this source can
                 // fill; the third it cannot, and saying so is the point of the record having the

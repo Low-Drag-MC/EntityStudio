@@ -270,14 +270,16 @@ public final class SwordCharacterExample {
      * @param sourceName    the source model's display name, as it appears in the Resources panel
      * @param set           which clip plays which role — see {@link SwordSet}
      * @param name          what to call the assets; {@code "HfMan"} gives {@code hfman.esprefab}
-     * @param bodyLookLeash how far the body may lag the camera, in degrees — see {@link CharacterExample#install}
+     * @param orientToMovement whether the body faces where it is going or where the camera is — see
+     *                      {@link CharacterExample#install}
      * @throws IllegalStateException when the source is not in the library, or lacks a clip the
      *                               example cannot do without — the locomotion sets, the draw and
      *                               sheathe, the first light stage, the dodges. A missing optional
      *                               clip (a jump, the heavy, the finisher) drops its state or montage
      *                               and is reported in {@link Installed#missingClips}
      */
-    public static Installed install(String sourceName, SwordSet set, String name, float bodyLookLeash) {
+    public static Installed install(String sourceName, SwordSet set, String name,
+                                    boolean orientToMovement) {
         SourceModel source = CharacterExample.findSource(sourceName);
         String sourceRef = CharacterExample.refOf(SourceModelResource.INSTANCE, sourceName);
         Clips clips = new Clips(source.uuid(), set);
@@ -305,7 +307,7 @@ public final class SwordCharacterExample {
                 set.finisherWindow(), dodgeRef));
 
         ResourceLocation prefabRef = CharacterExample.writePrefab(name,
-                buildPrefab(name, source, blueprintRef, bodyLookLeash, input, set.bodyMesh(), skinRef,
+                buildPrefab(name, source, blueprintRef, orientToMovement, input, set.bodyMesh(), skinRef,
                         set.upperBodyRoot(), set.bladeJoint()));
 
         if (!clips.missing.isEmpty()) {
@@ -909,7 +911,7 @@ public final class SwordCharacterExample {
      * placeholder texture the file carries is never drawn.
      */
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
-                                        float bodyLookLeash, SwordInputExample.Built input,
+                                        boolean orientToMovement, SwordInputExample.Built input,
                                         String bodyMesh, String skinRef, String upperBodyRoot,
                                         String bladeJoint) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
@@ -955,7 +957,7 @@ public final class SwordCharacterExample {
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().bodyLookLeash = bodyLookLeash;
+        mover.settings().orientToMovement = orientToMovement;
         root.addComponent(mover);
         root.addComponent(new PlayerInputComponent());
         ScriptComponent script = new ScriptComponent();

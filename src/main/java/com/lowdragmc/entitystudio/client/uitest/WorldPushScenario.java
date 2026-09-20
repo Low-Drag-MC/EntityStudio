@@ -73,7 +73,7 @@ public class WorldPushScenario implements UIScenario {
         s.settleMs(1500).step("build the example character", ctx -> ctx.put(BUILT,
                 com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.install(
                         "mc_man", com.lowdragmc.entitystudio.gui.editor.example.ClipSet.MC_MAN,
-                        "es_push_subject", 180f)));
+                        "es_push_subject", true)));
         s.server("mount it", sc -> sc.server().getCommands().performPrefixedCommand(
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                 "es mount @s body " + sc.<com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.Installed>

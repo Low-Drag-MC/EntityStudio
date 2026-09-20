@@ -109,11 +109,12 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * <h2>⚠️ The body is locked to the camera, and that is what the second axis is for</h2>
  *
- * <p>{@code bodyLookLeash = 0} — Unreal's {@code bUseControllerRotationYaw}. The body faces exactly
- * where the view faces, so the angle between facing and travel becomes a full strafe axis, and
- * {@code Direction} sweeps the whole −180…180 of the blend space. Every other example in this
- * project passes 180 (face where you are going) because none of them had sideways clips; this one
- * does, so it can hold the camera and step sideways instead of pirouetting.
+ * <p>{@code orientToMovement = false} — Unreal's {@code bUseControllerRotationYaw}, which is the
+ * branch its {@code bOrientRotationToMovement} falls to. The body faces exactly where the view
+ * faces, so the angle between facing and travel becomes a full strafe axis, and {@code Direction}
+ * sweeps the whole −180…180 of the blend space. Every other example in this project orients to
+ * movement because none of them had sideways clips; this one does, so it can hold the camera and
+ * step sideways instead of pirouetting.
  *
  * <p>⚠️ It is still an <b>authoring</b> decision rather than one derived from the clip list — see
  * {@link CharacterExample#install}, which says why at length — so it is a parameter here too.
@@ -212,7 +213,7 @@ public final class WitheredExample {
                             String lightMontageRef,
                             String heavyMontageRef,
                             String skillsMontageRef,
-                            float bodyLookLeash,
+                            boolean orientToMovement,
                             WitheredInputExample.Built input) {
     }
 
@@ -222,15 +223,15 @@ public final class WitheredExample {
      * @param sourceName    the source model's display name, as it appears in the Resources panel
      * @param set           which clip plays which role — see {@link WitheredSet}
      * @param name          what to call the assets; {@code "Withered"} gives {@code withered.esprefab}
-     * @param bodyLookLeash how far the body may lag the camera, in degrees. <b>0 for this character</b>
-     *                      — see the class javadoc
+     * @param orientToMovement whether the body faces where it is going. <b>false for this
+     *                      character</b> — see the class javadoc
      * @throws IllegalStateException when the source is not in the library, or lacks one of the nine
      *                               clips: this example <i>is</i> the four-way set, so a missing
      *                               {@code walk_l} is a wrong model rather than a state to fall back
      *                               from
      */
     public static Installed install(String sourceName, WitheredSet set, String name,
-                                    float bodyLookLeash) {
+                                    boolean orientToMovement) {
         SourceModel source = CharacterExample.findSource(sourceName);
         String sourceRef = CharacterExample.refOf(SourceModelResource.INSTANCE, sourceName);
         Clips clips = new Clips(source.uuid());
@@ -249,10 +250,10 @@ public final class WitheredExample {
                 set.lightStages().size(), heavyRef, skillsRef, set.skills());
 
         ResourceLocation prefabRef = CharacterExample.writePrefab(name,
-                buildPrefab(name, source, blueprintRef, bodyLookLeash, input));
+                buildPrefab(name, source, blueprintRef, orientToMovement, input));
 
         return new Installed(prefabRef, blueprintRef, spaceRef, dodgeRef, lightRef, heavyRef,
-                skillsRef, bodyLookLeash, input);
+                skillsRef, orientToMovement, input);
     }
 
     // ---- clips ----
@@ -952,7 +953,7 @@ public final class WitheredExample {
     // ---- the prefab ----
 
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
-                                        float bodyLookLeash, WitheredInputExample.Built input) {
+                                        boolean orientToMovement, WitheredInputExample.Built input) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -970,7 +971,7 @@ public final class WitheredExample {
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().bodyLookLeash = bodyLookLeash;
+        mover.settings().orientToMovement = orientToMovement;
         // The ring the blend space is laid out at IS the cap, so "moving" is the walk pose — see
         // WALK_SPEED. It is vanilla's own number, so this line changes nothing today and is here
         // because the two have to be the same number and one of them is in an asset.

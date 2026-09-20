@@ -70,17 +70,10 @@ class RotationTest {
         return input;
     }
 
-    /** The body free to face wherever it is going: the leash wide open. */
+    /** The body free to face wherever it is going. */
     private static MoveSettings free(float rate) {
         MoveSettings settings = MoveSettings.defaults();
-        settings.bodyLookLeash = 180f;
-        settings.turnRate = rate;
-        return settings;
-    }
-
-    private static MoveSettings leashed(float leash, float rate) {
-        MoveSettings settings = MoveSettings.defaults();
-        settings.bodyLookLeash = leash;
+        settings.orientToMovement = true;
         settings.turnRate = rate;
         return settings;
     }
@@ -193,106 +186,69 @@ class RotationTest {
         assertEquals(37f, state.yaw, 1e-4f);
     }
 
+
+    // ---- facing something other than the travel ----
+    //
+    // ⚠️⚠️⚠️ There used to be a "the leash: the one knob" section here, five tests deep: leash 0
+    // welds the body to the camera, leash 50 is vanilla's tickHeadTurn arithmetic, the clamp is
+    // applied to the RESULT so a spun mouse cannot outrun it, it crosses the seam the short way,
+    // and it is inert with nothing looking. All five tested a mechanism this mover no longer has —
+    // see MoveSettings.orientToMovement for why it went and what replaced it.
+    //
+    // ⭐ What survives is the property they were ultimately protecting, which is the one a 2D
+    // locomotion blend space needs: THE BODY CAN FACE SOMEWHERE THE TRAVEL IS NOT. Only its cause
+    // moved. It used to be a constraint the solver applied afterwards; it is now an orientation
+    // intent the producer writes, which is Unreal's arrangement and is why the test below says what
+    // it wants rather than setting a dial and hoping.
+
+    /**
+     * <b>The body faces where it was told, while travelling somewhere else entirely.</b>
+     *
+     * <p>The angle between those two is the strafe axis. Without it, a character walking east faces
+     * east and every 2D blend space in the project can only ever sample its forward row.
+     *
+     * <p>⚠️ The orientation intent is set <b>here</b>, rather than falling out of a setting, because
+     * that is now where the decision lives: {@code OrientationPolicy} turns "face the camera" into
+     * this on the input side, and the solver only ever honours what it is handed —
+     * {@code WalkingMode.cpp:64-71} does the same and has no opinion of its own.
+     */
+    @Test
+    void theBodyFacesWhatItWasAskedToWhileTravellingElsewhere() {
+        MoveState state = grounded(0f);
+        MoveInput input = looking(intent(1f, 0f), 45f);
+        input.orientationYaw = 45f;
+        input.set(MoveFlags.ORIENT, true);
+        run(state, input, free(-1f), 1);
+
+        assertEquals(45f, state.yaw, 1e-4f, "the body must be on the direction it was asked for");
+        assertTrue(state.velocity.x > 0.1f, "and still travelling east, or this proves nothing");
+    }
+
+    /**
+     * <b>No orientation intent means no turn at all</b> — Unreal's zero {@code OrientationIntent},
+     * which {@code WalkingMode} answers by keeping the current orientation.
+     *
+     * <p>⚠️ Only with nothing pushing, which is the difference from the movement-direction fallback
+     * below it: a mover nobody is producing input for still faces where it walks, and that is what
+     * lets one prefab be a player's body and a mob's.
+     */
+    @Test
+    void withNothingAskedForAndNothingPushingTheFacingIsLeftAlone() {
+        MoveState state = grounded(12f);
+        MoveInput input = looking(intent(0f, 0f), 100f);
+        run(state, input, free(-1f), 1);
+        assertEquals(12f, state.yaw, 1e-4f, "a camera turning is not a reason for the body to");
+    }
+
     /** And a mover whose facing something else owns is not touched. */
     @Test
-    void aBodyThatDoesNotTurnNeverTurns() {
-        MoveSettings settings = leashed(0f, 500f);
+    void aBodyWhoseFacingSomethingElseOwnsIsNotTouched() {
+        MoveSettings settings = free(500f);
         settings.turnBody = false;
 
         MoveState state = grounded(12f);
         run(state, looking(intent(1f, 0f), 90f), settings, 10);
         assertEquals(12f, state.yaw, 1e-4f);
-    }
-
-    // ---- the leash: the one knob ----
-
-    /**
-     * <b>Leash 0 welds the body to the camera</b> — Unreal's {@code bUseControllerRotationYaw}, and
-     * what a strafe blend space is driven by.
-     *
-     * <p>The body faces the look direction while travelling somewhere else entirely; the angle
-     * between the two is the strafe axis, and it is only non-zero because of this setting. With the
-     * leash open, a character walking east faces east and every 2D locomotion blend space in the
-     * project can only ever sample its forward row.
-     */
-    @Test
-    void aClosedLeashFacesTheCameraWhileTravellingElsewhere() {
-        MoveState state = grounded(0f);
-        run(state, looking(intent(1f, 0f), 45f), leashed(0f, -1f), 1);
-
-        assertEquals(45f, state.yaw, 1e-4f, "the body must be on the look direction");
-        assertTrue(state.velocity.x > 0.1f, "and still travelling east, or this proves nothing");
-    }
-
-    /**
-     * <b>Leash 50 is vanilla, arithmetic for arithmetic.</b>
-     *
-     * <p>{@code LivingEntity.tickHeadTurn}: the body is pulled to exactly {@code max} degrees behind
-     * the look direction when it would otherwise be further. Standing still with the camera turned
-     * to 100° leaves a body facing 50°, which is the "your character shuffles round when you look
-     * far enough sideways" that every Minecraft player has in their hands.
-     */
-    @Test
-    void theDefaultLeashReproducesVanillasFiftyDegrees() {
-        MoveState state = grounded(0f);
-        run(state, looking(intent(0f, 0f), 100f), leashed(50f, -1f), 1);
-        assertEquals(50f, state.yaw, 1e-3f, "exactly the leash behind the look, not on it");
-
-        // and inside the window nothing happens at all
-        MoveState inside = grounded(0f);
-        run(inside, looking(intent(0f, 0f), 30f), leashed(50f, -1f), 1);
-        assertEquals(0f, inside.yaw, 1e-4f, "within the leash the body is left alone");
-    }
-
-    /**
-     * <b>The leash is a constraint on the result, not a hint about the target.</b>
-     *
-     * <p>A turn rate governs how fast a body approaches something; a player spinning the mouse can
-     * put the camera outside the window faster than any rate could follow. So the clamp is applied
-     * after the rate has had its say — which is what vanilla does, and what makes a leash of zero
-     * mean "welded to the camera" rather than "eventually catches up with the camera".
-     *
-     * <p>Pinned with a turn rate of <b>zero</b>: nothing about the approach can contribute, so the
-     * only thing that can move the body is the constraint. An implementation that only clamped the
-     * target leaves this at 0 and passes every other test in this file.
-     */
-    @Test
-    void theLeashMovesTheBodyEvenWhenItCannotTurnAtAll() {
-        MoveState state = grounded(0f);
-        run(state, looking(intent(0f, 0f), 100f), leashed(50f, 0f), 1);
-        assertEquals(50f, state.yaw, 1e-3f);
-    }
-
-    /** And it takes the short way round the seam, like every other angle here. */
-    @Test
-    void theLeashCrossesTheSeamTheShortWay() {
-        MoveState state = grounded(170f);
-        run(state, looking(intent(0f, 0f), -170f), leashed(5f, 0f), 1);
-        assertEquals(-175f, state.yaw, 1e-3f,
-                "20 degrees apart across 180, pulled to within 5 — not 340 degrees the other way");
-    }
-
-    /**
-     * <b>Nothing looking, nothing to be leashed to.</b> The reason one prefab works both ways.
-     *
-     * <p>An AI walker has no camera. Its request still carries a yaw — it is the frame
-     * forward/strafe were measured in and the push cannot be rebuilt without it — but
-     * {@link MoveFlags#LOOK} is clear, and with it clear the leash is inert whatever it is set to.
-     * So the character prefab a player wears at vanilla's 50 degrees, spawned as a mob, faces where
-     * it walks, with nobody re-authoring anything.
-     *
-     * <p>Without this the degradation is silent and backwards: {@code controlYaw} falls back to the
-     * body's own facing, so a leash of zero would read as "you may never be anywhere but where you
-     * already are" and the mob would be pinned to its spawn angle for ever.
-     */
-    @Test
-    void withNothingLookingTheLeashDoesNotApply() {
-        MoveState state = grounded(0f);
-        MoveInput input = intent(1f, 0f);
-        input.controlYaw = 45f;   // set, but no LOOK flag: this is the body's own facing standing in
-        run(state, input, leashed(0f, -1f), 1);
-
-        assertEquals(-90f, state.yaw, 1e-3f, "it faces where it walks, as if unleashed");
     }
 
     /**
@@ -411,24 +367,28 @@ class RotationTest {
      * orientation. Exact rather than approximate: a facing that replays to within a degree is a
      * facing that will be corrected every tick forever, and the correction is what the player feels.
      *
-     * <p>Run with the leash <b>engaged</b>, because that is the part a replay could most plausibly
-     * get wrong: the constraint reads {@code controlYaw} out of the recorded input, so a version
-     * that read it off the component instead would reproduce every other field perfectly and this
-     * one only while nothing had moved since.
+     * <p>Run at a <b>bounded</b> turn rate, because that is the part a replay could most plausibly
+     * get wrong: every step's facing depends on the one before it, so a version that read any of it
+     * off the live component instead of the recorded input would reproduce each field perfectly on
+     * its own and drift the moment the two runs were interleaved.
      */
     @Test
     void replayingTheSameInputsReproducesTheSameFacing() {
         MoveState first = grounded(23f);
         MoveState second = grounded(23f);
-        MoveSettings settings = leashed(50f, 137f);
+        MoveSettings settings = free(137f);
 
         float[][] script = {{1f, 0f, 10f}, {0.5f, 0.5f, 80f}, {0f, -1f, -140f}, {0f, 0f, -140f},
                 {-1f, 0.2f, 20f}};
+        // ⚠️ Four ticks a step, not one. At one tick each this script's net turn came out at
+        // exactly the angle it started from — the rate and the five targets happened to cancel —
+        // and the "something must actually have turned" guard below caught it, which is the only
+        // reason this test was not silently comparing two bodies that had never moved.
         for (float[] step : script) {
-            run(first, looking(intent(step[0], step[1]), step[2]), settings, 1);
+            run(first, looking(intent(step[0], step[1]), step[2]), settings, 4);
         }
         for (float[] step : script) {
-            run(second, looking(intent(step[0], step[1]), step[2]), settings, 1);
+            run(second, looking(intent(step[0], step[1]), step[2]), settings, 4);
         }
 
         assertEquals(Float.floatToIntBits(first.yaw), Float.floatToIntBits(second.yaw),

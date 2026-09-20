@@ -111,15 +111,16 @@ class MovementComponentNbtTest {
     void theSharedSettingsSurviveTheRoundTrip() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
         authored.settings().maxWalkSpeed = 9.5f;
-        authored.settings().bodyLookLeash = 0f;
+        authored.settings().orientToMovement = false;
         authored.settings().turnBody = false;
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(authored.serialize());
 
         assertEquals(9.5f, loaded.settings().maxWalkSpeed, 1e-4f);
-        assertEquals(0f, loaded.settings().bodyLookLeash, 1e-4f,
-                "a strafing character's leash must survive, or it silently becomes vanilla's 50");
+        assertFalse(loaded.settings().orientToMovement,
+                "a strafing character faces its camera, and must still after a round trip — the "
+                        + "default is the other way, so a dropped field is a silent pirouette");
         assertFalse(loaded.settings().turnBody);
     }
 

@@ -68,8 +68,8 @@ public final class EsMpFixtures {
      * and silently keeping it is how a scenario ends up asserting against last week's tree.
      */
     public static void install() {
-        write(STRAFE_LOCKED, 0f);
-        write(STRAFE_FREE, 180f);
+        write(STRAFE_LOCKED, false);
+        write(STRAFE_FREE, true);
         writeHighCollider();
         writeScriptRole();
         writeScriptRpc();
@@ -545,10 +545,10 @@ public final class EsMpFixtures {
      * never moves. Two multi-client scenarios went red on the <i>watcher</i> with "the driver is not
      * strafing", which reads as a replication fault and was an authoring one.
      */
-    private static void write(ResourceLocation id, float bodyLookLeash) {
+    private static void write(ResourceLocation id, boolean orientToMovement) {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().bodyLookLeash = bodyLookLeash;
+        mover.settings().orientToMovement = orientToMovement;
         root.addComponent(mover);
 
         var input = clientInputAssets();
@@ -570,8 +570,8 @@ public final class EsMpFixtures {
             throw new IllegalStateException("could not write the fixture prefab " + id
                     + " into " + PrefabLoader.fileFor(id));
         }
-        EntityStudio.LOGGER.info("[mptest] wrote {} (leash {}) to {}", id, bodyLookLeash,
-                PrefabLoader.fileFor(id));
+        EntityStudio.LOGGER.info("[mptest] wrote {} (facing {}) to {}", id,
+                orientToMovement ? "the travel" : "the camera", PrefabLoader.fileFor(id));
     }
 
     /**

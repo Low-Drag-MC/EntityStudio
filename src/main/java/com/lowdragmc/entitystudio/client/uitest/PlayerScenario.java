@@ -259,9 +259,9 @@ public class PlayerScenario implements UIScenario {
         // Holding W proves nothing about them: forward is measured in the camera's frame, so the
         // direction of travel and the look direction are the same number and every arrangement of
         // the two agrees. Holding A is where they come apart, and it is the whole of what
-        // MoveSettings.bodyLookLeash decides.
+        // MoveSettings.orientToMovement decides.
 
-        strafe(s, "welded to the camera", 0f, "92_player_strafing", g -> {
+        strafe(s, "welded to the camera", false, "92_player_strafing", g -> {
             g.check("the body stayed on the camera", ctx -> {
                 MovementComponent mover = clientMover(ctx);
                 LocalPlayer player = ctx.mc().player;
@@ -284,7 +284,7 @@ public class PlayerScenario implements UIScenario {
                     });
         });
 
-        strafe(s, "free to face where it goes", 180f, "93_player_strafe_free", g ->
+        strafe(s, "free to face where it goes", true, "93_player_strafe_free", g ->
                 g.check("the body turned to face the travel instead", ctx -> {
                     float direction = ctx.get(TRAVEL_DIRECTION);
                     ctx.log("direction " + direction + " degrees off the body");
@@ -553,17 +553,19 @@ public class PlayerScenario implements UIScenario {
      * when the ground happens to slope or something is in the way, and the quantity under test is a
      * direction rather than a distance.
      */
-    private static void strafe(ScenarioBuilder s, String what, float leash, String screenshot,
+    private static void strafe(ScenarioBuilder s, String what, boolean orientToMovement,
+                               String screenshot,
                                java.util.function.Consumer<ScenarioBuilder> extra) {
         s.group("strafing, " + what, g -> {
-            g.step("stop, and set the leash to " + leash + " on this client", ctx -> {
+            g.step("stop, and face " + (orientToMovement ? "the travel" : "the camera")
+                    + " on this client", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
                     HeldKeys.release(player);
                 }
                 MovementComponent mover = clientMover(ctx);
                 if (mover != null) {
-                    mover.settings().bodyLookLeash = leash;
+                    mover.settings().orientToMovement = orientToMovement;
                 }
                 // and get behind the body, or the screenshot below is a picture of grass. The
                 // subject here is the player's own model, which the first-person camera does not
@@ -574,7 +576,7 @@ public class PlayerScenario implements UIScenario {
             g.server("and on the server, or the two would predict different rules", sc -> {
                 MovementComponent mover = serverMover(sc);
                 if (mover != null) {
-                    mover.settings().bodyLookLeash = leash;
+                    mover.settings().orientToMovement = orientToMovement;
                 }
                 // square on, facing +Z, so the numbers below are readable rather than merely relative
                 ServerPlayer player = sc.player();

@@ -149,48 +149,7 @@ public final class MovementUtils {
         } else {
             target = state.yaw;   // standing still: keep facing wherever it ended up
         }
-        // and never further from the look direction than the leash allows, so the body turns toward
-        // something it is allowed to reach rather than toward something it will be yanked back from
-        return leashToLook(target, input, settings);
-    }
-
-    /**
-     * Pulls {@code yaw} back to within {@link MoveSettings#bodyLookLeash} of where the controller is
-     * looking.
-     *
-     * <p><b>This is {@code LivingEntity.tickHeadTurn}'s second half, term for term:</b>
-     *
-     * <pre>{@code
-     * float f1 = Mth.wrapDegrees(this.getYRot() - this.yBodyRot);
-     * float f2 = this.getMaxHeadRotationRelativeToBody();
-     * if (Math.abs(f1) > f2) {
-     *     this.yBodyRot = this.yBodyRot + (f1 - (float)Mth.sign((double)f1) * f2);
-     * }
-     * }</pre>
-     *
-     * <p>Vanilla is neither "face where you are going" nor "face where you are looking" — it is the
-     * first, leashed to the second. Making the leash angle the authored knob is what collapses three
-     * behaviours into one number: see {@link MoveSettings#bodyLookLeash}.
-     *
-     * <p><b>A constraint, not a rate.</b> It is applied to the result of the turn rather than only to
-     * the target, because a rate-limited approach to a legal target can still be sitting outside the
-     * window right now — which is exactly what a player spinning the camera does. Vanilla clamps
-     * after its own easing for the same reason.
-     *
-     * <p>Inert with {@link MoveFlags#LOOK} clear: nothing is looking, so there is nothing to be
-     * leashed to. That is how one set of settings works for a prefab worn by a player and the same
-     * prefab spawned as a mob.
-     */
-    public static float leashToLook(float yaw, MoveInput input, MoveSettings settings) {
-        if (!settings.turnBody || !input.hasLook()) {
-            return yaw;
-        }
-        float max = Math.max(0f, settings.bodyLookLeash);
-        float off = wrapDegrees(input.controlYaw - yaw);
-        if (Math.abs(off) <= max) {
-            return yaw;
-        }
-        return wrapDegrees(yaw + off - Math.signum(off) * max);
+        return target;
     }
 
     /**

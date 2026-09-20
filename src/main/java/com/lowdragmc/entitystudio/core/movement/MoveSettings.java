@@ -87,39 +87,44 @@ public final class MoveSettings {
     public boolean turnBody = true;
 
     /**
-     * <b>How far the body may lag behind where the controller is looking, in degrees.</b> The one
-     * knob that decides third-person feel.
+     * <b>Whether the body faces where it is going, or where the controller is looking.</b> Unreal's
+     * {@code bOrientRotationToMovement} ({@code MoverExamplesCharacter.h:95}), default and all.
      *
-     * <p>The body always <i>aims</i> at the direction it is moving. This is the leash that stops it
-     * getting too far from the look direction, and it is the whole of the difference between the
-     * three behaviours engines usually make you choose between up front:
+     * <ul>
+     *   <li><b>true</b> — face the direction of travel. Dragons, bosses, third-person action.</li>
+     *   <li><b>false</b> — face the control rotation, which is Unreal's other branch and what
+     *       {@code bUseControllerRotationYaw} does. The angle between facing and travel becomes the
+     *       full strafe axis, which is what a 2D locomotion blend space is driven by: shooters,
+     *       locked-on melee, anything with strafe animations.</li>
+     * </ul>
      *
-     * <table>
-     *   <tr><th>value</th><th>behaves as</th><th>for</th></tr>
-     *   <tr><td><b>0</b></td><td>body locked to the camera — Unreal's
-     *       {@code bUseControllerRotationYaw}. The angle between facing and travel becomes the full
-     *       strafe axis, which is what a 2D locomotion blend space is driven by</td>
-     *       <td>shooters, locked-on melee, anything with strafe animations</td></tr>
-     *   <tr><td><b>50</b></td><td><b>vanilla Minecraft</b>, exactly: {@code LivingEntity.tickHeadTurn}
-     *       turns {@code yBodyRot} toward the direction of travel and then clamps it to within
-     *       {@code getMaxHeadRotationRelativeToBody()} of {@code getYRot()}, which is 50 for almost
-     *       everything</td><td>the default, and what a player's muscle memory expects</td></tr>
-     *   <tr><td><b>180</b></td><td>body free to face wherever it is going — Unreal's
-     *       {@code bOrientRotationToMovement}</td><td>dragons, bosses, third-person action</td></tr>
-     * </table>
+     * <p><b>It degrades on its own.</b> Nothing without a controller has a look direction to face
+     * ({@link MoveFlags#LOOK} is clear), so an AI walker faces where it walks whatever this says.
+     * That is what lets one prefab be worn by a player and spawned as an NPC without being
+     * re-authored.
      *
-     * <p><b>It degrades on its own.</b> Nothing without a controller has a look direction to be
-     * leashed to ({@link MoveFlags#LOOK} is clear), so an AI walker faces where it walks whatever
-     * this says. That is what lets one prefab be worn by a player and spawned as an NPC without
-     * being re-authored: the same numbers mean vanilla feel on the player and orient-to-movement on
-     * the mob.
+     * <h2>⚠️⚠️⚠️ This replaced a leash, and the middle of that leash is gone</h2>
      *
-     * <p>Vanilla's 50 is the default for the same reason vanilla's speeds are: a mover with nobody
-     * touching its settings should move like a Minecraft entity.
+     * <p>It used to be {@code bodyLookLeash}, a 0–180 angle: "the body aims where it is going, and
+     * this is how far it may lag the camera". 0 and 180 were the two branches above; <b>50 was
+     * vanilla Minecraft exactly</b> ({@code LivingEntity.tickHeadTurn} clamps {@code yBodyRot} to
+     * within {@code getMaxHeadRotationRelativeToBody()} of {@code getYRot()}), and it was the
+     * default, on the argument that a mover nobody has touched should move like a Minecraft entity.
+     *
+     * <p><b>Unreal has no such concept</b>, and one knob that silently decided three behaviours is
+     * not how Unreal lets a project express turning. There, <i>where to face</i> is the producer's
+     * ({@link OrientationPolicy}) and <i>how to get there</i> is a replaceable
+     * {@link com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator} on the mode — two seams a
+     * project can reach, instead of one number it cannot extend.
+     *
+     * <p>⚠️ So vanilla's 50° middle ground is <b>not</b> expressible by this flag alone. It was
+     * never used by anything: every prefab and every scenario in this repository passed 0 or 180,
+     * the two endpoints. If it is wanted back, it belongs in a {@code TurnGenerator} — a rule about
+     * how a body's facing relates to where it is looking is exactly what that slot is for.
      */
-    @Configurable(name = "es.movement.body_look_leash")
-    @ConfigNumber(range = {0, 180}, wheel = 5)
-    public float bodyLookLeash = 50f;
+    @Configurable(name = "es.movement.orient_to_movement",
+            tips = "es.movement.orient_to_movement.tip")
+    public boolean orientToMovement = true;
 
     /**
      * Whether releasing the stick mid-turn lets the body finish turning. Unreal's
@@ -162,7 +167,7 @@ public final class MoveSettings {
         maxJumps = other.maxJumps;
         stopThreshold = other.stopThreshold;
         turnBody = other.turnBody;
-        bodyLookLeash = other.bodyLookLeash;
+        orientToMovement = other.orientToMovement;
         maintainLastOrientation = other.maintainLastOrientation;
         turnRate = other.turnRate;
     }

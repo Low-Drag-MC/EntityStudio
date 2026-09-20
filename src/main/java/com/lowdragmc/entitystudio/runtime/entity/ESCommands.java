@@ -509,9 +509,9 @@ public final class ESCommands {
                     // allowed to be. Reading them one at a time from three places is how somebody
                     // ends up comparing two different ticks.
                     line.append("\n      facing: ").append(String.format(
-                            "body %.1f, look %.1f, leash %.0f "
-                                    + "(0 = locked to the camera, 180 = free to face the travel)",
-                            mover.yaw(), mover.controlYaw(), mover.settings().bodyLookLeash));
+                            "body %.1f, look %.1f, facing %s",
+                            mover.yaw(), mover.controlYaw(),
+                            mover.settings().orientToMovement ? "the travel" : "the camera"));
                 }
                 if (mount.controls() && mover != null) {
                     line.append("\n      driving this entity: ")

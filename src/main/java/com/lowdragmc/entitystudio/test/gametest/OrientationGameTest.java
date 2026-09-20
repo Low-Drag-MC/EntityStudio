@@ -164,7 +164,7 @@ public final class OrientationGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().bodyLookLeash = 0f;   // as tight as it goes: welded to a camera, if there is one
+        mover.settings().orientToMovement = false;   // face the camera, if there is one
         mover.settings().turnRate = -1f;
         mover.state().yaw = 0f;
 
@@ -240,13 +240,21 @@ public final class OrientationGameTest {
      *
      * <p>This is the milestone in one assertion. With something steering, {@code yRot} is where the
      * controller is looking — which is what every vanilla system means by facing: ray casts, aggro,
-     * {@code getLookAngle}, the camera — and {@code yBodyRot} is where the body points, leashed to
-     * within {@link com.lowdragmc.entitystudio.core.movement.MoveSettings#bodyLookLeash} of it.
+     * {@code getLookAngle}, the camera — and {@code yBodyRot} is where the body points. Getting that
+     * wrong in the obvious direction (writing the body angle into {@code yRot}) makes a character
+     * shoot where its shoulders point instead of where its player is aiming.
      *
-     * <p>The numbers are vanilla's own rule: a camera at 170° and a body at 0° are 170° apart, which
-     * is more than the 50° leash, so the body is pulled to exactly 120° — 50 behind the look. Getting
-     * that wrong in the obvious direction (writing the body angle into {@code yRot}) makes a
-     * character shoot where its shoulders point instead of where its player is aiming.
+     * <p>⚠️ <b>The camera moving is not, on its own, a reason for the body to turn.</b> With
+     * {@code orientToMovement} on and nothing asking the body to move, there is no orientation
+     * intent at all, so the body stays where it is however far the look swings — Unreal's rule,
+     * where a zero {@code OrientationIntent} means "no intent to change facing" and the mode keeps
+     * the current orientation ({@code WalkingMode.cpp:64-68}).
+     *
+     * <p>⚠️⚠️ This used to assert the <b>leash</b> instead: a camera at 170° pulled the body to
+     * exactly 120°, fifty degrees behind. That mechanism is gone — see
+     * {@link com.lowdragmc.entitystudio.core.movement.MoveSettings#orientToMovement} — but the
+     * milestone it was standing in for is not, so the test keeps the two angles and drops the
+     * arithmetic that used to relate them.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -259,7 +267,7 @@ public final class OrientationGameTest {
             return;
         }
         mover.settings().turnRate = -1f;
-        mover.settings().bodyLookLeash = 50f;
+        mover.settings().orientToMovement = true;
         mover.setControlRotation(170f, -20f);
 
         ESLevelRuntime.tick(pig);
@@ -267,8 +275,9 @@ public final class OrientationGameTest {
         assertEq(helper, "the look is where the controller is looking", 170f, pig.getYRot(), 1e-3f);
         assertEq(helper, "and so is the head", 170f, pig.getYHeadRot(), 1e-3f);
         assertEq(helper, "and the pitch with it", -20f, pig.getXRot(), 1e-3f);
-        assertEq(helper, "while the body is exactly the leash behind it", 120f, pig.yBodyRot, 1e-3f);
-        assertEq(helper, "which is what the mover says too", 120f, mover.yaw(), 1e-3f);
+        assertEq(helper, "while the body, asked to move nowhere, has not turned", 0f, pig.yBodyRot,
+                1e-3f);
+        assertEq(helper, "which is what the mover says too", 0f, mover.yaw(), 1e-3f);
         assertEq(helper, "and the body is still level", 0f, mover.pitch(), 1e-3f);
         helper.succeed();
     }
@@ -305,7 +314,7 @@ public final class OrientationGameTest {
             return;
         }
         mover.settings().turnRate = -1f;
-        mover.settings().bodyLookLeash = 180f;
+        mover.settings().orientToMovement = true;
         mover.setOrientationIntent(-60f, true);
         ESLevelRuntime.tick(driven);
 
@@ -416,7 +425,7 @@ public final class OrientationGameTest {
             return;
         }
         mover.settings().turnRate = -1f;
-        mover.settings().bodyLookLeash = 180f;
+        mover.settings().orientToMovement = true;
         mover.addInputVector(1f, 0f, 0f);   // due east
         ESLevelRuntime.tick(pig);
 

@@ -417,10 +417,9 @@ public final class InputProducerGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        // free the body from the look direction, so this measures the release rule and nothing else.
-        // At the default leash of 50 a turn of 180 away from a camera that is not turning with it is
-        // not a thing the body is allowed to do, which is correct and is a different test.
-        mover.settings().bodyLookLeash = 180f;
+        // face where it is going rather than where it is looking, so this measures the release rule
+        // and nothing else
+        mover.settings().orientToMovement = true;
         mover.settings().maintainLastOrientation = true;
         mover.settings().turnRate = 200f;   // slow enough that a 180 takes eighteen ticks
         mover.state().yaw = 0f;

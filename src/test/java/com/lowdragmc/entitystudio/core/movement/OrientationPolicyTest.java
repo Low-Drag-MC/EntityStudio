@@ -103,32 +103,63 @@ class OrientationPolicyTest {
     }
 
     /**
-     * <b>Facing the camera is not this class's job any more.</b>
+     * <b>Facing the camera is this class's job again</b> — Unreal's second branch, restored.
      *
-     * <p>Unreal's {@code bUseControllerDesiredRotation} used to be a second branch in here, and it is
-     * gone: it is {@link MoveSettings#bodyLookLeash} at zero, applied in the solver
-     * ({@code MovementUtils.leashToLook}). Keeping both would be two mechanisms deciding one angle,
-     * and the one that ran second would win silently.
+     * <p>It used to be folded into a leash angle of zero, applied afterwards in the solver. The
+     * fold is gone (see {@link MoveSettings#orientToMovement}), so the two behaviours are now two
+     * answers from this one method, which is where {@code AMoverExamplesCharacter::ProduceInput}
+     * puts them.
      *
-     * <p>What this asserts is the seam: however tight the leash, the policy still asks for the
-     * <i>movement</i> direction, and the constraint is applied to that afterwards. A policy that
-     * quietly started answering with the look direction would make the leash unobservable.
+     * <p>⚠️ Both halves in one test on purpose: the failure worth catching is not "one branch is
+     * wrong", it is <b>"the flag does nothing"</b>, and only a pair of opposite answers from the
+     * same input can see that.
      */
     @Test
-    void thePolicyAsksForTheMovementDirectionHoweverTightTheLeash() {
-        OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(true, true);
-        settings.bodyLookLeash = 0f;
+    void theFlagChoosesBetweenFacingTheTravelAndFacingTheCamera() {
+        MoveSettings toMovement = settings(true, true);
+        toMovement.orientToMovement = true;
+        MoveIntentBuilder going = new MoveIntentBuilder();
+        going.reset(0f, 0f);
+        going.look(75f, 0f);
+        going.move(0f, 1f);   // pushing left, while looking somewhere else entirely
+        new OrientationPolicy().apply(going, toMovement);
 
-        MoveIntentBuilder strafing = new MoveIntentBuilder();
-        strafing.reset(0f, 0f);
-        strafing.look(75f, 0f);
-        strafing.move(0f, 1f);   // pushing left, while looking somewhere else entirely
-        policy.apply(strafing, settings);
+        assertTrue(MoveFlags.has(going.flags(), MoveFlags.ORIENT));
+        assertEquals(-15f, orientation(going), 1e-3f,
+                "left of a look direction of 75 is 75 - 90: the direction of travel");
 
-        assertTrue(MoveFlags.has(strafing.flags(), MoveFlags.ORIENT));
-        assertEquals(-15f, orientation(strafing), 1e-3f,
-                "left of a look direction of 75 is 75 - 90; the leash is applied later, not here");
+        MoveSettings toCamera = settings(true, true);
+        toCamera.orientToMovement = false;
+        MoveIntentBuilder looking = new MoveIntentBuilder();
+        looking.reset(0f, 0f);
+        looking.look(75f, 0f);
+        looking.move(0f, 1f);
+        new OrientationPolicy().apply(looking, toCamera);
+
+        assertTrue(MoveFlags.has(looking.flags(), MoveFlags.ORIENT));
+        assertEquals(75f, orientation(looking), 1e-3f,
+                "the control rotation itself, however the body is being pushed");
+    }
+
+    /**
+     * <b>With nothing looking, "face the camera" falls back to the travel.</b>
+     *
+     * <p>The reason one prefab works both ways: a mob has no camera, so a flag that made it ask for
+     * a yaw of zero would pin every spawned copy to due south. Unreal never writes this because
+     * everything it steers has a controller.
+     */
+    @Test
+    void facingTheCameraFallsBackToTheTravelWhenNobodyIsLooking() {
+        MoveSettings toCamera = settings(true, true);
+        toCamera.orientToMovement = false;
+
+        MoveIntentBuilder mob = new MoveIntentBuilder();
+        mob.reset(0f, 0f);          // no look() call: MoveFlags.LOOK stays clear
+        mob.move(0f, 1f);
+        new OrientationPolicy().apply(mob, toCamera);
+
+        assertTrue(MoveFlags.has(mob.flags(), MoveFlags.ORIENT));
+        assertEquals(-90f, orientation(mob), 1e-3f, "it faces where it walks");
     }
 
     /**

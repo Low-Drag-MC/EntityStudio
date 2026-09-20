@@ -219,7 +219,7 @@ public class ClientCommands {
                         + SkirtExample.BLUEPRINT_SUFFIX + " blueprint in the editor and putting "
                         + SkirtExample.ALPHA + " to 0 welds the skirt to the legs for comparison";
             } else if (which == Which.SWORD) {
-                var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", 180f);
+                var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 prefab = built.prefabRef().toString();
                 // ⚠️ The perspective is part of the instructions, not a footnote: the combat context is
                 // live in third person only (SwordInputExample.combat), so in first person the mouse is
@@ -242,7 +242,7 @@ public class ClientCommands {
                 // camera, so the angle between where it faces and where it travels becomes a full
                 // strafe axis and the 2D blend space has something to blend. The other two examples
                 // pass 180 because neither has sideways clips.
-                var built = WitheredExample.install("withered", WitheredSet.WITHERED, "Withered", 0f);
+                var built = WitheredExample.install("withered", WitheredSet.WITHERED, "Withered", false);
                 prefab = built.prefabRef().toString();
                 // ⚠️ The perspective first, and not as a footnote: the whole context is third-person
                 // only (WitheredInputExample says why), so in first person WASD does nothing at all
@@ -259,7 +259,7 @@ public class ClientCommands {
                         + "items and opening things are all off until you press F5 back to first "
                         + "person";
             } else {
-                var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", 180f);
+                var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", true);
                 prefab = built.prefabRef().toString();
                 next = "WASD walks, space jumps, left click attacks";
             }

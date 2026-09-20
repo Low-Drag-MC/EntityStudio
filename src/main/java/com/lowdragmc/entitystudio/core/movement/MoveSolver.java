@@ -153,12 +153,14 @@ public final class MoveSolver {
             state.roll = MovementUtils.wrapDegrees(
                     state.roll + scratch.proposed.angularRoll * consumed);
 
-            // and then the constraint, after the rate has had its say. A turn rate governs the
-            // approach to a target; the leash governs where the body is allowed to be at all, and a
-            // player spinning the camera can put it outside the window faster than any rate could
-            // bring it back. Vanilla clamps after its own easing for the same reason —
-            // MovementUtils.leashToLook transcribes that clamp.
-            state.yaw = MovementUtils.leashToLook(state.yaw, scratch.slice, settings);
+            // ⚠️⚠️⚠️ A second clamp used to sit here — the body/look leash, applied to the RESULT of
+            // the turn rather than to its target, on the argument that a player spinning the camera
+            // can leave the window faster than any rate could bring them back. It is gone with the
+            // leash itself (MoveSettings.orientToMovement says why), and its absence is the whole
+            // behavioural difference: the facing is now exactly what the turn generator produced,
+            // and nothing reaches in afterwards to move it. Unreal has no such step — a turn there
+            // is the angular velocity and nothing else — and a project that wants a constraint of
+            // this shape writes a TurnGenerator, which is the seam that can see both angles.
 
             if (staying) {
                 return;   // the mode consumed the whole slice, or asked for one this mover lacks

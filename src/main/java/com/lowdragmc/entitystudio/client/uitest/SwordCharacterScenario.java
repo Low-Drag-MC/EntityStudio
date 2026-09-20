@@ -164,7 +164,7 @@ public class SwordCharacterScenario implements UIScenario {
 
         s.settleMs(1500).step("build the sword character", ctx -> {
             SwordCharacterExample.Installed built =
-                    SwordCharacterExample.install(SOURCE, SwordSet.HF_MAN, NAME, 180f);
+                    SwordCharacterExample.install(SOURCE, SwordSet.HF_MAN, NAME, true);
             ctx.put(BUILT, built);
             ctx.log("prefab " + built.prefabRef() + ", blueprint " + built.blueprintRef());
             ctx.log("skin material " + built.skinMaterialRef());

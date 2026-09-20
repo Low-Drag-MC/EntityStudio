@@ -278,7 +278,7 @@ public class WitheredScenario implements UIScenario {
             // 0 = the body holds the camera, which is what the sideways clips are for. See
             // WitheredExample's class javadoc; the other two examples pass 180 and say why there.
             WitheredExample.Installed built =
-                    WitheredExample.install(SOURCE, WitheredSet.WITHERED, NAME, 0f);
+                    WitheredExample.install(SOURCE, WitheredSet.WITHERED, NAME, false);
             ctx.put(BUILT, built);
             ctx.log("prefab " + built.prefabRef());
             ctx.log("blueprint " + built.blueprintRef());
@@ -298,12 +298,12 @@ public class WitheredScenario implements UIScenario {
                 .check("a key for every skill the set names", ctx ->
                         built(ctx).input().skillActionRefs().size()
                                 == WitheredSet.WITHERED.skills().size())
-                // ⚠️ The leash is the one authored number that decides the feel, and a value that
-                // silently reverted to the framework's 50 would read as an animation bug — legs
+                // ⚠️ This is the one authored flag that decides the feel, and a value that silently
+                // reverted to the framework's default would read as an animation bug — legs
                 // pointing somewhere the character is not going — rather than as a lost setting.
                 .check("and the body is locked to the camera", ctx -> {
-                    ctx.log("body/look leash " + built(ctx).bodyLookLeash() + " degrees");
-                    return built(ctx).bodyLookLeash() == 0f;
+                    ctx.log("orients to movement: " + built(ctx).orientToMovement());
+                    return !built(ctx).orientToMovement();
                 }));
 
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));

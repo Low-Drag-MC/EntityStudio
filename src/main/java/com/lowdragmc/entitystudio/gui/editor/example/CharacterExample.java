@@ -289,7 +289,7 @@ public final class CharacterExample {
                             String crouchSpaceRef, @Nullable String swimSpaceRef,
                             @Nullable String flySpaceRef,
                             boolean twoDimensional, boolean climbState, boolean glideState,
-                            float bodyLookLeash,
+                            boolean orientToMovement,
                             List<String> missingClips,
                             InputExample.Built input,
                             String attackMontageRef,
@@ -304,13 +304,14 @@ public final class CharacterExample {
      * @param sourceName the source model's display name, as it appears in the Resources panel
      * @param clips      which clip plays which role — see {@link ClipSet}
      * @param name       what to call the assets; {@code "Character"} gives {@code Character.esprefab}
-     * @param bodyLookLeash how far the body may lag the camera, in degrees — the one number that
-     *                      decides third-person feel, and an <b>authoring decision</b> rather than
-     *                      anything derivable. See {@link MoveSettings#bodyLookLeash} for what the
-     *                      values mean. It is a parameter and not a rule about the clip set: what
-     *                      clips exist decides what the blend space <i>can</i> be, and the author
-     *                      decides how the character should <i>feel</i>. Those are two questions and
-     *                      an earlier version of this method answered the second with the first
+     * @param orientToMovement whether the body faces where it is going or where the camera is —
+     *                      the decision that makes third-person feel, and an <b>authoring
+     *                      decision</b> rather than anything derivable. See
+     *                      {@link MoveSettings#orientToMovement}. It is a parameter and not a rule
+     *                      about the clip set: what clips exist decides what the blend space
+     *                      <i>can</i> be, and the author decides how the character should
+     *                      <i>feel</i>. Those are two questions and an earlier version of this
+     *                      method answered the second with the first
      * @throws IllegalStateException when the source is not in the library at all. A <i>clip</i> that
      *                               is missing is not fatal: it is reported in
      *                               {@link Installed#missingClips} and the state that wanted it falls
@@ -318,7 +319,7 @@ public final class CharacterExample {
      *                               one animation short is an example nobody can try
      */
     public static Installed install(String sourceName, ClipSet clips, String name,
-                                    float bodyLookLeash) {
+                                    boolean orientToMovement) {
         SourceModel source = findSource(sourceName);
         String sourceRef = refOf(SourceModelResource.INSTANCE, sourceName);
         // the character's own clips first, then the ones its set borrows — mc_man's attack and
@@ -363,14 +364,14 @@ public final class CharacterExample {
         InputExample.Built input = InputExample.build(name, attackMontageRef, dodgeMontageRef, dodgeStarts);
 
         var prefabRef = writePrefab(name,
-                buildPrefab(name, source, blueprintRef, bodyLookLeash, input));
+                buildPrefab(name, source, blueprintRef, orientToMovement, input));
 
         if (!resolved.missing.isEmpty()) {
             EntityStudio.LOGGER.warn("[es] the {} example was built without {} — those states fall "
                     + "back to a clip that does exist", name, resolved.missing);
         }
         return new Installed(prefabRef, blueprintRef, locomotionRef, crouchRef, swimRef, flyRef,
-                twoDimensional, climbState, glideState, bodyLookLeash,
+                twoDimensional, climbState, glideState, orientToMovement,
                 List.copyOf(resolved.missing), input, attackMontageRef, dodgeMontageRef);
     }
 
@@ -1194,7 +1195,7 @@ public final class CharacterExample {
      * (doc 17), so leaving both on would be an ambiguity rather than a layering.
      */
     static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
-                                        float bodyLookLeash, InputExample.Built input) {
+                                boolean orientToMovement, InputExample.Built input) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -1218,7 +1219,7 @@ public final class CharacterExample {
         // Whatever the caller asked for. It is authored data on the prefab from here on — an author
         // changes it in the Inspector like any other setting, and it is inert on a copy nobody is
         // steering, so the same file spawned as an NPC faces where it walks whatever this says.
-        mover.settings().bodyLookLeash = bodyLookLeash;
+        mover.settings().orientToMovement = orientToMovement;
         root.addComponent(mover);
         // What a person able to move it looks like: a script that says what the keys mean, and a
         // declaration of which key set is live while this prefab is on somebody. Two components,
