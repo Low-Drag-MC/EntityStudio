@@ -605,6 +605,41 @@ public abstract class MovementComponent extends ESComponent
         return modes;
     }
 
+    /**
+     * <b>One of this mover's modes, by id, to read or to tune</b> — Unreal's
+     * {@code UMoverComponent::FindMode_Mutable(FName MovementModeName)}
+     * ({@code MoverComponent.h:634}), which is {@code BlueprintPure} there and public for the same
+     * reason: a mode's authored numbers belong to whoever built the body, and a walking mode's
+     * turn generator cannot be chosen by anything that cannot reach the mode.
+     *
+     * <p>⚠️ {@link #modes} itself stays protected. The table is the mover's own bookkeeping — the
+     * starting mode, the transitions, what a subclass added in {@code buildModes} — and handing it
+     * out would let a caller add or remove modes at a moment the solver has already decided which
+     * one it is in. Unreal's accessors are the same shape: find one, not take the list.
+     *
+     * @return the mode, or null when this mover has none by that id — which is not an error, only
+     *         a mover whose {@code buildModes} does not include it
+     */
+    @Nullable
+    public final MovementMode findMode(String modeId) {
+        return modes().get(modeId);
+    }
+
+    /**
+     * The same, cast — Unreal's typed {@code FindMode_Mutable<ModeT>}, and the form an author who
+     * knows what they are tuning actually wants.
+     *
+     * @return the mode, or null when there is none by that id <b>or</b> it is not of that type. The
+     *         two are one answer on purpose: a caller that wanted a {@code WalkingMode} and found
+     *         something else has nothing to tune either way, and a class cast exception thrown from
+     *         inside a prefab builder says less than a null the caller has to handle.
+     */
+    @Nullable
+    public final <T extends MovementMode> T findMode(String modeId, Class<T> type) {
+        MovementMode mode = findMode(modeId);
+        return type.isInstance(mode) ? type.cast(mode) : null;
+    }
+
     // ---- velocity ----
 
     @Override

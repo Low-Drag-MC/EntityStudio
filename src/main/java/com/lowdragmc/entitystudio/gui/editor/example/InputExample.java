@@ -122,7 +122,7 @@ public final class InputExample {
      * <b>tap of V while moving</b> — the roll of an action game, in whichever direction the
      * player is already going — and {@code dodgeStarts} the montage's section starts, of which the
      * script plays the first: this character's body turns to face its movement on its own
-     * ({@code bodyLookLeash}), so "forward" is always the way it is going. The other three sections
+     * ({@code orientToMovement}), so "forward" is always the way it is going. The other three sections
      * are for a strafe-locked character, whose body does not turn.
      */
     public static Built build(String name, @Nullable String attackMontageRef,

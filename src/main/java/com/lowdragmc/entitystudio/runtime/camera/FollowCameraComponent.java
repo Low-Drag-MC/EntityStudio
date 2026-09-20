@@ -161,8 +161,12 @@ public class FollowCameraComponent extends ESComponent {
      * <p>⭐ <b>One number where Unreal has two.</b> It pairs {@code CameraRotationLagSpeed} with a
      * {@code bEnableCameraRotationLag} bool, and then has to say in the tooltip that zero also
      * disables it. A speed of zero already means "no lag"; the bool is a second way to say the same
-     * thing and a second thing to get wrong. Same reasoning as {@code MoveSettings.bodyLookLeash}
-     * collapsing Unreal's two orientation bools into one angle.
+     * thing and a second thing to get wrong.
+     *
+     * <p>⚠️ This used to cite {@code MoveSettings.bodyLookLeash} as the same reasoning — one angle
+     * collapsing Unreal's two orientation bools. That collapse has since been undone: Unreal has no
+     * leash, and {@code orientToMovement} is its flag, kept as a flag. The argument above stands on
+     * its own; the precedent it claimed does not.
      *
      * <p>The catch-up is exponential, so how far it gets in a given time is
      * {@code 1 − e^(−speed·seconds)} and <b>does not depend on the frame rate</b>: 1.0 covers about

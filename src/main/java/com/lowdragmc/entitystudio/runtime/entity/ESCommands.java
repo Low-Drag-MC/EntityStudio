@@ -270,6 +270,14 @@ public final class ESCommands {
                 .then(Commands.literal("gravity")
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
                                 .executes(ESCommands::setGravity)))
+                .then(Commands.literal("lock")
+                        .then(Commands.literal("look")
+                                .then(Commands.argument("locked", BoolArgumentType.bool())
+                                        .executes(context -> setLock(context, true))))
+                        .then(Commands.literal("move")
+                                .then(Commands.argument("locked", BoolArgumentType.bool())
+                                        .executes(context -> setLock(context, false))))
+                        .then(Commands.literal("reset").executes(ESCommands::resetLocks)))
                 .then(Commands.literal("movelog")
                         .executes(ESCommands::moveLogReport)
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
@@ -547,6 +555,54 @@ public final class ESCommands {
         entity.setNoGravity(!enabled);
         context.getSource().sendSuccess(
                 () -> Component.literal("gravity " + enabled + " on #" + entity.getId()), false);
+        return 1;
+    }
+
+    /**
+     * <b>Holds the camera still, or takes the walk away</b> — {@code MovementComponent}'s look and
+     * move locks, on the <b>player running the command</b>.
+     *
+     * <p>⚠️ On the player and not on the nearest subject, unlike every other command here. These
+     * are Unreal's {@code AController} flags, and a controller is the thing steering a body: a
+     * camera lock on a mob nobody is looking through has nothing to lock. The move lock would work
+     * on a subject, but splitting the two across different targets would be a command whose two
+     * halves mean different things.
+     *
+     * <p>⚠️⚠️ <b>They stack</b>, so two {@code true}s need two {@code false}s —
+     * {@code /es lock reset} is the way out of a camera you have locked twice and cannot turn. That
+     * is the behaviour, not a wrinkle; see {@code setIgnoreLookInput}.
+     */
+    private static int setLock(CommandContext<CommandSourceStack> context, boolean look) {
+        var source = context.getSource();
+        net.minecraft.world.entity.player.Player player = source.getPlayer();
+        var mover = player == null ? null : ESEntityRuntime.drivingMover(player);
+        if (mover == null) {
+            source.sendFailure(Component.literal("no mover is driving you — mount a prefab first"));
+            return 0;
+        }
+        boolean locked = BoolArgumentType.getBool(context, "locked");
+        if (look) {
+            mover.setIgnoreLookInput(locked);
+        } else {
+            mover.setIgnoreMoveInput(locked);
+        }
+        source.sendSuccess(() -> Component.literal(
+                (look ? "look" : "move") + " input ignored: "
+                        + (look ? mover.isLookInputIgnored() : mover.isMoveInputIgnored())), false);
+        return 1;
+    }
+
+    /** Releases every lock at once, however many times they were taken. */
+    private static int resetLocks(CommandContext<CommandSourceStack> context) {
+        var source = context.getSource();
+        net.minecraft.world.entity.player.Player player = source.getPlayer();
+        var mover = player == null ? null : ESEntityRuntime.drivingMover(player);
+        if (mover == null) {
+            source.sendFailure(Component.literal("no mover is driving you — mount a prefab first"));
+            return 0;
+        }
+        mover.resetIgnoreInputFlags();
+        source.sendSuccess(() -> Component.literal("look and move locks released"), false);
         return 1;
     }
 

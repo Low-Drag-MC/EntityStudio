@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
  * <h2>What is actually under test, and what would be a tautology</h2>
  *
  * <p><b>{@code Direction} against the key that is held</b>, with the body's yaw pinned to the
- * camera's. Those two facts together are the whole of what {@code bodyLookLeash = 0} plus a 2D blend
+ * camera's. Those two facts together are the whole of what {@code orientToMovement = false} plus a 2D blend
  * space buys, and each is worthless without the other: a {@code Direction} that swept correctly
  * while the body turned underneath it would mean the character was pirouetting after all, and a body
  * glued to the camera with {@code Direction} stuck at 0 would mean it was moonwalking. Neither shows

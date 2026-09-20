@@ -958,6 +958,23 @@ public final class SwordCharacterExample {
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.settings().orientToMovement = orientToMovement;
+        // ⭐⭐⭐ The turn generator slot, filled — Unreal's UWalkingMode::TurnGenerator, and this is
+        // the example that shows what it is for. A body that faces where it is going turns a lot,
+        // and the default rule turns it at a flat rate and stops dead on arrival; an exact damped
+        // spring covers a fixed share of what is left every second, so the turn starts quickly and
+        // eases in. On a character whose whole feel is its weight, that difference is the feature.
+        //
+        // ⚠️ Authored here rather than left empty. A slot no example fills is a slot an author does
+        // not know exists, and the Inspector row that picks one (TurnGeneratorRows) has nothing to
+        // show them what a filled one looks like.
+        com.lowdragmc.entitystudio.core.movement.turn.ExactDampedTurnGenerator easing =
+                new com.lowdragmc.entitystudio.core.movement.turn.ExactDampedTurnGenerator();
+        easing.halfLifeSeconds = 0.12f;
+        var walking = mover.findMode(com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
+                com.lowdragmc.entitystudio.core.movement.modes.WalkingMode.class);
+        if (walking != null) {
+            walking.setTurnGenerator(easing);
+        }
         root.addComponent(mover);
         root.addComponent(new PlayerInputComponent());
         ScriptComponent script = new ScriptComponent();

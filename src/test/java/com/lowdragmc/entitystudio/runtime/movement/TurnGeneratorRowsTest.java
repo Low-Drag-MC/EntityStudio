@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.turn.ExactDampedTurnGenerator;
 import com.lowdragmc.entitystudio.core.movement.turn.LinearTurnGenerator;
@@ -69,5 +70,30 @@ class TurnGeneratorRowsTest {
         WalkingMode mode = walking();
         TurnGeneratorRows.choose(mode, "nosuchmod:whatever");
         assertNull(mode.turnGenerator());
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A caller outside this package can reach the mode it wants to tune</b> — Unreal's
+     * {@code FindMode_Mutable(FName)}, and the reason it is public there too.
+     *
+     * <p>⚠️ Written after the example that fills the slot would not compile: {@code modes()} is
+     * protected, so the Java API this whole feature rests on was reachable from inside the movement
+     * package and nowhere else. A plug-point only its own package can plug into is the failure this
+     * project keeps repeating, one level up from the usual place.
+     */
+    @Test
+    void aModeCanBeFoundAndTunedFromOutsideTheMovementPackage() {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+
+        WalkingMode found = mover.findMode(MovementModes.WALKING, WalkingMode.class);
+        assertNotNull(found, "walking is one of the modes a character movement component builds");
+        found.setTurnGenerator(new LinearTurnGenerator());
+        assertInstanceOf(LinearTurnGenerator.class,
+                mover.findMode(MovementModes.WALKING, WalkingMode.class).turnGenerator(),
+                "and what was set is what the next lookup finds — the same object, not a copy");
+
+        assertNull(mover.findMode("nosuchmod:whatever"), "a mode this body does not have is null");
+        assertNull(mover.findMode(MovementModes.WALKING, FallingMode.class),
+                "and so is one that is there but is not the type the caller asked for");
     }
 }

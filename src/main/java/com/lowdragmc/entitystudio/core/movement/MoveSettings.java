@@ -79,9 +79,9 @@ public final class MoveSettings {
      * Whether movement turns the body at all. Off means something else owns the facing — a turret,
      * a command, a cutscene.
      *
-     * <p>A boolean rather than a third value of {@link #bodyLookLeash}, because "never turn" is not
-     * a point on that axis: every angle on it is a rule about <i>where</i> to face, and this is the
-     * absence of the rule.
+     * <p>A boolean rather than a third value of {@link #orientToMovement}, because "never turn" is
+     * not a third answer to "face which of these two things": both of those are rules about
+     * <i>where</i> to face, and this is the absence of the rule.
      */
     @Configurable(name = "es.movement.turn_body")
     public boolean turnBody = true;
@@ -145,11 +145,15 @@ public final class MoveSettings {
      * expressing it as one keeps every consumer on one code path. 500 is Unreal's default, and lands
      * a 180° turn in a little over a third of a second.
      *
-     * <p><b>{@link #bodyLookLeash} outranks it.</b> A rate governs the <i>approach</i> to a target;
-     * the leash is a constraint on where the body may be at all, so it is applied afterwards and
-     * snaps. That is vanilla's arrangement too — {@code tickHeadTurn} eases toward the travel
-     * direction at 0.3 and then clamps hard — and it is what makes a leash of 0 mean "welded to the
-     * camera" rather than "eventually catches up with the camera".
+     * <p><b>Only when the mode has no turn generator of its own.</b> A generator replaces this rule
+     * outright rather than being bounded by it — Unreal's arrangement exactly, where the shared
+     * helper fills in a turn from {@code TurningRate} and {@code TurnGenerator}, if there is one,
+     * overwrites it ({@code WalkingMode.cpp:116-119}). See
+     * {@link com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator}.
+     *
+     * <p>⚠️ There used to be a second, sharper rule behind this one — the body/look leash, a
+     * constraint applied <i>after</i> the rate so that a spun camera could not be outrun. It is
+     * gone with the leash; see {@link #orientToMovement}.
      */
     @Configurable(name = "es.movement.turn_rate")
     @ConfigNumber(range = {-1, 3600}, wheel = 10)
