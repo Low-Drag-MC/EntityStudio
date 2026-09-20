@@ -73,10 +73,12 @@ GAMETEST_MUTATIONS = [
      "    @Persisted\n    private int containerSlot;",
      "    private int containerSlot;"),
 
+    # ⚠️ Anchored on the SIGNATURE as well as the body: `return stack;` also appears in the plain
+    # accessor two methods up, and an anchor that matches twice mutates whichever comes first.
     ("the item renderer forgets its stack, so an authored prop draws nothing",
      ITEM,
-     "        return stack == null ? ItemStack.EMPTY : stack;",
-     "        return ItemStack.EMPTY;"),
+     "    public ItemStack stackFor(@Nullable Entity host) {\n        return stack;",
+     "    public ItemStack stackFor(@Nullable Entity host) {\n        return ItemStack.EMPTY;"),
 ]
 
 # (label, path, old, new) — each one parallel run of es_item_render
@@ -93,13 +95,13 @@ UITEST_MUTATIONS = [
 
     ("the drawer resolves the stack without a host, so a wearer's hand is never read",
      ITEM_DRAWER,
-     "        VanillaDrawing.drawItem(context, component.stackFor(host), component.displayContext(),",
-     "        VanillaDrawing.drawItem(context, component.stackFor(null), component.displayContext(),"),
+     "        var stack = component.stackFor(host);",
+     "        var stack = component.stackFor(null);"),
 
     ("the author's display context is ignored and Minecraft's item-frame one used instead",
      ITEM_DRAWER,
-     "        VanillaDrawing.drawItem(context, component.stackFor(host), component.displayContext(),",
-     "        VanillaDrawing.drawItem(context, component.stackFor(host), "
+     "        VanillaDrawing.drawItem(context, stack, component.displayContext(),",
+     "        VanillaDrawing.drawItem(context, stack, "
      "net.minecraft.world.item.ItemDisplayContext.FIXED,"),
 
     ("the inventory renderer has no drawer registered, so it silently never draws",
