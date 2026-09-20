@@ -58,6 +58,17 @@ public final class EffectSpec {
      */
     @Nullable
     private Function<String, EffectDef> library;
+    /**
+     * <b>The same library, for the formulas this effect's rows name.</b>
+     *
+     * <p>⚠️ A second function rather than a wider one so that the two are set together at the same
+     * call and cannot drift apart — and for exactly the reason above it: an {@code es_calculation}
+     * resolved through the <b>receiver</b>'s library means a mod's own damage formula exists when it
+     * hits one of its own bodies and vanishes when it hits a vanilla zombie. It is the same bug in
+     * the same place, one asset kind further down, and it was already shipped twice.
+     */
+    @Nullable
+    private Function<String, Executions.Execution> calculations;
 
     public EffectSpec(EffectDef def, int level, EffectContext context,
                       @Nullable AttributeContainer source) {
@@ -135,13 +146,31 @@ public final class EffectSpec {
 
     /** Says which library this came out of, so the effects it names are looked up in the same one. */
     public EffectSpec fromLibrary(@Nullable Function<String, EffectDef> resolver) {
+        return fromLibrary(resolver, null);
+    }
+
+    /** The same, and the formulas too — see {@link #calculations}. */
+    public EffectSpec fromLibrary(@Nullable Function<String, EffectDef> resolver,
+                                  @Nullable Function<String, Executions.Execution> formulas) {
         this.library = resolver;
+        this.calculations = formulas;
         return this;
     }
 
     @Nullable
     public Function<String, EffectDef> library() {
         return library;
+    }
+
+    @Nullable
+    public Function<String, Executions.Execution> calculationLibrary() {
+        return calculations;
+    }
+
+    /** The formula {@code ref} names, out of the library this effect came from. */
+    @Nullable
+    public Executions.Execution calculation(String ref) {
+        return calculations == null || ref == null || ref.isEmpty() ? null : calculations.apply(ref);
     }
 
     /**

@@ -225,6 +225,20 @@ public final class PrefabAssets {
         }
 
         /**
+         * A damage formula's graph (doc 33 §4.3), by reference — an {@code es_calculation}, which is
+         * what an effect row's calculation names when it is not one of the built-in ones.
+         *
+         * <p>⚠️ The <b>graph</b> rather than a decoded execution, and returned by identity like
+         * {@link #script}: whoever runs it keeps a runner built from this tag, and "the author
+         * saved" is noticed by the tag being a different instance. Handing back a fresh copy per
+         * call would rebuild the runner on every hit.
+         */
+        @Nullable
+        default CompoundTag calculation(String ref) {
+            return null;
+        }
+
+        /**
          * A group of attributes (doc 33 §4.2), by reference — the authored half of the two routes
          * a set can come from; the other is {@code AttributeSets.define} from Java.
          */
@@ -445,6 +459,12 @@ public final class PrefabAssets {
             @Override
             public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
                 return isBlank(ref) ? null : inner.attributeSet(ref);
+            }
+
+            @Nullable
+            @Override
+            public CompoundTag calculation(String ref) {
+                return isBlank(ref) ? null : inner.calculation(ref);
             }
 
             @Nullable

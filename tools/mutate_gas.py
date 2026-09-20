@@ -50,6 +50,10 @@ NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsEffectNodes.j
 ACTIVATION = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/AbilityActivation.java"
 MONTAGE_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java"
 DEBUG = "src/main/java/com/lowdragmc/entitystudio/runtime/debug/AbilityDebug.java"
+#: M3c — a damage formula as a graph (doc 33 §19).
+CALC_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCalculationNodes.java"
+SPEC = "src/main/java/com/lowdragmc/entitystudio/core/effects/EffectSpec.java"
+EXECUTIONS = "src/main/java/com/lowdragmc/entitystudio/core/effects/Executions.java"
 #: M3b-2 — taking Minecraft's behaviours over (doc 33 §18).
 BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaDamageBridge.java"
 ATTR_BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaAttributeBridge.java"
@@ -335,11 +339,11 @@ MUTATIONS = [
     (EXEC_SUITE,
      "a missing calculation fires the effects it would have gated",
      FX + "ActiveEffects.java",
-     "                if (!Executions.run(def.calculation(), context, output)) {\n"
+     "                if (!Executions.run(def.calculation(), context, output, spec.calculationLibrary())) {\n"
      "                    // nothing registered under that name: it has already said so, and a row whose\n"
      "                    // calculation is missing must not fire the effects it would have gated\n"
      "                    continue;\n                }",
-     "                Executions.run(def.calculation(), context, output);"),
+     "                Executions.run(def.calculation(), context, output, spec.calculationLibrary());"),
     (EXEC_SUITE,
      "an execution that said the hit came to nothing brings its effects anyway",
      FX + "ActiveEffects.java",
@@ -673,8 +677,46 @@ GAMETEST_MUTATIONS = [
     ("the spec does not carry the library it came out of, so the effects it names fall back to the "
      "receiver's",
      NODES,
-     "                            .fromLibrary(ref2 -> resolve(from, ref2)), sourceId(source));",
+     "                            .fromLibrary(ref2 -> resolve(from, ref2), from::calculation),\n"
+     "                            sourceId(source));",
      "                            , sourceId(source));"),
+    # ---- M3c: a damage formula an author wrote (doc 33 §19) -----------------------------------
+    # ⚠️ The whole chain fails as "the hit did nothing", which is also what a correctly blocked hit
+    # looks like — so each of these is paired with a test that asserts a hit LANDING.
+    ("an authored formula is never looked up, so only the built-in ones exist",
+     EXECUTIONS,
+     "        if (execution == null && authored != null && id != null) {\n"
+     "            execution = authored.apply(id);\n        }",
+     "        { }"),
+    ("an asset can take a built-in formula's name, so dropping a file into a pack silently replaces "
+     "the engine's own arithmetic",
+     EXECUTIONS,
+     "        Execution execution = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));\n"
+     "        if (execution == null && authored != null && id != null) {\n"
+     "            execution = authored.apply(id);\n        }",
+     "        Execution execution = authored == null || id == null ? null : authored.apply(id);\n"
+     "        if (execution == null && id != null) {\n"
+     "            execution = REGISTERED.get(id.toLowerCase(Locale.ROOT));\n        }"),
+    ("the spec does not carry the library its formulas came out of, so a mod's own formula exists "
+     "only when it hits one of its own bodies",
+     SPEC,
+     "        this.calculations = formulas;",
+     "        this.calculations = null;"),
+    ("a capture ignores the side it names and always reads the victim, which is right by accident "
+     "on any single body",
+     CALC_NODES,
+     "                    AttributeCapture.Side.byName(ctx.getOption(\"side\", String.class, \"TARGET\")),",
+     "                    AttributeCapture.Side.TARGET,"),
+    ("a formula's output goes nowhere",
+     CALC_NODES,
+     "                run.output().addOutputModifier(id,",
+     "                if (false) run.output().addOutputModifier(id,"),
+    ("a formula cannot refuse the row's conditional effects, so a blocked hit still sets them alight",
+     CALC_NODES,
+     "                run.output().setTriggerConditionalEffects(\n"
+     "                        Boolean.TRUE.equals(ctx.getInput(\"should\", Boolean.class, true)));",
+     "        { }"),
+
     # ---- M3b-2: Minecraft's behaviours as dials the ability system owns (doc 33 §18) ----------
     # ⚠️ Every one of these leaves the layer looking implemented. Its failure mode is "the dial does
     # nothing", which from outside is indistinguishable from "the author left it at one" — so each

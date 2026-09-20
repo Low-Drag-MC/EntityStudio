@@ -219,6 +219,12 @@ class PrefabAssetsGuardTest {
         }
 
         @Override
+        public net.minecraft.nbt.CompoundTag calculation(String ref) {
+            asked.add("calculation");
+            return null;
+        }
+
+        @Override
         public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
             asked.add("skeleton");
             return null;

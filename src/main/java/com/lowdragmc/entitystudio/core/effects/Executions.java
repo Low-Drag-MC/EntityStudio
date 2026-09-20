@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -71,10 +72,29 @@ public final class Executions {
      *         same way ({@code GameplayEffect.cpp:3275})
      */
     public static boolean run(String id, ExecutionContext context, ExecutionOutput output) {
+        return run(id, context, output, null);
+    }
+
+    /**
+     * The same, looking in {@code authored} when nothing is registered under the name.
+     *
+     * <p>⚠️ Registry first, asset second, and that order is the one a name clash has to resolve the
+     * safe way round: a built-in formula the engine itself names ({@code es:damage_execution}) must
+     * not be replaceable by dropping a file with the same reference into a pack.
+     *
+     * @param authored where an {@code es_calculation} asset is looked up — the <b>applier's</b>
+     *                 library, see {@code EffectSpec#calculations}
+     */
+    public static boolean run(String id, ExecutionContext context, ExecutionOutput output,
+                              @Nullable java.util.function.Function<String, Execution> authored) {
         Execution execution = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));
+        if (execution == null && authored != null && id != null) {
+            execution = authored.apply(id);
+        }
         if (execution == null) {
             WarnOnce.warn("execution-" + id,
-                    "[es] no execution called '%s' is registered; the effect ran without it", id);
+                    "[es] nothing called '%s' is registered or in the library; the effect ran "
+                            + "without it", id);
             return false;
         }
         execution.run(context, output);

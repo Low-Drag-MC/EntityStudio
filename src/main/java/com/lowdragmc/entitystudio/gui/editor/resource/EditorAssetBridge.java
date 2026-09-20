@@ -168,6 +168,19 @@ public final class EditorAssetBridge {
             return document == null ? null : document.toDef(ref);
         }
 
+        /**
+         * A damage formula's graph, as stored.
+         *
+         * <p>⚠️ Returned as the asset's own tag rather than a copy, which is what lets whoever runs
+         * it notice an edit by identity — see {@code PrefabAssets.Resolver#calculation}.
+         */
+        @Nullable
+        @Override
+        public CompoundTag calculation(String ref) {
+            ensureLibrary();
+            return AssetLookup.findByRef(CalculationResource.INSTANCE, ref);
+        }
+
         @Nullable
         @Override
         public CompoundTag blueprintIr(String ref) {
@@ -356,6 +369,9 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument.class,
                 ref -> Icons.FILE);
+        // ⚠️ CompoundTag, for the same reason as an ability: a calculation IS a graph.
+        AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, CompoundTag.class,
+                ref -> Icons.NODE);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

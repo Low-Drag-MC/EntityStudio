@@ -87,6 +87,15 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
             new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>(
                     com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec.TYPE,
                     com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec::read);
+    /**
+     * An authored damage formula. Identity, like a script: the asset <b>is</b> the graph, and
+     * whoever runs it builds its own runner from the tag (see {@code CalculationExecution}).
+     *
+     * <p>⚠️ A server-side asset, unlike every other graph here, and that is the point of executions:
+     * a damage number is decided by the authority and sent, never worked out twice.
+     */
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<CompoundTag> calculations =
+            new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>("es_calculation", graph -> graph);
 
     /**
      * The template tree of a prefab.
@@ -149,6 +158,13 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     @Override
     public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
         return attributeSets.get(ref);
+    }
+
+    /** An authored damage formula's graph, read from its file. */
+    @Nullable
+    @Override
+    public CompoundTag calculation(String ref) {
+        return calculations.get(ref);
     }
 
     // ---- everything below is client-only, on purpose ----

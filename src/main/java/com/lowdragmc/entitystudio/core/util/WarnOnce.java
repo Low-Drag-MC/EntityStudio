@@ -31,10 +31,51 @@ public final class WarnOnce {
     private WarnOnce() {
     }
 
-    /** Logs {@code message} with slf4j's {@code {}} placeholders, the first time this key is seen. */
+    /**
+     * Logs {@code message} the first time this key is seen, filling in either style of placeholder.
+     *
+     * <h2>⚠️⚠️⚠️ Why it accepts two</h2>
+     *
+     * <p>Because the codebase already wrote both, and one of them was being thrown away. slf4j takes
+     * {@code {}}; twenty-three call sites use it and fifteen use {@code %s}, and every one of those
+     * fifteen has been logging the <b>placeholder itself</b> — "no attribute set called '%s'",
+     * "nothing called '%s' is registered". These warnings exist for exactly one purpose, which is to
+     * name the thing that is missing, and they were naming nothing.
+     *
+     * <p>⚠️ Found by writing a sixteenth one and reading its output. Accepting both is not tidiness:
+     * the alternative is the same silent wrong the next time somebody reaches for the convention
+     * from the other half of the file tree.
+     */
     public static void warn(String key, String message, Object... args) {
         if (WARNED.add(key)) {
-            LOGGER.warn("[es] " + message, args);
+            LOGGER.warn(render(message, args));
+        }
+    }
+
+    /**
+     * The line that would be logged, filled in.
+     *
+     * <p>⚠️ Public because it is the only thing about a warning worth asserting, and a test that
+     * greps a log file is a test that passes when the message is reworded.
+     */
+    public static String render(String message, Object... args) {
+        if (args.length > 0 && !message.contains("{}") && PRINTF.matcher(message).find()) {
+            // ⚠️ Formatted here rather than handed to the logger: slf4j would print the %s as text.
+            return "[es] " + safeFormat(message, args);
+        }
+        // slf4j's own substitution, which is what the other twenty-three call sites expect
+        return "[es] " + org.slf4j.helpers.MessageFormatter.arrayFormat(message, args).getMessage();
+    }
+
+    private static final java.util.regex.Pattern PRINTF =
+            java.util.regex.Pattern.compile("%[-#+ 0,(]*\\d*(\\.\\d+)?[sdfxXeE]");
+
+    /** ⚠️ A warning must never be the thing that throws — a bad format string costs the text, not the run. */
+    private static String safeFormat(String message, Object... args) {
+        try {
+            return String.format(message, args);
+        } catch (RuntimeException e) {
+            return message + " " + java.util.Arrays.toString(args);
         }
     }
 

@@ -954,6 +954,96 @@ public final class ESGameTestHelpers {
             }
 
             @Override
+            public CompoundTag calculation(String ref) {
+                return inner.calculation(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
+                    net.minecraft.resources.ResourceLocation id) {
+                return inner.prefabTemplate(id);
+            }
+        };
+    }
+
+    /**
+     * The same, answering {@code es_calculation} references — an authored damage formula's graph.
+     *
+     * <p>⚠️ Wrapped rather than folded into {@link #withEffects}: a test that gives a body an effect
+     * and no formula is the ordinary case, and one that proves an <b>authored</b> formula ran has to
+     * be able to say so on its own.
+     */
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver withCalculations(
+            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver inner,
+            java.util.function.Function<String, CompoundTag> calculations) {
+        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
+            @Override
+            public CompoundTag calculation(String ref) {
+                CompoundTag mine = calculations.apply(ref);
+                return mine != null ? mine : inner.calculation(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.effects.EffectDef effect(String ref) {
+                return inner.effect(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.ability.AbilityDef ability(String ref) {
+                return inner.ability(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.attributes.AttributeSetDef attributeSet(String ref) {
+                return inner.attributeSet(ref);
+            }
+
+            @Override
+            public CompoundTag script(String ref) {
+                return inner.script(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+                return inner.montage(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+                return inner.mesh(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+                return inner.material(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
+                return inner.clip(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+                return inner.skeleton(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+                return inner.blendSpace(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintIr(String ref) {
+                return inner.blueprintIr(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintEventGraph(String ref) {
+                return inner.blueprintEventGraph(ref);
+            }
+
+            @Override
             public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
                     net.minecraft.resources.ResourceLocation id) {
                 return inner.prefabTemplate(id);

@@ -335,6 +335,17 @@ public final class MoverPrefabs {
             return inner.attributeSet(ref);
         }
 
+        /**
+         * ⚠️⚠️ Every kind is forwarded <b>by hand</b> here, and a kind that is missing falls through
+         * to the interface's {@code default null} — which is silence, not an error. Adding
+         * {@code es_calculation} cost exactly that: three game tests read "the hit did nothing"
+         * because the formula was never found, and the only clue was one {@code WarnOnce} line.
+         */
+        @Override
+        public CompoundTag calculation(String ref) {
+            return inner.calculation(ref);
+        }
+
         @Override
         public com.lowdragmc.entitystudio.runtime.input.InputActionDef inputAction(String ref) {
             return inner.inputAction(ref);

@@ -533,6 +533,31 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         return tree == null ? null : tree.assets().effect(ref);
     }
 
+    /**
+     * <b>A damage formula this body's library holds</b>, as something the effect engine can run.
+     *
+     * <p>⚠️ Cached per reference and rebuilt when the asset's tag is a different instance — the
+     * resolver's own contract for "the author saved". Without the cache a calculation would
+     * deserialise its whole graph on every hit.
+     */
+    @Nullable
+    public com.lowdragmc.entitystudio.core.effects.Executions.Execution calculation(String ref) {
+        PrefabInstance tree = owner() == null ? null : owner().tree();
+        net.minecraft.nbt.CompoundTag graph = tree == null ? null : tree.assets().calculation(ref);
+        if (graph == null) {
+            return null;
+        }
+        var cached = calculations.get(ref);
+        if (cached == null || !cached.isFor(graph)) {
+            cached = com.lowdragmc.entitystudio.runtime.script.CalculationExecution.of(ref, graph);
+            calculations.put(ref, cached);
+        }
+        return cached;
+    }
+
+    private final Map<String, com.lowdragmc.entitystudio.runtime.script.CalculationExecution> calculations =
+            new HashMap<>(0);
+
     @Nullable
     private AttributeSetDef resolveAttributeSet(String ref) {
         PrefabInstance tree = owner() == null ? null : owner().tree();
@@ -1243,6 +1268,9 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         EffectSpec spec = new EffectSpec(def, 1,
                 EffectContext.from(attacker, attacker),
                 from == null ? null : from.attributes())
+                // ⚠️ THIS body's library, unusually — an incoming hit's effect is configured on the
+                // victim ({@link #incomingDamageEffect}), so the victim is the applier here.
+                .fromLibrary(this::resolveEffect, this::calculation)
                 .setByCaller(caller, raw);
         float[] result = {0f};
         effects.applyInto(spec, attacker == null ? 0 : attacker.getId(), new ActiveEffects.MetaSink() {
@@ -1335,7 +1363,7 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
      */
     public boolean applyEffectToSelf(EffectDef effect) {
         return effect != null && applyEffect(new EffectSpec(effect, 1, EffectContext.NONE, attributes)
-                .fromLibrary(this::resolveEffect), 0) >= 0;
+                .fromLibrary(this::resolveEffect, this::calculation), 0) >= 0;
     }
 
     // ---- replication: the replicated layer, as one field ----

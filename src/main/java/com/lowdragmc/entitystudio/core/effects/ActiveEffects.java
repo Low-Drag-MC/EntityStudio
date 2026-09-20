@@ -285,7 +285,7 @@ public final class ActiveEffects {
         // a live capture inside the follow-up is live. Handing it the frozen copy would freeze it
         // twice and make every follow-up read the world as it was at the original application.
         return new EffectSpec(def, from.level(), from.context(), from.liveSource())
-                .fromLibrary(from.library());
+                .fromLibrary(from.library(), from.calculationLibrary());
     }
 
     @Nullable
@@ -557,7 +557,7 @@ public final class ActiveEffects {
                 ExecutionContext context = ExecutionContext.build(def, spec, spec.source(), attributes,
                         sourceTags, target.ownedTags(), stacks);
                 ExecutionOutput output = new ExecutionOutput();
-                if (!Executions.run(def.calculation(), context, output)) {
+                if (!Executions.run(def.calculation(), context, output, spec.calculationLibrary())) {
                     // nothing registered under that name: it has already said so, and a row whose
                     // calculation is missing must not fire the effects it would have gated
                     continue;
