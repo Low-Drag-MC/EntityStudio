@@ -425,4 +425,31 @@ public final class MovementNodesGameTest {
                 runOnTree(helper, root, entity), EPS);
         helper.succeed();
     }
+
+    /**
+     * ⭐⭐⭐ <b>The input lock nodes are in the list the menu is built from.</b>
+     *
+     * <p>⚠️⚠️⚠️ This is the assertion this project learned to write the expensive way. {@code Is
+     * Finished} compiled, was documented, had a passing unit test built on hand-written IR — and
+     * <b>no author could place it</b>, because its {@code graphTypes} named a graph type the
+     * movement editor does not use. A node's behaviour and a node's reachability are two different
+     * properties, and only the registry answers the second.
+     *
+     * <p>The behaviour of these two is held elsewhere: {@code InputLockTest} for the counting,
+     * {@code MovementGameTest} for a locked body not walking.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theInputLockNodesCanActuallyBePlaced(GameTestHelper helper) {
+        var placeable = com.lowdragmc.entitystudio.runtime.script.EsScriptGraph.NODE_REGISTRY
+                .getNodeClasses();
+        assertTrue(helper, "Set Input Lock is in the script graph's menu, got " + placeable.size()
+                        + " node kinds",
+                placeable.contains(
+                        com.lowdragmc.entitystudio.runtime.script.EsMovementNodes.SetInputLock.class));
+        assertTrue(helper, "and so is Release All Input Locks",
+                placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsMovementNodes
+                        .ReleaseInputLocks.class));
+        helper.succeed();
+    }
 }

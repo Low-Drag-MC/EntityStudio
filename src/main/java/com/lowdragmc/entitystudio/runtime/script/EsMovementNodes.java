@@ -569,4 +569,139 @@ public class EsMovementNodes {
             ctx.setOutput("mode", mode);
         }
     }
+
+    /**
+     * <b>Takes the controls away, or gives them back</b> — Unreal's
+     * {@code AController::SetIgnoreMoveInput} and {@code SetIgnoreLookInput}, which is where a
+     * cutscene, a stun or a scripted sequence locks a player out.
+     *
+     * <h2>⭐⭐⭐ They stack, and that is the feature</h2>
+     *
+     * <p>Unreal's own sentence: <i>consecutive calls stack up and require the same amount of calls
+     * to undo</i>. Two things can want the controls at once — a cutscene running while an ability
+     * the player fired a moment earlier finishes — and with a counter the cutscene's lock survives
+     * the ability's release. A script that locks on the way in and unlocks on the way out composes
+     * with every other script that does the same.
+     *
+     * <p>⚠️⚠️ <b>Which means a graph that locks and never unlocks leaves a player unable to move</b>,
+     * and no amount of unlocking by anything else will free them. That is the price of composing;
+     * {@code Release All Input Locks} is the way out, and {@code /es lock reset} is the way out
+     * when a graph has already shipped.
+     *
+     * <h2>⚠️ Two different questions</h2>
+     *
+     * <p><b>Look</b> is the camera: the mouse stops turning the view. <b>Move</b> is the walk, and
+     * only the walk — a body that may not walk may still jump, still be aimed by a script and still
+     * carry whatever its intent blocks hold. Unreal separates them the same way and gates them in
+     * two different places ({@code AddYawInput} and {@code APawn::AddMovementInput}).
+     *
+     * <p>⚠️⚠️⚠️ Neither is <b>"the body may not turn during this attack"</b>. That is the montage's
+     * own doing — a root motion montage claims the body's facing for as long as it plays, with no
+     * switch anywhere, because its animation's turn is what the body turns by. Locking the look
+     * here during an attack would additionally freeze the <i>camera</i>, which is a different and
+     * much more noticeable thing.
+     */
+    @NodeAttribute(name = "es_set_input_lock", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetInputLock extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering. */
+        @InputPort
+        public Entity target;
+
+        /** Take a lock on the camera, or give one back. */
+        @InputPort
+        public boolean look;
+
+        /** Take a lock on walking, or give one back. */
+        @InputPort
+        public boolean move;
+
+        /** On to take the locks, off to release one of each. */
+        @InputPort
+        public boolean locked = true;
+
+        /** Whether anything is holding the camera now. */
+        @OutputPort
+        public boolean lookLocked;
+
+        /** Whether anything is holding the walk now. */
+        @OutputPort
+        public boolean moveLocked;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MovementComponent mover = moverFor(victim(ctx), "Set Input Lock");
+            if (mover != null) {
+                boolean on = ctx.getInput("locked", Boolean.class, true);
+                if (ctx.getInput("look", Boolean.class, false)) {
+                    mover.setIgnoreLookInput(on);
+                }
+                if (ctx.getInput("move", Boolean.class, false)) {
+                    mover.setIgnoreMoveInput(on);
+                }
+            }
+            ctx.setOutput("lookLocked", mover != null && mover.isLookInputIgnored());
+            ctx.setOutput("moveLocked", mover != null && mover.isMoveInputIgnored());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Releases every input lock at once</b> — Unreal's {@code ResetIgnoreInputFlags}, and the
+     * way out of a lock that was taken more times than it was given back.
+     *
+     * <p>⚠️ It releases locks <b>somebody else took</b> as well, which is why it is a separate node
+     * rather than a mode of the one above: a script that unlocks by resetting would silently free a
+     * player another script had deliberately frozen. Reach for it at the end of a sequence that
+     * owns the whole screen, not in the middle of one that shares it.
+     */
+    @NodeAttribute(name = "es_release_input_locks", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ReleaseInputLocks extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering. */
+        @InputPort
+        public Entity target;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MovementComponent mover = moverFor(victim(ctx), "Release Input Locks");
+            if (mover != null) {
+                mover.resetIgnoreInputFlags();
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * The mover driving {@code entity}, or null with one warning.
+     *
+     * <p>⚠️ <b>No client-side gate, unlike {@code queueInstant}.</b> An instant effect has to ride a
+     * channel that replays or the two ends disagree; a lock is not simulation state at all — it is
+     * the same call Unreal makes on a controller, which is not a replicated actor's movement state
+     * — so a graph running on the owning client locking its own camera is exactly right, and is the
+     * only place that can. A graph that wants both ends locked runs on both.
+     */
+    @Nullable
+    private static MovementComponent moverFor(@Nullable Entity entity, String node) {
+        if (entity == null) {
+            return null;
+        }
+        MovementComponent mover = DrivenEntities.drivingMover(entity);
+        if (mover == null) {
+            WarnOnce.warn("movement-node-nomover:" + node,
+                    "[es] {} was aimed at a body with no mover, so it has no controls to take away.",
+                    node);
+        }
+        return mover;
+    }
 }
