@@ -7,6 +7,10 @@ import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectExecutionRow;
+import com.lowdragmc.entitystudio.gui.editor.configurator.CalculationConfigurator;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.effects.VanillaArmorExecution;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
@@ -145,6 +149,49 @@ public class EffectEditorScenario implements UIScenario {
             return menus == 1 && MANA.equals(id);
         });
         s.screenshot("40_which_one");
+
+        // ---- ⚠️⚠️⚠️ executions, which the editor could neither show nor keep ----
+        //
+        // The document read neither direction, so an effect that ran the damage formula lost it on
+        // the first Save anybody did. There is no "it looked wrong" here: the asset came back
+        // smaller and the weapon stopped hurting.
+        s.check("the effect has no executions to begin with", ctx -> document(ctx).executionRows().isEmpty());
+        s.step("add one", ctx -> document(ctx).executionRows().add(new EffectExecutionRow()));
+        s.settleMs(400);
+        s.check("and the row is still there a moment later", ctx -> {
+            int rows = document(ctx).executionRows().size();
+            ctx.log("execution rows: " + rows);
+            return rows == 1;
+        });
+
+        s.check("its formula picker offers the built-in ones", ctx -> {
+            List<String> ids = CalculationConfigurator.allIds();
+            ctx.log("formulas on offer: " + ids);
+            return ids.contains(DamageExecution.ID) && ids.contains(VanillaArmorExecution.ID);
+        });
+        // ⚠️ The field holds the value; the list explains it — the rule the tag and attribute
+        // pickers next to it already follow.
+        s.check("the field holds the id and the list says where it came from", ctx -> {
+            String listed = CalculationConfigurator.describe(DamageExecution.ID).getString();
+            ctx.log("list row: '" + listed + "'");
+            return listed.startsWith(DamageExecution.ID) && listed.contains("built in");
+        });
+
+        s.step("name a formula on it", ctx ->
+                document(ctx).executionRows().getFirst().calculation = DamageExecution.ID);
+        s.settleMs(300);
+        // ⭐ The assertion that would have caught the loss: what the document BUILDS, not what it shows
+        s.check("and the effect it builds carries it", ctx -> {
+            var executions = document(ctx).toDef("estest:scenario").executions();
+            ctx.log("executions built: " + executions.size()
+                    + (executions.isEmpty() ? "" : ", first = " + executions.getFirst().calculation()));
+            return executions.size() == 1 && DamageExecution.ID.equals(executions.getFirst().calculation());
+        });
+        s.screenshot("50_execution_added");
+    }
+
+    private static EffectDocument document(TestContext ctx) {
+        return (EffectDocument) view(ctx).working();
     }
 
     private static EffectDocument.Row firstRow(TestContext ctx) {

@@ -64,6 +64,9 @@ FX_SUITE = "*EffectApplicationTest*"
 ENGINE_SUITE = "*ActiveEffectsTest*"
 CODEC_SUITE = "*EffectCodecTest*"
 EXEC_SUITE = "*ExecutionsTest*"
+DOC_SUITE = "*EffectDocumentTest*"
+DOCUMENT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectDocument.java"
+EXEC_ROW = "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectExecutionRow.java"
 
 MUTATIONS = [
     # ---- the aggregation formula, which every buff in the game is a term in ----
@@ -451,6 +454,35 @@ MUTATIONS = [
      CODEC,
      "            each.put(\"passedInTags\", writeTags(execution.passedInTags()));",
      ""),
+
+    # ---- M3c: the editor keeps what it opened (doc 33 §19.6) ----------------------------------
+    # ⚠️⚠️⚠️ The document is a LOSSY COPY by construction: every field has to be read in `of` and
+    # written in `toDef`, and one somebody forgot is not a compile error, not a warning and not
+    # visible in the inspector — it is an asset that comes back from a Save with part of itself
+    # missing. Executions were in neither direction for as long as they existed.
+    (DOC_SUITE,
+     "opening an effect drops its executions, so saving it deletes the whole damage pipeline",
+     DOCUMENT,
+     "        for (com.lowdragmc.entitystudio.core.effects.ExecutionDef execution : def.executions()) {\n"
+     "            document.executionRows.add(EffectExecutionRow.of(execution));\n        }",
+     "        { }"),
+    (DOC_SUITE,
+     "saving an effect drops its executions",
+     DOCUMENT,
+     "        for (EffectExecutionRow row : executionRows) {",
+     "        for (EffectExecutionRow row : java.util.List.<EffectExecutionRow>of()) {"),
+    (DOC_SUITE,
+     "a row hands out its live tag container, so an asset changes under the runtime when somebody "
+     "types in the inspector",
+     EXEC_ROW,
+     "        return new ExecutionDef(calculation,\n"
+     "                GameplayTagContainer.of(passedInTags.explicit()).immutable(), modifiers, effects);",
+     "        return new ExecutionDef(calculation, passedInTags, modifiers, effects);"),
+    (DOC_SUITE,
+     "a conditional row with no effect named is saved as an empty reference",
+     EXEC_ROW,
+     "            if (!row.effect.isEmpty()) {\n                effects.add(row.toConditional());\n            }",
+     "            effects.add(row.toConditional());"),
 ]
 
 GAMETEST_MUTATIONS = [

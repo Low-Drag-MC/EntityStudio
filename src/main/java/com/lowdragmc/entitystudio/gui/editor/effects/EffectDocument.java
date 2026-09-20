@@ -115,6 +115,12 @@ public class EffectDocument implements IConfigurable {
     private boolean executeOnApplication = true;
     private final List<Row> rows = new ArrayList<>();
     private final List<EffectComponentRow> componentRows = new ArrayList<>();
+    /**
+     * ⚠️⚠️⚠️ <b>These were missing entirely</b>, in both directions — see
+     * {@link EffectExecutionRow}. An effect with an execution lost it on the first Save anybody did,
+     * silently, which for the damage pipeline means the hit quietly stops doing anything.
+     */
+    private final List<EffectExecutionRow> executionRows = new ArrayList<>();
     private Stacking.Type stacking = Stacking.Type.NONE;
     private int stackLimit;
     private Stacking.DurationPolicy stackDuration = Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION;
@@ -135,6 +141,9 @@ public class EffectDocument implements IConfigurable {
         }
         for (EffectComponent component : def.components()) {
             document.componentRows.add(EffectComponentRow.of(component));
+        }
+        for (com.lowdragmc.entitystudio.core.effects.ExecutionDef execution : def.executions()) {
+            document.executionRows.add(EffectExecutionRow.of(execution));
         }
         document.stacking = def.stacking();
         document.stackLimit = def.stackLimit();
@@ -182,6 +191,10 @@ public class EffectDocument implements IConfigurable {
         return componentRows;
     }
 
+    public List<EffectExecutionRow> executionRows() {
+        return executionRows;
+    }
+
     /** @param id the asset's name, which the file carries and the document does not */
     public EffectDef toDef(String id) {
         List<EffectModifier> modifiers = new ArrayList<>(rows.size());
@@ -204,6 +217,11 @@ public class EffectDocument implements IConfigurable {
             if (component != null) {
                 builder.component(component);
             }
+        }
+        for (EffectExecutionRow row : executionRows) {
+            // ⚠️ The builder drops an empty row itself (no calculation and no conditional effects),
+            // which is what a row an author added and changed their mind about comes to.
+            builder.execution(row.toDef());
         }
         return builder.build();
     }
@@ -271,6 +289,22 @@ public class EffectDocument implements IConfigurable {
         parts.addButton.setId("es_effect_component_add");
         parts.removeButton.setId("es_effect_component_remove");
         father.addConfigurators(parts);
+
+        // ⚠️⚠️ Last, because it is the heaviest row and an effect that has one usually has one.
+        ArrayConfiguratorGroup<EffectExecutionRow> executions = new ArrayConfiguratorGroup<>(
+                "es.effect.executions", true, () -> executionRows,
+                EffectExecutionRow::configurator, true);
+        executions.setAddDefault(EffectExecutionRow::new);
+        executions.setCanAdd(true);
+        executions.setCanRemove(true);
+        executions.setCanReorder(true);
+        executions.setOnUpdate(list -> {
+            executionRows.clear();
+            executionRows.addAll(list);
+        });
+        executions.addButton.setId("es_effect_execution_add");
+        executions.removeButton.setId("es_effect_execution_remove");
+        father.addConfigurators(executions);
     }
 
     /**

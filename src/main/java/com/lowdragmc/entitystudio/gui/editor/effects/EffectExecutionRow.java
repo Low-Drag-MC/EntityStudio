@@ -1,0 +1,242 @@
+package com.lowdragmc.entitystudio.gui.editor.effects;
+
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
+import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
+import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
+import com.lowdragmc.entitystudio.core.effects.ScopedModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.CalculationConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * <b>One execution row of an effect, while an author is editing it</b> — the mutable form of
+ * {@link ExecutionDef} (doc 33 §4.3 / §19).
+ *
+ * <h2>⚠️⚠️⚠️ What this fixed, which was not "no UI"</h2>
+ *
+ * <p>{@code EffectDocument} did not read {@code def.executions()} and did not write them either. So
+ * an effect with an execution — the whole of the damage pipeline — <b>lost it the moment anybody
+ * opened that effect in the editor and pressed Save</b>. Not greyed out, not refused: gone, with the
+ * asset still loading and the hit quietly doing nothing afterwards. The round trip is the fix; the
+ * inspector below is what makes the feature reachable at all.
+ *
+ * <p>⚠️ The same "one row with every field" shape as {@link EffectComponentRow}, for the same
+ * reason: the three lists an execution carries are of different shapes, and a row that changed as a
+ * dropdown moved would throw away whatever was typed into the previous one.
+ */
+public class EffectExecutionRow {
+
+    /**
+     * Which formula runs. Empty means the row is only "and also apply these", which Unreal allows
+     * and which is what makes a calculation-less row an unconditional follow-up.
+     */
+    public String calculation = "";
+    /**
+     * Tags the row hands the calculation — Unreal's {@code PassedInTags}. Not the effect's tags and
+     * not the body's: they belong to <i>this row</i>, so one effect can run one formula twice with
+     * different flavours.
+     */
+    public final GameplayTagContainer passedInTags = new GameplayTagContainer();
+    public final List<ScopedRow> scoped = new ArrayList<>();
+    public final List<ConditionalRow> conditionals = new ArrayList<>();
+
+    /** One scoped modifier — see {@link ScopedModifier} for the two shapes it has. */
+    public static class ScopedRow {
+        /**
+         * ⚠️ Which shape this is. A capture-backed one adjusts an attribute <i>for this execution
+         * only</i>; a transient is a named number the formula reads back. Both are in the same row
+         * because they are the same idea seen from two sides.
+         */
+        public boolean isTransient;
+        public String transientName = "";
+        public AttributeRef attribute = AttributeRef.of("");
+        public AttributeCapture.Side side = AttributeCapture.Side.TARGET;
+        public ModOp op = ModOp.ADD_BASE;
+        public float magnitude;
+
+        public ScopedRow() {
+        }
+
+        public ScopedRow(ScopedModifier from) {
+            this.isTransient = !from.transientName().isEmpty();
+            this.transientName = from.transientName();
+            this.attribute = from.capture().attribute();
+            this.side = from.capture().side();
+            this.op = from.op();
+            this.magnitude = from.magnitude().value();
+        }
+
+        public ScopedModifier toModifier() {
+            EffectMagnitude value = EffectMagnitude.constant(magnitude);
+            return isTransient
+                    ? ScopedModifier.transientValue(transientName, op, value)
+                    : ScopedModifier.over(new AttributeCapture(attribute, side,
+                            AttributeCapture.Calculation.MAGNITUDE, false), op, value);
+        }
+    }
+
+    /** One effect the row brings along when the calculation says the hit landed. */
+    public static class ConditionalRow {
+        public String effect = "";
+        public final GameplayTagContainer requiredSourceTags = new GameplayTagContainer();
+
+        public ConditionalRow() {
+        }
+
+        public ConditionalRow(ConditionalEffect from) {
+            this.effect = from.effect();
+            this.requiredSourceTags.addAll(from.requiredSourceTags());
+        }
+
+        public ConditionalEffect toConditional() {
+            return new ConditionalEffect(effect,
+                    GameplayTagContainer.of(requiredSourceTags.explicit()).immutable());
+        }
+    }
+
+    public static EffectExecutionRow of(ExecutionDef def) {
+        EffectExecutionRow row = new EffectExecutionRow();
+        row.calculation = def.calculation();
+        row.passedInTags.addAll(def.passedInTags());
+        for (ScopedModifier scoped : def.scopedModifiers()) {
+            row.scoped.add(new ScopedRow(scoped));
+        }
+        for (ConditionalEffect conditional : def.conditionalEffects()) {
+            row.conditionals.add(new ConditionalRow(conditional));
+        }
+        return row;
+    }
+
+    public ExecutionDef toDef() {
+        List<ScopedModifier> modifiers = new ArrayList<>(scoped.size());
+        for (ScopedRow row : scoped) {
+            modifiers.add(row.toModifier());
+        }
+        List<ConditionalEffect> effects = new ArrayList<>(conditionals.size());
+        for (ConditionalRow row : conditionals) {
+            if (!row.effect.isEmpty()) {
+                effects.add(row.toConditional());
+            }
+        }
+        // ⚠️ A snapshot of the containers, not the containers: the document goes on being edited.
+        return new ExecutionDef(calculation,
+                GameplayTagContainer.of(passedInTags.explicit()).immutable(), modifiers, effects);
+    }
+
+    /** The inspector for one row. */
+    public static Configurator configurator(Supplier<EffectExecutionRow> get,
+                                            Consumer<EffectExecutionRow> set) {
+        ConfiguratorGroup row = new ConfiguratorGroup("", false);
+        // ⚠️⚠️ A picker, not a text box and not a dropdown. The formulas a project has are the
+        // built-in ones PLUS every es_calculation in its library, and that second half is unbounded
+        // — the same reason the attribute field beside it is a search box rather than a selector.
+        row.addConfigurators(new CalculationConfigurator("es.effect.execution_calculation",
+                () -> get.get().calculation,
+                id -> {
+                    get.get().calculation = id == null ? "" : id;
+                    set.accept(get.get());
+                }, true));
+        row.addConfigurators(GameplayTagContainerConfigurator.of("es.effect.execution_passed_in_tags",
+                () -> get.get().passedInTags, value -> set.accept(get.get()), true));
+
+        ArrayConfiguratorGroup<ScopedRow> scoped = new ArrayConfiguratorGroup<>(
+                "es.effect.execution_scoped", true, () -> get.get().scoped,
+                EffectExecutionRow::scopedRow, true);
+        scoped.setAddDefault(ScopedRow::new);
+        scoped.setCanAdd(true);
+        scoped.setCanRemove(true);
+        scoped.setOnUpdate(list -> {
+            get.get().scoped.clear();
+            get.get().scoped.addAll(list);
+            set.accept(get.get());
+        });
+        scoped.addButton.setId("es_effect_scoped_add");
+        row.addConfigurators(scoped);
+
+        ArrayConfiguratorGroup<ConditionalRow> conditionals = new ArrayConfiguratorGroup<>(
+                "es.effect.execution_conditionals", true, () -> get.get().conditionals,
+                EffectExecutionRow::conditionalRow, true);
+        conditionals.setAddDefault(ConditionalRow::new);
+        conditionals.setCanAdd(true);
+        conditionals.setCanRemove(true);
+        conditionals.setOnUpdate(list -> {
+            get.get().conditionals.clear();
+            get.get().conditionals.addAll(list);
+            set.accept(get.get());
+        });
+        conditionals.addButton.setId("es_effect_conditional_add");
+        row.addConfigurators(conditionals);
+        return row;
+    }
+
+    private static Configurator scopedRow(Supplier<ScopedRow> get, Consumer<ScopedRow> set) {
+        ConfiguratorGroup row = new ConfiguratorGroup("", false);
+        row.addConfigurators(new BooleanConfigurator("es.effect.scoped_is_transient",
+                () -> get.get().isTransient,
+                value -> {
+                    get.get().isTransient = Boolean.TRUE.equals(value);
+                    set.accept(get.get());
+                }, false, true));
+        row.addConfigurators(new StringConfigurator("es.effect.scoped_transient_name",
+                () -> get.get().transientName,
+                value -> {
+                    get.get().transientName = value == null ? "" : value;
+                    set.accept(get.get());
+                }, "", true));
+        row.addConfigurators(new AttributeConfigurator("es.effect.scoped_attribute",
+                () -> get.get().attribute.id(),
+                id -> {
+                    get.get().attribute = AttributeRef.of(id == null ? "" : id);
+                    set.accept(get.get());
+                }, true));
+        row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_side",
+                () -> get.get().side,
+                value -> {
+                    get.get().side = value == null ? AttributeCapture.Side.TARGET : value;
+                    set.accept(get.get());
+                }, AttributeCapture.Side.TARGET, true,
+                List.of(AttributeCapture.Side.values()), AttributeCapture.Side::name));
+        row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_op",
+                () -> get.get().op,
+                value -> {
+                    get.get().op = value == null ? ModOp.ADD_BASE : value;
+                    set.accept(get.get());
+                }, ModOp.ADD_BASE, true, List.of(ModOp.values()), ModOp::name));
+        row.addConfigurators(new NumberConfigurator("es.effect.scoped_magnitude",
+                () -> get.get().magnitude,
+                value -> {
+                    get.get().magnitude = value.floatValue();
+                    set.accept(get.get());
+                }, 0f, false));
+        return row;
+    }
+
+    private static Configurator conditionalRow(Supplier<ConditionalRow> get, Consumer<ConditionalRow> set) {
+        ConfiguratorGroup row = new ConfiguratorGroup("", false);
+        row.addConfigurators(new StringConfigurator("es.effect.conditional_effect",
+                () -> get.get().effect,
+                value -> {
+                    get.get().effect = value == null ? "" : value;
+                    set.accept(get.get());
+                }, "", true));
+        row.addConfigurators(GameplayTagContainerConfigurator.of("es.effect.conditional_required_source_tags",
+                () -> get.get().requiredSourceTags, value -> set.accept(get.get()), true));
+        return row;
+    }
+}
