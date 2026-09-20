@@ -32,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
  */
 // IESEntity comes from the mixin on Entity at runtime; declared here so our own code can call it
 // without the compiler needing to know about the mixin
-public class StudioEntity extends Entity implements IESEntity {
+public class StudioEntity extends Entity implements StudioBodied {
 
 
     /** Component type whose replicated state carries the blueprint an entity plays. */

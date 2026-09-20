@@ -345,12 +345,23 @@ public final class ESCommands {
                 .then(Commands.literal("reload")
                         .executes(ESCommands::reload))
                 .then(Commands.literal("spawn")
+                        // ⚠️ `alive` first, as a branch rather than a trailing flag: brigadier
+                        // cannot make an argument in the middle optional, and "spawn <prefab> true"
+                        // would make the blueprint and the aliveness swap places depending on how
+                        // many words were typed.
+                        .then(Commands.literal("alive")
+                                .then(Commands.argument("prefab", net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                                        .suggests(ESCommands::suggestPrefabs)
+                                        .executes(context -> spawn(context, "", true))
+                                        .then(Commands.argument("blueprint", StringArgumentType.string())
+                                                .executes(context -> spawn(context,
+                                                        StringArgumentType.getString(context, "blueprint"), true)))))
                         .then(Commands.argument("prefab", net.minecraft.commands.arguments.ResourceLocationArgument.id())
                                 .suggests(ESCommands::suggestPrefabs)
-                                .executes(context -> spawn(context, ""))
+                                .executes(context -> spawn(context, "", false))
                                 .then(Commands.argument("blueprint", StringArgumentType.string())
                                         .executes(context -> spawn(context,
-                                                StringArgumentType.getString(context, "blueprint"))))))
+                                                StringArgumentType.getString(context, "blueprint"), false)))))
                 .then(Commands.literal("mount")
                         .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
                                 .then(Commands.argument("id", StringArgumentType.string())
@@ -425,25 +436,38 @@ public final class ESCommands {
                 .then(Commands.literal("clear").executes(ESCommands::clear));
     }
 
-    private static int spawn(CommandContext<CommandSourceStack> context, String blueprintRef) {
+    /**
+     * Puts a prefab in the world as an entity of its own.
+     *
+     * @param alive spawn the {@link StudioLivingEntity} instead — a body with health, an attribute
+     *              map and a {@code hurt()} that means something (doc 33 §22). It costs more per
+     *              tick, so it is asked for rather than assumed: a prop, a platform or a decoration
+     *              wants the other one.
+     */
+    private static int spawn(CommandContext<CommandSourceStack> context, String blueprintRef,
+                             boolean alive) {
         CommandSourceStack source = context.getSource();
-        StudioEntity entity = ESEntities.STUDIO_ENTITY.get().create(source.getLevel());
+        String what = alive ? "studio_living" : "studio_entity";
+        StudioBodied entity = alive
+                ? ESEntities.STUDIO_LIVING.get().create(source.getLevel())
+                : ESEntities.STUDIO_ENTITY.get().create(source.getLevel());
         if (entity == null) {
-            source.sendFailure(Component.literal("could not create studio_entity"));
+            source.sendFailure(Component.literal("could not create " + what));
             return 0;
         }
+        net.minecraft.world.entity.Entity self = entity.esSelf();
         // a few blocks in front, not on top of the caller: spawned at the exact source position the
         // camera sits inside the model, which renders as nothing at all
         var at = source.getPosition();
         var forward = net.minecraft.world.phys.Vec3.directionFromRotation(0f, source.getRotation().y);
-        entity.moveTo(at.x + forward.x * 3, at.y, at.z + forward.z * 3, source.getRotation().y, 0f);
+        self.moveTo(at.x + forward.x * 3, at.y, at.z + forward.z * 3, source.getRotation().y, 0f);
         entity.setBlueprintOverride(blueprintRef);
-        source.getLevel().addFreshEntity(entity);
+        source.getLevel().addFreshEntity(self);
         // AFTER it is in the world. The prefab is a mount now, and a mount is a synced data
         // attachment — set on an entity that is not in a level yet there is nothing to sync it to,
         // so the client never hears about it and the server never builds the tree.
         entity.setPrefabRef(net.minecraft.commands.arguments.ResourceLocationArgument.getId(context, "prefab"));
-        source.sendSuccess(() -> Component.literal("spawned studio_entity #" + entity.getId()), false);
+        source.sendSuccess(() -> Component.literal("spawned " + what + " #" + self.getId()), false);
         return 1;
     }
 
@@ -786,8 +810,16 @@ public final class ESCommands {
      */
     private static int clear(CommandContext<CommandSourceStack> context) {
         int removed = 0;
+        // ⚠️ Both kinds. This swept only the non-living one for as long as it was the only one there
+        // was, and a leftover that a "clear everything" command does not clear is the worst kind:
+        // the next scenario finds a subject it did not spawn and measures it.
         for (StudioEntity entity : context.getSource().getLevel()
                 .getEntities(ESEntities.STUDIO_ENTITY.get(), entity -> true)) {
+            entity.discard();
+            removed++;
+        }
+        for (StudioLivingEntity entity : context.getSource().getLevel()
+                .getEntities(ESEntities.STUDIO_LIVING.get(), entity -> true)) {
             entity.discard();
             removed++;
         }

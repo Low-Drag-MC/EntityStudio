@@ -57,7 +57,7 @@ import java.util.function.Consumer;
  * layer (doc 33 §5), and a studio entity's behaviour is a script or an ability — bolting vanilla's
  * goal selector on underneath would give it two minds.
  */
-public class StudioLivingEntity extends LivingEntity implements IESEntity {
+public class StudioLivingEntity extends LivingEntity implements StudioBodied {
 
     private final StudioBody body = new StudioBody(this);
 

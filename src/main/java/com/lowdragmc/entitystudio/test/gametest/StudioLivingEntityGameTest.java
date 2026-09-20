@@ -177,4 +177,43 @@ public class StudioLivingEntityGameTest {
         assertTrue(helper, "and it is one of ours", body.prefabRef() == null);
         helper.succeed();
     }
+
+    /**
+     * ⚠️⚠️⚠️ <b>An author can actually get one.</b> Until this existed the type was registered, was
+     * given its attributes, passed every test above — and <b>nothing outside a game test had ever
+     * created one</b>: {@code /es spawn} always made the other kind, and no renderer was registered
+     * for this one. That is this project's recurring shape (doc 33 §22): the rule copied, the way in
+     * not built. A type nobody can spawn is a type nobody can find broken.
+     *
+     * <p>The renderer half cannot be asserted from a server test — it is a client registration — so
+     * it is covered by the world scenario. This is the half that can: the command makes the kind it
+     * was asked for, and still makes the other kind when it was not.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theSpawnCommandCanMakeOne(GameTestHelper helper) {
+        buildFloor(helper);
+        var server = helper.getLevel().getServer();
+        var source = server.createCommandSourceStack()
+                .withLevel(helper.getLevel())
+                .withPosition(helper.absoluteVec(new net.minecraft.world.phys.Vec3(2, 2, 2)));
+
+        server.getCommands().performPrefixedCommand(source, "es spawn alive estest:no_such_prefab");
+        server.getCommands().performPrefixedCommand(source, "es spawn estest:no_such_prefab");
+
+        // ⚠️ The prefab does not resolve on purpose. What is being asked is which CLASS the command
+        // built — a body with health versus one without — and a missing prefab leaves both of them
+        // bare rather than making one of them fail earlier than the other.
+        // ⚠️⚠️ Scoped to this test's own box: `getEntities` without one reads the WHOLE level, and
+        // the other tests in this file are standing in it. That read "expected 1, got 2" the first
+        // time, which looks exactly like the command spawning twice.
+        var box = new net.minecraft.world.phys.AABB(
+                helper.absoluteVec(new net.minecraft.world.phys.Vec3(0, 0, 0)),
+                helper.absoluteVec(new net.minecraft.world.phys.Vec3(8, 8, 8)));
+        assertEq(helper, "the alive branch made a living body", (Object) 1,
+                helper.getLevel().getEntities(ESEntities.STUDIO_LIVING.get(), box, e -> true).size());
+        assertEq(helper, "and the plain branch still makes the cheap one", (Object) 1,
+                helper.getLevel().getEntities(ESEntities.STUDIO_ENTITY.get(), box, e -> true).size());
+        helper.succeed();
+    }
 }

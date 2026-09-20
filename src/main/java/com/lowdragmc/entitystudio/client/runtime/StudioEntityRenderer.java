@@ -1,7 +1,8 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
-import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -9,8 +10,8 @@ import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Draws a {@link StudioEntity} — which means walking the prefabs attached to it and letting every
- * renderer component queue itself.
+ * Draws a studio entity — which means walking the prefabs attached to it and letting every renderer
+ * component queue itself.
  *
  * <p><b>It neither builds nor ticks anything.</b> It used to do both, and that is what made an
  * entity nobody had looked at have no tree, no components and no animation state at all. The trees
@@ -20,20 +21,27 @@ import net.minecraft.resources.ResourceLocation;
  * of this class — and it is the same tree the editor edits. It exists at all only because
  * {@code StudioEntity} is not a {@code LivingEntity}, so the {@code RenderLivingEvent} hooks that
  * draw everyone else's mounts never fire for it.
+ *
+ * <p>⚠️ <b>Generic over the two studio types on purpose</b> (doc 33 §22).
+ * {@link com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity} needs exactly this and
+ * nothing else — every line below is about the tree, not about the superclass — so it gets this
+ * class rather than a copy of it. A living studio entity draws through here too and <b>not</b>
+ * through the {@code RenderLivingEvent} path: it has no vanilla model to hang layers on, and letting
+ * two mechanisms draw the same body is how it ends up drawn twice.
  */
-public class StudioEntityRenderer extends EntityRenderer<StudioEntity> {
+public class StudioEntityRenderer<T extends Entity & IESEntity> extends EntityRenderer<T> {
 
     public StudioEntityRenderer(EntityRendererProvider.Context context) {
         super(context);
     }
 
     @Override
-    public ResourceLocation getTextureLocation(StudioEntity entity) {
+    public ResourceLocation getTextureLocation(T entity) {
         return MissingTextureAtlasSprite.getLocation();   // materials carry their own textures
     }
 
     @Override
-    public void render(StudioEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
+    public void render(T entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight) {
         poseStack.pushPose();
         // ⚠️⚠️ The correction offset used to be applied HERE, and that was the bug: it made a

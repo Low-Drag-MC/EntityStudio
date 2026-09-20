@@ -99,9 +99,16 @@ public final class ESClientRuntime {
             });
         }
 
+        /**
+         * ⚠️ <b>Both studio types, one renderer.</b> An {@code EntityType} whose class is registered
+         * but whose renderer is not compiles, loads, and then throws the first time one is drawn —
+         * the same shape as forgetting {@code EntityAttributeCreationEvent} (doc 33 §22.3), and the
+         * reason a living studio entity was spawnable only from a game test until this line existed.
+         */
         @SubscribeEvent
         public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(ESEntities.STUDIO_ENTITY.get(), StudioEntityRenderer::new);
+            event.registerEntityRenderer(ESEntities.STUDIO_LIVING.get(), StudioEntityRenderer::new);
         }
     }
 

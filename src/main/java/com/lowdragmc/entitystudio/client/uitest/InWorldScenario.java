@@ -334,6 +334,53 @@ public class InWorldScenario implements UIScenario {
                     .check("but the shared binding stays cached", ctx -> SharedBindings.size() > 0);
         });
 
+        // ⚠️⚠️⚠️ The other kind of studio entity, and the reason this block exists at all: the type
+        // was registered, given its attributes and covered by seven world tests, and an author
+        // still could not get one — `/es spawn` always built the other kind, and no renderer was
+        // registered for this one. Both halves are invisible to a server test: one is a command
+        // branch, the other a client registration whose failure mode is a crash the first time one
+        // is drawn. This is the reading that says the way in exists (doc 33 §22).
+        s.group("and one that is alive", g -> {
+            g.server("spawn it", sc -> {
+                var source = sc.player().createCommandSourceStack().withPermission(4)
+                        .withSuppressedOutput();
+                sc.server().getCommands().performPrefixedCommand(source,
+                        "es spawn alive " + sc.get(EsFixtures.SUBJECT_PREFAB));
+            });
+            g.timeoutMs(20_000).waitUntil("the client hears about it", ctx -> living(ctx) != null);
+
+            // ⚠️ The dispatcher is asked rather than the pixels. An unregistered renderer throws
+            // inside the render loop, which a screenshot assertion reports as "the frame is wrong"
+            // several steps later; this says which thing is missing.
+            g.check("and the client has something to draw it with", ctx -> {
+                var body = living(ctx);
+                var renderer = body == null ? null
+                        : ctx.mc().getEntityRenderDispatcher().getRenderer(body);
+                ctx.log("renderer " + (renderer == null ? "NONE" : renderer.getClass().getSimpleName()));
+                return renderer != null;
+            });
+            g.check("it came up with the health its type declares", ctx -> {
+                var body = living(ctx);
+                return body != null && Math.abs(body.getMaxHealth() - 20f) < 1e-3f;
+            });
+
+            // ⭐ The whole point of the type: hurt() means something on it, and the client is told.
+            // Through Minecraft's own call, so what moves is the health bar rather than a number of
+            // ours that happens to be called health.
+            g.server("hit it", sc -> {
+                for (var body : sc.level().getEntities(
+                        com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_LIVING.get(),
+                        e -> true)) {
+                    body.hurt(body.damageSources().generic(), 5f);
+                }
+            });
+            g.timeoutMs(10_000).waitUntil("and the health bar moved, on the client", ctx -> {
+                var body = living(ctx);
+                ctx.log("health " + (body == null ? "?" : body.getHealth()));
+                return body != null && body.getHealth() < 20f;
+            });
+        });
+
         s.teardownServer("release the pinned chunk", sc -> sc.server().getCommands()
                         .performPrefixedCommand(sc.player().createCommandSourceStack()
                                 .withPermission(4).withSuppressedOutput(), "forceload remove all"))
@@ -354,6 +401,22 @@ public class InWorldScenario implements UIScenario {
      */
     private static void frameSubject(ScenarioBuilder s) {
         EsUiTest.frameSubject(s, 6, 1.5, 0, 90f, 8f);
+    }
+
+    /** The living studio entity the client knows about, or null while it has not arrived. */
+    @org.jetbrains.annotations.Nullable
+    private static com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity living(
+            TestContext ctx) {
+        var level = ctx.mc().level;
+        if (level == null) {
+            return null;
+        }
+        for (var entity : level.entitiesForRendering()) {
+            if (entity instanceof com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity found) {
+                return found;
+            }
+        }
+        return null;
     }
 
     /**
