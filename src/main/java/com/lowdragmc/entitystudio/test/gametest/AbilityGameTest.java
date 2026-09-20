@@ -1029,6 +1029,109 @@ public class AbilityGameTest {
     }
 
     /**
+     * {@code On Activate → Play Montage and Wait(swing) → Apply Effect(damage) → End Ability}, the
+     * ability task version of {@link #montageAbilityGraph()}.
+     */
+    private static CompoundTag montageTaskGraph(boolean stopWhenAbilityEnds) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel play = addNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class, new Vector2f(300, 0));
+        setInputConstant(play, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MONTAGE_PIN,
+                MONTAGE_REF);
+        setInputConstant(play, "stopWhenAbilityEnds", stopWhenAbilityEnds);
+        wire(model, activate, "next", play, "trigger");
+        NodeModel hurt = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(600, 0));
+        setInputConstant(hurt, EsEffectNodes.EFFECT_PIN, DAMAGE_REF);
+        wire(model, play, "onCompleted", hurt, "trigger");
+        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(900, 0));
+        wire(model, hurt, "next", end, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** Whether anything is playing on the body's montage player. */
+    private static boolean playing(Fixture f) {
+        var blueprint = f.system.owner() == null ? null : f.system.owner().getComponentInChildren(
+                com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+        return blueprint != null && !blueprint.montages().instances().isEmpty();
+    }
+
+    /**
+     * <b>Play Montage and Wait waits, exactly as the hand-wired node does.</b> The same claim as
+     * {@link #anAbilityWaitsOnAMontageItPlayed}, through the task — so that what the task adds can
+     * be measured against a version that is known to work.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void thePlayMontageTaskWaitsForTheMontageToFinish(GameTestHelper helper) {
+        Fixture f = montageFixture(helper);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(AbilityDef.of("estest:montage_task", montageTaskGraph(true)), 1);
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 2);
+        assertTrue(helper, "and is still running, waiting on the montage",
+                f.system.ability(handle).isActive());
+        assertEq(helper, "with nothing applied yet", 20f, health(f), EPS);
+
+        ticks(f.pig, 30);
+        assertEq(helper, "the montage finishing resumed the graph", 19f, health(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>{@code stopWhenAbilityEnds}</b> — Unreal's {@code bStopWhenAbilityEnds}, and the whole
+     * reason this task exists beside the plain node.
+     *
+     * <p>The montage belongs to the cast. Interrupt the cast and the animation has to go with it;
+     * the alternative is a character finishing a swing it was staggered out of, which reads as an
+     * animation fault and is a missing line in a script.
+     *
+     * <p>⚠️ The assertion is that the montage is <b>no longer playing</b>, not that the graph stopped:
+     * the graph stops either way, because a resume onto an ended activation is refused. Only the
+     * body still swinging tells the two apart.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void endingTheAbilityStopsTheMontageItWasWaitingOn(GameTestHelper helper) {
+        Fixture f = montageFixture(helper);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(AbilityDef.of("estest:montage_task", montageTaskGraph(true)), 1);
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 3);
+        assertTrue(helper, "the montage is playing", playing(f));
+
+        f.system.endAbility(handle, true);
+        ticks(f.pig, 2);
+
+        assertTrue(helper, "⚠️ and ending the ability took the montage with it", !playing(f));
+        assertEq(helper, "without the graph having run on", 20f, health(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ And the switch is a switch: turned off, the montage outlives the ability — which is a thing
+     * an author legitimately asks for (a finisher whose animation plays out after control returns)
+     * and the reason Unreal makes it a parameter rather than a rule.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageMayBeLeftPlayingWhenTheAbilityEnds(GameTestHelper helper) {
+        Fixture f = montageFixture(helper);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(AbilityDef.of("estest:montage_task", montageTaskGraph(false)), 1);
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 3);
+        assertTrue(helper, "the montage is playing", playing(f));
+
+        f.system.endAbility(handle, true);
+        ticks(f.pig, 2);
+
+        assertTrue(helper, "and it is still playing, because this one said so", playing(f));
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ <b>Activating an ability the body has not got does nothing and says so.</b> "Exists" and
      * "granted" are different questions, and the failure looks exactly like an activation that was
      * never reached.

@@ -557,6 +557,18 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsAbilityTasks.java",
      "        if (task != null) {\n            activation.beginTask(id, task);\n        }",
      "        if (task == null) {\n            activation.beginTask(id, task);\n        }"),
+    # ⭐ bStopWhenAbilityEnds: the montage belongs to the cast. ⚠️ Killable only because the test
+    # asserts the MONTAGE, not the graph — the graph stops either way, since a resume onto an ended
+    # activation is refused. Only the body still swinging tells the two apart.
+    ("a cancelled cast leaves its montage playing",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsAbilityTaskNodes.java",
+     "                activation.beginTask(ctx.getNode().getUid(), () -> player.stopInstance(id, -1f));",
+     "                activation.beginTask(ctx.getNode().getUid(), () -> { });"),
+    # and the switch is a switch, not a rule
+    ("the montage is stopped whatever the author asked for",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsAbilityTaskNodes.java",
+     "            if (stop == null || stop) {",
+     "            if (stop == null || !stop) {"),
     # ⚠️ Unreal answers a body already in the state being waited for AT ONCE; waiting for the next
     # change would hang for ever on the case an author most often means.
     ("a tag task on a body that already holds the tag waits for it to be applied again",

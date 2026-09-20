@@ -199,6 +199,32 @@ public final class EsMontageNodes {
     public record MontageCallback(NodeModel node, String pin, int instanceId, String notifyName) {
     }
 
+    /**
+     * <b>Is this execution a montage event coming back to the node that made the play?</b> If so,
+     * put the payload on the pins, fire the one the event named, and say so.
+     *
+     * <p>Shared by {@code Play Montage} and the ability task that wraps it, because the road back is
+     * the same one — the component tracks the play, the latent host decides where the event lands,
+     * and the node is run again with the callback as the run's extra.
+     *
+     * <p>⚠️ {@code notifyName} is set on every pin, not only the two notify ones: a node whose
+     * output still held the last notify's name would hand a stale string to whatever read it after
+     * {@code onCompleted}.
+     *
+     * @return true when the node was resumed and has already flowed — the caller must return
+     */
+    public static boolean resumedByCallback(ExecContext ctx) {
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
+        MontageCallback callback = context == null ? null : context.extra(MontageCallback.class);
+        if (callback == null || callback.node() != ctx.getNode()) {
+            return false;
+        }
+        ctx.setOutput("instanceId", callback.instanceId());
+        ctx.setOutput("notifyName", callback.notifyName());
+        ctx.flow(callback.pin());
+        return true;
+    }
+
     /** Whether {@code section} is a section of the montage being steered (or of the playing one). */
     private static boolean namesASection(MontagePlayer player, @Nullable Montage montage, String section) {
         Montage subject = montage;
@@ -278,6 +304,15 @@ public final class EsMontageNodes {
         /** Continues at once, whether or not anything played — Unreal's {@code Then}. */
         @ExecOutputPort
         public ExecutionFlow next;
+        /**
+         * The montage's blend-in finished and it is fully on — Unreal's {@code OnBlendedIn}.
+         *
+         * <p>⚠️ Not the same moment as {@code next}, which is the frame the play was asked for. The
+         * difference is the blend, and it is the moment anything that trusts what the animation is
+         * showing has to wait for.
+         */
+        @ExecOutputPort
+        public ExecutionFlow onBlendedIn;
         /** The montage played to its end. */
         @ExecOutputPort
         public ExecutionFlow onCompleted;
@@ -331,17 +366,47 @@ public final class EsMontageNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            MontageCallback callback = context == null ? null : context.extra(MontageCallback.class);
-            if (callback != null && callback.node() == ctx.getNode()) {
-                // resumed for an event of a play this node made, not asked to play again
-                ctx.setOutput("instanceId", callback.instanceId());
-                ctx.setOutput("notifyName", callback.notifyName());
-                ctx.flow(callback.pin());
+            if (resumedByCallback(ctx)) {
                 return;
             }
+            Played played = play(ctx, "Play Montage");
+            ctx.setOutput("instanceId", played.instanceId());
+            ctx.setOutput("length", played.length());
+            ctx.setOutput("key", played.key());
+            ctx.setOutput("notifyName", "");
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * What a play answered: the player it went to, this instance, the montage's length, and the
+     * prediction key it was made under. {@code instanceId} of -1 means nothing played, and the
+     * helper has already said why.
+     */
+    public record Played(@Nullable MontagePlayer player, int instanceId, float length, int key) {
+    }
+
+    /**
+     * <b>Plays the montage this node names</b>, starting at the section it names, and hands the play
+     * to whoever is watching so the node's latent pins can fire.
+     *
+     * <p>Shared by {@code Play Montage} and the ability task that wraps it. ⚠️ One copy rather than
+     * two because of everything the body below turns out to be about — the predicted key, starting
+     * AT a section rather than jumping to it, and finding the tracker on the tree. Each of those was
+     * a bug once, and a second copy is a second chance to have only one of them.
+     *
+     * <p>⚠️⚠️ <b>The calling node must declare every pin this reads</b>, because
+     * {@code ExecContext.getInput} <b>throws</b> for a port that is not there rather than answering
+     * the fallback beside it:
+     * {@code target}, {@link #MONTAGE_PIN}, {@code playRate}, {@code startAt}, {@code stopAllMontages},
+     * {@code startingSection}, {@code predictionKey}. Found twice in ten minutes while writing the
+     * second caller — the node ran, threw inside the executor, and the only symptom above ground was
+     * a montage that never played.
+     */
+    public static Played play(ExecContext ctx, String what) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             String ref = montageRef(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Play Montage");
+            MontagePlayer player = playerFor(ctx, context, what);
             Montage montage = montageOf(context, ref);
             int id = -1;
             float length = 0f;
@@ -405,12 +470,7 @@ public final class EsMontageNodes {
                     ESRpc.warnOnce("play-montage-missing:" + ref, "Play Montage found no montage at '{}'", ref);
                 }
             }
-            ctx.setOutput("instanceId", id);
-            ctx.setOutput("length", length);
-            ctx.setOutput("key", key);
-            ctx.setOutput("notifyName", "");
-            ctx.flow("next");
-        }
+            return new Played(player, id, length, key);
     }
 
     /**

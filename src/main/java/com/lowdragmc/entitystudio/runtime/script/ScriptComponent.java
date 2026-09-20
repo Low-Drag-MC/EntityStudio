@@ -923,6 +923,14 @@ public class ScriptComponent extends ESComponent
     private MontageListener latentListenerOn(MontagePlayer player) {
         return new MontageListener() {
             @Override
+            public void onMontageBlendedIn(MontageInstance instance) {
+                // ⚠️ Unreal's OnBlendedIn. The event has always been here and there was no pin for
+                // it, so "the montage is fully on" was a moment a script could not name — the one an
+                // ability waits for before it commits to anything the animation promises.
+                resumePlay(player, instance.instanceId(), "onBlendedIn", "", false);
+            }
+
+            @Override
             public void onMontageBlendingOut(MontageInstance instance, boolean interrupted) {
                 // Unreal's PlayMontageCallbackProxy: OnMontageBlendingOut → OnInterrupted or OnBlendOut
                 resumePlay(player, instance.instanceId(), interrupted ? "onInterrupted" : "onBlendOut", "", false);

@@ -13,6 +13,7 @@ import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 
@@ -194,7 +195,132 @@ public final class EsAbilityTaskNodes {
         }
     }
 
-    /** The task interface, re-exported so a node file does not have to name the runtime package. */
-    interface Task extends AbilityTask {
+    // ---- montages ------------------------------------------------------------------------
+
+    /**
+     * <b>Plays a montage and waits for it</b> — Unreal's {@code UAbilityTask_PlayMontageAndWait},
+     * the task most abilities are built out of.
+     *
+     * <p>What it is over the plain {@code Play Montage}, which an ability graph could already use:
+     *
+     * <ul>
+     *   <li><b>{@code stopWhenAbilityEnds}</b>, Unreal's {@code bStopWhenAbilityEnds} and on by
+     *       default. The montage is the ability's; a cast that is interrupted should not leave its
+     *       animation playing. Hand-wired, this is the line every author forgets, and the symptom —
+     *       a character finishing a swing it was staggered out of — reads as an animation fault.</li>
+     *   <li><b>The play is the activation's.</b> Its callbacks come back through the activation
+     *       rather than through a script component, so an ability's montage pins fire inside the
+     *       ability rather than on the character's script.</li>
+     * </ul>
+     *
+     * <p>⚠️⚠️ <b>What it does NOT do yet, said plainly rather than left to look finished:</b> it does
+     * not carry the prediction key for you. Unreal's task hands the montage to the ability system,
+     * which replicates it as {@code FGameplayAbilityRepAnimMontage} under the activation's own
+     * prediction key — and that needs ability activation itself to be predicted, which this layer
+     * does not do yet (doc 33 §26.3). Until then a predicted play threads the key through an RPC by
+     * hand exactly as {@code Play Montage} does, and this node is the authority-side and
+     * single-player half.
+     *
+     * <p>⚠️ <b>No {@code OnCancelled} pin</b>, which Unreal has. An activation clears what it is
+     * waiting on <i>before</i> its {@code On End Ability} entries run, deliberately, so that a wait
+     * cannot fire into a graph that is already unwinding ({@code AbilityActivation.end}). A pin here
+     * would therefore be one that never fires, which is worse than not having it — "was cancelled"
+     * is {@code On End Ability}'s flag, where the rest of an ability's teardown already lives.
+     */
+    @NodeAttribute(name = "es_task_play_montage_and_wait", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class PlayMontageAndWait extends AnnotatedNode {
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            EsMontageNodes.defineMontagePin(ctx);
+        }
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        /**
+         * Whose montage player to play on. Unwired is this ability's own body, which is Unreal's
+         * avatar and the only thing its task can mean.
+         */
+        @InputPort
+        public com.lowdragmc.entitystudio.runtime.prefab.ESTarget target;
+        @InputPort
+        public float playRate = 1f;
+        @InputPort
+        public float startAt = 0f;
+        @InputPort
+        public String startingSection = "";
+        /** Stop whatever else is playing in the montage's group first — {@code Play Montage}'s. */
+        @InputPort
+        public boolean stopAllMontages = true;
+        /** Unreal's {@code bStopWhenAbilityEnds}: stop the montage if the ability ends first. */
+        @InputPort
+        public boolean stopWhenAbilityEnds = true;
+        /** The key this play is made under — see {@code Play Montage}, which explains the pair. */
+        @InputPort
+        public int predictionKey = 0;
+
+        /** The blend-in finished — Unreal's {@code OnBlendedIn}. */
+        @ExecOutputPort
+        public ExecutionFlow onBlendedIn;
+        /** It played to its end. */
+        @ExecOutputPort
+        public ExecutionFlow onCompleted;
+        /** It began blending out, by reaching its end or by being stopped. */
+        @ExecOutputPort
+        public ExecutionFlow onBlendOut;
+        /** Something cut it short. */
+        @ExecOutputPort
+        public ExecutionFlow onInterrupted;
+        /**
+         * A notify window of this play opened; {@code notifyName} says which.
+         *
+         * <p>⚠️ Unreal's task has no such pin — its {@code PlayMontageAndWaitForEvent} is a separate
+         * task in its sample content, because a notify there reaches an ability only as a gameplay
+         * event. Ours travels the same road as the other four and costs nothing to hand over, and an
+         * ability that has to act on the frame the blade is live is the ordinary case rather than an
+         * advanced one.
+         */
+        @ExecOutputPort
+        public ExecutionFlow onNotifyBegin;
+        /** A notify window of this play closed; {@code notifyName} says which. */
+        @ExecOutputPort
+        public ExecutionFlow onNotifyEnd;
+
+        /** On the two notify pins: the notify's name. Empty on the others. */
+        @OutputPort
+        public String notifyName = "";
+        @OutputPort
+        public int instanceId = -1;
+        @OutputPort
+        public float length;
+        /** The prediction key the play was made under — what to send with the request. */
+        @OutputPort
+        public int key;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            // resumed for an event of the play this node made — the same road Play Montage travels
+            if (EsMontageNodes.resumedByCallback(ctx)) {
+                return;
+            }
+            var activation = EsAbilityTasks.activationOf(ctx);
+            if (activation == null) {
+                EsAbilityTasks.await(ctx, "Play Montage and Wait", resumer -> null);
+                return;
+            }
+            EsMontageNodes.Played played = EsMontageNodes.play(ctx, "Play Montage and Wait");
+            ctx.setOutput("instanceId", played.instanceId());
+            ctx.setOutput("length", played.length());
+            ctx.setOutput("key", played.key());
+            if (played.instanceId() <= 0) {
+                return;   // nothing played; the play helper has already said why
+            }
+            Boolean stop = ctx.getInput("stopWhenAbilityEnds", Boolean.class, true);
+            if (stop == null || stop) {
+                var player = played.player();
+                int id = played.instanceId();
+                activation.beginTask(ctx.getNode().getUid(), () -> player.stopInstance(id, -1f));
+            }
+        }
     }
 }
