@@ -9,8 +9,9 @@ package com.lowdragmc.entitystudio.runtime.prefab;
  *
  * <p>Component configurators that change
  * what the inspector should SHOW (mesh reference resolved -> material rows appear, component
- * added/removed) call {@link #request()}; the active {@link ESEditor} installs the handler
- * that rebuilds the inspector for the last-selected object.
+ * added/removed) call {@link #request()}; {@code ESEditor} installs the handler — once, because this
+ * one overwrites — and it rebuilds the inspector of the editor on screen for that editor's
+ * last-selected object.
  */
 public final class InspectorRefresh {
     private static Runnable handler;

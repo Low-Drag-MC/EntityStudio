@@ -48,15 +48,71 @@ public class ESEditor extends Editor {
     @Nullable
     private ESObject lastSelected;
 
-    /** The most recently constructed editor instance (same process-wide caveat as
-     *  {@link InspectorRefresh}: multiple editor instances overwrite each other). */
-    @Nullable
-    private static java.lang.ref.WeakReference<ESEditor> current;
+    /**
+     * Every editor built this session, oldest first, held weakly.
+     *
+     * <p>⚠️⚠️ Weakly because nothing in LDLib2 says when an editor is finished: leaving the element
+     * tree is also what popping out to a window of its own, docking back and a minimize look like,
+     * and a closed tab never leaves the tree at all. Whoever is using an editor keeps it alive; this
+     * only enumerates.
+     */
+    private static final java.util.List<java.lang.ref.WeakReference<ESEditor>> OPEN =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
 
+    /** Every open editor — for the few things that have to look through all of them. */
+    public static java.util.List<ESEditor> open() {
+        var open = new java.util.ArrayList<ESEditor>(OPEN.size());
+        for (var ref : OPEN) {
+            ESEditor editor = ref.get();
+            if (editor == null) {
+                OPEN.remove(ref);
+            } else {
+                open.add(editor);
+            }
+        }
+        return open;
+    }
+
+    /**
+     * The editor on screen, or null when none is.
+     *
+     * <p>⚠️⚠️⚠️ This used to mean "the most recently CONSTRUCTED editor", which is a different editor
+     * as soon as a second project is opened into the window — LDLib2 offers exactly that and puts a
+     * second one in the same window ({@code EditorWindow#createNewEditor}). Everything reading this
+     * meant "the one being looked at", so from then on the first editor's Inspector stopped rebuilding
+     * itself on an add or a remove and its viewport's clicks selected into the other editor.
+     *
+     * <p>⚠️ Ask this only where there is no owner to ask instead.
+     */
     @Nullable
     public static ESEditor current() {
-        return current == null ? null : current.get();
+        for (var ref : OPEN) {
+            ESEditor editor = ref.get();
+            if (editor == null) {
+                OPEN.remove(ref);
+            } else if (editor.isOnScreen()) {
+                return editor;
+            }
+        }
+        return null;
     }
+
+    /**
+     * Whether this is the editor the author is looking at: its UI is still being shown
+     * ({@code ModularUI#isRemoved} — a minimized editor window is parked with its tree intact), its
+     * element is displayed, and it is the one its window has on top (one window, several editors).
+     */
+    public boolean isOnScreen() {
+        var mui = getModularUI();
+        if (mui == null || mui.isRemoved() || !isDisplayed()) {
+            return false;
+        }
+        var window = getWindow();
+        return window == null || window.getCurrentEditor() == this;
+    }
+
+    /** Whether {@link InspectorRefresh}'s handler has been installed — once, not once per editor. */
+    private static boolean hooked;
 
     /**
      * The open document as a live tree, or null when no prefab is open.
@@ -80,7 +136,22 @@ public class ESEditor extends Editor {
     }
 
     public ESEditor() {
-        current = new java.lang.ref.WeakReference<>(this);
+        OPEN.add(new java.lang.ref.WeakReference<>(this));
+        // Configurators that change the inspector's SHAPE (mesh slots, component add/remove) ask for a
+        // rebuild instead of waiting for a re-select, and the editor on screen is the one that answers.
+        //
+        // ⚠️⚠️⚠️ Installed ONCE, not once per editor: setHandler overwrites, so a handler per editor
+        // left every editor but the newest wired to nothing. In a constructor rather than a static
+        // initialiser so the thread it is pinned to is the one that builds editors.
+        if (!hooked) {
+            hooked = true;
+            InspectorRefresh.setHandler(() -> {
+                ESEditor editor = current();
+                if (editor != null && editor.lastSelected != null) {
+                    editor.onObjectSelected(editor.lastSelected);
+                }
+            });
+        }
         // The outward half of document-pane confinement. A document editor (blueprint, blend space)
         // filters what may come INTO its own window tree; without this, nothing filtered what may
         // leave, so its preview or outliner could be dropped into the shell — out of the document
@@ -89,18 +160,9 @@ public class ESEditor extends Editor {
         this.leftWindow.getLeftTop().addView(hierarchyView);
         this.centerWindow.getLeftTop().addView(sceneView);
         hierarchyView.setEditor(this);
-        // configurators that change the inspector's SHAPE (mesh slots, component add/remove)
-        // request a rebuild of the current selection instead of waiting for a re-select.
-        //
-        // The handler is a process-wide static, so it outlives the editor that installed it: open a
-        // second one and the first is still what every component in the game is talking to, holding
-        // it alive and rebuilding a panel nobody is looking at. Answering only while this is the
-        // current editor is the whole guard.
-        InspectorRefresh.setHandler(() -> {
-            if (lastSelected != null && current() == this) {
-                onObjectSelected(lastSelected);
-            }
-        });
+        // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
+        // because a proxy belongs to one document and the preview panels build adapters of their own.
+        sceneView.adapter.setOnSelect(this::onObjectSelected);
     }
 
     /**
@@ -112,7 +174,7 @@ public class ESEditor extends Editor {
     @Override
     public void screenTick() {
         super.screenTick();
-        if (lastSelected != null && current() == this
+        if (lastSelected != null && isOnScreen()
                 && inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
                 && shown.object() == lastSelected && shown.detailsChanged()) {
             InspectorRefresh.request();
@@ -328,13 +390,15 @@ public class ESEditor extends Editor {
         // the panel is still showing an object of the tree being replaced, wired to a proxy that is
         // about to be evicted — edits made in it would land on a tree nothing reads any more
         inspectorView.clear();
-        // the tree that was open is finished with: its components are told, and the session's
-        // eye toggles are about objects that no longer exist
+        // the tree that was open is finished with: its components are told, and the session's eye
+        // toggles and folds are about objects that no longer exist. ⚠️ Its objects only — this editor
+        // may not be the only one open, and those two sets are process-wide.
+        ESObject closing = documentTree == null ? null : documentTree.root();
         if (documentTree != null) {
             documentTree.destroy();
         }
-        EditorVisibility.clear();
-        ESObjectInspector.forgetFolds();
+        EditorVisibility.forget(closing);
+        ESObjectInspector.forgetFolds(closing);
         ESObject root = project instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
         // The document is a tree with an owner, exactly like a mount on an entity. Built HERE and
         // nowhere else: a tree has one owner, so a view that adopted the root it was handed would
@@ -422,12 +486,13 @@ public class ESEditor extends Editor {
     protected void closeCurrentProject() {
         super.closeCurrentProject();
         lastSelected = null;
+        ESObject closing = documentTree == null ? null : documentTree.root();
         if (documentTree != null) {
             documentTree.destroy();
         }
         documentTree = null;
-        EditorVisibility.clear();
-        ESObjectInspector.forgetFolds();
+        EditorVisibility.forget(closing);
+        ESObjectInspector.forgetFolds(closing);
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
     }

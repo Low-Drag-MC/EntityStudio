@@ -125,9 +125,28 @@ public class ESObjectInspector implements IConfigurable {
      */
     private static final Set<String> UNFOLDED = new HashSet<>();
 
-    /** Forgets every fold — with the project, as {@code EditorVisibility.clear()} forgets its hides. */
-    public static void forgetFolds() {
-        UNFOLDED.clear();
+    /**
+     * Forgets the folds of {@code root}'s tree, as {@link EditorVisibility#forget} forgets its hides
+     * — and ⚠️ for the same reason: a window holds several documents, so wiping the whole set folded
+     * away every group in the other editor's panel.
+     */
+    public static void forgetFolds(@Nullable ESObject root) {
+        if (root == null || UNFOLDED.isEmpty()) {
+            return;
+        }
+        Set<String> closing = new HashSet<>();
+        collectUuids(root, closing);
+        UNFOLDED.removeIf(key -> {
+            int slash = key.indexOf('/');
+            return slash > 0 && closing.contains(key.substring(0, slash));
+        });
+    }
+
+    private static void collectUuids(ESObject object, Set<String> into) {
+        into.add(object.uuid().toString());
+        for (ESObject child : object.childObjects()) {
+            collectUuids(child, into);
+        }
     }
 
     private static String foldKey(ESComponent component) {

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -449,6 +450,78 @@ public class InspectorComponentScenario implements UIScenario {
                 })
                 .screenshot("81c_inspector_script_refreshed"));
 
+        // ---- and none of that stops working because a second project is open ----
+        //
+        // ⚠️⚠️⚠️ Everything above runs with ONE editor in the window, which is the condition the whole
+        // panel silently depended on: "the current editor" meant whichever was CONSTRUCTED last, and
+        // LDLib2 puts a second one in the same window as soon as a second project is opened into it.
+        // From that moment this panel changed the data and rebuilt no rows. Only the second editor is
+        // new here — the remove and the undo press the same two controls the groups above do.
+        s.group("a second project open in the window does not take this panel's refresh away", g -> {
+            g.step("open a second prefab project, in a second editor of the same window", ctx -> {
+                ESEditor first = EsUiTest.editor(ctx);
+                var window = first.getWindow();
+                ctx.require("the editor is in an EditorWindow", window != null);
+                // the fold state this editor built up over the groups above — which the other
+                // editor's load is about to be given the chance to wipe
+                ctx.require("the script group is open", !scriptGroup(ctx).isCollapse());
+                ctx.put(FIRST_EDITOR, first);
+                var second = (ESEditor) window.createNewEditor(ESEditor::new);
+                second.loadProject(new com.lowdragmc.entitystudio.gui.editor.ESPrefabProject(), null);
+                ctx.put(SECOND_EDITOR, second);
+                ctx.log("editors in the window: " + window.getEditors().size());
+            });
+            g.settleMs(600)
+                .check("the window put the new one on top", ctx ->
+                        ESEditor.current() == ctx.<Object>get(SECOND_EDITOR))
+                .step("switch back to the first", ctx -> {
+                    ESEditor first = ctx.get(FIRST_EDITOR);
+                    first.getWindow().showEditor(first);
+                })
+                .settleMs(600)
+                // every helper below resolves "the editor" this way, so a wrong answer here would make
+                // the rest of the group read the other document instead of failing on the panel
+                .check("which is the editor on screen again", ctx ->
+                        EsUiTest.editor(ctx) == ctx.<Object>get(FIRST_EDITOR))
+                .check("still showing the subject", ctx -> selectedName(ctx).equals("Subject"))
+                .check("with a group for the component about to be removed", ctx ->
+                        ctx.count("#es_component_menu_" + WANTED) == 1);
+            EsUiTest.clickPoint(g, "open that component's menu",
+                    EsUiTest.at("#es_component_menu_" + WANTED));
+            g.settleMs(300).awaitElement("#es_menu_remove_component");
+            EsUiTest.clickPoint(g, "remove it", EsUiTest.at("#es_menu_remove_component"));
+            g.settleMs(600)
+                .check("the component came off the object", ctx -> find(ctx, WANTED) == null)
+                // ⚠️ THE ONE. The data always changed; what a second editor took away was the panel
+                // being told, so the group stayed on screen until the object was selected again.
+                .check("and its group went with it, with nothing re-selected by hand", ctx -> {
+                    ctx.log("groups for " + WANTED + " still on screen: "
+                            + ctx.count("#es_component_menu_" + WANTED));
+                    return ctx.count("#es_component_menu_" + WANTED) == 0;
+                })
+                // ⚠️ The rebuild above reads the fold state back, which is the only moment it can be
+                // seen to have survived. Loading the second project used to forgetFolds() the whole
+                // process-wide set, so every group in THIS panel came back folded.
+                .check("and this editor's folds are still its own", ctx ->
+                        !scriptGroup(ctx).isCollapse())
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(600)
+                .check("undo brought it back", ctx -> find(ctx, WANTED) != null)
+                .check("and the panel grew the group again", ctx ->
+                        ctx.count("#es_component_menu_" + WANTED) == 1)
+                .screenshot("81d_inspector_with_a_second_project_open")
+                // back to one editor, so the next scenario in the shard does not find two
+                .step("close the second editor", ctx -> {
+                    ESEditor second = ctx.get(SECOND_EDITOR);
+                    ESEditor first = ctx.get(FIRST_EDITOR);
+                    second.getWindow().removeEditor(second);
+                    first.getWindow().showEditor(first);
+                })
+                .settleMs(400)
+                .check("leaving the first one on screen", ctx ->
+                        EsUiTest.editor(ctx) == ctx.<Object>get(FIRST_EDITOR));
+        });
+
         s.settleMs(300).screenshot("82_inspector_after");
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         // ⚠️⚠️ <b>Take the script asset back out of the library.</b> This scenario writes
@@ -496,6 +569,9 @@ public class InspectorComponentScenario implements UIScenario {
     }
 
     private static final String UNFOLDED = "es.inspector.unfolded_groups";
+    /** The two editors of the "second project open" group, so each step names the one it means. */
+    private static final String FIRST_EDITOR = "es.inspector.first_editor";
+    private static final String SECOND_EDITOR = "es.inspector.second_editor";
 
     /**
      * The script the subject is given, written to the library under one name — so the second call

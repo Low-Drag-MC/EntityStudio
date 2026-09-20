@@ -87,6 +87,30 @@ public class PrefabSceneAdapter {
         syncStructure();
     }
 
+    /**
+     * Where a click in this viewport sends its selection.
+     *
+     * <p>⚠️ Null is the ordinary case: the three preview panels build an adapter of their own and
+     * have no Hierarchy and no Inspector to select into. Asking a static for "the editor" instead
+     * meant a click on the model in a preview selected that preview rig's object into the prefab
+     * editor's panel — an object from a tree that editor does not own.
+     */
+    @Nullable
+    private java.util.function.Consumer<ESObject> onSelect;
+
+    public void setOnSelect(@Nullable java.util.function.Consumer<ESObject> onSelect) {
+        this.onSelect = onSelect;
+    }
+
+    /** Sends a click's object to whoever owns the selection. Answers whether anybody took it. */
+    boolean select(ESObject object) {
+        if (onSelect == null) {
+            return false;
+        }
+        onSelect.accept(object);
+        return true;
+    }
+
     /** Told by the editor when the Hierarchy selection moves. */
     public void setSelected(@Nullable ESObject object) {
         this.selected = object;

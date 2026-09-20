@@ -176,9 +176,12 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
      * always do it: until ldlib2 2.2.38.6 every interactable was told about every click and the
      * winner was whichever acted last, so this had to collect hits and resolve them itself.
      *
-     * <p>Selecting through {@code ESEditor} rather than writing to the adapter: the Hierarchy, the
-     * Inspector, the transport bar and the transform gizmo move together, and that is the one place
-     * that knows it.
+     * <p>Through the adapter that owns this proxy, which hands it to whoever owns the selection — in
+     * the prefab editor {@code ESEditor}, because the Hierarchy, the Inspector, the transport bar and
+     * the transform gizmo move together. ⚠️ It used to ask {@code ESEditor.current()}, which is a
+     * different thing: a proxy belongs to ONE document, so in a preview panel or with a second editor
+     * open the click landed in a window the author was not clicking in. Where nobody owns a selection
+     * the click is not taken, which lets the ray carry on to whatever is behind it.
      */
     @Override
     public boolean onMouseClick(Ray mouseRay) {
@@ -186,11 +189,6 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
         if (clip(mouseRay, false) == null) {
             return false;
         }
-        var editor = com.lowdragmc.entitystudio.gui.editor.ESEditor.current();
-        if (editor == null) {
-            return false;
-        }
-        editor.onObjectSelected(data);
-        return true;
+        return adapter != null && adapter.select(data);
     }
 }

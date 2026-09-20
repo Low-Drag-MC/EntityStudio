@@ -87,15 +87,19 @@ public abstract class AnimEditorNode extends Node {
     @org.jetbrains.annotations.Nullable
     protected com.lowdragmc.entitystudio.core.skeleton.Skeleton previewSkeleton() {
         var blueprint = blueprint();
-        var editor = com.lowdragmc.entitystudio.gui.editor.ESEditor.current();
-        if (blueprint == null || editor == null) {
+        if (blueprint == null) {
             return null;
         }
-        for (var view : editor.rootWindow.getAllViews()) {
-            if (view instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView abp
-                    && abp.blueprint() == blueprint) {
-                var driver = abp.previewDriver();
-                return driver == null ? null : driver.poseSkeleton();
+        // ⚠️ Every open editor, not the one on screen: the question is which editor has THIS blueprint
+        // open. Asking only the current one turned the other editor's bone fields into plain text
+        // boxes — the documented no-preview fallback, so it said nothing about being wrong.
+        for (var editor : com.lowdragmc.entitystudio.gui.editor.ESEditor.open()) {
+            for (var view : editor.rootWindow.getAllViews()) {
+                if (view instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView abp
+                        && abp.blueprint() == blueprint) {
+                    var driver = abp.previewDriver();
+                    return driver == null ? null : driver.poseSkeleton();
+                }
             }
         }
         return null;

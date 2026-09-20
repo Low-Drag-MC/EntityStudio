@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -72,8 +73,21 @@ public final class EditorVisibility {
         return false;
     }
 
-    /** Forgets everything — a different document is a different set of objects. */
-    public static void clear() {
-        HIDDEN.clear();
+    /**
+     * Forgets the eye state of {@code root}'s tree — the document being closed, and nobody else's.
+     *
+     * <p>⚠️ This used to be a {@code clear()}. The set is a process-wide static while a window can
+     * hold several open documents at once, so closing one — or merely opening a second project,
+     * which is where {@code loadNewProject} calls this — took the other editor's hides with it and
+     * everything it had turned off came back on.
+     */
+    public static void forget(@Nullable ESObject root) {
+        if (root == null || HIDDEN.isEmpty()) {
+            return;
+        }
+        HIDDEN.remove(root);
+        for (ESObject child : root.childObjects()) {
+            forget(child);
+        }
     }
 }
