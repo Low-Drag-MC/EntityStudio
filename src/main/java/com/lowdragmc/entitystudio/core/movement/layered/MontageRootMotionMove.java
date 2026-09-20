@@ -99,11 +99,18 @@ import java.util.List;
  * the direction being held for the length of every roll, and the facing snapped when the roll
  * ended. Half of Unreal's arrangement with half of ours.
  *
- * <p>Now the clip owns the turning <b>when the clip has any</b>: {@code generateMove} reads the
- * yaw {@link MontageRootMotion#accumulate} has always computed, and says so only when the montage
- * actually carries a heading. It does not yet — {@code RootMotionTrack} explains that the importer
- * passes null until a swing-twist decomposition lands (doc 05) — so today the mode keeps turning
- * the body, and the day that curve appears this move takes over with no change here.
+ * <p>Now the clip owns the turning, <b>whether or not the clip turns</b>: {@code generateMove}
+ * reads the yaw {@link MontageRootMotion#accumulate} has always computed and proposes it every
+ * tick, and the mixer takes an override's angular velocity whole. A montage whose animation stands
+ * still therefore proposes <b>no turn</b>, and the body stops turning for as long as it plays.
+ *
+ * <p>⭐⭐⭐ <b>That is the feature, not a side effect.</b> "The camera cannot steer my character in
+ * the middle of an attack" has no switch in Unreal because it does not need one — it is what a root
+ * motion montage does, and a montage the player <i>may</i> steer is the one that has to say so, by
+ * carrying a different {@link MoveMixMode}. The importer produces no yaw curves yet
+ * ({@code RootMotionTrack}: it passes null until a swing-twist decomposition lands, doc 05), so
+ * today every montage proposes exactly zero — which is the half of the behaviour that works
+ * already. The day that curve appears, a spin attack starts spinning the body, with no change here.
  *
  * <p>{@link FinishVelocity#stop()}: a lunge ends where it lands, it does not slide on at the speed
  * of its last frame.
@@ -262,24 +269,34 @@ public final class MontageRootMotionMove extends LayeredMove {
         // Negated for the same reason the velocity's rotation is: the model faces the other way
         // (MODEL_HALF_TURN), so a turn to the model's left is a turn to the world's right.
         //
-        // ⚠️⚠️⚠️ ONLY when the animation actually carries a heading. Unreal has no such condition
-        // because its root motion always does; ours does not yet — RootMotionTrack's own note says
-        // the importer passes null for the yaw curve until the swing-twist decomposition about the
-        // model's up axis lands (doc 05). Claiming an opinion we do not have is precisely the bug
-        // this is fixing, one layer down: an override proposing a zero turn erases the mode's.
+        // ⚠️⚠️⚠️ ALWAYS, including when the clip does not turn at all — and the zero that produces
+        // is the point, not a gap. Unreal has no condition here either: its extraction returns a
+        // whole transform, so a montage whose animation stands still proposes no turn, and because
+        // the mixer takes an override's angular velocity whole
+        // (MovementMixer.cpp:80-92 — "OutCumulativeMove = MoveStep"), the body STOPS TURNING for as
+        // long as that montage plays. That is how "the camera cannot steer my character mid-attack"
+        // is expressed there: it is the default, and a montage the player may steer is the one that
+        // has to say so.
         //
-        // ⭐ So this reads "the clip owns the turning WHEN the clip has any", and the day the
-        // importer produces the curve it starts owning it with no change here.
+        // ⭐ So the rule is "the clip owns the turning", full stop — whether the clip turns or not.
+        // The day the importer produces a yaw curve (RootMotionTrack: it passes null until the
+        // swing-twist decomposition lands, doc 05) a spin attack starts spinning the body, with no
+        // change here.
+        //
+        // ⚠️⚠️ This was once gated on the clip having a heading, and the gate was a workaround:
+        // the mixer had just been corrected to Unreal's rule while this move still produced no
+        // angular velocity, so it overrode the mode's turn with a zero it never meant, and hf_man's
+        // roll ended with the facing catching up all at once. The half that was missing is the one
+        // above — proposing the clip's turn deliberately — and with it there the gate only stopped
+        // the feature from working.
         //
         // ⚠️ Scaled by the same fade as the velocity. A cut montage that went on turning the body
         // at full strength while its picture blended out would hand the walk a facing the player
         // never asked for — the rotational twin of the "carried at full strength through the blend"
         // bug {@link #fadeFrom} records, and there is no reason the two halves of one transform
         // would want different weights.
-        if (hasRootRotation) {
-            out.angularYaw = (float) -Math.toDegrees(travel[3]) * fadeWeight(dt) / dt;
-            out.hasAngularVelocity = true;
-        }
+        out.angularYaw = (float) -Math.toDegrees(travel[3]) * fadeWeight(dt) / dt;
+        out.hasAngularVelocity = true;
         return true;
     }
 
@@ -312,9 +329,6 @@ public final class MontageRootMotionMove extends LayeredMove {
      * <p>Derived rather than replicated: both are a pure function of {@link #startPosition} and the
      * asset, which is what the wire already carries.
      */
-    /** Whether this montage's clips carry a heading at all — see generateMove. */
-    private transient boolean hasRootRotation;
-
     private transient float sectionStart;
     private transient float sectionEnd = Float.MAX_VALUE;
 
@@ -399,15 +413,6 @@ public final class MontageRootMotionMove extends LayeredMove {
             resolved[i] = assets.clip(segments.get(i).clipName());
         }
         clips = resolved;
-        // Whether any clip in this montage carries a heading — see generateMove. Computed at bind
-        // rather than per tick: it is a fact about the assets, and bind is where they are resolved.
-        hasRootRotation = false;
-        for (Clip clip : resolved) {
-            if (clip != null && clip.rootMotion() != null && clip.rootMotion().rotation() != null) {
-                hasRootRotation = true;
-                break;
-            }
-        }
         int section = montage.sectionIndexFromPosition(startPosition);
         // a position inside no section at all — an empty montage, or one anchored past its end —
         // reads the whole track, which is what every move did before sections were consulted

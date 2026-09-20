@@ -136,20 +136,23 @@ class MontageRootMotionMoveTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A clip with no heading does not claim the body's turning.</b>
+     * ⭐⭐⭐ <b>A montage owns the body's facing for as long as it plays — even when its animation
+     * does not turn at all.</b>
      *
-     * <p>Reported from a world: hold a direction, roll, and the body snaps back when the roll
-     * ends. This move mixes as an override, so once the mixer was corrected to Unreal's rule — an
-     * override carries its angular velocity — it became an override proposing <b>zero</b> turn,
-     * and it erased the turn the walking mode had proposed toward the held direction.
+     * <p>This is how "the camera cannot steer my character in the middle of an attack" is
+     * expressed, and it has no switch in Unreal because it does not need one: the extraction
+     * returns a whole transform, a clip that does not rotate yields a <b>zero</b> angular velocity,
+     * and an override's angular velocity is taken whole by the mixer
+     * ({@code MovementMixer.cpp:80-92}). So the mode's turn is replaced by nothing, and the body
+     * holds its heading.
      *
-     * <p>⚠️⚠️ Unreal never hits this because its root motion always carries a rotation. Ours does
-     * not yet: {@code RootMotionTrack} records that the importer passes null for the yaw curve
-     * until a swing-twist decomposition lands. So the move has to be able to say "no opinion",
-     * which is what {@code ProposedMove.hasAngularVelocity} is for.
+     * <p>⚠️⚠️ This assertion is the <b>opposite</b> of the one that stood here, which required a
+     * clip with no heading to propose nothing so that the mode kept turning. That was a workaround
+     * for the other half being missing — the move produced no angular velocity at all then — and
+     * it is what made the feature above impossible. See the note in {@code generateMove}.
      */
     @Test
-    void aClipWithNoHeadingLeavesTheTurningToTheMode() {
+    void aMontageHoldsTheFacingEvenWhenItsClipDoesNotTurn() {
         Clip straight = lunge("straight", 4f, true);
         Montage asset = montage(straight);
         env.assets = library(asset, straight);
@@ -157,8 +160,10 @@ class MontageRootMotionMoveTest {
         group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
 
         generate(group, 0.05f);
-        assertFalse(out.hasAngularVelocity,
-                "a clip that does not turn must not propose a turn — not even a zero one");
+        assertTrue(out.hasAngularVelocity,
+                "the montage must claim the turning, or nothing can stop the camera steering it");
+        assertEquals(0f, out.angularYaw, 1e-4f,
+                "and what it claims is no turn at all, because its animation does not turn");
     }
 
     /** And one that does carry a heading owns it, which is Unreal's behaviour. */
@@ -591,5 +596,55 @@ class MontageRootMotionMoveTest {
         assertEquals(bare.velocity.y, carried.velocity.y, 0f,
                 "and the mode's gravity came through untouched, to the last bit");
         assertTrue(carried.velocity.y < 0f, "which is a fall and not a zero: " + carried.velocity.y);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The camera cannot steer a body that is playing a montage.</b> The whole feature, in
+     * the real solver, against a control that has no montage and does turn.
+     *
+     * <p>A body told to face 90° away turns there at its turn rate — unless a montage is carrying
+     * it, in which case the montage's own (absent) turn is what the mixer takes, and the facing
+     * does not move. Unreal gets this from the same two facts and has no switch for it; see the
+     * note in {@code generateMove}.
+     *
+     * <p>⚠️ Against a <b>control body</b> rather than a threshold, and for the reason the test
+     * above gives: "the yaw did not change" is also what a test that forgot to ask for a turn
+     * reports, and only a second body doing the turning tells the two apart.
+     */
+    @Test
+    void aBodyCarriedByAMontageDoesNotTurnTowardsWhatItIsAskedToFace() {
+        Clip lunge = lunge("lunge", 4f, true);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
+        ModeTable modes = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
+
+        MoveState carried = new MoveState();
+        carried.modeId = MovementModes.WALKING;
+        carried.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
+
+        MoveState bare = new MoveState();
+        bare.modeId = MovementModes.WALKING;
+
+        MoveSolver.Scratch carriedScratch = new MoveSolver.Scratch();
+        MoveSolver.Scratch bareScratch = new MoveSolver.Scratch();
+        for (int tick = 0; tick < 4; tick++) {
+            MoveSolver.step(carried, facing(90f), env, settings, modes, new OpenAir(), carriedScratch);
+            MoveSolver.step(bare, facing(90f), new MoveEnv(), settings, modes, new OpenAir(),
+                    bareScratch);
+        }
+
+        assertTrue(Math.abs(bare.yaw) > 10f,
+                "the control must really have turned, or this proves nothing: " + bare.yaw);
+        assertEquals(0f, carried.yaw, EPS,
+                "and the body under the montage must not have moved its facing at all");
+    }
+
+    /** Asked to face {@code yaw}, and pushing forward so the mode has something to do. */
+    private static MoveInput facing(float yaw) {
+        MoveInput input = new MoveInput();
+        input.intent.set(0f, 0f, 1f);
+        input.orientationYaw = yaw;
+        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.ORIENT;
+        return input;
     }
 }
