@@ -38,6 +38,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
@@ -365,10 +366,17 @@ public final class SwordCharacterExample {
 
         String drawRef = writeSingleMontage(name + DRAW, clips.require(set.draw(), DRAW), UPPER_BODY_SLOT, 0.1f, 0.2f);
         String sheatheRef = writeSingleMontage(name + SHEATHE, clips.require(set.sheathe(), SHEATHE), UPPER_BODY_SLOT, 0.1f, 0.2f);
-        String lightRef = writeLightMontage(name, set, clips);
+        // ⚠️⚠️⚠️ <b>The swing's damage is an effect now, not a node in the script.</b> It used to be
+        // eight nodes at the bottom of the input graph — On Hit, a Has Authority branch, a payload
+        // read, an Apply Damage — and the amount was typed twice, once into the window's payload and
+        // once into the node. Naming an effect on the window makes the hit BE the gameplay effect:
+        // the shipped formula reads the attacker's es:attack_power and the victim's es:armor, the
+        // window's payload rows arrive as its set-by-caller values, and the graph is not involved.
+        String damageRef = writeAsset(EffectResource.INSTANCE, name + "SwingDamage", swingDamage());
+        String lightRef = writeLightMontage(name, set, clips, damageRef);
         boolean heavy = set.hasHeavy() && clips.has(set.heavy());
         boolean finisher = heavy && set.hasFinisher() && clips.has(set.finisher());
-        String heavyRef = heavy ? writeHeavyMontage(name, set, clips, finisher) : null;
+        String heavyRef = heavy ? writeHeavyMontage(name, set, clips, finisher, damageRef) : null;
         String dodgeRef = writeDodgeMontage(name, set, clips);
 
         SwordInputExample.Built input = SwordInputExample.build(name, new SwordInputExample.Montages(
@@ -610,7 +618,8 @@ public final class SwordCharacterExample {
         return CharacterExample.writeAsset(ClipResource.INSTANCE, assetName, written);
     }
 
-    private static String writeLightMontage(String name, SwordSet set, Clips clips) {
+    private static String writeLightMontage(String name, SwordSet set, Clips clips,
+                                            String damageRef) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -634,7 +643,7 @@ public final class SwordCharacterExample {
                 notifies.add(tagWindow(at + open, duration - LIGHT_BLEND_OUT - open, COMBO_WINDOW));
             }
             notifies.add(warpWindow(at, set.lightHits().get(i)));
-            notifies.add(hitWindow(at, duration, set.lightHits().get(i), LIGHT_DAMAGE, 0f));
+            notifies.add(hitWindow(at, duration, set.lightHits().get(i), LIGHT_DAMAGE, damageRef, 0f));
             at += duration;
         }
         Montage montage = new Montage(name + LIGHT, Montage.DEFAULT_GROUP,
@@ -661,16 +670,35 @@ public final class SwordCharacterExample {
      * on working.
      */
     private static NotifyEvent hitWindow(float sectionStart, float duration, float hit, float damage,
-                                         float launch) {
+                                         String damageRef, float launch) {
         float start = Math.max(0f, hit - HIT_LEAD);
         float length = Math.min(HIT_LENGTH, Math.max(0.05f, duration - start));
         AttackNotify attack = new AttackNotify(DAMAGE_WINDOW);
+        // ⚠️ The payload row stays, and is now the effect's set-by-caller: retuning a stage is still
+        // an edit on the montage beside the animation rather than a hunt through a script, and one
+        // effect asset serves all three stages.
         attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(damage));
         // written even when it is zero, so that a window which forgot to say is indistinguishable
         // from one that said "no launch" — the graph's fallback is 0 either way, and an author
         // reading the notify sees the knob rather than its absence
         attack.setPayload(CharacterExample.LAUNCH_KEY, String.valueOf(launch));
+        attack.setEffect(damageRef);
         return NotifyEvent.state(0, sectionStart + start, length, 0, attack);
+    }
+
+    /**
+     * <b>What a swing is</b>: one row naming the formula that ships.
+     *
+     * <p>⚠️ No modifiers and no components — the number is not in here, it is on each window. That
+     * is the split the whole layer is for: this asset says "a hit is attack power against armour",
+     * and the montage says how hard each of the three stages hits.
+     */
+    private static com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument swingDamage() {
+        var document = new com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument();
+        var row = new com.lowdragmc.entitystudio.gui.editor.effects.EffectExecutionRow();
+        row.calculation = com.lowdragmc.entitystudio.core.effects.DamageExecution.ID;
+        document.executionRows().add(row);
+        return document;
     }
 
     /** What each swing is worth, on the notify — see {@link #hitWindow}. */
@@ -695,7 +723,8 @@ public final class SwordCharacterExample {
      * after the heavy. What continues it is the script, and — unlike the light chain — it continues
      * it by <b>queueing the link</b> rather than by jumping: see {@link #COMBO_WINDOW} below.
      */
-    private static String writeHeavyMontage(String name, SwordSet set, Clips clips, boolean finisher) {
+    private static String writeHeavyMontage(String name, SwordSet set, Clips clips,
+                                            boolean finisher, String damageRef) {
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> sections = new ArrayList<>();
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -705,7 +734,7 @@ public final class SwordCharacterExample {
                 AssetLookup.findByRef(ClipResource.INSTANCE, heavyRef));
         segments.add(new MontageSegment(heavyRef, 0f, heavyDuration));
         sections.add(new MontageSection(HEAVY_SECTION, 0f));
-        notifies.add(hitWindow(0f, heavyDuration, set.heavyHit(), HEAVY_DAMAGE, 0f));
+        notifies.add(hitWindow(0f, heavyDuration, set.heavyHit(), HEAVY_DAMAGE, damageRef, 0f));
         if (finisher) {
             // ⚠️ The heavy's own combo window, which no light stage has: a second press inside it
             // QUEUES the finisher (Set Next Section) instead of cutting the heavy short, so the
@@ -728,7 +757,7 @@ public final class SwordCharacterExample {
             segments.add(new MontageSegment(finisherRef, heavyDuration, finisherDuration));
             sections.add(new MontageSection(FINISHER_SECTION, heavyDuration));
             notifies.add(hitWindow(heavyDuration, finisherDuration, set.finisherHit(),
-                    FINISHER_DAMAGE, FINISHER_LAUNCH));
+                    FINISHER_DAMAGE, damageRef, FINISHER_LAUNCH));
             notifies.add(cancelWindow(heavyDuration + set.finisherHit(),
                     heavyDuration + finisherDuration));
         }

@@ -71,10 +71,17 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * demonstration of the gameplay layer into the largest file in the folder. What is here is the
  * funnel and nothing else — which is also what makes it useful as the thing a scenario drives.
  *
- * <p>⚠️ <b>It hurts whatever it is aimed at, and unwired that is the wearer.</b> Targeting — a sweep
- * that decides who was hit — is M3, where {@code AttackNotify}'s payload becomes an effect
- * reference. Until then the ability applies to its own body, which is enough to prove the chain
- * runs and honest about what has not been built.
+ * <p>⚠️ <b>It applies to the wearer, on purpose.</b> Targeting — a swept blade that decides who was
+ * hit — exists (an {@code AttackNotify} names an effect and the hit <i>is</i> that effect, doc 33
+ * §21), and the example that shows it is the <b>sword</b> one, which has a blade, a montage and
+ * three stages to hang windows on. This example is the gameplay funnel with nothing else attached:
+ * a key, an ability, an effect, a number that moves. Giving it a blade would make it a second sword
+ * example and stop it being the small one.
+ *
+ * <p>⚠️⚠️ And its damage is a plain {@code es:health} modifier rather than the meta channel, which
+ * is why a creative-mode player still takes it: a modifier goes out through {@code setHealth} and
+ * only the damage channel goes through {@code hurt()} (doc 33 §17.2). That is the distinction the
+ * effect layer draws, seen from the outside.
  */
 public final class GasExample {
 

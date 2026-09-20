@@ -893,38 +893,26 @@ public final class SwordInputExample {
         setInputConstant(askCut, EventParams.portId(1), "1");
         setInputConstant(askCut, EventParams.portId(2), false);
 
-        // ---- the hit itself (doc 32): the Damage Window swept the blade through something
+        // ---- the hit itself (doc 32 / doc 33 §21): NOT HERE ANY MORE
         //
-        // On Hit runs once per body the blade passed through — on the server AND on every client,
-        // because both sides sweep. Only the server may change health, which is what the authority
-        // branch is: a client that dealt damage would be a client deciding everyone's health, and all
-        // it would achieve locally is a bar that snaps back.
+        // ⚠️⚠️⚠️ This used to be eight nodes — On Hit, a Has Authority branch, a payload read and an
+        // Apply Damage — and the amount was typed twice, once into the window's payload and once
+        // into the node. The window names an effect now (SwordCharacterExample.swingDamage), so the
+        // hit IS the gameplay effect: the shipped formula reads the attacker's es:attack_power and
+        // the victim's es:armor, the payload rows arrive as its set-by-caller values, and the
+        // authority check, the invulnerability bypass and the knockback all come with it.
         //
-        // ⚠️ The amount comes off the NOTIFY, not out of this graph: each stage's window carries its
-        // own `damage` payload row (SwordCharacterExample.hitWindow), so retuning a stage is an edit
-        // on the montage beside the animation rather than a hunt through a script.
-        NodeModel hit = addNode(model, EsCombatNodes.OnHit.class, new Vector2f(0, y + 800));
-        setOption(hit, "window", DAMAGE_WINDOW);
-        NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(320, y + 800));
-        wire(model, hit, "next", side, "trigger");
-        NodeModel payload = addNode(model, EsCombatNodes.GetHitPayload.class, new Vector2f(320, y + 1000));
-        setInputConstant(payload, "key", CharacterExample.DAMAGE_KEY);
-        // ⚠️ One, and deliberately NOT a light stage's own number: a fallback that happens to equal
-        // what the notify carries makes a window that forgot to say what it is worth indistinguishable
-        // from one that said it. A swing with nothing on it should be visibly feeble instead.
-        setInputConstant(payload, "fallback", 1f);
-        NodeModel damage = addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(660, y + 800));
-        wire(model, side, "authority", damage, "trigger");
-        wire(model, hit, "target", damage, "target");
-        wire(model, payload, "number", damage, "amount");
-        // vanilla's own melee knockback, away from the attacker
-        setInputConstant(damage, "knockback", 0.4f);
-        // ⚠️ On, and it is what makes a combo feel like one: Minecraft gives a body ten ticks of
-        // invulnerability after a hit, which is longer than the gap between two stages of this chain,
-        // so without this the second swing of every chain lands on nothing.
-        setInputConstant(damage, "bypassCooldown", true);
+        // ⚠️ Two things that were wrong here and are gone with it:
+        //   * the knockback was DOUBLE. LivingEntity.hurt applies 0.4 of its own to every hit
+        //     (LivingEntity:1252), and this added another 0.4 on top — the node's own comment said
+        //     "vanilla's own swing is about 0.4", believing hurt() applied none.
+        //   * the damage was a number, so it could not read armour, could not bring an effect along
+        //     and could not be changed by a buff.
+        //
+        // The Apply Damage node still exists and is still the right tool for a hit that is not a
+        // gameplay effect — a trap, a falling rock. It is Unreal's UGameplayStatics::ApplyDamage.
 
-        // ---- and the knock-up, off the same window's payload
+        // ---- the knock-up, off the same window's payload: what stays in the script
         //
         // ⚠️⚠️ NO branch, and that is the point of reading the height off the notify: every stage of
         // the chain runs these two nodes, and the ones that do not launch carry a zero — which the
@@ -933,8 +921,12 @@ public final class SwordInputExample {
         // (SwordCharacterExample.FINISHER_LAUNCH), exactly as the damage above it is, rather than a
         // shape in this graph that has to be found and understood before it can be changed.
         //
-        // ⚠️ Behind the same authority branch as the damage. A layered move a client started on its
+        // ⚠️ Behind an authority branch, as the effect is. A layered move a client started on its
         // own is one the next correction removes, so the victim would twitch and drop.
+        NodeModel hit = addNode(model, EsCombatNodes.OnHit.class, new Vector2f(0, y + 800));
+        setOption(hit, "window", DAMAGE_WINDOW);
+        NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(320, y + 800));
+        wire(model, hit, "next", side, "trigger");
         NodeModel throwUp = addNode(model, EsMovementNodes.QueueLayeredMove.class,
                 new Vector2f(1000, y + 800));
         // ⚠️ The asset first: naming it is what gives this node its height pin.
@@ -943,7 +935,7 @@ public final class SwordInputExample {
                 new Vector2f(660, y + 1000));
         setInputConstant(height, "key", CharacterExample.LAUNCH_KEY);
         setInputConstant(height, "fallback", 0f);
-        wire(model, damage, "next", throwUp, "trigger");
+        wire(model, side, "authority", throwUp, "trigger");
         wire(model, hit, "target", throwUp, "target");
         wire(model, height, "number", throwUp, EventParams.portId(0));
         // ⚠️⚠️ And nothing is queued at all on a stage that carries no height. Letting the move run
