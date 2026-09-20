@@ -900,37 +900,21 @@ public final class WitheredExample {
         // decelerates along the way it was going, instead of snapping to whatever angle a zero vector
         // produces. Nothing reads a stale value at rest: the idle sits on every column of the blend
         // space at speed 0.
-        NodeModel facingSin = addNode(event, EsEventNodes.Sin.class, new Vector2f(-820, 260));
-        NodeModel facingCos = addNode(event, EsEventNodes.Cos.class, new Vector2f(-820, 320));
+        /*
+         * ⭐ ONE node — Unreal's "Calculate Direction", which is what every directional blend space
+         * it ships is fed by. This used to be six nodes of trigonometry here and six more in
+         * CharacterExample, and both copies had the same fault: the facing vector was built as
+         * (+sin, cos) where Minecraft's is (−sin, cos), which is that vector mirrored across Z. The
+         * strafe axis then meant something different depending on which way the body pointed —
+         * right facing north or south, reversed facing east or west, ninety degrees out on a
+         * diagonal. A player found it: "面向 west 和 east 就反了…面向斜 45 度 a 和 d 直接是正面行走
+         * 的动画". Arithmetic copied between examples is arithmetic that can be copied wrong.
+         */
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 290));
         setOption(getFacing, "var", FACING);
-        wire(event, getFacing, "out", facingSin, "degrees");
-        wire(event, getFacing, "out", facingCos, "degrees");
-        /*
-         * ⚠️⚠️⚠️ MINUS the sine. Minecraft's forward vector is (-sin(yaw), 0, cos(yaw)) — see
-         * Orientation.forward, which every other reader of a facing goes through. Built as
-         * (+sin, cos) this is the forward vector MIRRORED across Z, and the strafe axis then means
-         * something different depending on which way the body happens to be pointing: identical at
-         * north and south, opposite at east and west, ninety degrees out on a diagonal. Reported as
-         * "面向 west 和 east 就反了…面向斜 45 度 a 和 d 直接是正面行走的动画".
-         *
-         * ⚠️ CharacterExample has its own copy of these four nodes and had the same fault. Fixing
-         * one and running the other's scenario is how an afternoon goes: the example that showed
-         * the bug is this one.
-         */
-        NodeModel facingX = addNode(event, MultiplyNode.class, new Vector2f(-720, 260));
-        wire(event, facingSin, "out", facingX, "in1");
-        setInputConstant(facingX, "in2", -1f);
-        NodeModel makeFacing = addNode(event, VectorNodes.Make.class, new Vector2f(-620, 260));
-        wire(event, facingX, "out", makeFacing, "x");
-        wire(event, facingCos, "out", makeFacing, "z");
-        NodeModel flat = addNode(event, VectorNodes.Flatten.class, new Vector2f(-620, 400));
-        wire(event, asked, "move", flat, "in");
-        NodeModel between = addNode(event, VectorNodes.YawBetween.class, new Vector2f(-420, 320));
-        wire(event, makeFacing, "out", between, "from");
-        wire(event, flat, "out", between, "to");
-        NodeModel wrapped = addNode(event, EsEventNodes.WrapDegrees.class, new Vector2f(-220, 320));
-        wire(event, between, "out", wrapped, "degrees");
+        NodeModel wrapped = addNode(event, EsEventNodes.CalculateDirection.class, new Vector2f(-620, 290));
+        wire(event, asked, "move", wrapped, "velocity");
+        wire(event, getFacing, "out", wrapped, "facing");
 
         NodeModel steering = addNode(event, GreaterThanNode.class, new Vector2f(-220, 460));
         wire(event, asked, "amount", steering, "a");

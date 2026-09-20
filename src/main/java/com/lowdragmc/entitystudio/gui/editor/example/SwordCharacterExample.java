@@ -738,23 +738,21 @@ public final class SwordCharacterExample {
         setInputConstant(clamp, "max", MAX_WALK_RATE);
         last = CharacterExample.set(event, last, "next", WALK_RATE, clamp, "out", -320, 420);
 
-        // direction, as CharacterExample writes it: ready for a strafe set this file does not have
-        NodeModel facingSin = addNode(event, EsEventNodes.Sin.class, new Vector2f(-820, 560));
-        NodeModel facingCos = addNode(event, EsEventNodes.Cos.class, new Vector2f(-820, 620));
+        /*
+         * ⭐ Direction, as Unreal's "Calculate Direction" gives it.
+         *
+         * ⚠️⚠️⚠️ This was the THIRD hand-built copy of the same six nodes — CharacterExample and
+         * WitheredExample had the other two — and all three built the facing vector as
+         * {@code (+sin, cos)} where Minecraft's is {@code (−sin, cos)}. Fixing two of them and
+         * running their scenarios left this one untouched and still wrong, which is the argument
+         * for the node in one sentence: arithmetic copied three times is arithmetic that is wrong
+         * three times, and right in however many places somebody remembered to go back to.
+         */
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 590));
         setOption(getFacing, "var", FACING);
-        wire(event, getFacing, "out", facingSin, "degrees");
-        wire(event, getFacing, "out", facingCos, "degrees");
-        NodeModel makeFacing = addNode(event, VectorNodes.Make.class, new Vector2f(-620, 560));
-        wire(event, facingSin, "out", makeFacing, "x");
-        wire(event, facingCos, "out", makeFacing, "z");
-        NodeModel flat = addNode(event, VectorNodes.Flatten.class, new Vector2f(-620, 700));
-        wire(event, velocity, "out", flat, "in");
-        NodeModel between = addNode(event, VectorNodes.YawBetween.class, new Vector2f(-420, 620));
-        wire(event, makeFacing, "out", between, "from");
-        wire(event, flat, "out", between, "to");
-        NodeModel wrapped = addNode(event, EsEventNodes.WrapDegrees.class, new Vector2f(-220, 620));
-        wire(event, between, "out", wrapped, "degrees");
+        NodeModel wrapped = addNode(event, EsEventNodes.CalculateDirection.class, new Vector2f(-620, 590));
+        wire(event, velocity, "out", wrapped, "velocity");
+        wire(event, getFacing, "out", wrapped, "facing");
         CharacterExample.set(event, last, "next", DIRECTION, wrapped, "out", 60, 620);
     }
 

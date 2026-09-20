@@ -635,6 +635,81 @@ public final class EsEventNodes {
         }
     }
 
+    /**
+     * ⭐⭐⭐ <b>Which way a body is moving relative to the way it is facing</b>, in degrees —
+     * Unreal's {@code UKismetAnimationLibrary::CalculateDirection(Velocity, BaseRotation)}, the
+     * "Calculate Direction" node that feeds every directional blend space it ships.
+     *
+     * <p>Signed, folded into {@code [-180, 180]}: 0 is straight ahead, ±180 is straight back,
+     * <b>−90 is strafing left</b> and +90 is strafing right. Zero when the body is not moving,
+     * which is also what Unreal answers — a zero vector has no direction, and a blend space's idle
+     * column sits on every direction anyway.
+     *
+     * <p>⚠️⚠️⚠️ <b>This exists because the four nodes it replaces were hand-built twice and were
+     * wrong both times.</b> The facing vector is {@code (-sin(yaw), 0, cos(yaw))} — the minus is
+     * Minecraft's, and {@code Orientation.forward} is where every other reader of a facing gets it
+     * — and both examples built {@code (+sin, cos)}, which is that vector mirrored across Z. The
+     * strafe axis then meant something different depending on which way the body happened to point:
+     * right facing north or south, reversed facing east or west, ninety degrees out on a diagonal.
+     * A player found it before any test did: "面向 west 和 east 就反了…面向斜 45 度 a 和 d 直接是
+     * 正面行走的动画".
+     *
+     * <p>Four nodes of trigonometry copied between examples is four nodes that can be copied wrong;
+     * a node cannot. Unreal drew the same conclusion and shipped the same node.
+     */
+    @NodeAttribute(name = "es_calculate_direction", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class CalculateDirection extends AnnotatedNode {
+
+        /** World-space velocity, or any world direction the body is travelling. The Y is ignored. */
+        @InputPort
+        public Vector3f velocity;
+
+        /** The body's facing, degrees — Minecraft's yaw, which is what {@code FACING} holds. */
+        @InputPort
+        public float facing;
+
+        /**
+         * Below this, the body counts as not moving, blocks/s. A velocity of a few millimetres is
+         * numerically a direction and visually nothing, and letting it through makes a body that is
+         * standing still flick between strafes as the last of its momentum drains.
+         */
+        @InputPort
+        public float deadZone;
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            Vector3f velocity = vectorInput(ctx, "velocity");
+            ctx.setOutput("out", directionOf(velocity.x, velocity.z,
+                    ctx.getFloat("facing", 0f), ctx.getFloat("deadZone", 0.01f)));
+        }
+
+        /**
+         * The arithmetic, on its own so that it can be tested without a graph around it — which is
+         * the level the fault this node replaces should have been caught at and was not.
+         *
+         * @param facing   the body's yaw, degrees
+         * @param deadZone speed below which the answer is 0 rather than the direction of noise
+         * @return degrees in {@code [-180, 180]}: 0 ahead, −90 left, +90 right, ±180 behind
+         */
+        public static float directionOf(float velocityX, float velocityZ, float facing, float deadZone) {
+            float dead = Math.max(0f, deadZone);
+            if (velocityX * velocityX + velocityZ * velocityZ <= dead * dead) {
+                return 0f;
+            }
+            double yaw = Math.toRadians(facing);
+            // ⚠️ Minecraft's forward is (-sin, cos). The minus is the whole point of this node.
+            double forwardX = -Math.sin(yaw);
+            double forwardZ = Math.cos(yaw);
+            // the signed angle from forward to the travel direction, about the up axis
+            double cross = forwardX * velocityZ - forwardZ * velocityX;
+            double dot = forwardX * velocityX + forwardZ * velocityZ;
+            return (float) Math.toDegrees(Math.atan2(cross, dot));
+        }
+    }
+
     // ---- shared helpers
 
     /**

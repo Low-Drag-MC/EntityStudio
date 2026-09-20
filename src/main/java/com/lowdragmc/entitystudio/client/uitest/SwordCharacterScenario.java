@@ -919,10 +919,21 @@ public class SwordCharacterScenario implements UIScenario {
              * seconds" is satisfied by the dodge simply finishing. Delete the whole Stop Montage chain
              * from the example and that version of this group stayed green.
              */
+            /*
+             * ⚠️⚠️ Seeded with where the dodge IS, not with −1.
+             *
+             * The wait below only succeeds if it saw the dodge at least once before it went, which
+             * was a way of insisting the dodge had really been there — and the step above has
+             * already insisted on exactly that. Reset to −1 it became a race the cut can lose by
+             * being prompt: once a cancelled montage stopped being resurrected by its own
+             * replicated record, the dodge was gone before this wait's first poll and the wait
+             * timed out on a sequence that had worked perfectly.
+             */
             g.step("ask to walk", ctx -> {
                 hold(ctx);
-                ctx.put(DODGE_LAST_AT, -1f);
-                ctx.put(DODGE_ENDS_AT, -1f);
+                MontageInstance dodging = active(playerBlueprint(ctx), NAME + SwordCharacterExample.DODGE);
+                ctx.put(DODGE_LAST_AT, dodging == null ? -1f : dodging.position());
+                ctx.put(DODGE_ENDS_AT, dodging == null ? -1f : sectionEndOf(dodging));
             });
             g.timeoutMs(5_000).waitUntil("the dodge goes away while the player asks to walk", ctx -> {
                 MontageInstance dodging = active(playerBlueprint(ctx), NAME + SwordCharacterExample.DODGE);
