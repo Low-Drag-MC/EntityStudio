@@ -675,39 +675,58 @@ GAMETEST_MUTATIONS = [
      NODES,
      "                            .fromLibrary(ref2 -> resolve(from, ref2)), sourceId(source));",
      "                            , sourceId(source));"),
-    # ---- M3b-2: taking Minecraft's behaviours over (doc 33 §18) -------------------------------
-    # ⚠️ Every one of these leaves a switch looking implemented. The failure mode of this layer is
-    # "the tick box does nothing", which reads from outside exactly like "the author forgot to tick
-    # it" — so each entry breaks one switch and the paired tests are what tell them apart.
-    ("taking the incoming damage over does nothing, so a vanilla hit is still Minecraft's number",
+    # ---- M3b-2: Minecraft's behaviours as dials the ability system owns (doc 33 §18) ----------
+    # ⚠️ Every one of these leaves the layer looking implemented. Its failure mode is "the dial does
+    # nothing", which from outside is indistinguishable from "the author left it at one" — so each
+    # entry breaks one dial, and the three-setting tests (1 / 0 / a half) are what tell them apart.
+    # ⚠️⚠️ Several REPLACE A SCALE WITH A BOOLEAN rather than removing it. That is the mistake this
+    # layer exists in order not to make, and a suite that only ever checked on-and-off cannot see it.
+    ("the incoming effect never runs, so a vanilla hit is always Minecraft's number",
      BRIDGE,
-     "        container.setNewDamage(\n"
-     "                system.incomingDamage(container.getSource().getEntity(), container.getNewDamage()));",
+     "        container.setNewDamage(system.incomingDamage(container.getSource().getEntity(), raw));",
      "        { }"),
-    ("every body runs the incoming effect, whether its author asked for it or not",
+    ("the damage-taken dial is read and thrown away",
      BRIDGE,
-     "        if (!system.takesOver(VanillaTakeover.INCOMING_DAMAGE)) {\n            return;\n        }",
-     "        { }"),
+     "        float raw = container.getNewDamage() * system.vanillaFactor(VanillaRule.DAMAGE_TAKEN);",
+     "        float raw = container.getNewDamage();"),
     ("a hit we worked out ourselves is worked out a second time, so armour comes off twice",
      BRIDGE,
      "        if (system.isOwnComputedHit(container.getSource())) {\n            return;\n        }",
      "        { }"),
-    ("taking armour over leaves Minecraft's reduction on, so both apply",
+    ("the armour dial is never applied, so Minecraft's reduction is always whole",
      BRIDGE,
-     "            container.addModifier(DamageContainer.Reduction.ARMOR, (c, reduction) -> 0f);",
-     "            { }"),
-    ("taking the hurt cooldown over leaves the twenty ticks on, so every second fast hit is eaten",
-     BRIDGE,
-     "            container.setPostAttackInvulnerabilityTicks(0);",
-     "            { }"),
-    ("knockback resistance is read but never applied",
-     BRIDGE,
-     "        event.setStrength(event.getStrength() * (1f - Math.max(0f, resistance)));",
+     "        scale(container, DamageContainer.Reduction.ARMOR, system, VanillaRule.ARMOR);",
      "        { }"),
-    ("dying leaves the effects on the corpse",
+    # ⚠️ ASCII-only labels from here down. The sweep PRINTS the label, and this console is cp1252:
+    # an emoji in a label crashes the run with UnicodeEncodeError after the mutation has been applied
+    # and restored, which looks exactly like the tool being broken. (It happened.)
+    ("every mitigation dial is a BOOLEAN - a half is the same as one",
      BRIDGE,
-     "        system.onDied();",
+     "        container.addModifier(reduction, (c, amount) -> amount * system.vanillaFactor(rule));",
+     "        container.addModifier(reduction, (c, amount) -> system.vanillaApplies(rule) ? amount : 0f);"),
+    ("the hurt cooldown dial is ignored, so Minecraft's twenty ticks always stand",
+     BRIDGE,
+     "        container.setPostAttackInvulnerabilityTicks(\n"
+     "                Math.max(0, Math.round(system.vanillaFactor(VanillaRule.HURT_COOLDOWN))));",
      "        { }"),
+    ("the knockback dial is a BOOLEAN - half of it shoves you just as far",
+     BRIDGE,
+     "        if (factor != 1f) {\n            event.setStrength(event.getStrength() * factor);\n        }",
+     "        { }"),
+    ("the fall dial is a BOOLEAN - feather fall is the same as no dial at all",
+     BRIDGE,
+     "        if (factor != 1f) {\n"
+     "            event.setDamageMultiplier(event.getDamageMultiplier() * factor);\n        }",
+     "        { }"),
+    ("the healing dial is read and thrown away",
+     BRIDGE,
+     "        float healed = system.incomingHealing(\n"
+     "                event.getAmount() * system.vanillaFactor(VanillaRule.HEALING));",
+     "        float healed = system.incomingHealing(event.getAmount());"),
+    ("dying clears the body whatever the author said",
+     BRIDGE,
+     "        if (system != null && system.isAuthority() && system.vanillaApplies(VanillaRule.CLEAR_ON_DEATH)) {",
+     "        if (system != null && system.isAuthority()) {"),
     ("our attribute is pushed as its whole value rather than as what we added, so Minecraft's own "
      "base is counted twice",
      ATTR_BRIDGE,
@@ -717,22 +736,28 @@ GAMETEST_MUTATIONS = [
      ATTR_BRIDGE,
      "                new AttributeModifier(ID, delta * link.scale(), AttributeModifier.Operation.ADD_VALUE));",
      "                new AttributeModifier(ID, delta, AttributeModifier.Operation.ADD_VALUE));"),
-    ("turning a takeover off leaves our modifier on Minecraft's attribute for ever",
+    ("a buff that ends leaves our modifier on Minecraft's attribute for ever",
      ATTR_BRIDGE,
-     "            instance.removeModifier(ID);\n                continue;",
-     "            continue;"),
+     "            instance.removeModifier(ID);\n            return;",
+     "            return;"),
     ("the ceiling is read whole while we are contributing to it, so our own buff is folded into the "
      "base once a tick, for ever",
      ATTR_BRIDGE,
-     "            float theirs = ceiling != null && system.takesOver(VanillaTakeover.MAX_HEALTH)\n"
-     "                    ? (float) ceiling.getBaseValue()\n"
-     "                    : living.getMaxHealth();",
+     "            float theirs = ceiling == null ? living.getMaxHealth() : (float) ceiling.getBaseValue();",
      "            float theirs = living.getMaxHealth();"),
     ("writing es:health writes our copy rather than the health bar, so a plain modifier is a no-op "
      "on every living body",
      ASC,
      "            living.setHealth(value);\n            mirrorVanillaHealth(living);\n            return;",
      "            EffectComponent.EffectTarget.super.writeBase(attributeId, value);\n            return;"),
+    # ⚠️⚠️⚠️ The one that would be catastrophic and invisible: "not granted" must mean "Minecraft's
+    # own behaviour", never zero. A prefab that never asked for the es:vanilla set would otherwise
+    # have no armour, no shield, no absorption and no fall damage, and nothing would say why.
+    ("a rule the body was never granted reads as zero, so a prefab that declared none of this has "
+     "every one of Minecraft's behaviours switched off",
+     ASC,
+     "        return attributes.has(rule.attribute()) ? attributes.current(rule.attribute()) : rule.defaultValue();",
+     "        return attributes.current(rule.attribute());"),
     ("an incoming effect that writes no damage deletes the hit instead of leaving it alone",
      ASC,
      "        if (!BuiltInEffects.produces(def, meta)) {",

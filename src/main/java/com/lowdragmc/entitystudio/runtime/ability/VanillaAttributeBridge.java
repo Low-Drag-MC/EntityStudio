@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.ability.VanillaTakeover;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
@@ -16,7 +15,7 @@ import java.util.List;
 
 /**
  * <b>Our attributes, seen by Minecraft.</b> One of our numbers drives one of Minecraft's, for each
- * pairing the author has {@linkplain VanillaTakeover taken over}.
+ * pairing below, with no declaration needed and nothing to switch on.
  *
  * <h2>How, and why that way</h2>
  *
@@ -60,7 +59,7 @@ public final class VanillaAttributeBridge {
      *              <b>tick</b>, so a bridge without it makes everything twenty times too fast — which
      *              reads as "the speed attribute is broken" rather than as a unit mistake.
      */
-    public record Link(VanillaTakeover behaviour, String ours, Holder<Attribute> theirs, float scale) {
+    public record Link(String ours, Holder<Attribute> theirs, float scale) {
     }
 
     /**
@@ -69,14 +68,13 @@ public final class VanillaAttributeBridge {
      * {@code es:health} mirrors it. See {@code AbilitySystemComponent#damage}.
      */
     public static final List<Link> LINKS = List.of(
-            new Link(VanillaTakeover.MAX_HEALTH, AttributeSets.MAX_HEALTH, Attributes.MAX_HEALTH, 1f),
-            new Link(VanillaTakeover.MOVE_SPEED, AttributeSets.MOVE_SPEED, Attributes.MOVEMENT_SPEED, 1f / 20f),
-            new Link(VanillaTakeover.ATTACK_POWER, AttributeSets.ATTACK_POWER, Attributes.ATTACK_DAMAGE, 1f),
-            new Link(VanillaTakeover.ARMOR_ATTRIBUTE, AttributeSets.ARMOR, Attributes.ARMOR, 1f),
-            new Link(VanillaTakeover.ARMOR_ATTRIBUTE, AttributeSets.ARMOR_TOUGHNESS, Attributes.ARMOR_TOUGHNESS, 1f),
-            new Link(VanillaTakeover.KNOCKBACK_RESISTANCE_ATTRIBUTE, AttributeSets.KNOCKBACK_RESISTANCE,
-                    Attributes.KNOCKBACK_RESISTANCE, 1f),
-            new Link(VanillaTakeover.ATTACK_SPEED_ATTRIBUTE, AttributeSets.ATTACK_SPEED, Attributes.ATTACK_SPEED, 1f));
+            new Link(AttributeSets.MAX_HEALTH, Attributes.MAX_HEALTH, 1f),
+            new Link(AttributeSets.MOVE_SPEED, Attributes.MOVEMENT_SPEED, 1f / 20f),
+            new Link(AttributeSets.ATTACK_POWER, Attributes.ATTACK_DAMAGE, 1f),
+            new Link(AttributeSets.ARMOR, Attributes.ARMOR, 1f),
+            new Link(AttributeSets.ARMOR_TOUGHNESS, Attributes.ARMOR_TOUGHNESS, 1f),
+            new Link(AttributeSets.KNOCKBACK_RESISTANCE, Attributes.KNOCKBACK_RESISTANCE, 1f),
+            new Link(AttributeSets.ATTACK_SPEED, Attributes.ATTACK_SPEED, 1f));
 
     private VanillaAttributeBridge() {
     }
@@ -100,16 +98,6 @@ public final class VanillaAttributeBridge {
             if (instance == null || !system.attributes().has(link.ours())) {
                 continue;
             }
-            if (!system.takesOver(link.behaviour())) {
-                // ⚠️ And take ours back off, so that turning a switch off at runtime undoes it rather
-                // than freezing whatever it last pushed. A bridge you cannot un-install is a bridge
-                // that makes "I turned it off and nothing changed" a bug report.
-                instance.removeModifier(ID);
-                continue;
-            }
-            // ⚠️ Seeded from Minecraft, and only here. Our base is "what this body would have been
-            // without us"; re-reading it later would fold our own contribution back into it.
-            system.attributes().setBase(link.ours(), (float) (instance.getBaseValue() / link.scale()));
             push(system, living, link);
         }
         return true;
@@ -121,8 +109,8 @@ public final class VanillaAttributeBridge {
      *
      * <h2>⚠️⚠️⚠️ Why the vitals are not optional</h2>
      *
-     * <p>Everything else on this class is a switch, and these two are not, because for a
-     * {@link LivingEntity} they are <b>not ours to disagree about</b>. Minecraft owns the health bar
+     * <p>Everything else on this class is a contribution we make, and these two are not, because for
+     * a {@link LivingEntity} they are <b>not ours to disagree about</b>. Minecraft owns the health bar
      * (settled in M3b-1), so {@code es:health} is a view of it — and a view whose ceiling says 20
      * while the body's says 10 is not a view of anything. A pig granted {@code es:vitals} used to
      * start life believing it had 20 of a possible 20; every clamp, every reading and every damage
@@ -133,17 +121,15 @@ public final class VanillaAttributeBridge {
      * that is right after a hit and stale after a meal is the worst of the three states — right
      * often enough to be trusted. Two float compares buy "always".
      *
-     * <p>⚠️⚠️ The ceiling is read as <b>Minecraft's own part</b>: its base value when we are pushing
-     * a modifier onto it, the whole value when we are not. Reading the whole value while
-     * contributing to it folds our own contribution back into our base, once per tick, for ever.
+     * <p>⚠️⚠️ The ceiling is read as Minecraft's <b>base</b> value, never {@code getMaxHealth()} —
+     * the latter includes the modifier we ourselves pushed, so reading it folds our own contribution
+     * back into our base, once per tick, for ever: 20, then 30, then 40.
      */
     public static void reconcileVitals(AbilitySystemComponent system, LivingEntity living) {
         var attributes = system.attributes();
         if (attributes.has(AttributeSets.MAX_HEALTH)) {
             AttributeInstance ceiling = living.getAttribute(Attributes.MAX_HEALTH);
-            float theirs = ceiling != null && system.takesOver(VanillaTakeover.MAX_HEALTH)
-                    ? (float) ceiling.getBaseValue()
-                    : living.getMaxHealth();
+            float theirs = ceiling == null ? living.getMaxHealth() : (float) ceiling.getBaseValue();
             if (attributes.base(AttributeSets.MAX_HEALTH) != theirs) {
                 attributes.setBase(AttributeSets.MAX_HEALTH, theirs);
             }
@@ -166,7 +152,7 @@ public final class VanillaAttributeBridge {
             return;
         }
         for (Link link : LINKS) {
-            if (link.ours().equals(attributeId) && system.takesOver(link.behaviour())) {
+            if (link.ours().equals(attributeId)) {
                 push(system, living, link);
             }
         }

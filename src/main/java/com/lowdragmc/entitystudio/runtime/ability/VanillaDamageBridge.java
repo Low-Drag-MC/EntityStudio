@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.ability.VanillaTakeover;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.EventPriority;
@@ -18,11 +17,19 @@ import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
 
 /**
- * <b>Minecraft's damage sequence, handed to the ability system</b> — the other direction from
+ * <b>Minecraft's damage sequence, as numbers the ability system owns</b> — the other direction from
  * {@code AbilitySystemComponent#damage}, and the half that makes the framework the authority rather
  * than one more participant.
  *
- * <h2>The sequence, and where each switch lands</h2>
+ * <h2>Every behaviour is scaled, not switched</h2>
+ *
+ * <p>Each of Minecraft's mitigations is multiplied by a {@link VanillaRule}'s attribute before it is
+ * applied. One means "as Minecraft does it" and is the default, zero means "it does not happen", and
+ * everything else is a dial an effect can turn — see {@link VanillaRule} for why that is the shape.
+ * A boolean answers "does armour apply" and nothing else; what an author wants is a brittle debuff
+ * that halves it for ten seconds, and that is not a boolean's question.
+ *
+ * <h2>The sequence, and where each dial lands</h2>
  *
  * <p>Read from {@code DamageContainer}'s own class note and checked against {@code LivingEntity}
  * (1.21.1 / NeoForge 21.1.219). The whole thing is open; the only real decision is <i>where</i>:
@@ -30,25 +37,31 @@ import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
  * <ol>
  *   <li>{@code hurt()} → {@code isInvulnerableTo}</li>
  *   <li>⭐ <b>{@link LivingIncomingDamageEvent}</b> — cancellable, the amount is writable, and
- *       <b>the only point early enough to switch off the reductions that come later</b>. Everything
- *       this class does to the numbers happens here.</li>
+ *       <b>the only point early enough to reach the reductions that come later</b>. Everything this
+ *       class does to the numbers is registered here.</li>
  *   <li>{@link LivingShieldBlockEvent}</li>
  *   <li>armour → enchantments → mob effects, each via {@code setReduction}</li>
- *   <li>{@link LivingDamageEvent.Pre} — the last word on the number, but far too late to stop
- *       vanilla having already taken armour off</li>
+ *   <li>{@link LivingDamageEvent.Pre} — the last word on the number, but far too late to reach
+ *       armour, which vanilla has already taken off</li>
  *   <li>absorption, then health, then {@link LivingDamageEvent.Post}</li>
  * </ol>
  *
- * <p>⭐ The mechanism for switching a reduction off is {@link DamageContainer#addModifier}: vanilla
- * runs every registered function over its own reduction before subtracting it, so
- * {@code (container, reduction) -> 0f} means "this reduction does not exist". No mixin, no
- * ordering fight with other mods, and anything else that registers a function still runs.
+ * <p>⭐ The mechanism is {@link DamageContainer#addModifier}: vanilla runs every registered function
+ * over its own reduction before subtracting it, so {@code (c, r) -> r * factor} scales that one
+ * mitigation and nothing else. No mixin, no ordering fight with other mods, and anything else that
+ * registers a function still runs.
+ *
+ * <p>⚠️⚠️ <b>The factor is read when the reduction happens, not when it is registered.</b> The
+ * lambdas capture the component rather than the number, because between this event and
+ * {@code actuallyHurt} the body may have been handed an effect by something else in the sequence —
+ * a shield that broke, a retaliation that triggered. Reading late costs an attribute lookup and
+ * means the dial is honest about when it was turned.
  *
  * <p>⚠️⚠️⚠️ <b>Re-entrancy.</b> Our own damage path calls {@code hurt()} with a number an execution
  * already worked out, and that lands right back here. It is recognised by the identity of its
- * {@link DamageSource} ({@code AbilitySystemComponent#isOwnComputedHit}) and passed straight
- * through — otherwise the victim's armour would be subtracted a second time from a number it had
- * already been subtracted from, which reads as "armour is twice as good as it says".
+ * {@link DamageSource} ({@code AbilitySystemComponent#isOwnComputedHit}) and left alone — otherwise
+ * the victim's mitigations would come off a number they had already come off, which reads as
+ * "armour is twice as good as it says".
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class VanillaDamageBridge {
@@ -59,7 +72,7 @@ public final class VanillaDamageBridge {
     /**
      * ⚠️ {@link EventPriority#LOW}, so that mods which merely adjust the incoming number have said
      * their piece before the author's formula sees it. The author's formula is the last word on what
-     * a hit is worth, which is the whole point of taking it over.
+     * a hit is worth, which is the whole point of owning it.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
@@ -69,36 +82,25 @@ public final class VanillaDamageBridge {
         }
         DamageContainer container = event.getContainer();
 
-        // ⚠️ The reductions first and unconditionally on the switches, even for a hit we worked out
-        // ourselves: "my armour formula replaces Minecraft's" is a property of the BODY, and a body
-        // whose armour is ours must not have Minecraft's applied to anything.
-        if (system.takesOver(VanillaTakeover.ARMOR)) {
-            container.addModifier(DamageContainer.Reduction.ARMOR, (c, reduction) -> 0f);
-        }
-        if (system.takesOver(VanillaTakeover.ENCHANTMENT_PROTECTION)) {
-            container.addModifier(DamageContainer.Reduction.ENCHANTMENTS, (c, reduction) -> 0f);
-        }
-        if (system.takesOver(VanillaTakeover.MOB_EFFECT_RESISTANCE)) {
-            container.addModifier(DamageContainer.Reduction.MOB_EFFECTS, (c, reduction) -> 0f);
-        }
-        if (system.takesOver(VanillaTakeover.ABSORPTION)) {
-            container.addModifier(DamageContainer.Reduction.ABSORPTION, (c, reduction) -> 0f);
-        }
-        if (system.takesOver(VanillaTakeover.HURT_COOLDOWN)) {
-            // ⚠️ Zero, not "shorter". The twenty ticks are Minecraft's rate limit for Minecraft's
-            // melee; a body whose pacing comes from ability cooldowns and effect periods has its
-            // own, and two rate limits stacked means half of the second one silently does nothing.
-            container.setPostAttackInvulnerabilityTicks(0);
-        }
+        // ⚠️ The mitigations are scaled for every hit, including one we worked out ourselves: "how
+        // much of Minecraft's armour applies to me" is a property of the BODY, not of the hit.
+        scale(container, DamageContainer.Reduction.ARMOR, system, VanillaRule.ARMOR);
+        scale(container, DamageContainer.Reduction.ENCHANTMENTS, system, VanillaRule.PROTECTION);
+        scale(container, DamageContainer.Reduction.MOB_EFFECTS, system, VanillaRule.RESISTANCE);
+        scale(container, DamageContainer.Reduction.ABSORPTION, system, VanillaRule.ABSORPTION);
+        container.setPostAttackInvulnerabilityTicks(
+                Math.max(0, Math.round(system.vanillaFactor(VanillaRule.HURT_COOLDOWN))));
 
-        if (!system.takesOver(VanillaTakeover.INCOMING_DAMAGE)) {
-            return;
-        }
         if (system.isOwnComputedHit(container.getSource())) {
             return;
         }
-        container.setNewDamage(
-                system.incomingDamage(container.getSource().getEntity(), container.getNewDamage()));
+        float raw = container.getNewDamage() * system.vanillaFactor(VanillaRule.DAMAGE_TAKEN);
+        container.setNewDamage(system.incomingDamage(container.getSource().getEntity(), raw));
+    }
+
+    private static void scale(DamageContainer container, DamageContainer.Reduction reduction,
+                              AbilitySystemComponent system, VanillaRule rule) {
+        container.addModifier(reduction, (c, amount) -> amount * system.vanillaFactor(rule));
     }
 
     /**
@@ -116,30 +118,45 @@ public final class VanillaDamageBridge {
         }
     }
 
-    /** Shields, when the author's blocking ability owns blocking instead. */
+    /**
+     * How much a raised shield blocks.
+     *
+     * <p>⚠️ Scaled rather than switched off, so "your guard is worth half while you are staggered"
+     * is a debuff and not a special case. At zero the block is refused outright, which is not the
+     * same as blocking nothing: a refused block does not damage the shield and does not play the
+     * blocking reaction.
+     */
     @SubscribeEvent
     public static void onShieldBlock(LivingShieldBlockEvent event) {
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
-        if (system != null && system.isAuthority() && system.takesOver(VanillaTakeover.SHIELD)) {
+        if (system == null || !system.isAuthority()) {
+            return;
+        }
+        float factor = system.vanillaFactor(VanillaRule.SHIELD);
+        if (factor <= 0f) {
             event.setBlocked(false);
+            return;
+        }
+        if (factor != 1f) {
+            event.setBlockedDamage(event.getBlockedDamage() * factor);
         }
     }
 
     /**
-     * Healing, the same way as damage.
+     * Healing.
      *
-     * <p>⚠️ Through the same {@code es:healing} scratchpad, so an author writes one effect and it
-     * works whether the heal came from a golden apple or from their own ability.
+     * <p>⚠️ The dial first, then the effect. The dial is the cheap answer to "this body does not
+     * heal by itself"; the effect is the rich one, and it should see the number the dial left rather
+     * than a number that is about to be scaled behind its back.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onHeal(LivingHealEvent event) {
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
-        if (system == null || !system.isAuthority()
-                || !system.takesOver(VanillaTakeover.HEALING)
-                || system.isOwnComputedHeal()) {
+        if (system == null || !system.isAuthority() || system.isOwnComputedHeal()) {
             return;
         }
-        float healed = system.incomingHealing(event.getAmount());
+        float healed = system.incomingHealing(
+                event.getAmount() * system.vanillaFactor(VanillaRule.HEALING));
         if (healed <= 0f) {
             event.setCanceled(true);
             return;
@@ -148,41 +165,49 @@ public final class VanillaDamageBridge {
     }
 
     /**
-     * Knockback, scaled by {@code es:knockback_resistance}.
+     * Knockback.
      *
-     * <p>⚠️ Ours rather than Minecraft's attribute even though the two mean the same thing, because
-     * the point of the switch is that a <i>gameplay effect</i> can move it — a stance that plants
-     * you, a heavy armour buff. Minecraft's own attribute is still there and still applies; this is
-     * on top, which is why it multiplies rather than replaces.
+     * <p>⚠️ 0 is immovable, which is the opposite way round from Minecraft's own
+     * {@code KNOCKBACK_RESISTANCE} — and deliberately so: every rule in this family reads "how much
+     * of it applies to me", and one that read the other way would be the one everybody gets wrong.
+     * Minecraft's own attribute still applies; this multiplies what it left.
      */
     @SubscribeEvent
     public static void onKnockBack(LivingKnockBackEvent event) {
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
-        if (system == null || !system.isAuthority() || !system.takesOver(VanillaTakeover.KNOCKBACK)) {
+        if (system == null || !system.isAuthority()) {
             return;
         }
-        float resistance = system.attribute(AttributeSets.KNOCKBACK_RESISTANCE);
-        if (resistance >= 1f) {
+        float factor = system.vanillaFactor(VanillaRule.KNOCKBACK);
+        if (factor <= 0f) {
             event.setCanceled(true);
             return;
         }
-        event.setStrength(event.getStrength() * (1f - Math.max(0f, resistance)));
+        if (factor != 1f) {
+            event.setStrength(event.getStrength() * factor);
+        }
     }
 
     /**
      * Falling.
      *
-     * <p>⚠️ The switch turns Minecraft's fall damage <b>off</b> rather than rerouting it: the height
-     * is the input an author's own effect wants, and Minecraft's "three hearts per block over three"
-     * is one particular answer to it. The graph hears about the landing through the mover, which
-     * already knows about it; duplicating that here would give an author two places to write the
-     * same rule.
+     * <p>⚠️ Through the damage multiplier rather than by cancelling, so "feather fall" and "this
+     * body does not take fall damage" are the same dial at two settings. Zero still cancels, because
+     * a fall worth nothing should not run the rest of the sequence at all.
      */
     @SubscribeEvent
     public static void onFall(LivingFallEvent event) {
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
-        if (system != null && system.isAuthority() && system.takesOver(VanillaTakeover.FALL_DAMAGE)) {
+        if (system == null || !system.isAuthority()) {
+            return;
+        }
+        float factor = system.vanillaFactor(VanillaRule.FALL_DAMAGE);
+        if (factor <= 0f) {
             event.setCanceled(true);
+            return;
+        }
+        if (factor != 1f) {
+            event.setDamageMultiplier(event.getDamageMultiplier() * factor);
         }
     }
 
@@ -190,17 +215,16 @@ public final class VanillaDamageBridge {
      * Dying.
      *
      * <p>⚠️ Not cancellable here and not meant to be — this is the cleanup, not a veto. Unreal's
-     * equivalent is the {@code CancelAllAbilities} plus effect sweep that every project writes into
-     * its own death handler; the reason it is a switch rather than automatic is that a death
-     * animation which is itself an ability, or a curse meant to outlive the body, are real designs.
+     * equivalent is the {@code CancelAllAbilities} plus effect sweep every project writes into its
+     * own death handler; ours is off by default because a death animation that is itself an ability,
+     * or a curse meant to outlive the body, are real designs.
      */
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
-        if (system == null || !system.isAuthority() || !system.takesOver(VanillaTakeover.DEATH_CLEANUP)) {
-            return;
+        if (system != null && system.isAuthority() && system.vanillaApplies(VanillaRule.CLEAR_ON_DEATH)) {
+            system.onDied();
         }
-        system.onDied();
     }
 
     /** Used by the tests to name the same body Minecraft would. */

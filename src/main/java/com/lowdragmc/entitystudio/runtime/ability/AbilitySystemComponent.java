@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
-import com.lowdragmc.entitystudio.core.ability.VanillaTakeover;
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
@@ -98,7 +98,7 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
      */
     @Configurable(name = "es.ability_system.attribute_sets", tips = "es.ability_system.attribute_sets.tips")
     @ConfigList
-    private List<String> attributeSets = new ArrayList<>(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
+    private List<String> attributeSets = new ArrayList<>(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
 
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
@@ -113,33 +113,18 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
     @ConfigList
     private List<String> abilityRefs = new ArrayList<>();
 
-    /**
-     * Which of Minecraft's own behaviours this body's ability system owns — see
-     * {@link VanillaTakeover}, which is where the whole of that decision is documented.
-     *
-     * <p>⚠️ Stored by name and resolved lazily into {@link #takeover}: an asset naming a switch this
-     * build has not got should cost the switch, not the prefab.
-     */
-    @Configurable(name = "es.ability_system.vanilla_takeover", tips = "es.ability_system.vanilla_takeover.tips")
-    @ConfigList
-    private List<String> vanillaTakeover = new ArrayList<>();
-
-    /** {@link #vanillaTakeover}, resolved. Null until the first question is asked of it. */
-    @Nullable
-    private java.util.EnumSet<VanillaTakeover> takeover;
-
     /** Whether {@link VanillaAttributeBridge} has found a body to bridge to yet. */
     private boolean attributeBridgeInstalled;
 
     /**
-     * The effect an incoming hit is run through when {@link VanillaTakeover#INCOMING_DAMAGE} is on,
-     * or empty for the built-in one that runs nothing but the damage formula.
+     * The effect every hit on this body is run through, or empty to leave Minecraft's number as
+     * Minecraft worked it out.
      */
     @Configurable(name = "es.ability_system.incoming_damage_effect",
             tips = "es.ability_system.incoming_damage_effect.tips")
     private String incomingDamageEffect = "";
 
-    /** The same for healing, when {@link VanillaTakeover#HEALING} is on. */
+    /** The same for healing. */
     @Configurable(name = "es.ability_system.incoming_healing_effect",
             tips = "es.ability_system.incoming_healing_effect.tips")
     private String incomingHealingEffect = "";
@@ -481,41 +466,26 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         attributeBridgeInstalled = VanillaAttributeBridge.install(this);
     }
 
-    // ---- what this body takes over from Minecraft (doc 33 §18) ----
+    // ---- how much of Minecraft applies to this body (doc 33 §18) ----
 
     /**
-     * Whether this body's ability system owns {@code behaviour} rather than Minecraft.
+     * <b>How much of {@code rule}'s behaviour applies to this body right now.</b>
      *
-     * <p>⚠️ Resolved on first ask and cached: this is read inside the damage sequence, which is a
-     * hot path, and re-parsing a list of strings per hit would be a cost paid for nothing.
+     * <p>1 means "exactly as Minecraft does it", 0 means "not at all", and anything in between or
+     * beyond is what an effect made it. Read {@link VanillaRule} for why this is a number.
+     *
+     * <p>⚠️ Falls back to the rule's own default when the body has not been granted the attribute,
+     * so a prefab that never asked for the {@code es:vanilla} set behaves exactly like vanilla
+     * rather than like a body with every behaviour switched off. "I did not declare it" must never
+     * mean "it is zero".
      */
-    public boolean takesOver(VanillaTakeover behaviour) {
-        if (takeover == null) {
-            java.util.EnumSet<VanillaTakeover> resolved = java.util.EnumSet.noneOf(VanillaTakeover.class);
-            for (String name : vanillaTakeover) {
-                VanillaTakeover value = VanillaTakeover.byName(name);
-                if (value == null) {
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.warn("vanilla-takeover-" + name,
-                            "[es] this build has no vanilla behaviour called '%s' — Minecraft keeps it", name);
-                    continue;
-                }
-                resolved.add(value);
-            }
-            takeover = resolved;
-        }
-        return takeover.contains(behaviour);
+    public float vanillaFactor(VanillaRule rule) {
+        return attributes.has(rule.attribute()) ? attributes.current(rule.attribute()) : rule.defaultValue();
     }
 
-    /** What this body takes over — for a prefab built in code, and for the debugger's reading. */
-    public void setVanillaTakeover(List<VanillaTakeover> behaviours) {
-        vanillaTakeover = new ArrayList<>(
-                (behaviours == null ? List.<VanillaTakeover>of() : behaviours).stream().map(VanillaTakeover::key).toList());
-        takeover = null;
-        attributeBridgeInstalled = VanillaAttributeBridge.install(this);
-    }
-
-    public List<String> vanillaTakeover() {
-        return List.copyOf(vanillaTakeover);
+    /** Whether {@code rule} applies at all — the degenerate case, for a behaviour with no dial. */
+    public boolean vanillaApplies(VanillaRule rule) {
+        return vanillaFactor(rule) > 0f;
     }
 
     /** The effect an incoming hit is run through, or empty for the built-in damage formula. */

@@ -72,17 +72,7 @@ public class GasScenario implements UIScenario {
         });
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.CREATIVE);
-        // ⚠️⚠️⚠️ <b>Natural regeneration off, and this is a consequence of M3b-2 rather than tidiness.</b>
-        // es:health used to be a private number nothing in Minecraft could reach, so "press three
-        // times, 20 → 19 → 18 → 17" was a closed system. It is the real health bar now — and a fed
-        // player heals one every ten ticks, which is faster than this scenario presses. The second
-        // press was landing on a body that had already healed back, for ever.
-        //
-        // ⚠️ Said here rather than worked around, because it is also true for anyone running
-        // /entitystudio_example gas by hand: the example's damage is real damage now.
-        s.server("stop the player healing between presses", sc -> sc.level().getGameRules()
-                .getRule(net.minecraft.world.level.GameRules.RULE_NATURAL_REGENERATION)
-                .set(false, sc.server()));
+        // placeholder — the dial that replaces it is set once the body is worn, below
         // ⚠️ The prefab id is read on the client side and closed over: a ServerContext has no
         // handle on what the build step put in the scenario's bag.
         s.step("remember what to wear", ctx -> ctx.put("es.gas.prefab", built(ctx).prefab().toString()));
@@ -94,6 +84,23 @@ public class GasScenario implements UIScenario {
             AbilitySystemComponent system = serverSystem(ctx);
             var built = built(ctx);
             return system != null && built != null && system.abilityNamed(built.abilityRef()) != null;
+        });
+        // ⚠️⚠️⚠️ <b>Stop the body healing itself, and do it with the framework's own dial.</b>
+        // es:health used to be a private number nothing in Minecraft could reach, so "press three
+        // times, 20 → 19 → 18 → 17" was a closed system. It is the real health bar now, and a fed
+        // player heals one every ten ticks — faster than this scenario presses, so the second press
+        // was landing on a body that had already healed back, for ever.
+        //
+        // ⚠️ es:vanilla_healing rather than /gamerule naturalRegeneration: the gamerule is a
+        // property of the WORLD and this is a property of one body. It is also the thing the layer
+        // is for, so the scenario exercises it rather than working around it.
+        s.server("turn this body's healing dial off", sc -> {
+            AbilitySystemComponent system = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems
+                    .of(sc.player());
+            if (system != null) {
+                system.attributes().setBase(
+                        com.lowdragmc.entitystudio.core.ability.VanillaRule.HEALING.attribute(), 0f);
+            }
         });
         s.check("full health to begin with", ctx -> {
             AbilitySystemComponent system = serverSystem(ctx);

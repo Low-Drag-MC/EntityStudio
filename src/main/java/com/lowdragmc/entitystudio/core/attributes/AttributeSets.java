@@ -64,6 +64,18 @@ public final class AttributeSets {
     public static final String VITALS = "es:vitals";
     /** The set anything that fights has. */
     public static final String COMBAT = "es:combat";
+    /**
+     * <b>How much of each of Minecraft's own behaviours applies to this body</b> — see
+     * {@link com.lowdragmc.entitystudio.core.ability.VanillaRule}, which is where the whole of that
+     * idea is documented.
+     *
+     * <p>⚠️ Granted by default, and that costs nothing: every one of them defaults to "exactly as
+     * Minecraft does it", so a body that has an ability system and says nothing behaves like a body
+     * that has none. What it buys is that an effect can move any of them without the author having
+     * to have predicted, when they built the prefab, that they would one day want a brittle debuff.
+     */
+    public static final String VANILLA =
+            com.lowdragmc.entitystudio.core.ability.VanillaRule.SET;
 
     private static final Map<String, AttributeSetDef> DEFS = new ConcurrentHashMap<>();
 
@@ -87,6 +99,9 @@ public final class AttributeSets {
                 AttributeDef.atLeast(MOVE_SPEED, 4.3f, 0f),
                 AttributeDef.meta(DAMAGE),
                 AttributeDef.meta(HEALING)));
+        define(AttributeSetDef.of(VANILLA,
+                com.lowdragmc.entitystudio.core.ability.VanillaRule.defs()
+                        .toArray(AttributeDef[]::new)));
     }
 
     private AttributeSets() {

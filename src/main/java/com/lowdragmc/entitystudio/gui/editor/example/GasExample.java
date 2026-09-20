@@ -168,7 +168,12 @@ public final class GasExample {
 
         ESObject root = new ESObject(name);
         AbilitySystemComponent system = new AbilitySystemComponent();
-        system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
+        // ⚠️ es:vanilla as well, which is how much of each of Minecraft's own behaviours applies to
+        // this body. Every one of them defaults to "exactly as Minecraft does it", so granting the
+        // set changes nothing on its own — what it buys is that the demo (and anyone reading it) can
+        // turn one: es:vanilla_healing to zero stops a fed player healing the demo's damage back
+        // faster than they can press the key, without a gamerule that changes the whole world.
+        system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
         system.setAbilityRefs(List.of(abilityRef, poisonAbilityRef));
         root.addComponent(system);
 

@@ -329,8 +329,12 @@ public class ClientCommands {
                         + "deep. Both abilities are assets: open GasSwing or GasEnvenom in the "
                         + "editor and the graph you see IS the ability. NOTE: es:health is the real "
                         + "health bar now, so a fed body heals the damage back within a few seconds "
-                        + "- /gamerule naturalRegeneration false if you want the numbers to sit "
-                        + "still while you read them";
+                        + "- set the es:vanilla_healing attribute to 0 on the body (or /gamerule "
+                        + "naturalRegeneration false) if you want the numbers to sit still while "
+                        + "you read them. Every one of Minecraft's own behaviours is an attribute "
+                        + "like that: es:vanilla_armor, es:vanilla_resistance, es:hurt_cooldown_ticks "
+                        + "and the rest, 1 as Minecraft does it and 0 not at all - and because they "
+                        + "are attributes, an effect can turn one for ten seconds and give it back";
             } else if (which == Which.SWORD_STRAFE) {
                 // not oriented to its movement: the body stops turning to face its travel and stays on
                 // the camera — which is what makes the character strafe, and what gives Orientation
