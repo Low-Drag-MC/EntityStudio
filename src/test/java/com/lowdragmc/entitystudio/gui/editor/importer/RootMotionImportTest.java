@@ -31,6 +31,16 @@ class RootMotionImportTest {
 
     /** Root translates (0,0,0) → (0,1,2) and yaws 0 → 90° over one second; Child just hangs off it. */
     private Path writeWalkingGltf() throws IOException {
+        return writeWalkingGltf(0f);
+    }
+
+    /**
+     * The same walk, with the root's rotation starting at {@code restYaw} radians instead of at
+     * identity — a rig whose root carries a rest heading, which is what almost every real one does
+     * and what the identity-rooted fixture cannot tell apart from a split that throws that heading
+     * away.
+     */
+    private Path writeWalkingGltf(float restYaw) throws IOException {
         ByteBuffer buffer = ByteBuffer.allocate(296).order(ByteOrder.LITTLE_ENDIAN);
         // positions @0
         buffer.putFloat(0).putFloat(0).putFloat(0);
@@ -58,10 +68,10 @@ class RootMotionImportTest {
         // root translation @240: the walk — plus a vertical bob that must NOT be extracted
         buffer.putFloat(0).putFloat(0).putFloat(0);
         buffer.putFloat(0).putFloat(1).putFloat(2);
-        // root rotation @264: identity -> yaw 90°
-        float s = (float) Math.sin(Math.PI / 4), c = (float) Math.cos(Math.PI / 4);
-        buffer.putFloat(0).putFloat(0).putFloat(0).putFloat(1);
-        buffer.putFloat(0).putFloat(s).putFloat(0).putFloat(c);
+        // root rotation @264: restYaw -> restYaw + 90°
+        float from = restYaw * 0.5f, to = (restYaw + (float) Math.PI / 2f) * 0.5f;
+        buffer.putFloat(0).putFloat((float) Math.sin(from)).putFloat(0).putFloat((float) Math.cos(from));
+        buffer.putFloat(0).putFloat((float) Math.sin(to)).putFloat(0).putFloat((float) Math.cos(to));
 
         String b64 = Base64.getEncoder().encodeToString(buffer.array());
         String json = """
@@ -121,7 +131,11 @@ class RootMotionImportTest {
     }
 
     private ImportResult importWith(boolean extract) throws IOException {
-        ImportResult result = new GltfImporter().importModel(writeWalkingGltf().toFile(),
+        return importWith(extract, 0f);
+    }
+
+    private ImportResult importWith(boolean extract, float restYaw) throws IOException {
+        ImportResult result = new GltfImporter().importModel(writeWalkingGltf(restYaw).toFile(),
                 // no bake (keeps the math readable) and no loop: a looping clip sampled at exactly
                 // its duration wraps back to key 0, which would silently read as "no travel"
                 new ImportSettings(1f, false, true, false, extract, 0f));
@@ -150,15 +164,18 @@ class RootMotionImportTest {
         Vector3f end = motion.samplePosition(1f, new Vector3f());
         assertEquals(2f, end.z, EPS);
         assertEquals(0f, end.y, EPS, "the curve holds exactly what left the pose: horizontal only");
-        assertNull(motion.rotation(), "yaw extraction is not wired yet (see extractRootMotion)");
+        // and the heading left with it: 90° over the second, as the fixture turns
+        assertNotNull(motion.rotation(), "a root that turns must produce a heading curve");
+        assertEquals(Math.PI / 2, motion.deltaYawBetween(0f, 1f, false), 1e-3,
+                "the whole 90 degrees is travel, not pose");
 
-        // ...and the pose left behind stays on the spot, keeping the vertical bob and the rotation
+        // ...and the pose left behind stays on the spot, keeping the vertical bob and losing the turn
         int root = result.skeleton().indexOf("Root");
         LocalPose pose = poseAt(result, clip, 1f);
         assertEquals(0f, pose.tz(root), EPS, "horizontal travel was removed from the pose");
         assertEquals(0f, pose.tx(root), EPS);
         assertEquals(1f, pose.ty(root), EPS, "vertical motion is pose, not travel — it stays");
-        assertEquals(Math.sin(Math.PI / 4), pose.ry(root), 1e-3, "the turn stays in the pose");
+        assertEquals(0f, pose.ry(root), 1e-3, "and the turn went with the travel, not the pose");
     }
 
     /** Pose + lifted curve must reconstruct the original, which is what "keep in pose" replays. */
@@ -176,6 +193,91 @@ class RootMotionImportTest {
             assertEquals(t, pose.ty(root), EPS, "bob at t=" + t);
             assertEquals(0f, pose.tz(root), EPS, "pose never travels at t=" + t);
         }
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The rotational half of the same rule, and the one the old note said could not be
+     * done safely.</b>
+     *
+     * <p>The split is {@code Q = twist · swing}: the heading leaves, the lean stays, and applying
+     * the heading back on top of the pose has to give the original rotation at every key. Getting
+     * it wrong in the obvious direction — lifting the <b>absolute</b> twist instead of leaving the
+     * rig's rest heading in the pose — passes the "the curve holds 90 degrees" assertion above and
+     * breaks every frame of every clip on a rig whose root does not start at identity.
+     *
+     * <p>⚠️ The pose is asserted to hold <b>no</b> heading of its own at any key, which is what
+     * "the heading left" means, and the reconstruction is asserted separately so that a split which
+     * threw the lean away as well would still be caught.
+     *
+     * <p>⚠️⚠️ The original is the <b>same file imported with extraction off</b>, not a formula.
+     * The first version of this test computed it as {@code 90° · t} and failed at t=0.25 by four
+     * percent — because quaternion keys are sampled by <b>nlerp</b>, which is not constant angular
+     * velocity, so the animation's own yaw at a quarter of the way through is 21.6° and not 22.5°.
+     * A split can only be checked against what the clip actually does.
+     */
+    @Test
+    void theHeadingLeavesThePoseAndPutsItBackExactly() throws IOException {
+        ImportResult lifted = importWith(true);
+        ImportResult untouched = importWith(false);
+        Clip liftedClip = lifted.clips().get(0);
+        Clip originalClip = untouched.clips().get(0);
+        RootMotionTrack motion = liftedClip.rootMotion();
+        assertNotNull(motion);
+        assertNull(originalClip.rootMotion(), "the control must really have kept everything");
+        int root = lifted.skeleton().indexOf("Root");
+
+        for (float t = 0f; t <= 1f; t += 0.25f) {
+            float original = yawOf(poseAt(untouched, originalClip, t), root);
+            float left = yawOf(poseAt(lifted, liftedClip, t), root);
+            float travelled = motion.deltaYawBetween(0f, t, false);
+
+            assertEquals(0f, left, 1e-3f, "the pose keeps no heading of its own at t=" + t);
+            assertEquals(original, travelled + left, 1e-3f,
+                    "pose and curve together must rebuild the original turn at t=" + t);
+        }
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A rig whose root carries a rest heading keeps it.</b>
+     *
+     * <p>This is the assertion the identity-rooted fixture above <b>cannot</b> make, and finding
+     * that out is the reason it exists: dropping the {@code twist₀} factor — lifting the absolute
+     * heading instead of the heading <i>relative to where the rig starts</i> — leaves every other
+     * test in this file green, because a root that starts at identity has a {@code twist₀} of
+     * identity and multiplying by it changes nothing.
+     *
+     * <p>On a real rig the same mistake rotates the whole character by its rest heading on frame
+     * one, for every clip, for ever. The old note in {@code RootMotionTrack} called that "visibly
+     * breaks the pose" and is why the extraction was left undone.
+     */
+    @Test
+    void aRootWithARestHeadingKeepsItInThePose() throws IOException {
+        float restYaw = (float) Math.toRadians(30);
+        ImportResult lifted = importWith(true, restYaw);
+        ImportResult untouched = importWith(false, restYaw);
+        Clip liftedClip = lifted.clips().get(0);
+        Clip originalClip = untouched.clips().get(0);
+        RootMotionTrack motion = liftedClip.rootMotion();
+        assertNotNull(motion);
+        int root = lifted.skeleton().indexOf("Root");
+
+        assertEquals(restYaw, yawOf(poseAt(lifted, liftedClip, 0f), root), 1e-3f,
+                "the rig's own rest heading stays in the pose — it is not travel");
+        assertEquals(0f, motion.deltaYawBetween(0f, 0f, false), 1e-4f,
+                "and the curve starts from no turn at all");
+
+        for (float t = 0f; t <= 1f; t += 0.25f) {
+            float original = yawOf(poseAt(untouched, originalClip, t), root);
+            float left = yawOf(poseAt(lifted, liftedClip, t), root);
+            assertEquals(restYaw, left, 1e-3f, "the pose holds the rest heading and no more, t=" + t);
+            assertEquals(original, motion.deltaYawBetween(0f, t, false) + left, 1e-3f,
+                    "pose and curve rebuild the original at t=" + t);
+        }
+    }
+
+    /** The yaw a pose's root is holding, through the same extraction the movers use. */
+    private static float yawOf(LocalPose pose, int joint) {
+        return RootMotionTrack.yawOf(pose.rx(joint), pose.ry(joint), pose.rz(joint), pose.rw(joint));
     }
 
     @Test

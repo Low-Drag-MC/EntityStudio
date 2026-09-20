@@ -1056,7 +1056,134 @@ public final class GltfImporter implements ModelImporter {
                     new Track(rootJoint, TrackPath.TRANSLATION, translation.interp(), times, inPlace));
             return new RootMotionTrack(
                     new Track(rootJoint, TrackPath.TRANSLATION, translation.interp(), times, travel),
+                    extractHeading(clipName, tracks, rootJoint, toModel),
                     duration);
+        }
+
+        /**
+         * <b>The heading, lifted out of the root's rotation</b> — the rotational half of what
+         * {@link #extractRootMotion} does to the translation, and doc 05's open question closed.
+         *
+         * <h2>Why it is a swing–twist split and not "read the Y euler"</h2>
+         *
+         * <p>A root rotation is not only a heading: an animator leans the hips, and that lean has to
+         * <b>stay in the pose</b> exactly as the vertical translation does. What leaves is the turn
+         * about the <b>model's</b> up axis, which is not the joint's local Y — a Mixamo rig hangs its
+         * Hips under a Z-up Armature, and splitting about the joint's own Y would take the rig's rest
+         * offset with it and visibly break every frame.
+         *
+         * <p>So the same basis the translation uses does the work here:
+         *
+         * <pre>{@code
+         * Q      = parentRotation · qLocal          // the root's rotation in MODEL space
+         * twist  = normalize(0, Q.y, 0, Q.w)        // its component about model +Y
+         * swing  = twist⁻¹ · Q                      // everything else: the lean, the tilt
+         * }</pre>
+         *
+         * <p>and the two halves are handed out as {@code Q = twist · swing} — the heading applied
+         * <i>outermost</i>, which is what makes the split reconstructible:
+         *
+         * <ul>
+         *   <li>the <b>lifted curve</b> gets {@code twist}, and {@code RootMotionTrack.deltaYawBetween}
+         *       takes differences of it, so whatever rest heading the rig carries cancels out;</li>
+         *   <li>the <b>pose</b> gets {@code twist₀ · swing}, so at t=0 it is exactly the original
+         *       rotation and the rest offset is untouched. Dropping that {@code twist₀} is the
+         *       "visibly breaks the pose" the old note warned about, and it is one factor.</li>
+         * </ul>
+         *
+         * <p>⚠️ <b>A clip that does not turn produces no track at all</b>, which keeps every asset
+         * already imported byte-identical and keeps {@code hasRootMotion} meaning what it meant.
+         *
+         * @param toModel the root joint's parent's bind-pose model matrix — the same one the
+         *                translation is lifted through, so the two halves cannot disagree about
+         *                which way is up
+         * @return the heading curve, or null when this clip has no root rotation or never turns
+         */
+        @Nullable
+        Track extractHeading(String clipName, List<Track> tracks, String rootJoint, Matrix4f toModel) {
+            int rotationIndex = -1;
+            for (int i = 0; i < tracks.size(); i++) {
+                Track track = tracks.get(i);
+                if (track.jointName().equals(rootJoint) && track.path() == TrackPath.ROTATION) {
+                    rotationIndex = i;
+                }
+            }
+            if (rotationIndex < 0) {
+                return null;   // the root never turns
+            }
+            Track rotation = tracks.get(rotationIndex);
+            if (rotation.interp() == Interpolation.CUBIC) {
+                // the same reason the translation bails: splitting a cubic means splitting its
+                // tangents, and mangling them silently is worse than leaving the turn in the pose
+                issues.add(ImportIssue.warning("root_motion_cubic", "'" + clipName
+                        + "': root joint rotates with CUBIC keys; its heading is left in the pose."));
+                return null;
+            }
+
+            Quaternionf parentRot = toModel.getNormalizedRotation(new Quaternionf());
+            Quaternionf parentInv = new Quaternionf(parentRot).conjugate();
+            float[] times = rotation.copyTimes();
+            float[] local = rotation.copyValues();
+            float[] lifted = new float[local.length];
+            float[] inPose = new float[local.length];
+
+            Quaternionf model = new Quaternionf();
+            Quaternionf twist = new Quaternionf();
+            Quaternionf swing = new Quaternionf();
+            Quaternionf firstTwist = null;
+            boolean turns = false;
+            for (int k = 0; k < times.length; k++) {
+                int base = k * 4;
+                model.set(local[base], local[base + 1], local[base + 2], local[base + 3]);
+                parentRot.mul(model, model);                 // into model space
+                twistAboutUp(model, twist);
+                // swing = twist⁻¹ · Q, so that Q = twist · swing
+                swing.set(twist).conjugate().mul(model);
+                if (firstTwist == null) {
+                    firstTwist = new Quaternionf(twist);
+                } else if (!turns) {
+                    // ⚠️ dot rather than component compare: q and −q are the same rotation, and an
+                    // exporter is free to flip the sign between keys.
+                    turns = Math.abs(twist.dot(firstTwist)) < 1f - 1e-6f;
+                }
+                lifted[base] = twist.x;
+                lifted[base + 1] = twist.y;
+                lifted[base + 2] = twist.z;
+                lifted[base + 3] = twist.w;
+                // the pose keeps the lean, and the rig's own rest heading with it
+                Quaternionf posed = new Quaternionf(firstTwist).mul(swing);
+                parentInv.mul(posed, posed);                 // back into the joint's local space
+                inPose[base] = posed.x;
+                inPose[base + 1] = posed.y;
+                inPose[base + 2] = posed.z;
+                inPose[base + 3] = posed.w;
+            }
+            if (!turns) {
+                return null;   // nothing to lift; the pose keeps what it already had
+            }
+            tracks.set(rotationIndex,
+                    new Track(rootJoint, TrackPath.ROTATION, rotation.interp(), times, inPose));
+            return new Track(rootJoint, TrackPath.ROTATION, rotation.interp(), times, lifted);
+        }
+
+        /**
+         * The component of {@code q} about the model's up axis, normalized — the standard
+         * swing–twist projection, with +Y as the axis.
+         *
+         * <p>⚠️ The degenerate case is real: a rotation of exactly 180° about a horizontal axis has
+         * {@code y} and {@code w} both zero, and normalizing that is a division by nothing. Identity
+         * is the right answer there — such a rotation has no heading component — and it is what
+         * every implementation of this returns.
+         */
+        private static void twistAboutUp(Quaternionf q, Quaternionf out) {
+            float y = q.y;
+            float w = q.w;
+            float length = (float) Math.sqrt(y * y + w * w);
+            if (length < 1e-6f) {
+                out.set(0f, 0f, 0f, 1f);
+                return;
+            }
+            out.set(0f, y / length, 0f, w / length);
         }
 
         /** Bind-pose model matrix of the root motion joint's parent — identity when it has none. */
