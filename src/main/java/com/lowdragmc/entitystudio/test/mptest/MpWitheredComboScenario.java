@@ -443,6 +443,12 @@ public class MpWitheredComboScenario implements MPScenario {
                     var blueprint = EsMpClient.blueprintOf(ctx, EsMpStage.DRIVER_NAME);
                     return blueprint != null && blueprint.montages().instances().isEmpty();
                 })
+                // ⚠️ W re-asserted after the waits. A held key is an override that survives, but
+                // `player.input` is an object vanilla owns and a wait that runs for seconds is long
+                // enough for it to have been replaced — measured, the server had the body at a dead
+                // stop with W supposedly down. Re-pressing costs nothing and makes the window this
+                // measures the one it claims to.
+                .step("W again, to be sure", EsMpClient::holdForward)
                 // long enough for the walking mode to have taken the body back over
                 .settleMs(600));
         s.server("what the light cost, and whether the walk came back", sc -> {
@@ -451,6 +457,10 @@ public class MpWitheredComboScenario implements MPScenario {
             speedAfterLight = mover == null ? Double.NaN : mover.horizontalSpeed();
             sc.log("a light taken at a walk cost " + lightCorrections
                     + " correction(s), and the body is now going " + speedAfterLight + " b/s");
+            // ⚠️ The whole state, not just the number: "it is going 2.75" and "it is going 2.75
+            // because something zeroed it a tick ago and it is climbing again" are different
+            // findings, and only the second says what to fix.
+            sc.log("SERVER after the light: " + MoveDebug.terms(mover));
         });
         s.client(EsMpStage.DRIVER, "hands off", b -> b.step("release", EsMpClient::release));
 

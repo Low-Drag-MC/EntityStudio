@@ -63,6 +63,26 @@ public class MontageMoverGameTest {
         return rootMotionClip("retreat", -4f);
     }
 
+    /**
+     * A 1 s clip that lunges four blocks out and comes all the way back, in <b>one</b> segment.
+     *
+     * <p>⚠️ One segment and one section on purpose: a dodge that steps back at the end does it
+     * inside its own clip, not in a separate section, so the section clamp — which is what stops a
+     * move walking into the <i>next</i> stage's opening — has nothing to say about it. This is the
+     * shape a player described as "翻滚完会往回闪现一小段".
+     */
+    private static Clip outAndBack(String name, float dx) {
+        var travel = new com.lowdragmc.entitystudio.core.clip.Track("root",
+                com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
+                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                new float[]{0f, 0.5f, 1f},
+                new float[]{0f, 0f, 0f, dx, 0f, 0f, 0f, 0f, 0f});
+        return new Clip(name, 1f, false, new com.lowdragmc.entitystudio.core.clip.Track[0],
+                Clip.NO_NOTIFIES,
+                new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f))
+                .withRootMotionEnabled(true);
+    }
+
     /** Two sections, a lunge then a retreat, not linked: what a dodge with a forward and a back section is. */
     private static Montage lungeThenRetreat(Clip lunge, Clip retreat) {
         return new Montage("lunge_then_retreat", Montage.DEFAULT_GROUP,
@@ -706,6 +726,72 @@ public class MontageMoverGameTest {
         receiveAndTick(mover, new MoveIntent(17));
         receiveAndTick(mover, new MoveIntent(18));
         assertEq(helper, "and the body stops being carried", 0f, (float) (pigOf.getX() - atCancel), 0.05f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A montage that is CUT stops carrying the body at the cut.</b>
+     *
+     * <p>The last piece of the reported "hf_man 按住方向键，翻滚完会往回闪现一小段再继续走". The
+     * travel is deliberately not scaled by the montage's weight while it blends out, so between the
+     * cut and the blend-out finishing the body went on receiving the clip's motion at <b>full
+     * strength while the animation faded</b>. A dodge that ends by stepping back — which this clip
+     * is, out and back inside one segment — therefore played exactly that step back into a body
+     * whose player had already gone back to walking. The animation nobody saw; the displacement
+     * everybody did.
+     *
+     * <p>⚠️ Cut at the FAR point, which is the whole test: everything after the cut in this clip is
+     * backwards, so "did the cut take" and "did the body come back" are the same measurement.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageCutPartWayThroughLeavesTheBodyWhereItWasCut(GameTestHelper helper) {
+        Clip there = outAndBack("out_and_back", 4f);
+        Montage montage = ESGameTestHelpers.montageOf("dodge_montage", there);
+        var component = onAMovingPig(helper, there, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        double x0 = pigOf.getX();
+
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
+        assertTrue(helper, "the montage started", id > 0);
+        // half the clip: out at full speed, and about to come back
+        for (int i = 0; i < 10; i++) {
+            frameThenTick(pigOf);
+        }
+        double atTheFarPoint = pigOf.getX();
+        assertTrue(helper, "it lunged out first: " + (atTheFarPoint - x0), atTheFarPoint - x0 < -1.0);
+
+        // cut it, the way a cancel window does
+        assertTrue(helper, "the montage is cut", component.montages().stopInstance(id, 0.25f));
+        // ⚠️⚠️ ONE tick, and the travel must already be gone. The latency is the measurement: the
+        // clip returns four blocks in half a second, so every tick the cut is late is four tenths
+        // of a block of backwards travel handed to a body whose player is walking forward. A cut
+        // that lands two or three ticks late is exactly the "往回闪现一小段" that was reported.
+        frameThenTick(pigOf);
+        assertTrue(helper, "the travel went with the cut, not with the blend-out: "
+                        + mover.state().layered.moves(),
+                mover.state().layered.moves().isEmpty());
+        for (int i = 0; i < 12; i++) {
+            frameThenTick(pigOf);
+        }
+        /*
+         * ⚠️⚠️ ONE TICK of the clip's travel, and the bound is the point.
+         *
+         * This clip returns four blocks in half a second, so a tick of it is 0.4. That one tick is
+         * structural: the mover solves early in the tick and the montage is cut later in the same
+         * one, during the animation update, so the travel for the tick the cut lands on has already
+         * been applied. Everything after it must not be.
+         *
+         * ⭐ What this caught was much bigger than a tick. {@code LayeredMoveGroup.cancel} removed
+         * the move without collecting its {@link FinishVelocity} — only the natural-expiry path did
+         * — so a cut montage left the body carrying the clip's last velocity and COASTING on it:
+         * measured at 1.0 blocks backwards, which is v²/2a for eight blocks a second against the
+         * walk's braking. {@code MontageRootMotionMove}'s constructor sets {@code finish.stop()}
+         * precisely so "a lunge ends where it lands, it does not slide on at the speed of its last
+         * frame", and on the cancel path that instruction was being dropped on the floor.
+         */
+        assertTrue(helper, "the body slid on past the cut: " + (pigOf.getX() - atTheFarPoint),
+                Math.abs(pigOf.getX() - atTheFarPoint) <= 0.45);
         helper.succeed();
     }
 

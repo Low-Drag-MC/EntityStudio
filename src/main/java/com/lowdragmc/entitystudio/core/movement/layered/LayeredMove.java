@@ -76,6 +76,21 @@ public abstract class LayeredMove {
     public float elapsed;
 
     /**
+     * <b>Somebody has asked for this move to end</b> — Unreal's {@code CancelMovesByTag}, whose own
+     * description is "schedule matching layered moves to be cancelled ASAP".
+     *
+     * <p>A mark rather than a removal, so that a move only ever leaves the group through
+     * {@code LayeredMoveGroup.flush} — see {@code LayeredMoveGroup.queued} for what having two ways
+     * out cost.
+     *
+     * <p>⚠️ Transient, and not on the wire: a cancel reaches the other end as the request that
+     * caused it, on the tick it names, and that request is replayed. A mark copied into a snapshot
+     * would be a second, silent channel for the same decision — and a move restored mid-cancel is
+     * simply one the next request cancels again.
+     */
+    public transient boolean cancelRequested;
+
+    /**
      * What velocity this move leaves behind on the tick it ends — see {@link FinishVelocity}.
      *
      * <p>Default {@code MAINTAIN}: the body keeps whatever the move was producing and the mode takes

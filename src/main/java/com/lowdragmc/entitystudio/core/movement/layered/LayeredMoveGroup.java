@@ -59,15 +59,53 @@ public final class LayeredMoveGroup {
     private final ESStateBytes payload = new ESStateBytes(32);
 
     public boolean isEmpty() {
-        return moves.isEmpty();
+        return size() == 0;
     }
 
     public int size() {
-        return moves.size();
+        int live = queued.size();
+        for (int i = 0; i < moves.size(); i++) {
+            if (!moves.get(i).cancelRequested) {
+                live++;
+            }
+        }
+        return live;
     }
 
+    /**
+     * <b>The moves this group is carrying</b>: running, or queued and about to be.
+     *
+     * <p>⚠️⚠️ Neither the queue nor the cancel mark is a second kind of move — both are how "one
+     * door in and one door out" is implemented (see {@link #add} and {@link #flush}). Somebody who
+     * queued a move and asks the next instant whether it is there is asking about their move, not
+     * about which side of a flush it happens to be on; somebody who cancelled one and asks the same
+     * question must not be told it is still running. Getting the second half wrong swapped a
+     * re-anchored montage for the one it replaced, for a tick.
+     *
+     * <p>The generate loop is the one caller that wants the running list alone, and it reads the
+     * field directly — after the flush, when the two are the same thing.
+     */
     public List<LayeredMove> moves() {
-        return moves;
+        if (queued.isEmpty() && !anyCancelled()) {
+            return moves;
+        }
+        List<LayeredMove> all = new java.util.ArrayList<>(size());
+        for (int i = 0; i < moves.size(); i++) {
+            if (!moves.get(i).cancelRequested) {
+                all.add(moves.get(i));
+            }
+        }
+        all.addAll(queued);
+        return all;
+    }
+
+    private boolean anyCancelled() {
+        for (int i = 0; i < moves.size(); i++) {
+            if (moves.get(i).cancelRequested) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -81,20 +119,52 @@ public final class LayeredMoveGroup {
      * @return false when the group was full and the move was refused
      */
     public boolean add(LayeredMove move) {
-        if (moves.size() >= MAX_MOVES) {
+        if (size() >= MAX_MOVES) {
             return false;
         }
-        moves.add(move);
+        queued.add(move);
         return true;
     }
 
+    /**
+     * Waiting to join {@link #moves} at the next flush — Unreal's {@code QueuedMoves}.
+     *
+     * <p>⭐⭐⭐ <b>One door in and one door out.</b> Unreal admits and retires layered moves in a
+     * single place, {@code FlushMoveArrays} — "clears out any finished or invalid active moves and
+     * adds any queued moves to the active moves" — and cancelling there only marks
+     * ({@code CancelMovesByTag}: "schedule matching layered moves to be cancelled ASAP"). Ours had
+     * two doors out, and only one of them did the work a move needs on its way through: the expiry
+     * sweep collected the move's {@link FinishVelocity}, and {@code cancel} just removed it. So a
+     * montage that was <b>cut</b> — which is every dodge ended in its own cancel window and every
+     * attack cut by the next — left the body carrying the clip's last velocity and coasting on it,
+     * a full block of backwards travel on a dodge whose tail steps back. Reported as "翻滚完会往回闪
+     * 现一小段".
+     *
+     * <p>⚠️ The fix is not "make both doors remember": it is to have one. Everything that must
+     * happen to a move as it ends happens in {@link #flush}, and nothing else may take a move out
+     * of {@link #moves}.
+     */
+    private final List<LayeredMove> queued = new java.util.ArrayList<>(2);
+
     public void clear() {
         moves.clear();
+        queued.clear();
     }
 
     /** Ends every move of a kind. What a cancel is. */
     public boolean cancel(LayeredMoveType<?> type) {
-        return moves.removeIf(move -> move.type() == type);
+        // ⚠️ A move that has not started yet simply goes: it produced nothing, so it has nothing to
+        // leave behind, and running it through the flush would hand the body a finish velocity for
+        // a move that never moved it.
+        boolean any = queued.removeIf(move -> move.type() == type);
+        for (int i = 0; i < moves.size(); i++) {
+            LayeredMove move = moves.get(i);
+            if (move.type() == type && !move.cancelRequested) {
+                move.cancelRequested = true;
+                any = true;
+            }
+        }
+        return any;
     }
 
     /**
@@ -112,7 +182,17 @@ public final class LayeredMoveGroup {
      * question being asked is "is what I queued still the thing running".
      */
     public boolean cancel(LayeredMove move) {
-        return move != null && moves.remove(move);
+        if (move == null || move.cancelRequested) {
+            return false;
+        }
+        if (queued.remove(move)) {
+            return true;   // never started: nothing ran, so nothing is left behind
+        }
+        if (!moves.contains(move)) {
+            return false;
+        }
+        move.cancelRequested = true;
+        return true;
     }
 
     /**
@@ -127,16 +207,7 @@ public final class LayeredMoveGroup {
      */
     public MoveMixMode generate(MoveState state, MoveInput input, MoveEnv env,
                                 MoveSettings settings, ProposedMove out) {
-        moves.removeIf(move -> {
-            // ⚠️ With the frame, not without: a move whose ending is a rule rather than a duration
-            // is being asked before anything has generated this tick, so its own cached view of the
-            // world is last tick's. See LayeredMove.isFinished(state, input, env, settings).
-            if (!move.isFinished(state, input, env, settings)) {
-                return false;
-            }
-            gatherFinishVelocity(move);
-            return true;
-        });
+        flush(state, input, env, settings);
         if (moves.isEmpty()) {
             return null;
         }
@@ -266,6 +337,37 @@ public final class LayeredMoveGroup {
      * merely added to it does not get to overrule that. Two overriding moves finishing on the same
      * tick is the one case with no good answer; Unreal logs and takes the last, so we do.
      */
+    /**
+     * ⭐⭐⭐ <b>The one place a layered move joins this group or leaves it</b> — Unreal's
+     * {@code FlushMoveArrays}, "clears out any finished or invalid active moves and adds any queued
+     * moves to the active moves".
+     *
+     * <p>Retire first, admit second, and the order is Unreal's: a move queued on the same tick that
+     * another ended is a replacement, and admitting it before the old one had left would have the
+     * two overlap for the slice they were never meant to share.
+     *
+     * <p>⚠️ Everything a move needs on its way out happens here and only here. It used to happen in
+     * two places that had to agree — and they did not: {@code cancel} removed the move itself and
+     * did not collect its {@link FinishVelocity}, so a <b>cut</b> montage left the body coasting on
+     * the clip's last velocity. See {@link #queued}.
+     */
+    private void flush(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings) {
+        moves.removeIf(move -> {
+            // ⚠️ With the frame, not without: a move whose ending is a rule rather than a duration
+            // is being asked before anything has generated this tick, so its own cached view of the
+            // world is last tick's. See LayeredMove.isFinished(state, input, env, settings).
+            if (!move.cancelRequested && !move.isFinished(state, input, env, settings)) {
+                return false;
+            }
+            gatherFinishVelocity(move);
+            return true;
+        });
+        if (!queued.isEmpty()) {
+            moves.addAll(queued);
+            queued.clear();
+        }
+    }
+
     private void gatherFinishVelocity(LayeredMove move) {
         FinishVelocity finish = move.finish;
         switch (finish.mode) {
@@ -357,8 +459,14 @@ public final class LayeredMoveGroup {
      */
     public void copyFrom(LayeredMoveGroup other) {
         moves.clear();
-        for (int i = 0; i < other.moves.size(); i++) {
-            moves.add(other.moves.get(i).copy());
+        queued.clear();
+        // ⚠️ From the SET, not from the running list: a move queued and not yet flushed is one this
+        // group is carrying, and a snapshot that skipped it would lose every move made between a
+        // tick's solve and the next one. Landing them all as active is right too — the copy is the
+        // state as of a tick boundary, which is the moment a flush would have admitted them.
+        List<LayeredMove> all = other.moves();
+        for (int i = 0; i < all.size(); i++) {
+            moves.add(all.get(i).copy());
         }
         resetResidual();
     }
@@ -371,9 +479,13 @@ public final class LayeredMoveGroup {
      * receiver which lacks a kind can skip exactly that move rather than losing the rest of them.
      */
     public void write(ESStateOut out) {
-        out.varInt(moves.size());
-        for (int i = 0; i < moves.size(); i++) {
-            LayeredMove move = moves.get(i);
+        // ⚠️ The SET, queued included and cancelled excluded — see moves(). What goes on the wire
+        // is what this group is carrying, not which side of a flush each move is on: a receiver
+        // has no flush of its own to run and a move left out here is one it never hears about.
+        List<LayeredMove> all = moves();
+        out.varInt(all.size());
+        for (int i = 0; i < all.size(); i++) {
+            LayeredMove move = all.get(i);
             out.varInt(move.type().index());
             writePayload(move, out);
         }
@@ -381,6 +493,7 @@ public final class LayeredMoveGroup {
 
     public void read(ESStateIn in) {
         moves.clear();
+        queued.clear();
         int count = in.varInt();
         for (int i = 0; i < count; i++) {
             int index = in.varInt();
@@ -403,9 +516,10 @@ public final class LayeredMoveGroup {
 
     /** The id form, for a save that may be opened by a build with a different set of mods. */
     public void writeIds(ESStateOut out) {
-        out.varInt(moves.size());
-        for (int i = 0; i < moves.size(); i++) {
-            LayeredMove move = moves.get(i);
+        List<LayeredMove> all = moves();
+        out.varInt(all.size());
+        for (int i = 0; i < all.size(); i++) {
+            LayeredMove move = all.get(i);
             out.utf(move.type().id());
             writePayload(move, out);
         }
@@ -413,6 +527,7 @@ public final class LayeredMoveGroup {
 
     public void readIds(ESStateIn in) {
         moves.clear();
+        queued.clear();
         int count = in.varInt();
         for (int i = 0; i < count; i++) {
             String id = in.utf();

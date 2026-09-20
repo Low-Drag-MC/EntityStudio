@@ -643,6 +643,42 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (instanceId != carried) {
                 return;
             }
+            endCarriedTravel(assetRef);
+        }
+
+        /**
+         * ⭐⭐⭐ <b>A montage that is CUT stops carrying the body at the cut</b>, not when its
+         * blend-out finishes.
+         *
+         * <p>This is the last piece of the reported "翻滚完会闪回一段距离". The travel is deliberately
+         * not scaled by the montage's weight while it blends out — Unreal's game-thread move does
+         * not scale it either — so between the cut and the blend-out finishing, the body kept
+         * receiving the clip's motion <b>at full strength while the animation faded</b>. The
+         * example's dodge ends with a short step backwards; cutting it in its own cancel window
+         * therefore played exactly that backwards step into a body whose player had already started
+         * walking forward again. The animation nobody saw, the displacement everybody did.
+         *
+         * <p>⚠️ Only when it was <b>interrupted</b>. A montage blending out because it reached its
+         * end is a different thing: its travel is already clamped to the section edge and worth
+         * nothing, but the automatic blend-out can begin before the section is over, and ending
+         * here would quietly shorten every attack that was never cut.
+         *
+         * <p>⚠️⚠️ Unreal ends the travel here too — {@code Montage_IsPlaying} excludes an instance
+         * that is blending out. Copying that literally was tried and reverted, because back then
+         * the travel ended by <b>asking the mesh</b> and the two ends reach a blend-out a fraction
+         * of a tick apart. That is no longer how it ends: this goes out as a request stamped with
+         * the tick it happened on, so both ends and every replay cut at the same moment.
+         */
+        @Override
+        public void onMontageBlendingOut(MontageInstance instance, boolean interrupted) {
+            if (!interrupted || instance.instanceId() != carried) {
+                return;
+            }
+            endCarriedTravel(instance.assetRef());
+        }
+
+        /** Takes back the travel this listener installed — see the two callers. */
+        private void endCarriedTravel(String assetRef) {
             carried = -1;
             // ⚠️⚠️ Every end takes the move with it, interrupted or not. A review once changed this
             // to let a montage that "ran its length" expire on the move's own duration, to save the
