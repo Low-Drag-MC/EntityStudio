@@ -1,0 +1,39 @@
+package com.lowdragmc.entitystudio.gui.editor;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * The ids of the shortcuts EntityStudio adds on top of LDLib2's built-ins, and their keymap
+ * categories. Public like {@code EditorActions}: an id is how a saved keymap, a tooltip or a
+ * subclass refers to a binding.
+ */
+public final class ESEditorActions {
+
+    private ESEditorActions() {
+    }
+
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, path);
+    }
+
+    public static final String CATEGORY_PLAYBACK = "keymap.category.entitystudio.playback";
+    public static final String CATEGORY_SCENE = "keymap.category.entitystudio.scene";
+
+    // Playback — act on the transport of whichever pane the author is in
+    public static final ResourceLocation PLAY_PAUSE = id("playback.play_pause");
+    public static final ResourceLocation TO_START = id("playback.to_start");
+    public static final ResourceLocation TO_END = id("playback.to_end");
+    public static final ResourceLocation STEP_BACK = id("playback.step_back");
+    public static final ResourceLocation STEP_FORWARD = id("playback.step_forward");
+    public static final ResourceLocation TOGGLE_LOOP = id("playback.toggle_loop");
+    public static final ResourceLocation SLOWER = id("playback.slower");
+    public static final ResourceLocation FASTER = id("playback.faster");
+
+    // Scene — the gizmo tools on Unity's Q/W/E/R, as Photon's editor has them
+    public static final ResourceLocation GIZMO_NONE = id("scene.gizmo_none");
+    public static final ResourceLocation GIZMO_TRANSLATE = id("scene.gizmo_translate");
+    public static final ResourceLocation GIZMO_ROTATE = id("scene.gizmo_rotate");
+    public static final ResourceLocation GIZMO_SCALE = id("scene.gizmo_scale");
+    public static final ResourceLocation GIZMO_SPACE = id("scene.gizmo_space");
+}

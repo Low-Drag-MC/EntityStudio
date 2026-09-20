@@ -8,8 +8,19 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
+import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
+import com.lowdragmc.lowdraglib2.editor.keymap.EditorAction;
+import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
+import com.lowdragmc.lowdraglib2.editor.keymap.KeyContext;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -142,6 +153,172 @@ public class ESEditor extends Editor {
     @Override
     protected Editor createNewEditorInstance() {
         return new ESEditor();
+    }
+
+    /**
+     * The editor's shortcuts: the transport on Persona's keys, the gizmo tools on Unity's Q/W/E/R.
+     *
+     * <p>Both act on <b>whatever the author is in</b> rather than on one fixed panel, resolved from
+     * the focus chain — the clip editor, the montage editor and the blueprint preview each bring
+     * their own transport and their own viewport, and Space has to mean the one being looked at.
+     * Unreal's asset editors work the same way: the transport belongs to the window, not to a panel.
+     *
+     * <p>Bare keys, so the {@code when} clauses carry the weight: not while typing (a bare W must not
+     * refuse to type itself into a name field), and for the gizmo not while the camera is flying,
+     * since the scene's fly controls poll those very keys with the right button held.
+     */
+    @Override
+    protected void initKeymap() {
+        super.initKeymap();
+        var notTyping = KeyContext.notTyping();
+        var gizmoUsable = notTyping.and(KeyContext.of(
+                context -> !activeScene().isCameraMoving(), KeyContext.SPECIFICITY_STATE));
+
+        keymap.registerAll(
+                transportAction(ESEditorActions.PLAY_PAUSE, KeyChord.key(GLFW.GLFW_KEY_SPACE),
+                        KeyChord.UNBOUND, notTyping, target -> {
+                            if (target.isPlaying()) {
+                                target.pause();
+                            } else {
+                                target.play();
+                            }
+                            return true;
+                        }),
+                transportAction(ESEditorActions.TO_START, KeyChord.key(GLFW.GLFW_KEY_HOME),
+                        KeyChord.UNBOUND, notTyping, target -> {
+                            target.toStart();
+                            return true;
+                        }),
+                transportAction(ESEditorActions.TO_END, KeyChord.key(GLFW.GLFW_KEY_END),
+                        KeyChord.UNBOUND, notTyping, scrub(TransportBar.Target::toEnd)),
+                transportAction(ESEditorActions.STEP_BACK, KeyChord.key(GLFW.GLFW_KEY_LEFT),
+                        KeyChord.key(GLFW.GLFW_KEY_COMMA), notTyping, scrub(TransportBar.Target::stepBackward)),
+                transportAction(ESEditorActions.STEP_FORWARD, KeyChord.key(GLFW.GLFW_KEY_RIGHT),
+                        KeyChord.key(GLFW.GLFW_KEY_PERIOD), notTyping, scrub(TransportBar.Target::stepForward)),
+                transportAction(ESEditorActions.TOGGLE_LOOP, KeyChord.key(GLFW.GLFW_KEY_L),
+                        KeyChord.UNBOUND, notTyping, target -> {
+                            if (!target.canLoop()) return false;
+                            target.setLooping(!target.isLooping());
+                            return true;
+                        }),
+                transportAction(ESEditorActions.SLOWER, KeyChord.key(GLFW.GLFW_KEY_LEFT_BRACKET),
+                        KeyChord.UNBOUND, notTyping, target -> stepRate(target, -1)),
+                transportAction(ESEditorActions.FASTER, KeyChord.key(GLFW.GLFW_KEY_RIGHT_BRACKET),
+                        KeyChord.UNBOUND, notTyping, target -> stepRate(target, 1)),
+
+                gizmoAction(ESEditorActions.GIZMO_NONE, TransformGizmo.Mode.NONE, GLFW.GLFW_KEY_Q, gizmoUsable),
+                gizmoAction(ESEditorActions.GIZMO_TRANSLATE, TransformGizmo.Mode.TRANSLATE, GLFW.GLFW_KEY_W, gizmoUsable),
+                gizmoAction(ESEditorActions.GIZMO_ROTATE, TransformGizmo.Mode.ROTATE, GLFW.GLFW_KEY_E, gizmoUsable),
+                gizmoAction(ESEditorActions.GIZMO_SCALE, TransformGizmo.Mode.SCALE, GLFW.GLFW_KEY_R, gizmoUsable),
+                EditorAction.builder(ESEditorActions.GIZMO_SPACE)
+                        .category(ESEditorActions.CATEGORY_SCENE)
+                        .defaultChord(KeyChord.key(GLFW.GLFW_KEY_X))
+                        .when(gizmoUsable)
+                        .onAction(context -> withScene(scene -> {
+                            var gizmo = scene.getTransformGizmo();
+                            gizmo.setSpace(gizmo.getSpace() == TransformGizmo.Space.LOCAL
+                                    ? TransformGizmo.Space.GLOBAL : TransformGizmo.Space.LOCAL);
+                        }))
+                        .build());
+    }
+
+    /**
+     * An action on the transport of the pane the focus is in.
+     *
+     * <p>{@code action} reports whether it did anything, and a false — no transport here, or one that
+     * cannot do this — passes the chord on instead of swallowing it.
+     */
+    private EditorAction transportAction(ResourceLocation id, KeyChord chord, KeyChord alternative,
+                                         KeyContext when, Predicate<TransportBar.Target> action) {
+        return EditorAction.builder(id)
+                .category(ESEditorActions.CATEGORY_PLAYBACK)
+                .defaultChord(chord)
+                .defaultAlternative(alternative)
+                .when(when)
+                .onAction(context -> {
+                    var transport = activeTransport();
+                    return transport != null && action.test(transport);
+                })
+                .build();
+    }
+
+    /** Wraps a timeline-only operation: a graph preview has no frames to step along. */
+    private static Predicate<TransportBar.Target> scrub(Consumer<TransportBar.Target> action) {
+        return target -> {
+            if (!target.canScrub()) return false;
+            action.accept(target);
+            return true;
+        };
+    }
+
+    /** Switching to the mode it already has still counts as handled — see Photon's editor. */
+    private EditorAction gizmoAction(ResourceLocation id, TransformGizmo.Mode mode, int key, KeyContext when) {
+        return EditorAction.builder(id)
+                .category(ESEditorActions.CATEGORY_SCENE)
+                .defaultChord(KeyChord.key(key))
+                .when(when)
+                .onAction(context -> withScene(scene -> scene.getTransformGizmo().setMode(mode)))
+                .build();
+    }
+
+    /** Persona's speed selector, one step at a time. */
+    private static boolean stepRate(TransportBar.Target target, int direction) {
+        target.setPlayRate(TransportBar.steppedRate(target.playRate(), direction));
+        return true;
+    }
+
+    private boolean withScene(Consumer<SceneEditor> action) {
+        action.accept(activeScene());
+        return true;
+    }
+
+    /**
+     * The viewport the author is in, or the prefab scene when the focus is nowhere in particular.
+     *
+     * <p>The fallback is deliberate: clicking a viewport focuses the nearest focusable ancestor,
+     * which for the shell's own Scene pane is the editor root, so requiring a focused viewport would
+     * make the gizmo keys work in documents and not in the thing the editor is mostly used for.
+     */
+    private SceneEditor activeScene() {
+        var scene = findInFocusChain(SceneEditor.class);
+        return scene != null ? scene : sceneView.sceneEditor;
+    }
+
+    @Nullable
+    private TransportBar.Target activeTransport() {
+        var bar = findInFocusChain(TransportBar.class);
+        return bar == null ? null : bar.target();
+    }
+
+    /**
+     * The nearest {@code type} to the focus: on the way up from the focused element, and inside each
+     * ancestor's own subtree.
+     *
+     * <p>Up <i>and</i> down, because neither alone finds it. A transport bar is a sibling of the
+     * thing that has the focus rather than an ancestor of it — nobody focuses a play button — and
+     * searching only downward from the root would find the first pane's, not this one's.
+     */
+    @Nullable
+    private <T> T findInFocusChain(Class<T> type) {
+        var ui = getModularUI();
+        var focused = ui == null ? null : ui.getFocusedElement();
+        for (var element = focused; element != null; element = element.getParent()) {
+            var found = findInSubtree(element, type);
+            if (found != null) return found;
+            if (element == this) break;
+        }
+        return null;
+    }
+
+    @Nullable
+    private static <T> T findInSubtree(UIElement root, Class<T> type) {
+        if (!root.isDisplayed()) return null;
+        if (type.isInstance(root)) return type.cast(root);
+        for (var child : root.getChildren()) {
+            var found = findInSubtree(child, type);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     @Override

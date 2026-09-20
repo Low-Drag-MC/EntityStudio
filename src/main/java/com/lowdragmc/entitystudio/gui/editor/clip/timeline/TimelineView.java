@@ -968,14 +968,6 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         setPlayhead(snap(xToTime(event.x), event.isCtrlDown()));
     }
 
-    private void togglePlay() {
-        if (state.isPlaying()) {
-            host.preview().pause();
-        } else {
-            host.preview().play();
-        }
-    }
-
     // ------------------------------------------------------------------ ruler
 
     private void drawRuler(GuiGraphics graphics, float mouseX, float mouseY,
@@ -1011,9 +1003,9 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     // ------------------------------------------------------------------ keyboard
 
     /**
-     * Space plays, Delete deletes.
+     * Delete deletes. The transport keys are the editor's — see {@code ESEditor#initKeymap}.
      *
-     * <p>These only arrive because this element is {@code setFocusable(true)} and ModularUI focuses
+     * <p>This only arrives because this element is {@code setFocusable(true)} and ModularUI focuses
      * the nearest focusable ancestor of whatever was clicked — with no focus it dispatches
      * <i>only</i> command events, and a plain {@code KEY_DOWN} listener never fires
      * ({@code ModularUI.java:1142-1178}). The previous version of this widget had exactly that
@@ -1021,41 +1013,13 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      */
     private void onKeyDown(UIEvent event) {
         if (event.keyCode == GLFW.GLFW_KEY_DELETE) {
-            // ⚠️ Only while this widget itself has the focus, unlike the transport keys below.
-            // Delete means "delete what is selected", and what is selected depends entirely on where
-            // you are: an editor-wide Delete would empty a timeline selection an author had
-            // forgotten about while they were working in another pane.
+            // ⚠️ Only while this widget itself has the focus, unlike the transport keys, which are the
+            // editor's (see ESEditor#initKeymap). Delete means "delete what is selected", and what is
+            // selected depends entirely on where you are: an editor-wide Delete would empty a timeline
+            // selection an author had forgotten about while working in another pane.
             deleteSelection();
             event.stopPropagation();
-        } else {
-            handleTransportKey(event);
         }
-    }
-
-    /**
-     * The transport keys — Space, Home, End and the frame steps — wherever they were pressed.
-     *
-     * <p>Called both from this widget's own {@code KEY_DOWN} and from the editor's, so that pressing
-     * Space works while the focus is on the viewport, the Details pane or nothing in particular.
-     * Unreal's asset editors are the same: the transport is the editor's, not one panel's.
-     *
-     * @return true if the key was one of them, in which case propagation has been stopped
-     */
-    public boolean handleTransportKey(UIEvent event) {
-        if (event.keyCode == GLFW.GLFW_KEY_SPACE) {
-            togglePlay();
-        } else if (event.keyCode == GLFW.GLFW_KEY_HOME) {
-            setPlayhead(0f);
-        } else if (event.keyCode == GLFW.GLFW_KEY_END) {
-            setPlayhead(state.timelineDocument().duration());
-        } else if (event.keyCode == GLFW.GLFW_KEY_LEFT || event.keyCode == GLFW.GLFW_KEY_RIGHT) {
-            float frame = 1f / state.frameRate();
-            setPlayhead(state.playhead() + (event.keyCode == GLFW.GLFW_KEY_LEFT ? -frame : frame));
-        } else {
-            return false;
-        }
-        event.stopPropagation();
-        return true;
     }
 
     private void onCommand(UIEvent event) {
