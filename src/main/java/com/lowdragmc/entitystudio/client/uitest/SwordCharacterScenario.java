@@ -99,6 +99,10 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String TARGET_MESSAGE = "es.sword.target.message";
     private static final String TARGET_PUSHED = "es.sword.target.pushed";
     private static final String TARGET_LENT = "es.sword.target.lent";
+    /** The finisher's victim: the one window in this example whose launch height is not zero. */
+    private static final String LAUNCH_PIG = "es.sword.launch.pig";
+    private static final String LAUNCH_PIG_Y = "es.sword.launch.pig_y";
+    private static final String LAUNCH_PIG_LENT = "es.sword.launch.lent";
     /**
      * The lunge group's pig: ahead and off to the right, past what one stage's animation travels —
      * so "closed on it" can only be the warp, and "turned to it" cannot be the animation's own line.
@@ -910,6 +914,35 @@ public class SwordCharacterScenario implements UIScenario {
         });
 
         s.group("a right click is the heavy", g -> {
+            // ⚠️⚠️⚠️ A victim for the finisher, and the reason it is here rather than left out: the
+            // ONLY thing this file said about the launch was that a light stage does NOT throw its
+            // target up. An assertion like that is satisfied by the feature being entirely absent —
+            // if the Queue Layered Move node lost its trigger, every check in this scenario would
+            // still be green. The positive half is below, on the finisher, which is the one window
+            // in the example that carries a non-zero launch height.
+            g.server("put a pig where the finisher will reach it", sc -> {
+                ServerPlayer player = sc.player();
+                player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                double yaw = Math.toRadians(player.getYRot());
+                net.minecraft.world.phys.Vec3 ahead =
+                        new net.minecraft.world.phys.Vec3(-Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+                net.minecraft.world.phys.Vec3 at = player.position().add(ahead.scale(TARGET_AHEAD));
+                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                if (pig == null) {
+                    throw new IllegalStateException("no pig");
+                }
+                // goals removed rather than setNoAi, for the reason the hit group gives: a no-AI body
+                // skips travel() and could not be moved by anything we do to it
+                pig.goalSelector.removeAllGoals(goal -> true);
+                pig.moveTo(at.x, player.getY(), at.z, player.getYRot() + 180f, 0f);
+                sc.level().addFreshEntity(pig);
+                sc.put(LAUNCH_PIG, pig.getId());
+                sc.put(LAUNCH_PIG_Y, pig.getY());
+            });
+            g.timeoutMs(10_000).waitUntil("it reaches this client", ctx -> {
+                Integer id = ctx.get(LAUNCH_PIG);
+                return id != null && ctx.level() != null && ctx.level().getEntity(id) != null;
+            });
             g.settleMs(200).step("click", ctx -> {
                 serverWindows.clear();
                 HeldKeys.raw(SwordInputExample.HEAVY_KEY);
@@ -963,6 +996,43 @@ public class SwordCharacterScenario implements UIScenario {
                 ctx.log("server windows " + serverWindows);
                 return serverWindows.contains(CharacterExample.DAMAGE_WINDOW + "@"
                         + SwordCharacterExample.FINISHER_SECTION);
+            });
+            // ---- and the finisher THROWS what it hits, which nothing here used to say ----
+            //
+            // ⚠️⚠️ Read off the pig's height, on this client, because that is the half a player
+            // sees. The mechanism — a layered move lent to the victim — is asserted right after,
+            // and the two together are what separates "it was launched" from "something shoved it".
+            // FINISHER_LAUNCH is 2.2 blocks; half of that is clear of any knockback hop.
+            g.timeoutMs(10_000).waitUntil("the pig is thrown into the air", ctx -> {
+                Integer id = ctx.get(LAUNCH_PIG);
+                var pig = id == null || ctx.level() == null ? null : ctx.level().getEntity(id);
+                if (pig == null) {
+                    return false;
+                }
+                double up = pig.getY() - ctx.<Double>get(LAUNCH_PIG_Y);
+                ctx.log("the pig is " + up + " above where it stood");
+                return up > 1.0;
+            });
+            g.server("read what is carrying it", sc -> {
+                var entity = sc.level().getEntity(sc.<Integer>get(LAUNCH_PIG));
+                sc.put(LAUNCH_PIG_LENT, entity != null
+                        && com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers.isLent(entity));
+            });
+            // ⚠️ The mechanism, not just the height: a knock-up is a layered move on the VICTIM, so
+            // "it went up" without this would also be true of vanilla's own knockback pointing up a
+            // slope. This is the assertion the light stage's "it was NOT lent one" is the other half
+            // of — and neither is worth much without the other.
+            g.check("by a mover the hit lent it, which is what a knock-up is", ctx -> {
+                boolean lent = ctx.get(LAUNCH_PIG_LENT);
+                ctx.log("lent a mover by the hit: " + lent);
+                return lent;
+            });
+            g.screenshot("97_sword_finisher_launch");
+            g.server("take the pig away", sc -> {
+                var entity = sc.level().getEntity(sc.<Integer>get(LAUNCH_PIG));
+                if (entity != null) {
+                    entity.discard();
+                }
             });
             // ⚠️ Empty, not "no active instance": a montage blending out is still listed and still
             // counts as playing to the script's gate, so a key pressed in that tail is dropped —
