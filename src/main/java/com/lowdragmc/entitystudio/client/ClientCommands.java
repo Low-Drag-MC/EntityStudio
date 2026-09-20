@@ -185,7 +185,8 @@ public class ClientCommands {
                 .then(createLiteral("leash").executes(context -> install(context.getSource(), Which.LEASH_TURN)))
                 .then(createLiteral("spider").executes(context -> install(context.getSource(), Which.SPIDER)))
                 .then(createLiteral("sword_strafe").executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
-                .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)));
+                .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
+                .then(createLiteral("java_gas").executes(context -> install(context.getSource(), Which.JAVA_GAS)));
     }
 
     /**
@@ -236,7 +237,16 @@ public class ClientCommands {
          * <p>⚠️ No model and no animation on purpose: this is the smallest thing that shows the
          * funnel, and every other example here is about how a character looks.
          */
-        GAS
+        GAS,
+        /**
+         * <b>The same gameplay layer, registered from Java instead of drawn</b> — doc 33 §25.
+         *
+         * <p>⚠️ It writes <b>no gameplay file at all</b>: the attribute set, the tags, the damage
+         * formula, three effects and the ability are all registrations. The three files it does
+         * write are the input layer's, because {@code BuiltinInputs} has no {@code define} — which
+         * is said out loud in {@link JavaGasExample} rather than worked around.
+         */
+        JAVA_GAS
     }
 
     private static int install(CommandSourceStack source, Which which) {
@@ -335,6 +345,20 @@ public class ClientCommands {
                         + "like that: es:vanilla_armor, es:vanilla_resistance, es:hurt_cooldown_ticks "
                         + "and the rest, 1 as Minecraft does it and 0 not at all - and because they "
                         + "are attributes, an effect can turn one for ten seconds and give it back";
+            } else if (which == Which.JAVA_GAS) {
+                var built = com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample
+                        .install("JavaGas");
+                prefab = built.prefab().toString();
+                next = "wear it and press K: /es mount @s body " + prefab + " replace  then K. "
+                        + "Each press spends 2 of esjava:vigour and takes attack power minus armour "
+                        + "off your health - and NONE of that is a file. /es attr @s shows the "
+                        + "attribute set, the ability and the state.swung tag, all of them "
+                        + "registered from Java. Open the Resources panel and look: there is no "
+                        + "es_effect, no es_ability, no es_calculation and no es_attribute_set for "
+                        + "this prefab, only an input action, a context and a two-block script - and "
+                        + "that script's Activate Ability pin names something that exists only in "
+                        + "code. Compare with /entitystudio_example gas, which is the same layer "
+                        + "drawn as assets";
             } else if (which == Which.SWORD_STRAFE) {
                 // not oriented to its movement: the body stops turning to face its travel and stays on
                 // the camera — which is what makes the character strafe, and what gives Orientation

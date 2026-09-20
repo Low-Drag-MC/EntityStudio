@@ -515,6 +515,20 @@ EXEC_CTX = "src/main/java/com/lowdragmc/entitystudio/core/effects/ExecutionConte
 CALC_CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/CalculationCodec.java"
 
 GAMETEST_MUTATIONS = [
+    # ---- an effect can be registered from Java, which is what makes a pure-Java layer possible ----
+    # ⚠️ Everything else here had two routes; an effect had only the asset, and almost everything in
+    # this layer names an effect BY REFERENCE. These are killed by JavaGasExampleGameTest, whose body
+    # is built with a library that answers null to everything.
+    ("an effect reference reaches only the library, so nothing registered in Java can be named",
+     ASC,
+     "        EffectDef written = com.lowdragmc.entitystudio.core.effects.GameplayEffects.def(ref);\n"
+     "        if (written != null) {\n            return written;\n        }",
+     "        { }"),
+    ("a Java formula's conditional effect is dropped, so only what a file declares comes along",
+     "src/main/java/com/lowdragmc/entitystudio/core/effects/GameplayEffects.java",
+     "        return ref == null ? null : REGISTERED.get(EffectDef.idOf(ref));",
+     "        return null;"),
+
     # ---- a formula's class defaults are a permission, not a hint (doc 33 section 24) ----
     ("a graph formula reads attributes it never declared",
      EXEC_CTX,
@@ -1192,6 +1206,24 @@ UITEST_MUTATIONS = [
     # finds, so the client reaches the right health anyway, about three seconds late, with an error
     # in the log. The scenario would have to race the audit to see it. The entry lives in the
     # GameTest table, where the dirty flag itself is a reading.
+
+    # ---- the tips are SHOWN, not merely translated ----
+    # ⚠️ 72 tip texts for this layer were already in en_us.json and not one was ever displayed.
+    # LangCoverageTest cannot see that: a key that resolves and a key nobody asks for look the same
+    # to it. The reading has to be the widget.
+    ("es_effect_editor",
+     "a row's tip is written but never attached, so the explanation is in the lang file and "
+     "nowhere else",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectDocument.java",
+     "                }, true).setTips(\"es.effect.attribute.tips\"));",
+     "                }, true));"),
+    ("es_effect_editor",
+     "an effect field is the plain library picker again, which cannot see a registered effect",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/EditorAssetBridge.java",
+     "        AssetPickers.register(ESAssetKinds.EFFECT,\n"
+     "                com.lowdragmc.entitystudio.gui.editor.configurator.EffectRefConfigurator::new);",
+     "        AssetPickers.register(ESAssetKinds.EFFECT, EffectResource.INSTANCE,\n"
+     "                com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument.class, ref -> Icons.FILE);"),
 
     # ---- declaring a game's own attributes, which had zero editor coverage until now ----
     ("es_attribute_set",

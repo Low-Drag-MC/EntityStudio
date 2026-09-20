@@ -85,9 +85,19 @@ public final class EsEffectNodes {
         return runtime == null ? null : runtime.entity();
     }
 
-    /** The effect a reference names, read through the tree the body belongs to. */
+    /**
+     * The effect a reference names — registry first, then the tree the body belongs to.
+     *
+     * <p>⚠️ Both routes, so that an {@code Apply Effect} node can name an effect a mod registered in
+     * Java. A graph that could only reach files would make the two routes unequal in the one place
+     * an author is most likely to notice.
+     */
     @Nullable
     private static EffectDef resolve(AbilitySystemComponent system, String ref) {
+        EffectDef written = com.lowdragmc.entitystudio.core.effects.GameplayEffects.def(ref);
+        if (written != null) {
+            return written;
+        }
         PrefabInstance tree = system.owner() == null ? null : system.owner().tree();
         return tree == null ? null : tree.assets().effect(ref);
     }

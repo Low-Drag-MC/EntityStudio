@@ -90,8 +90,11 @@ public class AbilityDocument implements IConfigurable {
      */
     private com.lowdragmc.lowdraglib2.configurator.ui.Configurator tagRow(String name,
                                                                           GameplayTagContainer container) {
+        // ⚠️ Every row carries its own tip. Six tag containers whose names are "asset", "owned",
+        // "require", "ignore", "cancel" and "block" are six things an author cannot tell apart from
+        // the label — and this whole editor surface had no tips at all until it was asked about.
         return GameplayTagContainerConfigurator.of(name, () -> container,
-                changed(edited -> { }), true);
+                changed(edited -> { }), true).setTips(name + ".tips");
     }
 
     private <T> java.util.function.Consumer<T> changed(java.util.function.Consumer<T> setter) {
@@ -176,29 +179,35 @@ public class AbilityDocument implements IConfigurable {
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         ConfiguratorGroup tags = new ConfiguratorGroup("es.ability.group.tags", false);
+        tags.setTips("es.ability.group.tags.tips");
         tags.addConfigurators(
                 tagRow("es.ability.asset_tags", assetTags),
                 tagRow("es.ability.owned_tags", ownedTags));
         father.addConfigurators(tags);
 
         ConfiguratorGroup activation = new ConfiguratorGroup("es.ability.group.activation", false);
+        activation.setTips("es.ability.group.activation.tips");
         activation.addConfigurators(
                 tagRow("es.ability.require_tags", requireTags),
                 tagRow("es.ability.ignore_tags", ignoreTags));
         father.addConfigurators(activation);
 
         ConfiguratorGroup others = new ConfiguratorGroup("es.ability.group.others", false);
+        others.setTips("es.ability.group.others.tips");
         others.addConfigurators(
                 tagRow("es.ability.cancel_tags", cancelTags),
                 tagRow("es.ability.block_tags", blockTags));
         father.addConfigurators(others);
 
         ConfiguratorGroup costs = new ConfiguratorGroup("es.ability.group.costs", false);
+        costs.setTips("es.ability.group.costs.tips");
         costs.addConfigurators(
                 AssetPickers.row("es.ability.cost", ESAssetKinds.EFFECT,
-                        () -> costEffect, changed(value -> costEffect = value)),
+                        () -> costEffect, changed(value -> costEffect = value))
+                        .setTips("es.ability.cost.tips"),
                 AssetPickers.row("es.ability.cooldown", ESAssetKinds.EFFECT,
-                        () -> cooldownEffect, changed(value -> cooldownEffect = value)));
+                        () -> cooldownEffect, changed(value -> cooldownEffect = value))
+                        .setTips("es.ability.cooldown.tips"));
         // ⚠️ A list, because Unreal's ability has exactly one cost effect and every project that
         // ships one grows a second kind of cost (an item, a charge, a durability). Each is an
         // effect, so each is checked and spent by the same two loops.
@@ -206,6 +215,7 @@ public class AbilityDocument implements IConfigurable {
                 "es.ability.additional_costs", false, () -> additionalCosts,
                 (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, changed(setter)),
                 true);
+        extra.setTips("es.ability.additional_costs.tips");
         extra.setAddDefault(() -> "");
         extra.setCanAdd(true);
         extra.setCanRemove(true);

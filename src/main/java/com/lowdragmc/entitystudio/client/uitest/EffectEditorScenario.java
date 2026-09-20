@@ -192,6 +192,24 @@ public class EffectEditorScenario implements UIScenario {
         });
         s.screenshot("50_execution_added");
 
+        // ⚠️⚠️⚠️ <b>The tips are SHOWN.</b> Seventy-two tip texts for this layer were already sitting
+        // in en_us.json and not one of them was ever displayed — {@code setTips} was never called on
+        // any row of any gameplay document. A missing translation is loud (LangCoverageTest); a
+        // translation nothing asks for is silent, and it stayed silent for the whole of M1–M3.
+        //
+        // ⚠️ The reading is the widget's own tip element, not the lang file: asserting the key
+        // resolves is what the unit test already does, and it is exactly the half that was never
+        // the problem.
+        // ⚠️ `tip.isDisplayed()`, because that is precisely what setTips changes: it appends the
+        // tooltips to the tip element's style and turns the element on. A row nobody tipped keeps
+        // its tip hidden, which is the difference this asserts.
+        s.check("the attribute row actually displays its tip", ctx -> {
+            AttributeConfigurator picker = attributePicker(ctx);
+            boolean shown = picker != null && picker.tip.isDisplayed();
+            ctx.log("tip displayed: " + (picker == null ? "no row" : shown));
+            return shown;
+        });
+
         abilitySystemRows(s);
     }
 
@@ -260,9 +278,12 @@ public class EffectEditorScenario implements UIScenario {
                             .AbilityRefConfigurator
                     && setRow instanceof com.lowdragmc.entitystudio.gui.editor.configurator
                             .AttributeSetConfigurator
-                    // an effect IS assets-only, so the library picker is the right widget for it
+                    // ⚠️ Also a two-route search now. It WAS the library picker, and that was right
+                    // for exactly as long as an effect had only one way in — GameplayEffects ended
+                    // that, and a widget that browsed only the resource panel would have made every
+                    // registered effect unpickable on every field that names one.
                     && effectRow instanceof com.lowdragmc.entitystudio.gui.editor.configurator
-                            .AssetRefConfigurator<?>;
+                            .EffectRefConfigurator;
         });
     }
 

@@ -346,6 +346,7 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
         AssetPickers.register(ESAssetKinds.MONTAGE, MontageResource.INSTANCE,
                 Montage.class, ref -> Icons.FILE);
+<<<<<<< HEAD
         AssetPickers.register(ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE,
                 CompoundTag.class, ref -> Icons.NODE);
         // and its own row on top: Unreal's shipped moves are Java, with no file to browse to — see
@@ -360,14 +361,15 @@ public final class EditorAssetBridge {
         // (WorldUIProviders), which has no file in the library to browse to — see UIRefConfigurator
         AssetPickers.registerRow(ESAssetKinds.UI,
                 com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator::new);
-        AssetPickers.register(ESAssetKinds.EFFECT, EffectResource.INSTANCE,
-                com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument.class, ref -> Icons.FILE);
-        // ⚠️⚠️ These two are NOT the library picker, and it is not an oversight. An ability and an
-        // attribute set each arrive by two routes — registered from Java, or authored as an asset —
-        // and the resource browser can only show the second. On the fields that grant them, the
-        // library picker would have offered the drawn ones and hidden every built-in, including the
-        // three sets sitting in the field by default. A search row lists both and says which is
-        // which in the LIST, which is the rule this project keeps relearning.
+        // ⚠️⚠️ These three are NOT the library picker, and it is not an oversight. An effect, an
+        // ability and an attribute set each arrive by two routes — registered from Java, or authored
+        // as an asset — and the resource browser can only show the second. On the fields that name
+        // them, the library picker would have offered the drawn ones and hidden every registered
+        // one, including the three attribute sets sitting in the field by default. A search row
+        // lists both and says which is which in the LIST, which is the rule this project keeps
+        // relearning.
+        AssetPickers.register(ESAssetKinds.EFFECT,
+                com.lowdragmc.entitystudio.gui.editor.configurator.EffectRefConfigurator::new);
         AssetPickers.register(ESAssetKinds.ABILITY,
                 com.lowdragmc.entitystudio.gui.editor.configurator.AbilityRefConfigurator::new);
         AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET,

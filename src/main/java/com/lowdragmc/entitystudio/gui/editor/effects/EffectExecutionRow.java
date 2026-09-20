@@ -151,9 +151,10 @@ public class EffectExecutionRow {
                 id -> {
                     get.get().calculation = id == null ? "" : id;
                     set.accept(get.get());
-                }, true));
+                }, true).setTips("es.effect.execution_calculation.tips"));
         row.addConfigurators(GameplayTagContainerConfigurator.of("es.effect.execution_passed_in_tags",
-                () -> get.get().passedInTags, value -> set.accept(get.get()), true));
+                () -> get.get().passedInTags, value -> set.accept(get.get()), true)
+                .setTips("es.effect.execution_passed_in_tags.tips"));
 
         // ⚠️⚠️ The rows are built knowing which formula this execution names, because the formula
         // decides what may be scope-modified on it (Unreal's InvalidScopedModifierAttributes) and
@@ -170,6 +171,7 @@ public class EffectExecutionRow {
             get.get().scoped.addAll(list);
             set.accept(get.get());
         });
+        scoped.setTips("es.effect.execution_scoped.tips");
         scoped.addButton.setId("es_effect_scoped_add");
         row.addConfigurators(scoped);
 
@@ -184,6 +186,7 @@ public class EffectExecutionRow {
             get.get().conditionals.addAll(list);
             set.accept(get.get());
         });
+        conditionals.setTips("es.effect.execution_conditionals.tips");
         conditionals.addButton.setId("es_effect_conditional_add");
         row.addConfigurators(conditionals);
         return row;
