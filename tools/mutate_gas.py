@@ -1193,6 +1193,19 @@ UITEST_MUTATIONS = [
     # in the log. The scenario would have to race the audit to see it. The entry lives in the
     # GameTest table, where the dirty flag itself is a reading.
 
+    # ---- declaring a game's own attributes, which had zero editor coverage until now ----
+    ("es_attribute_set",
+     "a row added in the set editor is never written back to the document",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/attributes/AttributeSetDocument.java",
+     "        attributes.setOnUpdate(list -> {\n            rows.clear();\n            rows.addAll(list);\n        });",
+     "        attributes.setOnUpdate(list -> { });"),
+    ("es_attribute_set",
+     "the attribute picker forgets the library, so an authored attribute exists at runtime and "
+     "not in the editor",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/attributes/AuthoredAttributes.java",
+     "            if (document == null) {\n                continue;\n            }",
+     "            if (document != null || true) {\n                continue;\n            }"),
+
     # ---- the ability system's own fields are pickers, and two of them list BOTH routes ----
     # ⚠️ The failure these guard is not "the row looks wrong". It is that a Java-registered ability
     # or a built-in attribute set becomes UNPICKABLE while the drawn ones still show, so the field
