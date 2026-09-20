@@ -48,6 +48,8 @@ ASC = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/AbilitySystemCom
 CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/EffectCodec.java"
 NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsEffectNodes.java"
 ACTIVATION = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/AbilityActivation.java"
+GRAPH_BODY = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/GraphAbilityBody.java"
+JAVA_BODY = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/JavaAbilityBody.java"
 MONTAGE_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java"
 DEBUG = "src/main/java/com/lowdragmc/entitystudio/runtime/debug/AbilityDebug.java"
 #: M3c — a damage formula as a graph (doc 33 §19).
@@ -524,9 +526,9 @@ GAMETEST_MUTATIONS = [
      "        ESTimers timers = timers();\n        if (timers != null) {\n            timers.clearAll(this);\n        }",
      "        { }"),
     ("an ability's On End entries never run",
-     ACTIVATION,
-     "                runner.execute(context(null), endEntries);",
-     "                { }"),
+     GRAPH_BODY,
+     "            runner.execute(run.context(null), endEntries);",
+     "            { }"),
     ("every end is reported as a completion, so On End can never tell it was interrupted",
      ACTIVATION,
      "        this.cancelled = cancelled;",
@@ -538,8 +540,8 @@ GAMETEST_MUTATIONS = [
      "        return ScriptContext.of(system.owner(), system, 0f, extra);"),
     ("a resume that arrives after the ability ended is run anyway",
      ACTIVATION,
-     "        if (!ended && runner != null) {\n            runner.execute(context(extra), List.of(node));\n        }",
-     "        if (runner != null) {\n            runner.execute(context(extra), List.of(node));\n        }"),
+     "        if (!ended) {\n            body.resume(this, node, extra);\n        }",
+     "        { body.resume(this, node, extra); }"),
     ("revoking a running ability ends it as a completion rather than a cancellation",
      ASC,
      "            endAbility(handle, true);",
@@ -811,25 +813,41 @@ GAMETEST_MUTATIONS = [
     ("an ability written in Java is never looked for, so only graphs exist",
      ACTIVATION,
      "        GameplayAbility written = GameplayAbilities.create(spec.def().id());\n"
-     "        if (written != null) {\n            return new AbilityActivation(system, spec, written);\n        }",
+     "        if (written != null) {\n"
+     "            return new AbilityActivation(system, spec, new JavaAbilityBody(written));\n        }",
      "        { }"),
     ("a Java ability is reported as having no entry, so activating it is refused",
-     ACTIVATION,
-     "        return java != null || !activateEntries.isEmpty();",
-     "        return !activateEntries.isEmpty();"),
+     JAVA_BODY,
+     "    public boolean hasEntry() {\n        return true;\n    }",
+     "    public boolean hasEntry() {\n        return false;\n    }"),
     ("a Java ability is never granted, because only the library is asked",
      ASC,
      "        AbilityDef written = GameplayAbilities.def(ref);\n"
      "        if (written != null) {\n            return written;\n        }",
      "        { }"),
     ("activating a Java ability does not run it",
-     ACTIVATION,
-     "        if (java != null) {\n            java.onActivate(this);\n            return;\n        }",
-     "        if (java != null) {\n            return;\n        }"),
+     JAVA_BODY,
+     "        ability.onActivate(run);",
+     "        { }"),
     ("a Java ability's On End never runs",
-     ACTIVATION,
-     "                java.onEnd(this, cancelled);",
-     "                { }"),
+     JAVA_BODY,
+     "        ability.onEnd(run, cancelled);",
+     "        { }"),
+    # ⚠️ The body split's own gates. Each of these used to be a branch inside AbilityActivation;
+    # they are still exactly as load-bearing, and now they are somewhere a reader can find them.
+    ("a Java ability answers its own events after it has ended",
+     JAVA_BODY,
+     "        return run.isRunnable() && ability.onEvent(run, name, args);",
+     "        return ability.onEvent(run, name, args);"),
+    ("an ability's graph runs its custom events after it has ended",
+     GRAPH_BODY,
+     "        if (run.isRunnable()) {",
+     "        if (true) {"),
+    ("a graph body never keeps its exec outputs alive, so a chain resumed after a wait reads "
+     "nothing its entry set",
+     GRAPH_BODY,
+     "        runner.retainExecOutputsWhile(run::isWaiting);",
+     "        { }"),
     ("every activation of a Java ability shares one instance, so two casts tread on each other",
      "src/main/java/com/lowdragmc/entitystudio/runtime/ability/GameplayAbilities.java",
      "        REGISTERED.put(def.id(), new Registered(def, factory));",

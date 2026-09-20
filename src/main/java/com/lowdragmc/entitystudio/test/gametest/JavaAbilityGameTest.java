@@ -46,6 +46,7 @@ public class JavaAbilityGameTest {
     private static final String COSTLY = "estest:java_costly";
     private static final String GATED = "estest:java_gated";
     private static final String WAITING = "estest:java_waiting";
+    private static final String LISTENING = "estest:java_listening";
     private static final String COST_REF = "estest:java_cost";
     private static final String BLOCKING_TAG = "state.stunned";
 
@@ -60,6 +61,7 @@ public class JavaAbilityGameTest {
     private static final AtomicInteger ACTIVATIONS = new AtomicInteger();
     private static final AtomicInteger ENDS = new AtomicInteger();
     private static final AtomicInteger CANCELLED_ENDS = new AtomicInteger();
+    private static final AtomicInteger EVENTS = new AtomicInteger();
 
     /**
      * <b>The ability, as a project would write one.</b> Commit, do the thing, end — the three lines
@@ -102,13 +104,34 @@ public class JavaAbilityGameTest {
         }
     }
 
+    /** One with an event, so that "an ended ability refuses its events" has a reading. */
+    private static class Listening implements GameplayAbility {
+        @Override
+        public void onActivate(AbilityActivation run) {
+            ACTIVATIONS.incrementAndGet();
+        }
+
+        @Override
+        public void onEnd(AbilityActivation run, boolean cancelled) {
+            ENDS.incrementAndGet();
+        }
+
+        @Override
+        public boolean onEvent(AbilityActivation run, String name, java.util.Map<String, Object> args) {
+            EVENTS.incrementAndGet();
+            return true;
+        }
+    }
+
     private static void register() {
         GameplayAbilities.resetForTests();
         ACTIVATIONS.set(0);
         ENDS.set(0);
         CANCELLED_ENDS.set(0);
+        EVENTS.set(0);
         GameplayAbilities.define(PLAIN, Swing::new);
         GameplayAbilities.define(WAITING, Waiting::new);
+        GameplayAbilities.define(LISTENING, Listening::new);
         // ⚠️ The settings are registered WITH it — Unreal's class defaults are set in the C++
         // constructor, and an ability that needed a companion asset to say what it costs would not
         // really be written in Java.
@@ -246,8 +269,20 @@ public class JavaAbilityGameTest {
 
     /**
      * ⚠️⚠️ <b>A registration is not shadowed by a file.</b> The library answers for the same
-     * reference with a graph-less definition, which is what "an ability that does nothing" used to
-     * be; the registry must win.
+     * reference, and the registry must win.
+     *
+     * <h3>⚠️⚠️⚠️ What this test asserts, and what it used to assert by mistake</h3>
+     *
+     * <p>It used to name {@code PLAIN}, let the library offer a graph-less def under that name, and
+     * assert "its body ran". <b>That passes either way</b>, and a mutation proved it: which
+     * {@code AbilityDef} wins decides the <i>settings</i>, while which <i>body</i> runs is decided
+     * separately by {@code AbilityActivation.of}, which asks the registry itself. So the reading was
+     * of something the precedence does not control.
+     *
+     * <p>⇒ The reading is now the <b>cost</b>. {@code COSTLY} is registered with one; the library
+     * offers a same-named def with none. If a file could shadow a registration, the swing would be
+     * free — and "the ability worked" would still be true, which is exactly why that is not the
+     * question to ask.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -255,20 +290,63 @@ public class JavaAbilityGameTest {
         register();
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
-        var assets = withAbilities(clipLibrary(ref -> null, ref -> null),
-                ref -> PLAIN.equals(ref) ? AbilityDef.of(PLAIN, null) : null);
+        var assets = withAbilities(withEffects(clipLibrary(ref -> null, ref -> null),
+                        ref -> COST_REF.equals(ref)
+                                ? EffectDef.instant(COST_REF,
+                                        EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -4f))
+                                : null),
+                // the impostor: same name, no gates at all
+                ref -> COSTLY.equals(ref) ? AbilityDef.of(COSTLY, null, AbilitySettings.NONE) : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
-            system.setAbilityRefs(List.of(PLAIN));
+            system.setAbilityRefs(List.of(COSTLY));
             root.addComponent(system);
         });
         var system = component.owner().getComponent(AbilitySystemComponent.class);
         frameThenTick(pig);
 
-        var spec = system.abilityNamed(PLAIN);
+        var spec = system.abilityNamed(COSTLY);
         assertTrue(helper, "it was granted", spec != null);
-        assertTrue(helper, "and the registered one runs", system.tryActivateAbility(spec.handle()));
+        float before = system.attribute(AttributeSets.STAMINA);
+        assertTrue(helper, "and it runs", system.tryActivateAbility(spec.handle()));
         assertEq(helper, "its body ran", 1f, ACTIVATIONS.get(), EPS);
+        assertEq(helper, "and it was charged what the REGISTRATION says, not what the file says",
+                before - 4f, system.attribute(AttributeSets.STAMINA), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>An ability that has ended does not answer its own events.</b>
+     *
+     * <p>Unreal's rule, and ours: {@code end()} is the point after which a cast cannot do anything
+     * else, which is what makes cancelling one mean something. An event arriving afterwards — a
+     * montage callback, a hit, another ability calling it — must find it closed.
+     *
+     * <p>⚠️ This test exists because <b>two mutations survived without it</b>: removing the gate on
+     * either route changed nothing any test could see. The gate had been carefully written, moved
+     * intact through a refactor, and never once read.
+     *
+     * <p>⚠️⚠️ The two routes answer differently <b>on purpose</b> and that is asserted here too: a
+     * graph knows its events up front, so it can still say "yes I have one, but I did not run it";
+     * a Java ability cannot — {@code onEvent} <i>is</i> the lookup — so it reports "not handled".
+     * See {@code AbilityBody#onEvent}.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEndedAbilityRefusesItsOwnEvents(GameTestHelper helper) {
+        Fixture f = body(helper, LISTENING);
+        int handle = handle(f, LISTENING);
+
+        assertTrue(helper, "it activated", f.system.tryActivateAbility(handle));
+        var run = f.system.activation(handle);
+        assertTrue(helper, "and it is still running", run != null && !run.hasEnded());
+        assertTrue(helper, "an event reaches it while it runs", run.callEvent("ping", null));
+        assertEq(helper, "and was delivered", 1f, EVENTS.get(), EPS);
+
+        run.end(true);
+
+        assertTrue(helper, "after it ends the event is refused", !run.callEvent("ping", null));
+        assertEq(helper, "and nothing else was delivered", 1f, EVENTS.get(), EPS);
         helper.succeed();
     }
 

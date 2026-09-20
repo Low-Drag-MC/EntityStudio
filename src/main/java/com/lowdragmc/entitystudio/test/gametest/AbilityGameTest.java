@@ -69,11 +69,16 @@ public class AbilityGameTest {
     private static final String MARK_SET = "estest:ability_marks";
     private static final String MARK_ENDS = "estest:ends";
     private static final String MARK_CANCELLATIONS = "estest:cancellations";
+    /** How many times the graph's own custom event has run — see {@link #anEndedGraphRefusesItsOwnEvents}. */
+    private static final String MARK_EVENTS = "estest:events";
+    private static final String EVENT_MARK_REF = "estest:ability_event";
+    private static final String EVENT_NAME = "Ping";
 
     static {
         AttributeSets.define(com.lowdragmc.entitystudio.core.attributes.AttributeSetDef.of(MARK_SET,
                 com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_ENDS, 0f, 0f),
-                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_CANCELLATIONS, 0f, 0f)));
+                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_CANCELLATIONS, 0f, 0f),
+                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_EVENTS, 0f, 0f)));
     }
 
     private static EffectDef damageOne() {
@@ -107,6 +112,8 @@ public class AbilityGameTest {
             case DAMAGE_REF -> damageOne();
             case END_MARK_REF -> endMark();
             case CANCEL_MARK_REF -> cancelMark();
+            case EVENT_MARK_REF -> EffectDef.instant(EVENT_MARK_REF,
+                    EffectModifier.of(MARK_EVENTS, ModOp.ADD_BASE, 1f));
             case COST_REF -> costFive();
             case ARMOUR_COST_REF -> EffectDef.instant(ARMOUR_COST_REF,
                     EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f));
@@ -159,6 +166,15 @@ public class AbilityGameTest {
             wire(model, hurt, "next", end, "trigger");
             wire(model, paid, "falseExec", end, "trigger");
         }
+
+        // ⚠️ The ability's OWN custom event — the thing that makes "its variables are its own" more
+        // than a slogan. Read back by anEndedGraphRefusesItsOwnEvents; harmless to every other test
+        // here, because nothing calls it.
+        NodeModel event = addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, 800));
+        setOption(event, "name", EVENT_NAME);
+        NodeModel eventMark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 800));
+        setInputConstant(eventMark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        wire(model, event, "next", eventMark, "trigger");
 
         NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 400));
         NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 400));
@@ -228,6 +244,42 @@ public class AbilityGameTest {
     }
 
     /**
+     * ⚠️⚠️⚠️ <b>An ability whose graph has ended does not run its own events.</b>
+     *
+     * <p>The companion to {@code JavaAbilityGameTest.anEndedAbilityRefusesItsOwnEvents}, and it
+     * exists for the same reason: a mutation that deleted the gate survived, because <b>no test in
+     * this project had ever called a custom event on an ability graph at all</b>.
+     *
+     * <p>⚠️ Note what the two answers are. The call still returns <b>true</b> — the graph owns an
+     * event by that name, and the caller is entitled to know that it exists — while nothing runs.
+     * The Java route returns false in the same situation, because {@code onEvent} is its only
+     * lookup. That asymmetry is documented on {@code AbilityBody#onEvent} and asserted on both
+     * sides so it cannot drift into being an accident.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEndedGraphRefusesItsOwnEvents(GameTestHelper helper) {
+        Fixture f = fixture(helper, false);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it activated", f.system.tryActivateAbility(handle));
+        var run = f.system.activation(handle);
+        assertTrue(helper, "and is still running", run != null && !run.hasEnded());
+
+        assertTrue(helper, "the graph owns the event", run.callEvent(EVENT_NAME, null));
+        assertEq(helper, "and ran it", 1f, f.system.attribute(MARK_EVENTS), EPS);
+
+        run.end(true);
+
+        assertTrue(helper, "it still says it owns the event", run.callEvent(EVENT_NAME, null));
+        assertEq(helper, "but did not run it a second time", 1f,
+                f.system.attribute(MARK_EVENTS), EPS);
+        assertTrue(helper, "and an event it never had is still no",
+                !run.callEvent("NoSuchEvent", null));
+        helper.succeed();
+    }
+
+    /**
      * <b>Granted, activated, the graph ran, and something changed because of it.</b>
      *
      * <p>⚠️ The last two assertions are the ones the old shape could not make: the ability's
@@ -266,8 +318,9 @@ public class AbilityGameTest {
         var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(saved, EsAbilityGraph::new);
         assertTrue(helper, "it loaded", runner != null);
         // OnActivate, Commit, Branch, Delay, ApplyEffect, EndSelf,
+        // CustomEvent, ApplyEffect,
         // OnEnd, ApplyEffect, Branch, ApplyEffect
-        assertEq(helper, "with every node it was authored with", 10,
+        assertEq(helper, "with every node it was authored with", 12,
                 runner.graph().graphModel.getNodeModels().size());
         assertEq(helper, "including its entry", 1,
                 runner.graph().entriesOf(EsAbilityGraphNodes.OnActivate.class).size());

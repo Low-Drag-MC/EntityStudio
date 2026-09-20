@@ -2,10 +2,7 @@ package com.lowdragmc.entitystudio.core.ability;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -147,7 +144,7 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
     /** The declarations of every registered rule, in a stable order. */
     public static List<AttributeDef> defs() {
         List<VanillaRule> rules = new ArrayList<>(RULES.values());
-        rules.sort((a, b) -> a.attribute().compareTo(b.attribute()));
+        rules.sort(Comparator.comparing(VanillaRule::attribute));
         List<AttributeDef> defs = new ArrayList<>(rules.size());
         for (VanillaRule rule : rules) {
             defs.add(rule.def());

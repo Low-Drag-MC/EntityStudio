@@ -38,11 +38,18 @@ import java.util.Locale;
  *
  * <p>⚠️⚠️ Still to come (doc 33 §6.1b, M4): instancing policy and the four activation routes.
  *
+ * <h2>⚠️ The graph is nullable, and that is the honest shape</h2>
+ *
+ * <p>It used to be normalised to an empty {@code CompoundTag}, so an ability
+ * {@linkplain com.lowdragmc.entitystudio.runtime.ability.GameplayAbility written in Java} carried a
+ * graph it would never run and "no body" was indistinguishable from "a body with nothing in it".
+ * Null now means what it says: this asset has no graph, and whatever runs it is not a graph.
+ *
  * @param id       the asset's name — the reference that named it, as for an effect
- * @param graph    the ability's graph, as saved; empty for an ability with no body yet
+ * @param graph    the ability's graph, as saved; <b>null</b> for one with no graph at all
  * @param settings the gates — tags, cost, cooldown
  */
-public record AbilityDef(String id, CompoundTag graph, AbilitySettings settings) {
+public record AbilityDef(String id, @Nullable CompoundTag graph, AbilitySettings settings) {
 
     /**
      * <b>A reference, as an id</b> — case-folded; see {@code EffectDef.idOf} for why the id is not
@@ -55,7 +62,10 @@ public record AbilityDef(String id, CompoundTag graph, AbilitySettings settings)
 
     public AbilityDef {
         id = idOf(id);
-        graph = graph == null ? new CompoundTag() : graph;
+        // ⚠️ An empty tag is folded to null rather than kept: a graph asset that was saved with
+        // nothing in it and an ability that has no graph are the same thing to everything that
+        // reads this, and two spellings of one state is how `hasGraph` came to be needed at all.
+        graph = graph == null || graph.isEmpty() ? null : graph;
         settings = settings == null ? AbilitySettings.NONE : settings;
     }
 
@@ -68,8 +78,15 @@ public record AbilityDef(String id, CompoundTag graph, AbilitySettings settings)
         return new AbilityDef(id, graph, settings);
     }
 
-    /** Whether there is anything to run. An ability with no graph is a grant and nothing else. */
+    /**
+     * Whether this asset carries a graph.
+     *
+     * <p>⚠️ <b>Not</b> "whether there is anything to run" — that was the old wording and it is wrong
+     * now: an ability registered in Java has no graph and plenty to run. Ask
+     * {@code AbilityActivation.hasEntry()} for that question, which is the one that knows about
+     * both routes.
+     */
     public boolean hasGraph() {
-        return !graph.isEmpty();
+        return graph != null;
     }
 }

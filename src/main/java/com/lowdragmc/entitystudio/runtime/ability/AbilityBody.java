@@ -1,0 +1,101 @@
+package com.lowdragmc.entitystudio.runtime.ability;
+
+import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Map;
+
+/**
+ * <b>What an ability actually does</b>, with no opinion about how it was written.
+ *
+ * <p>Two implementations: {@link GraphAbilityBody} runs the graph on the asset,
+ * {@link JavaAbilityBody} calls a {@link GameplayAbility}. {@link AbilityActivation} holds one of
+ * these and never asks which.
+ *
+ * <h2>⚠️⚠️⚠️ Why this interface exists — it is a correction</h2>
+ *
+ * <p>The first cut put both routes in {@code AbilityActivation} as two nullable fields and
+ * <b>four {@code if (java != null)} branches</b> ({@code start}, {@code end}, {@code callEvent},
+ * {@code hasEntry}). Its own class note claimed "nothing about the runtime knows which kind it is
+ * running", which those four branches made false the moment they were written — and every future
+ * route (an ability from a script asset, from a datapack, from another mod) would have added a
+ * fifth branch to each of them rather than one class here.
+ *
+ * <p>A body is built <b>per activation</b>, like Unreal's {@code InstancedPerActor} default, so it
+ * may hold per-cast state.
+ *
+ * <h2>⚠️ The asymmetry in {@link #onEvent} is real, not an accident of this split</h2>
+ *
+ * <p>A graph knows its custom events up front — they are entry nodes — so it can answer "there is
+ * no such event" without running anything. A Java ability cannot: {@code onEvent} <i>is</i> the
+ * lookup. That is why the contract below is "deliver it if you can, and say whether this body owns
+ * such an event", rather than a separate {@code handles(name)} that one of the two could not honour.
+ */
+public interface AbilityBody {
+
+    /**
+     * Whether there is anything to run at all.
+     *
+     * <p>A Java ability always has one — {@code onActivate} is not optional, which is the whole
+     * difference between "an ability that does nothing" and "an ability somebody wrote". A graph
+     * needs an {@code Activate Ability} entry.
+     */
+    boolean hasEntry();
+
+    /**
+     * Called once, after the activation exists and before {@link #onActivate}, so a body that needs
+     * to reach back at it can.
+     *
+     * <p>The graph one uses it to keep its exec outputs alive while a wait is pending; the Java one
+     * does not need it. It is a separate step because the activation cannot be passed to the body's
+     * constructor — the activation is what holds the body.
+     */
+    default void bind(AbilityActivation run) {
+    }
+
+    /** Runs it. ⚠️ Reaching the end of this does not end the ability — see {@link GameplayAbility}. */
+    void onActivate(AbilityActivation run);
+
+    /**
+     * Runs the teardown. Called exactly once, with the waits already swept.
+     *
+     * <p>⚠️ Called even when there is nothing to do, so that {@code AbilityActivation.end} has one
+     * path rather than a test for "does this body have an end".
+     */
+    void onEnd(AbilityActivation run, boolean cancelled);
+
+    /**
+     * Delivers a named event to this ability's own handler.
+     *
+     * @return whether this body owns such an event — <b>whether or not it ran</b>. An activation
+     *         that has ended refuses to run one, and the caller still wants to know the difference
+     *         between "refused" and "no such event".
+     */
+    boolean onEvent(AbilityActivation run, String name, Map<String, Object> args);
+
+    /**
+     * Continues a chain that was parked on a latent node. No-op for a body that has no nodes.
+     *
+     * <p>Only called while the activation is still running; the activation owns that gate.
+     */
+    default void resume(AbilityActivation run, NodeModel node, @Nullable Object extra) {
+    }
+
+    /**
+     * The runner, for {@code /es attr} and for tests that read a variable back.
+     *
+     * <p>⚠️ Debug only. Nothing in the runtime may branch on this being null — that is the whole
+     * point of this interface. Null for a body with no blackboard, whose state is its own fields.
+     */
+    @Nullable
+    default EsScriptRunner runner() {
+        return null;
+    }
+
+    /** The Java ability, for tests that assert one instance per activation. ⚠️ Debug only, as above. */
+    @Nullable
+    default GameplayAbility written() {
+        return null;
+    }
+}

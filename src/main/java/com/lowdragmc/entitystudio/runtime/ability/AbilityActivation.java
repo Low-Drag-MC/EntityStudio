@@ -50,21 +50,12 @@ public final class AbilityActivation implements LatentHost {
     private final AbilitySystemComponent system;
     private final AbilitySpec spec;
     /**
-     * The graph this activation runs, or null when the ability is {@linkplain GameplayAbility
-     * written in Java}.
+     * What this ability does — a graph, or Java, and <b>this class does not know which</b>.
      *
-     * <p>⚠️⚠️ Exactly one of {@code runner} and {@link #java} is set. Both routes end up acting on
-     * this same object — every node in the ability library is a thin call onto it — so nothing below
-     * these two fields has to know which kind it is running.
+     * <p>⚠️⚠️ That is load-bearing, not tidiness. See {@link AbilityBody} for what was here before
+     * and why four branches on the answer were worse than one field.
      */
-    @Nullable
-    private final EsScriptRunner runner;
-    @Nullable
-    private final GameplayAbility java;
-
-    private final List<NodeModel> activateEntries;
-    private final List<NodeModel> endEntries;
-    private final Map<String, List<NodeModel>> customEvents;
+    private final AbilityBody body;
 
     /** The timer each waiting node has pending, by node — what tells a re-trigger apart. */
     private final Map<UUID, ESTimers.Handle> latentTimers = new HashMap<>();
@@ -74,45 +65,19 @@ public final class AbilityActivation implements LatentHost {
     /** ⚠️ True only while the end entries are running — see {@link #end}. */
     private boolean ending;
 
-    /** The Java route: no graph, no entries, and {@link #hasEntry()} is true by construction. */
-    private AbilityActivation(AbilitySystemComponent system, AbilitySpec spec, GameplayAbility java) {
+    private AbilityActivation(AbilitySystemComponent system, AbilitySpec spec, AbilityBody body) {
         this.system = system;
         this.spec = spec;
-        this.runner = null;
-        this.java = java;
-        this.activateEntries = List.of();
-        this.endEntries = List.of();
-        this.customEvents = Map.of();
-    }
-
-    private AbilityActivation(AbilitySystemComponent system, AbilitySpec spec, EsScriptRunner runner) {
-        this.system = system;
-        this.spec = spec;
-        this.runner = runner;
-        this.java = null;
-        EsScriptGraph graph = runner.graph();
-        activateEntries = graph.entriesOf(EsAbilityGraphNodes.OnActivate.class);
-        endEntries = graph.entriesOf(EsAbilityGraphNodes.OnEnd.class);
-        Map<String, List<NodeModel>> events = new HashMap<>();
-        for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomEvent.class)) {
-            if (node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsLatentNodes.CustomEvent event
-                    && !event.eventName().isEmpty()) {
-                events.computeIfAbsent(event.eventName(), key -> new ArrayList<>()).add(node);
-            }
-        }
-        customEvents = events.isEmpty() ? Map.of() : events;
-        // the chains a wait will resume read their entry's outputs, so those have to survive the
-        // run that set them — the same retention a ScriptComponent gives its own latent nodes
-        runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty());
+        this.body = body;
+        body.bind(this);
     }
 
     /**
-     * Builds an activation from the ability's graph, or null when there is no graph to run.
+     * Builds an activation for the ability, or null when there is no body to run.
      *
      * <p>Null is not an error only in the sense that it cannot crash: an ability whose asset carries
-     * no graph is an ability that does nothing, and the caller says so out loud rather than leaving
-     * a body with an ability that silently never fires.
+     * no graph and whose name nothing registered is an ability that does nothing, and the caller
+     * says so out loud rather than leaving a body with an ability that silently never fires.
      */
     @Nullable
     public static AbilityActivation of(AbilitySystemComponent system, AbilitySpec spec) {
@@ -120,27 +85,26 @@ public final class AbilityActivation implements LatentHost {
         // dropped into a pack must not silently take over behaviour a mod registered under that name.
         GameplayAbility written = GameplayAbilities.create(spec.def().id());
         if (written != null) {
-            return new AbilityActivation(system, spec, written);
+            return new AbilityActivation(system, spec, new JavaAbilityBody(written));
         }
         EsScriptRunner runner = EsScriptRunner.of(spec.def().graph(), EsAbilityGraph::new);
-        return runner == null ? null : new AbilityActivation(system, spec, runner);
+        return runner == null ? null : new AbilityActivation(system, spec, new GraphAbilityBody(runner));
     }
 
-    /**
-     * Whether there is anything to run at all — an {@code Activate Ability} entry in the graph, or a
-     * Java ability.
-     *
-     * <p>⚠️ A Java one always has one: the interface's {@code onActivate} is not optional, which is
-     * the whole difference between "an ability that does nothing" and "an ability somebody wrote".
-     */
+    /** Whether there is anything to run at all — {@link AbilityBody#hasEntry}. */
     public boolean hasEntry() {
-        return java != null || !activateEntries.isEmpty();
+        return body.hasEntry();
     }
 
-    /** The Java ability this activation is running, or null when it is running a graph. */
+    /** What this activation runs. ⚠️ Nothing in the runtime may ask what <i>kind</i> it is. */
+    public AbilityBody body() {
+        return body;
+    }
+
+    /** The Java ability this activation is running, or null when it is not one. ⚠️ Tests only. */
     @Nullable
     public GameplayAbility written() {
-        return java;
+        return body.written();
     }
 
     public AbilitySpec spec() {
@@ -176,13 +140,20 @@ public final class AbilityActivation implements LatentHost {
         return !latentTimers.isEmpty();
     }
 
-    /** Runs the {@code Activate Ability} entries. Called once, by the ability system. */
+    /** Runs the body. Called once, by the ability system. */
     void start() {
-        if (java != null) {
-            java.onActivate(this);
-            return;
-        }
-        runner.execute(context(null), activateEntries);
+        body.onActivate(this);
+    }
+
+    /**
+     * Whether a body may run something right now — still going, or inside its own teardown.
+     *
+     * <p>⚠️ {@code ending} is included on purpose: an {@code On End} chain is allowed to call this
+     * ability's own events, and gating on {@code !ended} alone would make a teardown unable to use
+     * the ability it is tearing down.
+     */
+    public boolean isRunnable() {
+        return !ended || ending;
     }
 
     /**
@@ -211,20 +182,13 @@ public final class AbilityActivation implements LatentHost {
             timers.clearAll(this);
         }
         latentTimers.clear();
-        if (java != null) {
-            ending = true;
-            try {
-                java.onEnd(this, cancelled);
-            } finally {
-                ending = false;
-            }
-        } else if (!endEntries.isEmpty()) {
-            ending = true;
-            try {
-                runner.execute(context(null), endEntries);
-            } finally {
-                ending = false;
-            }
+        // ⚠️ Always, even for a body with no teardown: one path beats a test for "does this body
+        // have an end", and `ending` being true around a no-op is unobservable.
+        ending = true;
+        try {
+            body.onEnd(this, cancelled);
+        } finally {
+            ending = false;
         }
         // ⚠️ Last, not first: the grant is only ready again once the end entries have run, or an
         // On End that presses the same key would re-activate into the middle of its own teardown.
@@ -255,8 +219,8 @@ public final class AbilityActivation implements LatentHost {
         // ⚠️ An ability that has ended still gets its timers cleared above, but a resume can also
         // arrive from a montage callback or an event; refusing it here is the second gate, and the
         // one that covers anything whose cancellation is not a timer.
-        if (!ended && runner != null) {
-            runner.execute(context(extra), List.of(node));
+        if (!ended) {
+            body.resume(this, node, extra);
         }
     }
 
@@ -282,25 +246,14 @@ public final class AbilityActivation implements LatentHost {
      */
     @Override
     public boolean callEvent(String name, @Nullable Map<String, Object> args) {
-        if (java != null) {
-            return (!ended || ending)
-                    && java.onEvent(this, name, args == null ? Map.of() : args);
-        }
-        List<NodeModel> entries = customEvents.get(name);
-        if (entries == null || entries.isEmpty()) {
-            return false;
-        }
-        if (!ended || ending) {
-            runner.execute(context(new EsLatentNodes.EventCall(name, args == null ? Map.of() : args)), entries);
-        }
-        return true;
+        return body.onEvent(this, name, args == null ? Map.of() : args);
     }
 
     /**
      * The run's context: the body the ability is on, the ability system that granted it, and
      * <b>this</b> as the latent host — which is how every node in the graph reaches the activation.
      */
-    private ScriptContext context(@Nullable Object extra) {
+    ScriptContext context(@Nullable Object extra) {
         return ScriptContext.of(system.owner(), system, 0f, extra, this);
     }
 
@@ -311,7 +264,7 @@ public final class AbilityActivation implements LatentHost {
      */
     @Nullable
     public EsScriptRunner runner() {
-        return runner;
+        return body.runner();
     }
 
     @Override

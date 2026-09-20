@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -115,9 +116,7 @@ public final class AttributeSets {
                 AttributeDef.meta(DAMAGE),
                 AttributeDef.meta(HEALING),
                 AttributeDef.meta(KNOCKBACK)));
-        define(AttributeSetDef.of(VANILLA,
-                com.lowdragmc.entitystudio.core.ability.VanillaRule.defs()
-                        .toArray(AttributeDef[]::new)));
+        define(AttributeSetDef.of(VANILLA, VanillaRule.defs().toArray(AttributeDef[]::new)));
     }
 
     private AttributeSets() {

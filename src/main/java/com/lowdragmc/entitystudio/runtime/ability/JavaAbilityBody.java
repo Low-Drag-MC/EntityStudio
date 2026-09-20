@@ -1,0 +1,50 @@
+package com.lowdragmc.entitystudio.runtime.ability;
+
+import java.util.Map;
+
+/**
+ * <b>An ability written in Java</b> — Unreal's C++ route, which is the one its own engine abilities
+ * take.
+ *
+ * <p>Thin on purpose: the whole of the behaviour is on the {@link GameplayAbility}, and this exists
+ * so that {@link AbilityActivation} can hold it without knowing it is not a graph.
+ */
+public final class JavaAbilityBody implements AbilityBody {
+
+    private final GameplayAbility ability;
+
+    public JavaAbilityBody(GameplayAbility ability) {
+        this.ability = ability;
+    }
+
+    /** Always. The interface's {@code onActivate} is not optional — see {@link AbilityBody}. */
+    @Override
+    public boolean hasEntry() {
+        return true;
+    }
+
+    @Override
+    public void onActivate(AbilityActivation run) {
+        ability.onActivate(run);
+    }
+
+    @Override
+    public void onEnd(AbilityActivation run, boolean cancelled) {
+        ability.onEnd(run, cancelled);
+    }
+
+    /**
+     * ⚠️ Unlike the graph, this cannot answer "no such event" without calling — {@code onEvent}
+     * <i>is</i> the lookup — so an activation that has ended reports "not handled" rather than
+     * asking and discarding the answer. {@link AbilityBody#onEvent} says why that asymmetry stays.
+     */
+    @Override
+    public boolean onEvent(AbilityActivation run, String name, Map<String, Object> args) {
+        return run.isRunnable() && ability.onEvent(run, name, args);
+    }
+
+    @Override
+    public GameplayAbility written() {
+        return ability;
+    }
+}
