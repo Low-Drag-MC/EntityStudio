@@ -641,7 +641,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (mover.role() == com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS) {
                 carried = -1;
                 carriedMove = null;
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("es-predicted-montage-travel",
+                // ⚠️ Keyed by the montage, not by the call site. A single key reports the first
+                // montage this ever happens to and swallows every other one — which is exactly what
+                // it did: a log carrying this for 'WitheredDodge' was silent about the light chain
+                // hitting the same path, while a player was reporting the light chain.
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
+                        "es-predicted-montage-travel:" + instance.montage().name(),
                         "montage '{}' has root motion but was played on a predicting client without a "
                                 + "prediction key, so the server will never carry it; its travel is "
                                 + "dropped rather than desynchronising the body",
@@ -2051,12 +2056,29 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         MontageReplication.write(montages, out);
     }
 
+    /**
+     * Whether this copy is the one that <b>predicts</b> this body's montages — see
+     * {@code MontageReplication.apply}.
+     *
+     * <p>The client that holds the controls: it plays its own montages under a prediction key and
+     * the authority echoes that key back, so a record naming a key is a record about a play this
+     * copy already made. Every other copy — a watcher, the server — is being told about somebody
+     * else's play and has to make it happen.
+     */
+    private boolean predictsOwnMontages() {
+        ESObject root = owner();
+        var tree = root == null ? null : root.tree();
+        var host = tree == null ? null : tree.host();
+        return host != null && host.level().isClientSide() && host.isControlledByLocalInstance();
+    }
+
     private void readMontages(ESStateIn in) {
         var records = MontageReplication.read(in);
         MontageReplication.apply(records, montages,
                 ref -> assets().montage(ref), replicatedMontages,
                 ref -> com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce("montage-rep-missing:" + ref,
-                        "a replicated montage names '{}', which this side cannot resolve", ref));
+                        "a replicated montage names '{}', which this side cannot resolve", ref),
+                predictsOwnMontages());
     }
 
     private void writeLayers(ESStateOut out) {

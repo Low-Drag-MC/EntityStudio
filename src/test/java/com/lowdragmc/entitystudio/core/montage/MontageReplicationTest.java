@@ -51,8 +51,18 @@ class MontageReplicationTest {
         return MontageReplication.read(ESStateBytes.reading(bytes.toByteArray()));
     }
 
+    /** A copy being told about somebody else's play — a watcher, or a server. */
     private void replicate() {
-        MontageReplication.apply(records(), copy, ref -> REF.equals(ref) ? montage : null, mapping, missing::add);
+        replicate(false);
+    }
+
+    /**
+     * @param predictedHere true for the copy that holds the controls, whose own prediction keys the
+     *                      authority is echoing back — see {@link MontageReplication#apply}
+     */
+    private void replicate(boolean predictedHere) {
+        MontageReplication.apply(records(), copy, ref -> REF.equals(ref) ? montage : null, mapping,
+                missing::add, predictedHere);
     }
 
     @Test
@@ -107,6 +117,44 @@ class MontageReplicationTest {
         assertEquals(1, mapping.size());
     }
 
+    /**
+     * ⭐⭐⭐ <b>A record about a play this copy already finished is old news, not a new montage.</b>
+     *
+     * <p>The copy that holds the controls plays under a prediction key and the authority echoes
+     * that key back. In a chain whose stages cut each other the predicted instance is routinely
+     * gone before its record arrives — and treating that record as an unknown montage plays the
+     * whole thing again.
+     *
+     * <p>⚠️⚠️⚠️ Which is worse than a duplicated animation. The second play carries <b>no
+     * prediction key</b>, so the travel it installs is queued from the montage rather than from the
+     * owner's request stream and the server never hears about it: first that desynchronised the
+     * body, and once that was refused, what a player saw instead was an attack playing with no root
+     * motion at all. Reported as "withered 第三段 light 有时只有动画、原地不动".
+     */
+    @Test
+    void aRecordForAPlayThisCopyAlreadyFinishedIsNotPlayedAgain() {
+        int key = MontagePlayer.nextPredictionKey();
+        copy.play(montage, REF, 1f, 0f, true, key);
+        authority.play(montage, REF, 1f, 0f, true, key);
+        // the chain moved on here: the predicted instance is gone while the record still names it
+        copy.stop(0f, montage);
+        for (int step = 0; step < 4 && !copy.instances().isEmpty(); step++) {
+            copy.advance(0.05f);
+        }
+        assertTrue(copy.instances().isEmpty(), "the prediction has gone");
+
+        replicate(true);
+        assertTrue(copy.instances().isEmpty(),
+                "the authority's record replayed a montage this copy had already finished: "
+                        + copy.instances());
+
+        // ⚠️ The control, in the same fixture: a copy that did NOT predict it — a watcher — is
+        // being told about somebody else's montage and must play it.
+        mapping.clear();
+        replicate(false);
+        assertEquals(1, copy.instances().size(), "a watcher still gets told about it");
+    }
+
     @Test
     void aPredictedPlayTheAuthorityHasNotConfirmedIsLeftAlone() {
         int predicted = copy.play(montage, REF, 1f, 0f, true, MontagePlayer.nextPredictionKey());
@@ -124,7 +172,7 @@ class MontageReplicationTest {
         authority.play(otherMontage, "lib:other", 1f, 0f, true);
         MontageReplication.apply(records(), copy,
                 ref -> "lib:other".equals(ref) ? otherMontage : REF.equals(ref) ? montage : null,
-                mapping, missing::add);
+                mapping, missing::add, false);
         assertEquals(2, copy.instances().size(), "the authority's arrived beside the prediction");
         MontageInstance mine = copy.instance(predicted);
         assertNotNull(mine);
@@ -147,7 +195,7 @@ class MontageReplicationTest {
         int key = MontagePlayer.nextPredictionKey();
         int predicted = copy.play(unlinked, REF, 1f, 0f, true, key);
         authority.play(unlinked, REF, 1f, 0f, true, key);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
         MontageInstance mine = copy.instance(predicted);
         assertNotNull(mine);
         assertEquals("A", mine.currentSection(), "confirmed, in the first stage on both");
@@ -158,7 +206,7 @@ class MontageReplicationTest {
         assertEquals("B", mine.currentSection());
         // a record written before the request was served
         authority.advance(0.1f);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
         assertEquals("B", mine.currentSection(), "not dragged back to the stage the jump left");
         // ⚠️ Exactly where the jump left it, not merely ">= 0.5": the jump set the position to B's
         // start and `apply` skips a copy whose section is still predicted, so any other number is
@@ -170,14 +218,14 @@ class MontageReplicationTest {
         // the authority serves the request; its next record names B and the copy is under its rule again
         assertTrue(authority.jumpToSection("B", unlinked));
         authority.advance(0.1f);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
         assertFalse(mine.isSectionPredicted(), "confirmed");
         assertEquals("B", mine.currentSection());
         // ⚠️ and the authority ending it is still heard while the jump is unconfirmed: a stopped
         // record is a stop, whatever section it names
         assertTrue(copy.jumpToSection("A", unlinked, true));
         authority.stop(0f, null);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
         assertTrue(mine.isStopped(), "the authority's stop reached a copy mid-prediction");
     }
 

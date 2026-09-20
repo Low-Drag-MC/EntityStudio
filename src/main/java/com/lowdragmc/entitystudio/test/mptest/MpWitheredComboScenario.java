@@ -466,6 +466,18 @@ public class MpWitheredComboScenario implements MPScenario {
                 .step("W again, to be sure", EsMpClient::holdForward)
                 // long enough for the walking mode to have taken the body back over
                 .settleMs(600));
+        /*
+         * ⚠️⚠️ WAITED for, not sampled once after a settle. The travel hands the body back with
+         * {@code finish.stop()} — a lunge ends where it lands — so the walk restarts from zero and
+         * takes a couple of ticks to climb; a single reading taken at a fixed moment is racing that
+         * climb and read 2.75 b/s (exactly one tick of acceleration) often enough to be a coin
+         * flip. What is being asserted is that the walk <b>comes back</b>, and that is a question
+         * with an answer, not a moment.
+         */
+        s.serverWaitUntil("the walk comes back after the montage", sc -> {
+            var mover = EsMpStage.driverMover(sc);
+            return mover != null && mover.horizontalSpeed() > 4.0f;
+        });
         s.server("what the light cost, and whether the walk came back", sc -> {
             lightCorrections = MoveDebug.serverCorrections();
             var mover = EsMpStage.driverMover(sc);

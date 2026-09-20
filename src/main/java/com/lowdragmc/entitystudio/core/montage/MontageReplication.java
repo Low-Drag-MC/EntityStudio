@@ -112,8 +112,16 @@ public final class MontageReplication {
      * @param montages the copy's library
      * @param missing  told each reference the library could not resolve
      */
+    /**
+     * @param predictedHere whether this copy is the one that <b>predicts</b> this body's montages —
+     *                      the locally controlled owner. It decides what a record carrying a
+     *                      prediction key means when its instance is not here: on the copy that
+     *                      minted the key it is old news, and on any other copy it is a montage
+     *                      that must be played. See the branch that reads it.
+     */
     public static void apply(List<Record> records, MontagePlayer player, Function<String, Montage> montages,
-                             Map<Integer, Integer> mapping, Consumer<String> missing) {
+                             Map<Integer, Integer> mapping, Consumer<String> missing,
+                             boolean predictedHere) {
         Set<Integer> listed = new HashSet<>();
         for (Record record : records) {
             listed.add(record.instanceId());
@@ -121,6 +129,26 @@ public final class MontageReplication {
             if (local == null) {
                 if (record.stopped()) {
                     continue;   // over before it was ever heard of here
+                }
+                /*
+                 * ⭐⭐⭐ <b>Stale news about a play this copy already made and finished.</b>
+                 *
+                 * A non-zero prediction key on a copy that predicts this body's montages is one
+                 * this copy minted; the authority is echoing it back. If the instance it names is
+                 * no longer here, the play happened, ran and ended — which is ordinary in a chain
+                 * whose stages cut each other — and the record is simply older than we are.
+                 *
+                 * ⚠️⚠️⚠️ Playing it again is wrong twice over. The animation restarts, and the
+                 * second play carries <b>no prediction key</b>, so the travel that comes with it is
+                 * queued from the montage rather than from the owner's request stream: the server
+                 * never hears about it. Before that was refused it desynchronised the body; now it
+                 * is refused, and what a player sees instead is an attack that plays with no root
+                 * motion at all. Reported as "withered 第三段 light 有时只有动画、原地不动" — deep
+                 * in a fast chain is exactly where a predicted instance ends before its record
+                 * catches up.
+                 */
+                if (predictedHere && record.predictionKey() != 0) {
+                    continue;
                 }
                 Montage montage = montages.apply(record.ref());
                 if (montage == null) {
