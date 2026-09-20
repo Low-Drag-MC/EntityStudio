@@ -794,6 +794,8 @@
   "es.effect.source_tags.tips": "This line only counts while whoever applied the effect has ALL of these tags.",
   "es.effect.target_tags": "Target Has",
   "es.effect.target_tags.tips": "This line only counts while whoever has the effect has ALL of these tags. 'This armour only helps against fire' is this, rather than an if in six places.",
+  "es.notify.attack.effect": "Effect On Hit",
+  "es.notify.attack.effect.tips": "The es_effect applied to whatever this window hits. This is the short way to make a swing DO something: the effect's execution reads the attacker's attack power and the victim's armour, its conditional effects come along, its tags are granted - and no graph has to be involved. The window's payload rows arrive as the effect's set-by-caller values, so one effect asset serves a light swing and a heavy one (the window says damage=3, the shipped formula reads 'damage'). Resolved in THIS prefab's library, which is the attacker's. Leave it empty for a window whose hits are only an event for the script to answer; both work, and a hit that does something other than damage is ordinary.",
   "es.effect.executions": "Executions",
   "es.effect.executions.tips": "Calculations this effect runs AFTER its modifiers - Unreal's GameplayEffectExecutionCalculation. A modifier is one attribute, one answer; an execution reads several numbers off both bodies and writes one answer, once. This is where damage lives: attack power against armour is a formula, not a modifier. Rows run in order and each may also bring effects along with it.",
   "es.effect.execution_calculation": "Calculation",

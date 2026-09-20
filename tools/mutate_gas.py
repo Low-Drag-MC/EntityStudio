@@ -712,6 +712,39 @@ GAMETEST_MUTATIONS = [
      "                            .fromLibrary(ref2 -> resolve(from, ref2), from::calculation),\n"
      "                            sourceId(source));",
      "                            , sourceId(source));"),
+    # ---- a swing that applies a gameplay effect (doc 33 §21) ----------------------------------
+    # ⚠️ Every one of these leaves the swing swinging. The window still opens, the sweep still finds
+    # the body, the hit still arrives — it just stops meaning anything, which is the failure mode
+    # this whole layer has.
+    ("a hit never applies the effect its window named, so the swing is decoration",
+     ASC,
+     "        victim.applyEffect(spec, hostEntity() == null ? 0 : hostEntity().getId());",
+     "        { }"),
+    ("the window's payload does not reach the effect, so every swing is worth the same",
+     ASC,
+     "                spec.setByCaller(value.getKey(), number);",
+     "                { }"),
+    ("a word in the payload becomes zero, so a typo silently deletes the damage",
+     ASC,
+     "            float number = hit.payload().number(value.getKey(), Float.NaN);\n"
+     "            if (!Float.isNaN(number)) {",
+     "            float number = hit.payload().number(value.getKey(), 0f);\n"
+     "            if (true) {"),
+    ("the effect is looked up in the VICTIM's library, so who you hit decides whether your attack "
+     "exists",
+     ASC,
+     "        EffectDef def = resolveEffect(hit.payload().effect());",
+     "        EffectDef def = victim.owner() == null || victim.owner().tree() == null ? null\n"
+     "                : victim.owner().tree().assets().effect(hit.payload().effect());"),
+    ("the window forgets the effect it was given, so its hits carry none",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/notify/AttackNotify.java",
+     "        return HitPayload.of(name, effect.ref(), payload);",
+     "        return HitPayload.of(name, \"\", payload);"),
+    ("a hit from somebody else's client is applied as if it were the server's",
+     ASC,
+     "        if (hit == null || !hit.authority() || !hit.payload().hasEffect() || !isAuthority()) {",
+     "        if (hit == null || !hit.payload().hasEffect()) {"),
+
     # ---- an ability written in Java (doc 33 §20) ----------------------------------------------
     # ⚠️ The point of these is not "Java code ran" — it is that a Java ability goes through the SAME
     # machinery in the SAME order as a graph one. A second, parallel path that happened to work would

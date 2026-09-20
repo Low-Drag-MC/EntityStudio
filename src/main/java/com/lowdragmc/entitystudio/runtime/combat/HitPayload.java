@@ -18,22 +18,37 @@ import java.util.Map;
  * <p>Values are strings because that is what a Details row edits; {@link #number} reads one as a
  * float for the common case.
  *
- * @param tag  the window's name — what {@code On Hit} filters on
- * @param data the named values, in the order they were authored; never null, unmodifiable
+ * @param tag    the window's name — what {@code On Hit} filters on
+ * @param effect the {@code es_effect} the window applies to whatever it hits, or empty. ⚠️ A field
+ *               of its own rather than a reserved key in {@code data}: it is the one value the
+ *               <b>framework</b> reads rather than the author's graph, so it gets a picker in the
+ *               Details pane instead of a text row somebody has to know the spelling of — the rule
+ *               this project has been bitten by three times (doc 33 §14)
+ * @param data   the named values, in the order they were authored; never null, unmodifiable
  */
-public record HitPayload(String tag, Map<String, String> data) {
+public record HitPayload(String tag, String effect, Map<String, String> data) {
 
-    public static final HitPayload EMPTY = new HitPayload("", Map.of());
+    public static final HitPayload EMPTY = new HitPayload("", "", Map.of());
 
     public HitPayload {
         tag = tag == null ? "" : tag;
+        effect = effect == null ? "" : effect;
         data = data == null ? Map.of() : data;
+    }
+
+    /** Whether this window applies an effect of its own when it lands. */
+    public boolean hasEffect() {
+        return !effect.isEmpty();
     }
 
     /** One from the window's rows; blank keys are skipped, a repeated key keeps its last value. */
     public static HitPayload of(String tag, List<? extends Entry> entries) {
+        return of(tag, "", entries);
+    }
+
+    public static HitPayload of(String tag, String effect, List<? extends Entry> entries) {
         if (entries == null || entries.isEmpty()) {
-            return new HitPayload(tag, Map.of());
+            return new HitPayload(tag, effect, Map.of());
         }
         Map<String, String> data = new LinkedHashMap<>();
         for (Entry entry : entries) {
@@ -41,7 +56,7 @@ public record HitPayload(String tag, Map<String, String> data) {
                 data.put(entry.key(), entry.value() == null ? "" : entry.value());
             }
         }
-        return new HitPayload(tag, Collections.unmodifiableMap(data));
+        return new HitPayload(tag, effect, Collections.unmodifiableMap(data));
     }
 
     /** The value under {@code key}, or null. */

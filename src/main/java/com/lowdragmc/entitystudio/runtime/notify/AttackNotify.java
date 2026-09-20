@@ -19,6 +19,9 @@ import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import com.lowdragmc.entitystudio.runtime.combat.HitPayload;
 import com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
@@ -248,6 +251,26 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
     @Configurable(name = "es.notify.attack.name", tips = "es.notify.attack.name.tips")
     private String name = "";
 
+    /**
+     * <b>The effect this window applies to whatever it hits</b> — doc 33 §4.3.
+     *
+     * <p>⚠️⚠️ <b>This is the shape Unreal's melee has and ours did not.</b> A hit used to arrive at
+     * the character's script as an event, and the graph had to wire up {@code Apply Damage} with a
+     * number the author typed twice — once in the payload and once in the node. With an effect named
+     * here, the hit <i>is</i> the gameplay effect: the execution reads the attacker's attack power
+     * and the victim's armour, the conditional effects come along, the tags are granted, and the
+     * graph does not have to be involved at all.
+     *
+     * <p>⚠️ Resolved in the <b>attacker's</b> library, which it is by construction — the window
+     * belongs to the montage on the attacker's own prefab.
+     *
+     * <p>Empty leaves the hit as it was: an event the graph answers. Both remain, because a hit that
+     * does something other than damage is ordinary.
+     */
+    @Configurable(name = "es.notify.attack.effect", tips = "es.notify.attack.effect.tips")
+    @ESAssetRef(ESAssetKinds.EFFECT_ID)
+    private AssetRef effect = AssetRef.EMPTY;
+
     @Configurable(name = "es.notify.attack.volume", tips = "es.notify.attack.volume.tips",
             subConfigurable = true, collapse = false)
     private final Volume volume = new Volume();
@@ -328,6 +351,26 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
     /** The counting rules, to be edited in place. */
     public Rules rules() {
         return rules;
+    }
+
+    /**
+     * What every hit of this window carries: its name, the effect it applies, and the author's rows.
+     *
+     * <p>⚠️ Its own method so that it can be asserted without a world — the effect reaching the
+     * payload is the one link between "the author picked one" and "the hit applies one", and a
+     * window that quietly dropped it would land hits that did nothing.
+     */
+    public HitPayload payloadFor() {
+        return HitPayload.of(name, effect.ref(), payload);
+    }
+
+    /** The effect every hit of this window applies, or empty. */
+    public AssetRef effect() {
+        return effect;
+    }
+
+    public void setEffect(String ref) {
+        this.effect = AssetRef.of(ref);
     }
 
     /** The payload rows, in the order the author added them. */
@@ -572,7 +615,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
         AttackWindow.Query query = new LevelSweepQuery(level, host, sourceChannel(), targetChannel(),
                 new AttackExclusion(host, rules.hitSelf, rules.hitVehicle, rules.hitAllies),
                 rules.hitPlainBodies);
-        AttackWindow.Context context = new AttackWindow.Context(host, tree, HitPayload.of(name, payload),
+        AttackWindow.Context context = new AttackWindow.Context(host, tree, payloadFor(),
                 name, ctx.instanceId(), ctx.montageInstanceId(), !level.isClientSide());
         AttackWindow window = new AttackWindow(sources, query, HitEvents.sinkFor(tree), context,
                 rules.sweep, rules.reHitSeconds, rules.maxHits);

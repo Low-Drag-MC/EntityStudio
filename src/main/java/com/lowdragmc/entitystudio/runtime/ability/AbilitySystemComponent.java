@@ -80,7 +80,9 @@ import java.util.Map;
  * decided at the call rather than carried on every entry, and it fits a wire that is one
  * {@code custom} field per component.
  */
-public class AbilitySystemComponent extends ESComponent implements EffectComponent.EffectTarget {
+public class AbilitySystemComponent extends ESComponent
+        implements EffectComponent.EffectTarget,
+        com.lowdragmc.entitystudio.runtime.combat.HitReceiver {
 
     public static final String TYPE = "ability_system";
 
@@ -464,6 +466,58 @@ public class AbilitySystemComponent extends ESComponent implements EffectCompone
         attributes.addListener((owner, def, oldValue, newValue) ->
                 VanillaAttributeBridge.onChanged(this, def.id()));
         attributeBridgeInstalled = VanillaAttributeBridge.install(this);
+    }
+
+    // ---- a hit this body landed (doc 33 §21) --------------------------------------------------
+
+    /**
+     * <b>An attack window of ours hit something.</b> If the window named an effect, apply it.
+     *
+     * <p>⚠️⚠️ <b>This is the shape Unreal's melee has.</b> A hit used to reach the character's script
+     * as an event, and the graph had to wire up {@code Apply Damage} with a number the author typed
+     * twice — once into the window's payload and once into the node. Naming an effect on the window
+     * makes the hit <i>be</i> the gameplay effect: the execution reads both bodies, the conditional
+     * effects come along, the tags are granted, and no graph has to be involved.
+     *
+     * <p>⚠️ <b>We are the attacker here</b> — {@code HitEvents.sinkFor} finds the receivers on the
+     * <i>attacking</i> tree. So the effect resolves in our library, which is the right one by
+     * construction rather than by anybody remembering; the M2/M3a/M3c bug ("who you hit decides
+     * whether your attack exists") cannot be written here.
+     *
+     * <p>⚠️⚠️⚠️ The payload's values become the effect's <b>set-by-caller</b> magnitudes. That is
+     * what set-by-caller is for, and it is what makes one effect asset serve a light swing and a
+     * heavy one: the window says {@code damage = 3}, the shipped formula reads {@code damage}.
+     */
+    @Override
+    public void onHit(com.lowdragmc.entitystudio.runtime.combat.Hit hit) {
+        if (hit == null || !hit.authority() || !hit.payload().hasEffect() || !isAuthority()) {
+            return;
+        }
+        AbilitySystemComponent victim = AbilitySystems.of(hit.target());
+        if (victim == null) {
+            // ⚠️ Not a warning: hitting a plain vanilla mob is the ordinary case, and the damage
+            // still happens through whatever else the window does. An effect needs a body with an
+            // ability system to live on, and a zombie has not got one.
+            return;
+        }
+        EffectDef def = resolveEffect(hit.payload().effect());
+        if (def == null) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("hit-effect-" + hit.payload().effect(),
+                    "[es] the attack window '{}' names the effect '{}', which is not in this "
+                            + "prefab's library — the hit landed and applied nothing",
+                    hit.window(), hit.payload().effect());
+            return;
+        }
+        EffectSpec spec = new EffectSpec(def, 1,
+                EffectContext.from(hostEntity(), hostEntity()).withHit(hit), attributes)
+                .fromLibrary(this::resolveEffect, this::calculation);
+        for (Map.Entry<String, String> value : hit.payload().data().entrySet()) {
+            float number = hit.payload().number(value.getKey(), Float.NaN);
+            if (!Float.isNaN(number)) {
+                spec.setByCaller(value.getKey(), number);
+            }
+        }
+        victim.applyEffect(spec, hostEntity() == null ? 0 : hostEntity().getId());
     }
 
     // ---- how much of Minecraft applies to this body (doc 33 §18) ----
