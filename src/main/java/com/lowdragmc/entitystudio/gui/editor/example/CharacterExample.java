@@ -253,6 +253,36 @@ public final class CharacterExample {
      */
     private static final float CLIMB_PLAY_SPEED = 2.4f;
 
+    /**
+     * <b>What goes between the locomotion pose and Output Pose</b> — the place a character's
+     * secondary motion lives.
+     *
+     * <p>Unreal's anim graph is a chain and this is where its post-process nodes sit: the state
+     * machine answers "what is this body doing", and everything after it answers "and what does the
+     * cloth, the hair and the IK do about that". {@link SkirtExample} is the worked example — twelve
+     * Anim Dynamics chains, each taking the pose the one before it produced.
+     *
+     * <p>⚠️ A tail that returns the pose it was given is the identity, and {@code null} is the same
+     * thing: locomotion straight to the output, which is every other character here.
+     */
+    @FunctionalInterface
+    public interface PoseTail {
+
+        /**
+         * Appends nodes to {@code model} and hands back whichever one now carries the pose.
+         *
+         * @param blueprint the blueprint being built, so a tail can declare the variables its own
+         *                  nodes read — a physics chain's Alpha is a graph-level knob and not a
+         *                  number typed onto a node, which is the whole reason it is a graph node.
+         *                  ⚠️ Declare them and call {@code refreshVariableTypedNodes()} before
+         *                  creating any node that reads one
+         * @param pose      the node currently producing the pose, and its {@code "pose"} port is the
+         *                  one to read — the slot the montages play through, so anything here is
+         *                  downstream of an attack as well as of the walk
+         */
+        NodeModel append(AnimationBlueprint blueprint, CustomGraphModelImpl model, NodeModel pose);
+    }
+
     /** What {@link #install} produced, and what it could not. */
     public record Installed(ResourceLocation prefabRef,
                             String blueprintRef, String locomotionSpaceRef,
@@ -320,7 +350,7 @@ public final class CharacterExample {
         boolean glideState = clips.hasGlide() && resolved.has(clips.glide());
 
         AnimationBlueprint blueprint = buildBlueprint(sourceRef, resolved, locomotionRef, crouchRef,
-                swimRef, flyRef, twoDimensional);
+                swimRef, flyRef, twoDimensional, null);
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
@@ -472,7 +502,7 @@ public final class CharacterExample {
      * silently picks whichever was indexed first, which produces a character animated by somebody
      * else's skeleton. The cache path carries the source's uuid, so the filter is exact.
      */
-    private static final class Clips {
+    static final class Clips {
 
         private final Map<String, String> byName = new LinkedHashMap<>();
         private final List<String> missing = new ArrayList<>();
@@ -515,6 +545,11 @@ public final class CharacterExample {
         /** The idle clip, which every fallback lands on and which must exist. */
         String idle() {
             return or(set.idle(), set.idle());
+        }
+
+        /** The roles whose clip this source has not got, in the order they were asked for. */
+        List<String> missing() {
+            return List.copyOf(missing);
         }
 
         /**
@@ -560,7 +595,7 @@ public final class CharacterExample {
      * always faces where it is going — which is honest, and is what {@code ClipSet.hasStrafe} exists
      * to make visible rather than silently approximate.
      */
-    private static BlendSpace locomotionSpace(String name, Clips clips, boolean twoDimensional) {
+    static BlendSpace locomotionSpace(String name, Clips clips, boolean twoDimensional) {
         var speed = new BlendSpace.Axis(SPEED, 0f, SPRINT_SPEED, 0.15f);
         String idle = clips.idle();
         String walk = clips.or(clips.set.walk(), clips.set.idle());
@@ -602,7 +637,7 @@ public final class CharacterExample {
                 new BlendSpace.Sample(sprint, SPRINT_SPEED, 0f)));
     }
 
-    private static BlendSpace crouchSpace(String name, Clips clips) {
+    static BlendSpace crouchSpace(String name, Clips clips) {
         var speed = new BlendSpace.Axis(SPEED, 0f, CROUCH_SPEED, 0.15f);
         String crouchIdle = clips.or(clips.set.crouchIdle(), clips.set.idle());
         String crouchWalk = clips.or(clips.set.crouchWalk(), clips.set.walk());
@@ -622,7 +657,7 @@ public final class CharacterExample {
                 new BlendSpace.Sample(crouchBack, CROUCH_SPEED, 180f)));
     }
 
-    private static BlendSpace swimSpace(String name, Clips clips) {
+    static BlendSpace swimSpace(String name, Clips clips) {
         var speed = new BlendSpace.Axis(SPEED, 0f, SWIM_SPEED, 0.15f);
         return new BlendSpace(name + "Swim", speed, null, List.of(
                 new BlendSpace.Sample(clips.or(clips.set.swimIdle(), clips.set.idle()), 0f, 0f),
@@ -637,7 +672,7 @@ public final class CharacterExample {
      * poses, one for standing still in the air and one for moving through it, and the whole of the
      * animation is the cross-fade between them.
      */
-    private static BlendSpace flySpace(String name, Clips clips) {
+    static BlendSpace flySpace(String name, Clips clips) {
         var speed = new BlendSpace.Axis(SPEED, 0f, FLY_SPEED, 0.15f);
         return new BlendSpace(name + "Fly", speed, null, List.of(
                 new BlendSpace.Sample(clips.or(clips.set.flyIdle(), clips.set.idle()), 0f, 0f),
@@ -647,11 +682,12 @@ public final class CharacterExample {
 
     // ---- the blueprint ----
 
-    private static AnimationBlueprint buildBlueprint(String sourceRef, Clips clips,
-                                                     String locomotionRef, String crouchRef,
-                                                     @Nullable String swimRef,
-                                                     @Nullable String flyRef,
-                                                     boolean twoDimensional) {
+    static AnimationBlueprint buildBlueprint(String sourceRef, Clips clips,
+                                             String locomotionRef, String crouchRef,
+                                             @Nullable String swimRef,
+                                             @Nullable String flyRef,
+                                             boolean twoDimensional,
+                                             @Nullable PoseTail tail) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
@@ -686,7 +722,8 @@ public final class CharacterExample {
         blueprint.refreshVariableTypedNodes();
 
         buildEventGraph(blueprint);
-        buildMainGraph(main, clips, locomotionRef, crouchRef, swimRef, flyRef, twoDimensional);
+        buildMainGraph(blueprint, main, clips, locomotionRef, crouchRef, swimRef, flyRef,
+                twoDimensional, tail);
         return blueprint;
     }
 
@@ -815,9 +852,11 @@ public final class CharacterExample {
     private record ModeState(NodeModel node, String variable) {
     }
 
-    private static void buildMainGraph(AnimGraph main, Clips clips, String locomotionRef,
+    private static void buildMainGraph(AnimationBlueprint blueprint, AnimGraph main, Clips clips,
+                                       String locomotionRef,
                                        String crouchRef, @Nullable String swimRef,
-                                       @Nullable String flyRef, boolean twoDimensional) {
+                                       @Nullable String flyRef, boolean twoDimensional,
+                                       @Nullable PoseTail tail) {
         CustomGraphModelImpl model = main.graphModel;
         AnimStateMachineGraph machine = new AnimStateMachineGraph(true);
         model.addLocalSubgraph(machine.graphModel);
@@ -829,7 +868,11 @@ public final class CharacterExample {
         // top of it while one plays, and nothing at all the rest of the time
         NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(60, 0));
         wire(model, machineNode, "pose", slot, "source");
-        wire(model, slot, "pose", require(model, OutputPoseEditorNode.class), "result");
+        // ⚠️ After the slot and not before it: secondary motion answers what the body is actually
+        // doing, and while a montage plays that is the montage. Cloth that hung off the state
+        // machine alone would go still for the whole of an attack.
+        NodeModel pose = tail == null ? slot : tail.append(blueprint, model, slot);
+        wire(model, pose, "pose", require(model, OutputPoseEditorNode.class), "result");
 
         var sm = (AnimStateMachineGraphModel) machine.graphModel;
         NodeModel ground = blendSpaceState(sm, GROUND, locomotionRef, twoDimensional, -120, 0);
@@ -903,8 +946,18 @@ public final class CharacterExample {
         boolRule(sm, ground, crouch, CROUCHING, true, 0.15f);
         boolRule(sm, crouch, ground, CROUCHING, false, 0.15f);
 
-        // the take-off clip plays out and hands over; exit time rather than a timer, so re-timing
-        // the animation does not need this number changed to match
+        // ⚠️⚠️⚠️ <b>Landing while the take-off is still playing, which had no way out at all.</b>
+        // Declared BEFORE the exit time, because being back on the floor outranks finishing an
+        // animation about leaving it. The only way out of JumpStart used to be "the clip reached 85%
+        // of itself", and a jump lasts about three quarters of a second whatever the clip does: give
+        // this state a three-second animation — which {@link ClipSet#SKIRT} does, its take-off is a
+        // stand-in — and the character lands, stands up, walks away and is still in the take-off pose
+        // for another 1.8 seconds. mc_man's is 0.33s long, which is why nothing showed it.
+        // ⚠️ Safe on the tick the jump starts: the only way IN to this state is the branch above,
+        // which requires GROUNDED to be false already, so this cannot fire on entry.
+        boolRule(sm, jumpStart, land != null ? land : ground, GROUNDED, true, 0.15f);
+        // and otherwise the take-off clip plays out and hands over; exit time rather than a timer, so
+        // re-timing the animation does not need this number changed to match
         exitTimeRule(sm, jumpStart, inAir, 0.85f, 0.1f);
         if (land != null) {
             boolRule(sm, inAir, land, GROUNDED, true, 0.1f);
@@ -1112,7 +1165,7 @@ public final class CharacterExample {
      * swapped for an {@code animation_blueprint} carrying the same rig. One pose source per object
      * (doc 17), so leaving both on would be an ambiguity rather than a layering.
      */
-    private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
+    static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
                                         float bodyLookLeash, InputExample.Built input) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {

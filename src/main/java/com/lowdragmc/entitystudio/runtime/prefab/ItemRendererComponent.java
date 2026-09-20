@@ -20,9 +20,12 @@ public class ItemRendererComponent extends ItemRendererBase {
      * sword and a plain one are different pictures, and an inspector that could only pick an item
      * could not author the first.
      *
-     * <p>⚠️ Null rather than {@link ItemStack#EMPTY}: naming that constant from a field initialiser
-     * would load the item registry as the component is constructed — see {@link ESComponent}'s note
-     * on field initialisers.
+     * <p>⚠️ {@link ItemStack#EMPTY} rather than null, and never null afterwards: "nothing chosen" is
+     * a stack that draws nothing, so the inspector has something to show and no accessor has a null
+     * to guard. The cost is that naming that constant from a field initialiser loads the item
+     * registry as the component is constructed, so this type cannot be built in a JVM that never
+     * bootstrapped Minecraft — see {@link ESComponent}'s note on field initialisers, and do not
+     * construct the whole shipped set from a plain unit test.
      */
     @NonNull
     @Configurable(name = "entitystudio.renderer.item", tips = "entitystudio.renderer.item.tips")
@@ -33,7 +36,7 @@ public class ItemRendererComponent extends ItemRendererBase {
         return TYPE;
     }
 
-    /** What the author chose, or null for "nothing chosen". ⚠️ Not a copy: do not write to it. */
+    /** What the author chose, empty for "nothing chosen". ⚠️ Not a copy: do not write to it. */
     @NonNull
     public ItemStack stack() {
         return stack;

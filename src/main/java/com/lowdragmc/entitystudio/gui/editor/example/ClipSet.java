@@ -131,6 +131,50 @@ public record ClipSet(
             null, null, null, null,
             List.of());
 
+    /**
+     * The <b>skirt</b> character — {@code skirt.glb}, 118 joints, seven clips, and the one set here
+     * whose character exists to carry {@link SkirtExample}'s twelve cloth chains.
+     *
+     * <p>Complete along its own facing: idle, walk, run and a faster run for the sprint, plus a
+     * crouch pair and a swim. No strafe set, so the locomotion is one-dimensional.
+     *
+     * <p>⚠️⚠️ <b>{@code kneel} plays the take-off and the airborne loop, and it is a stand-in.</b>
+     * This export has no jump at all. A kneel is a body crouching to spring, which is the first half
+     * of a jump and nothing like the second — so the character springs correctly off the ground and
+     * then holds a kneeling pose all the way up and down. That is a deliberate choice and not a
+     * guess at what the exporter meant: {@link #MC_MAN} argues the opposite way about {@code 攀爬跳跃}
+     * and this class's own note says a substitute reads as a broken transition, which is the cost
+     * being accepted here. ⭐ Swapping it is one word: export a jump, put its name on the two lines
+     * below, and the state machine is already built around it ({@code JumpStart → InAir}).
+     *
+     * <p>⚠️ No landing clip, so no Land state — the airborne loop hands straight back to the ground
+     * on a longer blend, which is {@link CharacterExample}'s designed path for a set without one.
+     *
+     * <p>⚠️ {@code kneel} is also the crouch idle, which is what it actually is. Two roles on one
+     * clip is honest here and would not be if either had its own animation.
+     *
+     * <p>⚠️⚠️ <b>Creative flight is the idle, on purpose.</b> Flying is a movement mode and is
+     * available whatever this record says — double-tapping space in creative goes through
+     * {@code BuiltinInputs.TOGGLE_FLY} and the mover, not through any clip. What naming a flight clip
+     * decides is only whether the state machine gets a <b>Fly state</b>, and with these two left null
+     * it did not: a creative player flew about while the machine sat in its airborne loop, holding the
+     * kneel. A body hanging in the air in its idle is what a hover looks like for a model with no
+     * flight pose, and it is a great deal closer than a kneel.
+     */
+    public static final ClipSet SKIRT = new ClipSet(
+            "human_standard_onehand_idle", "human_standard_onehand_walk",
+            "human_standard_onehand_run", "human_run_morespeed",
+            "human_standard_onehand_kneel", "human_standard_onehand_sneak",
+            // ⚠️ the stand-in, both halves of it — see the note above
+            "human_standard_onehand_kneel", "human_standard_onehand_kneel", null,
+            "human_standard_swim", "human_standard_swim",
+            // ⚠️ no climb; the two flight samples are both the idle — see the note above
+            null, "human_standard_onehand_idle", "human_standard_onehand_idle", null,
+            null, null, null, null,
+            null,
+            null, null, null, null,
+            List.of());
+
     /** Whether this set can describe moving in a direction other than the one it faces. */
     /** Whether this set names a dodge for all four directions; the example only offers a dodge then. */
     public boolean hasDodge() {

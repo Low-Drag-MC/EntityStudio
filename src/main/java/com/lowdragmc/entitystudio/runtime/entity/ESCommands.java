@@ -10,6 +10,9 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
@@ -171,8 +174,45 @@ public final class ESCommands {
      */
 
 
+    /**
+     * <b>Every entity throws away the trees it built and builds them again</b> — the authoring loop's
+     * reload, for "I changed the prefab in the editor, show me".
+     *
+     * <p>Both sides, because both sides build their own tree: the server does its levels here and
+     * every client is told to do the same ({@link ESReloadPrefabsPayload}). A reload that ran on one
+     * end only would leave the other drawing the old prefab, and on a single-player world the end an
+     * author is looking at is the client's.
+     *
+     * <p>⚠️ <b>What it does not do is re-read the file.</b> It drops what was built from the library
+     * and asks the library again, so what an author sees is whatever the library holds now — which
+     * after a save in the editor is the new asset. An asset edited on disk behind the editor's back
+     * is a different question and this is not it.
+     *
+     * <p>⚠️ The mounts are entity data and are untouched, so nothing has to be worn again; a tree's
+     * own live state (a montage half played, a layered move) does go, because it belonged to the tree
+     * that was thrown away.
+     */
+    private static int reload(CommandContext<CommandSourceStack> context) {
+        MinecraftServer server = context.getSource().getServer();
+        int reloaded = 0;
+        for (ServerLevel level : server.getAllLevels()) {
+            reloaded += ESLevelRuntime.reloadPrefabs(level);
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ESPackets.sendTo(player, ESReloadPrefabsPayload.INSTANCE);
+        }
+        int count = reloaded;
+        context.getSource().sendSuccess(() -> Component.literal(
+                "reloaded the prefabs on " + count + " entit" + (count == 1 ? "y" : "ies")
+                        + " and told " + server.getPlayerList().getPlayers().size()
+                        + " client(s) to do the same"), true);
+        return 1;
+    }
+
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("es").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("reload")
+                        .executes(ESCommands::reload))
                 .then(Commands.literal("spawn")
                         .then(Commands.argument("prefab", net.minecraft.commands.arguments.ResourceLocationArgument.id())
                                 .suggests(ESCommands::suggestPrefabs)

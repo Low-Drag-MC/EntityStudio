@@ -213,8 +213,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * and, on the server, exists without any graph at all. Advanced on the render thread before
      * the frame forks; its snapshot is what the Slot nodes read on the worker.
      */
-    private final transient MontagePlayer montages =
-            new MontagePlayer(this::resolveMontageClip);
+    private final transient MontagePlayer montages = new MontagePlayer(this::resolveMontageClip);
     private final transient float[] montageRootMotion = new float[4];
 
     {
@@ -802,6 +801,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         EntityAnimator current = animator;
         return current == null ? RootMotionMode.DEFAULT : current.instance().rootMotionMode();
     }
+
     private int poseVersion;
     /**
      * Bumped whenever the timeline is discontinuous — pressing play, or a rebuilt graph.

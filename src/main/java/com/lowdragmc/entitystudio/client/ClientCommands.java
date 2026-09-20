@@ -161,10 +161,10 @@ public class ClientCommands {
          */
         RIBBON,
         /**
-         * The skirt: twelve Anim Dynamics chains on one rig — see {@link SkirtExample}. ⚠️ The only
-         * one that <b>registers its own source</b>: the file has three per-file import facts that a
-         * person would otherwise have to answer in the Resources panel, and getting any of them wrong
-         * is silent.
+         * The skirt: a locomotion character with twelve Anim Dynamics chains hanging off its pose —
+         * see {@link SkirtExample}. ⚠️ The only one that <b>registers its own source</b>: the file has
+         * three per-file import facts that a person would otherwise have to answer in the Resources
+         * panel, and getting any of them wrong is silent.
          */
         SKIRT,
         /**
@@ -195,8 +195,9 @@ public class ClientCommands {
             String prefab;
             String next;
             // ⚠️ How it is meant to be worn. `replace` is CONTROL, so the prefab DRIVES the body and
-            // the player's own keys stop moving them — right for the three characters, and for the two
-            // physics subjects it means standing still for ever while W is held.
+            // the player's own keys stop moving them — right for every prefab here that carries the
+            // controls, and wrong for one that does not: the ribbon would stand still for ever while
+            // W is held, because nothing on it is listening.
             String mount = "replace";
             if (which == Which.RIBBON) {
                 prefab = RibbonExample.install("Ribbon").toString();
@@ -206,15 +207,17 @@ public class ClientCommands {
                         + "reacting to the body being carried";
             } else if (which == Which.SKIRT) {
                 prefab = SkirtExample.install("Skirt").toString();
-                // `skin` = HIDE_HOST_RENDER and nothing else: you are drawn as this character and you
-                // still walk with your own keys, which is what makes the skirt answer to real movement
-                mount = "skin";
-                next = "wear it and move — walking and strafing stream the panels back, stopping throws "
-                        + "them forward, jumping drops them, and turning on the spot flares them. It "
-                        + "has no animation at all, so everything the skirt does is the twelve chains. "
-                        + "F3+B draws every body and its arm; opening the SkirtPhysics blueprint in "
-                        + "the editor and putting " + SkirtExample.ALPHA + " to 0 turns the whole "
-                        + "thing off for comparison";
+                // ⚠️ `replace` now, where this used to be `skin`. The difference is not the skirt: the
+                // prefab has a mover and the player's controls on it, so it can be driven, and being
+                // drawn walking is the whole point of giving it clips. Worn as a `skin` the body would
+                // move on vanilla's legs and the character would stand in its idle while it travelled.
+                next = "press F5 and move — the character walks, runs and jumps on its own clips, and "
+                        + "the skirt answers all of it: the panels stream back as you go, throw forward "
+                        + "when you stop, drop on a jump and flare when you spin on the spot. ⚠️ it has "
+                        + "no jump animation, so the airborne pose is a kneel standing in for one. "
+                        + "F3+B draws every body and its arm; opening the Skirt"
+                        + SkirtExample.BLUEPRINT_SUFFIX + " blueprint in the editor and putting "
+                        + SkirtExample.ALPHA + " to 0 welds the skirt to the legs for comparison";
             } else if (which == Which.SWORD) {
                 var built = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", 180f);
                 prefab = built.prefabRef().toString();

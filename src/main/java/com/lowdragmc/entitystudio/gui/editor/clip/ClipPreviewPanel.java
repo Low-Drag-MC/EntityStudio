@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
+import com.lowdragmc.entitystudio.client.notify.PreviewFxScrub;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
@@ -466,9 +467,9 @@ public class ClipPreviewPanel extends UIElement
     private float lastPlayhead;
 
     /** Holds the effects to the playhead while the viewport's FX Scrub option is on. */
-    private final com.lowdragmc.entitystudio.client.notify.PreviewFxScrub fxScrub =
-            new com.lowdragmc.entitystudio.client.notify.PreviewFxScrub(
-                    new com.lowdragmc.entitystudio.client.notify.PreviewFxScrub.Scene() {
+    private final PreviewFxScrub fxScrub =
+            new PreviewFxScrub(
+                    new PreviewFxScrub.Scene() {
                         @Override
                         public PreviewPhotonFx effects() {
                             return effects;

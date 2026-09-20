@@ -1,29 +1,21 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysTwistAxis;
-import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
-import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -33,24 +25,24 @@ import org.joml.Vector2f;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
- * <b>Cloth authored as bones</b>: eleven four-bone skirt panels and a seven-bone sash, each its own
- * Anim Dynamics chain. {@link FoxExample} is one chain on a tail and {@link RibbonExample} one chain
- * on a code-built rig; this is the shape an author actually meets.
+ * <b>Cloth authored as bones, on a character that walks</b>: eleven four-bone skirt panels and a
+ * seven-bone sash, each its own Anim Dynamics chain, hanging off a full locomotion state machine.
+ * {@link FoxExample} is one chain on a tail and {@link RibbonExample} one chain on a code-built rig;
+ * this is the shape an author actually meets.
  *
  * <pre>
- * Anim Graph   (nothing) → [Anim Dynamics: Skirt_Front_01_L] → … → [Anim Dynamics: piaodai.000] → Output Pose
- *                           each one's Alpha ← SkirtAlpha
- * Prefab       the rig + a mover + Walk Forward, so `/es walk 3` sends it somewhere
+ * Anim Graph   [Locomotion state machine] → [Slot] ──┐
+ *                                                    ▼
+ *              [Anim Dynamics: Skirt_Front_01_L] → … → [Anim Dynamics: piaodai.000] → Output Pose
+ *                each one's Alpha ← SkirtAlpha
+ * Prefab       the rig + the blueprint + a mover + the player's controls
  * </pre>
  *
  * <p>One node per chain is Unreal's shape rather than a limitation we chose:
@@ -58,10 +50,18 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * character with a skirt there has one node per panel wired in series. They do not interact, so the
  * order they are wired in does not matter.
  *
- * <p>⚠️ <b>The source has no clips at all</b> (see {@link #IMPORT}), so the first node's
- * {@code source} pin is left unwired and the compiler substitutes the bind pose — Unreal's
- * reference-pose semantics. The bind pose is a skirt hanging in a cone around the hips, so
- * everything that moves is the solver, which is what makes this a demonstration.
+ * <p><b>The chains are a {@link CharacterExample.PoseTail}</b> — the whole character is
+ * {@link CharacterExample}'s, built from {@link ClipSet#SKIRT}, and this class contributes the
+ * twelve nodes that go between its pose and the output. That is where secondary motion belongs in
+ * Unreal too: the state machine says what the body is doing and the chains answer it. ⚠️ Downstream
+ * of the montage slot as well, so cloth keeps moving through an attack rather than going still.
+ *
+ * <p>⚠️ <b>This used to be a demo with no animation at all</b> — the source had one single-keyframe
+ * "animation", so the first chain's {@code source} pin was left unwired and the compiler substituted
+ * the bind pose. The export now carries seven real clips ({@link ClipSet#SKIRT}), so the subject
+ * changed: the skirt is no longer the only thing that moves, it is what the <b>walk</b> does to the
+ * cloth. Putting {@link #ALPHA} to 0 in the blueprint's variable table is still the honest
+ * before-and-after — the character then walks with a skirt welded to its legs.
  */
 public final class SkirtExample {
 
@@ -92,17 +92,23 @@ public final class SkirtExample {
      *       negative {@code z} and {@code *_L} at negative {@code x} — which is the way Minecraft's own
      *       models face. Flipping it (the default, because most exports need it) simply turns the
      *       character back to front.</li>
-     *   <li><b>No animations.</b> The file's one "animation" has a single key on every one of its 354
-     *       channels: a pose, not a motion. Importing it would write a zero-length clip and hang an
-     *       {@code AnimationComponent} on the prefab to play it.</li>
+     *   <li><b>Animations, and their travel lifted out.</b> The export carries seven clips
+     *       ({@link ClipSet#SKIRT}). {@code extractRootMotion} moves each one's root travel into its
+     *       own track, leaving the animation walking on the spot — without it a walk cycle walks
+     *       away from the collision box the mover is carrying somewhere else, and no
+     *       {@code RootMotionMode} can take it back out afterwards.</li>
      * </ul>
+     *
+     * <p>⚠️ An earlier version of this file had no animations worth importing — one "animation" with
+     * a single key on each of its 354 channels, a pose rather than a motion — and this record said
+     * so and switched importing off. Re-exporting it is what changed; the other two facts did not.
      */
     private static final ImportSettings IMPORT = new ImportSettings(
             ESObject.AUTHORED_HEIGHT / AUTHORED_UNITS_TALL,
             false,      // rotateY180 — authored −Z forward
-            false,      // importAnimations — its one animation is a single key
-            true,       // defaultLoop — moot with no clips
-            false,      // extractRootMotion — moot with no clips
+            true,       // importAnimations — seven clips, see ClipSet.SKIRT
+            true,       // defaultLoop — locomotion cycles all loop
+            true,       // extractRootMotion — walk on the spot, the mover carries the body
             0f);        // fitHeight — 0 means "use the scale above"
 
     /** Where the chains live on the rig: eleven skirt panels of four bones, plus the front sash. */
@@ -213,13 +219,57 @@ public final class SkirtExample {
     public static final float ANGULAR_DAMPING = 0.7f;
 
     /**
-     * <b>Twice the default rate, because these bones are a sixth of a block.</b> Unreal's
-     * {@code MaxSubstepDeltaTime} and ours both default to 60, which is a rate for limbs: at 60 a
-     * 0.16-block link is stable to a spring of about 30 and comes apart at 45, while at 120 it is
-     * within one percent of its own length all the way to 60. One extra solver pass per frame per
-     * chain, about 4 µs each, for a margin an author cannot fall off.
+     * <b>Four times the default rate, because these bones are a sixth of a block and the hips they
+     * hang from are now animated.</b> Unreal's {@code MaxSubstepDeltaTime} and ours both default to
+     * 60, which is a rate for limbs: at 60 a 0.16-block link is stable to a spring of about 30 and
+     * comes apart at 45, while at 120 it is within one percent of its own length all the way to 60.
+     * {@code AnimDynamicsChainTest} has the measured table.
+     *
+     * <p>⚠️⚠️ <b>120 was enough while this character stood still and was carried about, and stopped
+     * being enough the day it got a walk cycle.</b> The chain's root is a skirt bone on the pelvis and
+     * the limit balls ride on thighs, so what the solver has to keep up with is no longer the body's
+     * travel but the animation's own joint accelerations. Measured over the same scenario, 120 → 240:
+     * a resting link goes {@code 1.030× → 1.008×} its own length and the deepest a panel is driven
+     * into a thigh ball goes {@code −0.039 → −0.029} blocks.
+     *
+     * <p>⚠️ <b>What it did not fix</b>, said plainly: the worst link over a whole run that walks,
+     * stops and spins reads {@code 1.219×} at 120 and {@code 1.219×} at 240 — the step is not what
+     * that one is about. See {@link #SOLVER_ITERATIONS}.
+     *
+     * <p>⚠️ Costs up to four solver passes a frame per chain at 60 fps, about 4 µs each — which is
+     * also {@code MAX_SUBSTEPS}, so this is the most a frame can be asked for and raising it further
+     * buys nothing.
      */
-    public static final int SUBSTEP_HZ = 120;
+    public static final int SUBSTEP_HZ = 240;
+
+    /**
+     * How many times the joint constraints are solved before each integration step — Unreal's
+     * {@code NumSolverIterationsPreUpdate}, whose node default is 4.
+     *
+     * <p>⚠️⚠️ <b>The lever for links separating, which the step size turned out not to be.</b> A link
+     * is held on its parent by a constraint the solver relaxes iteratively, so when the bone it hangs
+     * from is yanked — a hip inside a walk cycle, a thigh ball arriving — four passes do not get all
+     * of the error out and the link is left short of its own joint. Doubling the step from 120 to 240
+     * did nothing at all for it, because it is not an integration problem; it is a convergence one.
+     *
+     * <p>⚠️⚠️⚠️ <b>Measured on shares and not on the worst frame</b>, which is the only reason this
+     * number is here rather than being an opinion. The worst single frame of a run reads anywhere
+     * between 1.09× and 1.22× with nothing changed at all, and an A/B on that number alone said this
+     * setting did nothing. Over a thousand samples of the same scenario, 4 → 8:
+     *
+     * <ul>
+     *   <li>links over 1.10× their own length: {@code 3.8% → 1.4%} of samples</li>
+     *   <li>over 1.05×: {@code 9.5% → 6.4%}</li>
+     *   <li>a link's centre line past a thigh ball's surface: {@code 0.026 blocks on 5 samples → 0
+     *       on none} — the joints being solved properly is also what keeps the panels out of the
+     *       legs, because both are the same relaxation</li>
+     *   <li>and standing still, {@code 1.0076× → 1.0032×}</li>
+     * </ul>
+     *
+     * <p>⚠️ Doubles the constraint work, which is the cheap half of the step — four extra passes over
+     * 51 bodies against the {@code MAX_SUBSTEPS} integrations they sit inside.
+     */
+    public static final int SOLVER_ITERATIONS = 8;
 
     /**
      * How much the body's own <b>speed</b> streams the skirt backwards — Unreal's
@@ -265,121 +315,129 @@ public final class SkirtExample {
     }
 
     /**
+     * How far the body may lag the camera, in degrees — {@link CharacterExample}'s own default
+     * character, and <b>the authoring decision this example is about</b>.
+     *
+     * <p>A body's target is always the direction it is <i>travelling</i>, and this is only how far
+     * behind the camera it may fall. At 180 it is never dragged at all, which is the feel asked for
+     * here: <b>the mouse moves the camera and nothing else</b>, and the character faces wherever it is
+     * actually going, so a player can move in any direction and look anywhere while doing it.
+     *
+     * <p>⚠️⚠️ <b>Then turning on the spot is not a thing this character does, and the skirt should not
+     * be expected to answer it.</b> Spin the mouse standing still and the camera goes round while the
+     * body does not move a degree — measured, the hem sat at 0.2082 blocks against a 0.2081 control,
+     * which is nothing. That is not {@link #SPIN_ALPHA} failing. It is a body that is not turning, and
+     * a skirt on a body that is not turning is supposed to hang still. What turns this body is
+     * changing where it <i>goes</i>: running a circle swings the travel direction and the body with
+     * it, and that is when the cloth flares.
+     *
+     * <p>⚠️ An earlier round of this file had 50 — vanilla's own — because the scenario's pirouette
+     * went flat at 180 and that read as a bug. It was the test describing a different character:
+     * {@code SkirtPhysicsScenario} borrows a leash of 0 for that one measurement now, the way it
+     * borrows an alpha of 0 for its control, and the flare is there — <b>0.279 blocks against a
+     * 0.210 control</b>. ⚠️⚠️ Running the body in a circle instead was tried and is a worse
+     * experiment, not a better one: at full travel {@link #VEL_SCALE} streams the hem out by itself
+     * and the control alone goes to 0.312, which is two settings moving one reading.
+     */
+    public static final float BODY_LOOK_LEASH = 180f;
+
+    /** The blueprint asset's suffix: {@code SkirtPhysics}, which is what the chains make it. */
+    public static final String BLUEPRINT_SUFFIX = "Physics";
+
+    /**
      * Registers the source if the library has not got it, writes the blueprint and the prefab, and
      * hands back the prefab's id.
+     *
+     * <p><b>The character is {@link CharacterExample}'s</b>, built from {@link ClipSet#SKIRT}: the
+     * same locomotion state machine, the same event graph reading the mover, the same controls. What
+     * this class adds is {@link #chains}, the twelve Anim Dynamics nodes that go between that pose
+     * and the output. Duplicating a state machine to hang cloth off it would be two locomotions to
+     * keep in step, and the one that drifted would look like a physics bug.
+     *
+     * <p>⚠️ No attack and no dodge: {@link InputExample#build(String)} is the controls alone. The
+     * subject here is what walking, turning and landing do to cloth, and {@link ClipSet#SKIRT} has no
+     * attack clip to swing anyway — a three-second looping kneel on the left mouse button would take
+     * mining away from anybody wearing this and give nothing back.
      *
      * @param name the prefab's name; the blueprint is named after it
      */
     public static ResourceLocation install(String name) {
         Registered registered = source();
-        ESObject root = PrefabBuilder.instantiate(new ESObject(name), registered.model());
-        if (root == null) {
-            throw new IllegalStateException("the importer produced nothing for " + SOURCE_FILE);
-        }
-        // the model root IS the prefab root, exactly as an import writes it
-        root.setParent(null, false);
+        CharacterExample.Clips clips =
+                new CharacterExample.Clips(List.of(registered.model().uuid()), ClipSet.SKIRT);
+
+        // one-dimensional: this set has no strafes, hence BODY_LOOK_LEASH
+        String locomotionRef = CharacterExample.writeBlendSpace(
+                CharacterExample.locomotionSpace(name, clips, false), name + "Locomotion");
+        String crouchRef = CharacterExample.writeBlendSpace(
+                CharacterExample.crouchSpace(name, clips), name + "Crouch");
+        String swimRef = clips.hasAll(ClipSet.SKIRT.swimIdle(), ClipSet.SKIRT.swimForward())
+                ? CharacterExample.writeBlendSpace(
+                        CharacterExample.swimSpace(name, clips), name + "Swim")
+                : null;
+        // ⚠️ Creative flight gets a state of its own, both of whose samples are the idle — see
+        // ClipSet.SKIRT. Without one a flying body sits in the airborne loop, which here is a kneel.
+        String flyRef = ClipSet.SKIRT.hasFlight()
+                && clips.hasAll(ClipSet.SKIRT.flyIdle(), ClipSet.SKIRT.flyForward())
+                ? CharacterExample.writeBlendSpace(
+                        CharacterExample.flySpace(name, clips), name + "Fly")
+                : null;
+
+        AnimationBlueprint blueprint = CharacterExample.buildBlueprint(registered.ref(), clips,
+                locomotionRef, crouchRef, swimRef, flyRef, false, SkirtExample::chains);
+        String blueprintRef = CharacterExample.writeAsset(AnimationBlueprintResource.INSTANCE,
+                name + BLUEPRINT_SUFFIX,
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+
+        ESObject root = CharacterExample.buildPrefab(name, registered.model(), blueprintRef,
+                BODY_LOOK_LEASH, InputExample.build(name));
         // ⚠️ Stated rather than left as PrefabBuilder measured it, which is the tallest single mesh —
         // a leg on this character (see AUTHORED_UNITS_TALL). The import scale was chosen to make this
         // exact, so it is the true drawn height and not a correction.
         root.setUnitHeight(ESObject.AUTHORED_HEIGHT);
-
-        String blueprintRef = CharacterExample.writeAsset(AnimationBlueprintResource.INSTANCE,
-                name + "Physics",
-                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint(registered.ref())));
-
-        AnimationBlueprintComponent graph = new AnimationBlueprintComponent();
-        graph.setBlueprintRef(blueprintRef);
-        root.addComponent(graph);
-        bindRig(root, graph, registered.model().uuid());
-
-        // what the injections read: a mover fills in the state of whatever is carrying the prefab even
-        // when the mount does not let it drive (see ESMountFlags), which is what a skirt worn by a
-        // player needs. Walk Forward stands in for an AI so `/es spawn` + `/es walk 3` is a demo on
-        // its own, without anybody having to wear it.
-        root.addComponent(new CharacterMovementComponent());
-        root.addComponent(new WalkForwardComponent());
+        if (!clips.missing().isEmpty()) {
+            EntityStudio.LOGGER.warn("[es] the skirt example was built without {} — whatever wanted "
+                    + "them fell back to a clip that does exist", clips.missing());
+        }
         return CharacterExample.writePrefab(name, root);
     }
 
-    /**
-     * Points the blueprint at the rig the importer just built.
-     *
-     * <p>⚠️ Every other example takes this over from the {@code AnimationComponent} the import leaves
-     * behind ({@code copyRigFrom}), and this one cannot: that component is only written for a source
-     * that has clips, and this source deliberately has none ({@link #IMPORT}). ⚠️⚠️ Without the rig
-     * the blueprint produces no chain, no pose and <b>no error</b> — the character stands in its bind
-     * pose for ever, which is also what this demo with the physics switched off looks like.
-     */
-    private static void bindRig(ESObject root, AnimationBlueprintComponent graph, String sourceUuid) {
-        String skeletonRef = skeletonRef(sourceUuid);
-        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, skeletonRef);
-        if (skeleton == null || skeleton.jointCount() == 0) {
-            throw new IllegalStateException("the import of " + SOURCE_FILE + " produced no skeleton");
-        }
-        graph.setSkeletonRef(skeletonRef);
-        Map<String, ESObject> byName = new HashMap<>();
-        ESObject.collectByName(root, byName);
-        graph.setRootBone(byName.get(skeleton.joint(0).name()));
-        ESObject[] bones = new ESObject[skeleton.jointCount()];
-        for (int i = 0; i < bones.length; i++) {
-            bones[i] = byName.get(skeleton.joint(i).name());
-        }
-        graph.setBones(bones);
-    }
+    // ---- the chains ----
 
     /**
-     * This source's skeleton, scoped to its own cache directory.
-     *
-     * <p>⚠️ Scoped, like {@code FoxExample.clip}: a rig's display name comes from the exporter, in
-     * whatever language the exporter was in, and collides across models — so a bare name lookup would
-     * happily hand back another character's skeleton, and the mismatch shows up as a model that
-     * collapses into a heap rather than as an error.
-     */
-    private static String skeletonRef(String sourceUuid) {
-        String marker = "/" + sourceUuid + "/";
-        for (var entry : AssetLookup.listRefs(SkeletonResource.INSTANCE)) {
-            if (entry.getKey().contains(marker)) {
-                return entry.getKey();
-            }
-        }
-        throw new IllegalStateException("the import of " + SOURCE_FILE + " produced no skeleton");
-    }
-
-    // ---- the blueprint ----
-
-    /**
-     * Twelve chains in a row, each taking the one before it, and one alpha behind all of them.
+     * Twelve chains in a row, each taking the one before it, and one alpha behind all of them —
+     * {@link CharacterExample.PoseTail}, so they sit between the locomotion pose and Output Pose.
      *
      * <p>The body row authored on each node is the <b>prototype</b>:
      * {@code AnimDynamicsChain.definitionFor} hands the first row to every bone that has none of its
      * own, which is Unreal's {@code UpdateChainPhysicsBodyDefinitions}. So one row is four identical
      * links, and opening this blueprint in the editor turns it into four rows to be tuned separately.
+     *
+     * <p>⚠️ Laid out on a row of their own below the main line, because Output Pose is fixed at
+     * {@code (260, 0)} and twelve nodes stepping right from the slot would be drawn through it.
      */
-    private static AnimationBlueprint blueprint(String sourceRef) {
-        AnimGraph main = new AnimGraph(true);
-        AnimationBlueprint blueprint = new AnimationBlueprint(main);
-        blueprint.setPreviewSource(sourceRef);
-        blueprint.setRootMotionMode(RootMotionMode.DEFAULT);
+    private static NodeModel chains(AnimationBlueprint blueprint, CustomGraphModelImpl model,
+                                    NodeModel pose) {
         // ⚠️ A variable rather than a number typed on each node, which is the whole reason a physics
         // chain is a graph node at all: "go rigid while this is happening" is something the graph
         // knows. It is also the switch to look at this demo with — put it to 0 in the blueprint's
-        // variable table and the skirt is the bind pose again, which is the honest before-and-after.
+        // variable table and the skirt is welded to the legs, which is the honest before-and-after.
         blueprint.addVariable(VarType.FLOAT).setDefaultValue(1f);
         blueprint.renameVariable(blueprint.variables().getLast(), ALPHA);
         blueprint.refreshVariableTypedNodes();
 
-        CustomGraphModelImpl model = main.graphModel;
         String limits = thighLimits();
-        NodeModel previous = null;
+        NodeModel previous = pose;
         for (int i = 0; i < CHAINS.size(); i++) {
             Chain chain = CHAINS.get(i);
-            float x = -260f * (CHAINS.size() - i);
-            NodeModel panel = addNode(model, AnimDynamicsEditorNode.class, new Vector2f(x, 0));
+            float x = 60f + 260f * i;
+            NodeModel panel = addNode(model, AnimDynamicsEditorNode.class, new Vector2f(x, 260f));
             setOption(panel, "rootBone", BoneName.of(chain.root()));
             setOption(panel, "tipBone", BoneName.of(chain.tip()));
             setOption(panel, "angularSpringConstant", SPRING);
             setOption(panel, "angularDamping", ANGULAR_DAMPING);
             setOption(panel, "substepHz", SUBSTEP_HZ);
+            setOption(panel, "numSolverIterationsPreUpdate", SOLVER_ITERATIONS);
             setOption(panel, "componentLinearVelScale", VEL_SCALE);
             setOption(panel, "simSpaceAngularAlpha", SPIN_ALPHA);
             setOption(panel, "maxAngularVelocity", MAX_SPIN);
@@ -394,19 +452,18 @@ public final class SkirtExample {
             // received its wire is not an error and does not look like one: the node's own default is
             // "all of it", so a dropped link would leave the demo working and the switch dead.
             NodeModel alpha = addNode(model, GetVariableEditorNodes.GetFloat.class,
-                    new Vector2f(x - 40f, 150f));
+                    new Vector2f(x - 40f, 410f));
             setOption(alpha, "var", ALPHA);
             wire(model, alpha, "out", panel, "alpha");
 
-            // ⚠️ The first node's source pin is left unwired on purpose — the compiler substitutes the
-            // bind pose, which is this whole demo's subject. See the class note.
-            if (previous != null) {
-                wire(model, previous, "pose", panel, "source");
-            }
+            // ⚠️ The first one's source is the pose handed in — the locomotion the character is
+            // playing. It used to be left unwired so the compiler would substitute the bind pose,
+            // back when this source had no clips; wiring it is what makes the skirt answer to the
+            // walk rather than only to the body being carried about.
+            wire(model, previous, "pose", panel, "source");
             previous = panel;
         }
-        wire(model, previous, "pose", require(model, OutputPoseEditorNode.class), "result");
-        return blueprint;
+        return previous;
     }
 
     /**

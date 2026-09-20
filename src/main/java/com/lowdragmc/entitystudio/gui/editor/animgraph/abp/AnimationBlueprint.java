@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
@@ -16,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /**
  * The Animation Blueprint document (design doc 14 §2.1) — Unreal's Animation Blueprint asset:
@@ -304,8 +307,7 @@ public class AnimationBlueprint {
     }
 
     /** Every root graph model this document owns: Main, the Event Graph, and one per layer. */
-    private void forEachGraphModel(
-            java.util.function.Consumer<com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel> action) {
+    private void forEachGraphModel(Consumer<GraphModel> action) {
         action.accept(mainGraph.graphModel);
         action.accept(eventGraph.graphModel);
         for (AbpLayer layer : layers) {
@@ -319,8 +321,7 @@ public class AnimationBlueprint {
      * @return the value, or {@code null} when the node has no such option
      */
     @Nullable
-    private static String readOption(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel model, String optionId) {
+    private static String readOption(NodeModel model, String optionId) {
         for (var option : model.getNodeOptions()) {
             if (!optionId.equals(option.id)) {
                 continue;
@@ -332,9 +333,9 @@ public class AnimationBlueprint {
         return null;
     }
 
-    private static void redefine(com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model) {
+    private static void redefine(GraphModel model) {
         for (var node : model.getNodeModels()) {
-            if (node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel nodeModel) {
+            if (node instanceof NodeModel nodeModel) {
                 nodeModel.defineNode();
             }
         }
@@ -355,7 +356,7 @@ public class AnimationBlueprint {
      * what retiring the framework blackboard was meant to prevent.
      */
     @Nullable
-    public com.lowdragmc.entitystudio.core.animgraph.ir.VarType variableType(String name) {
+    public VarType variableType(String name) {
         AbpVariable variable = variable(name);
         return variable == null ? null : variable.type();
     }

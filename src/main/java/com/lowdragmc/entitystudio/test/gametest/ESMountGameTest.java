@@ -295,6 +295,47 @@ public final class ESMountGameTest {
     }
 
     /**
+     * <b>A reload drops the tree and the next tick builds it again</b> — {@code /es reload}, the
+     * authoring loop's "I changed the prefab, show me".
+     *
+     * <p>⚠️⚠️ <b>The half worth asserting is that it comes BACK.</b> Dropping trees is one line and
+     * cannot fail; what the whole feature rests on is {@code ESEntityRuntime.sync} noticing it has a
+     * mount with no tree and rebuilding from the library — and the failure if it did not is a
+     * character that simply vanishes off its wearer, with nothing logged. So this asserts a tree
+     * exists afterwards, that it is a <b>different object</b> (or nothing was reloaded at all, which
+     * would pass every other check here), and that the mount itself survived — the mounts are entity
+     * data and a reload must not disturb them, or an author would have to dress up again every time.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void reloadingRebuildsTheTreeAndKeepsTheMount(GameTestHelper helper) {
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        MoverPrefabs.give(pig);
+        var before = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
+                .instance(pig, MoverPrefabs.MOUNT);
+        assertTrue(helper, "there is a tree to begin with", before != null);
+
+        int reloaded = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime
+                .reloadPrefabs(pig.level());
+        assertTrue(helper, "the pig was one of the entities reloaded", reloaded >= 1);
+        assertTrue(helper, "and its tree is gone right away",
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
+                        .instance(pig, MoverPrefabs.MOUNT) == null);
+
+        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+
+        var after = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
+                .instance(pig, MoverPrefabs.MOUNT);
+        assertTrue(helper, "one tick later it is back", after != null);
+        assertTrue(helper, "and it is a new tree, not the one that was there", after != before);
+        assertTrue(helper, "the mount itself was never touched",
+                IESEntity.of(pig).esMount(MoverPrefabs.MOUNT) != null);
+        assertTrue(helper, "and the rebuilt tree drives the pig again",
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(pig) != null);
+        helper.succeed();
+    }
+
+    /**
      * <b>{@code skin}: replace the look, leave the behaviour entirely alone.</b>
      *
      * <p>The cell the old {@code ADDITIVE < MODIFY < REPLACE_RENDER} ladder could not express at all,

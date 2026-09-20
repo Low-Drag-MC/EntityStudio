@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -22,6 +23,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
@@ -45,10 +47,14 @@ import java.util.List;
  * garment</b>: they have to hang in the shape the bind pose gave them, move together when the body
  * does, and stay off the legs.
  *
- * <p>{@link SkirtExample}'s subject has <b>no animation at all</b> (its source has no clips, so the
- * first node's pose pin is unwired and the compiler substitutes the bind pose), which is what makes
- * every reading here attributable: the bind pose is a cone of panels around the hips, so any
- * departure from it was produced by the solver and by nothing else.
+ * <p>⚠️⚠️ <b>The baseline is taken, not assumed.</b> This subject used to have no animation at all —
+ * its source had no clips, the first node's pose pin was unwired, and what the chains were handed was
+ * the bind pose. It has seven clips now and a locomotion state machine in front of the chains, so
+ * "where the panels would be without the solver" is a different pose every frame. Nothing here had to
+ * change to keep up, because nothing here ever read the bind pose: the baseline group switches the
+ * twelve nodes to <b>pass-through</b> ({@code doEval} off, Unreal's {@code bDoEval}) and samples what
+ * comes out, which is whatever the graph is handing them. That is what makes every reading below
+ * attributable to the solver and to nothing else.
  *
  * <h2>What is asserted</h2>
  *
@@ -88,9 +94,14 @@ public class SkirtPhysicsScenario implements UIScenario {
     private static final String RADIUS_SUM = "es.skirt.radius_sum";
     private static final String RADIUS_MAX = "es.skirt.radius_max";
     private static final String CLEARANCE = "es.skirt.clearance";
+    private static final String CLEARANCE_SAMPLES = "es.skirt.clearance_samples";
+    private static final String CLEARANCE_INSIDE = "es.skirt.clearance_inside";
     private static final String TRAVEL_FROM = "es.skirt.travel_from";
     private static final String BIND_LENGTHS = "es.skirt.bind_lengths";
     private static final String STRETCH = "es.skirt.stretch";
+    private static final String STRETCH_SAMPLES = "es.skirt.stretch_samples";
+    private static final String STRETCH_OVER_5 = "es.skirt.stretch_over_5";
+    private static final String STRETCH_OVER_10 = "es.skirt.stretch_over_10";
     private static final String MOVE_SUM = "es.skirt.move_sum";
     private static final String SPUN = "es.skirt.spun";
     private static final String SPUN_CONTROL = "es.skirt.spun_control";
@@ -246,7 +257,12 @@ public class SkirtPhysicsScenario implements UIScenario {
                 ctx.put(CHAIN_ONE, drawn);
                 ctx.log("one selected: " + drawn + " chain pixels (nothing selected was "
                         + ctx.get(CHAIN_NONE) + ")");
-                return drawn > ctx.<Integer>get(CHAIN_NONE) + 100;
+                // ⚠️ 50 and not the 100 this was, because the preview now ANIMATES: the subject used
+                // to stand in one pose for ever, so one chain drew the same pixels every run, and it
+                // plays an idle now, so the panel it draws moves with the hips. Measured at 104 and
+                // then 96 across two runs with the bar on 100 — the second one went red on a demo
+                // that was working. One chain against nothing is the question, and nothing reads 0.
+                return drawn > ctx.<Integer>get(CHAIN_NONE) + 50;
             });
             g.step("turn Show All on", ctx ->
                     ComponentGizmos.setShowAll(AnimDynamicsGizmo.KIND, true));
@@ -319,16 +335,17 @@ public class SkirtPhysicsScenario implements UIScenario {
                     player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                 })
-                // ⚠️ `skin` = HIDE_HOST_RENDER and nothing else. Not `replace`, which is CONTROL as
-                // well: that hands the body to this prefab's own input producer — a Walk Forward at
-                // zero — and the player then stands still for ever while a key is held, which is how
-                // the ribbon scenario lost two runs. Not `additive` either: the player's own model
-                // would be drawn inside the character.
+                // ⚠️ `replace` — CONTROL, so the prefab drives the body, which is what
+                // `/entitystudio_example skirt` tells a person to do and therefore what has to be
+                // tested. It became the right mount when this prefab gained the player's controls:
+                // before that CONTROL handed the body to a Walk Forward at zero and the player stood
+                // still for ever while a key was held, which is how the ribbon scenario lost two runs.
+                // Not `additive` either: the player's own model would be drawn inside the character.
                 .server("wear the skirt", sc -> {
                     ResourceLocation prefab = sc.get(PREFAB);
                     sc.server().getCommands().performPrefixedCommand(
                             sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                            "es mount @s " + MOUNT + " " + prefab + " skin");
+                            "es mount @s " + MOUNT + " " + prefab + " replace");
                 });
         s.step("look at it from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
 
@@ -814,7 +831,23 @@ public class SkirtPhysicsScenario implements UIScenario {
         // client by enough to change the answer ten-fold (0.033 blocks against 0.0015 on the same
         // build). What does not move is that the same pirouette moves the skirt when Unreal's
         // SimSpaceAngularAlpha is on and leaves it alone when it is not, which is the whole claim.
-        s.group("turning on the spot moves the skirt, and does not fling it", g -> {
+        // ⚠️⚠️⚠️ <b>The body has to be given a leash for this group, and the reason is the point.</b>
+        // This character ships with {@code bodyLookLeash} 180 — the feel its author asked for, the
+        // mouse moving the camera and nothing else — so a pirouette turns the head and leaves the body
+        // exactly where it was. Measured that way the hem read 0.2082 blocks against a 0.2081 control,
+        // which looks precisely like SimSpaceAngularAlpha being broken and is a body that is not
+        // turning.
+        // ⚠️⚠️ <b>And running it in a circle instead is a different experiment, not a fix.</b> Tried:
+        // the body turns, but it is also travelling at full speed, so componentLinearVelScale streams
+        // the hem out on its own — the CONTROL alone went from 0.208 to 0.312 and the peak to 0.424,
+        // past the bound below, while the gap the group is actually about shrank to 5%. Two settings
+        // moving the same reading is not a measurement of either.
+        // ⭐ So the leash is borrowed for the duration, exactly as the alpha below is set to zero for
+        // the control: turn the body on the spot, with no travel to confuse it, and put it back.
+        s.group("turning the body moves the skirt, and does not fling it", g -> {
+            g.step("borrow a leash that lets the camera turn the body", ctx -> setLeash(ctx, 0f));
+            g.server("and on the server, or the two predict different rules",
+                    sc -> setServerLeash(sc, 0f));
             g.step("start from Unreal's zero — the control", ctx -> {
                 for (AnimDynamicsNode node : nodes(ctx)) {
                     node.settings().simSpaceAngularAlpha = 0f;
@@ -864,32 +897,69 @@ public class SkirtPhysicsScenario implements UIScenario {
                 return peak < bind * 1.35f;
             });
             g.screenshot("23_skirt_spinning");
+            // ⚠️ Put back, so anything after this is looking at the character that ships.
+            g.step("give the leash back", ctx -> setLeash(ctx, SkirtExample.BODY_LOOK_LEASH));
+            g.server("on the server too", sc -> setServerLeash(sc, SkirtExample.BODY_LOOK_LEASH));
         });
 
         // ⚠️ Recorded on every sample above rather than checked once here: a reading taken only while
         // the body is still says nothing, and the frame a panel is driven into a leg — or pulled off
         // its own joint — is one frame somewhere in the middle of a turn.
         s.group("and through all of it, it was still the same rig", g -> {
-            g.check("no panel was driven into a thigh ball", ctx -> {
+            g.check("no panel was driven through a leg", ctx -> {
                 Float worst = ctx.get(CLEARANCE);
-                ctx.log("closest approach: " + worst + " blocks past the surface of a ball "
-                        + "(negative is inside it)");
-                // ⚠️ Not zero. These are velocity-level constraints solved in a handful of iterations,
-                // so a body being driven at one dips a little inside it and is pushed back out — a
-                // couple of centimetres on a 0.1-block ball, measured at 0.006. What this is here to
-                // catch is a panel PASSING THROUGH a leg, which is a whole ball radius deep.
-                return worst != null && worst > -0.02f;
+                int samples = counter(ctx, CLEARANCE_SAMPLES);
+                int inside = counter(ctx, CLEARANCE_INSIDE);
+                float share = samples == 0 ? 0f : (float) inside / samples;
+                float past = worst == null ? 0f : Math.max(0f, -worst - SkirtExample.THICKNESS);
+                ctx.log("closest approach: " + worst + " blocks of clearance, so a centre line got "
+                        + past + " past a ball's surface at worst; a centre was inside one on "
+                        + inside + " of " + samples + " samples (" + (share * 100f) + "%)");
+                // ⚠️⚠️⚠️ <b>Asked about the centre line, not about the clearance, because the legs
+                // move now.</b> This was one bound at −0.02 on the gap, which was the right check for
+                // a character frozen in a bind pose: nothing came at the cloth, so any lost clearance
+                // was the solver failing. Two things make that reading meaningless here. The balls
+                // ride on ANIMATED thighs, and the pose is sampled once a frame — between two frames
+                // a ball does not sweep, it arrives, and cloth it lands on starts the frame already
+                // overlapping; no number of substeps helps, because a ball does not move between
+                // substeps either. And the gap has {@link SkirtExample#THICKNESS} taken out of it, so
+                // it goes negative the moment a panel merely RESTS on a leg — which this one does,
+                // all the time: measured, something was touching on 96.9% of samples.
+                //
+                // ⚠️ What actually distinguishes a garment from a bug is how far a link's centre gets
+                // PAST the surface, and how often. Passing through is a whole radius — 0.055 and 0.10
+                // on these two balls — and the bar here is a third of the smaller one, which the
+                // measurement sits well inside. ⚠️⚠️ Not tucked under the measurement: this is the
+                // worst of a thousand samples, and the same run read 0.000, 0.008 and 0.009 while
+                // nothing about the recipe changed, so a bar on 0.011 would have gone red on a demo
+                // that was working.
+                return worst != null && past < 0.018f && share < 0.2f;
             });
             // ⚠️⚠️⚠️ The one no shape assertion can stand in for — see recordStretch: a skirt stretched
             // to five times its length is still a skirt shape.
-            g.check("and no bone was pulled off its own joint", ctx -> {
+            g.check("and no bone was left pulled off its own joint", ctx -> {
                 Float worst = ctx.get(STRETCH);
-                ctx.log("worst bone stretch over the whole run: " + worst + "x");
-                // ⚠️ Looser than the resting check above and deliberately so: braking and spinning put
-                // a real impulse through the joints and the constraint takes a frame or two to catch
-                // up, which is a centimetre on a 0.16-block bone. The failure this is here for is not
-                // subtle — an over-stiff spring reaches 5x and the skirt hangs past the feet.
-                return worst != null && worst < 1.15f;
+                int samples = counter(ctx, STRETCH_SAMPLES);
+                float over5 = samples == 0 ? 0f : (float) counter(ctx, STRETCH_OVER_5) / samples;
+                float over10 = samples == 0 ? 0f : (float) counter(ctx, STRETCH_OVER_10) / samples;
+                ctx.log("worst bone stretch over the whole run: " + worst + "x; over 1.05x on "
+                        + (over5 * 100f) + "% of " + samples + " samples, over 1.10x on "
+                        + (over10 * 100f) + "%");
+                // ⚠️⚠️⚠️ <b>A share and a ceiling, because the single worst frame turned out not to
+                // be a measurement.</b> This was one bound at 1.15 and it was right while the body
+                // was carried about in one pose. Now the hips are animated and yank the chain roots,
+                // and the worst frame of a run reads 1.09, 1.14, 1.22 and 1.22 across four runs of
+                // the SAME build — so a bar anywhere near those numbers is a coin toss, and tuning
+                // against it reads as progress that is not there. ⚠️⚠️ It also hides progress that
+                // IS there, which is the half that nearly lost a real setting: on the worst frame
+                // alone {@link SkirtExample#SOLVER_ITERATIONS} looked like noise, and on these shares
+                // four iterations against eight is 3.8% against 1.4% over 1.10×, every run.
+                //
+                // ⚠️ The ceiling is kept for what it was always for — an over-stiff spring beats the
+                // joint constraint, the links separate, and the skirt hangs past the character's feet
+                // at FIVE times its own length. The share is what carries the meaning now: a link may
+                // be short of its joint for a frame while a hip snaps, and must not live there.
+                return worst != null && worst < 1.35f && over10 < 0.05f;
             });
         });
     }
@@ -906,15 +976,35 @@ public class SkirtPhysicsScenario implements UIScenario {
         ctx.put(BEND_TIP, 0f);
     }
 
+    /** What drives the body's yaw, on whichever side. ⚠️ Both, or the two predict different rules. */
+    private static void setLeash(TestContext ctx, float leash) {
+        LocalPlayer player = ctx.mc().player;
+        MovementComponent mover = player == null ? null : ESEntityRuntime.drivingMover(player);
+        if (mover != null) {
+            mover.settings().bodyLookLeash = leash;
+        }
+    }
+
+    private static void setServerLeash(ServerContext sc, float leash) {
+        MovementComponent mover = ESEntityRuntime.drivingMover(sc.player());
+        if (mover != null) {
+            mover.settings().bodyLookLeash = leash;
+        }
+    }
+
     /**
-     * Turns the body on the spot, a little every poll.
+     * Swings the camera a little every poll — which turns the body only while something gives the
+     * camera a hold on it; see the group that calls this.
      *
      * <p>⚠️ Fast — a flick rather than a look-around, and it has to be. The centrifugal term goes with
      * the SQUARE of the rate the BODY turns at, and {@link SkirtExample#MAX_SPIN} caps that at 6
-     * radians a second, so anything slower is measuring the ramp rather than the setting. ⚠️⚠️ Turning
-     * the head is not turning the body: vanilla holds the two within 75° and drags the body after the
+     * radians a second, so anything slower is measuring the ramp rather than the setting.
+     *
+     * <p>⚠️⚠️ <b>Turning the camera is not turning the body.</b> {@link SkirtExample#BODY_LOOK_LEASH}
+     * is 180 on the character that ships, so the camera has no hold on the body at all and this does
+     * nothing to it; the group borrows a leash of 0 first. Under a leash the body is dragged after the
      * head a tick at a time — measured at <b>19.2° a tick</b> here, which is 6.7 rad/s and just over
-     * the cap, so this does exercise it.
+     * {@link SkirtExample#MAX_SPIN}, so this does exercise the cap.
      */
     private static void spin(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
@@ -969,13 +1059,25 @@ public class SkirtPhysicsScenario implements UIScenario {
             return;
         }
         Float worst = ctx.get(STRETCH);
+        float thisSample = 1f;
         for (int i = 0; i < now.length; i++) {
             if (bind[i] > 1.0E-4f) {
                 worst = worst == null ? now[i] / bind[i] : Math.max(worst, now[i] / bind[i]);
+                thisSample = Math.max(thisSample, now[i] / bind[i]);
             }
         }
         if (worst != null) {
             ctx.put(STRETCH, worst);
+        }
+        // ⚠️⚠️ How often, as well as how far — see the check. The worst single frame of a run is an
+        // extremum of a thousand samples and it moves between 1.09 and 1.22 with nothing changed,
+        // so on its own it cannot say whether a link was yanked for a frame or is living apart.
+        ctx.put(STRETCH_SAMPLES, counter(ctx, STRETCH_SAMPLES) + 1);
+        if (thisSample > 1.05f) {
+            ctx.put(STRETCH_OVER_5, counter(ctx, STRETCH_OVER_5) + 1);
+        }
+        if (thisSample > 1.10f) {
+            ctx.put(STRETCH_OVER_10, counter(ctx, STRETCH_OVER_10) + 1);
         }
     }
 
@@ -1021,6 +1123,7 @@ public class SkirtPhysicsScenario implements UIScenario {
             return;
         }
         Float worst = ctx.get(CLEARANCE);
+        float deepestThisSample = Float.MAX_VALUE;
         Vector3f centre = new Vector3f();
         Vector3f at = new Vector3f();
         for (AnimDynamicsNode node : nodes(ctx)) {
@@ -1042,12 +1145,32 @@ public class SkirtPhysicsScenario implements UIScenario {
                     if (worst == null || gap < worst) {
                         worst = gap;
                     }
+                    deepestThisSample = Math.min(deepestThisSample, gap);
                 }
             }
         }
         if (worst != null) {
             ctx.put(CLEARANCE, worst);
         }
+        // ⚠️⚠️ How often a link's CENTRE is inside the ball's surface, which is not the same question
+        // as the gap being negative: the gap has the cloth's own half-thickness taken out of it, so it
+        // goes negative as soon as a panel RESTS on a leg — and this skirt rests on its legs, because
+        // a soft spring lets the hem hang at 72% of the radius the rigger drew and the balls are part
+        // of what holds it out there. Measured: something was touching on 96.9% of samples while the
+        // deepest a centre line ever got past a surface was 9 mm. Counting touches would therefore
+        // have read "96.9% inside the leg", which is true of every garment and of no fault.
+        if (deepestThisSample != Float.MAX_VALUE) {
+            ctx.put(CLEARANCE_SAMPLES, counter(ctx, CLEARANCE_SAMPLES) + 1);
+            if (deepestThisSample < -SkirtExample.THICKNESS) {
+                ctx.put(CLEARANCE_INSIDE, counter(ctx, CLEARANCE_INSIDE) + 1);
+            }
+        }
+    }
+
+    /** A running count that has not been opened anywhere, so the first sample starts it. */
+    private static int counter(TestContext ctx, String key) {
+        Integer value = ctx.get(key);
+        return value == null ? 0 : value;
     }
 
     // ---- what the skirt is doing ----

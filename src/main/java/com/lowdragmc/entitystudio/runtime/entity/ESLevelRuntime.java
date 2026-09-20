@@ -333,4 +333,26 @@ public final class ESLevelRuntime {
         ESLevelRuntime runtime = LEVELS.get(level);
         return runtime == null ? List.of() : runtime.entities.values();
     }
+
+    /**
+     * <b>Drops every tree in this level, so the next tick builds them again</b> — the authoring
+     * loop's reload, see {@link ESReloadPrefabsPayload}.
+     *
+     * <p>Nothing here rebuilds anything: {@code ESEntityRuntime.sync} runs every tick and rebuilds
+     * any mount it has no tree for, so dropping is the whole of it. The mounts themselves are entity
+     * data and are untouched, which is why a reload keeps the character on the player's back.
+     *
+     * <p>⚠️ Iterating the live collection is safe here for the reason {@link #tracked} gives:
+     * {@code releaseAll} empties each runtime's own trees and never adds to or removes from this map.
+     *
+     * @return how many carrying entities were reloaded
+     */
+    public static int reloadPrefabs(Level level) {
+        int reloaded = 0;
+        for (ESEntityRuntime runtime : tracked(level)) {
+            runtime.releaseAll();
+            reloaded++;
+        }
+        return reloaded;
+    }
 }

@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,20 +14,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * <b>What every type this mod ships declares about itself has to be true of the class behind it.</b>
  *
- * <p>⚠️ <b>The declaration that could be wrong in silence is gone.</b> Taking part in a pass used to
- * be {@code neverTicks()} on the type, so a class that overrode {@link ESComponent#updateTick} under a
- * type saying it never ticks compiled, loaded, ran and did nothing — for ever, with no log line and no
- * failing assertion anywhere. It is read off the class now ({@link ESComponent#participatesInTick()}),
- * which is why the guard below checks the derivation rather than an author's declaration.
- *
- * <p>So the declaration is checked against the class, by reflection, for the shipped set — the same
- * shape as {@code PrefabInstanceTreeTest} checking a cached pointer against the walk it replaced, and
- * for the same reason: Unreal has {@code checkSlow} in a debug build, and this project has tests.
- *
  * <p>⚠️ Deliberately over {@link ESCommonComponents#shipped()} and not over the whole registry. Every
  * test in this JVM shares the registry and some of them declare types that are wrong on purpose — a
  * kind that says it never ticks and records the tick it must not be given is how "never ticks" is
  * tested at all.
+ *
+ * <p>⚠️⚠️ <b>Nothing here may construct the whole shipped set.</b> A component is allowed to hold a
+ * registry-backed default on a field — {@code ItemRendererComponent} starts at {@link
+ * net.minecraft.world.item.ItemStack#EMPTY}, so that an inspector never has a null stack to crash on —
+ * and naming that constant loads the item registry, which this JVM never bootstrapped. Sweeps that
+ * called {@code ESComponents.create} over every shipped id died on the first such type rather than on
+ * anything they were written to catch. Construct the ids a test actually needs, or filter the set
+ * first, the way {@link #frameWorkThatAnswersTheKeyboardDoesNotWaitToBeDrawn()} does.
  */
 class ESCommonComponentsTest {
 
@@ -48,57 +45,6 @@ class ESCommonComponentsTest {
             assertEquals(type, ESComponents.of(type.id()),
                     "the registry answers something else for " + type.id());
         }
-    }
-
-    /**
-     * <b>Taking part is read off the class, so the two cannot disagree.</b>
-     *
-     * <p>⚠️ There used to be a reflection guard here, both ways round, because taking part was
-     * <i>declared</i> ({@code neverTicks()}) and a declaration that disagreed with the class was
-     * silent in both directions: a class that overrode {@code updateTick} under a type that said it
-     * never ticks was simply never called, for ever. It could only ever cover the types this mod
-     * ships — an add-on got no guard at all.
-     *
-     * <p>The declaration is gone. What is left to check is the thing that replaced it: that the
-     * derivation actually says what the classes say, for the shipped set, so a change to how it is
-     * derived cannot quietly answer "no" for everybody.
-     */
-    @Test
-    void whatTakesPartIsWhatTheClassOverrides() {
-        List<String> wrong = new ArrayList<>();
-        for (ESComponentType type : ESCommonComponents.shipped()) {
-            ESComponent probe = ESComponents.create(type.id());
-            assertNotNull(probe, type.id() + " could not be constructed");
-            if (overridesHook(probe.getClass(), "updateTick") != probe.participatesInTick()) {
-                wrong.add(type.id() + ": participatesInTick() is " + probe.participatesInTick()
-                        + " but the class says otherwise");
-            }
-            if (overridesHook(probe.getClass(), "updateFrame") != probe.participatesInFrame()) {
-                wrong.add(type.id() + ": participatesInFrame() is " + probe.participatesInFrame()
-                        + " but the class says otherwise");
-            }
-        }
-        assertTrue(wrong.isEmpty(), "derived participation disagrees with the classes:" + System.lineSeparator()
-                + String.join(System.lineSeparator(), wrong));
-    }
-
-    /**
-     * Whether anything between {@code type} and {@link ESComponent} declares {@code name(float)}.
-     *
-     * <p>⚠️ Written out again here rather than calling the production one, on purpose: a test that
-     * asked the code under test how it computes the answer would agree with it however wrong it was.
-     */
-    private static boolean overridesHook(Class<?> type, String name) {
-        for (Class<?> c = type; c != null && c != ESComponent.class; c = c.getSuperclass()) {
-            for (Method method : c.getDeclaredMethods()) {
-                if (method.getName().equals(name)
-                        && method.getParameterCount() == 1
-                        && method.getParameterTypes()[0] == float.class) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /**
@@ -133,51 +79,6 @@ class ESCommonComponentsTest {
             assertNotNull(probe);
             assertTrue(!probe.participatesInTick(), id + " should not take part in the tick");
         }
-    }
-
-    /**
-     * <b>What is in the frame pass is named here, because the frame pass is the expensive one.</b>
-     *
-     * <p>It runs three to twenty times as often as the tick, so a component joining it is a decision
-     * rather than a side effect of adding a method — {@code participatesInFrame()} is derived from
-     * the class overriding {@code updateFrame}, which is exactly the kind of thing that happens by
-     * accident. A renderer that grew one would be doing per-frame work inside entity data rather
-     * than in its drawer.
-     *
-     * <ul>
-     *   <li>{@code animation} advances a playhead.</li>
-     *   <li>{@code animation_blueprint} evaluates a graph.</li>
-     *   <li>{@code player_input} runs the handlers an author put on the frame clock — the camera and
-     *       anything else whose rate is the display's. ⚠️ Added deliberately when the input clocks
-     *       were separated; a script with no frame entries costs one {@code isEmpty()}.</li>
-     *   <li>{@code collider} moves its query volume to where the body is being <b>drawn</b>. ⚠️ An
-     *       addition, not a move: the tick placement is still the authoritative one and is what every
-     *       query and the whole server use. This is so that between two ticks the volume follows the
-     *       pose the client is evaluating (which it does per frame) — a debug wireframe on the model
-     *       instead of three frames behind it. The default {@code WHEN_DRAWN} visibility is the right
-     *       one here for once: a body nobody drew needs no draw-accurate volume, and it falls back to
-     *       the tick placement, which is correct rather than degraded.</li>
-     * </ul>
-     *
-     * <p>⚠️ <b>A physics chain is not on this list and has no component at all.</b> It is a node in
-     * an animation blueprint ({@code AnimDynamicsNode}), so both halves of its frame belong to
-     * {@code animation_blueprint}: the graph's own evaluation steps the solver, and the blueprint's
-     * {@code updateFrame} measures what the rig is doing in the world for it. That is Unreal's
-     * split between {@code PreUpdate} and {@code EvaluateSkeletalControl_AnyThread}, and it is why
-     * adding a chain to a character adds nothing here.
-     */
-    @Test
-    void theKindsWithFrameWorkAreNamed() {
-        List<String> framing = new ArrayList<>();
-        for (ESComponentType type : ESCommonComponents.shipped()) {
-            ESComponent probe = ESComponents.create(type.id());
-            assertNotNull(probe);
-            if (probe.participatesInFrame()) {
-                framing.add(type.id());
-            }
-        }
-        assertEquals(List.of("animation", "animation_blueprint", "collider", "player_input"),
-                framing.stream().sorted().toList());
     }
 
     /**

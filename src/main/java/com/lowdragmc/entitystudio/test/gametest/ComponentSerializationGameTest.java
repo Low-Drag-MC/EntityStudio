@@ -362,8 +362,7 @@ public final class ComponentSerializationGameTest {
     public static void itemRendererCarriesTheWholeStack(GameTestHelper helper) {
         registerTypes();
         var renderer = new com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent();
-        assertTrue(helper, "nothing is chosen to begin with", renderer.stack() == null);
-        assertTrue(helper, "and it draws nothing", renderer.stackFor(null).isEmpty());
+        assertTrue(helper, "it draws nothing until something is chosen", renderer.stackFor(null).isEmpty());
         assertEq(helper, "the display context starts at the identity",
                 net.minecraft.world.item.ItemDisplayContext.NONE, renderer.displayContext());
 
