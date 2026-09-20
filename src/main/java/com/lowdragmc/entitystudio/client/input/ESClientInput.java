@@ -314,6 +314,20 @@ public final class ESClientInput {
         return predicting != null;
     }
 
+    /**
+     * Whether the body this client is driving has asked for its camera to be held still — see
+     * {@code MovementComponent.setIgnoreLookInput}, and {@code MouseHandlerMixin}, which is the one
+     * caller.
+     *
+     * <p>⚠️ False when nothing is being driven, rather than "no opinion". A player whose body
+     * vanilla is moving has no mover to ask, and a camera that stopped turning because a prefab was
+     * unmounted would be a lock nobody could release.
+     */
+    public static boolean isLocalLookIgnored() {
+        MovementComponent mover = predicting;
+        return mover != null && mover.isLookInputIgnored();
+    }
+
     /** Leaving a world: nothing pushed, nothing predicted, no stale timers. */
     public static void reset() {
         ESInputRuntime.get().clear();

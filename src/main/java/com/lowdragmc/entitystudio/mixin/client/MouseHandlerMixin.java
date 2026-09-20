@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.mixin.client;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.client.input.ClientMouse;
+import com.lowdragmc.entitystudio.client.input.ESClientInput;
 import com.lowdragmc.entitystudio.client.input.ESInputRuntime;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.player.LocalPlayer;
@@ -56,6 +57,13 @@ public abstract class MouseHandlerMixin {
         ClientMouse.offer(yRot, xRot);
         if (ESInputRuntime.get().consumesMouse()) {
             return;   // the prefab's own look handling will apply it
+        }
+        // ⚠️ AFTER the offer, for the reason the offer's own note gives: a held camera is still a
+        // moving mouse, and a script reading it should see the number. This is Unreal's check in
+        // AddYawInput — the input is discarded at the moment it would have become a rotation, not
+        // somewhere downstream — see MovementComponent.setIgnoreLookInput.
+        if (ESClientInput.isLocalLookIgnored()) {
+            return;
         }
         original.call(player, yRot, xRot);
     }

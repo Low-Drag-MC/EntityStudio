@@ -791,4 +791,108 @@ public final class MovementGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>Locked movement input is not walked on</b> — Unreal's {@code SetIgnoreMoveInput}, through
+     * the real entity, the real gather and the real solver.
+     *
+     * <p>Against a control body doing the same thing unlocked, because "it did not move" is also
+     * what a test that forgot to push reports.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyWhoseMoveInputIsIgnoredDoesNotWalk(GameTestHelper helper) {
+        StudioEntity locked = spawnMover(helper, new BlockPos(1, 2, 1));
+        StudioEntity control = spawnMover(helper, new BlockPos(3, 2, 1));
+        locked.movement().setIgnoreMoveInput(true);
+
+        double lockedFrom = locked.getZ();
+        double controlFrom = control.getZ();
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
+            locked.movement().addInputVector(0f, 0f, 1f);
+            control.movement().addInputVector(0f, 0f, 1f);
+            ESGameTestHelpers.tick(locked);
+            ESGameTestHelpers.tick(control);
+        }
+
+        assertTrue(helper, "the control must really have walked, or this proves nothing: "
+                + (control.getZ() - controlFrom), control.getZ() - controlFrom > 1.0);
+        assertEq(helper, "and the locked one has not moved", lockedFrom, locked.getZ(), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The locks stack</b>, which is the whole reason Unreal counts instead of using a
+     * boolean: two systems can hold one, and the body stays locked until both let go.
+     *
+     * <p>A boolean passes every other assertion in this test and fails this one on its second
+     * line — which is exactly the bug it stands for: a cutscene locks the controls, an ability that
+     * was already running ends and unlocks them, and the player walks out of the cutscene.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void twoLocksBothHaveToBeReleased(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = entity.movement();
+
+        mover.setIgnoreMoveInput(true);
+        mover.setIgnoreMoveInput(true);
+        assertTrue(helper, "two locks held", mover.isMoveInputIgnored());
+
+        mover.setIgnoreMoveInput(false);
+        assertTrue(helper, "one released is still locked", mover.isMoveInputIgnored());
+
+        mover.setIgnoreMoveInput(false);
+        assertTrue(helper, "and both released is free", !mover.isMoveInputIgnored());
+
+        // ⚠️ and it does not go negative, or the next lock would take two calls to undo
+        mover.setIgnoreMoveInput(false);
+        mover.setIgnoreMoveInput(true);
+        assertTrue(helper, "one lock after an over-release still locks", mover.isMoveInputIgnored());
+
+        mover.resetIgnoreMoveInput();
+        assertTrue(helper, "and a reset undoes all of them", !mover.isMoveInputIgnored());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A move lock is not a stun.</b> Unreal's {@code IgnoreMoveInput} gates
+     * {@code AddMovementInput} and nothing else; a body that may not walk may still jump, still be
+     * aimed and still carry whatever a script put in its intent blocks.
+     *
+     * <p>This replaced a single boolean that swallowed all four, and the difference is a mechanic
+     * quietly eaten by a stun nobody connected it to.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoveLockTakesTheWalkAndNothingElse(GameTestHelper helper) {
+        StudioEntity locked = spawnMover(helper, new BlockPos(1, 2, 1));
+        StudioEntity control = spawnMover(helper, new BlockPos(3, 2, 1));
+        // ⚠️ Land first. A body spawned in the air is falling, and a jump asked for on its first
+        // tick is a jump asked for in mid-air — which the mode is right to refuse, and which reads
+        // exactly like the lock having swallowed it.
+        for (int i = 0; i < 10; i++) {
+            ESGameTestHelpers.tick(locked);
+            ESGameTestHelpers.tick(control);
+        }
+        assertEq(helper, "it is on the ground before the jump", MovementModes.WALKING,
+                locked.movement().modeId());
+
+        locked.movement().setIgnoreMoveInput(true);
+        for (int i = 0; i < 2; i++) {
+            locked.movement().setIntentFlag(
+                    com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP, true);
+            control.movement().setIntentFlag(
+                    com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP, true);
+            ESGameTestHelpers.tick(locked);
+            ESGameTestHelpers.tick(control);
+        }
+
+        assertTrue(helper, "the control must really have jumped, or this proves nothing: "
+                + control.movement().modeId(),
+                MovementModes.FALLING.equals(control.movement().modeId()));
+        assertEq(helper, "and the locked body jumped too — a move lock is not a stun",
+                control.movement().modeId(), locked.movement().modeId());
+        helper.succeed();
+    }
+
 }
