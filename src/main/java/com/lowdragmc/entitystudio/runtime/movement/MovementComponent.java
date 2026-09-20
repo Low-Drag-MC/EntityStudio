@@ -271,9 +271,7 @@ public abstract class MovementComponent extends ESComponent
          * mount — the common case — never pays for the search.
          */
         if (may) {
-            MovementComponent driving =
-                    com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
-            may = driving == null || driving == this;
+            may = amTheDrivingMover(entity);
         }
         if (may == ownsTarget) {
             return;
@@ -286,6 +284,30 @@ public abstract class MovementComponent extends ESComponent
             assumeRole(MovementRole.AUTHORITY);
         }
     }
+
+    /**
+     * Whether this mover is the one {@code ESEntityRuntime} elects to drive {@code entity} — see
+     * {@link #refreshOwnership}, which is the only caller and the reason it matters.
+     *
+     * <p>⚠️ Cached against the tree's {@code structureEpoch}, exactly as {@code producers()} is and
+     * for the same reason: the answer is a walk over objects, this runs every tick on every mover
+     * that controls its host, and the shape it depends on changes only when something is attached,
+     * detached or reparented.
+     */
+    private boolean amTheDrivingMover(Entity entity) {
+        ESObject root = owner();
+        int epoch = root == null ? -1 : root.structureEpoch();
+        if (epoch != drivingEpoch) {
+            MovementComponent driving =
+                    com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(entity);
+            isDriving = driving == null || driving == this;
+            drivingEpoch = epoch;
+        }
+        return isDriving;
+    }
+
+    private boolean isDriving = true;
+    private int drivingEpoch = -1;
 
     @Nullable
     public IMovementTarget target() {
