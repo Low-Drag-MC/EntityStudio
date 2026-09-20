@@ -6,8 +6,10 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
@@ -56,6 +58,8 @@ public class AbilityGameTest {
     /** Applied only down the cancelled branch of {@code On End Ability}. */
     private static final String CANCEL_MARK_REF = "estest:ability_cancelled";
     private static final String SWING_REF = "estest:swing";
+    /** What the swing <b>is</b>, for the cancel set to match — a tag, not the id. */
+    private static final String CANCELLABLE_TAG = "ability.swing";
 
     /**
      * <b>This file's two counters, as attributes of its own.</b>
@@ -241,6 +245,49 @@ public class AbilityGameTest {
     /** How many of those ends were cancellations. */
     private static float cancellations(Fixture f) {
         return f.system.attribute(MARK_CANCELLATIONS);
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>Being interrupted by an effect is a CANCELLATION, and the graph is told so.</b>
+     *
+     * <p>{@code EffectTarget.cancelAbilities} called {@code endAbility(handle)} — the one-argument
+     * form, i.e. {@code cancelled = false} — while its sibling {@code cancelAbilitiesWithTags}
+     * correctly passed {@code true}. Its own local variable is called {@code cancelled}.
+     *
+     * <p>⚠️ What that costs is the whole point of the distinction: a stun lands on a body that is
+     * mid-cast, the cast's {@code On End Ability} fires with {@code wasCancelled = false}, and the
+     * graph plays the follow-through — releases the projectile it was charging, applies the hit it
+     * was winding up — exactly as though the cast had finished. The interrupt is visible to the
+     * player and invisible to the ability.
+     *
+     * <p>⚠️⚠️ Writing this test found the bigger half: the loop matched the ability's <b>id read as
+     * a tag</b>, and a tag segment is {@code [a-z0-9_-]+} — a colon is illegal, so
+     * {@code tryOf("estest:swing")} is null for every namespaced id, which is every real one. The
+     * component had never matched anything. It matches <b>asset tags</b> now, like the sibling
+     * method that was already right.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEffectThatCancelsAnAbilityTellsItItWasCancelled(GameTestHelper helper) {
+        Fixture f = fixture(helper, false);   // one that does NOT end itself
+        ticks(f.pig, 2);
+        // the ability declares what it IS, which is what a cancel set matches
+        AbilityDef tagged = new AbilityDef(SWING_REF, f.ability.graph(),
+                AbilitySettings.of(GameplayTagContainer.parse(CANCELLABLE_TAG),
+                        null, null, null, null, "", ""));
+        int handle = f.system.grantAbility(tagged, 1);
+        assertTrue(helper, "it is running", f.system.tryActivateAbility(handle));
+        assertEq(helper, "and nothing has ended yet", 0f, ends(f), EPS);
+
+        f.system.applyEffectToSelf(EffectDef.builder("estest:stun")
+                .component(new EffectComponents.CancelAbilityTags(
+                        GameplayTagContainer.parse(CANCELLABLE_TAG)))
+                .build());
+
+        assertEq(helper, "the stun ended it", 1f, ends(f), EPS);
+        assertEq(helper, "⚠️ and as a CANCELLATION, so the graph does not play its follow-through",
+                1f, cancellations(f), EPS);
+        helper.succeed();
     }
 
     /**

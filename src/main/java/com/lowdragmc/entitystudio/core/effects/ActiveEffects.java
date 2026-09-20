@@ -155,7 +155,18 @@ public final class ActiveEffects {
             // would take away a tag nobody added.
             allowed &= component.onAdded(target, effect);
         }
-        effect.setInhibited(!allowed);
+        // ⚠️⚠️⚠️ Through the private setter, which tells the components — NOT the raw one.
+        // `onAdded` above deliberately asks every component even after one of them says no, so a
+        // component that grants a tag has granted it by now; the raw setter left it granted with
+        // nobody told, and `GrantTagsToTarget.onRemoved` then SKIPS removal precisely because the
+        // effect is inhibited — so the tag outlived the effect for ever. Waking it later added a
+        // second count on top of the one that was never removed.
+        //
+        // ⚠️ Only when it is actually inhibited: calling it with `false` would run `addModifiers`
+        // here and again in the branch below, installing everything twice.
+        if (!allowed) {
+            setInhibited(effect, true);
+        }
         if (allowed) {
             addModifiers(effect);
             if (def.isPeriodic() && def.executeOnApplication()) {
@@ -341,6 +352,12 @@ public final class ActiveEffects {
                 continue;   // dormant: no ticks, no clock
             }
 
+            // ⚠️ Before the periodic clock, because a live capture feeds a lasting modifier and a
+            // periodic effect has none — see refreshLiveModifiers for why this is here at all.
+            if (def.readsLiveAttributes()) {
+                changed |= refreshLiveModifiers(effect);
+            }
+
             if (def.isPeriodic()) {
                 effect.setUntilNextTick(effect.untilNextTick() - seconds);
                 float period = Math.max(0.001f, effect.spec().periodSeconds(target.attributes()));
@@ -456,17 +473,69 @@ public final class ActiveEffects {
         }
         AttributeContainer attributes = target.attributes();
         EffectSpec spec = effect.spec();
-        for (EffectModifier modifier : effect.def().modifiers()) {
+        List<EffectModifier> modifiers = effect.def().modifiers();
+        float[] installed = new float[modifiers.size()];
+        for (int i = 0; i < modifiers.size(); i++) {
+            EffectModifier modifier = modifiers.get(i);
             if (!modifier.qualifies(sourceTags(spec), target.ownedTags())) {
-                continue;
+                installed[i] = Float.NaN;   // ⚠️ NaN = "not installed", and NaN != NaN, so a row
+                continue;                   // that starts qualifying is always seen as a change
             }
             float magnitude = stacked(spec.magnitudeOf(modifier, attributes), modifier.op(), effect.stacks());
+            installed[i] = magnitude;
             attributes.addModifier(effect.handle(), modifier.attribute().id(), modifier.op(), magnitude);
         }
+        effect.setInstalledMagnitudes(installed);
     }
 
     private void removeModifiers(ActiveEffect effect) {
         target.attributes().removeSource(effect.handle());
+        effect.setInstalledMagnitudes(null);
+    }
+
+    /**
+     * <b>Re-reads a live capture and reinstalls the modifiers if the answer moved</b> — the thing
+     * {@link EffectDef#readsLiveAttributes()} has always been for and has never been asked.
+     *
+     * <h2>⚠️⚠️⚠️ The third time this project has paid for the same shape</h2>
+     *
+     * <p>A capture with {@code snapshot = false} means "read it again while the effect is on the
+     * body". Nothing read it again: {@code addModifiers} ran at apply, at a stack change and at
+     * un-inhibit, and {@code tick} never called it — so a live capture and a snapshotted one behaved
+     * identically, and the editor's snapshot checkbox did nothing for a lasting modifier.
+     * {@code EffectSpec}'s own javadoc holds up the two previous occurrences as a warning, and the
+     * fix for those added {@code EffectDef.readsLiveAttributes()} — which then had no callers either.
+     *
+     * <p>⚠️ Only effects that <b>say</b> they re-read pay for this, which is the entire reason that
+     * method exists; and reinstalling only on a change keeps a live effect from marking its
+     * attributes dirty every tick, which this layer would turn into a packet.
+     *
+     * @return whether anything was reinstalled — the caller announces it
+     */
+    private boolean refreshLiveModifiers(ActiveEffect effect) {
+        float[] installed = effect.installedMagnitudes();
+        if (installed == null) {
+            return false;   // inhibited, periodic, or never installed: nothing to keep in step
+        }
+        AttributeContainer attributes = target.attributes();
+        EffectSpec spec = effect.spec();
+        List<EffectModifier> modifiers = effect.def().modifiers();
+        for (int i = 0; i < modifiers.size() && i < installed.length; i++) {
+            EffectModifier modifier = modifiers.get(i);
+            float now = modifier.qualifies(sourceTags(spec), target.ownedTags())
+                    ? stacked(spec.magnitudeOf(modifier, attributes), modifier.op(), effect.stacks())
+                    : Float.NaN;
+            if (Float.compare(now, installed[i]) != 0) {
+                // ⚠️ Remove ALL of this effect's modifiers and put them back, rather than editing
+                // the one that moved: a source's modifiers are held by source id, not per row, so
+                // there is no "replace row i". Reinstalling the set is the operation the container
+                // has, and it is the one apply already uses.
+                removeModifiers(effect);
+                addModifiers(effect);
+                return true;
+            }
+        }
+        return false;
     }
 
     @Nullable

@@ -1073,12 +1073,22 @@ public class AbilitySystemComponent extends ESComponent
     private void finish(int handle) {
         activations.remove(handle);
         AbilitySpec spec = ability(handle);
-        if (spec != null) {
-            for (GameplayTag tag : spec.def().settings().activationOwnedTags()) {
-                removeLooseTag(tag);
-            }
-            spec.setActive(false);
+        // ⚠️⚠️⚠️ The guard that makes "safe to call twice" true, which it was not.
+        //
+        // Every end runs this TWICE: endAbility calls activation.end(…), which calls back through
+        // onActivationEnded → finish, and then endAbility calls finish itself. Two of the three
+        // things below are idempotent — dropping the activation and lowering the flag — and the
+        // third is not: removeLooseTag takes a COUNT off, so an ability's owned tags came off twice
+        // per end. With one holder the count container clamps at zero and nothing shows; with two
+        // abilities holding the same tag, ending either one takes the other's away, and anything
+        // gated on that tag opens while the ability that owns it is still running.
+        if (spec == null || !spec.isActive()) {
+            return;
         }
+        for (GameplayTag tag : spec.def().settings().activationOwnedTags()) {
+            removeLooseTag(tag);
+        }
+        spec.setActive(false);
         // after the flag is down, so what this ability blocked is not counted as still blocked
         rebuildBlockedAbilityTags();
     }
@@ -1190,12 +1200,23 @@ public class AbilitySystemComponent extends ESComponent
         if (tags == null || tags.isEmpty()) {
             return 0;
         }
+        // ⚠️⚠️⚠️ Two bugs lived in this loop and they hid each other.
+        //
+        // ① It matched the ability's **id read as a tag** — "until M4 gives an ability its own asset
+        //    tags", said a comment M4 then made obsolete. A tag segment is [a-z0-9_-]+, so a COLON
+        //    is illegal: `GameplayTag.tryOf("es:swing")` is null for every namespaced id, which is
+        //    every real one. The component could not match anything, ever, and said nothing.
+        // ② It called the one-argument `endAbility`, i.e. cancelled = false, while the sibling
+        //    `cancelAbilitiesWithTags` below passes true. Even the local is called `cancelled`.
+        //
+        // ⇒ Asset tags, like the sibling, and a cancellation, like the sibling. What ② cost is the
+        // whole point of the distinction: a stun lands mid-cast, the cast's On End Ability fires
+        // with wasCancelled = false, and the graph plays its follow-through as though it had
+        // finished — releasing the projectile it was charging.
         int cancelled = 0;
         for (AbilitySpec spec : List.copyOf(abilities)) {
-            // ⚠️ By the ability's id read as a tag, until M4 gives an ability its own asset tags:
-            // the shape is right and the set it matches against will widen.
-            GameplayTag asTag = GameplayTag.tryOf(spec.def().id());
-            if (spec.isActive() && asTag != null && tags.hasTag(asTag) && endAbility(spec.handle())) {
+            if (spec.isActive() && spec.def().settings().assetTags().hasAny(tags)
+                    && endAbility(spec.handle(), true)) {
                 cancelled++;
             }
         }

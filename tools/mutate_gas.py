@@ -72,6 +72,23 @@ DOCUMENT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectDo
 EXEC_ROW = "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectExecutionRow.java"
 
 MUTATIONS = [
+    # ---- review round 2026-09-20: the defects two read-only agents found and I reproduced ----
+    ("com.lowdragmc.entitystudio.core.effects.ActiveEffectsTest",
+     "a live capture is never re-read, so snapshot and live behave the same (the third time)",
+     FX + "ActiveEffects.java",
+     "            if (def.readsLiveAttributes()) {\n                changed |= refreshLiveModifiers(effect);\n            }",
+     "            { }"),
+    ("com.lowdragmc.entitystudio.core.effects.ActiveEffectsTest",
+     "a live effect is reinstalled every tick whether or not the answer moved",
+     FX + "ActiveEffects.java",
+     "            if (Float.compare(now, installed[i]) != 0) {",
+     "            if (true) {"),
+    ("com.lowdragmc.entitystudio.core.effects.ActiveEffectsTest",
+     "an effect that starts inhibited keeps the tags its components granted",
+     FX + "ActiveEffects.java",
+     "        if (!allowed) {\n            setInhibited(effect, true);\n        }",
+     "        effect.setInhibited(!allowed);"),
+
     # ---- a calculation's class defaults, round-tripped and enforced ----
     ("com.lowdragmc.entitystudio.runtime.asset.CalculationCodecTest",
      "an empty declaration denies everything, which zeroes every formula written before the field existed",
@@ -515,6 +532,19 @@ EXEC_CTX = "src/main/java/com/lowdragmc/entitystudio/core/effects/ExecutionConte
 CALC_CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/CalculationCodec.java"
 
 GAMETEST_MUTATIONS = [
+    # ---- review round 2026-09-20: two agents found these, I reproduced each before fixing ----
+    ("ending one ability takes back an owned tag another one is still holding",
+     ASC,
+     "        if (spec == null || !spec.isActive()) {\n            return;\n        }",
+     "        if (spec == null) {\n            return;\n        }"),
+    ("an effect that interrupts an ability reports it as a completion, so the graph plays its "
+     "follow-through",
+     ASC,
+     "                    && endAbility(spec.handle(), true)) {\n                cancelled++;\n"
+     "            }\n        }\n        return cancelled;",
+     "                    && endAbility(spec.handle())) {\n                cancelled++;\n"
+     "            }\n        }\n        return cancelled;"),
+
     # ---- an effect can be registered from Java, which is what makes a pure-Java layer possible ----
     # ⚠️ Everything else here had two routes; an effect had only the asset, and almost everything in
     # this layer names an effect BY REFERENCE. These are killed by JavaGasExampleGameTest, whose body
@@ -555,8 +585,8 @@ GAMETEST_MUTATIONS = [
      "        if (spec == null || !canActivateAbility(handle)) {"),
     ("ending an ability does not clear the flag, so it can never run again",
      ASC,
-     "            spec.setActive(false);\n        }\n        // after the flag is down",
-     "        }\n        // after the flag is down"),
+     "        spec.setActive(false);\n        // after the flag is down",
+     "        // after the flag is down"),
     ("revoking an ability leaves it running",
      ASC,
      "        if (spec.isActive()) {\n            endAbility(handle, true);\n        }",
@@ -635,9 +665,9 @@ GAMETEST_MUTATIONS = [
      "        { }"),
     ("an ability never gives back the tags it held, so one cast stops the body acting for good",
      ASC,
-     "            for (GameplayTag tag : spec.def().settings().activationOwnedTags()) {\n"
-     "                removeLooseTag(tag);\n            }",
-     "            { }"),
+     "        for (GameplayTag tag : spec.def().settings().activationOwnedTags()) {\n"
+     "            removeLooseTag(tag);\n        }\n        spec.setActive(false);",
+     "        spec.setActive(false);"),
     ("a block outlives the ability that set it, so the blocked ability never comes back",
      ASC,
      "        rebuildBlockedAbilityTags();",

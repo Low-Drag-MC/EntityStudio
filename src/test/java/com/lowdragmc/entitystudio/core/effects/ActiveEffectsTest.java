@@ -339,6 +339,72 @@ class ActiveEffectsTest {
     }
 
     /**
+     * ⚠️⚠️⚠️ <b>The same rule for an effect that is dormant from the first frame.</b>
+     *
+     * <p>The test above covers an aura that <i>becomes</i> dormant, and that path went through
+     * {@code setInhibited(effect, …)}, which tells the components. Applying to a body that already
+     * fails the requirement went through the <b>raw setter</b> instead, so
+     * {@code onInhibitionChanged} never fired: the tag was granted by {@code onAdded} and never
+     * taken back. Worse in both directions — {@code onRemoved} skips removal <i>because</i> the
+     * effect is inhibited, so the tag outlives the effect for ever; and if the stun wears off,
+     * {@code onInhibitionChanged(false)} adds a <b>second</b> count of a tag that was never removed.
+     */
+    @Test
+    void anEffectThatIsDormantFromTheStartGrantsNothingAndLeaksNothing() {
+        Body body = new Body();
+        body.tags.add(STUNNED);   // ⚠️ before the effect, which is the whole difference
+        EffectDef aura = EffectDef.builder("es:aura").infinite()
+                .component(new EffectComponents.GrantTagsToTarget(
+                        GameplayTagContainer.parse(POISONED.name())))
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.EMPTY))
+                .build();
+
+        int handle = body.effects.apply(EffectSpec.of(aura), 0);
+        assertTrue(body.effects.list().getFirst().isInhibited(), "it starts dormant");
+        assertFalse(body.tags.hasTag(POISONED), "⚠️ and a dormant aura grants nothing, from the start");
+
+        // waking it must grant exactly one, not a second on top of one that was never removed
+        body.tags.remove(STUNNED);
+        body.effects.tick(0.1f);
+        assertTrue(body.tags.hasTag(POISONED), "it grants when it wakes");
+
+        // ⚠️ This is the assertion that catches the double-grant: with the leak, waking added a
+        // second count on top of one that was never removed, and one removal left the other behind.
+        // ⚠️⚠️ This fixture's `tags` is a plain container, not the runtime's counting one, so the
+        // count itself is not visible here — what is visible is that ONE removal clears it.
+        body.effects.remove(handle);
+        assertFalse(body.tags.hasTag(POISONED), "and gives it back when it goes");
+    }
+
+    /**
+     * ⚠️ And the leak in its other form: an effect that is dormant from the start and is removed
+     * while still dormant must not leave its tag behind.
+     */
+    @Test
+    void removingAnEffectThatNeverWokeUpLeavesNothingBehind() {
+        Body body = new Body();
+        body.tags.add(STUNNED);
+        EffectDef aura = EffectDef.builder("es:aura").infinite()
+                .component(new EffectComponents.GrantTagsToTarget(
+                        GameplayTagContainer.parse(POISONED.name())))
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(),
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.parse(STUNNED.name()), GameplayTagQuery.EMPTY),
+                        GameplayTagQuery.EMPTY))
+                .build();
+
+        int handle = body.effects.apply(EffectSpec.of(aura), 0);
+        body.effects.remove(handle);
+
+        assertFalse(body.tags.hasTag(POISONED), "⚠️ nothing was granted, so nothing is left over");
+    }
+
+    /**
      * ⚠️ And a dormant <b>immunity</b> does not protect — the same rule seen from the other side,
      * and the other thing nothing checked.
      */
@@ -515,7 +581,28 @@ class ActiveEffectsTest {
         victim.effects.tick(1f);
         assertEquals(2f, victim.attributes.current(AttributeSets.ARMOR), EPS,
                 "⚠️ still two: the number was taken at the bow");
-        assertTrue(snapshotted.readsLiveAttributes() == false);
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A live capture is re-read while the effect is on the body.</b>
+     *
+     * <p>This is the assertion that was missing, and its absence is the third time this exact shape
+     * has cost this project a silent bug. The version before it built the effect, asserted
+     * {@code live.readsLiveAttributes()} and stopped — <b>never applying it, never buffing the
+     * source, never reading a number</b>. That boolean is derived straight from the
+     * {@code snapshot = false} the test itself had just set, so the expected value was produced by
+     * the field under test: an implementation in which live captures behave exactly like
+     * snapshotted ones passed it green, which is precisely what the implementation did.
+     *
+     * <p>⚠️ {@code EffectSpec}'s own javadoc holds up the previous two occurrences as a warning —
+     * "nothing noticed because {@code readsLive()} … had no callers at all". The fix for those added
+     * a wrapper one level up which also had no callers.
+     */
+    @Test
+    void aLiveCaptureIsReReadWhileTheEffectIsOnTheBody() {
+        Body attacker = new Body();
+        attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 2f);
+        Body victim = new Body();
 
         EffectDef live = EffectDef.builder("es:live").lasting(10f)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE,
@@ -523,7 +610,31 @@ class ActiveEffectsTest {
                                 AttributeCapture.of(AttributeSets.ATTACK_POWER,
                                         AttributeCapture.Side.SOURCE, false), 0f, 0f)))
                 .build();
-        assertTrue(live.readsLiveAttributes(), "and this one says it has to be re-read");
+        assertTrue(live.readsLiveAttributes(), "the effect says it has to be re-read");
+
+        victim.effects.apply(new EffectSpec(live, 1, EffectContext.NONE, attacker.attributes), 0);
+        assertEquals(2f, victim.attributes.current(AttributeSets.ARMOR), EPS,
+                "it starts at what the source had");
+
+        attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 9f);
+        victim.effects.tick(1f);
+
+        assertEquals(9f, victim.attributes.current(AttributeSets.ARMOR), EPS,
+                "⚠️ and follows the source, because this capture is NOT a snapshot");
+
+        // ⚠️ Down as well as up, and back to a value it has already had: an implementation that
+        // only ever re-added would leave two modifiers from one effect and read 18.
+        attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 2f);
+        assertTrue(victim.effects.tick(1f), "the tick that moved it announces itself");
+        assertEquals(2f, victim.attributes.current(AttributeSets.ARMOR), EPS,
+                "and comes back down without stacking on itself");
+
+        // ⚠️⚠️ And a tick where nothing moved says so. This is not tidiness: `tick`'s return value
+        // is what the owner turns into a replication packet (the layer declares dirtiness rather
+        // than diffing), so an implementation that reinstalled unconditionally would put a packet
+        // on the wire, per live effect, per tick, for a number that had not changed.
+        assertFalse(victim.effects.tick(1f),
+                "⚠️ a tick where the source did not move announces nothing");
     }
 
     @Test

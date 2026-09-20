@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
@@ -47,6 +48,10 @@ public class JavaAbilityGameTest {
     private static final String GATED = "estest:java_gated";
     private static final String WAITING = "estest:java_waiting";
     private static final String LISTENING = "estest:java_listening";
+    /** Two that hold the SAME owned tag — see {@link #endingOneAbilityDoesNotTakeAnothersOwnedTag}. */
+    private static final String HOLDER_A = "estest:java_holder_a";
+    private static final String HOLDER_B = "estest:java_holder_b";
+    private static final String HELD_TAG = "state.busy";
     private static final String COST_REF = "estest:java_cost";
     private static final String BLOCKING_TAG = "state.stunned";
 
@@ -132,6 +137,12 @@ public class JavaAbilityGameTest {
         GameplayAbilities.define(PLAIN, Swing::new);
         GameplayAbilities.define(WAITING, Waiting::new);
         GameplayAbilities.define(LISTENING, Listening::new);
+        // ⚠️ Both hold the same tag, and neither ends itself — which is the only shape in which a
+        // count of two is reachable, and therefore the only one in which a double removal shows.
+        for (String ref : List.of(HOLDER_A, HOLDER_B)) {
+            GameplayAbilities.define(ref, AbilitySettings.of(null, null,
+                    GameplayTagContainer.parse(HELD_TAG), null, null, "", ""), Waiting::new);
+        }
         // ⚠️ The settings are registered WITH it — Unreal's class defaults are set in the C++
         // constructor, and an ability that needed a companion asset to say what it costs would not
         // really be written in Java.
@@ -312,6 +323,38 @@ public class JavaAbilityGameTest {
         assertEq(helper, "its body ran", 1f, ACTIVATIONS.get(), EPS);
         assertEq(helper, "and it was charged what the REGISTRATION says, not what the file says",
                 before - 4f, system.attribute(AttributeSets.STAMINA), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>Ending one ability does not take a tag another one is still holding.</b>
+     *
+     * <p>{@code finish(handle)} ran <b>twice</b> for every end: {@code endAbility} calls
+     * {@code activation.end(…)}, which calls back into {@code onActivationEnded} → {@code finish},
+     * and then calls {@code finish} itself. Its javadoc said "Safe to call twice" and it was not —
+     * {@code activations.remove} and {@code setActive(false)} are idempotent, the
+     * {@code removeLooseTag} loop is not.
+     *
+     * <p>⚠️ Invisible with one holder, because the count container clamps at zero. It only shows
+     * when the count is two or more — i.e. exactly when the tag is doing something.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void endingOneAbilityDoesNotTakeAnothersOwnedTag(GameTestHelper helper) {
+        Fixture f = body(helper, HOLDER_A, HOLDER_B);
+        GameplayTag held = GameplayTag.of(HELD_TAG);
+
+        assertTrue(helper, "the first runs", f.system.tryActivateAbility(handle(f, HOLDER_A)));
+        assertTrue(helper, "and the second", f.system.tryActivateAbility(handle(f, HOLDER_B)));
+        assertEq(helper, "two holders, two counts", 2f, f.system.tagCount(held), EPS);
+
+        f.system.endAbility(handle(f, HOLDER_A), false);
+
+        assertEq(helper, "ending one gives back exactly one", 1f, f.system.tagCount(held), EPS);
+        assertTrue(helper, "so the one still running keeps its tag", f.system.hasTag(held));
+
+        f.system.endAbility(handle(f, HOLDER_B), false);
+        assertEq(helper, "and ending the other gives back the last", 0f, f.system.tagCount(held), EPS);
         helper.succeed();
     }
 

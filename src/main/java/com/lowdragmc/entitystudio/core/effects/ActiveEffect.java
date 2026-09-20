@@ -30,6 +30,20 @@ public final class ActiveEffect {
     private float untilNextTick;
     private int stacks = 1;
     private boolean inhibited;
+    /**
+     * The magnitudes currently installed on the body, for an effect that re-reads its captures
+     * ({@link EffectDef#readsLiveAttributes()}).
+     *
+     * <p>⚠️⚠️ Held so that a live effect can be re-evaluated every tick and <b>reinstalled only when
+     * the answer moved</b>. Reinstalling unconditionally would work, and would mark every attribute
+     * it touches dirty on every tick — which this layer replicates declaratively, so it would put a
+     * packet on the wire per live effect per tick for a number that had not changed.
+     *
+     * <p>⚠️ Null until the first install, and null for the overwhelming majority of effects, which
+     * snapshot and therefore never need it.
+     */
+    @org.jetbrains.annotations.Nullable
+    private float[] installedMagnitudes;
 
     public ActiveEffect(int handle, EffectSpec spec, int sourceId, float durationSeconds, float periodSeconds) {
         this.handle = handle;
@@ -83,6 +97,16 @@ public final class ActiveEffect {
 
     public void setStacks(int count) {
         this.stacks = Math.max(0, count);
+    }
+
+    /** What is installed right now, or null if nothing has been — see {@link #installedMagnitudes}. */
+    @org.jetbrains.annotations.Nullable
+    float[] installedMagnitudes() {
+        return installedMagnitudes;
+    }
+
+    void setInstalledMagnitudes(@org.jetbrains.annotations.Nullable float[] magnitudes) {
+        this.installedMagnitudes = magnitudes;
     }
 
     /**
