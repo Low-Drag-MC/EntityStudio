@@ -249,16 +249,48 @@ public final class MontagePlayer {
 
     // ---- steering by instance id: what a replicated record applies (doc 24 §4.5) ----
 
-    /** Sets an instance's position, through the notifies in between when {@code withEvents}. */
+    /**
+     * Sets an instance's position, through the notifies in between when {@code withEvents}.
+     *
+     * <p>⭐⭐⭐ <b>A move that lands in another section is a section change, and is announced as
+     * one.</b> Every other way a playhead reaches a new section tells the listeners — a link
+     * followed at a boundary ({@code MontageInstance.advance}) and {@code jumpToSection} both queue
+     * the event — and this one is the same fact arriving by a different road.
+     *
+     * <p>⚠️⚠️⚠️ It used to be silent, and that was a shipped bug with a very confusing face.
+     * {@code MontageReplication} snaps this copy to the section the authority names when the two
+     * disagree, which near a boundary is "the client is a frame short of section 3 and the record
+     * already says 3". The animation then played section 3 perfectly while
+     * {@code AnimationBlueprintComponent.onMontageSectionChanged} — the listener that re-anchors
+     * {@code MontageRootMotionMove} — never heard about it, so the travel move stayed pinned to the
+     * section it was made in, {@code clampToSection} held its read range to that section's end, and
+     * it contributed <b>exactly zero</b> for the whole of the next section while still overriding
+     * the walking mode's velocity. A body frozen for 2.3 s under an animation that was lunging:
+     * <i>"withered 第三段 light 很低的概率只有动画但原地不动，没有 root motion"</i>. Measured in
+     * {@code WitheredScenario}: stage 3 carried the body 0.009 blocks where the asset offers 3.43,
+     * and the recorded anchors for that stage were {@code [1.30, 0.0]} — the 1.88 that a working
+     * run has was simply never asked for.
+     *
+     * <p>⚠️ A race, and so only sometimes: it needs the record to arrive in the window between the
+     * authority crossing the boundary and this copy crossing it. That is why it reproduced roughly
+     * one run in three and never in a single-stepped one.
+     */
     public boolean setPositionOf(int instanceId, float position, boolean withEvents) {
         MontageInstance instance = instance(instanceId);
         if (instance == null || !instance.isValid()) {
             return false;
         }
+        int before = instance.currentSectionIndex();
         if (withEvents) {
             instance.advanceTo(position);
         } else {
             instance.setPosition(position);
+        }
+        int after = instance.currentSectionIndex();
+        if (after != before && after >= 0) {
+            // ⚠️ Never `looped`: that names a link pointing at its own section, and a move between
+            // two different sections is by definition not one.
+            queueSectionChanged(instance, instance.montage().sectionName(after), false);
         }
         version++;
         return true;

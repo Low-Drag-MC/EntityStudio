@@ -280,6 +280,41 @@ class MontagePlayerTest {
         assertFalse(instance.isStopped());   // a chained montage never auto blends out
     }
 
+    /**
+     * ⭐⭐⭐ The road a <b>replicated correction</b> takes into a new section, which used to be
+     * silent — see {@code MontagePlayer.setPositionOf} for what a frozen body under a lunging
+     * animation looked like, and {@code MontageReplication} for who calls this.
+     */
+    @Test
+    void aPositionSetIntoAnotherSectionIsAnnouncedLikeAnyOtherSectionChange() {
+        Clip clip = clip("cycle", 1f);
+        Montage montage = simple(clip, List.of(
+                new MontageSection("A", 0f),          // unlinked: only a placement can leave A
+                new MontageSection("B", 0.4f),
+                new MontageSection("C", 0.7f)));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        int id = player.play(montage);
+        MontageInstance instance = player.instance(id);
+        player.advance(0.1f);
+        assertEquals("A", instance.currentSection());
+        int before = recorder.events.size();
+
+        // the authority says section C; this copy is still in A
+        assertTrue(player.setPositionOf(id, montage.sectionStart(2), false));
+        player.advance(0f);                            // the queues are drained by the update
+        assertEquals("C", instance.currentSection());
+        assertEquals(List.of("section:C:false"), recorder.events.subList(before, recorder.events.size()));
+
+        // ⚠️ And a correction WITHIN a section is not a section change — it must stay quiet, or
+        // every position nudge a record carries would re-anchor whatever is listening.
+        int quiet = recorder.events.size();
+        assertTrue(player.setPositionOf(id, montage.sectionStart(2) + 0.05f, false));
+        player.advance(0f);
+        assertEquals("C", instance.currentSection());
+        assertEquals(List.of(), recorder.events.subList(quiet, recorder.events.size()));
+    }
+
     @Test
     void playedBackwardsTheSectionsChainByTheirPreviousLinksAndNotifiesAreCrossedTheOtherWay() {
         Clip clip = clip("cycle", 1f);
