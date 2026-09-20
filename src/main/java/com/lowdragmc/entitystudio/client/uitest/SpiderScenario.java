@@ -90,6 +90,16 @@ public class SpiderScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
+        // ⚠️⚠️ Wait for the library to SEE the clips, not just for the parse to finish. Parsing a
+        // source and the cache providers picking up what it wrote are two moments, and a build
+        // between them fails with "has no clip called 'idle'" — which is what a freshly adopted glb
+        // looks like on a machine that has never parsed it.
+        //
+        // ⚠️ {@code SpiderExample.clipsReady()} was written for exactly this call site and had
+        // never been called: a review found it as dead code, and dead code with a six-line javadoc
+        // about a race means the race is unguarded. The settle below used to be the whole guard.
+        s.timeoutMs(60_000).waitUntil("the library can see both of the spider's clips",
+                ctx -> SpiderExample.clipsReady());
         s.settleMs(1500).step("build the spider, whose graph warps and places eight feet", ctx -> {
             ctx.put(PREFAB, SpiderExample.install(NAME).toString());
             ctx.log("prefab " + ctx.get(PREFAB));

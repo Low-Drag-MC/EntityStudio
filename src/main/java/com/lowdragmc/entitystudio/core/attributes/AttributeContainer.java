@@ -128,11 +128,6 @@ public final class AttributeContainer {
         return copy;
     }
 
-    /** The set ids granted to this owner, in the order they were granted. */
-    public List<String> grantedSets() {
-        return List.copyOf(granted);
-    }
-
     /** Every attribute id this owner has, unordered. */
     public java.util.Set<String> ids() {
         return java.util.Set.copyOf(entries.keySet());

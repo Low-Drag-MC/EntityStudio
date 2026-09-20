@@ -437,8 +437,4 @@ public final class SpiderExample {
         return warp;
     }
 
-    /** The node type this example is here to exercise, for a test that wants to find it. */
-    public static String footPlacementTypeId() {
-        return NodeTypeIds.FOOT_PLACEMENT;
-    }
 }

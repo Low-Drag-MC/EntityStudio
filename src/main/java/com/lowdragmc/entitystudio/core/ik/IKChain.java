@@ -75,10 +75,6 @@ public final class IKChain {
         return totalChainLength;
     }
 
-    public boolean isInitialized() {
-        return initialized;
-    }
-
     /**
      * {@code InitializeFromLegData}: the links from the leg's current component-space positions,
      * foot first, root last; the lengths measured from that pose.

@@ -40,8 +40,6 @@ public final class EsEffectNodes {
 
     /** The pin every node that names an effect carries. */
     public static final String EFFECT_PIN = "effect";
-    /** The pin every node that names an attribute carries. */
-    public static final String ATTRIBUTE_PIN = "attribute";
 
     private EsEffectNodes() {
     }

@@ -500,11 +500,6 @@ public final class AttributeDebuggerWindow extends ModularUIWindow {
 
     // --------------------------------------------------------------------------------- for a test
 
-    /** Which body this window is showing right now. */
-    public int watchedForTests() {
-        return watching(Minecraft.getInstance());
-    }
-
     /**
      * Pumps one update by hand.
      *

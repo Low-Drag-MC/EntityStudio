@@ -252,10 +252,4 @@ public final class ExecutionContext {
                 stacks, captures, transients);
     }
 
-    /** ⚠️ Only for a test that wants a context without an effect engine around it. */
-    public static ExecutionContext forTests(EffectSpec spec, @Nullable AttributeContainer source,
-                                            AttributeContainer target) {
-        return new ExecutionContext(spec, source, target, GameplayTagContainer.EMPTY,
-                GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, 1, Map.of(), Map.of());
-    }
 }

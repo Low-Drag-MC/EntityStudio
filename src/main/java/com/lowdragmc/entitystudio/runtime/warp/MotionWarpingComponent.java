@@ -118,16 +118,6 @@ public class MotionWarpingComponent extends ESComponent {
         return removed;
     }
 
-    /** @return how many were removed */
-    public int removeWarpTargets(List<String> names) {
-        int removed = 0;
-        for (String name : names) {
-            if (removeWarpTarget(name)) {
-                removed++;
-            }
-        }
-        return removed;
-    }
 
     public int removeAllWarpTargets() {
         int removed = targets.removeAll();
