@@ -76,11 +76,18 @@ public final class VanillaDamageBridge {
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
+        DamageContainer container = event.getContainer();
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
         if (system == null || !system.isAuthority()) {
+            // ⚠️⚠️ A body with no ability system still gets one thing from us: if WE worked this hit
+            // out, its mitigations have already been taken off by the formula, using this body's own
+            // numbers. See PlainBodyTarget#isOurComputedHit.
+            if (com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget
+                    .isOurComputedHit(container.getSource())) {
+                standDown(container);
+            }
             return;
         }
-        DamageContainer container = event.getContainer();
 
         // ⚠️ The mitigations are scaled for every hit, including one we worked out ourselves: "how
         // much of Minecraft's armour applies to me" is a property of the BODY, not of the hit.
@@ -101,6 +108,13 @@ public final class VanillaDamageBridge {
     private static void scale(DamageContainer container, DamageContainer.Reduction reduction,
                               AbilitySystemComponent system, VanillaRule rule) {
         container.addModifier(reduction, (c, amount) -> amount * system.vanillaFactor(rule));
+    }
+
+    /** Every reduction off, for a hit whose number is already the answer. */
+    private static void standDown(DamageContainer container) {
+        for (DamageContainer.Reduction reduction : DamageContainer.Reduction.values()) {
+            container.addModifier(reduction, (c, amount) -> 0f);
+        }
     }
 
     /**
@@ -170,12 +184,21 @@ public final class VanillaDamageBridge {
      * <p>⚠️ 0 is immovable, which is the opposite way round from Minecraft's own
      * {@code KNOCKBACK_RESISTANCE} — and deliberately so: every rule in this family reads "how much
      * of it applies to me", and one that read the other way would be the one everybody gets wrong.
-     * Minecraft's own attribute still applies; this multiplies what it left.
+     *
+     * <p>⚠️ Minecraft's own {@code KNOCKBACK_RESISTANCE} is applied by {@code LivingEntity.knockback}
+     * <b>after</b> this event returns, so the two multiply — ours is not instead of it.
      */
     @SubscribeEvent
     public static void onKnockBack(LivingKnockBackEvent event) {
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
         if (system == null || !system.isAuthority()) {
+            return;
+        }
+        // ⚠️⚠️⚠️ An effect has said what this hit's shove is, so Minecraft's own does not also
+        // happen. Without this the two ADD, "a gentle shove" comes out stronger than vanilla's, and
+        // there is no number at all that means "do not move them".
+        if (system.hasAuthoredKnockback()) {
+            event.setCanceled(true);
             return;
         }
         float factor = system.vanillaFactor(VanillaRule.KNOCKBACK);

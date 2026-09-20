@@ -57,6 +57,7 @@ EXECUTIONS = "src/main/java/com/lowdragmc/entitystudio/core/effects/Executions.j
 #: M3b-2 — taking Minecraft's behaviours over (doc 33 §18).
 BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaDamageBridge.java"
 ATTR_BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaAttributeBridge.java"
+PLAIN_TARGET = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyTarget.java"
 
 AGG_SUITE = "*AggregatorTest*"
 ATTR_SUITE = "*AttributeContainerTest*"
@@ -304,9 +305,14 @@ MUTATIONS = [
     (EXEC_SUITE,
      "executions run before the modifiers, so 'strip the armour then compute damage' means nothing",
      FX + "ActiveEffects.java",
+     # ⚠️ Expressed as "run them early" rather than "delete the late call", because a replacement
+     # that is a SUBSTRING of what it replaces makes verify_no_mutations read the CLEAN tree as
+     # still mutated — which it did, once.
+     "        AttributeContainer attributes = target.attributes();\n"
+     "        for (EffectModifier modifier : spec.def().modifiers()) {",
+     "        AttributeContainer attributes = target.attributes();\n"
      "        runExecutions(spec, stacks);\n"
-     "        // ⚠️ After both, and once:",
-     "        // ⚠️ After both, and once:"),
+     "        for (EffectModifier modifier : spec.def().modifiers()) {"),
     (EXEC_SUITE,
      "a scoped modifier is written to the attribute instead of folded into the calculation",
      FX + "ExecutionContext.java",
@@ -712,14 +718,57 @@ GAMETEST_MUTATIONS = [
      "                            .fromLibrary(ref2 -> resolve(from, ref2), from::calculation),\n"
      "                            sourceId(source));",
      "                            , sourceId(source));"),
+    # ---- knockback the author controls (doc 33 §21.4) -----------------------------------------
+    # ⚠️ Minecraft shoves 0.4 on every hit by itself, so three of these leave a swing that still
+    # shoves — just not by the amount anybody asked for. "It moved" is not the assertion.
+    ("an effect cannot say a hit does not shove, because zero reads as having said nothing",
+     FX + "ActiveEffects.java",
+     "        boolean saidShove = mentionsKnockback(spec.def()) | runExecutions(spec, stacks);",
+     "        boolean saidShove = runExecutions(spec, stacks);"),
+    ("the author's shove is added to Minecraft's instead of replacing it",
+     ASC,
+     "        authoredKnockback = true;\n    }\n\n    @Override\n    public void finishMetaPass() {",
+     "    }\n\n    @Override\n    public void finishMetaPass() {"),
+    ("the refusal is raised before our own shove, so the body refuses the very one it asked for",
+     ASC,
+     "        if (amount > 0f) {\n"
+     "            Entity from = spec == null ? null : spec.context().instigator(living.level());",
+     "        authoredKnockback = true;\n"
+     "        if (amount > 0f) {\n"
+     "            Entity from = spec == null ? null : spec.context().instigator(living.level());"),
+    ("the refusal is never put down, so one authored shove makes the body immovable for ever",
+     ASC,
+     "    public void finishMetaPass() {\n        authoredKnockback = false;\n    }",
+     "    public void finishMetaPass() {\n    }"),
+
+    # ---- a hit on a body with no ability system (doc 33 §21.3) --------------------------------
+    ("a body with no ability system takes nothing, so an effect-on-hit only works against our own",
+     ASC,
+     "        if (plain != null) {\n            plain.apply(spec, sourceId);\n        }",
+     "        { }"),
+    ("a plain body's formula reads no armour, so a zombie in iron takes a hit like a naked one",
+     PLAIN_TARGET,
+     "        seed(AttributeSets.ARMOR, (float) body.getArmorValue());",
+     "        { }"),
+    ("Minecraft mitigates a hit we already worked out with that body's own numbers, twice over",
+     BRIDGE,
+     "            if (com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget\n"
+     "                    .isOurComputedHit(container.getSource())) {\n"
+     "                standDown(container);\n            }",
+     "            { }"),
+    ("a lasting effect on a plain body is applied to an object that is about to be thrown away",
+     PLAIN_TARGET,
+     "        if (spec.def().duration().lasts()) {",
+     "        if (false) {"),
+
     # ---- a swing that applies a gameplay effect (doc 33 §21) ----------------------------------
     # ⚠️ Every one of these leaves the swing swinging. The window still opens, the sweep still finds
     # the body, the hit still arrives — it just stops meaning anything, which is the failure mode
     # this whole layer has.
     ("a hit never applies the effect its window named, so the swing is decoration",
      ASC,
-     "        victim.applyEffect(spec, hostEntity() == null ? 0 : hostEntity().getId());",
-     "        { }"),
+     "        if (victim != null) {\n            victim.applyEffect(spec, sourceId);\n            return;\n        }",
+     "        if (victim != null) {\n            return;\n        }"),
     ("the window's payload does not reach the effect, so every swing is worth the same",
      ASC,
      "                spec.setByCaller(value.getKey(), number);",

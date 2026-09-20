@@ -39,9 +39,9 @@ public final class AttributeSets {
     public static final String ARMOR = "es:armor";
     /**
      * How well the armour holds up against a <b>big</b> hit — Minecraft's second armour number, and
-     * the reason a diamond set is not simply "more iron". Without it, taking armour over from
-     * vanilla ({@link com.lowdragmc.entitystudio.core.ability.VanillaTakeover#ARMOR}) would take
-     * over half of it and silently drop the other half.
+     * the reason a diamond set is not simply "more iron". Without it, dialling Minecraft's armour
+     * down ({@link com.lowdragmc.entitystudio.core.ability.VanillaRule#ARMOR}) would replace half of
+     * it and silently drop the other half.
      */
     public static final String ARMOR_TOUGHNESS = "es:armor_toughness";
     /** 0 = knocked back as normal, 1 = not moved at all. Minecraft's range, so the bridge is 1:1. */
@@ -59,6 +59,21 @@ public final class AttributeSets {
     public static final String DAMAGE = "es:damage";
     /** The same, healing. */
     public static final String HEALING = "es:healing";
+    /**
+     * ⚠️⚠️ <b>Meta.</b> How far this hit shoves, in Minecraft's own knockback units (its melee is
+     * {@code 0.4}).
+     *
+     * <p>⚠️⚠️⚠️ <b>Writing it replaces Minecraft's, it does not add to it.</b> {@code LivingEntity.hurt}
+     * applies {@code 0.4} of its own to every hit that is not {@code NO_KNOCKBACK} — so an effect
+     * that merely <i>added</i> some would give a "gentle shove" that was stronger than vanilla's,
+     * and there would be no number at all that means "do not shove". Saying what the knockback is
+     * replaces whatever the game was going to do: say nothing and vanilla's stands, say {@code 0}
+     * and the hit does not move them, say {@code 1.2} and it is exactly 1.2.
+     *
+     * <p>⚠️ Minecraft's {@code KNOCKBACK_RESISTANCE} and our {@code es:vanilla_knockback} dial still
+     * apply on top, because they belong to the <b>body being shoved</b> rather than to the hit.
+     */
+    public static final String KNOCKBACK = "es:knockback";
 
     /** The set every living thing has. */
     public static final String VITALS = "es:vitals";
@@ -98,7 +113,8 @@ public final class AttributeSets {
                 AttributeDef.atLeast(ATTACK_SPEED, 4f, 0f),
                 AttributeDef.atLeast(MOVE_SPEED, 4.3f, 0f),
                 AttributeDef.meta(DAMAGE),
-                AttributeDef.meta(HEALING)));
+                AttributeDef.meta(HEALING),
+                AttributeDef.meta(KNOCKBACK)));
         define(AttributeSetDef.of(VANILLA,
                 com.lowdragmc.entitystudio.core.ability.VanillaRule.defs()
                         .toArray(AttributeDef[]::new)));
@@ -203,6 +219,27 @@ public final class AttributeSets {
         any |= consume(container, DAMAGE, -1f, onDamage);
         any |= consume(container, HEALING, 1f, onHealing);
         return any;
+    }
+
+    /**
+     * <b>Takes the knockback scratchpad, whatever it says</b>, and empties it.
+     *
+     * <p>⚠️⚠️⚠️ <b>Not part of {@link #consumeMeta}, and not because it is different in kind.</b>
+     * The other two are consumed when they are <i>non-zero</i>, which is right for them: nobody
+     * writes "deal zero damage" and means it. For a shove, <b>zero is the whole point</b> — "this
+     * stab plants them" is a thing an author must be able to say, and it is indistinguishable from
+     * "said nothing" by looking at the number. So the caller, which can see whether the effect
+     * mentioned it at all, decides; this only does the taking.
+     *
+     * @return what was written, never negative
+     */
+    public static float takeKnockback(AttributeContainer container) {
+        if (!container.has(KNOCKBACK)) {
+            return 0f;
+        }
+        float shove = container.base(KNOCKBACK);
+        container.setBase(KNOCKBACK, 0f);
+        return Math.max(0f, shove);
     }
 
     /**

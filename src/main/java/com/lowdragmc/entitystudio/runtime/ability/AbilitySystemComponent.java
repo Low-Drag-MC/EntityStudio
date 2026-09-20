@@ -494,12 +494,6 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         AbilitySystemComponent victim = AbilitySystems.of(hit.target());
-        if (victim == null) {
-            // ⚠️ Not a warning: hitting a plain vanilla mob is the ordinary case, and the damage
-            // still happens through whatever else the window does. An effect needs a body with an
-            // ability system to live on, and a zombie has not got one.
-            return;
-        }
         EffectDef def = resolveEffect(hit.payload().effect());
         if (def == null) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("hit-effect-" + hit.payload().effect(),
@@ -517,7 +511,20 @@ public class AbilitySystemComponent extends ESComponent
                 spec.setByCaller(value.getKey(), number);
             }
         }
-        victim.applyEffect(spec, hostEntity() == null ? 0 : hostEntity().getId());
+        int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
+        if (victim != null) {
+            victim.applyEffect(spec, sourceId);
+            return;
+        }
+        // ⚠️⚠️⚠️ And a body with no ability system still takes it — see PlainBodyTarget. Almost
+        // nothing a character fights in Minecraft has one, so an effect-on-hit that only worked
+        // against other authored characters would be a feature that looks broken the first time
+        // anybody swings at a zombie.
+        var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(
+                hit.target(), hostEntity());
+        if (plain != null) {
+            plain.apply(spec, sourceId);
+        }
     }
 
     // ---- how much of Minecraft applies to this body (doc 33 §18) ----
@@ -1262,6 +1269,16 @@ public class AbilitySystemComponent extends ESComponent
     private boolean computedHeal;
 
     /**
+     * <b>The author has said what this hit's shove is</b>, so Minecraft's own must stand aside.
+     *
+     * <p>⚠️⚠️ Set while one execution's meta pass is running and put down by
+     * {@link #finishMetaPass()}. It has to span the damage rather than being consumed by it, because
+     * the knockback vanilla applies is applied <i>inside</i> {@code hurt()} — there is no moment
+     * between "we asked for damage" and "vanilla shoved them" to intervene in.
+     */
+    private boolean authoredKnockback;
+
+    /**
      * @return whether {@code source} is the hit this component is in the middle of delivering —
      *         in which case the incoming pipeline must let it through untouched, because the number
      *         on it is already the answer
@@ -1273,6 +1290,39 @@ public class AbilitySystemComponent extends ESComponent
     /** @return whether this component is in the middle of delivering a heal it already worked out */
     public boolean isOwnComputedHeal() {
         return computedHeal;
+    }
+
+    /**
+     * @return whether an effect has said what this hit's knockback is, in which case Minecraft's own
+     *         must not also happen — see {@code AttributeSets#KNOCKBACK}
+     */
+    public boolean hasAuthoredKnockback() {
+        return authoredKnockback;
+    }
+
+    @Override
+    public void knockback(float amount, EffectSpec spec) {
+        if (!(hostEntity() instanceof LivingEntity living) || living.level() == null) {
+            return;
+        }
+        // ⚠️⚠️ Ours goes through FIRST and the refusal is raised after it — the refusal is a flag on
+        // this component and the knockback event cannot tell whose call it is answering, so raising
+        // it first would make the body refuse the very shove the author asked for. Measured, not
+        // reasoned: it read as zero knockback for an effect that asked for 1.2.
+        if (amount > 0f) {
+            Entity from = spec == null ? null : spec.context().instigator(living.level());
+            double dx = from == null ? 0d : from.getX() - living.getX();
+            double dz = from == null ? 0d : from.getZ() - living.getZ();
+            living.knockback(amount, dx, dz);
+        }
+        // ⚠️ Up for the rest of the pass: the damage that follows goes through hurt(), which shoves
+        // again, and that one has to be refused.
+        authoredKnockback = true;
+    }
+
+    @Override
+    public void finishMetaPass() {
+        authoredKnockback = false;
     }
 
     /**

@@ -47,10 +47,37 @@ public class HitEffectGameTest {
     private static final String STRIKE = "estest:hit_strike";
     private static final String IGNITE = "estest:hit_ignite";
     private static final String BURNING = "state.burning";
+    /** Damage plus a shove of its own. */
+    private static final String SHOVE = "estest:hit_shove";
+    /** Damage and explicitly no shove — a stab that plants them. */
+    private static final String PLANTED = "estest:hit_planted";
+    /** One whose shove comes off the window's payload, like its damage. */
+    private static final String CALLED_SHOVE = "estest:hit_called_shove";
 
     /** The whole content of a melee effect: run the shipped formula. */
     private static EffectDef strike() {
         return EffectDef.builder(STRIKE).execution(DamageExecution.ID).build();
+    }
+
+    /** ⚠️ A plain modifier on the meta attribute: an effect does not need a formula to say this. */
+    private static EffectDef withShove(String id, float shove) {
+        return EffectDef.builder(id)
+                .execution(DamageExecution.ID)
+                .modifier(com.lowdragmc.entitystudio.core.effects.EffectModifier.of(
+                        AttributeSets.KNOCKBACK,
+                        com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, shove))
+                .build();
+    }
+
+    /** The same, reading the window's {@code shove} row instead of a constant. */
+    private static EffectDef calledShove() {
+        return EffectDef.builder(CALLED_SHOVE)
+                .execution(DamageExecution.ID)
+                .modifier(com.lowdragmc.entitystudio.core.effects.EffectModifier.of(
+                        AttributeSets.KNOCKBACK,
+                        com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE,
+                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.setByCaller("shove")))
+                .build();
     }
 
     private static EffectDef ignite() {
@@ -69,6 +96,9 @@ public class HitEffectGameTest {
         var assets = withEffects(clipLibrary(ref -> null, ref -> null), ref -> switch (ref) {
             case STRIKE -> strike();
             case IGNITE -> ignite();
+            case SHOVE -> withShove(SHOVE, 1.2f);
+            case PLANTED -> withShove(PLANTED, 0f);
+            case CALLED_SHOVE -> calledShove();
             default -> null;
         });
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets,
@@ -206,21 +236,184 @@ public class HitEffectGameTest {
     }
 
     /**
+     * ⭐⭐⭐ <b>A zombie takes it too.</b> Almost nothing a character fights in Minecraft has an
+     * ability system, so an effect-on-hit that only worked against other authored characters would
+     * be a feature that looks broken the first time anybody swings at something.
+     *
+     * <p>⚠️⚠️ And the formula reads the <b>vanilla</b> body's real numbers: this pig is wearing
+     * armour, and the shipped formula's {@code es:armor} capture has to find it rather than a
+     * default of zero — see {@code PlainBodyTarget}.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyWithNoAbilitySystemTakesTheEffectToo(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
+        plain.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(3d);
+        float before = plain.getHealth();
+
+        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
+                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
+                new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "9")),
+                "Slash", 1, 0, true, true));
+
+        assertEq(helper, "nine minus the zombie's own three", 6f, before - plain.getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A lasting effect on a plain body says so rather than vanishing.</b> There is nothing to
+     * hold it — the target object is gone when the hit is over — and silence would read as "the
+     * poison did not work" for ever.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLastingEffectOnAPlainBodySaysSo(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.core.util.WarnOnce.forget();
+        Fixture attacker = attacker(helper);
+        var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
+
+        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
+                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
+                new HitPayload("Slash", IGNITE, Map.of()), "Slash", 1, 0, true, true));
+
+        assertTrue(helper, "it said so", com.lowdragmc.entitystudio.core.util.WarnOnce.said(
+                "plain-body-lasting-" + IGNITE));
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ A hit on a body with no ability system is ordinary — most things in Minecraft have none —
      * and must not throw or warn.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aHitOnAPlainBodyIsQuiet(GameTestHelper helper) {
+    public static void aHitOnSomethingThatIsNotABodyIsQuiet(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
-        var plain = pig(helper, new BlockPos(5, 2, 5));
-        Hit onPlain = new Hit(attacker.pig, attacker.tree, null, "", plain, null,
+        // ⚠️ An arrow, on purpose: it is an Entity and not a LivingEntity, so it has no health, no
+        // attributes and nothing for an effect to be about. A window sweeping through one is
+        // ordinary, and the answer is to do nothing rather than to reach for numbers it has not got.
+        var arrow = helper.spawn(net.minecraft.world.entity.EntityType.ARROW, new BlockPos(5, 2, 5));
+
+        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", arrow, null,
                 Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
-                new HitPayload("Slash", STRIKE, Map.of()), "Slash", 1, 0, true, true);
+                new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "9")),
+                "Slash", 1, 0, true, true));
 
-        land(attacker, onPlain);
+        assertTrue(helper, "it is still there and nothing threw", arrow.isAlive());
+        helper.succeed();
+    }
 
-        assertTrue(helper, "it is still alive and nothing threw", plain.isAlive());
+    // ---- knockback: the author says what the shove is, and vanilla's does not also happen -------
+
+    /** How far a hit threw it, horizontally. */
+    private static float shove(Fixture f) {
+        return (float) ((LivingEntity) f.pig).getDeltaMovement().horizontalDistance();
+    }
+
+    private static void still(Fixture f) {
+        f.pig.setDeltaMovement(0, 0, 0);
+        f.pig.hasImpulse = false;
+    }
+
+    /**
+     * The baseline: an effect that says nothing about knockback leaves Minecraft's alone, and
+     * Minecraft's melee is {@code 0.4}.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHitThatSaysNothingKeepsMinecraftsShove(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        still(victim);
+
+        land(attacker, hit(attacker, victim,
+                new HitPayload("Slash", STRIKE, Map.of(DamageExecution.DAMAGE_CALLER, "3"))));
+
+        assertEq(helper, "vanilla's own four tenths", 0.4f, shove(victim), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Saying what the shove is replaces Minecraft's, it does not add to it.</b>
+     *
+     * <p>⚠️⚠️ This is the assertion that matters: {@code hurt()} applies {@code 0.4} of its own on
+     * the way through, so an implementation that merely added ours would read {@code 1.6} here. It
+     * reads {@code 1.2}, which is what the author asked for and nothing else.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatTheEffectSaysTheShoveIsReplacesMinecrafts(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        still(victim);
+
+        land(attacker, hit(attacker, victim,
+                new HitPayload("Slash", SHOVE, Map.of(DamageExecution.DAMAGE_CALLER, "3"))));
+
+        assertEq(helper, "exactly what was asked for, not that plus vanilla's", 1.2f,
+                shove(victim), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>And zero means zero.</b> Without the replace rule there is no number at all that
+     * means "do not move them" — which is the whole reason this is not simply an extra shove.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEffectCanSayThatAHitDoesNotShoveAtAll(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        still(victim);
+        float before = ((LivingEntity) victim.pig).getHealth();
+
+        land(attacker, hit(attacker, victim,
+                new HitPayload("Slash", PLANTED, Map.of(DamageExecution.DAMAGE_CALLER, "3"))));
+
+        assertEq(helper, "it did not move", 0f, shove(victim), 1e-3f);
+        assertEq(helper, "and still took the hit", 3f,
+                before - ((LivingEntity) victim.pig).getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ And the shove is a number an author can put on the window, like the damage — so one effect
+     * asset serves a light swing and a heavy one.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theWindowCanSayHowHardItShoves(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        still(victim);
+
+        land(attacker, hit(attacker, victim, new HitPayload("Slash", CALLED_SHOVE,
+                Map.of(DamageExecution.DAMAGE_CALLER, "3", "shove", "0.9"))));
+
+        assertEq(helper, "the window's own number", 0.9f, shove(victim), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>And the marker is put down again.</b> A body shoved by one of our hits must still be
+     * shoved by the next ordinary one — leaving "the author has an opinion" set would silently make
+     * it immovable for ever.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theNextOrdinaryShoveStillWorks(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        Fixture victim = victim(helper);
+        still(victim);
+        land(attacker, hit(attacker, victim,
+                new HitPayload("Slash", PLANTED, Map.of(DamageExecution.DAMAGE_CALLER, "1"))));
+        assertEq(helper, "that one did not move it", 0f, shove(victim), 1e-3f);
+
+        still(victim);
+        ((LivingEntity) victim.pig).knockback(0.5, 1, 0);
+
+        assertEq(helper, "and the next one does", 0.5f, shove(victim), 1e-3f);
         helper.succeed();
     }
 

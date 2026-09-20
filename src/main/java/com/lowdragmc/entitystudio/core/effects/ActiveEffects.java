@@ -510,14 +510,21 @@ public final class ActiveEffects {
             // that path exists is that these are two different things (doc 33 §17.4).
             target.writeBase(id, EffectApplication.applyToBase(attributes.base(id), modifier.op(), magnitude));
         }
-        runExecutions(spec, stacks);
+        boolean saidShove = mentionsKnockback(spec.def()) | runExecutions(spec, stacks);
         // ⚠️ After both, and once: the modifiers and the executions may each have written a meta
         // attribute, and what they add up to is the number that becomes a change to health.
         //
         // ⚠️⚠️ Handed to the TARGET rather than subtracted here — see EffectComponent.EffectTarget#damage.
         // For a LivingEntity, Minecraft owns the health, and a number written straight into
         // es:health is not the one on the player's health bar.
+        // ⚠️⚠️⚠️ Before the damage, and that order is the whole feature: the damage goes out through
+        // hurt(), which applies Minecraft's own knockback on the way, so the body has to already
+        // know the author has an opinion or the only thing it can do is add a second shove on top.
+        if (saidShove) {
+            target.knockback(AttributeSets.takeKnockback(attributes), spec);
+        }
         MetaSink sink = metaSink;
+        try {
         AttributeSets.consumeMeta(attributes,
                 amount -> {
                     if (sink == null) {
@@ -533,6 +540,25 @@ public final class ActiveEffects {
                         sink.heal(amount, spec);
                     }
                 });
+        } finally {
+            target.finishMetaPass();
+        }
+    }
+
+    /**
+     * Whether this effect says anything at all about knockback.
+     *
+     * <p>⚠️ Asked of the <b>definition</b> rather than of the number it left behind, because zero is
+     * a legitimate answer — "this stab plants them" — and a scratchpad holding zero is exactly what
+     * an effect that never mentioned knockback also leaves.
+     */
+    private static boolean mentionsKnockback(EffectDef def) {
+        for (EffectModifier modifier : def.modifiers()) {
+            if (AttributeSets.KNOCKBACK.equals(modifier.attribute().id())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -543,9 +569,12 @@ public final class ActiveEffects {
      * already moved. "Set armour to 0, then compute damage" is one effect because of it, and
      * running executions first would make that pair silently mean nothing.
      */
-    private void runExecutions(EffectSpec spec, int stacks) {
+    private boolean runExecutions(EffectSpec spec, int stacks) {
         AttributeContainer attributes = target.attributes();
         GameplayTagContainer sourceTags = sourceTags(spec);
+        // ⚠️ Whether any formula had an opinion about the shove — see mentionsKnockback for why a
+        // number cannot answer that question on its own.
+        boolean saidShove = false;
         for (ExecutionDef def : spec.def().executions()) {
             if (def.isEmpty()) {
                 continue;
@@ -569,6 +598,7 @@ public final class ActiveEffects {
                     if (id.isEmpty() || !attributes.has(id)) {
                         continue;
                     }
+                    saidShove |= AttributeSets.KNOCKBACK.equals(id);
                     float magnitude = scale ? stacked(emitted.magnitude(), emitted.op(), stacks)
                             : emitted.magnitude();
                     attributes.setBase(id,
@@ -583,6 +613,7 @@ public final class ActiveEffects {
                 }
             }
         }
+        return saidShove;
     }
 
     /**

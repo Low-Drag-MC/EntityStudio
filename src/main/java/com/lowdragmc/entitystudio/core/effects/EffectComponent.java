@@ -156,6 +156,33 @@ public interface EffectComponent {
             moveHealth(amount);
         }
 
+        /**
+         * <b>How far this hit shoves</b> — see {@link
+         * com.lowdragmc.entitystudio.core.attributes.AttributeSets#KNOCKBACK}.
+         *
+         * <p>⚠️⚠️ <b>It replaces Minecraft's, it does not add to it</b>, which is why it arrives
+         * before the damage does: {@code hurt()} applies vanilla's own on the way through, so the
+         * body has to already know the author has an opinion. A target with no world does nothing
+         * with it — there is nothing to shove.
+         *
+         * @param amount in Minecraft's knockback units; its melee is 0.4, and 0 means "do not move
+         *               them", which is a thing an author must be able to say
+         */
+        default void knockback(float amount, EffectSpec spec) {
+        }
+
+        /**
+         * <b>The meta pass is over.</b> Called once after every meta attribute of one execution has
+         * been consumed, whether any of them were set or not.
+         *
+         * <p>⚠️ Its own method because {@link #knockback} has to take effect <i>across</i> the
+         * damage that follows it — the body holds "the author said what the shove is" for the rest
+         * of the pass so that {@code hurt()}'s own knockback can be refused, and something has to
+         * put that down again. Leaving it set would silently suppress the next unrelated shove.
+         */
+        default void finishMetaPass() {
+        }
+
         /** What {@link #damage} and {@link #heal} come to when nothing knows better. */
         private void moveHealth(float delta) {
             String id = com.lowdragmc.entitystudio.core.attributes.AttributeSets.HEALTH;
