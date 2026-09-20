@@ -258,24 +258,24 @@ MUTATIONS = [
     ("*MontageRootMotionMoveWarpTest*",
      "the group drops a move's claim on the turn",
      GROUP,
-     "        boolean turns = mode.overridesEverything() || scratch.turns;",
+     "        boolean turns = mode.overridesEverything() || scratch.hasAngularVelocity;",
      "        boolean turns = mode.overridesEverything();"),
     ("*MontageRootMotionMoveWarpTest*",
      "the look leash pulls the body back after the move has turned it",
      SOLVER,
-     "            if (!scratch.proposed.turns) {\n"
+     "            if (!scratch.proposed.hasAngularVelocity) {\n"
      "                state.yaw = MovementUtils.leashToLook(state.yaw, scratch.slice, settings);\n"
      "            }",
      "            state.yaw = MovementUtils.leashToLook(state.yaw, scratch.slice, settings);"),
     ("*MontageRootMotionMoveWarpTest*",
      "the solver never records that a move owns the turn",
      SOLVER,
-     "        proposed.turns = mix.overridesEverything() || layered.turns;",
-     "        proposed.turns = false;"),
+     "        proposed.hasAngularVelocity = mix.overridesEverything() || layered.hasAngularVelocity;",
+     "        proposed.hasAngularVelocity = false;"),
     ("*MontageRootMotionMoveWarpTest*",
      "the solver lets the stick turn the body under a montage",
      SOLVER,
-     "        if (proposed.turns) {\n            proposed.angularYaw = layered.angularYaw;",
+     "        if (proposed.hasAngularVelocity) {\n            proposed.angularYaw = layered.angularYaw;",
      "        if (mix.overridesEverything()) {\n            proposed.angularYaw = layered.angularYaw;"),
 ]
 

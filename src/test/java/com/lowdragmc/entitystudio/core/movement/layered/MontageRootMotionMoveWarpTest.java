@@ -80,7 +80,7 @@ class MontageRootMotionMoveWarpTest {
         out.reset();
         MoveMixMode mix = group.generate(state, input, env, settings, out);
         env.position.add(new Vector3f(out.velocity).mul(dt));
-        if (out.turns) {
+        if (out.hasAngularVelocity) {
             state.yaw += out.angularYaw * dt;
         }
         return mix;
@@ -167,12 +167,12 @@ class MontageRootMotionMoveWarpTest {
         LayeredMoveGroup group = lunge(SkewWarpModifier.builder().warpTargetName("target").warpRotation(false).build());
         env.warpTargets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 0f));
         tick(group, 0.05f);
-        assertTrue(out.turns, "Unreal's default: the animation owns the facing while it plays");
+        assertTrue(out.hasAngularVelocity, "Unreal's default: the animation owns the facing while it plays");
         assertEquals(0f, out.angularYaw, EPS);
 
         settings.allowTurningDuringRootMotion = true;
         tick(group, 0.05f);
-        assertFalse(out.turns, "the project let the stick keep the turn");
+        assertFalse(out.hasAngularVelocity, "the project let the stick keep the turn");
 
         // a rotation warp takes it back regardless
         LayeredMoveGroup facing = lunge(SkewWarpModifier.builder().warpTargetName("target")
@@ -180,7 +180,7 @@ class MontageRootMotionMoveWarpTest {
         env.position.zero();
         env.warpTargets.addOrUpdate(WarpTarget.at("target", 8f, 0f, 8f));
         tick(facing, 0.05f);
-        assertTrue(out.turns);
+        assertTrue(out.hasAngularVelocity);
         assertTrue(out.angularYaw != 0f, "turning toward the target: " + out.angularYaw);
     }
 
@@ -239,7 +239,7 @@ class MontageRootMotionMoveWarpTest {
             out.reset();
             decoded.generate(otherState, input, otherEnv, settings, out);
             otherEnv.position.add(new Vector3f(out.velocity).mul(0.05f));
-            if (out.turns) {
+            if (out.hasAngularVelocity) {
                 otherState.yaw += out.angularYaw * 0.05f;
             }
         }

@@ -67,7 +67,7 @@ public final class WarpContext {
     /** Set by a modifier that warped the rotation this tick, so the move owns the turn even when turning is allowed. */
     public boolean rotationWarped;
     /**
-     * Whether the montage owns the body's turn this tick — the move's {@code ProposedMove.turns}.
+     * Whether the montage owns the body's turn this tick — the move's {@code ProposedMove.hasAngularVelocity}.
      * Unreal's rule ({@code CharacterMovementComponent.cpp:3044}): the animation does, unless the
      * project allowed input rotation during root motion; and a rotation warp always does.
      */
