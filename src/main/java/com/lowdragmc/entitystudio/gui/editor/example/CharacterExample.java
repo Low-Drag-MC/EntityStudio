@@ -761,10 +761,36 @@ public final class CharacterExample {
         setOption(getFacing, "var", FACING);
         wire(event, getFacing, "out", facingSin, "degrees");
         wire(event, getFacing, "out", facingCos, "degrees");
+        /*
+         * ⚠️⚠️⚠️ MINUS the sine, and the minus is the whole of a reported bug.
+         *
+         * Minecraft's forward vector is {@code (-sin(yaw), 0, cos(yaw))} — see
+         * {@code Orientation.forward}, which every other reader of a facing in this project goes
+         * through. Built as {@code (+sin, cos)} the facing is <b>mirrored across the Z axis</b>, and
+         * what that does to the strafe axis is exactly what was described:
+         *
+         * <ul>
+         *   <li>facing north or south (yaw 0/180) the two agree, so A and D were right;</li>
+         *   <li>facing east or west (yaw ±90) they are opposite, so A and D were swapped;</li>
+         *   <li>facing a diagonal they are ninety degrees apart, so A and D played the <i>forward</i>
+         *       walk and walking forward played the strafes.</li>
+         * </ul>
+         *
+         * Reported as "面向 west 和 east 就反了…面向斜 45 度 a 和 d 直接是正面行走的动画".
+         */
+        NodeModel facingX = addNode(event,
+                com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode.class,
+                new Vector2f(-720, 800));
+        // ⚠️ in1/in2, which is what MultiplyNode calls its pins. Wiring to "a"/"b" — pins it does
+        // not have — was taken in silence, the multiply received nothing, and the facing vector
+        // became (0, cos): the strafe axis then read wrong at EVERY angle rather than at half of
+        // them. A pin name that does not exist should not be a quiet no-op.
+        wire(event, facingSin, "out", facingX, "in1");
+        setInputConstant(facingX, "in2", -1f);
         NodeModel makeFacing = addNode(event,
                 com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class,
                 new Vector2f(-620, 800));
-        wire(event, facingSin, "out", makeFacing, "x");
+        wire(event, facingX, "out", makeFacing, "x");
         wire(event, facingCos, "out", makeFacing, "z");
         NodeModel flat = addNode(event,
                 com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Flatten.class,

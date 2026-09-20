@@ -508,6 +508,76 @@ public class WitheredScenario implements UIScenario {
         // derived from the velocity, which is exactly the quantity a dodge seizes and then hands back.
         // If it swings while the body is still moving, the space walks across unrelated samples on
         // its way back and that is what a flicker is.
+        /*
+         * ⭐⭐⭐ <b>The strafe axis means the same thing whichever way the body faces.</b>
+         *
+         * Direction is the angle between where the body faces and where it is going, so holding A
+         * is −90 at every facing, by definition. Every other check in this file that reads it does
+         * so at one facing, and a facing-dependent fault therefore could not be seen: the facing
+         * vector the graph built was {@code (+sin, cos)} where Minecraft's is {@code (−sin, cos)},
+         * which is a mirror across Z. At north and south the two agree; at east and west they are
+         * opposite, so A and D swapped; at a diagonal they are ninety degrees apart, so A and D
+         * played the forward walk and walking forward played the strafes.
+         *
+         * <p>Reported, in full, before any test here noticed: "面向 west 和 east 就反了…面向斜 45
+         * 度 a 和 d 直接是正面行走的动画". Four facings, because two of them are the ones that were
+         * right all along.
+         */
+        s.group("the strafe axis reads the same whichever way the body faces", g -> {
+            for (float facing : new float[]{0f, 90f, 180f, -90f, 45f}) {
+                // ⚠️ Turned through vanilla's own mouse path rather than written with setYRot: the
+                // mover puts the simulated orientation back onto the body every tick, so a yaw
+                // assigned from a step is gone again before the next one — measured, the facing
+                // never changed and this waited out its whole timeout at the second facing.
+                g.timeoutMs(20_000).waitUntil("turn to face " + facing, ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    if (player == null) {
+                        return false;
+                    }
+                    float off = net.minecraft.util.Mth.wrapDegrees(facing - player.getYRot());
+                    if (Math.abs(off) < 1f) {
+                        return true;
+                    }
+                    player.turn(Math.max(-8f, Math.min(8f, off)) / 0.15f, 0);
+                    return false;
+                });
+                g.step("hold A at " + facing, ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    if (player != null) {
+                        HeldKeys.hold(player, 0f, 1f, false);   // A, and keep holding it
+                    }
+                });
+                g.timeoutMs(20_000).waitUntil("it is walking left at " + facing + " too", ctx -> {
+                    float direction = graphFloat(ctx, CharacterExample.DIRECTION);
+                    float speed = graphFloat(ctx, CharacterExample.SPEED);
+                    if (near(direction, -90f) && speed > 2f) {
+                        return true;
+                    }
+                    // ⚠️ Once. A wait that times out says only that it did, and "Direction is 90
+                    // instead of -90" and "the body never got moving" are different faults.
+                    String said = "said." + facing;
+                    if (ctx.get(said) == null) {
+                        ctx.put(said, true);
+                        LocalPlayer player = ctx.mc().player;
+                        ctx.log("at facing " + facing + " (body " + (player == null ? "?" : player.getYRot())
+                                + "): Direction = " + direction + ", Speed = " + speed);
+                    }
+                    return false;
+                });
+                g.check("A reads as strafing left at " + facing, ctx -> {
+                    float direction = graphFloat(ctx, CharacterExample.DIRECTION);
+                    ctx.log("facing " + facing + ": Direction = " + direction);
+                    return near(direction, -90f);
+                });
+            }
+            g.step("let go", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                }
+            });
+        });
+
         s.group("Direction does not swing while a dodge hands back to walking", g -> {
             g.timeoutMs(10_000).waitUntil("the previous dodge is over", ctx -> {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);

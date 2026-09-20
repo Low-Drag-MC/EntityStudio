@@ -906,8 +906,23 @@ public final class WitheredExample {
         setOption(getFacing, "var", FACING);
         wire(event, getFacing, "out", facingSin, "degrees");
         wire(event, getFacing, "out", facingCos, "degrees");
+        /*
+         * ⚠️⚠️⚠️ MINUS the sine. Minecraft's forward vector is (-sin(yaw), 0, cos(yaw)) — see
+         * Orientation.forward, which every other reader of a facing goes through. Built as
+         * (+sin, cos) this is the forward vector MIRRORED across Z, and the strafe axis then means
+         * something different depending on which way the body happens to be pointing: identical at
+         * north and south, opposite at east and west, ninety degrees out on a diagonal. Reported as
+         * "面向 west 和 east 就反了…面向斜 45 度 a 和 d 直接是正面行走的动画".
+         *
+         * ⚠️ CharacterExample has its own copy of these four nodes and had the same fault. Fixing
+         * one and running the other's scenario is how an afternoon goes: the example that showed
+         * the bug is this one.
+         */
+        NodeModel facingX = addNode(event, MultiplyNode.class, new Vector2f(-720, 260));
+        wire(event, facingSin, "out", facingX, "in1");
+        setInputConstant(facingX, "in2", -1f);
         NodeModel makeFacing = addNode(event, VectorNodes.Make.class, new Vector2f(-620, 260));
-        wire(event, facingSin, "out", makeFacing, "x");
+        wire(event, facingX, "out", makeFacing, "x");
         wire(event, facingCos, "out", makeFacing, "z");
         NodeModel flat = addNode(event, VectorNodes.Flatten.class, new Vector2f(-620, 400));
         wire(event, asked, "move", flat, "in");
