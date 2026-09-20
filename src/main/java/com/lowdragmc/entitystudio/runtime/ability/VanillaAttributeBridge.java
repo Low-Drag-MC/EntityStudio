@@ -121,15 +121,39 @@ public final class VanillaAttributeBridge {
      * that is right after a hit and stale after a meal is the worst of the three states — right
      * often enough to be trusted. Two float compares buy "always".
      *
-     * <p>⚠️⚠️ The ceiling is read as Minecraft's <b>base</b> value, never {@code getMaxHealth()} —
-     * the latter includes the modifier we ourselves pushed, so reading it folds our own contribution
-     * back into our base, once per tick, for ever: 20, then 30, then 40.
+     * <p>⚠️⚠️ The ceiling must exclude <b>the modifier we ourselves pushed</b>, or reading it folds
+     * our own contribution back into our base, once per tick, for ever: 20, then 30, then 40.
+     *
+     * <p>⚠️⚠️⚠️ <b>It must exclude ours and nobody else's</b>, and for one commit it did the opposite:
+     * it read {@code getBaseValue()}, which drops <i>everybody's</i> modifiers. A player under
+     * Health Boost has a base of 20, a real maximum of 28 and 28 health — so {@code es:max_health}
+     * became 20 while {@code es:health} was set from the true 28 and then clamped down to 20 by the
+     * vitals pair. An effect with a plain {@code es:health −1} modifier then wrote
+     * {@code setHealth(19)} and the player lost <b>nine</b>. Any equipment or mod that raises max
+     * health does it.
+     *
+     * <p>⇒ Take ours off, read what everyone else makes of it, and put ours back. Exact whatever
+     * operation the other modifiers use — subtracting our amount from the total would be wrong the
+     * moment somebody multiplies. {@code push} below reinstalls it a few lines later anyway; the
+     * restore here is so that this method is still correct if it is ever called on its own.
      */
     public static void reconcileVitals(AbilitySystemComponent system, LivingEntity living) {
         var attributes = system.attributes();
         if (attributes.has(AttributeSets.MAX_HEALTH)) {
             AttributeInstance ceiling = living.getAttribute(Attributes.MAX_HEALTH);
-            float theirs = ceiling == null ? living.getMaxHealth() : (float) ceiling.getBaseValue();
+            float theirs;
+            if (ceiling == null) {
+                theirs = living.getMaxHealth();
+            } else {
+                AttributeModifier ours = ceiling.getModifier(ID);
+                if (ours != null) {
+                    ceiling.removeModifier(ID);
+                }
+                theirs = (float) ceiling.getValue();
+                if (ours != null) {
+                    ceiling.addOrUpdateTransientModifier(ours);
+                }
+            }
             if (attributes.base(AttributeSets.MAX_HEALTH) != theirs) {
                 attributes.setBase(AttributeSets.MAX_HEALTH, theirs);
             }

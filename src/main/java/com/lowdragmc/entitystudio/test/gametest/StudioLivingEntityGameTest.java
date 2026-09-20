@@ -139,6 +139,51 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
+     * ⚠️⚠️⚠️ <b>Somebody else's max-health modifier does not cost the body nine health.</b>
+     *
+     * <p>{@code reconcileVitals} read the ceiling as Minecraft's <b>base</b> value, which drops
+     * <i>everybody's</i> modifiers rather than only the one we push. A body under Health Boost —
+     * or wearing a trinket, or under any mod's buff — has base 20, real maximum 28 and 28 health:
+     * {@code es:max_health} became 20, {@code es:health} was set from the true 28 and then clamped
+     * down to 20 by the vitals pair, and an effect carrying a plain {@code es:health −1} modifier
+     * wrote {@code setHealth(19)}. One point of damage, nine points gone, no warning.
+     *
+     * <p>⚠️ The reading is the health <b>lost</b>, not the attribute: an implementation that got the
+     * ceiling right and the clamp wrong would still show a plausible {@code es:max_health}.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anotherModsMaxHealthBuffDoesNotCostTheBodyHealth(GameTestHelper helper) {
+        StudioLivingEntity body = spawn(helper, new BlockPos(2, 2, 2));
+        var component = giveBlueprintUnresolved(body, montageSlotBlueprint("idle"),
+                clipLibrary(ref -> null, ref -> null),
+                root -> root.addComponent(new AbilitySystemComponent()));
+        AbilitySystemComponent system = component.owner().getComponent(AbilitySystemComponent.class);
+
+        // ⚠️ Somebody else's, with an id that is not ours — a potion, a trinket, another mod.
+        var ceiling = body.getAttribute(Attributes.MAX_HEALTH);
+        ceiling.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                net.minecraft.resources.ResourceLocation.parse("estest:someone_else"), 8d,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+        body.setHealth(28f);
+        frameThenTick(body);
+
+        assertEq(helper, "our ceiling is what Minecraft really says, buff included", 28f,
+                system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertEq(helper, "and our health is not clamped below the real bar", 28f,
+                system.attribute(AttributeSets.HEALTH), EPS);
+
+        float before = body.getHealth();
+        system.applyEffectToSelf(EffectDef.instant("estest:scratch",
+                com.lowdragmc.entitystudio.core.effects.EffectModifier.of(
+                        AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+
+        assertEq(helper, "⚠️ one point of damage takes exactly one", 1f,
+                before - body.getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /**
      * ⚠️⚠️ <b>A body with no mover of ours still falls.</b> {@code travel} is switched off when a
      * {@code CharacterMovementComponent} is driving — two movers on one body is the "moving at twice
      * the speed it animates at" bug — but switching it off <b>unconditionally</b> leaves a bare

@@ -550,6 +550,15 @@ GAMETEST_MUTATIONS = [
      "            started = true;\n        } finally {",
      "        boolean started = false;\n        {\n            activation.start();\n"
      "            started = true;\n        }\n        {"),
+    ("the health ceiling drops everybody's modifiers instead of only ours, so another mod's buff "
+     "makes one point of damage take nine",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaAttributeBridge.java",
+     "                AttributeModifier ours = ceiling.getModifier(ID);\n"
+     "                if (ours != null) {\n                    ceiling.removeModifier(ID);\n                }\n"
+     "                theirs = (float) ceiling.getValue();",
+     "                AttributeModifier ours = ceiling.getModifier(ID);\n"
+     "                if (ours != null) {\n                    ceiling.removeModifier(ID);\n                }\n"
+     "                theirs = (float) ceiling.getBaseValue();"),
     ("a cost is checked and spent at level one however the ability was granted",
      ASC,
      "            applyCommitEffect(ref, spec.level());",
@@ -1074,8 +1083,9 @@ GAMETEST_MUTATIONS = [
     ("the ceiling is read whole while we are contributing to it, so our own buff is folded into the "
      "base once a tick, for ever",
      ATTR_BRIDGE,
-     "            float theirs = ceiling == null ? living.getMaxHealth() : (float) ceiling.getBaseValue();",
-     "            float theirs = living.getMaxHealth();"),
+     "                if (ours != null) {\n                    ceiling.removeModifier(ID);\n                }\n"
+     "                theirs = (float) ceiling.getValue();",
+     "                theirs = (float) ceiling.getValue();"),
     ("writing es:health writes our copy rather than the health bar, so a plain modifier is a no-op "
      "on every living body",
      ASC,
