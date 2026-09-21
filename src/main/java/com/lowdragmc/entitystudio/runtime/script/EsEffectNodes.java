@@ -451,4 +451,69 @@ public final class EsEffectNodes {
             ctx.setOutput("base", system == null ? 0f : system.attributes().base(id));
         }
     }
+
+    /**
+     * <b>Tells a body that something happened</b>, named by a tag — Unreal's
+     * {@code SendGameplayEventToActor} (doc 33 §27).
+     *
+     * <p>⚠️⚠️ <b>The point is what the sender does NOT have to know.</b> Whoever lands the hit sends
+     * {@code event.hit}; which abilities answer is a property of the abilities, declared on their
+     * own assets as triggers or waited on inside them. The alternative is the script that lands the
+     * hit naming every ability that cares about a hit, which is the coupling that stops an ability
+     * from being an asset a designer can simply add to a body.
+     *
+     * <p>Two things answer, in Unreal's order: abilities triggered by the tag start, then whoever
+     * was waiting on it is told. ⚠️ Hierarchical — {@code event.hit.critical} reaches a wait on
+     * {@code event.hit}.
+     *
+     * <p>⚠️ <b>Authority only.</b> An event that started an ability on one side and not the other is
+     * two bodies doing different things, and this layer's rule — attributes and abilities are the
+     * server's — is the one that keeps that from happening quietly. {@code answered} is 0 on a
+     * client, which is also what it reads when genuinely nothing cared.
+     */
+    @NodeAttribute(name = "es_send_gameplay_event", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SendGameplayEvent extends AnnotatedNode {
+        public static final String TAG_OPTION = "tag";
+
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        /** Whose ability system to tell. Unwired is this script's own body. */
+        @InputPort
+        public com.lowdragmc.entitystudio.runtime.prefab.ESTarget target;
+        /** A number to carry — how hard, how far, how many. */
+        @InputPort
+        public float magnitude;
+        /** How many answered: abilities started plus waits told. */
+        @OutputPort
+        public int answered;
+
+        @Override
+        protected void onDefineExtraOptions(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext ctx) {
+            ctx.addOption(TAG_OPTION, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = systemOf(ctx, "Send Gameplay Event");
+            String written = optionValue(TAG_OPTION, String.class, "");
+            com.lowdragmc.entitystudio.core.tags.GameplayTag tag =
+                    written == null || written.isEmpty()
+                            ? com.lowdragmc.entitystudio.core.tags.GameplayTag.NONE
+                            : com.lowdragmc.entitystudio.core.tags.GameplayTag.of(written);
+            int answered = 0;
+            if (system != null && system.isAuthority() && !tag.isNone()) {
+                Float carried = ctx.getInput("magnitude", Float.class, 0f);
+                var context = EsScriptEnv.contextOf(ctx);
+                answered = system.handleGameplayEvent(
+                        new com.lowdragmc.entitystudio.core.ability.GameplayEventData(tag,
+                                context == null ? null : bodyOf(AbilitySystems.of(context.owner())),
+                                bodyOf(system), carried == null ? 0f : carried));
+            }
+            ctx.setOutput("answered", answered);
+            ctx.flow("next");
+        }
+    }
 }

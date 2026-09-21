@@ -69,6 +69,19 @@ public final class AbilityCodec {
             }
             tag.put("additionalCosts", extras);
         }
+        if (settings.hasTriggers()) {
+            net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
+            for (var trigger : settings.triggers()) {
+                CompoundTag row = new CompoundTag();
+                row.putString("tag", trigger.tag().name());
+                // ⚠️ By NAME, not by ordinal: an enum's order is a thing a later commit reorders
+                // without noticing, and a saved asset would then answer a different kind of
+                // happening than the one its author picked.
+                row.putString("source", trigger.source().name());
+                list.add(row);
+            }
+            tag.put("triggers", list);
+        }
         return tag;
     }
 
@@ -81,7 +94,33 @@ public final class AbilityCodec {
                 TagNbt.readTags(tag, "blockTags"),
                 tag.getString("cost"),
                 tag.getString("cooldown"),
-                readStrings(tag, "additionalCosts"));
+                readStrings(tag, "additionalCosts"),
+                readTriggers(tag));
+    }
+
+    private static java.util.List<com.lowdragmc.entitystudio.core.ability.AbilityTrigger> readTriggers(
+            CompoundTag tag) {
+        net.minecraft.nbt.ListTag list = tag.getList("triggers", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        java.util.List<com.lowdragmc.entitystudio.core.ability.AbilityTrigger> triggers =
+                new java.util.ArrayList<>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag row = list.getCompound(i);
+            String name = row.getString("tag");
+            if (name.isEmpty()) {
+                continue;
+            }
+            var source = com.lowdragmc.entitystudio.core.ability.AbilityTrigger.Source.GAMEPLAY_EVENT;
+            String written = row.getString("source");
+            for (var candidate : com.lowdragmc.entitystudio.core.ability.AbilityTrigger.Source.values()) {
+                if (candidate.name().equals(written)) {
+                    source = candidate;
+                    break;
+                }
+            }
+            triggers.add(new com.lowdragmc.entitystudio.core.ability.AbilityTrigger(
+                    com.lowdragmc.entitystudio.core.tags.GameplayTag.of(name), source));
+        }
+        return triggers;
     }
 
     private static java.util.List<String> readStrings(CompoundTag tag, String key) {

@@ -557,6 +557,26 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsAbilityTasks.java",
      "        if (task != null) {\n            activation.beginTask(id, task);\n        }",
      "        if (task == null) {\n            activation.beginTask(id, task);\n        }"),
+    # ---- gameplay events and triggers (doc 33 §27) ----
+    # ⭐ The trigger is what makes an ability an ASSET: the sender names no ability.
+    ("an event never starts the ability that declared a trigger for it",
+     ASC,
+     "                        && event.tag().matches(trigger.tag())\n"
+     "                        && tryActivateAbility(spec.handle())) {",
+     "                        && event.tag().matches(trigger.tag())\n"
+     "                        && (false)) {"),
+    # ⚠️ Hierarchy in the right DIRECTION: event.hit.critical reaches a trigger on event.hit, and a
+    # trigger on event.hit.critical is NOT reached by event.hit. Swapping the two reads as working.
+    ("an event's tag is matched the wrong way round, so detail stops reaching the general case",
+     ASC,
+     "                        && event.tag().matches(trigger.tag())",
+     "                        && trigger.tag().matches(event.tag())"),
+    # and the listener half, whose teardown the event task's test counts
+    ("a gameplay event reaches the abilities but nothing that was waiting on it",
+     ASC,
+     "                registration.listener().onGameplayEvent(event);\n                answered++;",
+     "                answered++;"),
+
     # ⭐ bStopWhenAbilityEnds: the montage belongs to the cast. ⚠️ Killable only because the test
     # asserts the MONTAGE, not the graph — the graph stops either way, since a resume onto an ended
     # activation is refused. Only the body still swinging tells the two apart.

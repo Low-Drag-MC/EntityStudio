@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.ability;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
@@ -719,6 +721,99 @@ public class AbilitySystemComponent extends ESComponent
         AbilitySpec spec = new AbilitySpec(nextHandle++, ability, level);
         abilities.add(spec);
         return spec.handle();
+    }
+
+    // ---- gameplay events (doc 33 §27): the ability system's own message bus -------------------
+
+    /** What a listener registered against an event tag is told. */
+    @FunctionalInterface
+    public interface EventListener {
+        void onGameplayEvent(GameplayEventData event);
+    }
+
+    /** A registration, for removal — the same shape {@link TagRegistration} has. */
+    public record EventRegistration(GameplayTag tag, EventListener listener) {
+    }
+
+    private final Map<GameplayTag, List<EventRegistration>> eventListeners = new HashMap<>(0);
+
+    /**
+     * Hears events sent to this body with {@code tag} — Unreal's
+     * {@code AddGameplayEventTagContainerDelegate} in its single-tag form.
+     */
+    public EventRegistration addEventListener(GameplayTag tag, EventListener listener) {
+        EventRegistration registration = new EventRegistration(tag, listener);
+        eventListeners.computeIfAbsent(tag, t -> new ArrayList<>(2)).add(registration);
+        return registration;
+    }
+
+    public void removeEventListener(@Nullable EventRegistration registration) {
+        if (registration == null) {
+            return;
+        }
+        List<EventRegistration> on = eventListeners.get(registration.tag());
+        if (on != null && on.remove(registration) && on.isEmpty()) {
+            eventListeners.remove(registration.tag());
+        }
+    }
+
+    /** How many event listeners are registered — the leak reading, as {@link #tagListenerCount}. */
+    public int eventListenerCount() {
+        int total = 0;
+        for (List<EventRegistration> on : eventListeners.values()) {
+            total += on.size();
+        }
+        return total;
+    }
+
+    /**
+     * <b>Something happened to this body, named by a tag</b> — Unreal's
+     * {@code HandleGameplayEvent} / {@code SendGameplayEventToActor}.
+     *
+     * <p>Two things answer, in Unreal's order: the abilities that declared themselves triggered by
+     * the tag start, and then whoever is waiting on it is told. The order matters the way every
+     * order in this class matters — an ability triggered by an event should be running by the time
+     * anything that was already waiting reacts to the same event.
+     *
+     * <p>⚠️ <b>Hierarchical</b>, like everything else about tags here: an event sent as
+     * {@code event.hit.critical} reaches a listener on {@code event.hit}. That is what makes a tag a
+     * tag rather than a string, and Unreal matches the same way.
+     *
+     * @return how many things answered — abilities started plus listeners told
+     */
+    public int handleGameplayEvent(GameplayEventData event) {
+        if (event == null || event.tag().isNone()) {
+            return 0;
+        }
+        int answered = triggerAbilities(event);
+        // ⚠️ Over a copy: a listener is allowed to end the ability it belongs to, which takes its
+        // own registration out of the list it is being read from.
+        for (var entry : new ArrayList<>(eventListeners.entrySet())) {
+            if (!event.tag().matches(entry.getKey())) {
+                continue;
+            }
+            for (EventRegistration registration : new ArrayList<>(entry.getValue())) {
+                registration.listener().onGameplayEvent(event);
+                answered++;
+            }
+        }
+        return answered;
+    }
+
+    /** The abilities whose triggers name this event, started. */
+    private int triggerAbilities(GameplayEventData event) {
+        int started = 0;
+        for (AbilitySpec spec : new ArrayList<>(abilities)) {
+            for (AbilityTrigger trigger : spec.def().settings().triggers()) {
+                if (trigger.source() == AbilityTrigger.Source.GAMEPLAY_EVENT
+                        && event.tag().matches(trigger.tag())
+                        && tryActivateAbility(spec.handle())) {
+                    started++;
+                    break;   // one activation per ability, however many of its triggers match
+                }
+            }
+        }
+        return started;
     }
 
     /** @return true if a grant with that handle was there to take away */

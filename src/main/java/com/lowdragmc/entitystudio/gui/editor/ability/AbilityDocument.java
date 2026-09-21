@@ -63,6 +63,16 @@ public class AbilityDocument implements IConfigurable {
     private String costEffect = "";
     private String cooldownEffect = "";
     private final List<String> additionalCosts = new ArrayList<>();
+    /**
+     * What starts this ability without being asked — see {@code AbilityTrigger}.
+     *
+     * <p>⚠️ Carried through the document even though the Details pane has no row for it yet, so that
+     * an ability authored with triggers in Java (or edited by hand) does not lose them the first
+     * time somebody opens it in the editor and saves. Losing what you cannot see is the
+     * <b>editor deletes the author's work</b> shape this line exists to avoid — the effect editor
+     * shipped it once (doc 33 §17.1).
+     */
+    private final List<com.lowdragmc.entitystudio.core.ability.AbilityTrigger> triggers = new ArrayList<>();
 
     /**
      * Told whenever a Details row is edited, so the document's one Save button lights up.
@@ -146,6 +156,8 @@ public class AbilityDocument implements IConfigurable {
         cooldownEffect = settings.cooldownEffect();
         additionalCosts.clear();
         additionalCosts.addAll(settings.additionalCosts());
+        triggers.clear();
+        triggers.addAll(settings.triggers());
     }
 
     public AbilitySettings toSettings() {
@@ -158,7 +170,7 @@ public class AbilityDocument implements IConfigurable {
                 GameplayTagContainer.of(ownedTags.explicit()),
                 GameplayTagContainer.of(cancelTags.explicit()),
                 GameplayTagContainer.of(blockTags.explicit()),
-                costEffect, cooldownEffect, List.copyOf(additionalCosts));
+                costEffect, cooldownEffect, List.copyOf(additionalCosts), List.copyOf(triggers));
     }
 
     /** The live graph — what the editor loads and what {@link #toPayload} serialises. */

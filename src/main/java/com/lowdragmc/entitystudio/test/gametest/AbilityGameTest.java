@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
+import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
@@ -691,7 +693,7 @@ public class AbilityGameTest {
         ticks(f.pig, 2);
         AbilitySettings twoCosts = new AbilitySettings(
                 com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(SWING_TAG),
-                null, null, null, null, COST_REF, "", java.util.List.of(ARMOUR_COST_REF));
+                null, null, null, null, COST_REF, "", java.util.List.of(ARMOUR_COST_REF), null);
         int handle = f.system.grantAbility(gated(twoCosts), 1);
 
         // armour starts at 0, and the extra cost takes one — so nothing can afford it
@@ -1172,6 +1174,118 @@ public class AbilityGameTest {
         assertTrue(helper, "and left ready rather than stuck running",
                 !f.system.ability(handle).isActive());
         assertEq(helper, "having changed nothing", 20f, health(f), EPS);
+        helper.succeed();
+    }
+
+    // ---- gameplay events and triggers (doc 33 §27) -------------------------------------------
+
+    private static final String EVENT_TAG = "event.blocked";
+
+    /** {@code On Activate → Apply Effect(event mark)} — an ability that only records that it ran. */
+    private static CompoundTag markingGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        wire(model, activate, "next", mark, "trigger");
+        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(600, 0));
+        wire(model, mark, "next", end, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** {@code On Activate → Wait Gameplay Event(tag) → Apply Effect(event mark)}. */
+    private static CompoundTag waitEventGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
+        setOption(wait, "tag", EVENT_TAG);
+        wire(model, activate, "next", wait, "trigger");
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(400, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        wire(model, wait, "received", mark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐⭐⭐ <b>An ability starts because something happened, not because anything called it.</b>
+     *
+     * <p>Unreal's {@code EGameplayAbilityTriggerSource::GameplayEvent}. The ability declares the tag
+     * it answers to and is never named by the sender — which is what makes it an asset a designer
+     * adds to a body rather than a thing the character's script has to be edited to know about.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityIsStartedByTheEventItDeclaresATriggerFor(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, markingGraph());
+        ticks(f.pig, 2);
+        AbilityDef triggered = new AbilityDef(SWING_REF, f.ability.graph(),
+                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG)));
+        f.system.grantAbility(triggered, 1);
+        assertEq(helper, "nothing has happened yet", 0f, resumes(f), EPS);
+
+        int answered = f.system.handleGameplayEvent(
+                GameplayEventData.of(GameplayTag.of(EVENT_TAG)));
+        ticks(f.pig, 2);
+
+        assertEq(helper, "the event started it", 1f, answered, EPS);
+        assertEq(helper, "and its graph ran", 1f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>Hierarchically</b>, like everything else about tags here: an ability that answers
+     * {@code event.blocked} is started by {@code event.blocked.perfect}. A sender that adds detail
+     * to what it reports must not silently stop reaching whoever asked for the general case.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTriggerAnswersAMoreSpecificEventToo(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, markingGraph());
+        ticks(f.pig, 2);
+        f.system.grantAbility(new AbilityDef(SWING_REF, f.ability.graph(),
+                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))), 1);
+
+        f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT_TAG + ".perfect")));
+        ticks(f.pig, 2);
+        assertEq(helper, "the more specific event reached the general trigger", 1f, resumes(f), EPS);
+
+        // and the other way round is NOT a match: a wait on the specific one ignores the general
+        Fixture g = fixtureWith(helper, markingGraph());
+        ticks(g.pig, 2);
+        g.system.grantAbility(new AbilityDef(SWING_REF, g.ability.graph(),
+                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG + ".perfect"))), 1);
+        g.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT_TAG)));
+        ticks(g.pig, 2);
+        assertEq(helper, "and a general event does not start a specific trigger", 0f, resumes(g), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * The other half: an ability already running <b>waits</b> for an event — Unreal's
+     * {@code UAbilityTask_WaitGameplayEvent}, and the payload's magnitude comes with it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityTaskWaitsForAGameplayEvent(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, waitEventGraph());
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it activates", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 2);
+        assertEq(helper, "and waits", 0f, resumes(f), EPS);
+        int before = f.system.eventListenerCount();
+        assertTrue(helper, "on a listener it took on", before > 0);
+
+        f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT_TAG)));
+        ticks(f.pig, 2);
+        assertEq(helper, "the event resumed the graph", 1f, resumes(f), EPS);
+
+        f.system.endAbility(handle, true);
+        ticks(f.pig, 2);
+        assertEq(helper, "⚠️ and the ability ending handed the listener back",
+                0f, f.system.eventListenerCount(), EPS);
         helper.succeed();
     }
 

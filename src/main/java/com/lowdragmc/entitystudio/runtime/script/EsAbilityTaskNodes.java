@@ -195,6 +195,56 @@ public final class EsAbilityTaskNodes {
         }
     }
 
+    // ---- gameplay events -------------------------------------------------------------------
+
+    /**
+     * <b>Waits for an event sent to this body</b> — Unreal's {@code UAbilityTask_WaitGameplayEvent}.
+     *
+     * <p>The counterpart of {@code Send Gameplay Event}, and the reason that node is worth having:
+     * whoever sends the event does not have to know which abilities care. A parry that waits on
+     * {@code event.blocked} is installed by granting it.
+     *
+     * <p>⚠️ <b>Hierarchical</b>: waiting on {@code event.hit} hears {@code event.hit.critical}. The
+     * payload's own tag is handed out, so a graph can still tell which arrived.
+     */
+    @NodeAttribute(name = "es_task_wait_gameplay_event", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class WaitGameplayEvent extends AnnotatedNode {
+        public static final String TAG_OPTION = "tag";
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow received;
+        /** The number the event carried — how hard, how far, how many. */
+        @OutputPort
+        public float magnitude;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            ctx.addOption(TAG_OPTION, EsTagTypeHandles.TAG).withDefaultValue("").build();
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            if (EsAbilityTasks.resumed(ctx, "magnitude")) {
+                return;
+            }
+            AbilitySystemComponent system = EsAbilityTasks.systemOf(ctx);
+            String written = optionValue(TAG_OPTION, String.class, "");
+            GameplayTag tag = written == null || written.isEmpty()
+                    ? GameplayTag.NONE : GameplayTag.of(written);
+            if (system == null || tag.isNone()) {
+                EsAbilityTasks.await(ctx, "Wait Gameplay Event", resumer -> null);
+                return;
+            }
+            EsAbilityTasks.await(ctx, "Wait Gameplay Event", resumer -> {
+                var registration = system.addEventListener(tag,
+                        event -> resumer.fire("received", event.magnitude()));
+                return () -> system.removeEventListener(registration);
+            });
+        }
+    }
+
     // ---- montages ------------------------------------------------------------------------
 
     /**

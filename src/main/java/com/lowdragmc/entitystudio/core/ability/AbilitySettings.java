@@ -62,11 +62,12 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                               GameplayTagContainer blockAbilitiesWithTag,
                               String costEffect,
                               String cooldownEffect,
-                              java.util.List<String> additionalCosts) {
+                              java.util.List<String> additionalCosts,
+                              java.util.List<AbilityTrigger> triggers) {
 
     /** No gates at all — what an ability has until an author says otherwise. */
     public static final AbilitySettings NONE = new AbilitySettings(
-            null, null, null, null, null, "", "", null);
+            null, null, null, null, null, "", "", null, null);
 
     /** The six-argument form, for an ability with one cost and no extras. */
     public static AbilitySettings of(GameplayTagContainer assetTags,
@@ -76,7 +77,20 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                                      GameplayTagContainer blockAbilitiesWithTag,
                                      String costEffect, String cooldownEffect) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
-                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect, null);
+                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect, null, null);
+    }
+
+    /** An ability that is nothing but what it answers to — the shape a triggered ability has. */
+    public static AbilitySettings triggeredBy(AbilityTrigger... triggers) {
+        return new AbilitySettings(null, null, null, null, null, "", "", null,
+                java.util.List.of(triggers));
+    }
+
+    /** This settings with {@code triggers} in place of its own. */
+    public AbilitySettings withTriggers(java.util.List<AbilityTrigger> replacement) {
+        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
+                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
+                additionalCosts, replacement);
     }
 
     /**
@@ -114,6 +128,25 @@ public record AbilitySettings(GameplayTagContainer assetTags,
         costEffect = costEffect == null ? "" : costEffect;
         cooldownEffect = cooldownEffect == null ? "" : cooldownEffect;
         additionalCosts = additionalCosts == null ? java.util.List.of() : java.util.List.copyOf(additionalCosts);
+        // ⚠️ Unset rows are dropped here rather than defended against everywhere downstream: an
+        // editor list starts a new row empty, and a trigger that names no tag is a row an author has
+        // not filled in yet, not an ability that answers to nothing.
+        if (triggers == null || triggers.isEmpty()) {
+            triggers = java.util.List.of();
+        } else {
+            java.util.List<AbilityTrigger> set = new java.util.ArrayList<>(triggers.size());
+            for (AbilityTrigger trigger : triggers) {
+                if (trigger != null && trigger.isSet()) {
+                    set.add(trigger);
+                }
+            }
+            triggers = java.util.List.copyOf(set);
+        }
+    }
+
+    /** Whether anything starts this ability without being asked — see {@link AbilityTrigger}. */
+    public boolean hasTriggers() {
+        return !triggers.isEmpty();
     }
 
     public boolean hasCost() {
@@ -128,6 +161,6 @@ public record AbilitySettings(GameplayTagContainer assetTags,
     public boolean isEmpty() {
         return assetTags.isEmpty() && activationRequirements.isEmpty() && activationOwnedTags.isEmpty()
                 && cancelAbilitiesWithTag.isEmpty() && blockAbilitiesWithTag.isEmpty()
-                && !hasCost() && !hasCooldown() && additionalCosts.isEmpty();
+                && !hasCost() && !hasCooldown() && additionalCosts.isEmpty() && triggers.isEmpty();
     }
 }
