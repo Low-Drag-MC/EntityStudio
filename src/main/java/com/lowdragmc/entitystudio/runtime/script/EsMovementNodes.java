@@ -1,12 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
-import com.lowdragmc.entitystudio.core.movement.layered.JumpToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
-import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
-import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
@@ -20,7 +16,6 @@ import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
-import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
@@ -658,10 +653,22 @@ public class EsMovementNodes {
         @OutputPort
         public boolean moveLocked;
 
+        /**
+         * ⚠️⚠️⚠️ <b>Which side a lock lands on is decided by whether a player owns the body.</b> A
+         * player's request is produced on their own machine, so a lock set anywhere else gates a
+         * path nothing walks; an AI's is produced wherever the AI runs, so a client call for one
+         * would go down a connection that does not exist. Unreal draws the line in the same place,
+         * by putting {@code ClientIgnoreMoveInput} on {@code APlayerController} and
+         * {@code SetIgnoreMoveInput} on {@code AController}.
+         *
+         * <p>⚠️ No client-side gate, unlike {@code queueInstant}: an instant effect has to ride a
+         * channel that replays or the two ends disagree, and a lock is not simulation state at all.
+         */
         @Override
         public void execute(ExecContext ctx) {
             Entity target = victim(ctx);
-            ControllerComponent controller = controllerFor(target, "Set Input Lock");
+            ControllerComponent controller =
+                    EsControllerNodes.controllerFor(target, "Set Input Lock");
             if (controller != null) {
                 boolean on = ctx.getInput("locked", Boolean.class, true);
                 boolean owned = ESEntityRuntime.owningPlayer(target) != null;
@@ -711,7 +718,8 @@ public class EsMovementNodes {
         @Override
         public void execute(ExecContext ctx) {
             Entity target = victim(ctx);
-            ControllerComponent controller = controllerFor(target, "Release Input Locks");
+            ControllerComponent controller =
+                    EsControllerNodes.controllerFor(target, "Release Input Locks");
             if (controller != null) {
                 if (ESEntityRuntime.owningPlayer(target) != null) {
                     controller.clientResetIgnoreInputFlags();
@@ -788,26 +796,6 @@ public class EsMovementNodes {
             }
             ctx.flow("next");
         }
-    }
-
-    /**
-     * The controller steering {@code entity} — {@link EsControllerNodes#controllerFor}, shared with
-     * the rotation nodes because it is the same lookup for the same reason.
-     *
-     * <p>⚠️ <b>No client-side gate, unlike {@code queueInstant}.</b> An instant effect has to ride a
-     * channel that replays or the two ends disagree; a lock is not simulation state at all — it is
-     * the same call Unreal makes on a controller, which is not a replicated actor's movement state.
-     *
-     * <p>⚠️⚠️⚠️ <b>Which side the lock lands on is decided by whether a player owns the body</b>, and
-     * that is the whole of what the two branches above are for. A player's request is produced on
-     * their own machine, so a lock set anywhere else gates a path nothing walks; an AI's is produced
-     * wherever the AI runs, so a client call for one would be sent down a connection that does not
-     * exist. Unreal draws the line in the same place by having {@code ClientIgnoreMoveInput} on
-     * {@code APlayerController} and {@code SetIgnoreMoveInput} on {@code AController}.
-     */
-    @Nullable
-    private static ControllerComponent controllerFor(@Nullable Entity entity, String node) {
-        return EsControllerNodes.controllerFor(entity, node);
     }
 
 }

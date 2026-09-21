@@ -23,7 +23,6 @@ import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNod
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.runtime.asset.MoveGraphCache;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
