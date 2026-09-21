@@ -227,6 +227,42 @@ public final class EsAbilityGraphNodes {
     }
 
     /**
+     * <b>Get Triggering Event</b> — the event that started this ability, when one did.
+     *
+     * <p>Unreal's {@code CurrentEventData} ({@code GameplayAbility.cpp:980}), which its
+     * {@code ActivateAbilityFromEvent} entry hands the graph. {@code triggered} is false when
+     * something activated the ability by name instead, and the other pins read empty.
+     *
+     * <p>A tag trigger fills it too: the tag that crossed zero, with its new count as the magnitude
+     * (Unreal does the same), so "how many stacks of poison started this" is a pin.
+     */
+    @NodeAttribute(name = "es_ability_triggering_event", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class GetTriggeringEvent extends AnnotatedNode {
+        /** False when the ability was activated by name rather than by an event. */
+        @OutputPort
+        public boolean triggered;
+        @OutputPort
+        public String tag = "";
+        @OutputPort
+        public float magnitude;
+        @OutputPort
+        public net.minecraft.world.entity.Entity instigator;
+        @OutputPort
+        public net.minecraft.world.entity.Entity target;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            var event = activation == null ? null : activation.event();
+            ctx.setOutput("triggered", event != null);
+            ctx.setOutput("tag", event == null ? "" : event.tag().name());
+            ctx.setOutput("magnitude", event == null ? 0f : event.magnitude());
+            ctx.setOutput("instigator", event == null ? null : event.instigator());
+            ctx.setOutput("target", event == null ? null : event.target());
+        }
+    }
+
+    /**
      * <b>Is Ability Ending</b> — true once something has ended this activation.
      *
      * <p>The reading a chain that is still unwinding needs: a wait that resumes after the ability was

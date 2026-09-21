@@ -404,73 +404,73 @@ public final class EsMontageNodes {
      * a montage that never played.
      */
     public static Played play(ExecContext ctx, String what) {
-            ScriptContext context = EsScriptEnv.contextOf(ctx);
-            String ref = montageRef(ctx);
-            MontagePlayer player = playerFor(ctx, context, what);
-            Montage montage = montageOf(context, ref);
-            int id = -1;
-            float length = 0f;
-            Integer given = ctx.getInput("predictionKey", Integer.class, 0);
-            int key = given == null ? 0 : given;
-            if (player != null && montage != null) {
-                Float rate = ctx.getInput("playRate", Float.class, 1f);
-                Float start = ctx.getInput("startAt", Float.class, 0f);
-                Boolean stopAll = ctx.getInput("stopAllMontages", Boolean.class, true);
-                String section = ctx.getInput("startingSection", String.class, "");
-                if (key == 0 && context != null && context.isClient() && context.isLocallyControlled()) {
-                    // a predicted play: the authority's record confirms it by this rather than
-                    // arriving as a second play of the same montage
-                    key = MontagePlayer.nextPredictionKey();
-                }
-                float from = start == null ? 0f : start;
-                boolean sectionNamed = section != null && !section.isEmpty();
-                int sectionIndex = sectionNamed ? montage.sectionIndex(section) : -1;
-                if (sectionNamed && sectionIndex >= 0) {
-                    // ⚠️ Start THERE, rather than at 0 and jump: the root-motion move is anchored
-                    // where the play starts, and a play that began at the first section for one
-                    // instant carried that section's travel (a dodge started at its backward section
-                    // lunged forward first)
-                    from = montage.sectionStart(sectionIndex);
-                }
-                id = player.play(montage, ref, rate == null ? 1f : rate, from, stopAll == null || stopAll, key);
-                length = montage.length();
-                if (id > 0 && sectionNamed && sectionIndex < 0) {
-                    ESRpc.warnOnce("play-montage-section:" + ref + ":" + section,
-                            "Play Montage '{}' names a starting section it has no section for: '{}'", ref, section);
-                }
-                if (id > 0 && context != null) {
-                    // ⚠️⚠️ The tracker is found on the TREE, not taken from the run's component. An
-                    // ability's run is started by the ability system, not by a script component —
-                    // and a Play Montage inside an ability whose callback pins never fire is a wire
-                    // that looks connected and is not. The run's latent host decides where the
-                    // events land (the activation for an ability, the component for a script).
-                    ScriptComponent script = context.component() instanceof ScriptComponent own ? own
-                            : context.owner() == null ? null
-                                    : context.owner().getComponentInChildren(ScriptComponent.class);
-                    if (script != null) {
-                        script.trackPlay(player, id, ctx.getNode(), context.latent());
-                    } else {
-                        ESRpc.warnOnce("play-montage-untracked:" + ref,
-                                "Play Montage '{}' played, but there is no Script component on this "
-                                        + "body to watch it — its callback pins will never fire", ref);
-                    }
-                }
-            } else if (player != null) {
-                // Only once there IS a player: without one, ScriptTargets has already said which of
-                // "nothing to aim at" and "nothing with a blueprint on it" happened, in its own
-                // words, and a second line about the montage would bury it.
-                if (ref.isEmpty()) {
-                    // an unwired, unchosen pin — or a script saved when the montage was still an
-                    // option, which this build reads as nothing chosen: quietly playing nothing is
-                    // exactly how that migration would go unnoticed
-                    String owner = ownerName(context);
-                    ESRpc.warnOnce("play-montage-empty:" + owner,
-                            "Play Montage on '{}' has no montage chosen — pick one on the node or wire the pin", owner);
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
+        String ref = montageRef(ctx);
+        MontagePlayer player = playerFor(ctx, context, what);
+        Montage montage = montageOf(context, ref);
+        int id = -1;
+        float length = 0f;
+        Integer given = ctx.getInput("predictionKey", Integer.class, 0);
+        int key = given == null ? 0 : given;
+        if (player != null && montage != null) {
+            Float rate = ctx.getInput("playRate", Float.class, 1f);
+            Float start = ctx.getInput("startAt", Float.class, 0f);
+            Boolean stopAll = ctx.getInput("stopAllMontages", Boolean.class, true);
+            String section = ctx.getInput("startingSection", String.class, "");
+            if (key == 0 && context != null && context.isClient() && context.isLocallyControlled()) {
+                // a predicted play: the authority's record confirms it by this rather than
+                // arriving as a second play of the same montage
+                key = MontagePlayer.nextPredictionKey();
+            }
+            float from = start == null ? 0f : start;
+            boolean sectionNamed = section != null && !section.isEmpty();
+            int sectionIndex = sectionNamed ? montage.sectionIndex(section) : -1;
+            if (sectionNamed && sectionIndex >= 0) {
+                // ⚠️ Start THERE, rather than at 0 and jump: the root-motion move is anchored
+                // where the play starts, and a play that began at the first section for one
+                // instant carried that section's travel (a dodge started at its backward section
+                // lunged forward first)
+                from = montage.sectionStart(sectionIndex);
+            }
+            id = player.play(montage, ref, rate == null ? 1f : rate, from, stopAll == null || stopAll, key);
+            length = montage.length();
+            if (id > 0 && sectionNamed && sectionIndex < 0) {
+                ESRpc.warnOnce("play-montage-section:" + ref + ":" + section,
+                        "Play Montage '{}' names a starting section it has no section for: '{}'", ref, section);
+            }
+            if (id > 0 && context != null) {
+                // ⚠️⚠️ The tracker is found on the TREE, not taken from the run's component. An
+                // ability's run is started by the ability system, not by a script component —
+                // and a Play Montage inside an ability whose callback pins never fire is a wire
+                // that looks connected and is not. The run's latent host decides where the
+                // events land (the activation for an ability, the component for a script).
+                ScriptComponent script = context.component() instanceof ScriptComponent own ? own
+                        : context.owner() == null ? null
+                                : context.owner().getComponentInChildren(ScriptComponent.class);
+                if (script != null) {
+                    script.trackPlay(player, id, ctx.getNode(), context.latent());
                 } else {
-                    ESRpc.warnOnce("play-montage-missing:" + ref, "Play Montage found no montage at '{}'", ref);
+                    ESRpc.warnOnce("play-montage-untracked:" + ref,
+                            "Play Montage '{}' played, but there is no Script component on this "
+                                    + "body to watch it — its callback pins will never fire", ref);
                 }
             }
-            return new Played(player, id, length, key);
+        } else if (player != null) {
+            // Only once there IS a player: without one, ScriptTargets has already said which of
+            // "nothing to aim at" and "nothing with a blueprint on it" happened, in its own
+            // words, and a second line about the montage would bury it.
+            if (ref.isEmpty()) {
+                // an unwired, unchosen pin — or a script saved when the montage was still an
+                // option, which this build reads as nothing chosen: quietly playing nothing is
+                // exactly how that migration would go unnoticed
+                String owner = ownerName(context);
+                ESRpc.warnOnce("play-montage-empty:" + owner,
+                        "Play Montage on '{}' has no montage chosen — pick one on the node or wire the pin", owner);
+            } else {
+                ESRpc.warnOnce("play-montage-missing:" + ref, "Play Montage found no montage at '{}'", ref);
+            }
+        }
+        return new Played(player, id, length, key);
     }
 
     /**

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -79,8 +80,7 @@ public final class EsAbilityTasks {
      *
      * @param what the node's display name, for the one warning this can produce
      */
-    public static void await(ExecContext ctx, String what,
-                             Function<Resumer, com.lowdragmc.entitystudio.runtime.ability.AbilityTask> start) {
+    public static void await(ExecContext ctx, String what, Function<Resumer, AbilityTask> start) {
         AbilityActivation activation = activationOf(ctx);
         if (activation == null) {
             WarnOnce.warn("ability-task-no-activation:" + what,
@@ -102,10 +102,18 @@ public final class EsAbilityTasks {
             activation.endTask(id);
             activation.resume(node, new TaskResume(node, pin, value));
         };
-        com.lowdragmc.entitystudio.runtime.ability.AbilityTask task = start.apply(resumer);
-        if (task != null) {
-            activation.beginTask(id, task);
+        AbilityTask task = start.apply(resumer);
+        if (task == null) {
+            // ⚠️⚠️⚠️ Nothing to listen to — an unfilled tag, an empty attribute id. Said out loud,
+            // because the alternative is the failure this whole file exists to avoid: the ability
+            // starts, stops at this node, never continues, and nothing is logged. A node waiting on
+            // something nobody named is a wire that looks connected and is not.
+            WarnOnce.warn("ability-task-unset:" + what + ":" + node.getUid(),
+                    "[es] {} has nothing to wait on — fill in the tag or attribute it should watch; "
+                            + "the ability will stop here for ever", what);
+            return;
         }
+        activation.beginTask(id, task);
     }
 
     /** The activation running this graph, or null when something else is. */

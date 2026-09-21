@@ -907,14 +907,14 @@ GAMETEST_MUTATIONS = [
     ("Starting Section is ignored",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java",
      # re-anchored 2026-09-06: the play now starts AT the section instead of playing then jumping
-     "                if (sectionNamed && sectionIndex >= 0) {\n",
-     "                if (false) {\n"),
+     "            if (sectionNamed && sectionIndex >= 0) {\n",
+     "            if (false) {\n"),
 
     ("Stop All Montages off still stops the group",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java",
      # re-anchored 2026-09-06: the play call is on one line now
-     "                id = player.play(montage, ref, rate == null ? 1f : rate, from, stopAll == null || stopAll, key);\n",
-     "                id = player.play(montage, ref, rate == null ? 1f : rate, from, true, key);\n"),
+     "            id = player.play(montage, ref, rate == null ? 1f : rate, from, stopAll == null || stopAll, key);\n",
+     "            id = player.play(montage, ref, rate == null ? 1f : rate, from, true, key);\n"),
 
     # ---- the montage move riding the request stream (MontageMoveIntentBlock, 2026-09-06) ----
     ("a montage request in the input queues nothing",

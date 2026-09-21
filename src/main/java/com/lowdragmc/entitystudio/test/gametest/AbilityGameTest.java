@@ -1236,20 +1236,41 @@ public class AbilityGameTest {
     public static void everyTargetGetsItsOwnSpec(GameTestHelper helper) {
         Fixture f = fixture(helper, true);
         ticks(f.pig, 2);
-        var a = withPlayerHealth(pig(helper, new BlockPos(3, 2, 3)));
-        var b = withPlayerHealth(pig(helper, new BlockPos(4, 2, 3)));
+        // two bodies of our own, so each has attributes to read, at DIFFERENT health
+        Fixture weak = fixture(helper, true);
+        Fixture tough = fixture(helper, true);
         ticks(f.pig, 2);
-        float aBefore = ((net.minecraft.world.entity.LivingEntity)a).getHealth();
-        float bBefore = ((net.minecraft.world.entity.LivingEntity)b).getHealth();
+        weak.system.applyEffectToSelf(effect(DAMAGE_REF));
+        ticks(f.pig, 2);
+        float weakHealth = weak.system.attribute(AttributeSets.HEALTH);
+        float toughHealth = tough.system.attribute(AttributeSets.HEALTH);
+        assertTrue(helper, "the two differ to begin with: " + weakHealth + " and " + toughHealth,
+                Math.abs(weakHealth - toughHealth) > 0.5f);
 
-        f.system.applyEffectToTargets(
-                com.lowdragmc.entitystudio.core.ability.TargetData.of(java.util.List.of(a, b)),
-                effect(DAMAGE_REF), 1);
+        // ⚠️ A magnitude that reads the TARGET's own health. One spec shared between the two would
+        // capture the first target's and take the same amount off both.
+        EffectDef proportional = EffectDef.instant("estest:proportional",
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(-0.5f,
+                                new com.lowdragmc.entitystudio.core.effects.AttributeCapture(
+                                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.HEALTH),
+                                        com.lowdragmc.entitystudio.core.effects.AttributeCapture.Side.TARGET,
+                                        com.lowdragmc.entitystudio.core.effects.AttributeCapture.Calculation.MAGNITUDE,
+                                        true),
+                                0f, 0f)));
+        f.system.applyEffectToTargets(com.lowdragmc.entitystudio.core.ability.TargetData.of(
+                java.util.List.of(weak.pig, tough.pig)), proportional, 1);
         ticks(f.pig, 2);
 
-        assertTrue(helper, "the first took it", ((net.minecraft.world.entity.LivingEntity)a).getHealth() < aBefore - 0.01f);
-        assertTrue(helper, "and so did the second, by its own spec",
-                ((net.minecraft.world.entity.LivingEntity)b).getHealth() < bBefore - 0.01f);
+        float weakLost = weakHealth - weak.system.attribute(AttributeSets.HEALTH);
+        float toughLost = toughHealth - tough.system.attribute(AttributeSets.HEALTH);
+        assertTrue(helper, "both took something: " + weakLost + " and " + toughLost,
+                weakLost > 0.01f && toughLost > 0.01f);
+        // ⚠️⚠️ THE assertion. Written first as "both lost health", which a shared spec produces too —
+        // it was a strict subset of the test above it and could not fail for its own claim.
+        assertTrue(helper, "each was scaled by ITS OWN health, not the first target's: "
+                        + weakLost + " against " + toughLost,
+                toughLost > weakLost + 0.2f);
         helper.succeed();
     }
 
@@ -1389,6 +1410,80 @@ public class AbilityGameTest {
         ticks(f.pig, 2);
 
         assertEq(helper, "two of the same tag started it once", 1f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * {@code On Activate → Branch(Get Triggering Event.triggered) → Apply Effect(event mark)}.
+     */
+    private static CompoundTag readsItsEventGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel event = addNode(model, EsAbilityGraphNodes.GetTriggeringEvent.class, new Vector2f(0, 200));
+        NodeModel branch = addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
+        wire(model, activate, "next", branch, "in");
+        wire(model, event, "triggered", branch, "cond");
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(600, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        wire(model, branch, "trueExec", mark, "trigger");
+        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(900, 0));
+        wire(model, mark, "next", end, "trigger");
+        wire(model, branch, "falseExec", end, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐⭐ <b>A triggered ability can read the event that started it</b> — Unreal's
+     * {@code CurrentEventData}, which its {@code ActivateAbilityFromEvent} entry hands the graph.
+     *
+     * <p>⚠️ Both halves: activated by an event, the graph sees one; activated by name, it does not.
+     * Without the second the test would pass on a node that always answers true.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTriggeredAbilityReadsTheEventThatStartedIt(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, readsItsEventGraph());
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(new AbilityDef(SWING_REF, f.ability.graph(),
+                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))), 1);
+
+        assertTrue(helper, "activated by name, it sees no event", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 2);
+        assertEq(helper, "so the branch went the other way", 0f, resumes(f), EPS);
+
+        f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT_TAG)));
+        ticks(f.pig, 2);
+        assertEq(helper, "and started by the event, it reads one", 1f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Two abilities waiting on the same attribute both hear it change.</b>
+     *
+     * <p>⚠️⚠️ {@code Wait Attribute Change} was the first listener in this repo to remove itself
+     * from inside its own callback, and {@code AttributeContainer} was dispatching over the live
+     * list by index — so the listener registered <i>after</i> the one that fired was stepped over
+     * and its ability hung, with nothing logged. One waiter could never see it; two can.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void twoAbilitiesWaitingOnOneAttributeBothHearIt(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, waitAttributeGraph());
+        ticks(f.pig, 2);
+        int first = f.system.grantAbility(f.ability, 1);
+        int second = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "the first runs", f.system.tryActivateAbility(first));
+        assertTrue(helper, "and so does the second", f.system.tryActivateAbility(second));
+        ticks(f.pig, 2);
+        assertEq(helper, "both are waiting", 0f, resumes(f), EPS);
+
+        assertTrue(helper, "the effect applied", f.system.applyEffectToSelf(effect(COST_REF)));
+        ticks(f.pig, 2);
+
+        assertEq(helper, "⚠️ BOTH resumed — not just the one that happened to be first",
+                2f, resumes(f), EPS);
         helper.succeed();
     }
 

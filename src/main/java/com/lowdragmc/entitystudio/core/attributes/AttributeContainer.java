@@ -265,8 +265,14 @@ public final class AttributeContainer {
         }
         float previous = entry.current;
         entry.current = updated;
-        for (int i = 0; i < listeners.size(); i++) {
-            listeners.get(i).onAttributeChanged(this, entry.def, previous, updated);
+        // ⚠️⚠️⚠️ Copied before dispatch, as GameplayTagCountContainer and
+        // AbilitySystemComponent.onLayerChanged both do. Indexing the live list skips the listener
+        // AFTER any that removes itself while being called: the one at i is gone, i+1 shifts down
+        // into i, and i++ steps over it. Nothing removed itself here until the ability layer's
+        // Wait Attribute Change did, and the symptom is the worst kind — a second ability waiting
+        // on the same attribute never hears the change and hangs, silently.
+        for (Listener listener : listeners.toArray(new Listener[0])) {
+            listener.onAttributeChanged(this, entry.def, previous, updated);
         }
     }
 

@@ -386,17 +386,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>How many tag listeners are registered right now.</b>
-     *
-     * <p>⚠️⚠️ The reading that makes a <b>leaked subscription</b> visible, and there is no other. An
-     * ability task takes a listener on and the activation gives it back when the ability ends
-     * ({@link AbilityTask}); getting that wrong is invisible from the outside — nothing misbehaves,
-     * the body simply goes on hearing about tags for the rest of its life, and the only symptom is
-     * a number that climbs.
-     *
-     * <p>⚠️ Asserting "the graph did not resume" does <b>not</b> cover it: a resume onto an ended
-     * activation is refused by a second guard, so that assertion passes whether or not the listener
-     * was ever removed. Found by removing the teardown and watching the test stay green.
+     * How many tag listeners are registered — the reading that makes a leaked subscription visible.
+     * {@code tools/mutate_gas.py} says why it is the count and not "did the graph resume".
      */
     public int tagListenerCount() {
         int total = anyTagListeners.size();
@@ -489,7 +480,10 @@ public class AbilitySystemComponent extends ESComponent
                     continue;
                 }
                 if (newCount > 0) {
-                    tryActivateAbility(spec.handle());
+                    // the count as the magnitude, and the body as both ends — Unreal's
+                    // `EventData.EventMagnitude = NewCount` (AbilitySystemComponent_Abilities.cpp:2679)
+                    tryActivateAbility(spec.handle(), new GameplayEventData(
+                            tag, hostEntity(), hostEntity(), newCount));
                 } else if (trigger.source() == AbilityTrigger.Source.OWNED_TAG_PRESENT
                         && spec.isActive()) {
                     endAbility(spec.handle(), true);
@@ -864,7 +858,7 @@ public class AbilitySystemComponent extends ESComponent
             for (AbilityTrigger trigger : spec.def().settings().triggers()) {
                 if (trigger.source() == AbilityTrigger.Source.GAMEPLAY_EVENT
                         && event.tag().matches(trigger.tag())
-                        && tryActivateAbility(spec.handle())) {
+                        && tryActivateAbility(spec.handle(), event)) {
                     started++;
                     break;   // one activation per ability, however many of its triggers match
                 }
@@ -972,6 +966,15 @@ public class AbilitySystemComponent extends ESComponent
      * @return true if it started
      */
     public boolean tryActivateAbility(int handle) {
+        return tryActivateAbility(handle, null);
+    }
+
+    /**
+     * The same, carrying the event that triggered it — Unreal's {@code TriggerEventData}, which it
+     * stores on the ability as {@code CurrentEventData} ({@code GameplayAbility.cpp:980}) for the
+     * graph to read. Ours is {@code Get Triggering Event}.
+     */
+    public boolean tryActivateAbility(int handle, @Nullable GameplayEventData event) {
         AbilitySpec spec = ability(handle);
         if (spec == null || spec.isActive() || !canActivateAbility(handle)) {
             return false;
@@ -986,17 +989,26 @@ public class AbilitySystemComponent extends ESComponent
                             + "nothing to run — open the asset and add one", spec.def().id());
             return false;
         }
+        activation.setEvent(event);
         AbilitySettings settings = spec.def().settings();
-        // ⚠️⚠️ <b>The order here is Unreal's and it is load-bearing</b>
-        // ({@code GameplayAbility.cpp:940-1018}): the owned tags go on, then this ability cancels and
-        // blocks what it is going to, and only THEN does it count as running. Counting it first
-        // means a cancel set that matches its own asset tags cancels the ability that is starting.
+        // ⚠️⚠️ <b>Running first, then the owned tags, then the cancel and block sets</b> — Unreal's
+        // order ({@code GameplayAbility.cpp:965} sets `bIsActive` before `:990` adds the owned tags).
+        //
+        // ⚠️⚠️⚠️ The flag has to be set before `addLooseTag`, not after, now that a tag can START an
+        // ability: an ability whose own trigger tag is also in its `activationOwnedTags` re-enters
+        // here from inside that loop, finds `isActive()` still false, and runs a SECOND activation
+        // whose handle the outer one then overwrites — leaving an activation nothing can ever end,
+        // still resuming its own graph. It only became reachable when tag triggers landed.
+        //
+        // ⚠️ The cancel and block sets stay after it, which is the half that was already right: a
+        // cancel set matching this ability's own asset tags must not cancel the ability that is
+        // starting, and that is decided by what is running when `applyCancelAndBlock` reads it.
+        spec.setActive(true);
+        activations.put(handle, activation);
         for (GameplayTag tag : settings.activationOwnedTags()) {
             addLooseTag(tag);
         }
-        applyCancelAndBlock(settings);
-        spec.setActive(true);
-        activations.put(handle, activation);
+        applyCancelAndBlock(settings, spec);
         // ⚠️⚠️⚠️ The finally is load-bearing. Everything above — the owned tags, the cancel and
         // block sets, the running flag — is already applied, and a body that throws (an unwired pin
         // in a graph is enough) used to leave all of it in place: the tag stayed on the body for the
@@ -1180,9 +1192,16 @@ public class AbilitySystemComponent extends ESComponent
      * What an ability does to the others when it starts: cancels the ones it names and blocks the
      * ones it names from starting while it runs.
      */
-    private void applyCancelAndBlock(AbilitySettings settings) {
+    /**
+     * @param starting the ability doing the cancelling, which must not cancel itself — Unreal's
+     *                 {@code RequestingAbility} parameter to {@code ApplyAbilityBlockAndCancelTags}
+     *                 ({@code GameplayAbility.cpp:999}). It used to be excluded by running this
+     *                 before the ability counted as active, which stopped working when the active
+     *                 flag had to move earlier (see {@link #tryActivateAbility}).
+     */
+    private void applyCancelAndBlock(AbilitySettings settings, @Nullable AbilitySpec starting) {
         if (!settings.cancelAbilitiesWithTag().isEmpty()) {
-            cancelAbilitiesWithTags(settings.cancelAbilitiesWithTag());
+            cancelAbilitiesWithTags(settings.cancelAbilitiesWithTag(), starting);
         }
         blockedAbilityTags.addAll(settings.blockAbilitiesWithTag());
     }
@@ -1194,12 +1213,17 @@ public class AbilitySystemComponent extends ESComponent
      * @return how many were cancelled
      */
     public int cancelAbilitiesWithTags(GameplayTagContainer tags) {
+        return cancelAbilitiesWithTags(tags, null);
+    }
+
+    /** The same, sparing {@code except} — the ability whose own cancel set this is. */
+    public int cancelAbilitiesWithTags(GameplayTagContainer tags, @Nullable AbilitySpec except) {
         if (tags == null || tags.isEmpty()) {
             return 0;
         }
         int cancelled = 0;
         for (AbilitySpec spec : List.copyOf(abilities)) {
-            if (spec.isActive() && spec.def().settings().assetTags().hasAny(tags)
+            if (spec != except && spec.isActive() && spec.def().settings().assetTags().hasAny(tags)
                     && endAbility(spec.handle(), true)) {
                 cancelled++;
             }

@@ -555,8 +555,30 @@ GAMETEST_MUTATIONS = [
     # the other half: a wait that never registers is a graph that stops dead at the node
     ("a started task is never registered, so the wait hangs and the ability never continues",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsAbilityTasks.java",
-     "        if (task != null) {\n            activation.beginTask(id, task);\n        }",
-     "        if (task == null) {\n            activation.beginTask(id, task);\n        }"),
+     "        activation.beginTask(id, task);",
+     "        if (task == null) { activation.beginTask(id, task); }"),
+    # ---- review round 2026-09-21: found by an agent, each reproduced before fixing ----
+    # ⭐⭐ The first self-removing attribute listener in the repo. Indexing the live list steps over
+    # the listener AFTER the one that removes itself, so a second ability waiting on the same
+    # attribute hangs, silently. The two sibling containers already copied; this one did not.
+    ("an attribute listener that removes itself makes the next one miss the change",
+     "src/main/java/com/lowdragmc/entitystudio/core/attributes/AttributeContainer.java",
+     "        for (Listener listener : listeners.toArray(new Listener[0])) {\n"
+     "            listener.onAttributeChanged(this, entry.def, previous, updated);",
+     "        for (int i = 0; i < listeners.size(); i++) {\n"
+     "            listeners.get(i).onAttributeChanged(this, entry.def, previous, updated);"),
+    # ⭐ The event that triggered an ability has to reach the graph — Unreal's CurrentEventData.
+    ("a triggered ability cannot read the event that started it",
+     ACTIVATION,
+     "        this.event = event;",
+     "        this.event = null;"),
+    # ⚠️ An ability must not cancel itself with its own cancel set. Unreal excludes the requesting
+    # ability explicitly; we used to rely on it not counting as active yet, which stopped being true.
+    ("an ability whose cancel set matches its own asset tags cancels itself as it starts",
+     ASC,
+     "            if (spec != except && spec.isActive()",
+     "            if (spec.isActive()"),
+
     # ---- target data / area attacks (doc 33 §28) ----
     # ⭐ An area attack centred on the caster that also hits the caster is the oldest bug in the genre.
     ("an area attack hits the body that cast it",
@@ -582,7 +604,7 @@ GAMETEST_MUTATIONS = [
     ("an event never starts the ability that declared a trigger for it",
      ASC,
      "                        && event.tag().matches(trigger.tag())\n"
-     "                        && tryActivateAbility(spec.handle())) {",
+     "                        && tryActivateAbility(spec.handle(), event)) {",
      "                        && event.tag().matches(trigger.tag())\n"
      "                        && (false)) {"),
     # ⚠️ Hierarchy in the right DIRECTION: event.hit.critical reaches a trigger on event.hit, and a
@@ -806,20 +828,21 @@ GAMETEST_MUTATIONS = [
     ("a montage played by an ability delivers its callbacks to the character's script instead of "
      "the ability, so its pins never fire",
      MONTAGE_NODES,
-     "                        script.trackPlay(player, id, ctx.getNode(), context.latent());",
-     "                        script.trackPlay(player, id, ctx.getNode());"),
+     "                    script.trackPlay(player, id, ctx.getNode(), context.latent());",
+     "                    script.trackPlay(player, id, ctx.getNode());"),
     ("the montage tracker is taken from the run's component, which an ability's run has not got",
      MONTAGE_NODES,
-     "                    ScriptComponent script = context.component() instanceof ScriptComponent own ? own\n"
-     "                            : context.owner() == null ? null\n"
-     "                                    : context.owner().getComponentInChildren(ScriptComponent.class);",
-     "                    ScriptComponent script = context.component() instanceof ScriptComponent own\n"
-     "                            ? own : null;"),
+     "                ScriptComponent script = context.component() instanceof ScriptComponent own ? own\n"
+     "                        : context.owner() == null ? null\n"
+     "                                : context.owner().getComponentInChildren(ScriptComponent.class);",
+     "                ScriptComponent script = context.component() instanceof ScriptComponent own\n"
+     "                        ? own : null;"),
 
-    ("an ability counts as running before it cancels what it interrupts, so it cancels itself",
-     ASC,
-     "        applyCancelAndBlock(settings);\n        spec.setActive(true);",
-     "        spec.setActive(true);\n        applyCancelAndBlock(settings);"),
+    # ⚠️ "an ability counts as running before it cancels what it interrupts" used to live here,
+    # mutating the order of `applyCancelAndBlock` and `spec.setActive(true)`. The order changed in
+    # 2026-09-21 — the active flag had to move ahead of the owned tags, because a tag can now START
+    # an ability — so self-cancel is prevented by excluding the ability explicitly, as Unreal does.
+    # Its replacement is "…cancels itself as it starts", above, which mutates that exclusion.
 
     ("a client may apply an effect, so an attribute is changed on a copy that does not decide",
      ASC,

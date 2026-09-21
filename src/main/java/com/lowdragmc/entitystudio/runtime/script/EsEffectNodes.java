@@ -457,19 +457,9 @@ public final class EsEffectNodes {
      * {@code FGameplayAbilityTargetData::ApplyGameplayEffectSpec}, and the node an area attack is
      * made of (doc 33 §28).
      *
-     * <p>Wire an {@code Overlap Collider}, an {@code Attack Sweep} or a {@code Trace} straight into
-     * it. What it replaces is a {@code For Each} around {@code Apply Effect}, which is the same
-     * thing written by hand and gets three things wrong on the way: the source ends up being
-     * whoever was last in the list, one spec is shared between victims so a snapshotted magnitude
-     * is the first victim's for all of them, and a body with no ability system is silently skipped
-     * rather than taking the hit through the meta channels.
-     *
-     * <p><b>This script's body is the source</b>, every time — an effect that scales with the
-     * attacker's numbers reads them from here. ⚠️ And it skips the attacker: an area attack
-     * centred on the caster that also hit the caster is the oldest bug in the genre.
-     *
-     * <p>⚠️ <b>Authority only.</b> {@code applied} reads 0 on a client, which is also what it reads
-     * when the sweep found nothing.
+     * <p>Wire an {@code Overlap Collider}, an {@code Attack Sweep} or a {@code Trace} straight in.
+     * What it is over a {@code For Each} around {@code Apply Effect} is in the lang keys; the
+     * mechanism is {@link AbilitySystemComponent#applyEffectToTargets}.
      */
     @NodeAttribute(name = "es_apply_effect_to_targets", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class ApplyEffectToTargets extends AnnotatedNode {
@@ -525,20 +515,8 @@ public final class EsEffectNodes {
      * <b>Tells a body that something happened</b>, named by a tag — Unreal's
      * {@code SendGameplayEventToActor} (doc 33 §27).
      *
-     * <p>⚠️⚠️ <b>The point is what the sender does NOT have to know.</b> Whoever lands the hit sends
-     * {@code event.hit}; which abilities answer is a property of the abilities, declared on their
-     * own assets as triggers or waited on inside them. The alternative is the script that lands the
-     * hit naming every ability that cares about a hit, which is the coupling that stops an ability
-     * from being an asset a designer can simply add to a body.
-     *
-     * <p>Two things answer, in Unreal's order: abilities triggered by the tag start, then whoever
-     * was waiting on it is told. ⚠️ Hierarchical — {@code event.hit.critical} reaches a wait on
-     * {@code event.hit}.
-     *
-     * <p>⚠️ <b>Authority only.</b> An event that started an ability on one side and not the other is
-     * two bodies doing different things, and this layer's rule — attributes and abilities are the
-     * server's — is the one that keeps that from happening quietly. {@code answered} is 0 on a
-     * client, which is also what it reads when genuinely nothing cared.
+     * <p>Abilities triggered by the tag start, then whoever was waiting on it is told — Unreal's
+     * order. ⚠️ Authority only. Why it is worth having at all is in the lang keys.
      */
     @NodeAttribute(name = "es_send_gameplay_event", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SendGameplayEvent extends AnnotatedNode {

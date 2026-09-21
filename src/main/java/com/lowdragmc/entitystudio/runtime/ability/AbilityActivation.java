@@ -70,6 +70,13 @@ public final class AbilityActivation implements LatentHost {
      */
     private final Map<UUID, AbilityTask> tasks = new HashMap<>();
 
+    /**
+     * The event that started this, when a trigger did — Unreal's {@code CurrentEventData}
+     * ({@code GameplayAbility.cpp:980}), read by {@code Get Triggering Event}.
+     */
+    @Nullable
+    private com.lowdragmc.entitystudio.core.ability.GameplayEventData event;
+
     private boolean ended;
     private boolean cancelled;
     /** ⚠️ True only while the end entries are running — see {@link #end}. */
@@ -115,6 +122,16 @@ public final class AbilityActivation implements LatentHost {
     @Nullable
     public GameplayAbility written() {
         return body.written();
+    }
+
+    /** The event that triggered this, or null when something activated it by name. */
+    @Nullable
+    public com.lowdragmc.entitystudio.core.ability.GameplayEventData event() {
+        return event;
+    }
+
+    void setEvent(@Nullable com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+        this.event = event;
     }
 
     public AbilitySpec spec() {

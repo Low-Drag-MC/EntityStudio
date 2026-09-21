@@ -263,19 +263,13 @@ public final class EsAbilityTaskNodes {
      *       ability rather than on the character's script.</li>
      * </ul>
      *
-     * <p>⚠️⚠️ <b>What it does NOT do yet, said plainly rather than left to look finished:</b> it does
-     * not carry the prediction key for you. Unreal's task hands the montage to the ability system,
-     * which replicates it as {@code FGameplayAbilityRepAnimMontage} under the activation's own
-     * prediction key — and that needs ability activation itself to be predicted, which this layer
-     * does not do yet (doc 33 §26.3). Until then a predicted play threads the key through an RPC by
-     * hand exactly as {@code Play Montage} does, and this node is the authority-side and
-     * single-player half.
+     * <p>⚠️ It does not carry the prediction key yet — Unreal's
+     * {@code FGameplayAbilityRepAnimMontage} needs ability activation itself to be predicted, which
+     * this layer does not do (doc 33 §26.3).
      *
-     * <p>⚠️ <b>No {@code OnCancelled} pin</b>, which Unreal has. An activation clears what it is
-     * waiting on <i>before</i> its {@code On End Ability} entries run, deliberately, so that a wait
-     * cannot fire into a graph that is already unwinding ({@code AbilityActivation.end}). A pin here
-     * would therefore be one that never fires, which is worse than not having it — "was cancelled"
-     * is {@code On End Ability}'s flag, where the rest of an ability's teardown already lives.
+     * <p>⚠️ <b>No {@code OnCancelled} pin</b>, which Unreal has: {@code AbilityActivation.end}
+     * clears its waits <i>before</i> the {@code On End Ability} entries run, so such a pin could
+     * never fire. That flag lives on {@code On End Ability}.
      */
     @NodeAttribute(name = "es_task_play_montage_and_wait", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class PlayMontageAndWait extends AnnotatedNode {
@@ -322,13 +316,9 @@ public final class EsAbilityTaskNodes {
         @ExecOutputPort
         public ExecutionFlow onInterrupted;
         /**
-         * A notify window of this play opened; {@code notifyName} says which.
-         *
-         * <p>⚠️ Unreal's task has no such pin — its {@code PlayMontageAndWaitForEvent} is a separate
-         * task in its sample content, because a notify there reaches an ability only as a gameplay
-         * event. Ours travels the same road as the other four and costs nothing to hand over, and an
-         * ability that has to act on the frame the blade is live is the ordinary case rather than an
-         * advanced one.
+         * A notify window of this play opened; {@code notifyName} says which. ⚠️ Unreal's
+         * {@code PlayMontageAndWaitForEvent} is a separate sample-content task; ours hands the
+         * notify over directly.
          */
         @ExecOutputPort
         public ExecutionFlow onNotifyBegin;
