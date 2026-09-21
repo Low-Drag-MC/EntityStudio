@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -11,6 +14,9 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * The gameplay effect asset — {@code .es_effect.nbt} files.
@@ -39,6 +45,34 @@ public class EffectResource extends Resource<EffectDocument> {
     @Override
     public String getName() {
         return EffectCodec.TYPE;
+    }
+
+    /**
+     * <b>The effects registered in Java, offered as built-ins</b> — {@code GameplayEffects}.
+     *
+     * <p>⚠️⚠️ Without this the browser can only show the authored ones, and a field that names an
+     * effect had to be a search box instead of the resource row every other asset kind gets: an
+     * author lost the icon, the drag from the Resources panel and the double-click to open, for the
+     * sake of being able to reach the registered half. The two routes belong in one library, which
+     * is the shape {@code InputActionResource} already had.
+     *
+     * <p>⚠️ Not written into the project's folder: a built-in exists whether or not any code has
+     * run, cannot be deleted out from under a prefab that names it, and resolves on a dedicated
+     * server that has no browser at all — see {@code GameplayAssets}.
+     */
+    @Override
+    public void buildBuiltin(ResourceInstance<EffectDocument> instance) {
+        super.buildBuiltin(instance);
+        instance.addBuiltinProvider(new RegistryBuiltinProvider<>("registered", instance, () -> {
+            Map<String, EffectDocument> entries = new LinkedHashMap<>();
+            for (String id : GameplayEffects.all()) {
+                EffectDef def = GameplayEffects.def(id);
+                if (def != null) {
+                    entries.put(id, EffectDocument.of(def));
+                }
+            }
+            return entries;
+        }));
     }
 
     @Override

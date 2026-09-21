@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AuthoredAttributes;
-import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeSetConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -101,15 +100,23 @@ public class AttributeSetEditorScenario implements UIScenario {
                     && ids.contains(AttributeSets.HEALTH);
         });
         s.check("and the SET itself is offered where a body is granted one", ctx -> {
-            List<String> sets = AttributeSetConfigurator.allIds();
-            ctx.log("sets on offer: " + sets);
-            return sets.stream().anyMatch(id -> id.contains(SET_NAME))
-                    && sets.contains(AttributeSets.VITALS);
+            var refs = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.listRefs(
+                    AttributeSetResource.INSTANCE);
+            ctx.log("sets in the library: " + refs);
+            return refs.stream().anyMatch(e -> e.getKey().contains(SET_NAME))
+                    && refs.stream().anyMatch(e -> e.getKey().contains(AttributeSets.VITALS));
         });
-        s.check("the list says which route each came from", ctx -> {
-            String builtIn = AttributeSetConfigurator.describe(AttributeSets.VITALS).getString();
-            ctx.log("list row: '" + builtIn + "'");
-            return builtIn.startsWith(AttributeSets.VITALS) && builtIn.contains("built in");
+        s.check("and the library says which route each came from", ctx -> {
+            var refs = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.listRefs(
+                    AttributeSetResource.INSTANCE);
+            // ⚠️ es:vitals is code, not a file — an author who cannot tell that apart from their own
+            // set will try to edit it. The browser's own provider grouping is what says so.
+            boolean builtIn = refs.stream().anyMatch(e -> e.getKey().startsWith("built-in(")
+                    && e.getKey().contains(AttributeSets.VITALS));
+            boolean authored = refs.stream().anyMatch(e -> e.getKey().startsWith("file(")
+                    && e.getKey().contains(SET_NAME));
+            ctx.log("vitals is built-in=" + builtIn + ", " + SET_NAME + " is a file=" + authored);
+            return builtIn && authored;
         });
 
         // ⚠️ Read back from the library rather than from the open document: a Save that wrote only

@@ -503,13 +503,7 @@ public class AbilitySystemComponent extends ESComponent
     public void onLoaded() {
         super.onLoaded();
         for (String id : attributeSets()) {
-            // ⚠️ Both routes, in the order doc 33 §8 Q2 settled: the registry first, because that is
-            // where the sets the framework itself reasons about live and a game must not be able to
-            // shadow es:vitals with a file; then the library, which is where a game's own numbers are
-            AttributeSetDef set = AttributeSets.get(id);
-            if (set == null) {
-                set = resolveAttributeSet(id);
-            }
+            AttributeSetDef set = GameplayAssets.attributeSet(this, id);
             if (set == null) {
                 com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-set-" + id,
                         "[es] no attribute set called '%s', in the registry or the library — "
@@ -726,12 +720,6 @@ public class AbilitySystemComponent extends ESComponent
 
     private final Map<String, com.lowdragmc.entitystudio.runtime.script.CalculationExecution> calculations =
             new HashMap<>(0);
-
-    @Nullable
-    private AttributeSetDef resolveAttributeSet(String ref) {
-        PrefabInstance tree = owner() == null ? null : owner().tree();
-        return tree == null ? null : tree.assets().attributeSet(ref);
-    }
 
     /**
      * Gives this body an ability and hands back the handle that names the grant.

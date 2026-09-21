@@ -63,6 +63,7 @@ PLAIN_TARGET = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBod
 PLAIN_EFFECTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyEffects.java"
 COLLISION_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionNodes.java"
 ASSETS = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/GameplayAssets.java"
+BUILTIN = "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/RegistryBuiltinProvider.java"
 
 AGG_SUITE = "*AggregatorTest*"
 ATTR_SUITE = "*AttributeContainerTest*"
@@ -75,6 +76,18 @@ DOCUMENT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectDo
 EXEC_ROW = "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectExecutionRow.java"
 
 MUTATIONS = [
+    # ---- the registry's entries are built-ins of the same library (doc 33 §32) ----
+    # ⭐⭐⭐ The one that would ship green. A picked built-in is stored as the browser spells it —
+    # built-in(es:damage) — and the registry is keyed by the bare id. Without the unwrapping the
+    # editor still resolves it (it has a library to fall back on) and a DEDICATED SERVER does not:
+    # the effect works in every place the author can look and is null in play.
+    ("com.lowdragmc.entitystudio.runtime.ability.GameplayAssetsTest",
+     "a built-in picked in the editor is not recognised anywhere without a library",
+     ASSETS,
+     "        if (ref.startsWith(BUILTIN_PREFIX) && ref.endsWith(\")\")) {\n"
+     "            return ref.substring(BUILTIN_PREFIX.length(), ref.length() - 1);\n        }",
+     "        { }"),
+
     # ---- Stacks on an application (doc 33 §31): Unreal's ApplyGameplayEffect...(…, Stacks) ----
     # ⭐⭐ The whole point. Ignoring the count turns one application of three into one of one, which
     # every OTHER stacking test still passes — only the one-node reading sees it.
@@ -750,7 +763,7 @@ GAMETEST_MUTATIONS = [
     # is built with a library that answers null to everything.
     ("an effect reference reaches only the library, so nothing registered in Java can be named",
      ASSETS,
-     "        EffectDef written = GameplayEffects.def(ref);\n"
+     "        EffectDef written = GameplayEffects.def(registryId(ref));\n"
      "        if (written != null) {\n            return written;\n        }",
      "        { }"),
     ("a Java formula's conditional effect is dropped, so only what a file declares comes along",
@@ -1106,7 +1119,7 @@ GAMETEST_MUTATIONS = [
      "    public boolean hasEntry() {\n        return false;\n    }"),
     ("a Java ability is never granted, because only the library is asked",
      ASSETS,
-     "        AbilityDef written = GameplayAbilities.def(ref);\n"
+     "        AbilityDef written = GameplayAbilities.def(registryId(ref));\n"
      "        if (written != null) {\n            return written;\n        }",
      "        { }"),
     ("activating a Java ability does not run it",
@@ -1139,11 +1152,11 @@ GAMETEST_MUTATIONS = [
      "        REGISTERED.put(def.id(), new Registered(def, () -> one));"),
     ("an asset can take a registered ability's name",
      ASSETS,
-     "        AbilityDef written = GameplayAbilities.def(ref);\n"
+     "        AbilityDef written = GameplayAbilities.def(registryId(ref));\n"
      "        if (written != null) {\n            return written;\n        }\n"
      "        return tree == null ? null : tree.assets().ability(ref);",
      "        AbilityDef fromLibrary = tree == null ? null : tree.assets().ability(ref);\n"
-     "        return fromLibrary != null ? fromLibrary : GameplayAbilities.def(ref);"),
+     "        return fromLibrary != null ? fromLibrary : GameplayAbilities.def(registryId(ref));"),
 
     # ---- M3c: a damage formula an author wrote (doc 33 §19) -----------------------------------
     # ⚠️ The whole chain fails as "the hit did nothing", which is also what a correctly blocked hit
@@ -1493,13 +1506,10 @@ UITEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectDocument.java",
      "                }, true).setTips(\"es.effect.attribute.tips\"));",
      "                }, true));"),
-    ("es_effect_editor",
-     "an effect field is the plain library picker again, which cannot see a registered effect",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/EditorAssetBridge.java",
-     "        AssetPickers.register(ESAssetKinds.EFFECT,\n"
-     "                com.lowdragmc.entitystudio.gui.editor.configurator.EffectRefConfigurator::new);",
-     "        AssetPickers.register(ESAssetKinds.EFFECT, EffectResource.INSTANCE,\n"
-     "                com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument.class, ref -> Icons.FILE);"),
+    # ⚠️ "an effect/ability field is the plain library picker again" were here, and they are gone
+    # rather than re-anchored: what they called a defect is the shipped behaviour now. The library
+    # picker is right BECAUSE the library holds both routes — the entries above, against
+    # RegistryBuiltinProvider, are what guards the half that used to be missing.
 
     # ---- declaring a game's own attributes, which had zero editor coverage until now ----
     ("es_attribute_set",
@@ -1514,27 +1524,30 @@ UITEST_MUTATIONS = [
      "            if (document == null) {\n                continue;\n            }",
      "            if (document != null || true) {\n                continue;\n            }"),
 
-    # ---- the ability system's own fields are pickers, and two of them list BOTH routes ----
+    # ---- the registry's entries are built-ins of the same library (doc 33 §32) ----
     # ⚠️ The failure these guard is not "the row looks wrong". It is that a Java-registered ability
-    # or a built-in attribute set becomes UNPICKABLE while the drawn ones still show, so the field
-    # looks like it is working and half the game is missing from it.
+    # or a built-in attribute set becomes UNPICKABLE while the authored ones still show, so the
+    # field looks like it is working and half the game is missing from it. Both scenarios below read
+    # the LIBRARY rather than a widget, which is why one mutation kills them both.
     ("es_effect_editor",
-     "the ability field lists only the authored ones, so a Java ability cannot be chosen",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/configurator/AbilityRefConfigurator.java",
-     "        List<String> ids = new ArrayList<>(GameplayAbilities.all());",
-     "        List<String> ids = new ArrayList<>();"),
+     "the registered half never reaches the library, so only authored assets can be picked",
+     BUILTIN,
+     "            if (!published.contains(entry.getKey()) && entry.getValue() != null) {\n"
+     "                addResource(entry.getKey(), entry.getValue());\n            }",
+     "            { }"),
+    # ⚠️⚠️ The late half: buildBuiltin runs ONCE, and our own /entitystudio_example java_gas
+    # registers from a command long after the editor's library was built. Without the re-derive the
+    # panel is simply missing them, with nothing said.
     ("es_effect_editor",
-     "the attribute-set field lists only the authored ones, so es:vitals cannot be chosen",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/configurator/AttributeSetConfigurator.java",
-     "        List<String> ids = new ArrayList<>(AttributeSets.allSetIds());",
-     "        List<String> ids = new ArrayList<>();"),
-    ("es_effect_editor",
-     "an ability field is the plain library picker again, which can only see assets",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/EditorAssetBridge.java",
-     "        AssetPickers.register(ESAssetKinds.ABILITY,\n"
-     "                com.lowdragmc.entitystudio.gui.editor.configurator.AbilityRefConfigurator::new);",
-     "        AssetPickers.register(ESAssetKinds.ABILITY, AbilityResource.INSTANCE, CompoundTag.class,\n"
-     "                ref -> Icons.NODE);"),
+     "the library never re-derives, so anything registered after the editor opened is missing",
+     BUILTIN,
+     "    public boolean checkAndUpdateResourceProvider() {\n        return sync();",
+     "    public boolean checkAndUpdateResourceProvider() {\n        if (true) { return false; }\n        return sync();"),
+    ("es_attribute_set",
+     "the built-in attribute sets never reach the library, so es:vitals cannot be chosen",
+     BUILTIN,
+     "        for (var entry : now.entrySet()) {",
+     "        for (var entry : java.util.Map.<String, T>of().entrySet()) {"),
 
     # ---- M3c-4: the sword's hit IS the effect its window names (doc 33 section 23) ----
     # ⚠️ These are the world's own, not a second copy of HitEffectGameTest. What the game test

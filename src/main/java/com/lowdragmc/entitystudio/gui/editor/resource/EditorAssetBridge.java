@@ -360,19 +360,20 @@ public final class EditorAssetBridge {
         // (WorldUIProviders), which has no file in the library to browse to — see UIRefConfigurator
         AssetPickers.registerRow(ESAssetKinds.UI,
                 com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator::new);
-        // ⚠️⚠️ These three are NOT the library picker, and it is not an oversight. An effect, an
-        // ability and an attribute set each arrive by two routes — registered from Java, or authored
-        // as an asset — and the resource browser can only show the second. On the fields that name
-        // them, the library picker would have offered the drawn ones and hidden every registered
-        // one, including the three attribute sets sitting in the field by default. A search row
-        // lists both and says which is which in the LIST, which is the rule this project keeps
-        // relearning.
-        AssetPickers.register(ESAssetKinds.EFFECT,
-                com.lowdragmc.entitystudio.gui.editor.configurator.EffectRefConfigurator::new);
-        AssetPickers.register(ESAssetKinds.ABILITY,
-                com.lowdragmc.entitystudio.gui.editor.configurator.AbilityRefConfigurator::new);
-        AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET,
-                com.lowdragmc.entitystudio.gui.editor.configurator.AttributeSetConfigurator::new);
+        // ⚠️⚠️ These three arrive by TWO routes — registered from Java, or authored as an asset —
+        // and for one round that meant they could not use the library picker at all: a browser shows
+        // files, so a registered effect would have been unpickable. They were search rows instead,
+        // which reached both halves and gave up everything else the row does — the icon, the drag
+        // from the Resources panel, the double-click to open. The fix was the other way round:
+        // the registry's entries are BUILT-INS of the same library now (each Resource's
+        // buildBuiltin), so there is one library, one widget, and both routes in it.
+        AssetPickers.register(ESAssetKinds.EFFECT, EffectResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument.class, ref -> Icons.FILE);
+        AssetPickers.register(ESAssetKinds.ABILITY, AbilityResource.INSTANCE, CompoundTag.class,
+                ref -> Icons.NODE);
+        AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument.class,
+                ref -> Icons.FILE);
         // ⚠️ CompoundTag, for the same reason as an ability: a calculation IS a graph.
         AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, CompoundTag.class,
                 ref -> Icons.NODE);

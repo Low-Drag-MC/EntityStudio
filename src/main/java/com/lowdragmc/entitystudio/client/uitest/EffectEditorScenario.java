@@ -243,47 +243,47 @@ public class EffectEditorScenario implements UIScenario {
         });
         s.settleMs(300);
 
-        s.check("the ability field offers BOTH routes, not just the drawn ones", ctx -> {
-            List<String> ids = com.lowdragmc.entitystudio.gui.editor.configurator
-                    .AbilityRefConfigurator.allIds();
-            ctx.log("abilities on offer: " + ids);
-            return ids.contains(JAVA_ABILITY)
-                    && ids.stream().anyMatch(id -> id.contains("ScenarioAbility"));
-        });
-        s.check("and the list says which is which", ctx -> {
-            String listed = com.lowdragmc.entitystudio.gui.editor.configurator
-                    .AbilityRefConfigurator.describe(JAVA_ABILITY).getString();
-            ctx.log("list row: '" + listed + "'");
-            return listed.startsWith(JAVA_ABILITY) && listed.contains("written in Java");
-        });
-
-        s.check("the attribute-set field offers the built-in sets, which are not assets at all", ctx -> {
-            List<String> ids = com.lowdragmc.entitystudio.gui.editor.configurator
-                    .AttributeSetConfigurator.allIds();
-            ctx.log("sets on offer: " + ids);
-            return ids.contains(AttributeSets.VITALS) && ids.contains(AttributeSets.VANILLA)
-                    && ids.stream().anyMatch(id -> id.contains("ScenarioAttributes"));
+        s.check("the ability LIBRARY holds both routes, not just the drawn ones", ctx -> {
+            var refs = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.listRefs(
+                    com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource.INSTANCE);
+            ctx.log("abilities in the library: " + refs);
+            // ⚠️⚠️ And the provider each came from is the assertion, not decoration: the browser
+            // groups by it, so "built-in(...)" vs "file(...)" IS the editor telling an author that
+            // one of these is a mod's and the other is theirs. It used to be a string we wrote into
+            // a search row; now it is the library's own answer.
+            return refs.stream().anyMatch(e -> e.getKey().startsWith("built-in(")
+                            && e.getKey().contains(JAVA_ABILITY))
+                    && refs.stream().anyMatch(e -> e.getKey().startsWith("file(")
+                            && e.getKey().contains("ScenarioAbility"));
         });
 
-        // ⭐ The row itself, through the same seam the Inspector uses — so this fails if the field
-        // ever goes back to being a bare String, or if the kind loses its registration.
-        s.check("and each of the four kinds builds a picker rather than a text box", ctx -> {
+        s.check("the attribute-set library holds the built-in sets, which are not files at all", ctx -> {
+            var refs = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.listRefs(
+                    com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource.INSTANCE);
+            ctx.log("sets in the library: " + refs);
+            return refs.stream().anyMatch(e -> e.getKey().contains(AttributeSets.VITALS))
+                    && refs.stream().anyMatch(e -> e.getKey().contains(AttributeSets.VANILLA))
+                    && refs.stream().anyMatch(e -> e.getKey().contains("ScenarioAttributes"));
+        });
+
+        // ⭐ The row itself, through the same seam the Inspector uses — so this fails if a field
+        // ever goes back to being a bare String, or if a kind loses its registration.
+        s.check("and each of the three kinds builds the ordinary asset row", ctx -> {
             var abilityRow = row(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.ABILITY);
             var setRow = row(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.ATTRIBUTE_SET);
             var effectRow = row(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.EFFECT);
             ctx.log("ability=" + abilityRow.getClass().getSimpleName()
                     + " set=" + setRow.getClass().getSimpleName()
                     + " effect=" + effectRow.getClass().getSimpleName());
+            // ⚠️ The same class a montage field gets, which is the whole point of the change: these
+            // three were search boxes for a round, and a search box has no icon, no drag from the
+            // Resources panel and nothing to double-click.
             return abilityRow instanceof com.lowdragmc.entitystudio.gui.editor.configurator
-                            .AbilityRefConfigurator
+                            .AssetRefConfigurator<?>
                     && setRow instanceof com.lowdragmc.entitystudio.gui.editor.configurator
-                            .AttributeSetConfigurator
-                    // ⚠️ Also a two-route search now. It WAS the library picker, and that was right
-                    // for exactly as long as an effect had only one way in — GameplayEffects ended
-                    // that, and a widget that browsed only the resource panel would have made every
-                    // registered effect unpickable on every field that names one.
+                            .AssetRefConfigurator<?>
                     && effectRow instanceof com.lowdragmc.entitystudio.gui.editor.configurator
-                            .EffectRefConfigurator;
+                            .AssetRefConfigurator<?>;
         });
     }
 

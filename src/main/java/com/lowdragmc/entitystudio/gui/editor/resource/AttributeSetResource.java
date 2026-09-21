@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -12,6 +14,9 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * The attribute set asset — {@code .es_attribute_set.nbt} files.
@@ -41,6 +46,26 @@ public class AttributeSetResource extends Resource<AttributeSetDocument> {
     @Override
     public String getName() {
         return AttributeSetCodec.TYPE;
+    }
+
+    /**
+     * <b>The sets registered in Java, offered as built-ins</b> — {@code es:vitals}, {@code es:combat},
+     * {@code es:vanilla} and whatever a mod adds.
+     *
+     * <p>⚠️⚠️ These are the three sitting in an Ability System's field <b>by default</b>, so before
+     * this the one field an author is most likely to open first could not offer the values already
+     * in it. See {@code EffectResource.buildBuiltin}.
+     */
+    @Override
+    public void buildBuiltin(ResourceInstance<AttributeSetDocument> instance) {
+        super.buildBuiltin(instance);
+        instance.addBuiltinProvider(new RegistryBuiltinProvider<>("registered", instance, () -> {
+            Map<String, AttributeSetDocument> entries = new LinkedHashMap<>();
+            for (AttributeSetDef def : AttributeSets.all()) {
+                entries.put(def.id(), AttributeSetDocument.of(def));
+            }
+            return entries;
+        }));
     }
 
     @Override
