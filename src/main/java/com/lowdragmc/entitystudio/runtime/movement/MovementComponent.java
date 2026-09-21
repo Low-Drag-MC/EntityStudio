@@ -107,6 +107,13 @@ public abstract class MovementComponent extends ESComponent
     private final ImpactRecorder impacts = new ImpactRecorder();
 
     /**
+     * Holds a constrained body on its plane — see {@link PlaneConstrainer}. One per mover, re-armed
+     * each tick from that tick's <b>derived</b> settings, so a plane a modifier switched on is the
+     * one honoured.
+     */
+    private final PlaneConstrainer planes = new PlaneConstrainer();
+
+    /**
      * This tick's input, handed to the solver.
      *
      * <p>Separate from {@link MoveSolver.Scratch#slice}, which the solver narrows to whatever part
@@ -2702,8 +2709,16 @@ public abstract class MovementComponent extends ESComponent
         // MovementBackendGameTest asserts exactly that. Asking the creating way would have made this
         // read "it has legs now" for every mover in the world.
         CharacterMoveBlock legs = state.blockIfPresent(CharacterMoveBlock.TYPE);
+        // ⚠️⚠️⚠️ The plane goes OUTSIDE the impact recorder, and the order is not a preference: the
+        // recorder measures what the world refused against what was attempted, and the plane's
+        // correction changes what is attempted. Nested the other way round, every tick a constrained
+        // body was pulled back towards its plane would be read as travel something took away — a
+        // phantom impact, on a body that hit nothing.
         MoveSolver.step(state, input, env, effective, modes(),
-                impacts.begin(executor, state, input.dt, legs != null && legs.grounded), scratch);
+                planes.begin(
+                        impacts.begin(executor, state, input.dt, legs != null && legs.grounded),
+                        hostEntity(), effective),
+                scratch);
         MoveDebug.traced(this, input);
         announceImpact();
         // and nothing else. Putting the facing onto the body used to happen here, which meant a

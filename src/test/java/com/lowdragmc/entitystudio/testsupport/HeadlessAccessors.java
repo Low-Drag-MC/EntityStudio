@@ -40,6 +40,12 @@ public final class HeadlessAccessors {
                 PrimitiveAccessor.of(Codec.INT, ByteBufCodecs.VAR_INT, int.class, Integer.class));
         AccessorRegistries.registerAccessor(
                 PrimitiveAccessor.of(Codec.FLOAT, ByteBufCodecs.FLOAT, float.class, Float.class));
+        // ⚠️ A double is not a bigger float here: nothing in this project persisted one until a
+        // plane constraint needed a world coordinate a float cannot name, and the first thing that
+        // did failed with "No payload found for class double" — in the tests only, because the game
+        // registers it (AccessorRegistries.init line 245) and this list did not.
+        AccessorRegistries.registerAccessor(
+                PrimitiveAccessor.of(Codec.DOUBLE, ByteBufCodecs.DOUBLE, double.class, Double.class));
         AccessorRegistries.registerAccessor(
                 PrimitiveAccessor.of(Codec.BOOL, ByteBufCodecs.BOOL, boolean.class, Boolean.class));
         AccessorRegistries.registerAccessor(

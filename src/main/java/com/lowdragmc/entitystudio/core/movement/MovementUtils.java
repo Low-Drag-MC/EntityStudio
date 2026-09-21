@@ -176,6 +176,51 @@ public final class MovementUtils {
     }
 
     /** Into [−180, 180), the same range and the same arithmetic as {@code Mth.wrapDegrees}. */
+    /**
+     * <b>Takes out of {@code v} whatever part of it points off the plane</b> — Unreal's
+     * {@code ConstrainDirectionToPlane}.
+     *
+     * <p>⚠️ It does <b>not</b> need a unit normal: it divides by the normal's own length, so an
+     * author who typed {@code (0, 0, 2)} gets the plane they meant rather than a vector scaled to
+     * nothing. A normal of zero names no plane at all and leaves {@code v} alone, which is what
+     * makes an unconfigured constraint inert rather than a body frozen in place.
+     */
+    public static void projectOntoPlane(Vector3f v, Vector3f normal) {
+        float lengthSq = normal.lengthSquared();
+        if (lengthSq < 1e-8f) {
+            return;
+        }
+        float along = v.dot(normal) / lengthSq;
+        v.x -= normal.x * along;
+        v.y -= normal.y * along;
+        v.z -= normal.z * along;
+    }
+
+    /**
+     * How far {@code (x, y, z)} lies off the plane {@code p · normal == offset}, <b>in units of the
+     * normal</b> — so the correction that puts a body back is {@code normal × this}, whatever
+     * length the normal happens to be.
+     *
+     * <p>⚠️⚠️ The subtraction happens in <b>doubles</b> and only its (small) result is narrowed.
+     * A Minecraft coordinate runs to 30,000,000 and a float has 24 bits of mantissa: doing this in
+     * float means the position, the offset and the difference are all quantised to whole blocks out
+     * there, and the constraint silently stops holding for anybody playing a long way from spawn.
+     * {@code EntityMovementTarget} narrows its own difference after subtracting for the same reason.
+     */
+    public static float offPlane(double x, double y, double z, Vector3f normal, double offset) {
+        float lengthSq = normal.lengthSquared();
+        if (lengthSq < 1e-8f) {
+            return 0f;
+        }
+        double along = x * normal.x + y * normal.y + z * normal.z - offset;
+        return (float) (along / lengthSq);
+    }
+
+    /** Where the plane through {@code (x, y, z)} with this normal sits — the offset that names it. */
+    public static double planeOffset(double x, double y, double z, Vector3f normal) {
+        return x * normal.x + y * normal.y + z * normal.z;
+    }
+
     public static float wrapDegrees(float degrees) {
         float wrapped = degrees % 360f;
         if (wrapped >= 180f) {

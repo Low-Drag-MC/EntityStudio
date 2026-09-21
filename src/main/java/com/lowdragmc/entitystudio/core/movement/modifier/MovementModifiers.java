@@ -28,6 +28,7 @@ public final class MovementModifiers {
     }
 
     public static synchronized void bootstrap() {
+        touch(PlaneConstraintModifier.TYPE);
         touch(ScaledSpeedModifier.TYPE);
         touch(ScaledTurnModifier.TYPE);
         touch(SpeedCapModifier.TYPE);

@@ -91,8 +91,12 @@ GAMETEST_MUTATIONS = [
     ("the executor is not wrapped, so no sweep is ever examined",
      MOVER,
      "        MoveSolver.step(state, input, env, effective, modes(),\n"
-     "                impacts.begin(executor, state, input.dt, legs != null && legs.grounded), scratch);",
-     "        MoveSolver.step(state, input, env, effective, modes(), executor, scratch);"),
+     "                planes.begin(\n"
+     "                        impacts.begin(executor, state, input.dt, legs != null && legs.grounded),\n"
+     "                        hostEntity(), effective),\n"
+     "                scratch);",
+     "        MoveSolver.step(state, input, env, effective, modes(),\n"
+     "                planes.begin(executor, hostEntity(), effective), scratch);"),
 
     # ⚠️⚠️⚠️ The regression this actually caused once: asking the creating way gives legs to every
     # mover in the world, and MovementBackendGameTest is the thing that noticed.
@@ -103,8 +107,8 @@ GAMETEST_MUTATIONS = [
 
     ("a body that has never stood is treated as standing, so its landing is silent",
      MOVER,
-     "                impacts.begin(executor, state, input.dt, legs != null && legs.grounded), scratch);",
-     "                impacts.begin(executor, state, input.dt, legs == null || legs.grounded), scratch);"),
+     "                        impacts.begin(executor, state, input.dt, legs != null && legs.grounded),",
+     "                        impacts.begin(executor, state, input.dt, legs == null || legs.grounded),"),
 
     ("the script indexes no impact entries, so the node is drawn and never runs",
      SCRIPT,

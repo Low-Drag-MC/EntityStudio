@@ -141,6 +141,23 @@ public final class MoveSolver {
             // place, MovementModeStateMachine, just before executing the combined move.
             state.layered.applyFinishVelocity(scratch.proposed, scratch.slice.dt);
 
+            // ⭐ The plane, on what is about to be executed — Unreal's ConstrainDirectionToPlane.
+            // ⚠️ AFTER everything that proposes motion, so a layered move, a mode and a finish
+            // velocity are all constrained alike; a constraint applied before the merge would be
+            // one any override could step straight out of.
+            //
+            // ⚠️⚠️ The VELOCITY as well as the step, and that is the half only this place can do:
+            // the velocity becomes `state.velocity`, so leaving its off-plane component in would
+            // have a body accumulate speed it is never allowed to use — and spend it the instant
+            // the constraint was lifted. The other half, putting a body that has drifted back ON
+            // the plane, needs a position and lives with the executor (`PlaneConstrainer`).
+            if (settings.planarConstraint) {
+                MovementUtils.projectOntoPlane(scratch.proposed.velocity,
+                        settings.planarConstraintNormal);
+                MovementUtils.projectOntoPlane(scratch.proposed.delta,
+                        settings.planarConstraintNormal);
+            }
+
             mode.simulate(state, scratch.slice, env, settings, scratch.proposed, executor,
                     scratch.sweep);
 

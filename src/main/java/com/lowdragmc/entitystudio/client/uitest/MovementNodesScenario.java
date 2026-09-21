@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
+import com.lowdragmc.entitystudio.core.movement.modifier.PlaneConstraintModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledTurnModifier;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ModifierKinds;
@@ -167,6 +169,45 @@ public class MovementNodesScenario implements UIScenario {
                 // whole reason the reflection walks superclasses
                 .check("and the tag pin, which every kind inherits, is still there", ctx ->
                         queueModel(ctx).getInputsById().containsKey("tag")));
+
+        // ⚠️ A kind whose fields are not all scalars. The pin types come from a reflection table
+        // that had float, int, boolean and String in it and nothing else — a vector field warned and
+        // drew no pin at all, which is a kind an author can see in the list and cannot configure.
+        s.step("pick Plane Constraint, whose fields are not all numbers", ctx ->
+                        pickKind(ctx, PlaneConstraintModifier.TYPE.id()))
+                .settleMs(600);
+
+        s.group("a kind with a vector field gets a vector pin", g -> g
+                .check("it is still Plane Constraint a moment later", ctx ->
+                        PlaneConstraintModifier.TYPE.id().equals(kindRow(ctx).getValue()))
+                .check("both of its fields are pins", ctx -> {
+                    var inputs = queueModel(ctx).getInputsById().keySet();
+                    ctx.log("inputs = " + inputs);
+                    return inputs.contains("normal") && inputs.contains("offset");
+                })
+                // ⭐ The normal is a VECTOR pin, not three numbers and not a text box: it has to be
+                // the same handle a Make Vector node produces, or nothing can be wired into it.
+                .check("the normal is a vector pin, wire-compatible with the graph's own vectors", ctx -> {
+                    var port = queueModel(ctx).getInputsById().get("normal");
+                    ctx.log("normal pin type = " + (port == null ? "-" : port.getDataTypeHandle()));
+                    return port != null && EsTypeHandles.VECTOR.equals(port.getDataTypeHandle());
+                })
+                // ⚠️⚠️ And it opens on (0,0,1), not on (0,0,0) — a zero normal names no plane, so a
+                // pin that defaulted to zero would be a constraint that silently does nothing.
+                .check("and opens on the kind's own normal rather than on a zero", ctx -> {
+                    Object value = constant(ctx, "normal");
+                    ctx.log("normal box = " + value);
+                    return value instanceof org.joml.Vector3f vector
+                            && vector.equals(new org.joml.Vector3f(0f, 0f, 1f));
+                })
+                // the offset field is a double — a precision the graph's floats do not have — and
+                // the pin is the float the graph can carry, which is a documented narrowing
+                .check("the offset is a plain number pin", ctx -> {
+                    var port = queueModel(ctx).getInputsById().get("offset");
+                    return port != null && com.lowdragmc.lowdraglib2.nodegraphtookit.api.type
+                            .TypeHandles.FLOAT.equals(port.getDataTypeHandle());
+                }))
+                .screenshot("82_plane_constraint_kind");
 
         s.step("select On Movement Impact", ctx -> {
             GraphView view = scriptView(ctx).getCurrentView();

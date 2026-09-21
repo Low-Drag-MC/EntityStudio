@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import org.joml.Vector3f;
 
 /**
  * The tunables <b>more than one mode reads</b> — Unreal's {@code UCommonLegacyMovementSettings}.
@@ -201,11 +202,87 @@ public final class MoveSettings {
             tips = "es.movement.allow_turn_during_root_motion.tips")
     public boolean allowTurnDuringRootMotion = false;
 
+    /**
+     * <b>Whether this body's movement is locked to a plane</b> — Unreal's {@code bConstrainToPlane}
+     * on {@code UMovementComponent}, and what a 2.5D game is made of: a side-scrolling corridor, a
+     * boss that circles on one ring, a rail a minecart-like thing runs along.
+     *
+     * <p>⚠️ It is <b>two</b> rules, applied in two places, because they need two different things:
+     * <ul>
+     *   <li><i>Direction</i> — the proposed velocity and step have their off-plane part taken out,
+     *       in the solver, so the body never builds up speed it is not allowed to have. That is
+     *       Unreal's {@code ConstrainDirectionToPlane}.</li>
+     *   <li><i>Location</i> — a body that has drifted off is pulled back, which needs to know
+     *       <b>where the body is</b>, and the solver deliberately does not: it computes steps and
+     *       the executor owns position. So that half lives beside the executor
+     *       ({@code PlaneConstrainer}), as Unreal's {@code ConstrainLocationToPlane} lives beside
+     *       its component. ⚠️ Without it the constraint is a slow leak — nothing in the solver
+     *       stops a shove, a boat or vanilla's own block collision from moving the body sideways.</li>
+     * </ul>
+     *
+     * <p>⭐ A script turns it on for a while through {@code PlaneConstraintModifier}, not by writing
+     * here: this struct is what an author set, and the class note above says why a running game may
+     * not change it.
+     */
+    @Configurable(name = "es.movement.planar_constraint", tips = "es.movement.planar_constraint.tips")
+    public boolean planarConstraint = false;
+
+    /**
+     * Which way is "off the plane". Need not be unit length; a zero names no plane and leaves the
+     * body free, which is what makes an unconfigured constraint inert rather than a body frozen.
+     *
+     * <p>Defaults to Z, so the body runs along the X axis — the side-scroller a flat constraint is
+     * usually wanted for.
+     */
+    @Configurable(name = "es.movement.planar_constraint_normal",
+            tips = "es.movement.planar_constraint_normal.tips")
+    public Vector3f planarConstraintNormal = new Vector3f(0f, 0f, 1f);
+
+    /**
+     * <b>Where the plane sits along its normal</b>: the plane is every point whose dot product with
+     * {@link #planarConstraintNormal} is this. With the default Z normal it is simply the world Z
+     * the body is held at.
+     *
+     * <h2>⚠️⚠️⚠️ A double, and that is not fussiness</h2>
+     *
+     * <p>Unreal names a plane with an origin <i>point</i> ({@code PlaneConstraintOrigin}), and the
+     * obvious port of that is a {@code Vector3f}. It does not work here: a Minecraft coordinate
+     * runs to 30,000,000 and a float has 24 bits of mantissa, so one float step is <b>1 block at
+     * ten million and 2 at the border</b> — the plane could not even be named out there, let alone
+     * held to. Written as a float origin first; the game tests caught it because GameTest places
+     * its structures at coordinates like 10,875,603 and every assertion failed by half a block.
+     *
+     * <p>A single distance rather than a point because that is all the correction needs, and
+     * because it is the only part that has to be precise — the normal is a <i>direction</i>, and a
+     * direction is small numbers whatever the world coordinates are. (Unreal's {@code FVector} is
+     * doubles since 5.0, so an origin point is double-precision there too; ours has to be a number
+     * LDLib2 can draw, and it has a row for {@code double} and none for a double vector.)
+     *
+     * <p>⚠️ Still world space: a prefab authored with one is locked to one place in one world.
+     * That is the honest reading of "a plane", and it is why the runtime way in is a modifier a
+     * script queues with the number it worked out.
+     */
+    @Configurable(name = "es.movement.planar_constraint_offset",
+            tips = "es.movement.planar_constraint_offset.tips")
+    public double planarConstraintOffset = 0;
+
     public static MoveSettings defaults() {
         return new MoveSettings();
     }
 
+    /**
+     * ⚠️⚠️⚠️ The vectors are <b>copied into</b>, never assigned.
+     *
+     * <p>This is how a tick's settings are derived: {@code into.copyFrom(authored)} and then every
+     * modifier changes {@code into}. Assigning would leave the two sharing one vector, so the first
+     * modifier that set a plane would write it into the <b>author's</b> settings — permanently, and
+     * invisibly, because everything would still read the value it expected until the modifier
+     * expired and the plane stayed. {@code MoveSettingsTest} holds this down.
+     */
     public void copyFrom(MoveSettings other) {
+        planarConstraint = other.planarConstraint;
+        planarConstraintNormal.set(other.planarConstraintNormal);
+        planarConstraintOffset = other.planarConstraintOffset;
         maxWalkSpeed = other.maxWalkSpeed;
         acceleration = other.acceleration;
         braking = other.braking;

@@ -4,10 +4,12 @@ import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -121,12 +123,19 @@ public final class ModifierKinds {
             Class<?> type = field.getType();
             if (type == float.class && value instanceof Number number) {
                 field.setFloat(modifier, number.floatValue());
+            } else if (type == double.class && value instanceof Number number) {
+                field.setDouble(modifier, number.doubleValue());
             } else if (type == int.class && value instanceof Number number) {
                 field.setInt(modifier, number.intValue());
             } else if (type == boolean.class && value instanceof Boolean flag) {
                 field.setBoolean(modifier, flag);
             } else if (type == String.class && value instanceof String text) {
                 field.set(modifier, text);
+            } else if (type == Vector3f.class && value instanceof Vector3f vector) {
+                // ⚠️ Into the modifier's own vector rather than over it: the pin hands out a value
+                // the graph may hold on to, and a modifier that kept a reference to it would change
+                // under the next run — and a copy taken for a rollback would share it.
+                ((Vector3f) field.get(modifier)).set(vector);
             } else {
                 return false;
             }
@@ -164,7 +173,7 @@ public final class ModifierKinds {
                     WarnOnce.warn("modifier-param-type:" + type.id() + ":" + field.getName(),
                             "[es] The movement modifier '{}' declares '{}' as a {}, which no pin can "
                                     + "carry — it has no pin and a script cannot set it. Movement "
-                                    + "modifier fields are float, int, boolean or String.",
+                                    + "modifier fields are float, int, boolean, String or Vector3f.",
                             type.id(), field.getName(), field.getType().getSimpleName());
                     continue;
                 }
@@ -190,7 +199,11 @@ public final class ModifierKinds {
     @Nullable
     private static Object defaultOf(Field field, MovementModifier fresh) {
         try {
-            return field.get(fresh);
+            Object value = field.get(fresh);
+            // ⚠️ A vector is copied out. The instance it came from is thrown away, but the default
+            // goes on the pin and is handed to every node drawn against this kind — one shared
+            // mutable default is a value that changes for everybody the first time anything edits it.
+            return value instanceof Vector3f vector ? new Vector3f(vector) : value;
         } catch (IllegalAccessException refused) {
             return null;
         }
@@ -201,6 +214,12 @@ public final class ModifierKinds {
         if (type == float.class) {
             return TypeHandles.FLOAT;
         }
+        // ⚠️ A double field gets a float pin, because a graph's numbers are floats. The field is a
+        // double for a reason that only matters out where a float cannot name a world coordinate at
+        // all; a graph setting one there is accurate to about a block, and says so in its tooltip.
+        if (type == double.class) {
+            return TypeHandles.FLOAT;
+        }
         if (type == int.class) {
             return TypeHandles.INT;
         }
@@ -209,6 +228,9 @@ public final class ModifierKinds {
         }
         if (type == String.class) {
             return TypeHandles.STRING;
+        }
+        if (type == Vector3f.class) {
+            return EsTypeHandles.VECTOR;
         }
         return null;
     }
