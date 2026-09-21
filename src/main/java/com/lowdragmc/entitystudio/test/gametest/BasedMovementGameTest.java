@@ -1,0 +1,203 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+/**
+ * <b>A body standing on something that moves goes with it</b> — Unreal's based movement.
+ *
+ * <p>⚠️ Vanilla carries nothing — stand on a boat and it slides out from under you — so there was
+ * no existing behaviour to match and no existing behaviour to break. What makes it reachable here
+ * is that almost the only standable things in the game are boats and the like, and an EntityStudio
+ * prefab can be mounted on one with {@code CONTROL} and drive it.
+ *
+ * <p>The platform is moved by hand rather than by a second mover, deliberately: what is under test
+ * is finding a base and differencing it, and a test that also had to drive a boat correctly would
+ * fail for two reasons and only report one.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class BasedMovementGameTest {
+
+    private BasedMovementGameTest() {
+    }
+
+    /** How far the platform moves each tick. Big enough to measure, small enough not to leave the rider behind. */
+    private static final double STEP = 0.08;
+    private static final double EPS = 1e-6;
+
+    private static Boat platform(GameTestHelper helper, BlockPos at) {
+        Boat boat = helper.spawn(EntityType.BOAT, at);
+        boat.setNoGravity(true);
+        return boat;
+    }
+
+    /**
+     * A body dropped onto {@code boat} and given time to land on it.
+     *
+     * <p>⚠️ It <b>asserts</b> that it landed on the boat rather than beside it, and every test here
+     * goes through it. Without that, a rider that missed leaves the tests measuring a body standing
+     * on the floor — which is carried nowhere, is not fast, and stops when nothing moves. Three
+     * green assertions about nothing; two of them really were green before this check existed.
+     */
+    private static StudioEntity riderOn(GameTestHelper helper, Boat boat) {
+        StudioEntity rider = helper.spawn(ESEntities.STUDIO_ENTITY.get(),
+                BlockPos.containing(boat.getX(), boat.getY() + 2, boat.getZ()));
+        MoverPrefabs.give(rider);
+        rider.setPos(boat.getX(), boat.getY() + 1.0, boat.getZ());
+        for (int i = 0; i < 20; i++) {
+            ESGameTestHelpers.tick(rider);
+        }
+        EntityStudio.LOGGER.info("[es] boat top {} rider {} mode {}",
+                boat.getBoundingBox().maxY, rider.getY(), rider.movement().state().modeId);
+        assertTrue(helper, "the rider landed on the boat (top " + boat.getBoundingBox().maxY
+                        + ") rather than beside it: it is at " + rider.getY(),
+                rider.getY() > boat.getBoundingBox().maxY - 0.1);
+        return rider;
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The rider goes with the platform.</b>
+     *
+     * <p>Not "roughly": the platform is moved a fixed amount per tick and the rider has to cover
+     * the same ground, because the carry is the platform's own displacement and nothing else.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aRiderIsCarriedByWhatItStandsOn(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = platform(helper, new BlockPos(1, 3, 1));
+        StudioEntity rider = riderOn(helper, boat);
+        double riderFrom = rider.getX();
+        int ticks = 10;
+        for (int i = 0; i < ticks; i++) {
+            boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
+            ESGameTestHelpers.tick(rider);
+        }
+
+        double carried = rider.getX() - riderFrom;
+        EntityStudio.LOGGER.info("[es] platform moved {}, rider moved {}", STEP * ticks, carried);
+        // ⚠️ One tick's worth of slack: the first tick on a base carries nothing, because there is
+        // no previous position to difference against and inventing one would be a lurch.
+        assertTrue(helper, "the rider was carried " + carried + " of " + (STEP * ticks),
+                carried > STEP * (ticks - 2) && carried < STEP * (ticks + 1));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>Being carried is not going fast.</b>
+     *
+     * <p>The carry is folded into the step and never into the velocity, so a body that rode a
+     * platform for a second and then lost it drops where it was instead of being flung. Unreal
+     * leaves {@code Velocity} alone for the same reason — and the mistake is the natural one,
+     * because adding a velocity is the easier way to write it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void beingCarriedDoesNotMakeTheBodyFast(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = platform(helper, new BlockPos(1, 3, 1));
+        StudioEntity rider = riderOn(helper, boat);
+
+        for (int i = 0; i < 10; i++) {
+            boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
+            ESGameTestHelpers.tick(rider);
+        }
+
+        float speed = rider.movement().horizontalSpeed();
+        EntityStudio.LOGGER.info("[es] carried rider reports its own speed as {}", speed);
+        assertTrue(helper, "a carried body is not moving under its own power, got " + speed,
+                speed < 0.05f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>Jumping off a platform leaves it behind.</b>
+     *
+     * <p>⚠️ What this does <b>not</b> prove is the {@code grounded} gate, and the attempt is worth
+     * recording. Removing that gate survives every test here, because at the only height where "in
+     * the air" and "something is under my feet" can disagree — a couple of centimetres, the tick a
+     * jump leaves the ground — the body has landed again by the time the tick ends, so the gate
+     * changes no answer. It earns its place by keeping a world query off every falling body in the
+     * game, and a performance guard is not something a behaviour test can hold down.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void jumpingOffAPlatformLeavesItBehind(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = platform(helper, new BlockPos(1, 3, 1));
+        StudioEntity rider = riderOn(helper, boat);
+        MovementComponent mover = rider.movement();
+
+        double x = rider.getX();
+        for (int i = 0; i < 8; i++) {
+            rider.setPos(rider.getX(), boat.getBoundingBox().maxY + 1.5, rider.getZ());
+            mover.state().velocity.set(0f, 0f, 0f);
+            boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
+            ESGameTestHelpers.tick(rider);
+        }
+
+        EntityStudio.LOGGER.info("[es] airborne rider drifted {} while the platform moved {}",
+                rider.getX() - x, STEP * 8);
+        assertEq(helper, "a body clear of the platform does not drift with it", x, rider.getX(),
+                1e-4);
+        helper.succeed();
+    }
+
+    /** Nothing under the body is nothing carried — and the body is left exactly where it was. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void withNothingToStandOnNothingIsCarried(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity alone = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
+        MoverPrefabs.give(alone);
+        for (int i = 0; i < 10; i++) {
+            ESGameTestHelpers.tick(alone);
+        }
+        double x = alone.getX();
+        double z = alone.getZ();
+
+        for (int i = 0; i < 10; i++) {
+            ESGameTestHelpers.tick(alone);
+        }
+        assertEq(helper, "a body on plain ground is not carried anywhere", x, alone.getX(), EPS);
+        assertEq(helper, "on either axis", z, alone.getZ(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ And the platform stopping stops the carry, on the tick it stops — the carry is this tick's
+     * difference, not a velocity that keeps going.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aStoppedPlatformCarriesNothing(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = platform(helper, new BlockPos(1, 3, 1));
+        StudioEntity rider = riderOn(helper, boat);
+
+        for (int i = 0; i < 6; i++) {
+            boat.setPos(boat.getX() + STEP, boat.getY(), boat.getZ());
+            ESGameTestHelpers.tick(rider);
+        }
+        ESGameTestHelpers.tick(rider);     // one tick of the platform standing still
+        double settled = rider.getX();
+
+        for (int i = 0; i < 6; i++) {
+            ESGameTestHelpers.tick(rider);
+        }
+        assertEq(helper, "the rider stops when the platform does", settled, rider.getX(), 1e-4);
+        helper.succeed();
+    }
+}

@@ -50,6 +50,8 @@ public final class MoveSolver {
                             ModeTable modes, MoveExecutor executor, Scratch scratch) {
         float remaining = input.dt;
         int changes = 0;
+        /** Whether this tick's based-movement carry has been spent — see where it is applied. */
+        boolean carried = false;
 
         while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {
             scratch.slice.copyFrom(input);
@@ -141,7 +143,32 @@ public final class MoveSolver {
             // place, MovementModeStateMachine, just before executing the combined move.
             state.layered.applyFinishVelocity(scratch.proposed, scratch.slice.dt);
 
+            // ⭐ Carried by whatever the body is standing on — Unreal's based movement, folded into
+            // the step so it is swept like everything else rather than teleported before it.
+            //
+            // ⚠️ Into the DELTA and not the velocity: step off a moving platform and you drop where
+            // you were rather than being flung, because the platform was moving you and you were
+            // not moving. Unreal leaves Velocity alone here for the same reason.
+            //
+            // ⚠️⚠️⚠️ ONCE per tick, on the first slice that actually runs — not once per slice.
+            //
+            // The obvious form is `fma(slice.dt, baseVelocity)` on every pass, and it is wrong: a
+            // slice's dt is all the time that is LEFT, and a mode that hands some of it back has
+            // already been given the whole of it. So on a tick where a mode hands over half way,
+            // the slices' dts sum to more than the tick — 0.05 then 0.025 — and the body is carried
+            // half as far again. It is a small error on exactly the ticks something interesting
+            // happened (stepping off a ledge, entering water), which is the kind that reads as a
+            // twitch and gets blamed on the animation.
+            //
+            // A whole tick's carry, applied once, is exact whatever the tick is divided into.
+            if (!carried && env.baseVelocity.lengthSquared() > 0f) {
+                scratch.proposed.delta.fma(input.dt, env.baseVelocity);
+                carried = true;
+            }
+
             // ⭐ The plane, on what is about to be executed — Unreal's ConstrainDirectionToPlane.
+            // ⚠️ After the carry, so a constrained body is not carried off its plane by a platform:
+            // the constraint is absolute, and a plane something can push you out of is not one.
             // ⚠️ AFTER everything that proposes motion, so a layered move, a mode and a finish
             // velocity are all constrained alike; a constraint applied before the merge would be
             // one any override could step straight out of.

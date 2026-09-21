@@ -204,7 +204,32 @@ public final class MoveEnv {
      */
     public boolean resimulating;
 
+    /**
+     * <b>How fast whatever this body is standing on is moving</b>, blocks/s — Unreal's based
+     * movement ({@code FBasedMovementInfo}, {@code UpdateBasedMovement}), as the one number the
+     * solver needs from it.
+     *
+     * <h2>⭐ A velocity carried into the step, not a teleport before it</h2>
+     *
+     * <p>It is added to the step the body is about to take, so it goes through the same sweep as
+     * everything else: a rider carried into a wall is stopped by the wall, rather than placed
+     * inside it. A per-tick displacement would have been the obvious shape and is wrong — the solver
+     * slices a tick when the mode changes, and a displacement would be applied once per slice.
+     *
+     * <h2>⚠️ It is not added to the body's velocity, and that is the behaviour</h2>
+     *
+     * <p>Step off a moving platform and you drop where you were, not flung — because the platform
+     * was moving you, you were not moving. Unreal is the same: based movement moves the component
+     * and leaves {@code Velocity} alone. It is also what keeps a rider's own walking speed the speed
+     * it walks <i>across the platform</i>.
+     *
+     * <p>⚠️ Sampled from the world like everything else here, so a prediction — which freezes this
+     * frame's environment — assumes the platform keeps moving exactly as it is now.
+     */
+    public final org.joml.Vector3f baseVelocity = new org.joml.Vector3f();
+
     public void reset() {
+        baseVelocity.zero();
         gravity = VANILLA_GRAVITY;
         descentGravity = VANILLA_GRAVITY;
         groundFriction = 0.6f;
@@ -238,6 +263,7 @@ public final class MoveEnv {
     }
 
     public void copyFrom(MoveEnv other) {
+        baseVelocity.set(other.baseVelocity);
         assets = other.assets;
         montages = other.montages;
         moveGraphs = other.moveGraphs;

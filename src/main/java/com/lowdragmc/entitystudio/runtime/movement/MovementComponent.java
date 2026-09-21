@@ -116,6 +116,13 @@ public abstract class MovementComponent extends ESComponent
     private final PlaneConstrainer planes = new PlaneConstrainer();
 
     /**
+     * What this body is standing on, when that is something that moves — see {@link BasedMovement}.
+     * It holds the base between ticks, which is what lets a carry be a difference rather than a
+     * guess.
+     */
+    private final BasedMovement based = new BasedMovement();
+
+    /**
      * This tick's input, handed to the solver.
      *
      * <p>Separate from {@link MoveSolver.Scratch#slice}, which the solver narrows to whatever part
@@ -2483,6 +2490,15 @@ public abstract class MovementComponent extends ESComponent
      */
     void sampleEnv(Entity entity, boolean resimulating) {
         MoveEnvSampler.sample(entity, env, settings);
+        // ⚠️ After the sampler, which resets the env — asking before it would have the carry wiped
+        // by the very call that fills everything else in.
+        //
+        // ⚠️⚠️ And NOT while resimulating: a replay re-runs ticks whose platform has since moved on,
+        // so asking the world again would carry the body by this frame's platform velocity for every
+        // one of them. The recorded run already contains the carry it had.
+        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
+        based.sample(resimulating ? null : entity, legs != null && legs.grounded,
+                pending.dt, env.baseVelocity);
         env.assets = montageAssets();
         env.montages = montagePlayer();
         env.moveGraphs = moveGraphAssets();
