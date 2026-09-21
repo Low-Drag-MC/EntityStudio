@@ -62,6 +62,7 @@ ATTR_BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaA
 PLAIN_TARGET = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyTarget.java"
 PLAIN_EFFECTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyEffects.java"
 COLLISION_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionNodes.java"
+ASSETS = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/GameplayAssets.java"
 
 AGG_SUITE = "*AggregatorTest*"
 ATTR_SUITE = "*AttributeContainerTest*"
@@ -748,8 +749,8 @@ GAMETEST_MUTATIONS = [
     # this layer names an effect BY REFERENCE. These are killed by JavaGasExampleGameTest, whose body
     # is built with a library that answers null to everything.
     ("an effect reference reaches only the library, so nothing registered in Java can be named",
-     ASC,
-     "        EffectDef written = com.lowdragmc.entitystudio.core.effects.GameplayEffects.def(ref);\n"
+     ASSETS,
+     "        EffectDef written = GameplayEffects.def(ref);\n"
      "        if (written != null) {\n            return written;\n        }",
      "        { }"),
     ("a Java formula's conditional effect is dropped, so only what a file declares comes along",
@@ -1104,7 +1105,7 @@ GAMETEST_MUTATIONS = [
      "    public boolean hasEntry() {\n        return true;\n    }",
      "    public boolean hasEntry() {\n        return false;\n    }"),
     ("a Java ability is never granted, because only the library is asked",
-     ASC,
+     ASSETS,
      "        AbilityDef written = GameplayAbilities.def(ref);\n"
      "        if (written != null) {\n            return written;\n        }",
      "        { }"),
@@ -1137,12 +1138,10 @@ GAMETEST_MUTATIONS = [
      "        GameplayAbility one = factory.get();\n"
      "        REGISTERED.put(def.id(), new Registered(def, () -> one));"),
     ("an asset can take a registered ability's name",
-     ASC,
+     ASSETS,
      "        AbilityDef written = GameplayAbilities.def(ref);\n"
      "        if (written != null) {\n            return written;\n        }\n"
-     "        PrefabInstance tree = owner() == null ? null : owner().tree();\n"
      "        return tree == null ? null : tree.assets().ability(ref);",
-     "        PrefabInstance tree = owner() == null ? null : owner().tree();\n"
      "        AbilityDef fromLibrary = tree == null ? null : tree.assets().ability(ref);\n"
      "        return fromLibrary != null ? fromLibrary : GameplayAbilities.def(ref);"),
 

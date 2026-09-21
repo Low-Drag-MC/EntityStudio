@@ -689,30 +689,12 @@ public class AbilitySystemComponent extends ESComponent
 
     @Nullable
     private AbilityDef resolveAbility(String ref) {
-        // ⚠️ Registry first, library second — the rule Executions follows. An ability written in
-        // Java is granted by the same reference an asset would be, so a body's ability list does not
-        // care which route its abilities came from.
-        AbilityDef written = GameplayAbilities.def(ref);
-        if (written != null) {
-            return written;
-        }
-        PrefabInstance tree = owner() == null ? null : owner().tree();
-        return tree == null ? null : tree.assets().ability(ref);
+        return GameplayAssets.ability(this, ref);
     }
 
     @Nullable
     private EffectDef resolveEffect(String ref) {
-        // ⚠️ Registry first, library second — the rule every other kind in this layer follows
-        // (abilities, attribute sets, formulas, vanilla rules). An effect was the one that did not,
-        // and that single gap was what made a gameplay layer written in Java impossible: every cost,
-        // cooldown, conditional and attack-window effect is a reference, and a reference could only
-        // be a file. See GameplayEffects.
-        EffectDef written = com.lowdragmc.entitystudio.core.effects.GameplayEffects.def(ref);
-        if (written != null) {
-            return written;
-        }
-        PrefabInstance tree = owner() == null ? null : owner().tree();
-        return tree == null ? null : tree.assets().effect(ref);
+        return GameplayAssets.effect(this, ref);
     }
 
     /**
