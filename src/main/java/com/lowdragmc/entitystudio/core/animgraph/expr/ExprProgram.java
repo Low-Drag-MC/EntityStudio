@@ -128,6 +128,25 @@ public final class ExprProgram {
         return regCount;
     }
 
+    /**
+     * The parameter slot this program reads, when reading one slot is <b>all</b> it does, else
+     * {@code -1}.
+     *
+     * <p>Unreal's Fast Path in miniature: a pin wired straight to a variable compiles to a single
+     * {@code LOAD_PARAM}, and running it through {@link #run} costs a call, a loop, a switch and a
+     * register round-trip to fetch one float out of an array. A caller that recognises this shape
+     * can read the array itself — see {@code ValuePin.param}.
+     *
+     * <p>Width matters: a vector-valued getter also emits one instruction per component, and its
+     * result is a <i>span</i> of registers rather than the single value a scalar caller expects.
+     */
+    public int singleParamSlot() {
+        if (ops.length == 4 && ops[0] == OP_LOAD_PARAM && ops[3] == resultReg && resultWidth == 1) {
+            return ops[1];
+        }
+        return -1;
+    }
+
     /** No host — an expression that calls nothing, or a test. */
     public float run(float[] params, float[] ctx, float[] regs) {
         return run(params, ctx, regs, null);

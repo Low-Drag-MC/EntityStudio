@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.animgraph.compile;
 
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBuilder;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.core.animgraph.BlendProfileSlot;
@@ -56,22 +57,19 @@ public final class AnimGraphCompiler {
     public static final float DEFAULT_TRANSITION_DURATION = 0.2f;
 
     private final CompileReport report = new CompileReport();
-    /** Editor-node uuid → debug-weight slot; stays empty on a production compile. */
-    private final Map<UUID, Integer> debugSlots = new LinkedHashMap<>();
-    private final boolean debugInfo;
-    private final Map<String, Integer> clipSlots = new LinkedHashMap<>();
-    /** Sync group name → index; groups are graph-wide, so one table for the whole compile. */
-    private final Map<String, Integer> syncGroups = new LinkedHashMap<>();
-    /** Every per-bone table any node needs, in slot order; see {@link BlendProfileSlot}. */
-    private final List<BlendProfileSlot> profileSlots = new ArrayList<>();
-    // pose caches: names/roots indexed globally; the name → index scope is per ANIMGRAPH body
-    private final List<String> cacheNames = new ArrayList<>();
-    private final List<AnimNode> cacheRoots = new ArrayList<>();
+    /**
+     * Every index a compiled node carries — state slots, clip slots, sync groups, per-bone tables,
+     * pose caches — comes from here, and so does the finished {@link CompiledAnimGraph}.
+     *
+     * <p>⚠️ <b>It is not private to this class on purpose.</b> {@link AnimGraphBuilder} is the same
+     * allocator Java code uses to assemble a graph without a blueprint. Two allocators would drift,
+     * and drift here is silent: a state slot issued twice is two nodes sharing one playhead.
+     */
+    private final AnimGraphBuilder builder;
     private final java.util.ArrayDeque<Integer> cacheCompiling = new java.util.ArrayDeque<>();
     private Map<String, Integer> currentBodyCaches = new HashMap<>();
+    /** The table the builder holds, kept to hand to {@link ExprCompiler}. */
     private ParameterTable params;
-    private int stateSlots;
-    private int maxExprRegs;
     /** Hands out the ids of the notifies transitions fire — see {@code compileTransitionNotifies}. */
     private int transitionNotifyIds;
     /** The document being compiled — layer bodies are looked up on it from any depth. */
@@ -91,7 +89,7 @@ public final class AnimGraphCompiler {
     private final java.util.ArrayDeque<String> layerStack = new java.util.ArrayDeque<>();
 
     private AnimGraphCompiler(boolean debugInfo) {
-        this.debugInfo = debugInfo;
+        this.builder = new AnimGraphBuilder(debugInfo);
     }
 
     public static CompileResult compile(IRGraph root) {
@@ -111,17 +109,7 @@ public final class AnimGraphCompiler {
 
     /** Binds a compiled node to the editor element it came from (debug compiles only). */
     private void registerDebugNode(UUID editorNodeUid, AnimNode node) {
-        if (!debugInfo || node == null) {
-            return;
-        }
-        Integer existing = debugSlots.get(editorNodeUid);
-        if (existing != null) {
-            node.assignDebugSlot(existing);
-            return;
-        }
-        int slot = debugSlots.size();
-        debugSlots.put(editorNodeUid, slot);
-        node.assignDebugSlot(slot);
+        builder.assignDebugSlot(editorNodeUid, node);
     }
 
     private CompileResult run(IRGraph root) {
@@ -131,42 +119,22 @@ public final class AnimGraphCompiler {
         }
         this.document = root;
         this.params = buildParameterTable(root.variables());
+        builder.parameters(params);
+        builder.rootMotionMode(root.rootMotionMode());
         collectLayerSignatures(root);
         OutputPoseNode main = compileAnimGraphBody(root, true);
+        builder.mainRoot(main);
         // Every declared layer is ALSO compiled standalone, as a root another blueprint can link
         // to. That is a second instantiation of the same body: separate state slots, so a linked
         // caller and this blueprint's own call site never share a playhead.
-        Map<String, AnimNode> roots = new LinkedHashMap<>();
-        roots.put(CompiledAnimGraph.MAIN_ROOT, main);
         for (com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer : layerSignatures.values()) {
-            roots.put(layer.name(), compileLayerBody(layer, null));
+            builder.layer(layer);
+            builder.root(layer.name(), compileLayerBody(layer, null));
         }
         if (report.hasErrors()) {
             return new CompileResult(null, report);
         }
-        String[] clipNames = new String[clipSlots.size()];
-        for (Map.Entry<String, Integer> entry : clipSlots.entrySet()) {
-            clipNames[entry.getValue()] = entry.getKey();
-        }
-        String[] syncGroupNames = new String[syncGroups.size()];
-        for (Map.Entry<String, Integer> entry : syncGroups.entrySet()) {
-            syncGroupNames[entry.getValue()] = entry.getKey();
-        }
-        com.lowdragmc.entitystudio.core.animgraph.CachedPoseDef[] caches =
-                new com.lowdragmc.entitystudio.core.animgraph.CachedPoseDef[cacheNames.size()];
-        for (int i = 0; i < caches.length; i++) {
-            AnimNode cacheRoot = cacheRoots.get(i);
-            caches[i] = new com.lowdragmc.entitystudio.core.animgraph.CachedPoseDef(
-                    cacheNames.get(i), cacheRoot == null ? new BindPoseNode() : cacheRoot);
-        }
-        CompiledAnimGraph graph = new CompiledAnimGraph(
-                roots, layerSignatures, syncGroupNames, params, clipNames,
-                profileSlots.toArray(new BlendProfileSlot[0]), caches, stateSlots, maxExprRegs, debugSlots,
-                root.rootMotionMode());
-        if (report.hasErrors()) {
-            return new CompileResult(null, report);
-        }
-        return new CompileResult(graph, report);
+        return new CompileResult(builder.build(), report);
     }
 
     /**
@@ -303,9 +271,7 @@ public final class AnimGraphCompiler {
                     report.error(node.id(), "duplicate cached pose name: '" + name + "'");
                     continue;
                 }
-                currentBodyCaches.put(name, cacheNames.size());
-                cacheNames.add(name);
-                cacheRoots.add(null);
+                currentBodyCaches.put(name, builder.reserveCache(name));
                 saveNodes.add(node);
             }
         }
@@ -313,7 +279,7 @@ public final class AnimGraphCompiler {
             int cacheIndex = currentBodyCaches.get(save.stringOption("name", ""));
             visited.add(save.id());
             cacheCompiling.push(cacheIndex);
-            cacheRoots.set(cacheIndex, poseInput(index, save, "pose", visited, new HashSet<>(), true));
+            builder.cacheRoot(cacheIndex, poseInput(index, save, "pose", visited, new HashSet<>(), true));
             cacheCompiling.pop();
         }
 
@@ -600,7 +566,7 @@ public final class AnimGraphCompiler {
             report.error(node.id(), "Sequence Player has no clip assigned");
             return new BindPoseNode();
         }
-        int slot = clipSlots.computeIfAbsent(clip, k -> clipSlots.size());
+        int slot = builder.clipSlot(clip);
         ValuePin playRate = valuePin(index, node, "playRate", 1f, visited);
         LoopMode loop = LoopMode.parse(node.stringOption("loop", "UseClip"), LoopMode.USE_CLIP);
         float startPosition = node.floatOption("startPosition", 0f);
@@ -610,8 +576,7 @@ public final class AnimGraphCompiler {
 
     /** Players naming the same group share a phase (design doc 06 §7); blank = unsynced. */
     private int syncGroupOf(IRNode node) {
-        String group = node.stringOption("syncGroup", "");
-        return group.isEmpty() ? -1 : syncGroups.computeIfAbsent(group, key -> syncGroups.size());
+        return builder.syncGroup(node.stringOption("syncGroup", ""));
     }
 
     private static SyncRole syncRoleOf(IRNode node) {
@@ -636,8 +601,7 @@ public final class AnimGraphCompiler {
         for (int i = 0; i < layerCount; i++) {
             layers[i] = poseInput(index, node, "blend" + i, visited, building, true);
             weights[i] = valuePin(index, node, "weight" + i, 1f, visited);
-            maskIndices[i] = profileSlots.size();
-            profileSlots.add(useMasks ? maskAssetSlot(node, i) : branchFilterSlot(node, i));
+            maskIndices[i] = builder.profileSlot(useMasks ? maskAssetSlot(node, i) : branchFilterSlot(node, i));
         }
         return new LayeredBlendPerBoneNode(base, layers, weights, maskIndices, nextStateSlot());
     }
@@ -835,8 +799,8 @@ public final class AnimGraphCompiler {
                 report.warning(wire.fromNode(), "transition has a blend profile but a duration of 0,"
                         + " so it is a hard cut and the profile can change nothing");
             }
-            profileIndex = profileSlots.size();
-            profileSlots.add(BlendProfileSlot.named(profileRef, BlendProfileSlot.Usage.TRANSITION));
+            profileIndex = builder.profileSlot(
+                    BlendProfileSlot.named(profileRef, BlendProfileSlot.Usage.TRANSITION));
         }
         // by name, and an unknown one falls back to Unreal's default rather than failing the
         // compile: a blend mode is a look, and a graph written by a newer build must still play
@@ -857,7 +821,7 @@ public final class AnimGraphCompiler {
                 duration, hasExitTime, exitTime, profileIndex, blendMode, minTimeBeforeReentry,
                 blendCurve, compileTransitionNotifies(wire));
         if (rule != null) {
-            maxExprRegs = Math.max(maxExprRegs, rule.program().regCount());
+            builder.noteExprRegisters(rule.program().regCount());
         }
         return new TransitionDraft(priority, transition);
     }
@@ -976,11 +940,21 @@ public final class AnimGraphCompiler {
         if (result == null) {
             return ValuePin.constant(fallback);
         }
-        maxExprRegs = Math.max(maxExprRegs, result.program().regCount());
-        return new ValuePin(result.program(), fallback);
+        // ⚠️ Unreal's Fast Path, and the reason it is here and not inside ValuePin: only the
+        // compiler knows the program is finished. A pin wired straight to a variable compiles to a
+        // single LOAD_PARAM, and running that through the register VM costs a call, a loop, a
+        // switch and a register round-trip to fetch one float out of an array. Reading the array
+        // directly is the same value by construction — `singleParamSlot` returns -1 for anything
+        // that is not exactly that shape, including a wide one, where the result is a span.
+        int fastSlot = result.program().singleParamSlot();
+        if (fastSlot >= 0) {
+            return ValuePin.param(fastSlot);
+        }
+        builder.noteExprRegisters(result.program().regCount());
+        return ValuePin.expression(result.program(), fallback);
     }
 
     private int nextStateSlot() {
-        return stateSlots++;
+        return builder.nextStateSlot();
     }
 }

@@ -50,6 +50,17 @@ public abstract class AnimNode {
         return debugSlot;
     }
 
+    /**
+     * This node's index into the instance's node-state array, or {@code -1} when it keeps none.
+     *
+     * <p>Exposed so an assembler can check that no two nodes were handed the same one — see
+     * {@code AnimGraphBuilder.build()}. Sharing a slot is silent at run time: two players advance
+     * one playhead, and the pose is merely wrong.
+     */
+    public int stateSlot() {
+        return stateSlot;
+    }
+
     /** Creates this node's mutable per-instance state, or {@code null} for stateless nodes. */
     protected Object createState(AnimGraphBinding binding) {
         return null;
