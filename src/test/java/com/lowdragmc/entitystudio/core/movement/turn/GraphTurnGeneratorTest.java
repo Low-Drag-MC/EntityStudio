@@ -49,6 +49,12 @@ class GraphTurnGeneratorTest {
             return graph;
         }
 
+        /** What a recompile does: the same reference, a different object. */
+        void replace(CompiledMoveGraph graph) {
+            graphs.removeIf(existing -> existing.ref().equals(graph.ref()));
+            graphs.add(graph);
+        }
+
         @Override
         public CompiledMoveGraph graph(String ref) {
             for (CompiledMoveGraph graph : graphs) {
@@ -196,5 +202,43 @@ class GraphTurnGeneratorTest {
 
         assertEquals(777f, scratch.proposed.angularYaw, 1e-3f,
                 "the graph's turn reached the proposal through the mode's slot");
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Editing the drawing reaches a body that already exists.</b>
+     *
+     * <p>⚠️⚠️⚠️ This generator lives on a movement mode, which lives on a prefab, which lives as
+     * long as the entity does — so a reference it resolved once and kept was a reference it kept
+     * <b>forever</b>. Save a change to the graph and every character already standing in the world
+     * went on turning by the old program; only a re-spawn picked it up. The layer below is the
+     * cache and it re-keys on the asset's own tag for exactly this reason; a second cache on top,
+     * keyed by name, undid that.
+     *
+     * <p>Modelled the way the real library behaves: a recompile replaces the entry under the same
+     * reference with a <b>different object</b>, which is the signal this seam is allowed to use.
+     */
+    @Test
+    void recompilingTheGraphUnderTheSameReferenceReachesAGeneratorThatIsAlreadyRunning() {
+        GraphTurnGenerator generator = generatorFor(constantTurn());
+        assertEquals(777f, turn(generator).y, 1e-3f);
+
+        library.replace(compileTurning("es:test/turn", 2));   // the author edits and saves
+
+        assertEquals(CONSTANTS[2], turn(generator).y, 1e-3f,
+                "the edit reached a generator that had already bound once");
+    }
+
+    /** The same shape as {@link #constantTurn()}, with the yaw taken from another constant. */
+    private CompiledMoveGraph compileTurning(String ref, int constant) {
+        return new CompiledMoveGraph(ref, new ExprProgram(new short[]{
+                OP_LOAD_CONST, (short) constant, 0, MoveGraphResult.ANGULAR_YAW,
+                OP_LOAD_CONST, 1, 0, MoveGraphResult.CONTRIBUTED,
+        }, CONSTANTS, MoveGraphResult.SIZE, 0, MoveGraphResult.SIZE), null, null, new String[0],
+                new float[0], new float[0], MoveMixMode.OVERRIDE_VELOCITY, 0, 0.5f,
+                new FinishVelocity(), List.of());
+    }
+
+    private Vector3f turn(GraphTurnGenerator generator) {
+        return generator.getTurn(0f, 0f, 0f, state, input, env, settings, DT, proposed, out);
     }
 }

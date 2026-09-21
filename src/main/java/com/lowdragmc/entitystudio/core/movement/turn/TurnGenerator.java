@@ -69,9 +69,16 @@ public abstract class TurnGenerator {
      *                 {@code GetTurn} takes {@code FMoverTickStartData} and a {@code UMoverBlackboard}
      *                 for the same purpose; a generator whose rule lives in an authored graph needs
      *                 somewhere to resolve that graph from, and this is it.
-     * @param proposed what the mode has proposed so far this slice, for a generator that wants to
-     *                 turn towards where the body is actually going. Unreal passes the same thing
-     *                 and for the same reason ({@code ModularMovement.h:35}).
+     * @param proposed the proposal being built for this slice — Unreal's {@code FProposedMove}
+     *                 argument ({@code ModularMovement.h:35}).
+     *                 <p>⚠️⚠️⚠️ <b>It is empty.</b> Unreal calls {@code GetTurn} from inside
+     *                 {@code ComputeControlledGroundMove}, after the linear half is computed;
+     *                 {@code MoveSolver} calls it <i>before</i> the mode runs, because the turn has
+     *                 to be in place for a mode that wants to overwrite it. So "turn toward where
+     *                 the body is actually going" cannot be read off this argument — use
+     *                 {@code state.velocity}, which is last tick's and is real. It is passed at all
+     *                 so that a generator still gets whatever a layered move or an earlier step put
+     *                 there, and so the signature does not have to change if the ordering ever does.
      * @param out      written and returned, so a per-tick path allocates nothing
      */
     public abstract Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,

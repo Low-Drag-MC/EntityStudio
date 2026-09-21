@@ -93,8 +93,16 @@ public final class MoveSolver {
             // `if (TurnGenerator) { AngularVelocity = Execute_GetTurn(...) }` replaces it
             // (WalkingMode.cpp:116-119). Absent means "use the default", which is why the slot is
             // nullable rather than pre-filled with a linear one.
+            //
+            // ⚠️⚠️⚠️ And `turnBody` is asked HERE, as a gate on the whole block, rather than left to
+            // `desiredYaw` answering "face where you already are". That was enough while the only
+            // rule was a rate — turning toward the angle you are already at is zero — and it stopped
+            // being enough the moment a generator could be plugged in: a LeashedTurnGenerator sees a
+            // target of its own facing, produces the zero, and then drags the body to the edge of
+            // the leash anyway. "Something else owns the facing" has to mean the solver proposes no
+            // turn at all, not that it asks for a turn of zero and lets a rule override it.
             float targetYaw = MovementUtils.desiredYaw(state, scratch.slice, settings);
-            TurnGenerator turning = mode.turnGenerator();
+            TurnGenerator turning = settings.turnBody ? mode.turnGenerator() : null;
             if (turning == null) {
                 scratch.proposed.angularYaw = MovementUtils.turnToward(state.yaw, targetYaw,
                         settings.turnRate, scratch.slice.dt);
@@ -161,8 +169,11 @@ public final class MoveSolver {
             // leash itself (MoveSettings.orientToMovement says why), and its absence is the whole
             // behavioural difference: the facing is now exactly what the turn generator produced,
             // and nothing reaches in afterwards to move it. Unreal has no such step — a turn there
-            // is the angular velocity and nothing else — and a project that wants a constraint of
-            // this shape writes a TurnGenerator, which is the seam that can see both angles.
+            // is the angular velocity and nothing else.
+            //
+            // ⭐ The rule itself is not gone, it moved to where it can be chosen: LeashedTurnGenerator
+            // is the same clamp, applied by a generator that can see both angles, on the one mode an
+            // author picked it for — instead of a dial every prefab in the world carried.
 
             if (staying) {
                 return;   // the mode consumed the whole slice, or asked for one this mover lacks
@@ -288,10 +299,6 @@ public final class MoveSolver {
     // ⚠️ Package-private rather than private so the mixing rules can be tested directly. They are
     // the part of a tick with the most cases and the fewest observable symptoms — two of them were
     // silently wrong for months because the only shipped consumer happened not to exercise them.
-    static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix, float dt) {
-        merge(proposed, layered, mix, dt, false);
-    }
-
     static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix, float dt,
                       boolean allowTurnDuringRootMotion) {
         if (mix.overridesVelocity()) {
@@ -312,11 +319,14 @@ public final class MoveSolver {
         // it. Gated on OVERRIDE_ALL — as this was — an authored graph that proposed a turn under
         // "Override Velocity" had the turn dropped here even after the layered group had kept it,
         // and an additive move could never contribute a turn at all.
-        // ⚠️⚠️⚠️ Only when the layers actually proposed a turn. Unreal's rule — every override
-        // takes the angular velocity — is right for Unreal, whose root motion move EXTRACTS one
-        // from the animation. Ours deliberately produces none (doc 19 §6.7: the body keeps its
-        // mode's turning), so taking it unconditionally set the turn to zero for the length of
-        // every roll and lunge. Reported as "hold right, roll, and the body snaps back".
+        // ⚠️⚠️⚠️ Only when the layers actually proposed a turn, and the reason is historical rather
+        // than current: a root motion move used to produce NO angular velocity while still mixing
+        // as an override, so taking one unconditionally set the turn to zero for the length of
+        // every roll and lunge — reported as "hold right, roll, and the body snaps back". It
+        // extracts the clip's turn now, like Unreal's does, so the montage case no longer depends
+        // on this flag. What still does is every OTHER kind of move: a knockback proposes a
+        // velocity and has no opinion about facing, and erasing the mode's turn with its zero would
+        // be the same bug from a different direction.
         // ⭐⭐⭐ ...unless the body is allowed to keep being turned while an animation carries it,
         // which is Unreal's bAllowPhysicsRotationDuringAnimRootMotion (default off). On, the two
         // compose — the mode's turn happened above, and the clip's rotation goes on top of it,

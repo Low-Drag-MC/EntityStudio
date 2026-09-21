@@ -273,9 +273,9 @@ public class PlayerScenario implements UIScenario {
                 return Math.abs(off) < 2f;
             });
             // and the angle between the two, which is the strafe axis a 2D locomotion blend space is
-            // driven by. At any other leash this is zero and the sideways half of every blend space
-            // in the project is unreachable — which is not a rendering detail, it is the reason the
-            // setting exists.
+            // driven by. With the body pinned to its travel direction this is always zero and the
+            // sideways half of every blend space in the project is unreachable — which is not a
+            // rendering detail, it is the reason orientToMovement is a setting at all.
             g.check("so the travel is a right angle away from the facing, which is the strafe axis",
                     ctx -> {
                         float direction = ctx.get(TRAVEL_DIRECTION);
@@ -538,13 +538,14 @@ public class PlayerScenario implements UIScenario {
     }
 
     /**
-     * One strafe run at a given leash, with the checks every one of them shares.
+     * One strafe run under one orientation policy, with the checks every one of them shares.
      *
-     * <p>Written as a helper because the two runs differ in exactly one number and everything else
-     * about them is setup: the body-to-look leash is the single knob, and a test that spelled both
-     * runs out in full would be inviting somebody to change one and not the other.
+     * <p>Written as a helper because the two runs differ in exactly one flag and everything else
+     * about them is setup: {@code orientToMovement} is the single knob — Unreal's
+     * {@code bOrientRotationToMovement} — and a test that spelled both runs out in full would be
+     * inviting somebody to change one and not the other.
      *
-     * <p><b>The leash is set on both ends.</b> It is authored data, so in production it arrives with
+     * <p><b>The flag is set on both ends.</b> It is authored data, so in production it arrives with
      * the prefab and the two agree by construction; changing it at runtime on one side only would be
      * a client predicting a different rule from the one the server applies, and the symptom would be
      * a correction every tick rather than anything about orientation.
@@ -609,7 +610,7 @@ public class PlayerScenario implements UIScenario {
                     return false;
                 }
                 // the travel direction is a right angle off the camera whatever the body does —
-                // that is what pressing A means, and it is the same at every leash
+                // that is what pressing A means, under either orientation policy
                 float off = Mth.wrapDegrees(ctx.<Float>get(TRAVEL_YAW) - ctx.<Float>get(CAMERA_YAW));
                 return Math.abs(Math.abs(off) - 90f) < 20f;
             });

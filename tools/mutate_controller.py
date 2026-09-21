@@ -59,12 +59,6 @@ MUTATIONS = [
      "        return controller != null && controller.isMoveInputIgnored();",
      "        return controller == null || controller.isMoveInputIgnored();"),
 
-    ("*MoveInputGateTest*",
-     "force does not get through a held lock",
-     MOVER,
-     "        if (force || !isMoveInputIgnored()) {",
-     "        if (!isMoveInputIgnored()) {"),
-
     # ⚠️ This one was a SURVIVOR that turned out to be a real defect rather than a missing test:
     # `intentBuilder.move(0, 0)` ADDS, so the zeroing that decides what the recorded request says
     # had never done anything. The mutation below is what the fixed line should not survive.
@@ -120,6 +114,24 @@ MUTATIONS = [
      "            out.hasAngularVelocity = true;\n            // ⚠️ Assigned, not or-ed",
      "            out.hasAngularVelocity = true;\n            if (false)\n            // ⚠️ Assigned, not or-ed"),
 
+    ("*GraphTurnGeneratorTest*",
+     "a drawn turn rule is resolved once and kept for the body's whole life",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/GraphTurnGenerator.java",
+     "        CompiledMoveGraph resolved = assets.graph(graphRef);",
+     "        CompiledMoveGraph resolved = bound != null ? bound : assets.graph(graphRef);"),
+
+    ("*TurnGeneratorTest*",
+     "a generator overrules 'movement turns the body' being off",
+     SOLVER,
+     "            TurnGenerator turning = settings.turnBody ? mode.turnGenerator() : null;",
+     "            TurnGenerator turning = mode.turnGenerator();"),
+
+    ("*TurnGeneratorTest*",
+     "a negative leash pins the body to the far side of the camera",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/LeashedTurnGenerator.java",
+     "        float leash = Math.max(0f, leashDegrees);",
+     "        float leash = leashDegrees;"),
+
     # --- the leash, back as one pickable turn generator instead of a dial everybody had ---
     ("*TurnGeneratorTest*",
      "the leash is applied to the target rather than to where the turn ended up",
@@ -136,7 +148,7 @@ MUTATIONS = [
     ("*TurnGeneratorTest*",
      "the leash lets the rate have the last word",
      "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/LeashedTurnGenerator.java",
-     "        if (Math.abs(slack) <= leashDegrees) {\n            return out;\n        }",
+     "        if (Math.abs(slack) <= leash) {\n            return out;\n        }",
      "        if (true) {\n            return out;\n        }"),
 
     # --- the node documentation panel: text, and something that renders it ---
@@ -158,6 +170,12 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/GraphTurnGenerator.java",
      "        StringBuilder out = new StringBuilder().append(values.size());",
      "        StringBuilder out = new StringBuilder().append(0);"),
+
+    ("*TurnGeneratorTest*",
+     "a variable name with a space in it is written raw",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/GraphTurnGenerator.java",
+     "        return name.replace(\"%\", \"%25\").replace(\" \", \"%20\");",
+     "        return name;"),
 
     ("*TurnGeneratorTest*",
      "the graph reference is split on its spaces",

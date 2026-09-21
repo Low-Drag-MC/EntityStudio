@@ -1753,9 +1753,10 @@ public class WitheredScenario implements UIScenario {
                         + graphFloat(ctx, CharacterExample.SPEED));
                 return near(direction, expected);
             });
-            // ⚠️ The other half, and the one that makes the first half mean anything: with a leash
-            // of 0 the body must NOT have turned toward the travel. If it had, Direction would be
-            // heading back to 0 and this character would be CharacterScenario's with extra clips.
+            // ⚠️ The other half, and the one that makes the first half mean anything: with
+            // orientToMovement off the body must NOT have turned toward the travel. If it had,
+            // Direction would be heading back to 0 and this character would be CharacterScenario's
+            // with extra clips.
             g.check("and the body is still facing the camera, not the travel", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 var mover = EsUiTest.playerMover(ctx);

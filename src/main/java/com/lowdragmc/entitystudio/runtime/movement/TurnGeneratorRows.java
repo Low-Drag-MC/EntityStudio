@@ -137,8 +137,14 @@ final class TurnGeneratorRows {
         }
     }
 
-    /** The translation key a kind is shown under — {@code es:linear} → {@code es.turn.es_linear}. */
-    private static String label(String id) {
+    /**
+     * The translation key a kind is shown under — {@code es:linear} → {@code es.movement.turn.es_linear}.
+     *
+     * <p>⚠️ Built from the id rather than listed, so a generator another mod registers gets a key
+     * without an edit here. The cost is that {@code LangCoverageTest} cannot see these — it scans
+     * literals — which is why {@code TurnGeneratorRowsTest} checks the shipped four by hand.
+     */
+    static String label(String id) {
         return id.equals(NONE) ? "es.movement.turn.none"
                 : "es.movement.turn." + id.replace(':', '_');
     }

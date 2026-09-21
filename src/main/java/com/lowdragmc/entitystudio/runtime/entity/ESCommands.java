@@ -581,11 +581,8 @@ public final class ESCommands {
      */
     private static int setLock(CommandContext<CommandSourceStack> context, boolean look) {
         var source = context.getSource();
-        net.minecraft.world.entity.player.Player player = source.getPlayer();
-        var controller = player == null ? null : ESEntityRuntime.drivingController(player);
+        var controller = yourController(source);
         if (controller == null) {
-            source.sendFailure(Component.literal(
-                    "no controller is steering you — mount a prefab with a controller component"));
             return 0;
         }
         boolean locked = BoolArgumentType.getBool(context, "locked");
@@ -597,14 +594,29 @@ public final class ESCommands {
         return sent ? 1 : 0;
     }
 
-    /** Releases every lock at once, however many times they were taken. */
-    private static int resetLocks(CommandContext<CommandSourceStack> context) {
-        var source = context.getSource();
+    /**
+     * The controller steering whoever typed the command, or null after saying why.
+     *
+     * <p>Shared because both commands ask the same question and failed with the same sentence;
+     * two copies of a message is two things to keep in step for no gain.
+     */
+    @Nullable
+    private static com.lowdragmc.entitystudio.runtime.control.ControllerComponent yourController(
+            CommandSourceStack source) {
         net.minecraft.world.entity.player.Player player = source.getPlayer();
         var controller = player == null ? null : ESEntityRuntime.drivingController(player);
         if (controller == null) {
             source.sendFailure(Component.literal(
                     "no controller is steering you — mount a prefab with a controller component"));
+        }
+        return controller;
+    }
+
+    /** Releases every lock at once, however many times they were taken. */
+    private static int resetLocks(CommandContext<CommandSourceStack> context) {
+        var source = context.getSource();
+        var controller = yourController(source);
+        if (controller == null) {
             return 0;
         }
         boolean sent = controller.clientResetIgnoreInputFlags();

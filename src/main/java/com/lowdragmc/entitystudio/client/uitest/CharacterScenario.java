@@ -165,11 +165,11 @@ public class CharacterScenario implements UIScenario {
                 // the kind of thing that ships
                 .check("and it is honest about the locomotion being one-dimensional",
                         ctx -> !built(ctx).twoDimensional())
-                // and that what was asked for is what got written onto the prefab. The leash is
-                // authored, so the only thing worth asserting is that the authoring arrived — a
-                // value that silently reverted to the framework default would read as an animation
-                // bug (legs pointing somewhere the character is not going) rather than as a lost
-                // setting.
+                // and that what was asked for is what got written onto the prefab. The orientation
+                // policy is authored, so the only thing worth asserting is that the authoring
+                // arrived — a value that silently reverted to the framework default would read as
+                // an animation bug (legs pointing somewhere the character is not going) rather than
+                // as a lost setting.
                 .check("and the feel it was authored with reached the prefab", ctx -> {
                     ctx.log("orients to movement: " + built(ctx).orientToMovement());
                     return built(ctx).orientToMovement();

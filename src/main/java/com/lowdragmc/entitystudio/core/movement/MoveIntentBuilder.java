@@ -130,8 +130,8 @@ public final class MoveIntentBuilder {
      * Where the controller is looking. Also the frame {@code forward}/{@code strafe} are relative to.
      *
      * <p><b>Calling this is what makes the look direction real</b> — it raises {@link MoveFlags#LOOK},
-     * and everything downstream that treats the two as different quantities (the aim offset, the
-     * body-to-look leash) is gated on that bit. A producer that only says "walk forward" leaves the
+     * and everything downstream that treats the two as different quantities (the aim offset,
+     * {@code LeashedTurnGenerator}) is gated on that bit. A producer that only says "walk forward" leaves the
      * seed from {@link #reset} standing, which is the body's own facing, and the request that comes
      * out says so.
      */

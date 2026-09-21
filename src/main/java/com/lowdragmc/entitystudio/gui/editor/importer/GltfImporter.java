@@ -996,11 +996,10 @@ public final class GltfImporter implements ModelImporter {
          * chain is a constant because the importer only picks a joint whose ancestors this clip does
          * not animate, so one matrix converts both ways.
          *
-         * <p>Rotation is left alone for now. Extracting the heading means a swing-twist split about
-         * the model's up axis (which is NOT the joint's local Y, as above); doing it naively removes
-         * whatever rest offset the rig happens to carry and visibly breaks the pose. Doc 05's yaw
-         * extraction is therefore still open — {@link RootMotionTrack} can carry the curve, nothing
-         * produces one yet.
+         * <p>The heading is extracted the same way — see {@link #extractHeading}, which is the
+         * swing-twist split about the model's up axis (NOT the joint's local Y, as above). Doing
+         * that naively removes whatever rest offset the rig carries and visibly breaks the pose,
+         * which is why the twist is put back into the first key rather than simply taken out.
          *
          * @param rootJoint the animated root, or null when this clip animates no single hierarchy
          * @return the extracted motion, or null when there is nothing (or nothing safe) to extract

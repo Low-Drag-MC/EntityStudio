@@ -109,12 +109,12 @@ public final class RootMotionPreview {
      * What gets drawn — Unreal's {@code DoNotVisualizeRootMotion} /
      * {@code VisualizeRootMotionTrajectory}.
      *
-     * <p>⚠️ Unreal has a third, {@code VisualizeRootMotionTrajectoryAndOrientation}, and it is
-     * deliberately <b>not</b> here. Our {@link com.lowdragmc.entitystudio.core.clip.RootMotionTrack}
-     * can carry a yaw curve and nothing produces one yet — the importer passes null because the
-     * heading split needs a swing-twist decomposition about the model's up axis (doc 05, open). An
-     * option whose two settings cannot differ is worse than an absent one: it reads as a broken
-     * feature rather than a missing one. It goes in when there is a yaw curve to draw.
+     * <p>⚠️⚠️ Unreal has a third, {@code VisualizeRootMotionTrajectoryAndOrientation}, and it is
+     * <b>missing rather than declined</b>. It was declined while nothing produced a yaw curve — an
+     * option whose two settings cannot differ reads as a broken feature rather than a missing one —
+     * but {@code GltfImporter.extractHeading} produces one now, so a clip that turns has a heading
+     * this preview draws nothing of. Adding it is drawing an arrow per sample along the path that
+     * already exists; nobody has.
      */
     public enum Visualize {
         /** "None". */

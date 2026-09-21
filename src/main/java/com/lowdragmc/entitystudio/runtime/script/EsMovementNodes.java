@@ -91,12 +91,21 @@ public class EsMovementNodes {
      * into it to say the obvious. {@code Apply Damage} resolves its attacker the same way round.
      */
     @Nullable
-    private static Entity victim(ExecContext ctx) {
-        Entity wired = ctx.getInput("target", Entity.class, null);
+    static Entity victim(ExecContext ctx) {
+        return victim(ctx.getInput("target", Entity.class, null), EsScriptEnv.contextOf(ctx));
+    }
+
+    /** The same three answers for a pure node, which is handed the other kind of context. */
+    @Nullable
+    static Entity victim(EvalContext ctx) {
+        return victim(ctx.getInput("target", Entity.class, null), EsScriptEnv.contextOf(ctx));
+    }
+
+    @Nullable
+    private static Entity victim(@Nullable Entity wired, @Nullable ScriptContext context) {
         if (wired != null) {
             return wired;
         }
-        ScriptContext context = EsScriptEnv.contextOf(ctx);
         if (context == null) {
             return null;
         }
@@ -105,6 +114,18 @@ public class EsMovementNodes {
             return hit.target();
         }
         return context.hostEntity();
+    }
+
+    /** {@link EsControllerNodes#controllerFor} on whoever {@link #victim} resolves to. */
+    @Nullable
+    static ControllerComponent controllerFor(ExecContext ctx, String node) {
+        return EsControllerNodes.controllerFor(victim(ctx), node);
+    }
+
+    /** The pure-node half of {@link #controllerFor(ExecContext, String)}. */
+    @Nullable
+    static ControllerComponent controllerFor(EvalContext ctx, String node) {
+        return EsControllerNodes.controllerFor(victim(ctx), node);
     }
 
     /**
@@ -598,10 +619,11 @@ public class EsMovementNodes {
      * two different places ({@code AddYawInput} and {@code APawn::AddMovementInput}).
      *
      * <p>⚠️⚠️⚠️ Neither is <b>"the body may not turn during this attack"</b>. That is the montage's
-     * own doing — a root motion montage claims the body's facing for as long as it plays, with no
-     * switch anywhere, because its animation's turn is what the body turns by. Locking the look
-     * here during an attack would additionally freeze the <i>camera</i>, which is a different and
-     * much more noticeable thing.
+     * own doing and it is already the default — a root motion montage claims the body's facing for
+     * as long as it plays, because its animation's turn is what the body turns by. The switch is
+     * the other way round ({@link SetAllowTurnDuringRootMotion}), and locking the look here during
+     * an attack would additionally freeze the <i>camera</i>, which is a different and much more
+     * noticeable thing.
      */
     @NodeAttribute(name = "es_set_input_lock", group = EsControllerNodes.GROUP,
             graphTypes = EsScriptGraph.class)

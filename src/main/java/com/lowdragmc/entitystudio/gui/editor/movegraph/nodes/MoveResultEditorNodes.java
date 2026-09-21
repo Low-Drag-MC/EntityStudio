@@ -10,10 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -40,11 +37,14 @@ import java.util.function.Supplier;
  *   <li>{@link Proposed} — the move itself. Required, and the reason there is exactly one.</li>
  *   <li>{@link SetState} — one of the graph's own variables, as it will be next tick.</li>
  *   <li>{@link InitialState} — the same variable, as a fresh activation starts with it.</li>
+ *   <li>{@link IsFinished} — ends the move early, whatever its Duration says.</li>
  * </ul>
  *
- * <p>The fourth ending, <b>Is Finished</b>, is the transition rule's own Result node reused
- * wholesale: "has this run its course" is the same question shaped the same way, and giving it a
- * second node class would be two things to keep in step for no gain.
+ * <p>⚠️ {@link IsFinished} asks the same question as the transition rule's Result node and was, for
+ * a while, meant to <i>be</i> it — a second class looked like two things to keep in step for no
+ * gain. It could not be: {@code graphTypes} is an exact match, so the rule's node is absent from
+ * this palette however identical it is, and the feature compiled and was unplaceable. Its own
+ * javadoc has the rest.
  */
 public final class MoveResultEditorNodes {
 
@@ -302,20 +302,21 @@ public final class MoveResultEditorNodes {
         }
 
         /**
-         * Which of the two this is, for the pin's tip.
+         * The pin's tip — which of the two behaviours this class is.
          *
          * <p>⚠️ Derived from {@link #irTypeId()} rather than declared again: the four classes are
          * two behaviours × two widths, and a second place saying which behaviour is a second place
          * to get it wrong.
          *
-         * <p>⚠️⚠️ The <b>description</b> no longer comes through here — it is keyed off the node's
-         * own id now ({@code AnimEditorNode.createDescriptionUI}), so the scalar and vector
-         * variants get their own text instead of sharing one paragraph that had to be vague enough
-         * for both.
+         * <p>⚠️⚠️ <b>Both keys spelled out whole, never built by concatenation.</b>
+         * {@code LangCoverageTest} scans for string <i>literals</i>, so a key assembled from a
+         * prefix and a suffix is a key it cannot see — and this project has already shipped missing
+         * translations behind exactly that. The description no longer comes through here at all; it
+         * is keyed off the node's own id ({@code AnimEditorNode.createDescriptionUI}).
          */
-        private String descriptionKey() {
+        private String portTipKey() {
             return NodeTypeIds.MOVE_SET_STATE.equals(irTypeId())
-                    ? "es.node.move.set_state.desc" : "es.node.move.initial_state.desc";
+                    ? "es.node.move.set_state.desc.port" : "es.node.move.initial_state.desc.port";
         }
 
         @Override
@@ -330,7 +331,7 @@ public final class MoveResultEditorNodes {
         public void onDefinePorts(IPortDefinitionContext context) {
             var value = context.addInputPort("value", valueType())
                     .withDisplayName(Component.translatable("es.node.port.value"))
-                    .withTooltips(Tooltips.of(descriptionKey() + ".port"));
+                    .withTooltips(Tooltips.of(portTipKey()));
             if (valueType() == TypeHandles.FLOAT) {
                 // a pin without a declared default carries no editable constant; vectors have none
                 // anywhere in this editor, so a vector is wired rather than typed

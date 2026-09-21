@@ -219,15 +219,6 @@ public final class MoveState {
     private MoveStateBlock[] blocks = new MoveStateBlock[0];
 
     /**
-     * The temporary contributions running on this mover — knockback, a dash, a montage's root motion.
-     *
-     * <p><b>Here, in the state, and that is the whole design.</b> It is what makes a shove survive a
-     * rollback: a correction restores a {@code MoveState}, so it restores the group, and the replay
-     * re-runs the moves rather than losing them. The predecessor was an {@code addImpulse} that
-     * added to {@link #velocity} directly, which is in none of the three things a replayed tick is
-     * reproduced from and therefore vanished on the first correction after every shove.
-     */
-    /**
      * <b>Which way the body is trying to go</b>, world space, length 1 at full speed — Unreal's
      * {@code FMoverDefaultSyncState::MoveDirectionIntent}.
      *
@@ -237,6 +228,15 @@ public final class MoveState {
      */
     public final Vector3f moveDirectionIntent = new Vector3f();
 
+    /**
+     * The temporary contributions running on this mover — knockback, a dash, a montage's root motion.
+     *
+     * <p><b>Here, in the state, and that is the whole design.</b> It is what makes a shove survive a
+     * rollback: a correction restores a {@code MoveState}, so it restores the group, and the replay
+     * re-runs the moves rather than losing them. The predecessor was an {@code addImpulse} that
+     * added to {@link #velocity} directly, which is in none of the three things a replayed tick is
+     * reproduced from and therefore vanished on the first correction after every shove.
+     */
     public final LayeredMoveGroup layered = new LayeredMoveGroup();
 
     /**

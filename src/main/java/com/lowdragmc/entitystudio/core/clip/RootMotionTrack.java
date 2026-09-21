@@ -13,11 +13,12 @@ import org.joml.Vector3f;
  * absolute values, so playback speed and loop wraps are handled once, here. A wrapping frame
  * contributes whole-lap displacement instead of a teleport back to the start.
  *
- * <p><b>The yaw curve is not produced yet.</b> Splitting the heading out means a swing-twist
- * decomposition about the MODEL's up axis, which is not the joint's local Y — a Mixamo rig hangs its
- * Hips under a Z-up Armature, so a naive local-Y split removes whatever rest offset the rig carries
- * and visibly breaks the pose. The curve, its delta math and their tests are here and correct; the
- * importer simply passes null until that decomposition lands (doc 05 open question).
+ * <p><b>The yaw curve is null for a clip that never turns</b>, and only for that. Splitting the
+ * heading out is a swing-twist decomposition about the MODEL's up axis, which is not the joint's
+ * local Y — a Mixamo rig hangs its Hips under a Z-up Armature, so a naive local-Y split removes
+ * whatever rest offset the rig carries and visibly breaks the pose. {@code GltfImporter.extractHeading}
+ * is that decomposition; it puts the rest twist back into the pose, and answers null when the clip's
+ * root holds one heading the whole way through.
  */
 public final class RootMotionTrack {
     private final Track position;   // TrackPath.TRANSLATION

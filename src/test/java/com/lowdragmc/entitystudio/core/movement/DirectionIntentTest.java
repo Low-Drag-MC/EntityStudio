@@ -112,7 +112,7 @@ class DirectionIntentTest {
         ProposedMove layers = new ProposedMove();
         layers.velocity.set(8f, 0f, 0f);       // a shove, with no opinion about intent
 
-        MoveSolver.merge(out, layers, MoveMixMode.ADDITIVE_VELOCITY, 0.05f);
+        MoveSolver.merge(out, layers, MoveMixMode.ADDITIVE_VELOCITY, 0.05f, false);
         assertTrue(out.hasDirectionIntent, "the mode still wants to walk");
         assertEquals(1f, out.directionIntent.z, 1e-5f);
     }

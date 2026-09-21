@@ -497,8 +497,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * is measured in whether or not this prefab carries a controller, and a prefab authored before
      * that component existed carries none: routing the read through it would leave every such prefab
      * stating a control rotation of zero, which is not "no opinion" — it is a body walking towards
-     * world north whatever the camera does. Asking the view to <i>turn</i> is the half that needs a
-     * controller, and {@link #addControlRotation} is silent without one.
+     * world north whatever the camera does. {@link #addControlRotation} keeps such a prefab working
+     * the other way round, by turning the host itself when there is no controller to accumulate on.
      */
     @Override
     public float controlYaw() {

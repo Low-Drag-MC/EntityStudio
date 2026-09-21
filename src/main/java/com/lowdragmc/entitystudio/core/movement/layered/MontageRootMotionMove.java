@@ -105,12 +105,14 @@ import java.util.List;
  * still therefore proposes <b>no turn</b>, and the body stops turning for as long as it plays.
  *
  * <p>⭐⭐⭐ <b>That is the feature, not a side effect.</b> "The camera cannot steer my character in
- * the middle of an attack" has no switch in Unreal because it does not need one — it is what a root
- * motion montage does, and a montage the player <i>may</i> steer is the one that has to say so, by
- * carrying a different {@link MoveMixMode}. The importer produces no yaw curves yet
- * ({@code RootMotionTrack}: it passes null until a swing-twist decomposition lands, doc 05), so
- * today every montage proposes exactly zero — which is the half of the behaviour that works
- * already. The day that curve appears, a spin attack starts spinning the body, with no change here.
+ * the middle of an attack" is what a root motion montage does, in Unreal as here. A clip that turns
+ * carries a yaw curve — {@code GltfImporter.extractHeading} — so a spin attack spins the body; a
+ * clip that does not proposes exactly zero, which holds the facing still. Both come out of the same
+ * line, which is why neither needed a switch.
+ *
+ * <p>The one switch there is goes the other way: {@code MoveSettings.allowTurnDuringRootMotion}
+ * (Unreal's {@code bAllowPhysicsRotationDuringAnimRootMotion}, off by default) lets the mode's own
+ * turning <i>compose</i> with the clip's instead of being replaced by it.
  *
  * <p>{@link FinishVelocity#stop()}: a lunge ends where it lands, it does not slide on at the speed
  * of its last frame.
@@ -279,9 +281,8 @@ public final class MontageRootMotionMove extends LayeredMove {
         // has to say so.
         //
         // ⭐ So the rule is "the clip owns the turning", full stop — whether the clip turns or not.
-        // The day the importer produces a yaw curve (RootMotionTrack: it passes null until the
-        // swing-twist decomposition lands, doc 05) a spin attack starts spinning the body, with no
-        // change here.
+        // A clip with a heading (GltfImporter.extractHeading) spins the body by whatever it was
+        // animated to spin by; one without proposes zero, which holds the facing. Same line.
         //
         // ⚠️⚠️ This was once gated on the clip having a heading, and the gate was a workaround:
         // the mixer had just been corrected to Unreal's rule while this move still produced no

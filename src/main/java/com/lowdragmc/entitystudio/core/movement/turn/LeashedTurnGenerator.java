@@ -87,14 +87,18 @@ public class LeashedTurnGenerator extends TurnGenerator {
         if ((input.flags & MoveFlags.LOOK) == 0) {
             return out;
         }
+        // ⚠️ Clamped at zero, and not only for tidiness: the annotation's range is the Inspector's,
+        // the field is public and a saved value goes through readFields unchecked. A negative leash
+        // makes the test below never fire and pins the body to the FAR side of the camera — a body
+        // that spins, from a number somebody typed. The rule this replaced clamped it too.
+        float leash = Math.max(0f, leashDegrees);
         float after = MovementUtils.wrapDegrees(state.yaw + out.y * dt);
         float slack = MovementUtils.wrapDegrees(input.controlYaw - after);
-        if (Math.abs(slack) <= leashDegrees) {
+        if (Math.abs(slack) <= leash) {
             return out;
         }
         // dragged: the body ends exactly at the edge of the leash, on the side it was already on
-        float pinned = MovementUtils.wrapDegrees(
-                input.controlYaw - Math.signum(slack) * leashDegrees);
+        float pinned = MovementUtils.wrapDegrees(input.controlYaw - Math.signum(slack) * leash);
         out.y = MovementUtils.wrapDegrees(pinned - state.yaw) / dt;
         return out;
     }

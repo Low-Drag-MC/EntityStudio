@@ -153,8 +153,9 @@ public final class MoveSettings {
      * {@link com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator}.
      *
      * <p>⚠️ There used to be a second, sharper rule behind this one — the body/look leash, a
-     * constraint applied <i>after</i> the rate so that a spun camera could not be outrun. It is
-     * gone with the leash; see {@link #orientToMovement}.
+     * constraint applied <i>after</i> the rate so that a spun camera could not be outrun. It is no
+     * longer a setting every prefab carries; it is one of the generators, and a mode that wants it
+     * picks it ({@code LeashedTurnGenerator}). See {@link #orientToMovement}.
      */
     @Configurable(name = "es.movement.turn_rate", tips = "es.movement.turn_rate.tips")
     @ConfigNumber(range = {-1, 3600}, wheel = 10)

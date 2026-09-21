@@ -1198,28 +1198,24 @@ public abstract class MovementComponent extends ESComponent
      * conveyor — which is exactly why Unreal's is an accumulator too.
      */
     public void addInputVector(float x, float y, float z) {
-        addInputVector(x, y, z, false);
-    }
-
-    /**
-     * The same, ignoring the move lock — Unreal's {@code bForce}.
-     *
-     * <p>For a push that is not the player's: a conveyor, a wind volume, a leash. The lock is about
-     * <b>input</b>, and something that shoves a stunned body is not asking the stunned body to walk.
-     */
-    public void addInputVector(float x, float y, float z, boolean force) {
         // ⚠️ Unreal guards the same call and only this one — APawn::AddMovementInput →
         // Internal_AddMovementInput, "if (bForce || !IsMoveInputIgnored())" (Pawn.cpp:861), where
         // IsMoveInputIgnored is "GetController() != nullptr && GetController()->IsMoveInputIgnored()"
         // (Pawn.cpp:810). Flags, orientation and intent blocks are not movement input and are not
         // gated; see ControllerComponent.setIgnoreMoveInput for what that separation is worth.
-        if (force || !isMoveInputIgnored()) {
+        //
+        // ⚠️⚠️ There is no `force` parameter, and Unreal's `bForce` is the reason to say so rather
+        // than to add one. It exists there because a forced push goes through this same funnel; here
+        // a conveyor, a wind volume or a knockback is a LAYERED MOVE, which never reaches this
+        // method at all — so the parameter would have had exactly one caller, a test, which is the
+        // shape of a signature copied rather than needed.
+        if (!isMoveInputIgnored()) {
             pendingInput.add(x, y, z);
         }
     }
 
     public void addInputVector(Vector3fc worldVector) {
-        addInputVector(worldVector.x(), worldVector.y(), worldVector.z(), false);
+        addInputVector(worldVector.x(), worldVector.y(), worldVector.z());
     }
 
     /**
@@ -2323,21 +2319,21 @@ public abstract class MovementComponent extends ESComponent
      * back. A refusal with no test is not Unreal's forward predict; it is a client that has stopped
      * listening.
      *
-     * <h2>The two bounds, and why each is needed</h2>
+     * <h2>⚠️⚠️⚠️ One bound, and it is a fixed distance</h2>
      *
-     * <p><b>Distance</b>, scaled by how fast the body is going. A correct prediction is not at the
-     * packet's position and is not supposed to be: the packet is an update interval old, so the
-     * honest expectation is that this copy is <i>ahead</i> of it by roughly that many ticks of
-     * travel. {@code deltaMovement} is what a tick of travel currently measures, so the allowance
-     * is derived from the body rather than picked — a knock-up moving 0.7 a tick may legitimately
-     * be a couple of blocks ahead, and a montage creeping 0.03 a tick may not.
+     * <p>This paragraph described <b>two</b> — a distance scaled by the body's own speed, and a
+     * re-anchor every {@code MAX_REFUSED_POSITIONS} packets that would make "the error is bounded
+     * by construction" true. Neither was ever written. {@link #mayKeepPrediction} is a constant
+     * eight blocks, that constant does not scale with anything, and there is no such field: the
+     * {@code @link} pointed at a member that has never existed, which is a javadoc error as well
+     * as a false claim.
      *
-     * <p><b>Time</b>, as a floor under the whole thing. The distance test compares against the
-     * body's <i>current</i> speed, and a prediction that has gone wrong slowly — or gone wrong
-     * while stopped — can sit just inside it indefinitely. Re-anchoring every
-     * {@link #MAX_REFUSED_POSITIONS} packets means the error is bounded by construction and not by
-     * a threshold being well chosen, which is the property that matters for something nobody will
-     * look at again.
+     * <p>So the honest statement is {@code mayKeepPrediction}'s own: this stops a proxy that has
+     * come off its arc <i>entirely</i>, and nothing else. A prediction that is wrong by less than
+     * eight blocks can keep refusing packets indefinitely — {@link #notePositionReplicated} runs
+     * before the refusal, so even the "how long since we listened" counter is reset by a packet
+     * that was thrown away. If that turns out to matter, the time bound above is the thing to
+     * write; it is described here because it was a good idea, not because it is there.
      *
      * <p>⭐ Both outcomes are smooth: taking the packet goes through
      * {@link #noteVisualDisplacement}, so the simulation snaps and only the drawing eases.

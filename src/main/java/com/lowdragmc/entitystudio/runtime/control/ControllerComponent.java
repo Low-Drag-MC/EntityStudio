@@ -64,12 +64,10 @@ import org.jetbrains.annotations.Nullable;
  *
  * <h2>Not persisted, not replicated</h2>
  *
- * <p>Nothing here is authored, so nothing is saved. Nothing here is replicated either, and that is
- * Unreal's call too: {@code IgnoreMoveInput} and {@code IgnoreLookInput} are plain {@code uint8}
- * fields, and the server reaches a player's copy through a client RPC — {@code ClientIgnoreMoveInput}
- * and {@code ClientIgnoreLookInput} — which is what {@link #clientIgnoreMoveInput} and
- * {@link #clientIgnoreLookInput} are. Replicating a counter instead would make a lock a byte on the
- * wire, let a rollback undo one, and give a client taking its own lock a second writer to fight.
+ * <p>Nothing here is authored, so nothing is saved; and nothing is replicated either, which is
+ * Unreal's call too — replicating a counter would make a lock a byte on the wire, let a rollback
+ * undo one, and give a client taking its own lock a second writer to fight. The server reaches a
+ * player's copy by calling instead: see {@link #clientIgnoreMoveInput}.
  */
 public class ControllerComponent extends ESComponent {
 

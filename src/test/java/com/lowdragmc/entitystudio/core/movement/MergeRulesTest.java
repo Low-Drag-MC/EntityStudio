@@ -46,7 +46,7 @@ class MergeRulesTest {
             ProposedMove layers = new ProposedMove();
             layers.velocity.set(0f, 0f, 5f);
 
-            MoveSolver.merge(proposed, layers, override, 0.05f);
+            MoveSolver.merge(proposed, layers, override, 0.05f, false);
             assertEquals(240f, proposed.angularYaw, 1e-4f,
                     override + " must not erase a turn it never had an opinion about");
         }
@@ -62,7 +62,7 @@ class MergeRulesTest {
         layers.angularYaw = -90f;
         layers.hasAngularVelocity = true;
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_VELOCITY, 0.05f);
+        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_VELOCITY, 0.05f, false);
         assertEquals(-90f, proposed.angularYaw, 1e-4f);
     }
 
@@ -76,7 +76,7 @@ class MergeRulesTest {
         layers.angularYaw = 30f;
         layers.hasAngularVelocity = true;
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.ADDITIVE_VELOCITY, 0.05f);
+        MoveSolver.merge(proposed, layers, MoveMixMode.ADDITIVE_VELOCITY, 0.05f, false);
         assertEquals(130f, proposed.angularYaw, 1e-4f);
     }
 
@@ -155,7 +155,7 @@ class MergeRulesTest {
         ProposedMove layers = new ProposedMove();
         layers.velocity.set(8f, 0f, 0f);
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.ADDITIVE_VELOCITY, 0.05f);
+        MoveSolver.merge(proposed, layers, MoveMixMode.ADDITIVE_VELOCITY, 0.05f, false);
         assertEquals(1f, proposed.directionIntent.z, 1e-5f);
     }
 
@@ -168,7 +168,7 @@ class MergeRulesTest {
         ProposedMove layers = new ProposedMove();
         layers.velocity.set(5f, 0f, 5f);         // root motion, which knows nothing about gravity
 
-        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, 0.05f);
+        MoveSolver.merge(proposed, layers, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, 0.05f, false);
         assertEquals(5f, proposed.velocity.x, 1e-4f);
         assertEquals(-9f, proposed.velocity.y, 1e-4f, "the fall is the mode's business, not the clip's");
         assertEquals(5f, proposed.velocity.z, 1e-4f);

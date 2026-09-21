@@ -148,18 +148,33 @@ class MoveInputGateTest {
     }
 
     /**
-     * <b>{@code force} goes through a held lock</b> — Unreal's {@code bForce} on
-     * {@code AddMovementInput}. A conveyor, a wind volume or a leash is not asking a stunned body to
-     * walk, so a lock on its <i>input</i> has nothing to say about it.
+     * ⭐ <b>A lock takes the walk and not the shove.</b> Unreal needs a {@code bForce} flag on
+     * {@code AddMovementInput} because a forced push goes through the same funnel there; here a
+     * conveyor, a wind volume or a knockback is a <b>layered move</b>, which never touches this
+     * method — so the same guarantee falls out of the architecture instead of out of a parameter.
+     *
+     * <p>Asserted rather than assumed, because "the lock does not eat a knockback" is the kind of
+     * thing that is true by accident until somebody routes a shove through the input vector.
      */
     @Test
-    void aForcedPushIsNotInput() {
+    void aLockTakesTheWalkAndNotTheShove() {
         body.addComponent(mover);
         body.addComponent(controller);
-
         controller.setIgnoreMoveInput(true);
-        mover.addInputVector(0f, 0f, 1f, true);
 
-        assertEquals(1f, pushed(), 1e-4f);
+        mover.state().layered.add(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove
+                .push(new Vector3f(0f, 0f, 8f), 1f,
+                        com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
+        var proposed = new com.lowdragmc.entitystudio.core.movement.ProposedMove();
+        var input = new com.lowdragmc.entitystudio.core.movement.MoveInput();
+        input.dt = 0.05f;
+        mover.state().layered.generate(mover.state(), input,
+                new com.lowdragmc.entitystudio.core.movement.MoveEnv(),
+                new com.lowdragmc.entitystudio.core.movement.MoveSettings(), proposed);
+
+        assertEquals(8f, proposed.velocity.z, 1e-4f,
+                "the shove is a layered move and the lock never sees it");
+        mover.addInputVector(0f, 0f, 1f);
+        assertEquals(0f, pushed(), 1e-4f, "while the walk it does see is still refused");
     }
 }

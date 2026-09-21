@@ -83,24 +83,27 @@ public class GraphTurnGenerator extends TurnGenerator {
         return authored == null ? fallback : authored;
     }
 
-    /** Sets one, or clears it back to the graph's default with a null. */
-    public void setValue(String name, @Nullable Float authored) {
-        if (authored == null) {
-            values.remove(name);
-        } else {
-            values.put(name, authored);
-        }
-        boundRef = "";   // re-bind, so the next tick loads the block again
+    /**
+     * Sets one.
+     *
+     * <p>⚠️ There is no "clear it back to the graph's default": the row that writes this is a
+     * number box, so it always has a number to write, and an overload nothing could call would be
+     * an escape hatch that only reads like one. A value equal to the graph's own default has the
+     * same effect as never having set it.
+     */
+    public void setValue(String name, float authored) {
+        values.put(name, authored);
+        valuesEdited = true;   // so the next tick refills the parameter block
     }
 
     private static final float[] EMPTY = new float[0];
 
-    // the asset, re-resolved whenever the reference or the library changes; never authored
+    // the compiled drawing this generator last saw — not a cache of it, a comparison: the blocks
+    // below are sized from it, so they are rebuilt when it is a different object. See bind().
     @Nullable
     private transient CompiledMoveGraph bound;
-    @Nullable
-    private transient MoveGraphAssets boundTo;
-    private transient String boundRef = "";
+    /** An authored value changed, so the parameter block has to be refilled once. */
+    private transient boolean valuesEdited;
 
     private transient float[] ctx = EMPTY;
     private transient float[] regs = EMPTY;
@@ -151,34 +154,48 @@ public class GraphTurnGenerator extends TurnGenerator {
     private transient float[] combined = EMPTY;
     private final transient Vector3f scratchForward = new Vector3f();
 
+    /**
+     * The compiled drawing, re-asked every tick.
+     *
+     * <p>⚠️⚠️⚠️ <b>Asked, not cached by reference.</b> This held on to whatever it first resolved,
+     * keyed on the library object and the reference string — and both of those are stable for a
+     * mover's whole life, so <b>editing the graph never reached a body that already existed</b>:
+     * re-spawn or re-mount, or watch your change do nothing. The layer below is already the cache
+     * and it is keyed on the asset's own tag <i>precisely</i> to avoid that
+     * ({@code MoveGraphCache}: "a cache keyed by name would go on running the graph the author had
+     * before the edit"), so a second cache keyed by name on top of it put the problem straight back.
+     *
+     * <p>The blocks are still only rebuilt when the compiled graph actually changes — a different
+     * object means a different program, different register counts and a different layout — and the
+     * authored values are refilled then and whenever one of them is edited.
+     */
     @Nullable
     private CompiledMoveGraph bind(MoveEnv env) {
         MoveGraphAssets assets = env.moveGraphs;
         if (assets == null || graphRef.isEmpty()) {
             return null;
         }
-        if (assets == boundTo && graphRef.equals(boundRef) && bound != null) {
-            return bound;
-        }
-        boundTo = assets;
-        boundRef = graphRef;
-        bound = assets.graph(graphRef);
-        if (bound != null) {
-            ctx = MoveGraphContext.newBlock();
-            regs = new float[bound.registerCount()];
-            parameters = bound.newParameters();
-            carried = bound.newState();
-            results = new float[MoveGraphResult.SIZE + carried.length];
+        CompiledMoveGraph resolved = assets.graph(graphRef);
+        if (resolved != null && (resolved != bound || valuesEdited)) {
+            if (resolved != bound) {
+                ctx = MoveGraphContext.newBlock();
+                regs = new float[resolved.registerCount()];
+                carried = resolved.newState();
+                results = new float[MoveGraphResult.SIZE + carried.length];
+            }
             // ⚠️ Over the graph's own defaults, and only where an author actually said something —
             // so a variable added to the graph after this was authored takes the value its author
             // gave it, rather than a zero from a block nobody filled.
-            for (CompiledMoveGraph.Parameter parameter : bound.parameters()) {
+            parameters = resolved.newParameters();
+            for (CompiledMoveGraph.Parameter parameter : resolved.parameters()) {
                 Float authored = values.get(parameter.name());
                 if (authored != null && parameter.slot() < parameters.length) {
                     parameters[parameter.slot()] = authored;
                 }
             }
+            valuesEdited = false;
         }
+        bound = resolved;
         return bound;
     }
 
@@ -188,16 +205,29 @@ public class GraphTurnGenerator extends TurnGenerator {
      * <p>⚠️ <b>The reference is written LAST and read whole</b>, because an asset reference is an
      * arbitrary string — {@code file(./ldlib2/.../Turn.es_move_graph.nbt)} — and splitting it on
      * spaces would cut a path that happened to contain one. Everything of known length therefore
-     * has to come before it, which is what the count is for. Variable names cannot contain a space;
-     * they are identifiers an author types into a declaration row.
+     * has to come before it, which is what the count is for.
+     *
+     * <p>⚠️⚠️ And the <b>names are escaped</b>, because nothing stops an author calling a graph
+     * variable {@code hang time}. One space in a name misaligns every field after it and the
+     * reference silently absorbs the remainder — a generator that points at nothing, from renaming
+     * a variable. {@link #escape} is total, so the question does not have to be asked.
      */
     @Override
     protected String writeFields() {
         StringBuilder out = new StringBuilder().append(values.size());
         for (java.util.Map.Entry<String, Float> entry : values.entrySet()) {
-            out.append(' ').append(entry.getKey()).append(' ').append(entry.getValue());
+            out.append(' ').append(escape(entry.getKey())).append(' ').append(entry.getValue());
         }
         return out.append(' ').append(graphRef).toString();
+    }
+
+    /** Percent-escaping, over the two characters that would break the field split. */
+    private static String escape(String name) {
+        return name.replace("%", "%25").replace(" ", "%20");
+    }
+
+    private static String unescape(String field) {
+        return field.replace("%20", " ").replace("%25", "%");
     }
 
     @Override
@@ -218,7 +248,7 @@ public class GraphTurnGenerator extends TurnGenerator {
         }
         int read = 1;
         for (int i = 0; i < count && read + 1 < fields.length; i++, read += 2) {
-            values.put(fields[read], floatAt(fields, read + 1, 0f));
+            values.put(unescape(fields[read]), floatAt(fields, read + 1, 0f));
         }
         graphRef = read >= fields.length ? ""
                 : String.join(" ", java.util.Arrays.copyOfRange(fields, read, fields.length));

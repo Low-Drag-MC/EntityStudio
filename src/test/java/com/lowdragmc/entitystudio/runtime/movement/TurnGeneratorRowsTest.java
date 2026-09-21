@@ -96,4 +96,31 @@ class TurnGeneratorRowsTest {
         assertNull(mover.findMode(MovementModes.WALKING, FallingMode.class),
                 "and so is one that is there but is not the type the caller asked for");
     }
+
+    /**
+     * ⚠️⚠️ <b>Every kind in the picker has a name somebody can read.</b>
+     *
+     * <p>The label key is <b>built from the id</b> — {@code es:linear} → {@code es.movement.turn.es_linear}
+     * — so a generator another mod registers gets one without an edit to {@code TurnGeneratorRows}.
+     * The price is that {@code LangCoverageTest} cannot see these at all: it scans string literals,
+     * and a concatenated key is invisible to it. A shipped kind with no entry would draw its raw id
+     * in the dropdown, which reads as a broken build rather than a missing translation.
+     */
+    @Test
+    void everyKindInThePickerHasALabel() throws java.io.IOException {
+        String lang = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/assets/entitystudio/lang/en_us.json"),
+                java.nio.charset.StandardCharsets.UTF_8);
+
+        java.util.List<String> unnamed = new java.util.ArrayList<>();
+        for (String id : com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators.ids()) {
+            String key = TurnGeneratorRows.label(id);
+            if (!lang.contains('"' + key + '"')) {
+                unnamed.add(id + " wants " + key);
+            }
+        }
+        assertTrue(lang.contains("\"" + TurnGeneratorRows.label("") + "\""),
+                "and the empty choice, which is the default rule rather than a kind");
+        assertTrue(unnamed.isEmpty(), "turn generator(s) with no label: " + unnamed);
+    }
 }

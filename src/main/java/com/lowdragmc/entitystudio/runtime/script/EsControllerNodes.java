@@ -89,8 +89,7 @@ public class EsControllerNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ControllerComponent controller =
-                    controllerFor(ctx.getInput("target", Entity.class, null), "Set Control Rotation");
+            ControllerComponent controller = EsMovementNodes.controllerFor(ctx, "Set Control Rotation");
             if (controller != null) {
                 controller.setControlRotation(ctx.getInput("yaw", Float.class, 0f),
                         ctx.getInput("pitch", Float.class, 0f));
@@ -124,9 +123,7 @@ public class EsControllerNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            Entity entity = ctx.getInput("target", Entity.class, null);
-            ControllerComponent controller =
-                    entity == null ? null : DrivenEntities.drivingController(entity);
+            ControllerComponent controller = EsMovementNodes.controllerFor(ctx, "Get Control Rotation");
             ctx.setOutput("yaw", controller == null ? 0f : controller.controlYaw());
             ctx.setOutput("pitch", controller == null ? 0f : controller.controlPitch());
             ctx.setOutput("steered", controller != null);

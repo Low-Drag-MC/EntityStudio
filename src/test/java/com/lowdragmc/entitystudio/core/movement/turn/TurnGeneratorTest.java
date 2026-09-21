@@ -1,9 +1,14 @@
 package com.lowdragmc.entitystudio.core.movement.turn;
 
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -361,6 +366,25 @@ class TurnGeneratorTest {
                 "and a name nobody set falls back to the graph's own default");
     }
 
+    /**
+     * ⚠️ <b>A variable name with a space in it does not eat the reference.</b> Nothing stops an
+     * author calling a graph variable {@code hang time}, and one space misaligns every field after
+     * it — the symptom being a turn generator that points at no graph, produced by a rename.
+     */
+    @Test
+    void aVariableNameWithASpaceInItSurvivesTheRoundTrip() {
+        GraphTurnGenerator drawn = new GraphTurnGenerator();
+        drawn.graphRef = "file(./graphs/Turn.nbt)";
+        drawn.setValue("hang time", 0.75f);
+        drawn.setValue("100% power", 2f);
+
+        GraphTurnGenerator read = (GraphTurnGenerator) TurnGenerators.parse(drawn.write());
+        assertNotNull(read);
+        assertEquals("file(./graphs/Turn.nbt)", read.graphRef, "the reference is still whole");
+        assertEquals(0.75f, read.value("hang time", 999f), EPS);
+        assertEquals(2f, read.value("100% power", 999f), EPS);
+    }
+
     /** ⚠️ A reference saved before values existed is still a reference, not a count. */
     @Test
     void aGraphGeneratorSavedBeforeValuesExistedStillFindsItsGraph() {
@@ -368,6 +392,77 @@ class TurnGeneratorTest {
                 (GraphTurnGenerator) TurnGenerators.parse("es:graph file(./old/Turn.nbt)");
         assertNotNull(read);
         assertEquals("file(./old/Turn.nbt)", read.graphRef);
+    }
+
+    /**
+     * ⚠️ <b>A negative leash is zero, not a mirror.</b> The range on the annotation is the
+     * Inspector's; the field is public and a saved value is read back unchecked. Without the clamp
+     * the "is it inside" test can never fire and the body is pinned to the <i>far</i> side of the
+     * camera — a character that spins on the spot, from a number somebody typed.
+     */
+    @Test
+    void aNegativeLeashPinsTheBodyToTheCameraRatherThanAwayFromIt() {
+        LeashedTurnGenerator leashed = new LeashedTurnGenerator();
+        leashed.leashDegrees = -50f;
+        leashed.headingRate = 0f;
+        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        state.yaw = 0f;
+        input.controlYaw = 90f;
+
+        // clamped to 0, so the body is dragged all the way onto the camera — the same answer a
+        // leash of 0 gives, and the opposite of being pushed 90 degrees past it
+        assertEquals(90f / DT, turn(leashed, 0f).y, EPS);
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>"Movement Turns The Body" off means no turn, generator or not.</b>
+     *
+     * <p>The setting used to be enforced by {@code desiredYaw} answering "face where you already
+     * are", which is zero turn <i>for a rate</i> and nothing at all for a rule that looks at
+     * something else: the leash sees a target of its own facing, produces the zero, and then drags
+     * the body to the edge of the leash regardless. A turret, a cutscene or a command that owns the
+     * facing would have been quietly overruled by an Inspector dropdown three rows down.
+     */
+    @Test
+    void aBodyWhoseMovementMayNotTurnItIsNotTurnedByItsGeneratorEither() {
+        LeashedTurnGenerator leashed = new LeashedTurnGenerator();
+        leashed.leashDegrees = 0f;       // "pin me to the camera", the most insistent setting there is
+        WalkingMode walking = new WalkingMode();
+        walking.setTurnGenerator(leashed);
+        ModeTable modes = new ModeTable().put(walking).starting(MovementModes.WALKING);
+
+        MoveState state = new MoveState();
+        state.modeId = MovementModes.WALKING;
+        MoveInput asked = new MoveInput();
+        asked.dt = DT;
+        asked.controlYaw = 90f;
+        asked.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+
+        MoveSettings held = new MoveSettings();
+        held.turnBody = false;
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        for (int tick = 0; tick < 4; tick++) {
+            MoveSolver.step(state, asked, env, held, modes, new OpenAir(), scratch);
+        }
+        assertEquals(0f, state.yaw, EPS, "nothing owns the facing but whatever set turnBody off");
+
+        // ⚠️ and the control: with it back on, the same setup really does drag the body
+        MoveState free = new MoveState();
+        free.modeId = MovementModes.WALKING;
+        MoveSettings turning = new MoveSettings();
+        MoveSolver.Scratch other = new MoveSolver.Scratch();
+        MoveSolver.step(free, asked, env, turning, modes, new OpenAir(), other);
+        assertNotEquals(0f, free.yaw, "or this proves nothing");
+    }
+
+    /** Nothing in the way: the turn is all these cases are about. */
+    private static final class OpenAir
+            implements com.lowdragmc.entitystudio.core.movement.MoveExecutor {
+        @Override
+        public void sweep(Vector3f delta, SweepResult out) {
+            out.reset();
+            out.moved.set(delta);
+        }
     }
 
     @Test

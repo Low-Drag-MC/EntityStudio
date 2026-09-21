@@ -340,8 +340,9 @@ public final class MoveIntent {
             // Only when somebody was actually looking. The yaw travels either way — it is the frame
             // forward/strafe were measured in and the push cannot be reconstructed without it — but
             // latching it as a control rotation when it is merely the body's own facing makes every
-            // mover in the world report itself as steered, which turns the body-to-look leash into
-            // "may not turn away from where you already are".
+            // mover in the world report itself as steered — which turns LeashedTurnGenerator into
+            // "may not turn away from where you already are", and an aim offset into a permanent
+            // zero.
             mover.setControlRotation(character.yaw, character.pitch);
         }
         mover.setOrientationIntent(character.orientationYaw, character.has(MoveFlags.ORIENT));
