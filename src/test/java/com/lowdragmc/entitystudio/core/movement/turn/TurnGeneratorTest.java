@@ -333,6 +333,43 @@ class TurnGeneratorTest {
         assertEquals(500f, turn(leashed, 90f).y, EPS, "the rate, untouched");
     }
 
+    /**
+     * ⭐⭐⭐ <b>What an author filled in for a graph's variables survives a save.</b>
+     *
+     * <p>Without it the drawing runs on its own authored defaults forever, and "a leash of 50" is a
+     * number only the person who drew the graph can change — which is the difference between a
+     * blueprint turn generator and a hard-coded one.
+     *
+     * <p>⚠️ <b>The reference is written last and read whole</b>, because it is an arbitrary string
+     * that may contain spaces ({@code file(./ldlib2/… my graph.nbt)}). Everything of known length
+     * has to come before it, which is what the count is for — and this is the case that says so.
+     */
+    @Test
+    void aGraphGeneratorRemembersTheValuesAnAuthorTypedInAndTheRefTheyPointedAt() {
+        GraphTurnGenerator drawn = new GraphTurnGenerator();
+        drawn.graphRef = "file(./ldlib2/move graph/Leash.nbt)";
+        drawn.setValue("leash", 30f);
+        drawn.setValue("heading_rate", 250f);
+
+        GraphTurnGenerator read = (GraphTurnGenerator) TurnGenerators.parse(drawn.write());
+        assertNotNull(read);
+        assertEquals("file(./ldlib2/move graph/Leash.nbt)", read.graphRef,
+                "the whole tail, spaces and all");
+        assertEquals(30f, read.value("leash", 999f), EPS);
+        assertEquals(250f, read.value("heading_rate", 999f), EPS);
+        assertEquals(999f, read.value("never_authored", 999f), EPS,
+                "and a name nobody set falls back to the graph's own default");
+    }
+
+    /** ⚠️ A reference saved before values existed is still a reference, not a count. */
+    @Test
+    void aGraphGeneratorSavedBeforeValuesExistedStillFindsItsGraph() {
+        GraphTurnGenerator read =
+                (GraphTurnGenerator) TurnGenerators.parse("es:graph file(./old/Turn.nbt)");
+        assertNotNull(read);
+        assertEquals("file(./old/Turn.nbt)", read.graphRef);
+    }
+
     @Test
     void theRegistryMakesEveryKindItLists() {
         assertTrue(TurnGenerators.ids().contains(LinearTurnGenerator.ID));

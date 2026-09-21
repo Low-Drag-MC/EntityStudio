@@ -1,12 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.movement.turn.GraphTurnGenerator;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -87,8 +93,47 @@ final class TurnGeneratorRows {
      */
     private static void dials(WalkingMode walking, ConfiguratorGroup rows) {
         TurnGenerator active = walking.turnGenerator();
-        if (active != null) {
+        if (active instanceof GraphTurnGenerator drawn) {
+            graphDials(drawn, rows);
+        } else if (active != null) {
             ConfiguratorParser.createConfigurators(rows, active);
+        }
+    }
+
+    /**
+     * ⭐⭐⭐ <b>The graph generator's rows are the graph's, not the class's.</b>
+     *
+     * <p>Two things the annotation walk cannot do, and both were reported:
+     *
+     * <ul>
+     *   <li>{@code graphRef} is a {@code String} and drew as a <b>text box</b> — an author had to
+     *       type {@code file(./ldlib2/…/Turn.es_move_graph.nbt)} from memory. It is a string because
+     *       {@code core/movement} may not name an asset picker
+     *       ({@code ArchitectureGuardTest.theReplayedSimulationIsPure}); the picker belongs on this
+     *       side of that line, which is where it is now.</li>
+     *   <li>The graph's <b>declared variables</b> had no rows at all, so the drawing ran on its
+     *       authored defaults forever and "a leash of 50" was a number only the graph's author could
+     *       change. One row per variable the referenced graph declares, read from the compiled asset
+     *       — so drawing another graph changes the rows with no edit here.</li>
+     * </ul>
+     *
+     * <p>⚠️ An unresolved reference draws the picker and nothing else, which is the honest state: it
+     * is not "a graph with no variables", it is a graph this side has not got.
+     */
+    private static void graphDials(GraphTurnGenerator drawn, ConfiguratorGroup rows) {
+        rows.addConfigurator(InspectorFields.assetRef("es.movement.turn.graph",
+                ESAssetKinds.MOVE_GRAPH, () -> drawn.graphRef, ref -> drawn.graphRef = ref));
+        CompiledMoveGraph graph = MoveGraphAssets.compiled(drawn.graphRef);
+        if (graph == null) {
+            return;
+        }
+        float[] defaults = graph.newParameters();
+        for (CompiledMoveGraph.Parameter parameter : graph.parameters()) {
+            String name = parameter.name();
+            float authored = parameter.slot() < defaults.length ? defaults[parameter.slot()] : 0f;
+            rows.addConfigurator(new NumberConfigurator(name,
+                    () -> drawn.value(name, authored), value -> drawn.setValue(name, value.floatValue()),
+                    authored, false));
         }
     }
 

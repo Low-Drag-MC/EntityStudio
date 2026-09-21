@@ -139,6 +139,19 @@ MUTATIONS = [
      "        if (Math.abs(slack) <= leashDegrees) {\n            return out;\n        }",
      "        if (true) {\n            return out;\n        }"),
 
+    # --- a turn generator an author DREW, and the values they typed into it ---
+    ("*TurnGeneratorTest*",
+     "the values an author typed are not written down",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/GraphTurnGenerator.java",
+     "        StringBuilder out = new StringBuilder().append(values.size());",
+     "        StringBuilder out = new StringBuilder().append(0);"),
+
+    ("*TurnGeneratorTest*",
+     "the graph reference is split on its spaces",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/GraphTurnGenerator.java",
+     "        graphRef = read >= fields.length ? \"\"\n                : String.join(\" \", java.util.Arrays.copyOfRange(fields, read, fields.length));",
+     "        graphRef = read >= fields.length ? \"\" : fields[read];"),
+
     ("*MoveInputGateTest*",
      "a switched-off controller still answers for the body",
      CONTROLLER,
@@ -154,6 +167,18 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/control/PlayerInputComponent.java",
      "        turnWithoutAController(yaw, pitch);\n    }",
      "    }"),
+
+    # ⭐ The drawn leash really is the leash: drop the term that IS the leash and the comparison
+    # against the written generator has to notice.
+    ("the drawn leash loses the term that makes it a leash",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/LeashTurnExample.java",
+     "        GraphAuthoring.wire(model, total, \"out\", perSecond, \"a\");",
+     "        GraphAuthoring.wire(model, turn, \"out\", perSecond, \"a\");"),
+
+    ("an authored value never reaches the graph's parameter block",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/GraphTurnGenerator.java",
+     "                if (authored != null && parameter.slot() < parameters.length) {",
+     "                if (false) {"),
 
     ("the look lock is checked when the turn is applied rather than when it is asked for",
      CONTROLLER,

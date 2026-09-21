@@ -46,9 +46,52 @@ public class GraphTurnGenerator extends TurnGenerator {
 
     public static final String ID = "es:graph";
 
-    /** Which graph, by the reference its side's library resolves. */
+    /**
+     * Which graph, by the reference its side's library resolves.
+     *
+     * <p>⚠️ <b>A plain string, and the Inspector must not draw it as one.</b> An asset picker lives
+     * in {@code runtime}, and {@code ArchitectureGuardTest.theReplayedSimulationIsPure} forbids
+     * {@code core/movement} from naming anything outside itself — so the row is drawn on the other
+     * side of that line ({@code TurnGeneratorRows}), the same split every other drawing of a
+     * replayed type makes. It was a bare text box for one commit, which meant an author had to type
+     * {@code file(./ldlib2/…/Turn.es_move_graph.nbt)} from memory.
+     */
     @Configurable(name = "es.movement.turn.graph", tips = "es.movement.turn.graph.tip")
     public String graphRef = "";
+
+    /**
+     * <b>What the author filled in for the graph's declared variables</b>, by name.
+     *
+     * <p>A graph declares its parameters ({@code MoveGraphDocument.Var}) and every activation gets a
+     * block of them. A layered move's come from the {@code Queue Layered Move} node's pins; a turn
+     * generator has no caller to ask, so they come from here — and without them the graph runs on
+     * its authored defaults forever, which makes "a leash of 50" a number only its author can
+     * change.
+     *
+     * <p>⚠️ <b>By name, not by slot.</b> Slots move when a graph gains or loses a variable, and this
+     * value is persisted in a prefab that outlives the graph's editing. A name that no longer exists
+     * is dropped on bind, which is the same forgiving rule the readings follow.
+     *
+     * <p>⚠️⚠️ Not {@code @Configurable}: the rows are one per declared variable of whichever graph
+     * is referenced, which no annotation can describe. {@code TurnGeneratorRows} builds them.
+     */
+    private final java.util.LinkedHashMap<String, Float> values = new java.util.LinkedHashMap<>();
+
+    /** The value authored for {@code name}, or the graph's own default when nothing was. */
+    public float value(String name, float fallback) {
+        Float authored = values.get(name);
+        return authored == null ? fallback : authored;
+    }
+
+    /** Sets one, or clears it back to the graph's default with a null. */
+    public void setValue(String name, @Nullable Float authored) {
+        if (authored == null) {
+            values.remove(name);
+        } else {
+            values.put(name, authored);
+        }
+        boundRef = "";   // re-bind, so the next tick loads the block again
+    }
 
     private static final float[] EMPTY = new float[0];
 
@@ -126,29 +169,66 @@ public class GraphTurnGenerator extends TurnGenerator {
             parameters = bound.newParameters();
             carried = bound.newState();
             results = new float[MoveGraphResult.SIZE + carried.length];
+            // ⚠️ Over the graph's own defaults, and only where an author actually said something —
+            // so a variable added to the graph after this was authored takes the value its author
+            // gave it, rather than a zero from a block nobody filled.
+            for (CompiledMoveGraph.Parameter parameter : bound.parameters()) {
+                Float authored = values.get(parameter.name());
+                if (authored != null && parameter.slot() < parameters.length) {
+                    parameters[parameter.slot()] = authored;
+                }
+            }
         }
         return bound;
     }
 
     /**
-     * ⚠️ The reference is the only field, and it is written last and read whole, because an asset
-     * reference is an arbitrary string — {@code file(./ldlib2/.../Turn.es_move_graph.nbt)} — and
-     * splitting it on spaces would cut a path that happened to contain one.
+     * {@code <count> <name> <value> … <ref>}.
+     *
+     * <p>⚠️ <b>The reference is written LAST and read whole</b>, because an asset reference is an
+     * arbitrary string — {@code file(./ldlib2/.../Turn.es_move_graph.nbt)} — and splitting it on
+     * spaces would cut a path that happened to contain one. Everything of known length therefore
+     * has to come before it, which is what the count is for. Variable names cannot contain a space;
+     * they are identifiers an author types into a declaration row.
      */
     @Override
     protected String writeFields() {
-        return graphRef;
+        StringBuilder out = new StringBuilder().append(values.size());
+        for (java.util.Map.Entry<String, Float> entry : values.entrySet()) {
+            out.append(' ').append(entry.getKey()).append(' ').append(entry.getValue());
+        }
+        return out.append(' ').append(graphRef).toString();
     }
 
     @Override
     protected void readFields(String[] fields) {
-        graphRef = fields.length == 0 ? "" : String.join(" ", fields);
+        values.clear();
+        if (fields.length == 0) {
+            graphRef = "";
+            return;
+        }
+        int count;
+        try {
+            count = Integer.parseInt(fields[0]);
+        } catch (NumberFormatException malformed) {
+            // ⚠️ Written before the count existed: the whole thing was the reference. Reading it
+            // that way keeps every prefab authored in that window working, and costs one branch.
+            graphRef = String.join(" ", fields);
+            return;
+        }
+        int read = 1;
+        for (int i = 0; i < count && read + 1 < fields.length; i++, read += 2) {
+            values.put(fields[read], floatAt(fields, read + 1, 0f));
+        }
+        graphRef = read >= fields.length ? ""
+                : String.join(" ", java.util.Arrays.copyOfRange(fields, read, fields.length));
     }
 
     @Override
     public TurnGenerator copy() {
         GraphTurnGenerator copy = new GraphTurnGenerator();
         copy.graphRef = graphRef;
+        copy.values.putAll(values);
         return copy;
     }
 }

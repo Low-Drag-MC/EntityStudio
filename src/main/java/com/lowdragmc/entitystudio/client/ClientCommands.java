@@ -144,7 +144,8 @@ public class ClientCommands {
                 .then(createLiteral("withered").executes(context -> install(context.getSource(), Which.WITHERED)))
                 .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)))
                 .then(createLiteral("skirt").executes(context -> install(context.getSource(), Which.SKIRT)))
-                .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)));
+                .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)))
+                .then(createLiteral("leash").executes(context -> install(context.getSource(), Which.LEASH_TURN)));
     }
 
     /**
@@ -171,7 +172,12 @@ public class ClientCommands {
          * The worked movement graph — see {@link KnockUpExample}. ⚠️ The only one that builds no
          * prefab at all: it writes a graph into the library for a person to open and read.
          */
-        KNOCK_UP
+        KNOCK_UP,
+        /**
+         * The worked <b>turn</b> graph — see {@link com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample}.
+         * Also builds no prefab: it writes a graph a Walking mode's Turn Generator can be pointed at.
+         */
+        LEASH_TURN
     }
 
     private static int install(CommandSourceStack source, Which which) {
@@ -190,6 +196,25 @@ public class ClientCommands {
                 source.sendSystemMessage(Component.literal(
                         "[es] ⚠️ nothing queues it yet — a graph runs when something asks for it, "
                                 + "and the node that does is not built. For now it is to read and edit"));
+                return 1;
+            }
+            // ⚠️ Same shape, and this one IS reachable from an author's prefab: point a Walking
+            // mode's Turn Generator at it (Inspector -> Character Movement -> es:walking -> Turn
+            // Generator -> Graph), and the drawing becomes how that body turns.
+            if (which == Which.LEASH_TURN) {
+                String graph = com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample
+                        .install("LeashTurn");
+                source.sendSystemMessage(Component.literal("[es] built " + graph));
+                source.sendSystemMessage(Component.literal(
+                        "[es] it is vanilla's turning, drawn: the body follows what it is asked to "
+                                + "face at Heading Rate, and is dragged along whenever the camera "
+                                + "gets more than Leash degrees ahead of it. Both are exposed "
+                                + "variables"));
+                source.sendSystemMessage(Component.literal(
+                        "[es] to use it: Inspector -> Character Movement -> es:walking -> Turn "
+                                + "Generator -> Graph, pick this asset, and its two variables "
+                                + "appear as rows under it. 'Leashed To Look' is the same rule "
+                                + "written in Java, for comparison"));
                 return 1;
             }
             String prefab;

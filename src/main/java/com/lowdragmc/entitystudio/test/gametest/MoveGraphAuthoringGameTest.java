@@ -884,4 +884,94 @@ public final class MoveGraphAuthoringGameTest {
         assertEq(helper, "exactly one Proposed Move, placed for the author", 1L, proposals);
         helper.succeed();
     }
+
+    /**
+     * ⭐⭐⭐ <b>A turning rule somebody drew gives the same answers as the one somebody wrote.</b>
+     *
+     * <p>{@code LeashTurnExample} reproduces {@code LeashedTurnGenerator} out of nodes, and this
+     * runs the two side by side over the cases that distinguish a leash from a rate: inside the
+     * leash, dragged past it, dragged the other way, and a rate that reaches inside on its own.
+     *
+     * <p>⚠️ It is a comparison rather than four expected numbers on purpose. The question the pair
+     * exists to answer is <b>"is the graph route real"</b> — that an author who cannot write Java
+     * can express the same rule — and a drawing that merely produced <i>some</i> plausible turn
+     * would pass a table of its own numbers forever.
+     *
+     * <p>⚠️⚠️ The {@code LOOK} flag is set throughout, because the drawing cannot test it (a
+     * movement graph has {@code flags} as a number and no node that reads a bit in it). Without
+     * that the two differ for an unsteered body, and the example says so in as many words.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theDrawnLeashAgreesWithTheWrittenOne(GameTestHelper helper) {
+        CompileReport report = new CompileReport();
+        CompiledMoveGraph drawn = com.lowdragmc.entitystudio.gui.editor.example.LeashTurnExample
+                .graph(50f, 500f).compile("es:test/leash", report);
+        assertTrue(helper, "the drawing compiled: " + report.errors(), drawn != null);
+        assertEq(helper, "its two variables are exposed", 2, drawn.parameterCount());
+
+        var byHand = new com.lowdragmc.entitystudio.core.movement.turn.LeashedTurnGenerator();
+        byHand.leashDegrees = 50f;
+        byHand.headingRate = 500f;
+        var graphed = new com.lowdragmc.entitystudio.core.movement.turn.GraphTurnGenerator();
+        graphed.graphRef = "es:test/leash";
+
+        MoveEnv env = new MoveEnv();
+        env.moveGraphs = ref -> drawn;
+        MoveSettings settings = new MoveSettings();
+        ProposedMove proposed = new ProposedMove();
+
+        // body yaw, where the camera looks, where the mode wants it to face
+        float[][] cases = {
+                {0f, 40f, 0f},        // inside the leash: nothing drags it
+                {0f, 90f, 0f},        // past it: dragged to the edge
+                {0f, -90f, 0f},       // and the other way round
+                {0f, 60f, 60f},       // the rate gets inside on its own this tick
+                {170f, -170f, 170f},  // across the wrap, which is where sign errors live
+        };
+        for (float[] sample : cases) {
+            MoveState state = new MoveState();
+            state.yaw = sample[0];
+            MoveInput input = new MoveInput();
+            input.dt = 0.05f;
+            input.controlYaw = sample[1];
+            input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+
+            float written = byHand.getTurn(sample[2], 0f, 0f, state, input, env, settings,
+                    input.dt, proposed, new org.joml.Vector3f()).y;
+            float graphedTurn = graphed.getTurn(sample[2], 0f, 0f, state, input, env, settings,
+                    input.dt, proposed, new org.joml.Vector3f()).y;
+            assertEq(helper, "yaw " + sample[0] + ", camera " + sample[1] + ", target " + sample[2],
+                    written, graphedTurn, 1e-2f);
+        }
+
+        // ⚠️ and the cases are not all the same answer, or agreeing would mean nothing
+        MoveState still = new MoveState();
+        MoveInput look = new MoveInput();
+        look.dt = 0.05f;
+        look.controlYaw = 90f;
+        look.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        assertTrue(helper, "a body past the leash is really dragged",
+                Math.abs(graphed.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed,
+                        new org.joml.Vector3f()).y) > 100f);
+        look.controlYaw = 40f;
+        assertEq(helper, "and one inside it is not", 0f,
+                graphed.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed,
+                        new org.joml.Vector3f()).y, 1e-2f);
+
+        // ⭐⭐⭐ And the values an AUTHOR typed on the generator's own rows beat the graph's
+        // defaults — which is the whole difference between a blueprint turn generator and a
+        // hard-coded one. Tightening the leash to 10 has to drag a body the 50 left alone.
+        graphed.setValue("leash", 10f);
+        byHand.leashDegrees = 10f;
+        look.controlYaw = 40f;
+        float tightened = graphed.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt,
+                proposed, new org.joml.Vector3f()).y;
+        assertTrue(helper, "the author's 10 is in force, not the drawing's 50; got " + tightened,
+                Math.abs(tightened) > 100f);
+        assertEq(helper, "and it still agrees with the written one at the new setting",
+                byHand.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt, proposed,
+                        new org.joml.Vector3f()).y, tightened, 1e-2f);
+        helper.succeed();
+    }
 }
