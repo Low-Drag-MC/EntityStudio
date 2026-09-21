@@ -962,7 +962,7 @@ public final class MoveGraphAuthoringGameTest {
         // ⭐⭐⭐ And the values an AUTHOR typed on the generator's own rows beat the graph's
         // defaults — which is the whole difference between a blueprint turn generator and a
         // hard-coded one. Tightening the leash to 10 has to drag a body the 50 left alone.
-        graphed.setValue("leash", 10f);
+        graphed.setValue("leash", 0, 1, 10f);
         byHand.leashDegrees = 10f;
         look.controlYaw = 40f;
         float tightened = graphed.getTurn(0f, 0f, 0f, still, look, env, settings, look.dt,

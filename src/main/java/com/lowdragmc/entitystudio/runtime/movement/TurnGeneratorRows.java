@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
 import com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -117,6 +118,14 @@ final class TurnGeneratorRows {
      *       — so drawing another graph changes the rows with no edit here.</li>
      * </ul>
      *
+     * <p>⭐⭐⭐ Through {@link VarTypeRows}, which is what the animation blueprint's own variable
+     * panel uses. ⚠️⚠️ The first version of this hand-rolled a {@code NumberConfigurator} per
+     * variable, which is the <b>fourth</b> time a panel picked its own widget and exactly what that
+     * class was written to stop: a {@code bool} parameter drew as a number box, and a {@code vector}
+     * one was editable in its X and silently unreachable in its Y and Z. Asking the type produces
+     * the right rows for a type nobody here has heard of, which is the point of types being a
+     * registry.
+     *
      * <p>⚠️ An unresolved reference draws the picker and nothing else, which is the honest state: it
      * is not "a graph with no variables", it is a graph this side has not got.
      */
@@ -127,13 +136,25 @@ final class TurnGeneratorRows {
         if (graph == null) {
             return;
         }
-        float[] defaults = graph.newParameters();
+        float[] block = graph.newParameters();
         for (CompiledMoveGraph.Parameter parameter : graph.parameters()) {
             String name = parameter.name();
-            float authored = parameter.slot() < defaults.length ? defaults[parameter.slot()] : 0f;
-            rows.addConfigurator(new NumberConfigurator(name,
-                    () -> drawn.value(name, authored), value -> drawn.setValue(name, value.floatValue()),
-                    authored, false));
+            int width = parameter.type().width();
+            float[] defaults = new float[width];
+            for (int c = 0; c < width && parameter.slot() + c < block.length; c++) {
+                defaults[c] = block[parameter.slot() + c];
+            }
+            VarTypeRows.build(rows, name, parameter.type(), new VarTypeRows.Access() {
+                @Override
+                public float get(int component) {
+                    return drawn.value(name, component, defaults[component]);
+                }
+
+                @Override
+                public void set(int component, float value) {
+                    drawn.setValue(name, component, width, value);
+                }
+            }, defaults, false);
         }
     }
 

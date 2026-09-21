@@ -73,26 +73,41 @@ public class GraphTurnGenerator extends TurnGenerator {
      * is dropped on bind, which is the same forgiving rule the readings follow.
      *
      * <p>⚠️⚠️ Not {@code @Configurable}: the rows are one per declared variable of whichever graph
-     * is referenced, which no annotation can describe. {@code TurnGeneratorRows} builds them.
+     * is referenced, which no annotation can describe. {@code TurnGeneratorRows} builds them from
+     * {@code VarTypeRows}, which is the same builder the animation blueprint's variables use.
+     *
+     * <p>⚠️⚠️⚠️ <b>A value is an array, not a float.</b> A graph variable is a {@code VarType} and
+     * a vector one is three consecutive slots — held as a single float this was editable in its
+     * first component and unreachable in the other two, which is the exact failure {@code VarTypeRows}
+     * was written to stop happening a fourth time.
      */
-    private final java.util.LinkedHashMap<String, Float> values = new java.util.LinkedHashMap<>();
+    private final java.util.LinkedHashMap<String, float[]> values = new java.util.LinkedHashMap<>();
 
-    /** The value authored for {@code name}, or the graph's own default when nothing was. */
-    public float value(String name, float fallback) {
-        Float authored = values.get(name);
-        return authored == null ? fallback : authored;
+    /** One component of the value authored for {@code name}, or {@code fallback} when nothing was. */
+    public float value(String name, int component, float fallback) {
+        float[] authored = values.get(name);
+        return authored == null || component < 0 || component >= authored.length
+                ? fallback : authored[component];
     }
 
     /**
-     * Sets one.
+     * Sets one component, growing the entry to {@code width} the first time.
      *
-     * <p>⚠️ There is no "clear it back to the graph's default": the row that writes this is a
-     * number box, so it always has a number to write, and an overload nothing could call would be
-     * an escape hatch that only reads like one. A value equal to the graph's own default has the
-     * same effect as never having set it.
+     * <p>⚠️ There is no "clear it back to the graph's default": the rows that write this are a
+     * number box and a checkbox, which always have a value to write, and an overload nothing could
+     * call would be an escape hatch that only reads like one. A value equal to the graph's own
+     * default has the same effect as never having set it.
      */
-    public void setValue(String name, float authored) {
-        values.put(name, authored);
+    public void setValue(String name, int component, int width, float authored) {
+        if (component < 0 || component >= width) {
+            return;
+        }
+        float[] held = values.computeIfAbsent(name, key -> new float[width]);
+        if (held.length < width) {
+            held = java.util.Arrays.copyOf(held, width);
+            values.put(name, held);
+        }
+        held[component] = authored;
         valuesEdited = true;   // so the next tick refills the parameter block
     }
 
@@ -188,9 +203,13 @@ public class GraphTurnGenerator extends TurnGenerator {
             // gave it, rather than a zero from a block nobody filled.
             parameters = resolved.newParameters();
             for (CompiledMoveGraph.Parameter parameter : resolved.parameters()) {
-                Float authored = values.get(parameter.name());
-                if (authored != null && parameter.slot() < parameters.length) {
-                    parameters[parameter.slot()] = authored;
+                float[] authored = values.get(parameter.name());
+                if (authored == null) {
+                    continue;
+                }
+                int width = Math.min(parameter.type().width(), authored.length);
+                for (int c = 0; c < width && parameter.slot() + c < parameters.length; c++) {
+                    parameters[parameter.slot() + c] = authored[c];
                 }
             }
             valuesEdited = false;
@@ -200,12 +219,12 @@ public class GraphTurnGenerator extends TurnGenerator {
     }
 
     /**
-     * {@code <count> <name> <value> … <ref>}.
+     * {@code <count> (<name> <width> <value>…)* <ref>}.
      *
      * <p>⚠️ <b>The reference is written LAST and read whole</b>, because an asset reference is an
      * arbitrary string — {@code file(./ldlib2/.../Turn.es_move_graph.nbt)} — and splitting it on
      * spaces would cut a path that happened to contain one. Everything of known length therefore
-     * has to come before it, which is what the count is for.
+     * has to come before it, which is what the count and the per-entry width are for.
      *
      * <p>⚠️⚠️ And the <b>names are escaped</b>, because nothing stops an author calling a graph
      * variable {@code hang time}. One space in a name misaligns every field after it and the
@@ -215,8 +234,12 @@ public class GraphTurnGenerator extends TurnGenerator {
     @Override
     protected String writeFields() {
         StringBuilder out = new StringBuilder().append(values.size());
-        for (java.util.Map.Entry<String, Float> entry : values.entrySet()) {
-            out.append(' ').append(escape(entry.getKey())).append(' ').append(entry.getValue());
+        for (java.util.Map.Entry<String, float[]> entry : values.entrySet()) {
+            float[] held = entry.getValue();
+            out.append(' ').append(escape(entry.getKey())).append(' ').append(held.length);
+            for (float component : held) {
+                out.append(' ').append(component);
+            }
         }
         return out.append(' ').append(graphRef).toString();
     }
@@ -247,8 +270,21 @@ public class GraphTurnGenerator extends TurnGenerator {
             return;
         }
         int read = 1;
-        for (int i = 0; i < count && read + 1 < fields.length; i++, read += 2) {
-            values.put(unescape(fields[read]), floatAt(fields, read + 1, 0f));
+        for (int i = 0; i < count && read + 1 < fields.length; i++) {
+            String name = unescape(fields[read]);
+            // ⚠️ A width that will not parse, or one that runs off the end, stops the loop rather
+            // than reading the reference as numbers: a malformed entry loses the values, and losing
+            // the reference as well would lose the graph.
+            int width = (int) floatAt(fields, read + 1, -1f);
+            if (width < 0 || read + 2 + width > fields.length) {
+                break;
+            }
+            float[] held = new float[width];
+            for (int c = 0; c < width; c++) {
+                held[c] = floatAt(fields, read + 2 + c, 0f);
+            }
+            values.put(name, held);
+            read += 2 + width;
         }
         graphRef = read >= fields.length ? ""
                 : String.join(" ", java.util.Arrays.copyOfRange(fields, read, fields.length));
@@ -258,7 +294,7 @@ public class GraphTurnGenerator extends TurnGenerator {
     public TurnGenerator copy() {
         GraphTurnGenerator copy = new GraphTurnGenerator();
         copy.graphRef = graphRef;
-        copy.values.putAll(values);
+        values.forEach((name, held) -> copy.values.put(name, held.clone()));
         return copy;
     }
 }

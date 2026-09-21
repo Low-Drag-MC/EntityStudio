@@ -172,6 +172,12 @@ MUTATIONS = [
      "        StringBuilder out = new StringBuilder().append(0);"),
 
     ("*TurnGeneratorTest*",
+     "a vector variable is stored as one number instead of its components",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/GraphTurnGenerator.java",
+     "            out.append(' ').append(escape(entry.getKey())).append(' ').append(held.length);\n            for (float component : held) {\n                out.append(' ').append(component);\n            }",
+     "            out.append(' ').append(escape(entry.getKey())).append(\" 1 \").append(held[0]);"),
+
+    ("*TurnGeneratorTest*",
      "a variable name with a space in it is written raw",
      "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/GraphTurnGenerator.java",
      "        return name.replace(\"%\", \"%25\").replace(\" \", \"%20\");",
@@ -208,8 +214,8 @@ GAMETEST_MUTATIONS = [
 
     ("an authored value never reaches the graph's parameter block",
      "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/GraphTurnGenerator.java",
-     "                if (authored != null && parameter.slot() < parameters.length) {",
-     "                if (false) {"),
+     "                if (authored == null) {\n                    continue;\n                }",
+     "                if (true) {\n                    continue;\n                }"),
 
     ("the look lock is checked when the turn is applied rather than when it is asked for",
      CONTROLLER,

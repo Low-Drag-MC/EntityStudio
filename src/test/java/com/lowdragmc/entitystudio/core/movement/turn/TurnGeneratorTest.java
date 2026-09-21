@@ -353,16 +353,24 @@ class TurnGeneratorTest {
     void aGraphGeneratorRemembersTheValuesAnAuthorTypedInAndTheRefTheyPointedAt() {
         GraphTurnGenerator drawn = new GraphTurnGenerator();
         drawn.graphRef = "file(./ldlib2/move graph/Leash.nbt)";
-        drawn.setValue("leash", 30f);
-        drawn.setValue("heading_rate", 250f);
+        drawn.setValue("leash", 0, 1, 30f);
+        drawn.setValue("heading_rate", 0, 1, 250f);
+        // ⚠️ a vector variable, whose three components are what the single-float version of this
+        // could hold exactly one of
+        drawn.setValue("push", 0, 3, 1f);
+        drawn.setValue("push", 1, 3, 2f);
+        drawn.setValue("push", 2, 3, 3f);
 
         GraphTurnGenerator read = (GraphTurnGenerator) TurnGenerators.parse(drawn.write());
         assertNotNull(read);
         assertEquals("file(./ldlib2/move graph/Leash.nbt)", read.graphRef,
                 "the whole tail, spaces and all");
-        assertEquals(30f, read.value("leash", 999f), EPS);
-        assertEquals(250f, read.value("heading_rate", 999f), EPS);
-        assertEquals(999f, read.value("never_authored", 999f), EPS,
+        assertEquals(30f, read.value("leash", 0, 999f), EPS);
+        assertEquals(250f, read.value("heading_rate", 0, 999f), EPS);
+        assertEquals(1f, read.value("push", 0, 999f), EPS);
+        assertEquals(2f, read.value("push", 1, 999f), EPS);
+        assertEquals(3f, read.value("push", 2, 999f), EPS);
+        assertEquals(999f, read.value("never_authored", 0, 999f), EPS,
                 "and a name nobody set falls back to the graph's own default");
     }
 
@@ -375,14 +383,14 @@ class TurnGeneratorTest {
     void aVariableNameWithASpaceInItSurvivesTheRoundTrip() {
         GraphTurnGenerator drawn = new GraphTurnGenerator();
         drawn.graphRef = "file(./graphs/Turn.nbt)";
-        drawn.setValue("hang time", 0.75f);
-        drawn.setValue("100% power", 2f);
+        drawn.setValue("hang time", 0, 1, 0.75f);
+        drawn.setValue("100% power", 0, 1, 2f);
 
         GraphTurnGenerator read = (GraphTurnGenerator) TurnGenerators.parse(drawn.write());
         assertNotNull(read);
         assertEquals("file(./graphs/Turn.nbt)", read.graphRef, "the reference is still whole");
-        assertEquals(0.75f, read.value("hang time", 999f), EPS);
-        assertEquals(2f, read.value("100% power", 999f), EPS);
+        assertEquals(0.75f, read.value("hang time", 0, 999f), EPS);
+        assertEquals(2f, read.value("100% power", 0, 999f), EPS);
     }
 
     /** ⚠️ A reference saved before values existed is still a reference, not a count. */
