@@ -60,6 +60,7 @@ EXECUTIONS = "src/main/java/com/lowdragmc/entitystudio/core/effects/Executions.j
 BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaDamageBridge.java"
 ATTR_BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaAttributeBridge.java"
 PLAIN_TARGET = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyTarget.java"
+PLAIN_EFFECTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyEffects.java"
 
 AGG_SUITE = "*AggregatorTest*"
 ATTR_SUITE = "*AttributeContainerTest*"
@@ -552,6 +553,12 @@ GAMETEST_MUTATIONS = [
      ACTIVATION,
      "            for (AbilityTask task : running) {\n                task.cancel();\n            }",
      "            running.clear();"),
+    # ⚠️ The direction of the pair. For a round only the "added" arm had a caller and this would have
+    # survived: three tests built the added node and nothing built the removed one.
+    ("Wait Gameplay Tag Removed waits for the tag to ARRIVE, so it fires on the wrong edge",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsAbilityTaskNodes.java",
+     "            awaitTag(ctx, optionValue(TAG_OPTION, String.class, \"\"), \"removed\", false,",
+     "            awaitTag(ctx, optionValue(TAG_OPTION, String.class, \"\"), \"removed\", true,"),
     # the other half: a wait that never registers is a graph that stops dead at the node
     ("a started task is never registered, so the wait hangs and the ability never continues",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsAbilityTasks.java",
@@ -589,9 +596,7 @@ GAMETEST_MUTATIONS = [
     # it makes an area attack look broken the first time it is used on a crowd of zombies.
     ("an area attack passes over everything that has no ability system",
      ASC,
-     "            var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(actor, hostEntity());\n"
-     "            if (plain != null) {",
-     "            var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(actor, hostEntity());\n"
+     "            if (plain != null && plain.apply(spec, sourceId)) {",
      "            if (plain == null) {"),
     # ⚠️⚠️ "an area attack resolves on a client too" is NOT an entry here, and the reason is worth
     # writing down rather than leaving as an absence: every GameTest runs on a server, so
@@ -1001,10 +1006,10 @@ GAMETEST_MUTATIONS = [
      "                    .isOurComputedHit(container.getSource())) {\n"
      "                standDown(container);\n            }",
      "            { }"),
-    ("a lasting effect on a plain body is applied to an object that is about to be thrown away",
-     PLAIN_TARGET,
-     "        if (spec.def().duration().lasts()) {",
-     "        if (false) {"),
+    # ⚠️ "a lasting effect on a plain body is applied to an object that is about to be thrown away"
+    # was here, and it is gone rather than re-anchored: it asserted that such an effect was REFUSED,
+    # which is the behaviour PlainBodyEffects replaced. Its successors are in the plain-body block
+    # at the end of this table.
 
     # ---- a swing that applies a gameplay effect (doc 33 §21) ----------------------------------
     # ⚠️ Every one of these leaves the swing swinging. The window still opens, the sweep still finds
@@ -1272,11 +1277,45 @@ GAMETEST_MUTATIONS = [
      ASC,
      "        if (isAuthority() && effects.tick(deltaSeconds)) {",
      "        if (isAuthority() && effects.tick(deltaSeconds) && false) {"),
+    # ---- lasting effects on bodies with no ability system (doc 33 §30) ----
+    # ⭐⭐⭐ The whole feature. For one round this branch refused the spec and warned, which meant a
+    # damage-over-time authored here worked on authored characters and did nothing to any mob.
+    ("a lasting effect on a plain body is refused again, so no mob can be poisoned",
+     PLAIN_TARGET,
+     "        if (!parked && spec.def().duration().lasts()) {",
+     "        if (spec.def().duration().lasts()) {\n            if (parked) { return false; }"),
+    # ⚠️ The sweep that lets a finished one go. Survives on "the plague stopped biting" alone —
+    # only the entry count says the table is not growing for ever.
+    ("a parked body is never let go, so the table grows by one per poisoned mob for ever",
+     PLAIN_EFFECTS,
+     "            if (parked.holdsNothing()) {\n                it.remove();\n            }",
+     "            if (parked.holdsNothing() && false) {\n                it.remove();\n            }"),
+    ("a dead body keeps its entry, so the level holds every mob it ever poisoned",
+     PLAIN_EFFECTS,
+     "            if (!parked.isAlive()) {",
+     "            if (false) {"),
+    # ⚠️ The per-tick re-read. Nothing else needs it: writeBase and damage both re-seed health
+    # themselves, so only a change made by something ELSE in the world can notice.
+    ("a parked body goes on reading the numbers it had when the effect landed",
+     PLAIN_TARGET,
+     "    void tick(float seconds) {\n        reseed();",
+     "    void tick(float seconds) {"),
+    ("a parked body is never ticked, so a plague lands once and then stops",
+     PLAIN_EFFECTS,
+     "            parked.tick(ESUpdateList.TICK_SECONDS);",
+     "            if (parked == null) { parked.tick(ESUpdateList.TICK_SECONDS); }"),
+    # the tags half: an effect that grants one had nothing to hold it, and "has nothing" was true
+    ("a plain body cannot hold a tag, so nothing can ask whether that mob is plagued",
+     PLAIN_TARGET,
+     "        tags.updateCount(tag, count);",
+     "        { }"),
 ]
 
 
 EXAMPLE = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/GasExample.java"
 SWORD = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/SwordCharacterExample.java"
+WITHERED_GAS = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/WitheredGasExample.java"
+COLLISION_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionNodes.java"
 
 #:
 #: ⚠️ The world table. Everything above is about one link at a time; these are about the CHAIN —
@@ -1460,6 +1499,38 @@ UITEST_MUTATIONS = [
      SWORD,
      "        attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(damage));",
      "        attack.setPayload(CharacterExample.DAMAGE_KEY, String.valueOf(1f));"),
+
+    # ---- the ability layer on a real character (doc 33 §29) ----------------------------------
+    # ⚠️⚠️ The bug this scenario was written against and did not catch until it was made to: the
+    # area attacks hung their hit on a notify window, and the withered's heavy and skills montages
+    # carry no notifies at all — so the cleave and the plague silently never landed.
+    ("es_withered_gas",
+     "the area attacks hang their hit on a notify window their montage does not have",
+     WITHERED_GAS,
+     "        wire(model, play, \"onBlendedIn\", overlap, \"trigger\");",
+     "        wire(model, play, \"onNotifyBegin\", overlap, \"trigger\");"),
+    # ⚠️ The one-vs-crowd contrast, which is the only thing separating the strike from the cleave.
+    ("es_withered_gas",
+     "the single-target strike reaches as far as the plague, so it is a crowd attack too",
+     WITHERED_GAS,
+     "        setInputConstant(reach, \"radius\", STRIKE_REACH);",
+     "        setInputConstant(reach, \"radius\", PLAGUE_RADIUS);"),
+    # ⚠️⚠️ And the lasting-vs-instant contrast: without a period the plague grants its tag and takes
+    # nothing, which "the plague landed" alone would call a pass.
+    ("es_withered_gas",
+     "the plague does not tick, so it marks a body and never bites it",
+     WITHERED_GAS,
+     "        document.setPeriod(PLAGUE_PERIOD);",
+     "        document.setPeriod(0f);"),
+    # ⚠️⚠️⚠️ The half of the sphere query that finds ordinary mobs. Without it the node answers an
+    # empty list against every pig, zombie and villager in the game.
+    ("es_withered_gas",
+     "the sphere finds only bodies with volumes of ours, so no ordinary mob is ever in an area attack",
+     COLLISION_NODES,
+     "                for (var hit : plain) {\n"
+     "                    if (!found.contains(hit.entity())) {\n"
+     "                        found.add(hit.entity());\n                    }\n                }",
+     "                plain.clear();"),
 ]
 
 

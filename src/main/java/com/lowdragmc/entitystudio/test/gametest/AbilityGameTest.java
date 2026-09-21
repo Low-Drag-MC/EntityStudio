@@ -1645,6 +1645,33 @@ public class AbilityGameTest {
     }
 
     /**
+     * ⭐⭐ <b>The other half of the pair</b> — Unreal's {@code UAbilityTask_WaitGameplayTagRemoved},
+     * and the arm of {@link #waitTagGraph} that had no caller for a round: three tests passed
+     * {@code true} and the {@code false} branch was a node nothing built.
+     *
+     * <p>⚠️ The body is put INTO the state first. "Wait until it is over" on a body that was never
+     * in it is the already-satisfied case, which the test below covers for the other node — here
+     * that would make the wait fire at once and prove nothing about the removal.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityTaskWaitsForATagToLeave(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, waitTagGraph(false));
+        ticks(f.pig, 2);
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        assertTrue(helper, "it activates", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 3);
+        assertEq(helper, "and stops at the wait — the tag is still on the body", 0f, resumes(f), EPS);
+
+        f.system.removeLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 2);
+        assertEq(helper, "the tag leaving resumes the graph", 1f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ <b>A body already in the state being waited for answers now, not never.</b>
      *
      * <p>Unreal's task does the same, and the alternative is the failure an author cannot see: "wait
