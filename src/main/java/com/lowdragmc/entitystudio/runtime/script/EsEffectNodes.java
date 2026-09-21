@@ -453,6 +453,75 @@ public final class EsEffectNodes {
     }
 
     /**
+     * <b>Puts one effect on every body in a list</b> — Unreal's
+     * {@code FGameplayAbilityTargetData::ApplyGameplayEffectSpec}, and the node an area attack is
+     * made of (doc 33 §28).
+     *
+     * <p>Wire an {@code Overlap Collider}, an {@code Attack Sweep} or a {@code Trace} straight into
+     * it. What it replaces is a {@code For Each} around {@code Apply Effect}, which is the same
+     * thing written by hand and gets three things wrong on the way: the source ends up being
+     * whoever was last in the list, one spec is shared between victims so a snapshotted magnitude
+     * is the first victim's for all of them, and a body with no ability system is silently skipped
+     * rather than taking the hit through the meta channels.
+     *
+     * <p><b>This script's body is the source</b>, every time — an effect that scales with the
+     * attacker's numbers reads them from here. ⚠️ And it skips the attacker: an area attack
+     * centred on the caster that also hit the caster is the oldest bug in the genre.
+     *
+     * <p>⚠️ <b>Authority only.</b> {@code applied} reads 0 on a client, which is also what it reads
+     * when the sweep found nothing.
+     */
+    @NodeAttribute(name = "es_apply_effect_to_targets", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ApplyEffectToTargets extends AnnotatedNode {
+
+        @Override
+        protected void onDefineDynamicPorts(
+                com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext ctx) {
+            defineEffectPin(ctx);
+        }
+
+        @ExecInputPort
+        public TypeHandles.ExecutionFlow trigger;
+        @ExecOutputPort
+        public TypeHandles.ExecutionFlow next;
+        /** The bodies to put it on — an Overlap Collider's, a Trace's, a Sweep's. */
+        @InputPort
+        public java.util.List<net.minecraft.world.entity.Entity> targets;
+        @InputPort
+        public int level = 1;
+        /** How many bodies took it. */
+        @OutputPort
+        public int applied;
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public void execute(ExecContext ctx) {
+            AbilitySystemComponent system = systemOf(ctx, "Apply Effect To Targets");
+            java.util.List<net.minecraft.world.entity.Entity> list =
+                    ctx.getInput("targets", java.util.List.class, null);
+            Integer level = ctx.getInput("level", Integer.class, 1);
+            String ref = ctx.getInput(EFFECT_PIN, String.class, "");
+            int applied = 0;
+            if (system != null && list != null && !list.isEmpty() && ref != null && !ref.isEmpty()) {
+                // ⚠️ Through THIS script's library — the reference was typed into a graph on this
+                // prefab, so the asset is this prefab's. Same rule Apply Effect states, and the same
+                // bug it exists to make unwritable.
+                EffectDef effect = resolve(system, ref);
+                if (effect == null) {
+                    ESRpc.warnOnce("apply-to-targets-missing:" + ref,
+                            "Apply Effect To Targets found no effect at '{}'", ref);
+                } else {
+                    applied = system.applyEffectToTargets(
+                            com.lowdragmc.entitystudio.core.ability.TargetData.of(list),
+                            effect, level == null ? 1 : level);
+                }
+            }
+            ctx.setOutput("applied", applied);
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>Tells a body that something happened</b>, named by a tag — Unreal's
      * {@code SendGameplayEventToActor} (doc 33 §27).
      *

@@ -557,6 +557,26 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsAbilityTasks.java",
      "        if (task != null) {\n            activation.beginTask(id, task);\n        }",
      "        if (task == null) {\n            activation.beginTask(id, task);\n        }"),
+    # ---- target data / area attacks (doc 33 §28) ----
+    # ⭐ An area attack centred on the caster that also hits the caster is the oldest bug in the genre.
+    ("an area attack hits the body that cast it",
+     ASC,
+     "            if (actor == null || actor == hostEntity()) {",
+     "            if (actor == null) {"),
+    # ⚠️ A body with no ability system is almost everything a character fights in Minecraft. Skipping
+    # it makes an area attack look broken the first time it is used on a crowd of zombies.
+    ("an area attack passes over everything that has no ability system",
+     ASC,
+     "            var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(actor, hostEntity());\n"
+     "            if (plain != null) {",
+     "            var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(actor, hostEntity());\n"
+     "            if (plain == null) {"),
+    # ⚠️⚠️ "an area attack resolves on a client too" is NOT an entry here, and the reason is worth
+    # writing down rather than leaving as an absence: every GameTest runs on a server, so
+    # `!isAuthority()` is false in all of them and the mutation is a permanent survivor. Tried, and
+    # removed rather than kept as coverage that is not there. Reaching it needs a second process —
+    # an MP scenario — which the whole ability layer still lacks (doc 33 §11's own "not covered" list).
+
     # ---- gameplay events and triggers (doc 33 §27) ----
     # ⭐ The trigger is what makes an ability an ASSET: the sender names no ability.
     ("an event never starts the ability that declared a trigger for it",

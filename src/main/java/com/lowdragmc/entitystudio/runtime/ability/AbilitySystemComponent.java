@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.ability.TargetData;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
@@ -1758,6 +1759,60 @@ public class AbilitySystemComponent extends ESComponent
     public boolean applyEffectToSelf(EffectDef effect, int level) {
         return effect != null && applyEffect(new EffectSpec(effect, level, EffectContext.NONE, attributes)
                 .fromLibrary(this::resolveEffect, this::calculation), 0) >= 0;
+    }
+
+    /**
+     * <b>Puts one effect on everything the aim names</b> — Unreal's
+     * {@code FGameplayAbilityTargetData::ApplyGameplayEffectSpec}, and what makes an area attack a
+     * thing an author writes once (doc 33 §28).
+     *
+     * <p><b>This body is the source</b>, every time: an effect that scales with the attacker's
+     * numbers reads them from here, not from whoever receives it. That is the same rule
+     * {@code Apply Effect} states and the M2/M3a bug it exists to make unwritable — "who you hit
+     * decides whether your attack exists".
+     *
+     * <p>⚠️ <b>Authority only</b>, like every other way of applying one. Attributes are the
+     * server's, so an area attack resolved on a client would be a different set of numbers on two
+     * machines with nothing saying so.
+     *
+     * <p>⚠️⚠️ A body among the targets with <b>no ability system</b> still takes it, through
+     * {@code PlainBodyTarget} — exactly as a single hit reaches one. Almost nothing a character
+     * fights in Minecraft has an ability system, and an area attack that only worked against other
+     * authored characters would be a feature that looks broken the first time anybody uses it on a
+     * crowd of zombies.
+     *
+     * @return how many bodies it was applied to
+     */
+    public int applyEffectToTargets(TargetData targets, EffectDef effect, int level) {
+        if (targets == null || targets.isEmpty() || effect == null || !isAuthority()) {
+            return 0;
+        }
+        int applied = 0;
+        int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
+        for (Entity actor : targets.actors()) {
+            if (actor == null || actor == hostEntity()) {
+                continue;
+            }
+            // ⚠️ One spec PER TARGET, not one shared between them: a spec carries the magnitudes it
+            // was captured with and the set-by-caller values it was given, and an effect that
+            // snapshots the victim's armour would otherwise read the first victim's for all of them.
+            EffectSpec spec = new EffectSpec(effect, level,
+                    EffectContext.from(hostEntity(), actor), attributes)
+                    .fromLibrary(this::resolveEffect, this::calculation);
+            AbilitySystemComponent victim = AbilitySystems.of(actor);
+            if (victim != null) {
+                if (victim.applyEffect(spec, sourceId) >= 0) {
+                    applied++;
+                }
+                continue;
+            }
+            var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(actor, hostEntity());
+            if (plain != null) {
+                plain.apply(spec, sourceId);
+                applied++;
+            }
+        }
+        return applied;
     }
 
     // ---- replication: the replicated layer, as one field ----

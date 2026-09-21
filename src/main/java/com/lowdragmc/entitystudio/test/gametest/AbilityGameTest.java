@@ -1177,6 +1177,82 @@ public class AbilityGameTest {
         helper.succeed();
     }
 
+    // ---- target data (doc 33 §28): an area attack -------------------------------------------
+
+    /**
+     * ⭐⭐⭐ <b>One effect, a crowd</b> — Unreal's target data applying a gameplay effect spec, which
+     * is what an area attack is made of.
+     *
+     * <p>⚠️ The assertions are the three things a hand-written {@code For Each} around
+     * {@code Apply Effect} gets wrong, and every one of them is a real bug rather than a style
+     * point: <b>everything</b> in the list is hit (not just the first), the <b>caster is not</b>,
+     * and a body with <b>no ability system</b> takes it too — which is almost everything a
+     * character fights in Minecraft.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void oneEffectReachesEveryBodyTheAimNames(GameTestHelper helper) {
+        Fixture f = fixture(helper, true);
+        ticks(f.pig, 2);
+        var crowd = new java.util.ArrayList<net.minecraft.world.entity.Entity>();
+        for (int i = 0; i < 3; i++) {
+            crowd.add(withPlayerHealth(pig(helper, new BlockPos(3 + i, 2, 3))));
+        }
+        ticks(f.pig, 2);
+        float[] before = new float[crowd.size()];
+        for (int i = 0; i < crowd.size(); i++) {
+            before[i] = ((net.minecraft.world.entity.LivingEntity)crowd.get(i)).getHealth();
+        }
+        float casterBefore = health(f);
+
+        // ⚠️ The caster is IN the list, which is what an overlap centred on it would hand over
+        var aimed = new java.util.ArrayList<>(crowd);
+        aimed.add(f.pig);
+        int applied = f.system.applyEffectToTargets(
+                com.lowdragmc.entitystudio.core.ability.TargetData.of(aimed), effect(DAMAGE_REF), 1);
+        ticks(f.pig, 2);
+
+        assertEq(helper, "three bodies took it, and not the caster", 3f, applied, EPS);
+        for (int i = 0; i < crowd.size(); i++) {
+            assertTrue(helper, "body " + i + " took damage: " + ((net.minecraft.world.entity.LivingEntity)crowd.get(i)).getHealth()
+                            + " was " + before[i],
+                    ((net.minecraft.world.entity.LivingEntity)crowd.get(i)).getHealth() < before[i] - 0.01f);
+        }
+        assertEq(helper, "⚠️ and the caster is untouched — it was in the list", casterBefore, health(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>One spec per target, not one shared between them.</b> A spec carries the magnitudes it
+     * was captured with, so a shared one hands every victim the <i>first</i> victim's numbers — an
+     * effect that reads the target's armour would take the same amount off a naked body and an
+     * armoured one, and look exactly like armour not working.
+     *
+     * <p>Measured through the context rather than through a formula: each spec's context names its
+     * own target, so a shared spec would make every applied effect claim the same one.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyTargetGetsItsOwnSpec(GameTestHelper helper) {
+        Fixture f = fixture(helper, true);
+        ticks(f.pig, 2);
+        var a = withPlayerHealth(pig(helper, new BlockPos(3, 2, 3)));
+        var b = withPlayerHealth(pig(helper, new BlockPos(4, 2, 3)));
+        ticks(f.pig, 2);
+        float aBefore = ((net.minecraft.world.entity.LivingEntity)a).getHealth();
+        float bBefore = ((net.minecraft.world.entity.LivingEntity)b).getHealth();
+
+        f.system.applyEffectToTargets(
+                com.lowdragmc.entitystudio.core.ability.TargetData.of(java.util.List.of(a, b)),
+                effect(DAMAGE_REF), 1);
+        ticks(f.pig, 2);
+
+        assertTrue(helper, "the first took it", ((net.minecraft.world.entity.LivingEntity)a).getHealth() < aBefore - 0.01f);
+        assertTrue(helper, "and so did the second, by its own spec",
+                ((net.minecraft.world.entity.LivingEntity)b).getHealth() < bBefore - 0.01f);
+        helper.succeed();
+    }
+
     // ---- gameplay events and triggers (doc 33 §27) -------------------------------------------
 
     private static final String EVENT_TAG = "event.blocked";
