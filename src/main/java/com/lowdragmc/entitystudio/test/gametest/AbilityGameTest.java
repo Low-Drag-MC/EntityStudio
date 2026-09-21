@@ -1209,6 +1209,114 @@ public class AbilityGameTest {
     }
 
     /**
+     * {@code On Activate → Apply Effect(event mark)} and {@code On End → Apply Effect(end mark)},
+     * and it <b>does not end itself</b> — so that whether it is still running is a reading.
+     */
+    private static CompoundTag triggeredStateGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel mark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 0));
+        setInputConstant(mark, EsEffectNodes.EFFECT_PIN, EVENT_MARK_REF);
+        wire(model, activate, "next", mark, "trigger");
+        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 400));
+        NodeModel endMark = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(300, 400));
+        setInputConstant(endMark, EsEffectNodes.EFFECT_PIN, END_MARK_REF);
+        wire(model, ended, "next", endMark, "trigger");
+        // ⚠️ The wasCancelled branch, as abilityGraph has it — without it `cancellations()` reads 0
+        // whatever the ability was told, and an assertion about being cancelled could not fail.
+        NodeModel branch = addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 400));
+        wire(model, ended, "wasCancelled", branch, "cond");
+        wire(model, endMark, "next", branch, "in");
+        NodeModel cancelled = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(900, 400));
+        setInputConstant(cancelled, EsEffectNodes.EFFECT_PIN, CANCEL_MARK_REF);
+        wire(model, branch, "trueExec", cancelled, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static int grantTriggered(Fixture f, AbilityTrigger trigger) {
+        return f.system.grantAbility(new AbilityDef(SWING_REF, f.ability.graph(),
+                AbilitySettings.triggeredBy(trigger)), 1);
+    }
+
+    /**
+     * ⭐⭐ <b>{@code OWNED_TAG_ADDED}: the tag arriving starts it, and the tag leaving does NOT stop
+     * it.</b> Unreal's {@code MonitoredTagChanged} cancels only for the other kind.
+     *
+     * <p>"When I am set on fire, scream" is a thing that happens once and finishes on its own — an
+     * ability cancelled the moment the fire went out would be cut off mid-scream.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTagAddedTriggerStartsAnAbilityAndDoesNotEndIt(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, triggeredStateGraph());
+        ticks(f.pig, 2);
+        int handle = grantTriggered(f, AbilityTrigger.onTagAdded(WAITED_TAG));
+
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 2);
+        assertEq(helper, "the tag started it", 1f, resumes(f), EPS);
+        assertTrue(helper, "and it is running", f.system.ability(handle).isActive());
+
+        f.system.removeLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 2);
+        assertTrue(helper, "⚠️ the tag leaving did not end it", f.system.ability(handle).isActive());
+        assertEq(helper, "so On End has not run", 0f, ends(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>{@code OWNED_TAG_PRESENT}: the same start, and the tag leaving ends it.</b> For an
+     * ability that is a state rather than an act — while stunned, stand there.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTagPresentTriggerEndsTheAbilityWhenTheTagGoes(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, triggeredStateGraph());
+        ticks(f.pig, 2);
+        int handle = grantTriggered(f, AbilityTrigger.whileTagPresent(WAITED_TAG));
+
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 2);
+        assertEq(helper, "the tag started it", 1f, resumes(f), EPS);
+        assertTrue(helper, "and it is running", f.system.ability(handle).isActive());
+
+        f.system.removeLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 2);
+        assertTrue(helper, "⚠️ and the tag leaving ended it", !f.system.ability(handle).isActive());
+        assertEq(helper, "through On End, as a cancel", 1f, ends(f), EPS);
+        assertEq(helper, "which it was told about", 1f, cancellations(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A second stack is not the body becoming stunned again.</b> The trigger answers a
+     * crossing of zero, so refreshing a stacking effect does not restart the ability — which would
+     * show as an animation that starts over every time the stun is re-applied.
+     *
+     * <p>⚠️⚠️⚠️ <b>The ability here ENDS ITSELF, and that is the whole test.</b> Written with one
+     * that stays running, the second trigger is refused by "it is already active" and the assertion
+     * passes whether or not anything checks for a crossing of zero — measured, by widening the
+     * check and watching the test stay green. An ability that has finished is the only state in
+     * which the two answers differ.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void restackingTheTagDoesNotRetriggerTheAbility(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, markingGraph());
+        ticks(f.pig, 2);
+        grantTriggered(f, AbilityTrigger.onTagAdded(WAITED_TAG));
+
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        f.system.addLooseTag(GameplayTag.of(WAITED_TAG));
+        ticks(f.pig, 2);
+
+        assertEq(helper, "two of the same tag started it once", 1f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐⭐ <b>An ability starts because something happened, not because anything called it.</b>
      *
      * <p>Unreal's {@code EGameplayAbilityTriggerSource::GameplayEvent}. The ability declares the tag

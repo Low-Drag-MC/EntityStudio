@@ -450,6 +450,52 @@ public class AbilitySystemComponent extends ESComponent
                 }
             }
         }
+        if (significant) {
+            tagTriggeredAbilities(tag, newCombined);
+        }
+    }
+
+    /**
+     * <b>The abilities a tag starts, and the ones it stops</b> — Unreal's {@code MonitoredTagChanged}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2668-2693}), transcribed.
+     *
+     * <ul>
+     *   <li><b>The count went above zero</b> — try to activate, for <i>both</i> kinds of tag
+     *       trigger. The event the graph sees carries the count as its magnitude, which is Unreal's
+     *       {@code EventData.EventMagnitude = NewCount}.</li>
+     *   <li><b>The count reached zero</b> — cancel, and <b>only</b> for {@code OWNED_TAG_PRESENT}.
+     *       That is the whole difference between the two: "when I am set on fire, scream" finishes
+     *       on its own, "while stunned, stand there" ends when the stun does.</li>
+     * </ul>
+     *
+     * <p>⚠️ <b>Exact tag, not hierarchical</b> — Unreal compares {@code EventTag == Tag} here, unlike
+     * a gameplay event. It is the right reading: a trigger on {@code state.stunned} that also fired
+     * for {@code state.stunned.heavy} would activate twice for one stun, because both counts cross
+     * zero together.
+     *
+     * <p>⚠️⚠️ Only on a crossing of zero ({@code significant}), never on a restack. A second
+     * application of a stunning effect is not the body becoming stunned, and an ability that
+     * re-activated on it would restart its animation every time the stun was refreshed.
+     */
+    private void tagTriggeredAbilities(GameplayTag tag, int newCount) {
+        if (abilities.isEmpty()) {
+            return;
+        }
+        for (AbilitySpec spec : abilities.toArray(new AbilitySpec[0])) {
+            for (AbilityTrigger trigger : spec.def().settings().triggers()) {
+                if (trigger.source() == AbilityTrigger.Source.GAMEPLAY_EVENT
+                        || !trigger.tag().equals(tag)) {
+                    continue;
+                }
+                if (newCount > 0) {
+                    tryActivateAbility(spec.handle());
+                } else if (trigger.source() == AbilityTrigger.Source.OWNED_TAG_PRESENT
+                        && spec.isActive()) {
+                    endAbility(spec.handle(), true);
+                }
+                break;   // one answer per ability, however many of its triggers name this tag
+            }
+        }
     }
 
     // ---- the attribute layer ----
@@ -720,6 +766,16 @@ public class AbilitySystemComponent extends ESComponent
     public int grantAbility(AbilityDef ability, int level) {
         AbilitySpec spec = new AbilitySpec(nextHandle++, ability, level);
         abilities.add(spec);
+        // ⚠️⚠️⚠️ Unreal's OnGiveAbility registering its monitored tags, and it is load-bearing: the
+        // tag hooks are installed lazily, by whoever first asks to listen. An ability triggered by a
+        // tag is not a listener, so without this it depended on SOMETHING ELSE on the same body
+        // happening to want tag events — and answered nothing at all on a body where nothing did.
+        for (AbilityTrigger trigger : ability.settings().triggers()) {
+            if (trigger.source() != AbilityTrigger.Source.GAMEPLAY_EVENT) {
+                ensureHooks();
+                break;
+            }
+        }
         return spec.handle();
     }
 

@@ -577,6 +577,28 @@ GAMETEST_MUTATIONS = [
      "                registration.listener().onGameplayEvent(event);\n                answered++;",
      "                answered++;"),
 
+    # ⚠️⚠️ The hooks are installed lazily by whoever first asks to LISTEN, and a triggered ability is
+    # not a listener — without this it answered nothing on a body where nothing else wanted tag
+    # events. Shipped that way for as long as it took to run the tests once.
+    ("a tag-triggered ability only works on a body where something else happens to watch tags",
+     ASC,
+     "            if (trigger.source() != AbilityTrigger.Source.GAMEPLAY_EVENT) {\n"
+     "                ensureHooks();",
+     "            if (trigger.source() == AbilityTrigger.Source.GAMEPLAY_EVENT) {\n"
+     "                ensureHooks();"),
+    # ⭐⭐ THE difference between the two tag sources, and the one a reader gets wrong: only
+    # OWNED_TAG_PRESENT ends when the tag goes. Widening it cuts "when set on fire, scream" short.
+    ("a tag-added ability is cancelled when the tag goes, like a tag-present one",
+     ASC,
+     "                } else if (trigger.source() == AbilityTrigger.Source.OWNED_TAG_PRESENT\n"
+     "                        && spec.isActive()) {",
+     "                } else if (spec.isActive()) {"),
+    # ⚠️ Only on a crossing of zero: a restack is not the body becoming stunned again.
+    ("re-applying a stacking tag restarts the ability it triggers",
+     ASC,
+     "        if (significant) {\n            tagTriggeredAbilities(tag, newCombined);",
+     "        if (true) {\n            tagTriggeredAbilities(tag, newCombined);"),
+
     # ⭐ bStopWhenAbilityEnds: the montage belongs to the cast. ⚠️ Killable only because the test
     # asserts the MONTAGE, not the graph — the graph stops either way, since a resume onto an ended
     # activation is refused. Only the body still swinging tells the two apart.
