@@ -112,6 +112,9 @@ public final class ESEntityTicker {
         // a remote call held for a tree that never comes is aged out here, not left for good
         ESRpc.expirePending(event.getLevel().isClientSide);
         StudioProfiler.onLevelTick(event.getLevel().isClientSide, event.getLevel().getGameTime());
+        // ⚠️ Per level and not per entity: a mob carrying a poison is rare, and the per-entity path
+        // above is the one that exists to make an entity carrying nothing cost nothing.
+        com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects.tick(event.getLevel());
         // the other half of onEntityLeaveLevel, not a fallback for it: this is what ends the
         // entities of an unloading chunk, which are untracked before they are removed and so reach
         // that event while still alive. See ESLevelRuntime.prune.
@@ -137,6 +140,8 @@ public final class ESEntityTicker {
             // a window properly, and this is the backstop for one that somehow was not — see
             // OpenAttackWindows.unload, which is where the reasoning lives.
             com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.unload(level);
+            // and the poisons on that level's ordinary mobs: entity ids mean nothing once it is gone
+            com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects.unload(level);
         }
     }
 }

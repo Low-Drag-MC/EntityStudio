@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import com.lowdragmc.entitystudio.runtime.combat.HitPayload;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -47,6 +48,8 @@ public class HitEffectGameTest {
     private static final String STRIKE = "estest:hit_strike";
     private static final String IGNITE = "estest:hit_ignite";
     private static final String BURNING = "state.burning";
+    /** Lasting <i>and</i> periodic — what a plain body had no way to hold. */
+    private static final String PLAGUE = "estest:hit_plague";
     /** Damage plus a shove of its own. */
     private static final String SHOVE = "estest:hit_shove";
     /** Damage and explicitly no shove — a stab that plants them. */
@@ -86,6 +89,14 @@ public class HitEffectGameTest {
                 .build();
     }
 
+    /** Lasting and periodic: one health a second, the shape a plain body could not hold. */
+    private static EffectDef plague() {
+        return EffectDef.builder(PLAGUE).lasting(30f).every(1f, false)
+                .modifier(com.lowdragmc.entitystudio.core.effects.EffectModifier.of(
+                        AttributeSets.HEALTH, com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE, -1f))
+                .build();
+    }
+
     private record Fixture(net.minecraft.world.entity.Entity pig, AbilitySystemComponent system,
                            com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance tree) {
     }
@@ -96,6 +107,7 @@ public class HitEffectGameTest {
         var assets = withEffects(clipLibrary(ref -> null, ref -> null), ref -> switch (ref) {
             case STRIKE -> strike();
             case IGNITE -> ignite();
+            case PLAGUE -> plague();
             case SHOVE -> withShove(SHOVE, 1.2f);
             case PLANTED -> withShove(PLANTED, 0f);
             case CALLED_SHOVE -> calledShove();
@@ -262,14 +274,14 @@ public class HitEffectGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>A lasting effect on a plain body says so rather than vanishing.</b> There is nothing to
-     * hold it — the target object is gone when the hit is over — and silence would read as "the
-     * poison did not work" for ever.
+     * ⭐⭐⭐ <b>A lasting effect on a plain body parks and is held.</b> The per-hit target is thrown
+     * away with the hit, so for one round this was refused with a warning — which meant a
+     * damage-over-time authored in this system worked against authored characters and did nothing at
+     * all to every mob in the game. {@code PlainBodyEffects} is what holds it now.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aLastingEffectOnAPlainBodySaysSo(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.core.util.WarnOnce.forget();
+    public static void aLastingEffectOnAPlainBodyIsHeld(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
 
@@ -277,8 +289,126 @@ public class HitEffectGameTest {
                 Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
                 new HitPayload("Slash", IGNITE, Map.of()), "Slash", 1, 0, true, true));
 
-        assertTrue(helper, "it said so", com.lowdragmc.entitystudio.core.util.WarnOnce.said(
-                "plain-body-lasting-" + IGNITE));
+        var parked = PlainBodyEffects.of(plain);
+        assertTrue(helper, "the pig is carrying it", parked != null);
+        assertTrue(helper, "and it is burning", parked.ownedTags().hasTag(GameplayTag.of(BURNING)));
+        assertEq(helper, "one effect on it", 1, parked.active().size());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>And it goes when it is over</b>, taking its entry with it. A parked body that outlived
+     * its effects would be a mob permanently marked by a plague that has ended, and — because the
+     * table is static and keyed by level — a slow leak of every mob anything ever poisoned.
+     *
+     * <p>Thirty seconds of {@code IGNITE} is too long to sit through, so the clock is driven rather
+     * than waited on: {@link PlainBodyEffects#tick} is the same call the level tick makes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aParkedEffectLetsGoWhenItExpires(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
+
+        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
+                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
+                new HitPayload("Slash", IGNITE, Map.of()), "Slash", 1, 0, true, true));
+        assertTrue(helper, "parked", PlainBodyEffects.of(plain) != null);
+
+        // 30 s at a twentieth of a second each, and one more to notice
+        for (int tick = 0; tick <= 601; tick++) {
+            PlainBodyEffects.tick(helper.getLevel());
+        }
+
+        assertTrue(helper, "this body is parked no longer", PlainBodyEffects.of(plain) == null);
+        assertTrue(helper, "and not burning", !PlainBodyEffects.hasTag(plain, GameplayTag.of(BURNING)));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A parked body re-reads Minecraft's numbers every tick.</b> They were read once at
+     * construction because a per-hit target lives for one hit; a parked one outlives the hit, and
+     * everything else in the world goes on moving the health bar underneath it — vanilla regen, an
+     * arrow, another mob. A formula capturing {@code es:health} would otherwise compute every bite
+     * of a six-second plague against the health the body had when it landed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aParkedBodyReadsTheLiveNumbers(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
+
+        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
+                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
+                new HitPayload("Slash", IGNITE, Map.of()), "Slash", 1, 0, true, true));
+        var parked = PlainBodyEffects.of(plain);
+        assertTrue(helper, "parked", parked != null);
+
+        // something else entirely takes it down — nothing here was told
+        plain.setHealth(7f);
+        PlainBodyEffects.tick(helper.getLevel());
+
+        assertEq(helper, "the parked body knows", 7f,
+                parked.attributes().current(AttributeSets.HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A body that dies takes its entry with it.</b> The sweep asks the entity, not the level:
+     * an entity that is merely untracked (its chunk unloaded) is alive and coming back, and dropping
+     * its poison there would cure it by walking away.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDeadBodyIsForgotten(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
+        // ⚠️ Relative, because the table is per LEVEL and every test in this file shares one. An
+        // absolute count reads whatever the neighbours happen to have parked.
+        int before = PlainBodyEffects.count(helper.getLevel());
+
+        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
+                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
+                new HitPayload("Slash", IGNITE, Map.of()), "Slash", 1, 0, true, true));
+        assertEq(helper, "parked", before + 1, PlainBodyEffects.count(helper.getLevel()));
+
+        plain.discard();
+        PlainBodyEffects.tick(helper.getLevel());
+
+        assertTrue(helper, "forgotten", PlainBodyEffects.of(plain) == null);
+        assertEq(helper, "and the table is back where it was", before,
+                PlainBodyEffects.count(helper.getLevel()));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The bite lands again, and again</b> — the reading a lasting effect exists for, and the
+     * one an instant effect of the same total could fake. Health has to fall a <i>second</i> time,
+     * with nothing else happening in between.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPeriodicEffectKeepsBitingAPlainBody(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
+        float before = plain.getHealth();
+
+        land(attacker, new Hit(attacker.pig, attacker.tree, null, "", plain, null,
+                Vec3.ZERO, new Vector3f(0, 0, 1), 0f, false,
+                new HitPayload("Slash", PLAGUE, Map.of()), "Slash", 1, 0, true, true));
+
+        // a second and a bit, so the bite at one second has certainly landed
+        for (int tick = 0; tick < 21; tick++) {
+            PlainBodyEffects.tick(helper.getLevel());
+        }
+        float afterOne = plain.getHealth();
+        assertTrue(helper, "the first bite landed: " + before + " -> " + afterOne, afterOne < before - 0.01f);
+
+        for (int tick = 0; tick < 21; tick++) {
+            PlainBodyEffects.tick(helper.getLevel());
+        }
+        assertTrue(helper, "and a second one: " + afterOne + " -> " + plain.getHealth(),
+                plain.getHealth() < afterOne - 0.01f);
         helper.succeed();
     }
 

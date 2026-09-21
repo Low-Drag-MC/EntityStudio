@@ -8,8 +8,8 @@ import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -41,20 +41,21 @@ import java.util.List;
  * damage formula that captures {@code es:armor} off the target gets the zombie's real armour, and
  * the answer goes back out through {@code hurt()}.
  *
- * <h2>⚠️⚠️ What it deliberately cannot do</h2>
+ * <h2>⚠️⚠️ Two lifetimes</h2>
+ *
+ * <p>{@link #of} builds the throwaway one, for an instant hit. {@link #parked} builds the one
+ * {@link PlainBodyEffects} keeps and ticks, because a duration needs an active list, a clock and
+ * somewhere to live — and a damage-over-time that worked on authored characters and silently did
+ * nothing to a zombie would be a feature with a hole in it the shape of every mob in the game.
+ * Routing is {@link #apply}'s, not the caller's: a lasting spec handed to a throwaway parks itself.
+ *
+ * <h2>⚠️⚠️ What it still cannot do</h2>
  *
  * <ul>
- *   <li><b>Hold anything that lasts.</b> A duration needs an active list, a clock and somewhere to
- *       live, and this object is gone when the hit is over. A lasting effect aimed at a plain body
- *       says so once — and the answer for "poison a zombie" is already in the box:
- *       {@code ApplyVanillaMobEffect}, which is a Minecraft effect on a Minecraft mob.</li>
- *   <li><b>Hold tags.</b> There is nothing to hold them, so a tag requirement against a plain body
- *       reads as "has nothing", which is true.</li>
  *   <li><b>Cancel abilities.</b> It has none.</li>
+ *   <li><b>Survive a restart.</b> Nothing here is saved, and nothing here is replicated — see
+ *       {@link PlainBodyEffects}.</li>
  * </ul>
- *
- * <p>⇒ What it <i>does</i> carry is the part that matters for a hit: the numbers, the execution, and
- * the damage arriving on the health bar.
  */
 public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
@@ -73,17 +74,34 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     private final LivingEntity body;
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
+    private final GameplayTagCountContainer tags = new GameplayTagCountContainer();
+    /** Whether {@link PlainBodyEffects} is holding and ticking this one — see {@link #apply}. */
+    private final boolean parked;
+    /**
+     * Who landed the hit this was built for.
+     *
+     * <p>⚠️ Only a fallback once parked: a parked body is shared by everything that has poisoned it,
+     * so {@link #damage} reads the instigator off the spec that is executing and comes here only when
+     * that spec names nobody.
+     */
     @Nullable
     private final Entity attacker;
 
-    private PlainBodyTarget(LivingEntity body, @Nullable Entity attacker) {
+    private PlainBodyTarget(LivingEntity body, @Nullable Entity attacker, boolean parked) {
         this.body = body;
         this.attacker = attacker;
+        this.parked = parked;
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
-        // ⚠️ Read from Minecraft, every time, because this object is built per hit and the numbers
-        // it is standing in for are the ones a formula is about to capture. Seeding them from our
-        // own defaults would give every zombie in the game the same armour as a player.
+        reseed();
+    }
+
+    /**
+     * ⚠️ Read from Minecraft, not from our own defaults, because these are the numbers a formula is
+     * about to capture — seeding them from ours would give every zombie in the game a player's
+     * armour.
+     */
+    private void reseed() {
         seed(AttributeSets.MAX_HEALTH, body.getMaxHealth());
         seed(AttributeSets.HEALTH, body.getHealth());
         seed(AttributeSets.ARMOR, (float) body.getArmorValue());
@@ -116,11 +134,21 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     @Nullable
     public static PlainBodyTarget of(@Nullable Entity victim, @Nullable Entity attacker) {
         return victim instanceof LivingEntity living && living.isAlive()
-                ? new PlainBodyTarget(living, attacker) : null;
+                ? new PlainBodyTarget(living, attacker, false) : null;
+    }
+
+    /** The one {@link PlainBodyEffects} keeps and ticks. Call that, not this. */
+    static PlainBodyTarget parked(LivingEntity body, @Nullable Entity attacker) {
+        return new PlainBodyTarget(body, attacker, true);
     }
 
     /**
      * Applies {@code spec} to this body.
+     *
+     * <p>⚠️⚠️ <b>A lasting spec parks itself</b> rather than being refused, and the routing is here
+     * rather than at the call sites because there is more than one of them and a future one would
+     * have to remember. A throwaway hands the spec to {@link PlainBodyEffects}; the parked body it
+     * gets back is the one that keeps it.
      *
      * @return whether anything landed
      */
@@ -128,15 +156,40 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         if (spec == null || spec.def() == null) {
             return false;
         }
-        if (spec.def().duration().lasts()) {
-            WarnOnce.warn("plain-body-lasting-" + spec.def().id(),
-                    "[es] '{}' lasts, and it was applied to a body with no ability system ({}) — "
-                            + "nothing can hold it there. Use the Apply Vanilla Mob Effect component "
-                            + "for a lasting effect on an ordinary mob.",
-                    spec.def().id(), body.getType().toShortString());
-            return false;
+        if (!parked && spec.def().duration().lasts()) {
+            PlainBodyTarget holder = PlainBodyEffects.park(body, attacker);
+            if (holder == null) {
+                // the only way back here is a client level or a body that died between the sweep
+                // and the apply — neither is an authoring mistake worth warning about
+                return false;
+            }
+            return holder.apply(spec, sourceId);
         }
         return effects.apply(spec, sourceId) >= 0;
+    }
+
+    /**
+     * One tick of the effects parked on this body — {@link PlainBodyEffects} drives it.
+     *
+     * <p>⚠️⚠️ <b>Minecraft's numbers are re-read first</b>, every tick. They were read once at
+     * construction because a throwaway lives for one hit; a parked body outlives the hit that made
+     * it, and a periodic formula that captures {@code es:health} would otherwise go on reading the
+     * health the mob had when the plague landed — so a poison would compute its bite against a full
+     * health bar for its whole duration.
+     */
+    void tick(float seconds) {
+        reseed();
+        effects.tick(seconds);
+    }
+
+    /** Whether the body is still somewhere this can reach. */
+    boolean isAlive() {
+        return body.isAlive() && !body.isRemoved();
+    }
+
+    /** Nothing left to tick and nothing left to say — the parked entry can go. */
+    boolean holdsNothing() {
+        return effects.list().isEmpty() && tags.isEmpty();
     }
 
     private float read(net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute) {
@@ -155,28 +208,36 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         return attributes;
     }
 
+    /**
+     * ⚠️ Real on both lifetimes, and the throwaway one is not pointless: a conditional component
+     * reading a tag its own effect just granted has to see it. What the throwaway does not do is
+     * outlive the hit, so the tag goes when the object does.
+     */
     @Override
     public GameplayTagContainer ownedTags() {
-        return GameplayTagContainer.EMPTY;
+        return tags.explicitTags();
     }
 
     @Override
     public void addTag(GameplayTag tag, int count) {
+        tags.updateCount(tag, count);
     }
 
     @Override
     public void removeTag(GameplayTag tag, int count) {
+        tags.updateCount(tag, -count);
     }
 
-    /** An additional or conditional effect on a plain body is another instant one on the same body. */
+    /** An additional or conditional effect on a plain body lands on the same body. */
     @Override
     public boolean apply(EffectSpec spec) {
         return apply(spec, 0);
     }
 
+    /** Curing works here too — it is what a parked plague is removed by. */
     @Override
     public int removeMatching(GameplayTagQuery query) {
-        return 0;
+        return effects.removeMatching(query);
     }
 
     @Override
@@ -191,7 +252,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     @Override
     public List<ActiveEffect> active() {
-        return List.of();
+        return effects.list();
     }
 
     @Override
@@ -211,7 +272,11 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
             return;
         }
         body.invulnerableTime = 0;
-        DamageSource source = DamageSources.of(level, attacker, "");
+        // ⚠️ The spec's instigator first: a parked body is shared by everything that has poisoned it,
+        // so the attacker field names whoever landed the FIRST bite and the kill credit would go to
+        // them for ever.
+        Entity from = spec == null ? attacker : spec.context().instigator(level);
+        DamageSource source = DamageSources.of(level, from == null ? attacker : from, "");
         DamageSource previous = computing;
         computing = source;
         try {

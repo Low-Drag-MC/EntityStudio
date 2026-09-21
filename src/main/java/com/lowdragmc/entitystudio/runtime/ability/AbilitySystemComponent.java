@@ -1831,8 +1831,9 @@ public class AbilitySystemComponent extends ESComponent
                 continue;
             }
             var plain = com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget.of(actor, hostEntity());
-            if (plain != null) {
-                plain.apply(spec, sourceId);
+            // ⚠️ The answer, not the attempt: this count is the node's output, and an author reading
+            // "3" off an effect that landed on nobody has been told the opposite of what happened.
+            if (plain != null && plain.apply(spec, sourceId)) {
                 applied++;
             }
         }
