@@ -53,11 +53,28 @@ public final class MontageGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theMontagePreviewGraphExtractsRootMotionFromMontages(GameTestHelper helper) {
-        com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph graph = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec
-                .read(com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph.buildIr(MontageSlotTrack.DEFAULT_SLOT));
+        // Assembled in Java now rather than compiled from IR, so this asks the compiled graph
+        // directly — which is also the stronger question: the mode the runtime will use, not the
+        // mode a tag claimed on the way in.
+        var graph = com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph
+                .build(MontageSlotTrack.DEFAULT_SLOT, null);
         assertEq(helper, "the preview graph's root motion mode",
-                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, graph.rootMotionMode());
-        assertEq(helper, "and it is the two-node slot graph", 2, graph.nodes().size());
+                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                graph.rootMotionMode());
+        var slot = graph.mainRoot() instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode out
+                ? out.input() : null;
+        assertTrue(helper, "and it is Slot -> Output",
+                slot instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode);
+        assertEq(helper, "playing the preview slot", MontageSlotTrack.DEFAULT_SLOT,
+                ((com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode) slot).slotName());
+        // ⚠️ A host may ask for a different mode (the viewport's Process Root Motion toggle), and a
+        // source that ignored it would hand a shared binding back in the wrong one.
+        assertEq(helper, "and an override is honoured",
+                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION,
+                com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph
+                        .build(MontageSlotTrack.DEFAULT_SLOT,
+                                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.IGNORE_ROOT_MOTION)
+                        .rootMotionMode());
         helper.succeed();
     }
 

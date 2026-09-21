@@ -28,7 +28,6 @@ import com.lowdragmc.entitystudio.client.notify.PreviewFxScrub;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
-import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -76,10 +75,17 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     private PreviewPhotonFx effects;
     private String builtFrom = NEVER_BUILT;
 
-    /** The graph the driver runs, rebuilt when the preview slot changes; identity is what the driver watches. */
-    @Nullable
-    private CompoundTag ir;
-    private String irSlot = "";
+    /**
+     * The preview slot the driver's blueprint was built for; a different one means rebuild it.
+     *
+     * <p>⚠️ Starts at {@link #NEVER_BUILT}, not {@code ""}. The preview slot <i>is</i> {@code ""}
+     * until a montage names one, so an empty initial value makes "the slot has not changed" true on
+     * the first frame and no blueprint is ever installed — a viewport with no driver, which looks
+     * exactly like a montage that will not play. The IR supplier this replaced was guarded by a
+     * separate {@code ir == null}; folding the two into one field lost that until the montage
+     * editor's UI test said so.
+     */
+    private String irSlot = NEVER_BUILT;
     /** The asset the live instance was played from — a different one means the document was edited. */
     @Nullable
     private Montage playingAsset;
@@ -268,6 +274,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         AnimationBlueprintComponent current = driver;
         if (current != null) {
             applyRootMotionProcess(current);
+            applyPreviewSlot(current);
             AnimGraphInstance instance = current.instance();
             if (instance != null && instance != listeningTo) {
                 // a rebuilt graph is a new instance; the old one's listeners went with it
@@ -717,7 +724,11 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         appliedProcess = state.rootMotionProcess();
         component.setPreviewInPlace(appliedProcess == RootMotionPreview.Process.IGNORE);   // before the first compile: the mode is baked in
         component.setUpdateRateOptimization(false);
-        component.setLiveIr(this::currentIr);
+        // ⚠️ Back to NEVER_BUILT so applyPreviewSlot installs one — a rebuilt driver is a fresh
+        // component with no source, and remembering the slot from the previous one would leave it
+        // with none at all
+        irSlot = NEVER_BUILT;
+        applyPreviewSlot(component);
         component.resolveNow();
         previewTree = built.tree();
         previewRoot = built.root();
@@ -730,16 +741,21 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     }
 
     /**
-     * The preview graph for the current preview slot; the same tag until the slot changes.
-     * {@code Slot(slot) → Output}, root motion from montages — see {@link MontagePreviewGraph}.
+     * Points the driver at {@code Slot(previewSlot) → Output}, rebuilding only when the slot moves.
+     *
+     * <p>⚠️ <b>Pushed, where the IR it replaced was pulled.</b> A live-IR supplier is polled by the
+     * component, so changing the slot used to be noticed for us; a blueprint source is an object
+     * the host hands over once, so noticing is now this panel's job. Missing it would leave the
+     * preview playing into the previous slot — a montage that plays and is not seen, which looks
+     * exactly like a montage that did not play.
      */
-    private CompoundTag currentIr() {
+    private void applyPreviewSlot(AnimationBlueprintComponent component) {
         String slot = state.document.previewSlot();
-        if (ir == null || !slot.equals(irSlot)) {
-            irSlot = slot;
-            ir = MontagePreviewGraph.buildIr(slot);
+        if (slot.equals(irSlot)) {
+            return;
         }
-        return ir;
+        irSlot = slot;
+        component.setBlueprintSource(MontagePreviewGraph.source(slot));
     }
 
     /** Lets the preview go — the tab is closing. */
@@ -747,7 +763,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         AnimationBlueprintComponent current = driver;
         if (current != null) {
             current.montages().terminateAll();
-            current.setLiveIr(null);
+            current.setBlueprintSource(null);
         }
         if (previewTree != null) {
             previewTree.destroy();
