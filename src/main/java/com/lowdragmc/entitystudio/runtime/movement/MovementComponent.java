@@ -100,6 +100,13 @@ public abstract class MovementComponent extends ESComponent
     protected final MoveEnv env = new MoveEnv();
 
     /**
+     * Wraps this tick's executor so that a sweep the world refused becomes something a script can
+     * answer — see {@link ImpactRecorder}. One per mover, re-armed each tick, so a body that never
+     * hits anything allocates nothing.
+     */
+    private final ImpactRecorder impacts = new ImpactRecorder();
+
+    /**
      * This tick's input, handed to the solver.
      *
      * <p>Separate from {@link MoveSolver.Scratch#slice}, which the solver narrows to whatever part
@@ -2691,12 +2698,54 @@ public abstract class MovementComponent extends ESComponent
         // runs in; before, because the settings a tick uses must not change part-way through it.
         MoveSettings effective = MoveSolver.deriveSettings(
                 state, input.dt, settings, scratch, modifierContext());
-        MoveSolver.step(state, input, env, effective, modes(), executor, scratch);
+        // ⚠️ blockIfPresent, not block: a mover with no legs is entitled to have allocated none, and
+        // MovementBackendGameTest asserts exactly that. Asking the creating way would have made this
+        // read "it has legs now" for every mover in the world.
+        CharacterMoveBlock legs = state.blockIfPresent(CharacterMoveBlock.TYPE);
+        MoveSolver.step(state, input, env, effective, modes(),
+                impacts.begin(executor, state, input.dt, legs != null && legs.grounded), scratch);
         MoveDebug.traced(this, input);
+        announceImpact();
         // and nothing else. Putting the facing onto the body used to happen here, which meant a
         // replay did it once per replayed tick and a proxy — whose backend never calls this — never
         // did it at all, so a body whose orientation arrived over the wire was drawn facing wherever
         // vanilla last guessed. It happens once, after the backend, in applyOrientation().
+    }
+
+    /**
+     * <b>Tells the tree that the body was stopped by something</b> — Unreal's
+     * {@code UMoverComponent::HandleImpact}, which broadcasts for the same reason.
+     *
+     * <h2>⚠️⚠️⚠️ Not while resimulating</h2>
+     *
+     * <p>A correction rewinds and re-runs every tick since; a client that had already thudded into
+     * a wall would thud again, once per replayed tick, and the count would depend on how late the
+     * packet was. {@link MoveEnv#resimulating} is the only thing that can tell a lived tick from a
+     * re-run one, which is exactly what it is for — the same distinction a layered move uses to
+     * avoid re-firing its own start.
+     *
+     * <p>⚠️ So an impact is raised on the machines that <b>simulate</b> the body: the server always,
+     * and the client predicting its own. A simulated proxy never solves, so it never reports one —
+     * which is honest rather than a gap: a proxy is being told where a body is, not working it out.
+     */
+    private void announceImpact() {
+        if (env.resimulating || !impacts.hasImpact()) {
+            return;
+        }
+        PrefabInstance tree = tree();
+        if (tree == null) {
+            return;
+        }
+        MovementImpact impact = impacts.impact().on(hostEntity());
+        for (ImpactReceiver receiver : tree.root()
+                .getComponentsInChildren(ImpactReceiver.class, new ArrayList<>(2))) {
+            try {
+                receiver.onMovementImpact(impact);
+            } catch (RuntimeException thrown) {
+                com.lowdragmc.entitystudio.EntityStudio.LOGGER.error(
+                        "[es] an impact receiver threw on {}", impact, thrown);
+            }
+        }
     }
 
     /**

@@ -89,7 +89,8 @@ import java.util.List;
  */
 public class ScriptComponent extends ESComponent
         implements MontageListener, LatentHost,
-        com.lowdragmc.entitystudio.runtime.combat.HitReceiver {
+        com.lowdragmc.entitystudio.runtime.combat.HitReceiver,
+        com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver {
 
     public static final String TYPE = "script";
 
@@ -143,6 +144,8 @@ public class ScriptComponent extends ESComponent
     private Map<String, List<NodeModel>> customEvents = Map.of();
     /** The script's {@code On Hit} entries — what an attack window's hits are delivered to (doc 32 §3.4). */
     private List<NodeModel> onHit = List.of();
+    /** The script's {@code On Movement Impact} entries — what the mover's blocked sweeps go to. */
+    private List<NodeModel> onImpact = List.of();
     /** The player this component listens to, once it found one on its tree. */
     @Nullable
     private MontagePlayer montagesListenedTo;
@@ -980,6 +983,25 @@ public class ScriptComponent extends ESComponent
         }
     }
 
+    /**
+     * <b>The mover on this tree was stopped by something</b>: the {@code On Movement Impact}
+     * entries run, with the impact as what their pins read.
+     *
+     * <p>Raised by whichever machine simulated the tick and never during a correction's replay —
+     * {@code MovementComponent.announceImpact} says why. So unlike {@code On Hit}, a graph here
+     * does <b>not</b> have to gate on authority to avoid double-counting; it has to gate only if
+     * what it does is the server's to do.
+     */
+    @Override
+    public void onMovementImpact(
+            com.lowdragmc.entitystudio.runtime.movement.MovementImpact impact) {
+        EsScriptRunner active = runner();
+        if (active == null || onImpact.isEmpty() || !isActive()) {
+            return;
+        }
+        active.execute(context(0f, impact), onImpact);
+    }
+
     /** Only from {@link #updateTick}, which has already asked {@link #runsHere}. */
     private void beginIfDue() {
         if (begun) {
@@ -1196,6 +1218,7 @@ public class ScriptComponent extends ESComponent
             listenEpoch = -1;
             customEvents = Map.of();
             onHit = List.of();
+            onImpact = List.of();
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
             return;
@@ -1216,6 +1239,7 @@ public class ScriptComponent extends ESComponent
         }
         customEvents = events.isEmpty() ? Map.of() : events;
         onHit = graph.entriesOf(EsCombatNodes.OnHit.class);
+        onImpact = graph.entriesOf(EsMovementNodes.OnMovementImpact.class);
         Map<EsMontageNodes.Kind, List<NodeModel>> montage = new EnumMap<>(EsMontageNodes.Kind.class);
         putEntries(montage, graph, EsMontageNodes.Kind.STARTED, EsMontageNodes.OnMontageStarted.class);
         putEntries(montage, graph, EsMontageNodes.Kind.BLENDING_OUT, EsMontageNodes.OnMontageBlendingOut.class);

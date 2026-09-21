@@ -274,6 +274,21 @@ public final class MoveState {
     }
 
     /**
+     * The same slice, or null when this mover has never needed one — <b>without creating it</b>.
+     *
+     * <p>⚠️ For a reader that wants to know rather than to use: asking through {@link #block} makes
+     * the answer true. A mover with no legs deliberately allocates no {@link CharacterMoveBlock},
+     * and a guard exists to keep it that way — so "was this body standing" has to be a question that
+     * can be answered "it has no legs".
+     */
+    @SuppressWarnings("unchecked")
+    @Nullable
+    public <T extends MoveStateBlock> T blockIfPresent(MoveStateBlockType<T> type) {
+        int index = type.index();
+        return index >= 0 && index < blocks.length ? (T) blocks[index] : null;
+    }
+
+    /**
      * Lets every block this mover has fold in what was asked for this tick — see
      * {@link MoveStateBlock#observeInput}.
      *
