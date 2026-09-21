@@ -626,7 +626,7 @@ SKIRT_MUTATIONS = [
 
     ("the chains run at the default rate rather than a cloth rate",
      EDITOR + "example/SkirtExample.java",
-     "    public static final int SUBSTEP_HZ = 120;",
+     "    public static final int SUBSTEP_HZ = 240;",
      "    public static final int SUBSTEP_HZ = 60;"),
 
     ("the substep rate is authored but never exported to the node",

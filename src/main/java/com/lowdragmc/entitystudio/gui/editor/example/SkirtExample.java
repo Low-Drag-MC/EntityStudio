@@ -331,15 +331,20 @@ public final class SkirtExample {
      * changing where it <i>goes</i>: running a circle swings the travel direction and the body with
      * it, and that is when the cloth flares.
      *
-     * <p>⚠️ An earlier round of this file had 50 — vanilla's own — because the scenario's pirouette
-     * went flat at 180 and that read as a bug. It was the test describing a different character:
-     * {@code SkirtPhysicsScenario} borrows a leash of 0 for that one measurement now, the way it
-     * borrows an alpha of 0 for its control, and the flare is there — <b>0.279 blocks against a
-     * 0.210 control</b>. ⚠️⚠️ Running the body in a circle instead was tried and is a worse
-     * experiment, not a better one: at full travel {@link #VEL_SCALE} streams the hem out by itself
-     * and the control alone goes to 0.312, which is two settings moving one reading.
+     * <p>⚠️ An earlier round of this file leashed the body to the camera at vanilla's 50°, because
+     * the scenario's pirouette went flat without it and that read as a bug. It was the test
+     * describing a different character: {@code SkirtPhysicsScenario} borrows a
+     * {@code LeashedTurnGenerator} of 0 for that one measurement now, the way it borrows an alpha of
+     * 0 for its control, and the flare is there — <b>0.279 blocks against a 0.210 control</b>.
+     * ⚠️⚠️ Running the body in a circle instead was tried and is a worse experiment, not a better
+     * one: at full travel {@link #VEL_SCALE} streams the hem out by itself and the control alone
+     * goes to 0.312, which is two settings moving one reading.
+     *
+     * <p>⚠️⚠️⚠️ This was a {@code bodyLookLeash} of 180 — "the camera never drags the body" — until
+     * that setting was removed. The same statement is now this flag: the body faces where it is
+     * <i>going</i>, and nothing pulls it toward the camera.
      */
-    public static final float BODY_LOOK_LEASH = 180f;
+    public static final boolean ORIENT_TO_MOVEMENT = true;
 
     /** The blueprint asset's suffix: {@code SkirtPhysics}, which is what the chains make it. */
     public static final String BLUEPRINT_SUFFIX = "Physics";
@@ -366,7 +371,7 @@ public final class SkirtExample {
         CharacterExample.Clips clips =
                 new CharacterExample.Clips(List.of(registered.model().uuid()), ClipSet.SKIRT);
 
-        // one-dimensional: this set has no strafes, hence BODY_LOOK_LEASH
+        // one-dimensional: this set has no strafes, hence ORIENT_TO_MOVEMENT
         String locomotionRef = CharacterExample.writeBlendSpace(
                 CharacterExample.locomotionSpace(name, clips, false), name + "Locomotion");
         String crouchRef = CharacterExample.writeBlendSpace(
@@ -390,7 +395,7 @@ public final class SkirtExample {
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
         ESObject root = CharacterExample.buildPrefab(name, registered.model(), blueprintRef,
-                BODY_LOOK_LEASH, InputExample.build(name));
+                ORIENT_TO_MOVEMENT, InputExample.build(name));
         // ⚠️ Stated rather than left as PrefabBuilder measured it, which is the tallest single mesh —
         // a leg on this character (see AUTHORED_UNITS_TALL). The import scale was chosen to make this
         // exact, so it is the true drawn height and not a correction.

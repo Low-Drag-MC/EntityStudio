@@ -15,6 +15,9 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.movement.turn.LeashedTurnGenerator;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
@@ -907,8 +910,8 @@ public class SkirtPhysicsScenario implements UIScenario {
             });
             g.screenshot("23_skirt_spinning");
             // ⚠️ Put back, so anything after this is looking at the character that ships.
-            g.step("give the leash back", ctx -> setLeash(ctx, SkirtExample.BODY_LOOK_LEASH));
-            g.server("on the server too", sc -> setServerLeash(sc, SkirtExample.BODY_LOOK_LEASH));
+            g.step("take the leash off again", ctx -> setLeash(ctx, NO_LEASH));
+            g.server("on the server too", sc -> setServerLeash(sc, NO_LEASH));
         });
 
         // ⚠️ Recorded on every sample above rather than checked once here: a reading taken only while
@@ -1016,20 +1019,41 @@ public class SkirtPhysicsScenario implements UIScenario {
         ctx.put(BEND_TIP, 0f);
     }
 
+    /** The value that means "no leash": at a half turn the clamp can never fire. See {@link #leash}. */
+    private static final float NO_LEASH = 180f;
+
     /** What drives the body's yaw, on whichever side. ⚠️ Both, or the two predict different rules. */
     private static void setLeash(TestContext ctx, float leash) {
         LocalPlayer player = ctx.mc().player;
-        MovementComponent mover = player == null ? null : ESEntityRuntime.drivingMover(player);
-        if (mover != null) {
-            mover.settings().bodyLookLeash = leash;
-        }
+        leash(player == null ? null : ESEntityRuntime.drivingMover(player), leash);
     }
 
     private static void setServerLeash(ServerContext sc, float leash) {
-        MovementComponent mover = ESEntityRuntime.drivingMover(sc.player());
-        if (mover != null) {
-            mover.settings().bodyLookLeash = leash;
+        leash(ESEntityRuntime.drivingMover(sc.player()), leash);
+    }
+
+    /**
+     * Installs — or removes — the walking mode's leash.
+     *
+     * <p>⚠️⚠️ This was {@code settings().bodyLookLeash = leash}, one number on the shared settings.
+     * That setting is gone: the rule is one of the pickable turn generators now, so "borrow a leash
+     * of 0" is installing a {@link LeashedTurnGenerator} and giving it back is removing it. 180 was
+     * the old way of saying "no leash at all", and the honest spelling of that is no generator —
+     * the mode turns at the mover's own rate toward where it is going.
+     */
+    private static void leash(@Nullable MovementComponent mover, float leash) {
+        WalkingMode walking = mover == null ? null
+                : mover.findMode(MovementModes.WALKING, WalkingMode.class);
+        if (walking == null) {
+            return;
         }
+        if (leash >= 180f) {
+            walking.setTurnGenerator(null);
+            return;
+        }
+        LeashedTurnGenerator leashed = new LeashedTurnGenerator();
+        leashed.leashDegrees = leash;
+        walking.setTurnGenerator(leashed);
     }
 
     /**
@@ -1040,10 +1064,11 @@ public class SkirtPhysicsScenario implements UIScenario {
      * the SQUARE of the rate the BODY turns at, and {@link SkirtExample#MAX_SPIN} caps that at 6
      * radians a second, so anything slower is measuring the ramp rather than the setting.
      *
-     * <p>⚠️⚠️ <b>Turning the camera is not turning the body.</b> {@link SkirtExample#BODY_LOOK_LEASH}
-     * is 180 on the character that ships, so the camera has no hold on the body at all and this does
-     * nothing to it; the group borrows a leash of 0 first. Under a leash the body is dragged after the
-     * head a tick at a time — measured at <b>19.2° a tick</b> here, which is 6.7 rad/s and just over
+     * <p>⚠️⚠️ <b>Turning the camera is not turning the body.</b> The character that ships carries no
+     * turn generator at all — it faces where it is going ({@link SkirtExample#ORIENT_TO_MOVEMENT}) —
+     * so the camera has no hold on the body and this does nothing to it; the group borrows a
+     * {@code LeashedTurnGenerator} of 0 first. Under a leash the body is dragged after the head a
+     * tick at a time — measured at <b>19.2° a tick</b> here, which is 6.7 rad/s and just over
      * {@link SkirtExample#MAX_SPIN}, so this does exercise the cap.
      */
     private static void spin(TestContext ctx) {
