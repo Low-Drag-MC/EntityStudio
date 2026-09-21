@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionQueries;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -152,6 +153,76 @@ public final class EsCollisionNodes {
                             volume.worldPositionAbsolute(), volume.worldRotation(),
                             volume.channel(), channel(ctx, "targetChannel", CollisionChannels.HURT_ID),
                             flag(ctx, "includeSelf") ? null : host));
+                }
+            }
+            ctx.setOutput("entities", found);
+            ctx.setOutput("hit", !found.isEmpty());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Everything within a radius of a body</b> — Unreal's {@code SphereOverlapActors}.
+     *
+     * <p>The other two queries ask about a <b>shape somebody authored</b>: a blade's collider, a
+     * line between two points. This one asks about a number, which is what an area attack is — the
+     * explosion, the shockwave, the aura. ⚠️ Without it the only way to write one was to author a
+     * collider the size of the area and mount it on the body, which is a modelling job for what
+     * should be a field on a node.
+     *
+     * <p>⚠️ The sphere is centred on the target's <b>eye-height-free</b> position — its feet — and
+     * not on its middle, so "within three blocks" means the same thing for a tall body and a short
+     * one. Unreal centres on the actor location for the same reason.
+     */
+    @NodeAttribute(name = "es_overlap_sphere", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OverlapSphere extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** What to centre on. Unwired is this script's own body. */
+        @InputPort
+        public ESTarget target;
+        /** Blocks. */
+        @InputPort
+        public float radius = 3f;
+        @InputPort
+        public String targetChannel = CollisionChannels.HURT_ID;
+        @InputPort
+        public boolean includeSelf = false;
+
+        @OutputPort
+        public List<Entity> entities;
+        @OutputPort
+        public boolean hit;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            ESObject aimed = ScriptTargets.of(ctx, context, "Overlap Sphere");
+            var tree = aimed == null ? null : aimed.tree();
+            Entity body = tree == null ? null : tree.host();
+            Float radius = ctx.getInput("radius", Float.class, 3f);
+            List<Entity> found = new ArrayList<>(1);
+            if (body != null && body.level() != null && radius != null && radius > 0f) {
+                var shape = com.lowdragmc.entitystudio.core.collision.EsShape.sphere(radius);
+                String target = channel(ctx, "targetChannel", CollisionChannels.HURT_ID);
+                Entity except = flag(ctx, "includeSelf") ? null : body;
+                found.addAll(CollisionQueries.overlap(body.level(), shape, body.position(),
+                        new org.joml.Quaternionf(), CollisionChannels.ATTACK_ID, target, except));
+                // ⚠️⚠️⚠️ And everything that declares no volumes of ours, which is almost everything
+                // a character fights: a pig has no hurt box, it has a bounding box. Without this the
+                // node answers an empty list against every ordinary mob in the game and reads as
+                // "the area attack does not work". The same split PlainBodies exists for on the hit
+                // path — a query that only found authored bodies would be a query for our own demos.
+                var plain = new java.util.ArrayList<com.lowdragmc.entitystudio.runtime.combat.PlainBodies.PlainHit>();
+                net.minecraft.world.phys.Vec3 at = body.position();
+                com.lowdragmc.entitystudio.runtime.combat.PlainBodies.sweep(body.level(), except,
+                        shape, at.x, at.y, at.z, at.x, at.y, at.z, target, null, plain);
+                for (var hit : plain) {
+                    if (!found.contains(hit.entity())) {
+                        found.add(hit.entity());
+                    }
                 }
             }
             ctx.setOutput("entities", found);

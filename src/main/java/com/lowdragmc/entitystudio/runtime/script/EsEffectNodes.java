@@ -474,7 +474,10 @@ public final class EsEffectNodes {
         public TypeHandles.ExecutionFlow trigger;
         @ExecOutputPort
         public TypeHandles.ExecutionFlow next;
-        /** The bodies to put it on — an Overlap Collider's, a Trace's, a Sweep's. */
+        /** Whose ability system applies it — the SOURCE. Unwired is this script's own body. */
+        @InputPort
+        public com.lowdragmc.entitystudio.runtime.prefab.ESTarget target;
+        /** The bodies to put it on — an Overlap Sphere's, a Trace's, a Sweep's. */
         @InputPort
         public java.util.List<net.minecraft.world.entity.Entity> targets;
         @InputPort

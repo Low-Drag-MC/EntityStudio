@@ -52,7 +52,16 @@ import java.util.List;
  */
 public final class ScriptTargets {
 
-    /** The pin's id on every node that has one. */
+    /**
+     * The pin's id on every node that has one.
+     *
+     * <p>⚠️⚠️⚠️ <b>Every node that calls anything in this class must declare it.</b>
+     * {@code ExecContext.getInput} <b>throws</b> for a port that is not there rather than answering
+     * the fallback beside it, and the exception is swallowed by the graph executor — so the node
+     * simply stops, mid-graph, with nothing in the log above ground. Three new nodes were written
+     * without it in one afternoon (Play Montage and Wait, Overlap Sphere, Apply Effect To Targets)
+     * and each one presented as "the attack does nothing".
+     */
     public static final String PORT = "target";
 
     private ScriptTargets() {

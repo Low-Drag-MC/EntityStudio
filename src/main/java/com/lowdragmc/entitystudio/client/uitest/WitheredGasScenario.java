@@ -1,0 +1,307 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.gui.editor.example.WitheredGasExample;
+import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>One target, a crowd, and a crowd that keeps bleeding</b> — the ability layer on a real
+ * character, in a real world (doc 33 §29).
+ *
+ * <p>Three keys on the withered prefab, each a different shape of attack, and the scenario's job is
+ * to show that they are <b>different in the ways they claim to be</b>:
+ *
+ * <pre>
+ *   F  Strike   the one in front loses health; the ones beside it do not
+ *   G  Cleave   ALL of them lose health, in one press
+ *   H  Plague   all of them lose health, and go on losing it after the press is over
+ * </pre>
+ *
+ * <p>⚠️⚠️ <b>Why a scenario and not a GameTest.</b> Everything below can be asserted in a GameTest
+ * and most of it is. What cannot is the half this file exists for: a key reaching a real client,
+ * crossing to the server as an RPC, activating an ability, whose montage plays on a character whose
+ * notify window fires the sweep. Every one of those links has broken at least once in this project,
+ * and every one of them fails the same way — nothing happens, silently.
+ */
+@LDLRegisterClient(name = "es_withered_gas", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class WitheredGasScenario implements UIScenario {
+
+    private static final String NAME = "WitheredGasDemo";
+    private static final String SOURCE = "withered";
+    private static final String PREFAB = "es.wgas.prefab";
+    /** The three pigs: one in front, two beside, so "one" and "all" are different readings. */
+    private static final String CROWD = "es.wgas.crowd";
+    private static final String BEFORE = "es.wgas.before";
+
+    /** How far in front the strike's victim stands — inside the strike's 1.5 reach. */
+    private static final float AHEAD = 1.1f;
+    /** How far to the side the other two stand — outside the strike, inside the cleave's 3.5. */
+    private static final float ASIDE = 2.5f;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "runtime", "gameplay")
+                .guiScale(2).scenarioTimeoutMs(420_000).settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+        s.settleMs(800).step("build the withered character with an ability layer on it", ctx -> {
+            var built = WitheredGasExample.install(SOURCE, WitheredSet.WITHERED, NAME);
+            ctx.put(PREFAB, built.prefabRef().toString());
+            ctx.log("prefab " + built.prefabRef() + "; abilities " + built.strikeAbilityRef()
+                    + ", " + built.cleaveAbilityRef() + ", " + built.plagueAbilityRef());
+        });
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
+
+        s.server("stand the player on open ground, facing north", sc -> {
+            var player = sc.player();
+            int bx = (int) Math.floor(player.getX()), bz = (int) Math.floor(player.getZ());
+            sc.level().getChunk(bx >> 4, bz >> 4);
+            int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+            player.connection.teleport(bx + 0.5, y, bz + 0.5, 180f, 0f);
+            player.setDeltaMovement(0, 0, 0);
+        });
+        EsUiTest.clearSubjects(s);
+        s.setGameMode(GameType.CREATIVE);
+        s.server("wear it", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es mount @s body " + sc.get(PREFAB) + " replace"));
+        s.timeoutMs(30_000).waitUntil("the server's copy has the ability system", ctx ->
+                serverSystem(ctx) != null && !serverSystem(ctx).abilities().isEmpty());
+
+        // ⚠️ The body's own healing dial, not a gamerule: a fed player heals faster than this
+        // scenario presses, and the second reading would land on a body that had healed back. It is
+        // also the thing the layer is for, so the scenario uses it rather than working around it.
+        s.server("turn this body's healing off", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(sc.player());
+            if (system != null) {
+                system.attributes().setBase(
+                        com.lowdragmc.entitystudio.core.ability.VanillaRule.HEALING.attribute(), 0f);
+            }
+        });
+        s.settleMs(400).screenshot("10_wearing_it");
+
+        // ---- the crowd -------------------------------------------------------------------
+        s.server("put one pig in front and two beside it", sc -> {
+            var player = sc.player();
+            double yaw = Math.toRadians(player.getYRot());
+            Vec3 ahead = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+            Vec3 side = new Vec3(ahead.z, 0, -ahead.x);
+            List<Integer> ids = new ArrayList<>(3);
+            // index 0 is the one the strike should reach; 1 and 2 stand off to either side
+            ids.add(spawn(sc, player.position().add(ahead.scale(AHEAD))));
+            ids.add(spawn(sc, player.position().add(side.scale(ASIDE))));
+            ids.add(spawn(sc, player.position().add(side.scale(-ASIDE))));
+            sc.put(CROWD, ids);
+        });
+        s.timeoutMs(20_000).waitUntil("all three reach this client", ctx -> crowd(ctx).size() == 3);
+        s.server("note what they start with", sc -> sc.put(BEFORE, healths(sc)));
+        s.screenshot("11_the_crowd");
+
+        // ---- F: one target ----------------------------------------------------------------
+        s.group("F strikes the one in front, and only it", g -> {
+            g.step("press F", ctx -> HeldKeys.raw(WitheredGasExample.STRIKE_KEY));
+            g.settleMs(150).step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+            // ⚠️ The weaker reading first, on purpose: key → binding → RPC → activation → montage →
+            // overlap → effect all fail the same way, as nothing happening, and a run that stops at
+            // "no health was lost" says nothing about which of the seven it was.
+            g.timeoutMs(15_000).waitUntil("the SERVER started the ability", ctx -> anyAbilityRunning(ctx));
+            g.timeoutMs(20_000).waitUntil("the one in front loses health", ctx -> {
+                List<Float> now = clientHealths(ctx);
+                List<Float> was = ctx.get(BEFORE);
+                ctx.log("healths " + now + " from " + was);
+                return now.size() == 3 && was != null && now.get(0) < was.get(0) - 0.01f;
+            });
+            // ⚠️⚠️ THE assertion of this group, and the one a single-target attack can fail
+            // silently: the two beside it must be untouched. Without it "F did something" is all
+            // that is being checked, and a cleave wired to F would pass.
+            g.check("and the two beside it are untouched", ctx -> {
+                List<Float> now = clientHealths(ctx);
+                List<Float> was = ctx.get(BEFORE);
+                ctx.log("beside: " + now.get(1) + "/" + was.get(1) + " and "
+                        + now.get(2) + "/" + was.get(2));
+                return Math.abs(now.get(1) - was.get(1)) < 0.01f
+                        && Math.abs(now.get(2) - was.get(2)) < 0.01f;
+            });
+            g.screenshot("20_after_strike");
+        });
+
+        // ---- G: the crowd ------------------------------------------------------------------
+        s.timeoutMs(20_000).waitUntil("the swing is over", ctx -> !anyAbilityRunning(ctx));
+        s.server("note what they have now", sc -> sc.put(BEFORE, healths(sc)));
+        s.group("G cleaves all three at once", g -> {
+            g.step("press G", ctx -> HeldKeys.raw(WitheredGasExample.CLEAVE_KEY));
+            g.settleMs(150).step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+            g.timeoutMs(20_000).waitUntil("every one of them loses health", ctx -> {
+                List<Float> now = clientHealths(ctx);
+                List<Float> was = ctx.get(BEFORE);
+                if (now.size() != 3 || was == null) {
+                    return false;
+                }
+                ctx.log("healths " + now + " from " + was);
+                for (int i = 0; i < 3; i++) {
+                    if (now.get(i) >= was.get(i) - 0.01f) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            g.screenshot("21_after_cleave");
+        });
+
+        // ---- H: the plague -----------------------------------------------------------------
+        s.timeoutMs(20_000).waitUntil("the cleave is over", ctx -> !anyAbilityRunning(ctx));
+        s.server("note what they have now", sc -> sc.put(BEFORE, healths(sc)));
+        s.group("H plagues them, and it keeps biting after the press", g -> {
+            g.step("press H", ctx -> HeldKeys.raw(WitheredGasExample.PLAGUE_KEY));
+            g.settleMs(150).step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+            // ⚠️⚠️ On the SERVER, because a pig has no ability system: the plague is parked in
+            // PlainBodyEffects, which is server truth and replicates nothing — there is nothing for
+            // a client to draw that Minecraft's own health bar is not already drawing.
+            g.timeoutMs(20_000).waitUntilServer("the plague lands and holds its tag", sc -> {
+                GameplayTag plagued = GameplayTag.of(WitheredGasExample.PLAGUED_TAG);
+                List<Integer> ids = sc.get(CROWD);
+                for (int id : ids) {
+                    if (!PlainBodyEffects.hasTag(sc.level().getEntity(id), plagued)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            // ⚠️⚠️⚠️ THE assertion that separates a lasting effect from a bigger instant one: the
+            // health goes on falling with nothing being pressed. Without the second reading, a
+            // plague that took six health at once would look identical.
+            g.step("note what the first bite left", ctx -> ctx.put(BEFORE, clientHealths(ctx)));
+            g.settleMs(3000).step("wait three seconds, pressing nothing", ctx -> { });
+            g.check("they are still losing health with nothing pressed", ctx -> {
+                List<Float> now = clientHealths(ctx);
+                List<Float> was = ctx.get(BEFORE);
+                ctx.log("after three quiet seconds " + now + " from " + was);
+                for (int i = 0; i < 3; i++) {
+                    if (now.get(i) >= was.get(i) - 0.01f) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            g.screenshot("22_plagued");
+        });
+
+        s.group("and the character it is hung on still works", g -> {
+            // ⚠️ The point of adding the layer instead of replacing the prefab: the withered's own
+            // combo is still on the same body. If the second input context had displaced the first,
+            // this is the reading that says so.
+            g.check("the body still has its own script and context beside the ability layer", ctx -> {
+                AbilitySystemComponent system = serverSystem(ctx);
+                var root = system == null ? null : system.owner();
+                int scripts = root == null ? 0 : root.getComponentsInChildren(
+                        com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class,
+                        new ArrayList<>()).size();
+                int contexts = root == null ? 0 : root.getComponentsInChildren(
+                        com.lowdragmc.entitystudio.runtime.input.InputContextComponent.class,
+                        new ArrayList<>()).size();
+                ctx.log("scripts " + scripts + ", contexts " + contexts);
+                return scripts >= 2 && contexts >= 2;
+            });
+        });
+        s.server("take it off", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es unmount @s body"));
+    }
+
+    // ---- readings -----------------------------------------------------------------------
+
+    private static int spawn(com.lowdragmc.lowdraglib2.uitest.ServerContext sc, Vec3 at) {
+        var pig = EntityType.PIG.create(sc.level());
+        if (pig == null) {
+            throw new IllegalStateException("no pig");
+        }
+        // ⚠️ Goals removed rather than setNoAi: a no-AI body skips travel() and could not be
+        // knocked back, so half of what an attack does would be untestable.
+        pig.goalSelector.removeAllGoals(goal -> true);
+        pig.moveTo(at.x, at.y, at.z, 0f, 0f);
+        sc.level().addFreshEntity(pig);
+        return pig.getId();
+    }
+
+    private static List<Float> healths(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+        List<Integer> ids = sc.get(CROWD);
+        List<Float> out = new ArrayList<>(3);
+        for (int id : ids) {
+            Entity entity = sc.level().getEntity(id);
+            out.add(entity instanceof LivingEntity living ? living.getHealth() : -1f);
+        }
+        return out;
+    }
+
+    /** The same, on this client — health is replicated, which is the half a player sees. */
+    private static List<Float> clientHealths(TestContext ctx) {
+        List<Float> out = new ArrayList<>(3);
+        for (Entity pig : crowd(ctx)) {
+            out.add(pig instanceof LivingEntity living ? living.getHealth() : -1f);
+        }
+        return out;
+    }
+
+    private static List<Entity> crowd(TestContext ctx) {
+        List<Integer> ids = ctx.get(CROWD);
+        List<Entity> out = new ArrayList<>(3);
+        if (ids == null || ctx.level() == null) {
+            return out;
+        }
+        for (int id : ids) {
+            Entity entity = ctx.level().getEntity(id);
+            if (entity != null) {
+                out.add(entity);
+            }
+        }
+        return out;
+    }
+
+    private static boolean anyAbilityRunning(TestContext ctx) {
+        AbilitySystemComponent system = serverSystem(ctx);
+        if (system == null) {
+            return false;
+        }
+        for (var spec : system.abilities()) {
+            if (spec.isActive()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    private static AbilitySystemComponent serverSystem(TestContext ctx) {
+        var server = ctx.mc().getSingleplayerServer();
+        var player = ctx.mc().player;
+        if (server == null || player == null) {
+            return null;
+        }
+        var mirror = server.getPlayerList().getPlayer(player.getUUID());
+        return mirror == null ? null : AbilitySystems.of(mirror);
+    }
+}

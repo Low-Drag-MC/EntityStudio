@@ -232,6 +232,19 @@ public final class WitheredExample {
      */
     public static Installed install(String sourceName, WitheredSet set, String name,
                                     boolean orientToMovement) {
+        return install(sourceName, set, name, orientToMovement, root -> { });
+    }
+
+    /**
+     * The same, letting a caller put more components on the tree before it is written.
+     *
+     * <p>⚠️ A hook rather than a second copy of this method: {@link WitheredGasExample} adds an
+     * ability system to this character, and a layer that needed its own copy of a character would
+     * be a layer nobody could add to a character they already had.
+     */
+    public static Installed install(String sourceName, WitheredSet set, String name,
+                                    boolean orientToMovement,
+                                    java.util.function.Consumer<ESObject> extra) {
         SourceModel source = CharacterExample.findSource(sourceName);
         String sourceRef = CharacterExample.refOf(SourceModelResource.INSTANCE, sourceName);
         Clips clips = new Clips(source.uuid());
@@ -249,8 +262,9 @@ public final class WitheredExample {
         WitheredInputExample.Built input = WitheredInputExample.build(name, dodgeRef, lightRef,
                 set.lightStages().size(), heavyRef, skillsRef, set.skills());
 
-        ResourceLocation prefabRef = CharacterExample.writePrefab(name,
-                buildPrefab(name, source, blueprintRef, orientToMovement, input));
+        ESObject root = buildPrefab(name, source, blueprintRef, orientToMovement, input);
+        extra.accept(root);
+        ResourceLocation prefabRef = CharacterExample.writePrefab(name, root);
 
         return new Installed(prefabRef, blueprintRef, spaceRef, dodgeRef, lightRef, heavyRef,
                 skillsRef, orientToMovement, input);

@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredExample;
+import com.lowdragmc.entitystudio.gui.editor.example.WitheredGasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -186,7 +187,9 @@ public class ClientCommands {
                 .then(createLiteral("spider").executes(context -> install(context.getSource(), Which.SPIDER)))
                 .then(createLiteral("sword_strafe").executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
                 .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
-                .then(createLiteral("java_gas").executes(context -> install(context.getSource(), Which.JAVA_GAS)));
+                .then(createLiteral("java_gas").executes(context -> install(context.getSource(), Which.JAVA_GAS)))
+                .then(createLiteral("withered_gas")
+                        .executes(context -> install(context.getSource(), Which.WITHERED_GAS)));
     }
 
     /**
@@ -246,7 +249,16 @@ public class ClientCommands {
          * write are the input layer's, because {@code BuiltinInputs} has no {@code define} — which
          * is said out loud in {@link JavaGasExample} rather than worked around.
          */
-        JAVA_GAS
+        JAVA_GAS,
+        /**
+         * The withered character with an ability system on it — three attacks that differ only in
+         * their graph and their effect. See {@link WitheredGasExample}.
+         *
+         * <p>⚠️ It <b>adds to</b> the withered prefab rather than replacing it: the combo, the dodge
+         * and the skills all still work, and the abilities are three more keys. That is the claim
+         * the example exists to make.
+         */
+        WITHERED_GAS
     }
 
     private static int install(CommandSourceStack source, Which which) {
@@ -411,6 +423,22 @@ public class ClientCommands {
                         + "shoulder the mouse belongs to the character, so mining, placing, using "
                         + "items and opening things are all off until you press F5 back to first "
                         + "person";
+            } else if (which == Which.WITHERED_GAS) {
+                var built = WitheredGasExample.install("withered", WitheredSet.WITHERED, "WitheredGas");
+                prefab = built.prefabRef().toString();
+                next = "wear it and press F, G and H — everything the ordinary withered does still "
+                        + "works, and these are three more keys. F strikes ONE body in front. G "
+                        + "cleaves EVERYTHING within " + WitheredGasExample.CLEAVE_RADIUS + " blocks "
+                        + "for less each. H is the plague: everything within "
+                        + WitheredGasExample.PLAGUE_RADIUS + " blocks bleeds one health a second for "
+                        + WitheredGasExample.PLAGUE_SECONDS + " seconds and holds the "
+                        + WitheredGasExample.PLAGUED_TAG + " tag while it does, stacking three deep. "
+                        + "Summon a few pigs with /summon minecraft:pig ~2 ~ ~ and watch F and G "
+                        + "differ. ⚠️ The three abilities are ONE graph shape between them: what "
+                        + "makes the plague a plague is the es_effect it names, not the ability - "
+                        + "open WitheredGasPlague in the editor and change its duration. /es attr @s "
+                        + "reads the numbers, and F3+E draws the effects on whatever you are "
+                        + "looking at. ⚠️ Third person only, like the rest of this character";
             } else {
                 var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", true);
                 prefab = built.prefabRef().toString();
