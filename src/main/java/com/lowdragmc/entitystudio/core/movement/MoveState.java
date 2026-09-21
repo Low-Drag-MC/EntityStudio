@@ -274,21 +274,6 @@ public final class MoveState {
     }
 
     /**
-     * The same slice, or null when this mover has never needed one — <b>without creating it</b>.
-     *
-     * <p>⚠️ For a reader that wants to know rather than to use: asking through {@link #block} makes
-     * the answer true. A mover with no legs deliberately allocates no {@link CharacterMoveBlock},
-     * and a guard exists to keep it that way — so "was this body standing" has to be a question that
-     * can be answered "it has no legs".
-     */
-    @SuppressWarnings("unchecked")
-    @Nullable
-    public <T extends MoveStateBlock> T blockIfPresent(MoveStateBlockType<T> type) {
-        int index = type.index();
-        return index >= 0 && index < blocks.length ? (T) blocks[index] : null;
-    }
-
-    /**
      * Lets every block this mover has fold in what was asked for this tick — see
      * {@link MoveStateBlock#observeInput}.
      *
@@ -304,12 +289,19 @@ public final class MoveState {
         }
     }
 
-    /** The slice, or null when this mover has never needed one. Avoids creating it just to look. */
+    /**
+     * The slice, or null when this mover has never needed one. Avoids creating it just to look.
+     *
+     * <p>⚠️ Use this, not {@link #block}, for a reader that wants to <b>know</b> rather than to use:
+     * asking the creating way makes the answer true. A mover with no legs deliberately allocates no
+     * {@link CharacterMoveBlock} and {@code MovementBackendGameTest} asserts it, so "was this body
+     * standing" has to be a question that can be answered "it has no legs".
+     */
     @Nullable
     @SuppressWarnings("unchecked")
     public <T extends MoveStateBlock> T peek(MoveStateBlockType<T> type) {
         int index = type.index();
-        return index < blocks.length ? (T) blocks[index] : null;
+        return index >= 0 && index < blocks.length ? (T) blocks[index] : null;
     }
 
     public void copyFrom(MoveState other) {

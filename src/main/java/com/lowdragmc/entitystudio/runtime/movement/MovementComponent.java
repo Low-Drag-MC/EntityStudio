@@ -13,7 +13,9 @@ import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.MovePredictor;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
+import com.lowdragmc.entitystudio.core.movement.MoveTrajectory;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
@@ -2705,10 +2707,10 @@ public abstract class MovementComponent extends ESComponent
         // runs in; before, because the settings a tick uses must not change part-way through it.
         MoveSettings effective = MoveSolver.deriveSettings(
                 state, input.dt, settings, scratch, modifierContext());
-        // ⚠️ blockIfPresent, not block: a mover with no legs is entitled to have allocated none, and
+        // ⚠️ peek, not block: a mover with no legs is entitled to have allocated none, and
         // MovementBackendGameTest asserts exactly that. Asking the creating way would have made this
         // read "it has legs now" for every mover in the world.
-        CharacterMoveBlock legs = state.blockIfPresent(CharacterMoveBlock.TYPE);
+        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         // ⚠️⚠️⚠️ The plane goes OUTSIDE the impact recorder, and the order is not a preference: the
         // recorder measures what the world refused against what was attempted, and the plane's
         // correction changes what is attempted. Nested the other way round, every tick a constrained
@@ -2726,6 +2728,49 @@ public abstract class MovementComponent extends ESComponent
         // did it at all, so a body whose orientation arrived over the wire was drawn facing wherever
         // vanilla last guessed. It happens once, after the backend, in applyOrientation().
     }
+
+    /**
+     * <b>Where this body is heading, if nothing changes</b> — Unreal's
+     * {@code UMoverComponent::GetPredictedTrajectory}.
+     *
+     * <p>Runs the real solver forward on a copy of this mover's state, against an executor that
+     * touches no world — so every mode, layered move, transition and modifier is honoured, because
+     * they are the same objects. {@link MovePredictor} says what a prediction cannot know (walls,
+     * the world changing, new input, a modifier ending); all four matter and none is a bug.
+     *
+     * <p>⚠️ The samples are <b>offsets from where the body is now</b>, not world positions. Partly
+     * because the solver has no position to give, and partly because a world position is exactly
+     * the number a float cannot hold far from spawn — the same trap the plane constraint fell into.
+     *
+     * <p>⚠️⚠️ The returned trajectory belongs to this mover and is <b>refilled by the next call</b>.
+     * Read what you need before asking again; do not keep it.
+     *
+     * @param dt      seconds per step; this mover's own tick length is the faithful choice
+     * @param samples how many steps, capped at {@link MoveTrajectory#MAX_SAMPLES}
+     */
+    public MoveTrajectory predictTrajectory(float dt, int samples) {
+        int wanted = Math.max(1, Math.min(samples, MoveTrajectory.MAX_SAMPLES));
+        // ⚠️ Built on first use and kept: a mover that never predicts pays nothing, and one that
+        // draws a trajectory every frame allocates once. Grown, never shrunk, for the same reason.
+        if (trajectory == null || trajectory.capacity() < wanted) {
+            trajectory = new MoveTrajectory(wanted);
+            predictScratch = new MovePredictor.Scratch();
+        }
+        MovePredictor.predict(state, pending, env, settings, modes(), dt, wanted, predictScratch,
+                trajectory);
+        return trajectory;
+    }
+
+    /** Whether a mode id this mover knows is one where the body is on the ground. */
+    public boolean isGroundedMode(String modeId) {
+        MovementMode mode = modes().get(modeId);
+        return mode != null && mode.isGrounded();
+    }
+
+    @Nullable
+    private MoveTrajectory trajectory;
+    @Nullable
+    private MovePredictor.Scratch predictScratch;
 
     /**
      * <b>Tells the tree that the body was stopped by something</b> — Unreal's

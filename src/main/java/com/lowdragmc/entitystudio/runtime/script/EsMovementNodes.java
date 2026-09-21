@@ -375,6 +375,96 @@ public class EsMovementNodes {
     }
 
     /**
+     * <b>Where a body is heading, if nothing changes</b> — Unreal's
+     * {@code UMoverComponent::GetPredictedTrajectory}.
+     *
+     * <p>Runs the real movement forward on a copy: every mode, layered move, transition rule and
+     * modifier is honoured, because they are the same objects. An AI asking whether it is about to
+     * walk off a ledge, a camera leading the body, an animation starting a stop before the body
+     * stops.
+     *
+     * <p>⚠️ <b>An offset, not a place.</b> The answer is relative to where the body is now — add it
+     * to the body's own location for a point. It is not a world position because the solver has no
+     * position to give, and because a world position is the number a float is worst at.
+     *
+     * <p>⚠️⚠️ A prediction cannot see walls, cannot see the world change, and assumes the same
+     * input is held the whole way. It is a projection of the present, not a promise — read
+     * {@code mode} rather than assuming a walking body is still walking at the end of it.
+     */
+    @NodeAttribute(name = "es_predict_movement", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class PredictMovement extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering, else the script's own body. */
+        @InputPort
+        public Entity target;
+
+        /** How far ahead to look, in seconds. */
+        @InputPort
+        public float seconds = 0.5f;
+
+        /**
+         * How many steps to take getting there.
+         *
+         * <p>⚠️ Fewer steps is not just cheaper, it is <b>different</b>: acceleration and mode
+         * changes are decided per step, so two coarse steps do not reach where ten fine ones do.
+         * One step per tick — twenty a second — is what the real run does.
+         */
+        @InputPort
+        public int samples = 10;
+
+        /** Where the body will be, <b>relative to where it is now</b>. */
+        @OutputPort
+        public Vector3f offset;
+
+        /** How fast it will be going, world space. */
+        @OutputPort
+        public Vector3f velocity;
+
+        /** The movement mode it will be in — a walking body may be falling by then. */
+        @OutputPort
+        public String mode = "";
+
+        /** Whether that mode is one where the body is on the ground. */
+        @OutputPort
+        public boolean grounded;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MovementComponent mover = DrivenEntities.drivingMover(victim(ctx));
+            float ahead = Math.max(0f, ctx.getInput("seconds", Float.class, 0.5f));
+            int steps = Math.max(1, ctx.getInput("samples", Integer.class, 10));
+            Vector3f offset = new Vector3f();
+            Vector3f velocity = new Vector3f();
+            String mode = "";
+            boolean grounded = false;
+            if (mover != null && ahead > 0f) {
+                var trajectory = mover.predictTrajectory(ahead / steps, steps);
+                trajectory.offsetAt(ahead, offset);
+                if (trajectory.count() > 0) {
+                    int last = trajectory.count() - 1;
+                    velocity.set(trajectory.velocityAt(last));
+                    mode = trajectory.modeAt(last);
+                    grounded = mover.isGroundedMode(mode);
+                }
+            } else if (mover == null) {
+                WarnOnce.warn("predict-movement-nomover:es_predict_movement",
+                        "[es] Predict Movement was aimed at a body with no mover, which has no "
+                                + "movement to run forward.");
+            }
+            ctx.setOutput("offset", offset);
+            ctx.setOutput("velocity", velocity);
+            ctx.setOutput("mode", mode);
+            ctx.setOutput("grounded", grounded);
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>Runs when this body was stopped by something</b> — Unreal's {@code HandleImpact} /
      * {@code OnHandleImpact}, as an event a graph can answer.
      *
