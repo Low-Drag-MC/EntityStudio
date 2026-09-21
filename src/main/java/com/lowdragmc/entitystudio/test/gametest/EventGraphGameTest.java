@@ -15,8 +15,18 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
+import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.AssertNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.RunCommandNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.block.MiningNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtGetNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.world.FindStructureNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.world.GetBlockNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -631,6 +641,144 @@ public final class EventGraphGameTest {
         loaded.update(1f / 20f);
         assertEq(helper, "saved: the subgraph survived the asset round trip",
                 7f, loaded.getParam(loaded.paramIndex("Speed")), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * What an Event Graph offers out of KilaGraph's library, and what it does not.
+     *
+     * <p>The removals are the point: an Event Graph runs <b>every frame, per entity, on a worker
+     * thread</b>, so a node that writes the world or reaches for a UI tree is wrong there on three
+     * separate counts. {@code getSupportNodes} is also the deserialisation whitelist, so this is
+     * what decides whether such a node can be in a graph at all, not merely whether it is offered.
+     *
+     * <p>⚠️ <b>The count assertion is not decoration.</b> Every "is absent" check below passes
+     * vacuously if KilaGraph's registry is empty — which is exactly what a plain JUnit run would
+     * see, and what any future change to when the annotation scan happens would produce. Asserting
+     * that a substantial number were actually removed is the second gate: without it this test
+     * stays green while reporting nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theEventGraphOffersTheQueryHalfOfKilaGraphAndNotTheActingHalf(GameTestHelper helper) {
+        var offered = blendBlueprint().eventGraph().getSupportNodes();
+        int registry = BlueprintGraph.NODE_REGISTRY.getNodeClasses().size();
+        assertTrue(helper, "the node registry is populated (registry=" + registry + ")", registry > 100);
+
+        int removed = 0;
+        int leaks = 0;
+        StringBuilder leaked = new StringBuilder();
+        for (Class<? extends Node> node : BlueprintGraph.NODE_REGISTRY.getNodeClasses()) {
+            if (!offered.contains(node)) {
+                removed++;
+                continue;
+            }
+            NodeAttribute attribute = node.getAnnotation(NodeAttribute.class);
+            String group = attribute == null ? "" : attribute.group();
+            if (group.equals("ui") || group.startsWith("ui/")
+                    || group.equals("mc/action") || group.equals("mc/container")
+                    || group.equals("mc/recipe") || group.equals("mc/redstone")
+                    || group.equals("mc/loot")) {
+                // ⚠️ First few only. A GameTest failure message is written onto the lectern that
+                // marks the failed test, and an ItemStack component caps at 1024 characters — so
+                // naming all 149 of them turns a legible red test into a BlockEntity write crash
+                // that buries what actually failed. (Found by mutating the filter off, which is
+                // also the only reason we know this test can go red at all.)
+                if (leaks < 5) {
+                    leaked.append(node.getSimpleName()).append('(').append(group).append(") ");
+                }
+                leaks++;
+            }
+        }
+        assertTrue(helper, "no blocked group leaked through: " + leaks + " leaked, e.g. [" + leaked + "]",
+                leaks == 0);
+        // ~149 by the audit; a floor well under it catches "the filter stopped running" without
+        // turning every upstream node addition into a failing test.
+        assertTrue(helper, "the blocklist actually removed a library's worth (removed=" + removed + ")",
+                removed > 100);
+
+        assertTrue(helper, "Run Command is not an Event Graph node",
+                !offered.contains(RunCommandNode.class));
+        assertTrue(helper, "nor is Print — once a frame, per entity, off-thread",
+                !offered.contains(PrintNode.class));
+        assertTrue(helper, "nor Assert, which throws out of pose evaluation",
+                !offered.contains(AssertNode.class));
+        assertTrue(helper, "nor Find Structure, which can generate chunks",
+                !offered.contains(FindStructureNode.class));
+
+        // The two I had wrong in the audit before reading them, pinned so nobody re-reasons from
+        // the file names: NBT hands back a fresh tag so its writers touch no live state, and
+        // MiningNodes are lookups ("how fast does this tool break this block"), not mining.
+        assertTrue(helper, "NBT stays — its sources copy, so the writers mutate nothing live",
+                offered.contains(NbtGetNode.class));
+        assertTrue(helper, "MiningNodes stay — DestroySpeed is a lookup, not an action",
+                offered.contains(MiningNodes.DestroySpeed.class));
+        // mc/world keeps everything but the one named exclusion: blocking a whole group here would
+        // take "what block am I standing on" with it, which is the query animation most wants.
+        assertTrue(helper, "and the read-only world queries stay", offered.contains(GetBlockNode.class));
+        assertTrue(helper, "ES's own nodes are unaffected", offered.contains(EsEventNodes.Entry.class));
+        helper.succeed();
+    }
+
+    /**
+     * One node saying it may not leave the game thread keeps the whole graph on it.
+     *
+     * <p>Unreal's shape ({@code AnimBlueprintCompiler.cpp:1053-1157}): the threading decision is
+     * <b>derived</b> from what the graph contains, and an unsafe node downgrades the graph to serial
+     * rather than stopping it from running.
+     *
+     * <p><b>The control half is the test.</b> {@code readyForWorker()} answers false for several
+     * ordinary reasons — the graph has not warmed up, its node set grew, the host switch is off — so
+     * without proving that this very graph reaches a worker <i>before</i> the node is added, the
+     * assertion below passes for a graph that was never going on a worker anyway.
+     *
+     * <p><b>The node is left unwired on purpose.</b> "Contains" is the test, not "executes": which
+     * nodes a frame reaches depends on its branches, so a scan that only counted reachable ones
+     * would call a graph safe until the frame a condition flipped. Unreal's check is static over the
+     * compiled statements for the same reason.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void oneUnsafeNodeKeepsTheWholeEventGraphOnTheGameThread(GameTestHelper helper) {
+        EventGraphExecution.setWorkerExecutionAllowed(true);   // independent of test order
+
+        AnimationBlueprint control = blendBlueprint();
+        wireLength(control);
+        CompiledAnimGraph controlCompiled = compile(helper, control, "worker control");
+        AnimGraphInstance controlInstance = instantiate(controlCompiled,
+                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        EventGraphExecution controlRunner = EventGraphExecution.create(control.eventGraph(), true);
+        assertTrue(helper, "control: a runner was built", controlRunner != null);
+        controlInstance.setEventGraph(controlRunner);
+        assertTrue(helper, "control: nothing in it declares itself unsafe",
+                control.eventGraph().unsafeNodeName() == null);
+        controlInstance.update(1f / 20f);   // warm up: there is nothing to seal until it has run
+        assertTrue(helper, "control: and it is allowed onto a worker", controlRunner.readyForWorker());
+
+        AnimationBlueprint dirty = blendBlueprint();
+        wireLength(dirty);
+        var dirtyModel = dirty.eventGraph().graphModel;
+        addNode(dirtyModel, RunCommandNode.class, new Vector2f(200, 200));
+        CompiledAnimGraph dirtyCompiled = compile(helper, dirty, "worker downgrade");
+        AnimGraphInstance dirtyInstance = instantiate(dirtyCompiled,
+                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 3f, 1f, true));
+        EventGraphExecution dirtyRunner = EventGraphExecution.create(dirty.eventGraph(), true);
+        assertTrue(helper, "a runner was built for the graph with an action node", dirtyRunner != null);
+        dirtyInstance.setEventGraph(dirtyRunner);
+
+        // Named, not merely refused: the warning has to say which node cost the blueprint a worker,
+        // or an author is left with "it got slower" and nowhere to look.
+        assertEq(helper, "the scan names the node", "mc_run_command", dirty.eventGraph().unsafeNodeName());
+        dirtyInstance.update(1f / 20f);
+        assertTrue(helper, "and the graph stays on the game thread", !dirtyRunner.readyForWorker());
+
+        // Downgraded, not disabled — the whole point of preferring this over refusing to run.
+        dirtyInstance.setFloat(dirtyInstance.paramIndex("Velocity"), 3f);
+        dirtyInstance.setFloat(dirtyInstance.paramIndex("Velocity") + 1, 0f);
+        dirtyInstance.setFloat(dirtyInstance.paramIndex("Velocity") + 2, 4f);
+        dirtyInstance.update(1f / 20f);
+        assertEq(helper, "and it still runs, serially", 5f,
+                dirtyInstance.getParam(dirtyInstance.paramIndex("Speed")), EPS);
         helper.succeed();
     }
 

@@ -4,17 +4,23 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.AssertNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.EntryNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.world.FindStructureNode;
+import com.lowdragmc.kilagraph.graph.core.IThreadSafeNode;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.resources.ResourceLocation;
@@ -383,11 +389,74 @@ public class EsEventGraph extends Graph {
     }
 
     /**
-     * ES's own nodes plus KilaGraph's blueprint library.
+     * KilaGraph node groups an Event Graph does not offer, by {@code NodeAttribute.group()} prefix.
+     *
+     * <p><b>Why a blocklist and not an allowlist.</b> The useful majority of KilaGraph's library is
+     * the read-only query half — what block am I standing on, what is in my hand, am I in water —
+     * and that half is exactly what an animation graph wants. Naming the few groups that do not
+     * belong is shorter than naming the many that do, and a group KilaGraph adds later arrives
+     * offered rather than hidden, which is the right default for a library of pure queries.
+     *
+     * <ul>
+     *   <li>{@code ui} — an Event Graph has no UI document and no element tree, so every one of
+     *       these resolves to null or a silent no-op. Offering them is worse than not having them:
+     *       they read like a feature.</li>
+     *   <li>{@code mc/action}, {@code mc/container} — world writes. <b>All 34 nodes under
+     *       {@code mc/action} carry an exec pin</b>, which is Unreal's own test for this
+     *       ({@code AnimBlueprintCompiler.cpp:1117} takes {@code bPureFunctionCall} as a condition
+     *       of thread-safe use). An Event Graph runs every frame, per entity, on a worker — summon
+     *       and setblock are wrong there on all three counts. {@code mc/container} goes with it
+     *       because {@code ContainerActionNodes} declares <i>that</i> group, not {@code mc/action},
+     *       so the two cannot be separated by group; its remaining "what is in this chest" nodes
+     *       are not a question animation asks.</li>
+     *   <li>{@code mc/recipe}, {@code mc/redstone} — no bearing on a pose.</li>
+     *   <li>{@code mc/loot} — rolling a loot table advances RNG, which is a side effect, and is a
+     *       server-side idea besides.</li>
+     * </ul>
+     *
+     * <p><b>Deliberately kept</b>: {@code mc/nbt}. Its two sources hand back a fresh tag
+     * ({@code Entity.saveWithoutId(new CompoundTag())},
+     * {@code BlockEntity.saveWithoutMetadata(...)}), so the three writing nodes mutate a copy and
+     * touch no live game state — reading custom entity data to drive a pose is a real use, and it
+     * costs nothing on the safety axis.
+     */
+    private static final List<String> EXCLUDED_GROUPS =
+            List.of("ui", "mc/action", "mc/container", "mc/recipe", "mc/redstone", "mc/loot");
+
+    /**
+     * Single nodes an Event Graph does not offer whose group is otherwise fine.
+     *
+     * <p>By class rather than by {@code name()} so that a rename upstream breaks the build here
+     * instead of quietly re-admitting the node — the same reason {@link SetVarNode} and
+     * {@link EntryNode} are named by class.
+     *
+     * <ul>
+     *   <li>{@link FindStructureNode} ({@code mc/world}) — a structure search can generate chunks.
+     *       Once a frame, per entity.</li>
+     *   <li>{@link PrintNode} ({@code exec}) — once a frame, per entity, from a worker thread.</li>
+     *   <li>{@link AssertNode} ({@code exec}) — a debug node, and one that throws out of the middle
+     *       of pose evaluation.</li>
+     * </ul>
+     *
+     * <p>⚠️ {@code mc/block}'s {@code MiningNodes} reads like it belongs here and does not:
+     * {@code DestroySpeed} and {@code CanHarvest} are lookups, not mining.
+     */
+    private static final List<Class<? extends Node>> EXCLUDED_NODES =
+            List.of(SetVarNode.class, FindStructureNode.class, PrintNode.class, AssertNode.class);
+
+    /**
+     * ES's own nodes plus the part of KilaGraph's blueprint library an Event Graph offers.
      *
      * <p>Also the deserialisation whitelist: LDLib2 resolves a saved node by fully-qualified class
      * name against this list and <b>silently drops</b> anything missing, so a class that can appear
      * in a saved graph has to appear here even if it is hidden from the library panel.
+     *
+     * <p>⚠️ Which is why excluding a node <i>here</i> rather than in
+     * {@link #getLibrarySupportNodes()} is a decision and not a detail: a graph already saved with
+     * one loses it, silently. That is the intent — these nodes never belonged in an Event Graph, so
+     * hiding them from the panel while still loading them would leave the hazard running in every
+     * graph that already had one. If a blocked node ever needs to stay loadable, move it out of
+     * {@link #EXCLUDED_GROUPS} and filter it in {@code getLibrarySupportNodes} instead.
      */
     @Override
     public List<Class<? extends Node>> getSupportNodes() {
@@ -395,7 +464,7 @@ public class EsEventGraph extends Graph {
         if (cached == null) {
             List<Class<? extends Node>> nodes = new ArrayList<>(NODE_REGISTRY.getNodeClasses());
             for (Class<? extends Node> kilaNode : BlueprintGraph.NODE_REGISTRY.getNodeClasses()) {
-                if (kilaNode != SetVarNode.class) {
+                if (!isExcluded(kilaNode)) {
                     nodes.add(kilaNode);
                 }
             }
@@ -403,6 +472,26 @@ public class EsEventGraph extends Graph {
             supportNodes = cached;
         }
         return cached;
+    }
+
+    /** Whether this KilaGraph node is one an Event Graph does not offer. */
+    public static boolean isExcluded(Class<? extends Node> nodeClass) {
+        if (EXCLUDED_NODES.contains(nodeClass)) {
+            return true;
+        }
+        NodeAttribute attribute = nodeClass.getAnnotation(NodeAttribute.class);
+        if (attribute == null) {
+            return false;
+        }
+        String group = attribute.group();
+        for (String excluded : EXCLUDED_GROUPS) {
+            // the group is a path, so "ui" has to take "ui/element" with it while leaving a
+            // hypothetical "uiblocks" alone — a startsWith on the bare prefix would not
+            if (group.equals(excluded) || group.startsWith(excluded + "/")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -413,6 +502,72 @@ public class EsEventGraph extends Graph {
      */
     @Nullable
     private volatile List<Class<? extends Node>> supportNodes;
+
+    /**
+     * The first node in this graph that says it may not leave the game thread, or {@code null}.
+     *
+     * <p><b>Why the graph answers and not the runner.</b> This is a property of the blueprint, and a
+     * crowd shares one graph — asking per entity would be a thousand identical scans and, worse, a
+     * thousand identical warnings in the log. Computed once here and remembered.
+     *
+     * <p>⚠️ The memo is safe because a live document does not mutate the graph object it hands out:
+     * {@code AnimationBlueprintComponent.installEventGraph} deserialises a fresh one on every
+     * rebuild, and it rebuilds whenever the editor's event tag moves. A saved asset never changes at
+     * all.
+     *
+     * <p><b>Subgraphs are walked too.</b> A node an author dropped into a function is the case that
+     * would otherwise be missed, and missing it is silent: the graph goes to a worker and writes the
+     * world from there on some frame, in some world, for some player.
+     */
+    @Nullable
+    public String unsafeNodeName() {
+        if (!unsafeScanned) {
+            String found = scanForUnsafeNode(graphModel);
+            if (found != null) {
+                // ⚠️ Logged HERE, not where the runner refuses. A crowd shares one graph but has a
+                // runner each, so warning at the refusal would be a thousand identical lines for
+                // one fact about one blueprint.
+                EntityStudio.LOGGER.warn("Event Graph stays on the render thread: it contains '{}',"
+                        + " which declares that it may not leave the game thread", found);
+            }
+            unsafeNode = found;
+            unsafeScanned = true;
+        }
+        return unsafeNode;
+    }
+
+    private volatile boolean unsafeScanned;
+    @Nullable
+    private volatile String unsafeNode;
+
+    @Nullable
+    private static String scanForUnsafeNode(GraphModel model) {
+        for (var nodeModel : model.getNodeModels()) {
+            // ⚠️ IThreadSafeNode, not AnnotatedNode. KilaGraph's nodes come in three families that
+            // meet only at LDLib2's Node — the annotated ones, the info blocks and the contexts
+            // they hang off — so asking `instanceof AnnotatedNode` would read two whole families'
+            // silence as a yes, which is the shape of a guard that is green because it never looked.
+            if (nodeModel instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof IThreadSafeNode node
+                    && !node.isThreadSafe()) {
+                NodeAttribute attribute = node.getClass().getAnnotation(NodeAttribute.class);
+                return attribute == null ? node.getClass().getSimpleName() : attribute.name();
+            }
+        }
+        // ⚠️ null, not empty, for a graph that has never had a subgraph — LDLib2 allocates the list
+        // lazily. Assuming a list here took 37 GameTests down with it.
+        var subGraphs = model.getLocalSubGraphs();
+        if (subGraphs == null) {
+            return null;
+        }
+        for (var sub : subGraphs) {
+            String found = scanForUnsafeNode(sub);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
 
     /** Hides the fixed entry and KilaGraph's own entry, which would be a second, silent start. */
     @Override

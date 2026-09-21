@@ -157,6 +157,27 @@ public final class EventGraphExecution implements EventGraphRunner {
         if (!workerExecutionAllowed || workerState == WorkerState.REFUSED) {
             return false;
         }
+        // ⚠️ Asked before the seal, because sealing is about the node set being COMPLETE and this is
+        // about what those nodes DO — a graph can be perfectly sealed and still place a block. This
+        // is Unreal's per-node question (FAnimNode_Base::CanUpdateInWorkerThread,
+        // AnimBlueprintCompiler.cpp:1053) and, like Unreal, the answer downgrades the graph to
+        // serial and names the node rather than refusing to run it: an author's graph must not stop
+        // working because it is honest about a node.
+        //
+        // ⚠️⚠️ In practice this only ever fires for a node some OTHER mod registered. Every
+        // KilaGraph node that declares itself unsafe is in a group EsEventGraph drops from
+        // getSupportNodes() — which is also the deserialisation whitelist, so such a node cannot be
+        // in a loaded graph at all. That is deliberate (those nodes have no business in an Event
+        // Graph whatever thread they are on), and it leaves this gate with exactly one real job:
+        // a third-party node, whose group is its own and which therefore arrives offered.
+        String unsafe = graph.unsafeNodeName();
+        if (unsafe != null) {
+            // already logged once per graph by unsafeNodeName(); a crowd shares the graph and would
+            // otherwise log once per entity
+            workerState = WorkerState.REFUSED;
+            prepared = null;
+            return false;
+        }
         if (workerState == WorkerState.READY) {
             if (!prepared.sealBreached()) {
                 return true;
