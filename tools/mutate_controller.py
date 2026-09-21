@@ -129,6 +129,13 @@ MUTATIONS = [
 
 # (label, path, old, new)
 GAMETEST_MUTATIONS = [
+    # ⚠️⚠️⚠️ The reported regression, put back: a prefab written before the controller existed
+    # claims the mouse, vanilla stays out of the way, and nothing turns the view. Silent.
+    ("a prefab with no controller cannot turn its own view",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/control/PlayerInputComponent.java",
+     "        turnWithoutAController(yaw, pitch);\n    }",
+     "    }"),
+
     ("the look lock is checked when the turn is applied rather than when it is asked for",
      CONTROLLER,
      "    public void addYawInput(float value) {\n        if (!isLookInputIgnored()) {\n            rotationInputYaw += value;\n        }\n    }",

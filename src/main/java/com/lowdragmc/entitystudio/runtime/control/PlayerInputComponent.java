@@ -383,9 +383,21 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * Hands the ask to the controller — Unreal's {@code AddYawInput} / {@code AddPitchInput}, which
      * is where the look lock is checked and where the accumulation happens.
      *
-     * <p>⚠️ Silent with no controller on the prefab, which is the same answer an unpossessed pawn
-     * gives. {@link #controlYaw()} still reads, because reading where a body faces needs nobody's
-     * permission; asking it to turn does.
+     * <p>⚠️⚠️⚠️ <b>And turns the body itself when there is no controller</b>, which is not
+     * belt-and-braces: it is the whole of what keeps prefabs authored before that component existed
+     * working. They are files on disk — {@code PrefabLoader.write} — so re-running an example does
+     * not reach the one already in somebody's project, and the companion that brings a controller
+     * along only fires when a human clicks Add Component. <b>The first version of this returned
+     * silently, and the symptom was a camera that had stopped moving at all</b>: the prefab claims
+     * the mouse (its context binds the axes), so vanilla stays out of the way, and then nothing
+     * turned the view. Reported from a world, one commit after the refactor.
+     *
+     * <p>⚠️ The fallback applies at once instead of accumulating, and the result is the same number:
+     * {@code Entity.turn} is itself additive, so two handlers turning in one frame compose whether
+     * they are summed first or applied one after the other. What is genuinely lost is the
+     * <b>locks</b> — with no controller there is nothing holding a counter — and that is Unreal's
+     * own answer too: {@code APawn::IsMoveInputIgnored} is <i>"{@code GetController() != nullptr
+     * && ...}"</i>, so an unpossessed pawn is never ignored.
      */
     @Override
     public void addControlRotation(float yaw, float pitch) {
@@ -393,7 +405,28 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         if (controller != null) {
             controller.addYawInput(yaw);
             controller.addPitchInput(pitch);
+            return;
         }
+        turnWithoutAController(yaw, pitch);
+    }
+
+    /**
+     * The no-controller path, said once — see {@link #addControlRotation}.
+     *
+     * <p>Through {@code ControllerComponent.turn}, not a second copy of it: the pitch limit a
+     * prefab's camera declares is part of what turning the view means, and a fallback that forgot
+     * it would let an old prefab look straight up through a camera that says it may not.
+     */
+    private void turnWithoutAController(float yaw, float pitch) {
+        Entity host = hostEntity();
+        if (host == null) {
+            return;
+        }
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("player-input-no-controller",
+                "[es] a prefab is turning the view with no Controller component on it — it still "
+                        + "works, but nothing can lock its camera or its walk. Add one (Add "
+                        + "Component -> Controller) to get those.");
+        ControllerComponent.turn(host, yaw, pitch);
     }
 
     /** Every script on the tree, root down; empty for a tree with none. */
@@ -441,12 +474,14 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     @Override
     public void addExternalControlRotation(float yaw, float pitch) {
         ControllerComponent controller = controller();
-        if (controller != null) {
-            controller.addYawInput(yaw);
-            controller.addPitchInput(pitch);
-            // at once, rather than at the end of a frame this host may not be running
-            controller.updateRotation();
+        if (controller == null) {
+            turnWithoutAController(yaw, pitch);
+            return;
         }
+        controller.addYawInput(yaw);
+        controller.addPitchInput(pitch);
+        // at once, rather than at the end of a frame this host may not be running
+        controller.updateRotation();
     }
 
     /**

@@ -202,7 +202,7 @@ public class ControllerComponent extends ESComponent {
      * The arithmetic is {@link FollowCameraComponent#allowedPitchDelta}, which is where a test can
      * reach it; costs one component lookup on the one body being steered.
      */
-    private static void turn(Entity host, float yaw, float pitch) {
+    static void turn(Entity host, float yaw, float pitch) {
         FollowCameraComponent camera = ESEntityRuntime.find(host, FollowCameraComponent.class);
         host.turn(yaw, camera == null ? pitch : camera.allowedPitchDelta(host.getXRot(), pitch));
     }

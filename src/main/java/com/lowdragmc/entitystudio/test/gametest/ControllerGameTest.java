@@ -207,6 +207,66 @@ public final class ControllerGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐⭐⭐ <b>A prefab with no Controller on it still turns its view</b> — and by the same amount as
+     * one that has it.
+     *
+     * <h2>⚠️⚠️⚠️ The regression this exists for</h2>
+     *
+     * <p>Reported from a world one commit after the controller landed: <i>"withered 原来就和 mc 玩家
+     * 一样，鼠标移动控制镜头移动，现在不行了"</i>. Prefabs are <b>files</b>
+     * ({@code PrefabLoader.write}), so the one already in somebody's project does not gain a
+     * component because the code that builds the example gained one — and the companion that brings
+     * a controller along only fires when a human clicks Add Component. The prefab claims the mouse
+     * (its input context binds the axes) so vanilla stays out of the way, and then the handler
+     * returned silently: <b>a camera that had simply stopped moving</b>, with nothing logged.
+     *
+     * <p>Both shapes asserted together, because the interesting property is that they agree. A test
+     * that only checked the fallback would pass on a fallback that turned by some other amount, and
+     * "the camera is half as sensitive on old prefabs" is exactly the kind of thing nobody reports
+     * as a bug.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPrefabAuthoredBeforeControllersExistedStillTurnsItsView(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity old = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        StudioEntity now = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(4, 2, 1));
+
+        var oldInput = inputOnly(helper, old, false);
+        var nowInput = inputOnly(helper, now, true);
+
+        oldInput.addControlRotation(100f, 0f);
+        nowInput.addControlRotation(100f, 0f);
+        // the controller batches to the end of the frame; nothing else in this test runs one
+        MoverPrefabs.controller(now).updateRotation();
+
+        assertEq(helper, "the prefab with a controller turned", 100f * 0.15f, now.getYRot(), 1e-3f);
+        assertEq(helper, "and the one without it turned by exactly as much",
+                now.getYRot(), old.getYRot(), 1e-4f);
+        helper.succeed();
+    }
+
+    /** A body whose prefab carries a player input component, and a controller only if asked. */
+    private static com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent inputOnly(
+            GameTestHelper helper, StudioEntity entity, boolean withController) {
+        var tree = MoverPrefabs.giveBody(entity, () -> {
+            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("Root");
+            root.addComponent(
+                    new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+            root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+            if (withController) {
+                root.addComponent(new ControllerComponent());
+            }
+            return root;
+        });
+        if (tree == null) {
+            helper.fail("the tree did not build");
+        }
+        return tree.root().getComponentInChildren(
+                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.class);
+    }
+
     private static StudioEntity spawn(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
