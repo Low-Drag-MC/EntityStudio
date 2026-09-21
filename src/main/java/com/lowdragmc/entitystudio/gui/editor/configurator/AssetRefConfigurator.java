@@ -115,7 +115,14 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
                         && assetClass.isInstance(dragged.value())));
     }
 
-    private void showSelectorDialog(UIEvent event) {
+    /**
+     * Opens the library's selector.
+     *
+     * <p>Protected so a kind whose values do not all come from the library can offer the others
+     * first — see {@code BlueprintRefConfigurator}, where a blueprint may also be one the engine or
+     * a mod registered in Java and which therefore has no file to browse to.
+     */
+    protected void showSelectorDialog(UIEvent event) {
         String previous = getValue();
         assetResource.getResourceInstance().createSelectorDialog(event.x, event.y,
                 selectedValue -> updateValueActively(refOf(selectedValue)),

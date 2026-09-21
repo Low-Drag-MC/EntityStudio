@@ -243,6 +243,10 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.CLIP, ClipResource.INSTANCE, Clip.class, ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.SKELETON, SkeletonResource.INSTANCE, Skeleton.class, ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.BLUEPRINT, AnimationBlueprintResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
+        // ⚠️ and its own row on top: a blueprint may be one registered in Java, which has no file
+        // in the library to browse to — see BlueprintRefConfigurator
+        AssetPickers.registerRow(ESAssetKinds.BLUEPRINT,
+                com.lowdragmc.entitystudio.gui.editor.configurator.BlueprintRefConfigurator::new);
         AssetPickers.register(ESAssetKinds.BLEND_SPACE, BlendSpaceResource.INSTANCE, BlendSpace.class, ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.INPUT_ACTION, InputActionResource.INSTANCE, InputActionDef.class,
                 ref -> Icons.LEFT_CLICK);
