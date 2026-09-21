@@ -183,6 +183,21 @@ public final class EsCollisionNodes {
         /** What to centre on. Unwired is this script's own body. */
         @InputPort
         public ESTarget target;
+        /**
+         * <b>Where the sphere is</b>, in world space — Unreal's {@code SpherePos}.
+         *
+         * <p>⚠️⚠️ Unwired means "on {@link #target}", which is why it is a separate pin rather than
+         * the only way to say it: an explosion under the caster's feet and an explosion where the
+         * arrow landed are both ordinary, and a node that could only do the first would send every
+         * author back to writing the entity's position out by hand.
+         *
+         * <p>⚠️ Zero is a legal place to want a sphere, so this cannot use "all zeroes means
+         * unwired" the way a scale or a colour could — an unwired pin delivers its type's zero, not
+         * null. The pin is left null-by-default for exactly that reason: null is the only value that
+         * cannot also be an answer.
+         */
+        @InputPort
+        public Vector3f at;
         /** Blocks. */
         @InputPort
         public float radius = 3f;
@@ -208,7 +223,11 @@ public final class EsCollisionNodes {
                 var shape = com.lowdragmc.entitystudio.core.collision.EsShape.sphere(radius);
                 String target = channel(ctx, "targetChannel", CollisionChannels.HURT_ID);
                 Entity except = flag(ctx, "includeSelf") ? null : body;
-                found.addAll(CollisionQueries.overlap(body.level(), shape, body.position(),
+                Vector3f given = ctx.getInput("at", Vector3f.class, null);
+                net.minecraft.world.phys.Vec3 at = given == null
+                        ? body.position()
+                        : new net.minecraft.world.phys.Vec3(given.x, given.y, given.z);
+                found.addAll(CollisionQueries.overlap(body.level(), shape, at,
                         new org.joml.Quaternionf(), CollisionChannels.ATTACK_ID, target, except));
                 // ⚠️⚠️⚠️ And everything that declares no volumes of ours, which is almost everything
                 // a character fights: a pig has no hurt box, it has a bounding box. Without this the
@@ -216,7 +235,6 @@ public final class EsCollisionNodes {
                 // "the area attack does not work". The same split PlainBodies exists for on the hit
                 // path — a query that only found authored bodies would be a query for our own demos.
                 var plain = new java.util.ArrayList<com.lowdragmc.entitystudio.runtime.combat.PlainBodies.PlainHit>();
-                net.minecraft.world.phys.Vec3 at = body.position();
                 com.lowdragmc.entitystudio.runtime.combat.PlainBodies.sweep(body.level(), except,
                         shape, at.x, at.y, at.z, at.x, at.y, at.z, target, null, plain);
                 for (var hit : plain) {

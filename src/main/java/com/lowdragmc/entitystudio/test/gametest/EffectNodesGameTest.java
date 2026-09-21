@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -216,6 +217,115 @@ public class EffectNodesGameTest {
         NodeModel setStacks = setFrom(model, "stacks", count, "stacks", 400, 300);
         wire(model, tick, "next", setStacks, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * Two Overlap Spheres, one centred on the body and one on a point the graph named.
+     *
+     * <pre>
+     *   [begin] Overlap Sphere(r) → here   |   Overlap Sphere(r, at = away) → there
+     * </pre>
+     *
+     * The same radius on both, so the only thing that can make the two answers differ is the pin.
+     */
+    private static CompoundTag overlapScript(org.joml.Vector3f away, float radius) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel here = addNode(model, EsCollisionNodes.OverlapSphere.class, new Vector2f(200, 0));
+        setInputConstant(here, "radius", radius);
+        wire(model, begin, "next", here, "trigger");
+        NodeModel setHere = setFrom(model, "here", here, "hit", 500, 0);
+        wire(model, here, "next", setHere, "trigger");
+
+        NodeModel there = addNode(model, EsCollisionNodes.OverlapSphere.class, new Vector2f(800, 0));
+        setInputConstant(there, "radius", radius);
+        setInputConstant(there, "at", new org.joml.Vector3f(away));
+        wire(model, setHere, "next", there, "trigger");
+        NodeModel setThere = setFrom(model, "there", there, "hit", 1100, 0);
+        wire(model, there, "next", setThere, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>The sphere can be somewhere the caster is not</b> — Unreal's {@code SpherePos}, which this
+     * node shipped without.
+     *
+     * <p>⚠️⚠️ <b>Both directions are asserted, and neither alone is enough.</b> A pin that is read
+     * but ignored leaves both spheres on the body; a pin that is always used leaves both at the
+     * point. Only "the near one finds it and the far one does not, and the far one finds the other
+     * and the near one does not" separates the three cases — so the victim is placed out of reach of
+     * the body and the named point is placed on top of it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anOverlapSphereCanBeCentredOnAPointRatherThanTheBody(GameTestHelper helper) {
+        // ⚠️ Well outside the radius below, so "centred on the body" cannot reach it by accident
+        BlockPos far = new BlockPos(9, 2, 9);
+        var victim = pig(helper, far);
+        org.joml.Vector3f away = new org.joml.Vector3f(
+                (float) victim.getX(), (float) victim.getY(), (float) victim.getZ());
+
+        Fixture f = fixture(helper, overlapScript(away, 2f));
+        ticks(f.pig, 4);
+
+        assertEq(helper, "centred on the body it reaches nothing — the pig is eight blocks off",
+                false, f.script.runner().variable("here"));
+        assertEq(helper, "⚠️ centred where the graph said, it finds it",
+                true, f.script.runner().variable("there"));
+        helper.succeed();
+    }
+
+    /**
+     * <b>One</b> Apply Effect, asking for two stacks.
+     *
+     * <pre>
+     *   [begin] Apply(poison, level 3, stacks 2)
+     *   [tick]  Effect Stacks(poison) → stacks
+     * </pre>
+     */
+    private static CompoundTag stacksPinScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel apply = addNode(model, EsEffectNodes.ApplyEffect.class, new Vector2f(200, 0));
+        setInputConstant(apply, EsEffectNodes.EFFECT_PIN, POISON_REF);
+        setInputConstant(apply, "level", 3);
+        setInputConstant(apply, "stacks", 2);
+        wire(model, begin, "next", apply, "trigger");
+
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 300));
+        NodeModel count = addNode(model, EsEffectNodes.EffectStacks.class, new Vector2f(200, 450));
+        setInputConstant(count, EsEffectNodes.EFFECT_PIN, POISON_REF);
+        NodeModel setStacks = setFrom(model, "stacks", count, "stacks", 400, 300);
+        wire(model, tick, "next", setStacks, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>The stacks pin reaches the spec</b> — Unreal's {@code Stacks} argument on
+     * {@code ApplyGameplayEffectToTarget}.
+     *
+     * <p>⚠️ <b>One node.</b> {@link #theLevelScalesTheMagnitudeAndTheLimitCapsTheStack} reaches two
+     * stacks by running three Apply nodes; this reaches the same two with one, which is the only
+     * reading that says the pin was read at all. Both numbers are asserted because a pin that
+     * silently delivered its type's zero would leave one stack and half the damage — and a zero here
+     * is clamped up to one rather than refusing, so nothing would warn.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theStacksPinAppliesSeveralStacksAtOnce(GameTestHelper helper) {
+        Fixture f = fixture(helper, stacksPinScript());
+        ticks(f.pig, 4);
+
+        assertEq(helper, "two stacks from one application", 2,
+                ((Number) f.script.runner().variable("stacks")).intValue());
+        assertEq(helper, "as one active effect", 1, f.system.effects().list().size());
+        assertEq(helper, "worth both of them", 14f,
+                f.system.attribute(AttributeSets.HEALTH), EPS);
+        helper.succeed();
     }
 
     /**

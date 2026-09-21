@@ -61,6 +61,7 @@ BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaDamage
 ATTR_BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaAttributeBridge.java"
 PLAIN_TARGET = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyTarget.java"
 PLAIN_EFFECTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyEffects.java"
+COLLISION_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionNodes.java"
 
 AGG_SUITE = "*AggregatorTest*"
 ATTR_SUITE = "*AttributeContainerTest*"
@@ -73,6 +74,51 @@ DOCUMENT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectDo
 EXEC_ROW = "src/main/java/com/lowdragmc/entitystudio/gui/editor/effects/EffectExecutionRow.java"
 
 MUTATIONS = [
+    # ---- Stacks on an application (doc 33 §31): Unreal's ApplyGameplayEffect...(…, Stacks) ----
+    # ⭐⭐ The whole point. Ignoring the count turns one application of three into one of one, which
+    # every OTHER stacking test still passes — only the one-node reading sees it.
+    ("com.lowdragmc.entitystudio.core.effects.ActiveEffectsTest",
+     "an application's stack count is ignored, so asking for three gives one",
+     FX + "ActiveEffects.java",
+     "            effect.setStacks(capStacks(def, effect.stacks() + spec.stacks()));",
+     "            effect.setStacks(capStacks(def, effect.stacks() + 1));"),
+    ("com.lowdragmc.entitystudio.core.effects.ActiveEffectsTest",
+     "a first application ignores its stack count",
+     FX + "ActiveEffects.java",
+     "        effect.setStacks(capStacks(def, spec.stacks()));",
+     "        { }"),
+    # ⚠️ The clamp on the FIRST application is a separate line from the one on stacking — Unreal has
+    # both, and without this one a single application walks straight past the limit.
+    ("com.lowdragmc.entitystudio.core.effects.ActiveEffectsTest",
+     "a first application is not capped, so one of them can pass a limit every later one respects",
+     FX + "ActiveEffects.java",
+     "        return def.stackLimit() > 0 ? Math.min(capped, def.stackLimit()) : capped;",
+     "        return capped;"),
+    ("com.lowdragmc.entitystudio.core.effects.ActiveEffectsTest",
+     "an instant effect ignores its stack count, so a three-stack hit does single damage",
+     FX + "ActiveEffects.java",
+     "            execute(spec, spec.stacks());",
+     "            execute(spec, 1);"),
+    # ⚠️ Unreal's bFactorInStackCount. Surviving would mean nothing reads the flag — which is how it
+    # would ship as a checkbox that decorates the editor and does nothing.
+    ("com.lowdragmc.entitystudio.core.effects.ActiveEffectsTest",
+     "the stacks-scale-modifiers switch is ignored, so turning it off changes nothing",
+     FX + "ActiveEffects.java",
+     "        return def != null && !def.factorInStackCount() ? magnitude : stacked(magnitude, op, stacks);",
+     "        return stacked(magnitude, op, stacks);"),
+    ("com.lowdragmc.entitystudio.core.effects.EffectCodecTest",
+     "the stacks-scale-modifiers switch is not saved, so the editor resets it on the next Save",
+     CODEC,
+     "            if (!effect.factorInStackCount()) {\n"
+     "                stacking.putBoolean(\"factorInStackCount\", false);\n            }",
+     "            { }"),
+    ("com.lowdragmc.entitystudio.core.effects.EffectCodecTest",
+     "an effect written before the switch existed reads back with stacks no longer scaling",
+     CODEC,
+     "            builder.factorInStackCount(!stacking.contains(\"factorInStackCount\")\n"
+     "                    || stacking.getBoolean(\"factorInStackCount\"));",
+     "            builder.factorInStackCount(stacking.getBoolean(\"factorInStackCount\"));"),
+
     # ---- review round 2026-09-20: the defects two read-only agents found and I reproduced ----
     ("com.lowdragmc.entitystudio.core.effects.ActiveEffectsTest",
      "a live capture is never re-read, so snapshot and live behave the same (the third time)",
@@ -955,9 +1001,8 @@ GAMETEST_MUTATIONS = [
     ("the spec does not carry the library it came out of, so the effects it names fall back to the "
      "receiver's",
      NODES,
-     "                            .fromLibrary(ref2 -> resolve(from, ref2), from::calculation),\n"
-     "                            sourceId(source));",
-     "                            , sourceId(source));"),
+     "                            .fromLibrary(ref2 -> resolve(from, ref2), from::calculation)\n",
+     "\n"),
     # ---- a studio entity that is alive (doc 33 §22) -------------------------------------------
     ("a living entity type is registered with no attribute supplier, so spawning one throws",
      "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntities.java",
@@ -1277,6 +1322,21 @@ GAMETEST_MUTATIONS = [
      ASC,
      "        if (isAuthority() && effects.tick(deltaSeconds)) {",
      "        if (isAuthority() && effects.tick(deltaSeconds) && false) {"),
+    # ⚠️ Unreal's SpherePos, which this node shipped without. Both halves of the query have to move
+    # with it — the collider one and the plain-mob one — so the mutation takes the point away from
+    # the pair rather than from one of them.
+    ("the sphere ignores the point it was given and always sits on the body",
+     COLLISION_NODES,
+     "                net.minecraft.world.phys.Vec3 at = given == null\n"
+     "                        ? body.position()\n"
+     "                        : new net.minecraft.world.phys.Vec3(given.x, given.y, given.z);",
+     "                net.minecraft.world.phys.Vec3 at = body.position();"),
+    # ⚠️ The stacks pin on the node. The engine tests above prove the count works; this proves the
+    # graph can ask for it — a pin declared and never read looks identical from the engine's side.
+    ("the Apply Effect node's stacks pin is never read, so a graph cannot ask for more than one",
+     NODES,
+     "                            .withStacks(ctx.getInput(\"stacks\", Integer.class, 1)),",
+     "                            .withStacks(1),"),
     # ---- lasting effects on bodies with no ability system (doc 33 §30) ----
     # ⭐⭐⭐ The whole feature. For one round this branch refused the spec and warned, which meant a
     # damage-over-time authored here worked on authored characters and did nothing to any mob.
@@ -1315,7 +1375,6 @@ GAMETEST_MUTATIONS = [
 EXAMPLE = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/GasExample.java"
 SWORD = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/SwordCharacterExample.java"
 WITHERED_GAS = "src/main/java/com/lowdragmc/entitystudio/gui/editor/example/WitheredGasExample.java"
-COLLISION_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionNodes.java"
 
 #:
 #: ⚠️ The world table. Everything above is about one link at a time; these are about the CHAIN —
