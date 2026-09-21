@@ -93,6 +93,16 @@ MUTATIONS = [
      "    public boolean allowTurnDuringRootMotion = false;",
      "    public boolean allowTurnDuringRootMotion = true;"),
 
+    # ⚠️ The half of "you can steer a lunge" that is easy to miss: the clip's displacement is in
+    # model space, and it is the LIVE body yaw that puts it in the world. Frozen at the facing the
+    # montage started from, the switch still turns the body and the lunge still goes the old way —
+    # which looks like an animation problem and is one line of arithmetic.
+    ("*MontageRootMotionMoveTest*",
+     "a steered lunge still travels the way the body was facing when it started",
+     ROOT_MOTION,
+     "                .rotateY((float) Math.toRadians(MontageRootMotion.MODEL_HALF_TURN - state.yaw))",
+     "                .rotateY((float) Math.toRadians(MontageRootMotion.MODEL_HALF_TURN))"),
+
     ("*MontageRootMotionMoveTest*",
      "a montage's turn is not marked as an animation's",
      ROOT_MOTION,

@@ -608,9 +608,9 @@ class MontageRootMotionMoveTest {
      * the real solver, against a control that has no montage and does turn.
      *
      * <p>A body told to face 90° away turns there at its turn rate — unless a montage is carrying
-     * it, in which case the montage's own (absent) turn is what the mixer takes, and the facing
-     * does not move. Unreal gets this from the same two facts and has no switch for it; see the
-     * note in {@code generateMove}.
+     * it, in which case the montage's own turn is what the mixer takes, and the facing does not
+     * move. <b>This is the default</b>; the test below is the same thing with
+     * {@link MoveSettings#allowTurnDuringRootMotion} on.
      *
      * <p>⚠️ Against a <b>control body</b> rather than a threshold, and for the reason the test
      * above gives: "the yaw did not change" is also what a test that forgot to ask for a turn
@@ -642,6 +642,49 @@ class MontageRootMotionMoveTest {
                 "the control must really have turned, or this proves nothing: " + bare.yaw);
         assertEquals(0f, carried.yaw, EPS,
                 "and the body under the montage must not have moved its facing at all");
+    }
+
+    /**
+     * ⭐⭐⭐ <b>And with the switch on, it does turn — while still being carried.</b>
+     * {@link MoveSettings#allowTurnDuringRootMotion}, Unreal's
+     * {@code bAllowPhysicsRotationDuringAnimRootMotion}.
+     *
+     * <p>Both halves asserted, because either one alone is satisfied by a bug. A body that turns
+     * but has stopped being carried is a montage that lost its override; a body that is carried but
+     * does not turn is the switch doing nothing. The pair is the feature.
+     *
+     * <p>⚠️⚠️ <b>And the travel follows the new facing</b>, which is the half nobody would think to
+     * ask about: the clip's displacement is in model space and is rotated into the world by the
+     * <i>live</i> body yaw every tick ({@code generateMove}), so a lunge steered halfway through
+     * lands where the body now points rather than where it started. That is what makes the switch
+     * usable rather than merely true — and it is the same thing Unreal gets from applying root
+     * motion to an already-rotated component.
+     */
+    @Test
+    void allowingTurningDuringRootMotionLetsTheCameraSteerTheLungeItIsStillBeingCarriedBy() {
+        Clip lunge = lunge("lunge", 4f, true);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
+        ModeTable modes = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
+        settings.allowTurnDuringRootMotion = true;
+
+        MoveState steered = new MoveState();
+        steered.modeId = MovementModes.WALKING;
+        steered.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f));
+
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        for (int tick = 0; tick < 4; tick++) {
+            MoveSolver.step(steered, facing(90f), env, settings, modes, new OpenAir(), scratch);
+        }
+
+        assertTrue(Math.abs(steered.yaw) > 10f,
+                "the camera got to steer it, got " + steered.yaw);
+        assertTrue(steered.velocity.length() > 3.5f,
+                "and the montage is still carrying it at the clip's speed, got "
+                        + steered.velocity.length());
+        assertTrue(Math.abs(steered.velocity.x) > 0.5f && Math.abs(steered.velocity.z) > 0.5f,
+                "and that carry followed the new facing rather than the old one, got "
+                        + steered.velocity);
     }
 
     /** Asked to face {@code yaw}, and pushing forward so the mode has something to do. */
