@@ -149,6 +149,18 @@ public final class MoveGraphContext {
     public static final int TARGET_PITCH = 28;
     public static final int TARGET_ROLL = 29;
 
+    // ⚠️⚠️⚠️ There is no `yaw` / `pitch` / `roll` here, and there was for one commit. A graph can
+    // already read all three — they are ORDINARY MoveState FIELDS, so the schema walk below puts
+    // them in the frame under their own names, which is why `head.put("yaw", …)` was silently
+    // overwritten by `readings.put(field.name(), …)` and the whole addition did nothing. It was
+    // found by a mutation that survived: swapping the hand-written fill for the controller's yaw
+    // changed no reading, because nothing read the hand-written slot.
+    //
+    // ⭐ The rule the head follows: it is for values that have NO SCHEMA TO BE READ OFF — a derived
+    // one (horizontal_speed), an argument from the caller (target_yaw), something off MoveInput or
+    // MoveEnv. A MoveState field is never one of those, and adding it here shadows nothing and
+    // costs a slot.
+
     /** Where the derived half starts. Everything below is hand-written; everything above is walked. */
     private static final int HEAD_SIZE = 30;
 

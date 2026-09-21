@@ -229,6 +229,110 @@ class TurnGeneratorTest {
         assertEquals(500f, malformed.headingRate, EPS, "and neither is a field that will not parse");
     }
 
+    // ---- the leash, which is Minecraft's rule and not Unreal's ----
+
+    /**
+     * ⭐⭐⭐ <b>Within the leash the camera does not drag the body at all</b>; past it, the body ends
+     * up exactly on the edge. 50° is vanilla, to the degree.
+     */
+    @Test
+    void aLeashedBodyIsDraggedOnlyOnceTheCameraIsFurtherAwayThanTheLeash() {
+        LeashedTurnGenerator leashed = new LeashedTurnGenerator();
+        leashed.leashDegrees = 50f;
+        leashed.headingRate = 0f;      // ⚠️ nothing but the leash may turn it, or this proves nothing
+        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+
+        state.yaw = 0f;
+        input.controlYaw = 40f;
+        assertEquals(0f, turn(leashed, 0f).y, EPS, "40 degrees away is inside the leash");
+
+        input.controlYaw = 90f;
+        // 90 away, leash 50: the body has to end at 40, so it turns 40 over one tick
+        assertEquals(40f / DT, turn(leashed, 0f).y, EPS);
+
+        input.controlYaw = -90f;
+        assertEquals(-40f / DT, turn(leashed, 0f).y, EPS, "and the same the other way round");
+    }
+
+    /**
+     * ⚠️ <b>The leash outranks the rate.</b> A rate governs the approach to a target; the leash
+     * governs where the body is allowed to <i>be</i>. Without this a camera spun faster than the
+     * rate outruns the body for as long as it keeps spinning — which is the bug the leash exists to
+     * prevent, reproduced by the thing meant to prevent it.
+     */
+    @Test
+    void theLeashWinsAgainstASlowTurnRate() {
+        LeashedTurnGenerator leashed = new LeashedTurnGenerator();
+        leashed.leashDegrees = 50f;
+        leashed.headingRate = 10f;   // 0.5 degrees in a tick, nowhere near enough
+        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        state.yaw = 0f;
+        input.controlYaw = 170f;
+
+        // the rate would have moved it to 0.5; the leash puts it at 170 − 50 = 120
+        assertEquals(120f / DT, turn(leashed, 180f).y, EPS);
+    }
+
+    /**
+     * ⚠️⚠️ <b>The leash asks about where the turn ENDS UP, not where it started.</b>
+     *
+     * <p>A body 60° from the camera with a 50° leash is outside it — but a rate that moves it 25°
+     * this tick lands it at 35°, inside. Measuring from the start clamps it anyway, and the clamp
+     * <i>slows it down</i>: 10°/tick instead of the 25 it was already managing. A body that catches
+     * up more slowly the closer it gets, which reads as sluggishness and not as a leash.
+     *
+     * <p>Found by a mutation surviving — every other case here has the two readings agreeing.
+     */
+    @Test
+    void theLeashDoesNotFireWhenTheTurnItselfGetsInside() {
+        LeashedTurnGenerator leashed = new LeashedTurnGenerator();
+        leashed.leashDegrees = 50f;
+        leashed.headingRate = 500f;      // 25 degrees in a tick
+        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        state.yaw = 0f;
+        input.controlYaw = 60f;          // outside the leash now, inside it after the turn
+
+        assertEquals(500f, turn(leashed, 60f).y, EPS,
+                "the rate gets there on its own, so the leash has nothing to add");
+    }
+
+    /**
+     * ⚠️ <b>180 is "no leash", and it has to behave exactly like the linear one</b> — the limiting
+     * case of one rule rather than a second rule, the same shape as a negative rate meaning snap.
+     */
+    @Test
+    void aLeashOfAHalfTurnIsJustTheRate() {
+        LeashedTurnGenerator leashed = new LeashedTurnGenerator();
+        leashed.leashDegrees = 180f;
+        leashed.headingRate = 500f;
+        LinearTurnGenerator linear = new LinearTurnGenerator();
+        linear.headingRate = 500f;
+        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
+        state.yaw = 0f;
+        input.controlYaw = 179f;
+
+        float leashedTurn = turn(leashed, 90f).y;
+        assertEquals(turn(linear, 90f).y, leashedTurn, EPS);
+        assertNotEquals(0f, leashedTurn, "and it really did turn, or both could be doing nothing");
+    }
+
+    /**
+     * ⚠️⚠️ <b>Nothing is looking, nothing is leashed.</b> A request with no {@code LOOK} carries the
+     * body's own facing where a controller's would go, so a leash read from it would be a body
+     * leashed to itself — a clamp that can never fire, quietly turning this into the linear
+     * generator for every mover nobody is steering.
+     */
+    @Test
+    void aBodyNobodyIsLookingThroughIsNotLeashedToItself() {
+        LeashedTurnGenerator leashed = new LeashedTurnGenerator();
+        leashed.leashDegrees = 0f;       // would pin the body to the look direction, if there were one
+        leashed.headingRate = 500f;
+        state.yaw = 0f;
+        input.controlYaw = 0f;           // the seed: the body's own facing, with no LOOK flag
+
+        assertEquals(500f, turn(leashed, 90f).y, EPS, "the rate, untouched");
+    }
+
     @Test
     void theRegistryMakesEveryKindItLists() {
         assertTrue(TurnGenerators.ids().contains(LinearTurnGenerator.ID));

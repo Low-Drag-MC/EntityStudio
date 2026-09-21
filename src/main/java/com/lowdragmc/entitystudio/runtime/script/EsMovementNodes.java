@@ -702,6 +702,73 @@ public class EsMovementNodes {
     }
 
     /**
+     * <b>Whether this body may keep being turned while an animation carries it</b> — Unreal's
+     * {@code bAllowPhysicsRotationDuringAnimRootMotion}, which is {@code BlueprintReadWrite} there
+     * and is set from a graph exactly like this.
+     *
+     * <h2>⭐ How you make one montage steerable and not another</h2>
+     *
+     * <p>There is no per-montage switch, in Unreal either — {@code PlayMoverMontage} takes a play
+     * rate, a starting position and a section, and nothing about rotation. The way it is expressed
+     * is around the play:
+     *
+     * <pre>{@code
+     * On Attack       -> Set Allow Turn During Root Motion (true)  -> Play Montage
+     * On Montage End  -> Set Allow Turn During Root Motion (false)
+     * }</pre>
+     *
+     * <p>⚠️⚠️ <b>Put the release on the end event, not after the Play node.</b> A montage can be
+     * interrupted — by another montage, by a hit reaction, by the prefab going away — and a graph
+     * that turns it off on the line below Play turns it off immediately, while a graph that never
+     * turns it off leaves the body steerable through every attack afterwards. The montage's own end
+     * callback is the only thing that fires in all of those cases.
+     *
+     * <h2>⚠️⚠️⚠️ Which side this runs on is not a detail</h2>
+     *
+     * <p>The setting is <b>authored data, not simulation state</b>: it is not replicated and it is
+     * not rolled back, because both ends load it from the same prefab. Flipping it somewhere that
+     * runs on one end only — an input handler, which runs on the machine with the keyboard — makes
+     * the two ends simulate different turns from the same keys, and the symptom is a character
+     * yanked backwards under load, pointing at the network.
+     *
+     * <p>Safe places are the ones that happen on both ends: a montage's begin and end events, an
+     * rpc's handler, {@code Tick}, {@code Begin Play}. That is the same contract every other writer
+     * of simulation-visible state here is held to.
+     */
+    @NodeAttribute(name = "es_set_allow_turn_during_root_motion", group = GROUP,
+            graphTypes = EsScriptGraph.class)
+    public static class SetAllowTurnDuringRootMotion extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering. */
+        @InputPort
+        public Entity target;
+
+        /** On lets the camera keep steering the body; off gives the clip the facing outright. */
+        @InputPort
+        public boolean allow;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Entity entity = victim(ctx);
+            MovementComponent mover = entity == null ? null : DrivenEntities.drivingMover(entity);
+            if (mover != null) {
+                mover.settings().allowTurnDuringRootMotion =
+                        ctx.getInput("allow", Boolean.class, false);
+            } else if (entity != null) {
+                WarnOnce.warn("movement-node-nomover:Set Allow Turn During Root Motion",
+                        "[es] Set Allow Turn During Root Motion was aimed at a body with no mover "
+                                + "driving it, so there is no turning to allow.");
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * The controller steering {@code entity} — {@link EsControllerNodes#controllerFor}, shared with
      * the rotation nodes because it is the same lookup for the same reason.
      *

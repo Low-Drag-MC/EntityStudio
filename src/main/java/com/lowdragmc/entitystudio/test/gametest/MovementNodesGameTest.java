@@ -459,6 +459,11 @@ public final class MovementNodesGameTest {
         assertTrue(helper, "and Get Control Rotation",
                 placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsControllerNodes
                         .GetControlRotation.class));
+        // ⚠️ And the one that makes "this attack may be steered, that one may not" expressible at
+        // all — without it the setting is authoring-time only and there is no per-montage answer.
+        assertTrue(helper, "and Set Allow Turn During Root Motion",
+                placeable.contains(com.lowdragmc.entitystudio.runtime.script.EsMovementNodes
+                        .SetAllowTurnDuringRootMotion.class));
         helper.succeed();
     }
 }

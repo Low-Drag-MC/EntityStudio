@@ -31,6 +31,7 @@ public final class TurnGenerators {
     static {
         register(LinearTurnGenerator.ID, LinearTurnGenerator::new);
         register(ExactDampedTurnGenerator.ID, ExactDampedTurnGenerator::new);
+        register(LeashedTurnGenerator.ID, LeashedTurnGenerator::new);
         register(GraphTurnGenerator.ID, GraphTurnGenerator::new);
     }
 

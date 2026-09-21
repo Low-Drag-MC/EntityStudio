@@ -120,6 +120,25 @@ MUTATIONS = [
      "            out.hasAngularVelocity = true;\n            // ⚠️ Assigned, not or-ed",
      "            out.hasAngularVelocity = true;\n            if (false)\n            // ⚠️ Assigned, not or-ed"),
 
+    # --- the leash, back as one pickable turn generator instead of a dial everybody had ---
+    ("*TurnGeneratorTest*",
+     "the leash is applied to the target rather than to where the turn ended up",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/LeashedTurnGenerator.java",
+     "        float after = MovementUtils.wrapDegrees(state.yaw + out.y * dt);",
+     "        float after = state.yaw;"),
+
+    ("*TurnGeneratorTest*",
+     "the leash drags a body that nobody is looking through",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/LeashedTurnGenerator.java",
+     "        if ((input.flags & MoveFlags.LOOK) == 0) {\n            return out;\n        }",
+     ""),
+
+    ("*TurnGeneratorTest*",
+     "the leash lets the rate have the last word",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/turn/LeashedTurnGenerator.java",
+     "        if (Math.abs(slack) <= leashDegrees) {\n            return out;\n        }",
+     "        if (true) {\n            return out;\n        }"),
+
     ("*MoveInputGateTest*",
      "a switched-off controller still answers for the body",
      CONTROLLER,

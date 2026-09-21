@@ -155,6 +155,32 @@ class MoveGraphContextTest {
         assertEquals(90f, read("orientation_yaw"));
     }
 
+    /**
+     * ⭐⭐⭐ <b>Which way the body is facing, as an angle</b> — what a turn generator drawn as a
+     * graph is entirely about: "am I further than 50° from where the camera looks" is one
+     * subtraction between this and {@code control_yaw}.
+     *
+     * <p>⚠️⚠️⚠️ <b>Nothing in the head provides it, and a commit that added one there was wrong.</b>
+     * These are ordinary {@code MoveState} fields, so the schema walk already puts them in the frame
+     * under their own names — and {@code readings.put(field.name(), …)} runs <i>after</i> the head,
+     * so a hand-written {@code yaw} slot is silently overwritten and never read. A mutation caught
+     * it: filling the hand-written slot from the controller's yaw instead changed no reading at all.
+     * This test is what says the reading exists, whoever provides it.
+     */
+    @Test
+    void theBodysOwnOrientationIsReadable() {
+        state.yaw = 123f;
+        state.pitch = -30f;
+        state.roll = 7f;
+        assertEquals(123f, read("yaw"));
+        assertEquals(-30f, read("pitch"));
+        assertEquals(7f, read("roll"));
+        // ⚠️ and it is the body's, not the controller's — the difference between the two is the
+        // only interesting thing about either
+        input.controlYaw = 45f;
+        assertEquals(123f, read("yaw"));
+    }
+
     /** What is not a number is not a reading: the mode's name and the layered group are skipped. */
     @Test
     void whatIsNotANumberIsNotAReading() {
