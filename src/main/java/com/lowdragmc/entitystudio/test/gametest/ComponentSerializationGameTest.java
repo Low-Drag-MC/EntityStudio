@@ -227,6 +227,37 @@ public final class ComponentSerializationGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⚠️ <b>A blank Layers row survives being added.</b> The list editor hands the component a
+     * blank row the instant someone clicks "+", so a setter that dropped empty entries deleted the
+     * row before it could be filled — the Layers list could not be added to at all, and the row
+     * vanished under the cursor with nothing logged.
+     *
+     * <p>The filtering it was doing belongs where the refs are <i>used</i>, not where they are
+     * stored: a half-written list is a normal state of an editor field. Pinned here rather than in
+     * the UI test because this is the component's contract, and the UI only exposed it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUnfilledLayerRowIsKeptSoItCanBeFilledIn(GameTestHelper helper) {
+        registerTypes();
+        AnimationBlueprintComponent blueprint = rigWithBone().addComponent(new AnimationBlueprintComponent());
+
+        blueprint.setLayerRefs(List.of(""));
+        assertEq(helper, "the blank row the '+' button adds is still there",
+                List.of(""), blueprint.layerRefs());
+
+        blueprint.setLayerRefs(List.of("file(Sword.es_abp)", ""));
+        assertEq(helper, "and so is a blank one beside a filled one",
+                List.of("file(Sword.es_abp)", ""), blueprint.layerRefs());
+
+        // duplicates are the author's to see too — they are collapsed where they are linked
+        blueprint.setLayerRefs(List.of("file(Sword.es_abp)", "file(Sword.es_abp)"));
+        assertEq(helper, "a duplicate row is not silently deleted either",
+                List.of("file(Sword.es_abp)", "file(Sword.es_abp)"), blueprint.layerRefs());
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void prefabInstanceCarriesItsReference(GameTestHelper helper) {
