@@ -50,6 +50,7 @@ public class EntityStudio {
                     // cannot build the tree a mount names — and the two ends then disagree about
                     // whether a body is being driven. See BuiltInPrefabs.bootstrap.
                     com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs.bootstrap();
+                    com.lowdragmc.entitystudio.runtime.prefab.BuiltInBlueprints.bootstrap();
                     // ⚠️ And a fifth, whose failure is the loudest: an rpc argument type's ID is
                     // folded into the schema digest, and a digest mismatch makes the receiver drop
                     // EVERY remote call on that entity — the Java ones too — with one warning. See

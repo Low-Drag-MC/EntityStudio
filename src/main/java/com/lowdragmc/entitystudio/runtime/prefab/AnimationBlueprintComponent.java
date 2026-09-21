@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.EntityStudio;
 
+import com.lowdragmc.entitystudio.core.animgraph.AnimBlueprintSource;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
@@ -40,7 +42,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -75,7 +76,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * <p>Reordering is off: which overlay wins is decided by which one implements a given layer,
      * not by position, so a drag handle would imply a meaning the linker does not give it.
      */
-    @Configurable(name = "es.abp.layer_overlay")
+    @Configurable(name = "es.abp.layer_overlay", tips = "es.abp.layer_overlay.tip")
+    @ESAssetRef(ESAssetKinds.BLUEPRINT_ID)
     @ConfigList(canReorder = false)
     private List<AssetRef> layers = new ArrayList<>();
     @Configurable(name = "speed")
@@ -115,7 +117,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * <p>Never applies to an editor preview: a tree with no entity has no measured size on screen,
      * and "unmeasured" must not read as "distant".
      */
-    @Configurable(name = "es.abp.update_rate")
+    @Configurable(name = "es.abp.update_rate", tips = "es.abp.update_rate.tip")
     private boolean updateRateOptimization = true;
 
     /**
@@ -127,7 +129,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * no; for this component specifically, the case is a <b>custom pose node</b> that reaches outside
      * its own instance.
      */
-    @Configurable(name = "es.abp.parallel_pose")
+    @Configurable(name = "es.abp.parallel_pose", tips = "es.abp.parallel_pose.tip")
     private boolean parallelPoseGraph = true;
 
     /**
@@ -153,7 +155,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * simply runs on the render thread first, as it did before any of this, and the pose graph still
      * goes to a worker afterwards reading what it wrote.
      */
-    @Configurable(name = "es.abp.parallel_event")
+    @Configurable(name = "es.abp.parallel_event", tips = "es.abp.parallel_event.tip")
     private boolean parallelEventGraph = true;
 
     /**
@@ -837,6 +839,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient Supplier<CompoundTag> liveEventGraph;
     @Nullable
     private transient CompoundTag lastLiveEventGraph;
+    /** A Java blueprint this host handed over directly; see {@link #setBlueprintSource}. */
+    @Nullable
+    private transient AnimBlueprintSource explicitSource;
+    /**
+     * The source the running animator was built from, or null when it came from an asset.
+     *
+     * <p>Remembered so the per-tick resolve can skip the asset polling without re-resolving the
+     * reference — see {@code resolve()}.
+     */
+    @Nullable
+    private transient AnimBlueprintSource activeSource;
     /** Non-null answers blend space lookups from an unsaved editor document. */
     @Nullable
     private transient Function<String, BlendSpace> liveBlendSpaces;
@@ -1059,22 +1072,49 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Empty and duplicate entries are dropped here rather than rejected, because the list editor
-     * hands us a blank row the moment someone clicks "+".
+     * The list as the author wrote it, blanks and all.
+     *
+     * <p>⚠️ <b>Blank rows are kept, and that is the whole point.</b> The list editor hands over a
+     * blank row the instant someone clicks "+", so a setter that dropped empties deleted the row
+     * before it could be filled — the Layers list could not be added to at all, and the row simply
+     * vanished under the cursor. Filtering belongs where the refs are <i>used</i>
+     * ({@link #linkableLayerRefs}), not where they are stored: a half-finished list is a normal
+     * state of an editor field and an abnormal one for a link pass.
+     *
+     * <p>Duplicates are kept for the same reason — the author sees what they typed — and collapsed
+     * at link time.
      */
     @ConfigSetter(field = "layers")
     public void setLayers(List<AssetRef> refs) {
-        List<AssetRef> cleaned = new ArrayList<>();
-        for (AssetRef ref : refs) {
-            if (ref != null && !ref.isEmpty() && !cleaned.contains(ref)) {
-                cleaned.add(ref);
+        List<AssetRef> next = new ArrayList<>();
+        if (refs != null) {
+            for (AssetRef ref : refs) {
+                next.add(ref == null ? AssetRef.EMPTY : ref);
             }
         }
-        if (cleaned.equals(layers)) {
+        if (next.equals(layers)) {
             return;   // replicated state re-arrives every frame; relinking on it would churn
         }
-        layers = cleaned;
+        layers = next;
         layersDirty = true;
+    }
+
+    /**
+     * The refs a link pass acts on: non-blank, de-duplicated, in the author's order.
+     *
+     * <p>A blank row is "not chosen yet", not "a blueprint that failed to resolve" — the difference
+     * matters because an unresolved ref keeps {@link #applyLayerLinks} reporting the set as
+     * incomplete, which retries it on every frame for as long as the row stays empty.
+     */
+    private List<String> linkableLayerRefs() {
+        List<String> refs = new ArrayList<>(layers.size());
+        for (AssetRef ref : layers) {
+            String value = ref == null ? "" : ref.ref();
+            if (!value.isEmpty() && !refs.contains(value)) {
+                refs.add(value);
+            }
+        }
+        return refs;
     }
 
     /**
@@ -1109,6 +1149,26 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     public void setLiveIr(@Nullable Supplier<CompoundTag> supplier) {
         this.liveIr = supplier;
         this.lastLiveIr = null;
+        invalidate();
+    }
+
+    /**
+     * Runs a blueprint this host built in Java, instead of resolving one from the asset library.
+     *
+     * <p>The counterpart of {@link #setLiveIr}: that one hands over a document the editor is
+     * currently rewriting, this one hands over a finished graph. ⚠️ Not persisted and not
+     * replicated — a source is an object, so the other side has to be told the same thing by
+     * whatever code built this component. Something both sides can name by reference belongs in
+     * {@code BuiltInBlueprints} instead.
+     *
+     * <p>Takes precedence over both the registry and the asset library, and invalidates so the
+     * change lands on the next resolve rather than whenever the blueprint reference next moves.
+     */
+    public void setBlueprintSource(@Nullable AnimBlueprintSource source) {
+        if (explicitSource == source) {
+            return;
+        }
+        explicitSource = source;
         invalidate();
     }
 
@@ -1502,6 +1562,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         boolean same = blueprint.ref().equals(resolvedBlueprint) && skeleton.ref().equals(resolvedSkeleton);
         if (same && animator != null) {
+            // ⚠️ A Java blueprint has no file behind it, so there is nothing to poll and nothing
+            // that could invalidate. Remembered from the rebuild rather than looked up again: this
+            // runs every tick for every entity, and the lookup parses a resource location.
+            if (activeSource != null) {
+                return;
+            }
             // cheap periodic check: was the blueprint asset re-saved? (identity changes on save)
             if (--assetCheckCooldown <= 0) {
                 assetCheckCooldown = 60;
@@ -1511,14 +1577,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 // only production call to invalidateIfChanged. The entity would visibly restart
                 // (a fresh EntityAnimator resets playheads) while still holding the binding
                 // compiled from the previous save: it looks like the edit landed, and it did not.
-                CompoundTag currentEvent = assets().blueprintEventGraph(blueprint.ref());
-                CompoundTag current = assets().blueprintIr(blueprint.ref());
+                CompoundTag currentEvent = assets().blueprintEventGraph(effectiveBlueprintRef());
+                CompoundTag current = assets().blueprintIr(effectiveBlueprintRef());
                 boolean eventMoved = currentEvent != resolvedEventGraph;
                 boolean irMoved = current != null && current != resolvedIr;
                 if (irMoved) {
                     // every entity in a crowd notices this on the same frame; only the first of
                     // them may drop the shared binding, or one edit costs N compiles
-                    SharedBindings.invalidateIfChanged(blueprint.ref(), resolvedSkeletonKey, current);
+                    SharedBindings.invalidateIfChanged(effectiveBlueprintRef(), resolvedSkeletonKey, current);
                 }
                 if (eventMoved || irMoved) {
                     rebuild();
@@ -1558,11 +1624,44 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
     }
 
+    /**
+     * The blueprint a <b>subclass</b> runs when the author picked none — how a component says
+     * "this one <i>is</i> the knight's animation" instead of leaving it to be chosen.
+     *
+     * <p>⚠️ Answer with a <b>reference</b>, not a source. A reference is what survives: the
+     * component's own type id is already persisted and replicated, so a subclass has identity for
+     * free, and a reference on top of that keeps the two things a source cannot have — a shared
+     * binding across a crowd ({@code SharedBindings} keys on it, and a source has no name to key
+     * on) and an answer that both sides reach independently. Register the graph in
+     * {@link BuiltInBlueprints} and name it here.
+     *
+     * <p>Overridden by anything the author sets on the instance, so a subclass supplies a default
+     * rather than a law.
+     */
+    protected String defaultBlueprintRef() {
+        return "";
+    }
+
+    /** What this component actually runs: the author's choice, else a subclass's default. */
+    private String effectiveBlueprintRef() {
+        return blueprint.isEmpty() ? defaultBlueprintRef() : blueprint.ref();
+    }
+
     private void rebuild() {
         resolvedBlueprint = blueprint.ref();
         resolvedSkeleton = skeleton.ref();
         if (owner == null) {
             dropAnimator();
+            return;
+        }
+        // Java before the library, the way BuiltInPrefabs sits in front of the prefab library: an
+        // id the engine or a mod relies on must not be overridable by a file that happened to take
+        // the name. An explicit source beats both — that is a host saying "this one, this graph".
+        AnimBlueprintSource source = explicitSource != null
+                ? explicitSource : BuiltInBlueprints.get(effectiveBlueprintRef());
+        activeSource = source;
+        if (source != null) {
+            rebuildFromSource(source);
             return;
         }
         CompoundTag irTag;
@@ -1573,11 +1672,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
             lastLiveIr = irTag;
         } else {
-            if (blueprint.isEmpty()) {
+            if (effectiveBlueprintRef().isEmpty()) {
                 dropAnimator();
                 return;
             }
-            irTag = assets().blueprintIr(blueprint.ref());
+            irTag = assets().blueprintIr(effectiveBlueprintRef());
             if (irTag == null) {
                 dropAnimator();
                 return;
@@ -1598,23 +1697,99 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean shareable = liveIr == null && rootMotionOverride == null;
         resolvedSkeletonKey = skeleton.ref();
         AnimGraphBinding binding = shareable
-                ? SharedBindings.get(blueprint.ref(), resolvedSkeletonKey,
+                ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey,
                         () -> buildBinding(irTag, rig, false))
                 : buildBinding(irTag, rig, true);
         if (binding == null) {
             return;   // keep the last good instance (Stale); the failure was logged once
         }
+        installAnimator(binding, null);
+    }
+
+    /**
+     * Rebuilds from an {@link AnimBlueprintSource} — a blueprint that is Java rather than an asset.
+     *
+     * <p>Only the first two steps differ from {@link #rebuild()}: where the compiled graph comes
+     * from, and where the Event Graph runner comes from. Everything after that is
+     * {@link #installAnimator}, which both paths share <b>because two copies of it would drift</b>
+     * — and drift here is a character that animates but does not fire notifies, or whose Inspector
+     * shows the previous blueprint's variables.
+     */
+    private void rebuildFromSource(AnimBlueprintSource source) {
+        Skeleton rig = assets().skeleton(skeleton.ref());
+        if (rig == null) {
+            dropAnimator();
+            releaseBones();
+            return;
+        }
+        resolvedSkeletonKey = skeleton.ref();
+        // ⚠️⚠️ An EXPLICIT source may never be shared, and the reason is the cache key. A binding is
+        // cached under (blueprintRef, skeletonRef), and a source this host handed over directly has
+        // nothing to do with that ref — the montage preview's driver leaves it EMPTY, so every such
+        // component would key on ("", skel). AnimBindingCache returns a hit without ever calling the
+        // supplier, so changing the preview slot would hand back the binding compiled for the
+        // PREVIOUS slot: a montage that plays into a slot nothing reads, which is precisely the
+        // failure applyPreviewSlot exists to prevent. The same key would also cross the two paths —
+        // a component with a blueprint ref that is then given a source would get the ASSET's
+        // binding back.
+        //
+        // A registry source is different and does share: there the ref IS its id, so the key means
+        // what it says, and a crowd of entities naming the same built-in is exactly the case worth
+        // sharing. (Plus the asset path's own rule: a root-motion override compiles a different
+        // graph, so a binding made under one must never reach a crowd playing the other.)
+        boolean shareable = rootMotionOverride == null && explicitSource == null;
+        AnimGraphBinding binding = shareable
+                ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey,
+                        () -> bindSource(source, rig, false))
+                : bindSource(source, rig, true);
+        if (binding == null) {
+            return;   // keep the last good instance; the source logged its own reason
+        }
+        installAnimator(binding, source);
+    }
+
+    @Nullable
+    private AnimGraphBinding bindSource(AnimBlueprintSource source, Skeleton rig, boolean debug) {
+        CompiledAnimGraph graph;
+        try {
+            graph = source.compile(debug, rootMotionOverride);
+        } catch (Exception e) {
+            EntityStudio.LOGGER.warn("java blueprint '{}' failed to build", blueprint.ref(), e);
+            return null;
+        }
+        if (graph == null) {
+            return null;
+        }
+        AnimGraphBinding binding = AnimGraphBinding.bind(graph, rig,
+                clipRef -> assets().clip(clipRef), this::resolveBlendSpace);
+        for (String diagnostic : binding.diagnostics()) {
+            EntityStudio.LOGGER.warn("java blueprint '{}': {}", blueprint.ref(), diagnostic);
+        }
+        return binding;
+    }
+
+    /**
+     * Everything both blueprint sources do once they have a binding.
+     *
+     * @param source non-null when the blueprint is Java, in which case the Event Graph runner comes
+     *               from it rather than from the asset's {@code event} segment
+     */
+    private void installAnimator(AnimGraphBinding binding, @Nullable AnimBlueprintSource source) {
         lastFailureSignature = null;
         dropAnimator();
         animator = new EntityAnimator(binding, vars);
         animator.instance().setMontagePlayer(montages);
         montages.setNotifySink(animator.instance().notifyDispatcher());
-        installEventGraph(binding);
+        if (source == null) {
+            installEventGraph(binding);
+        } else {
+            animator.instance().setEventGraph(source.newEventRunner(binding.graph()));
+        }
         // the links lived on the OLD instance's node states, and the cached implementations were
         // bound to the old skeleton; both have to be redone against what we just built
         layerInstances.clear();
         layerIr.clear();
-        layersDirty = !layers.isEmpty();
+        layersDirty = !linkableLayerRefs().isEmpty();
         poseVersion++;
         bindBones();
         if (liveIr != null) {
@@ -1695,7 +1870,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     private void installEventGraph(AnimGraphBinding binding) {
         CompoundTag tag = liveEventGraph != null ? liveEventGraph.get()
-                : assets().blueprintEventGraph(blueprint.ref());
+                : assets().blueprintEventGraph(effectiveBlueprintRef());
         if (liveEventGraph != null) {
             lastLiveEventGraph = tag;
         } else {
@@ -1712,7 +1887,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 ? com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs
                         .deserializeStandalone(tag, binding.graph().params())
                 : com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs
-                        .get(blueprint.ref(), tag, binding.graph().params());
+                        .get(effectiveBlueprintRef(), tag, binding.graph().params());
         animator.instance().setEventGraph(
                 com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution.create(graph, !live));
     }
@@ -1735,14 +1910,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (base == null) {
             return false;
         }
-        layerInstances.keySet().removeIf(ref -> !layers.contains(AssetRef.of(ref)));
+        List<String> refs = linkableLayerRefs();
+        layerInstances.keySet().removeIf(ref -> !refs.contains(ref));
         base.linkLayers(null);   // back to Self first, so a removed overlay really goes away
-        if (layers.isEmpty()) {
+        if (refs.isEmpty()) {
             return true;
         }
         Skeleton skeleton = base.binding().skeleton();
         boolean complete = true;
-        for (String ref : layerRefs()) {
+        for (String ref : refs) {
             AnimGraphInstance impl = layerInstances.get(ref);
             if (impl == null) {
                 impl = buildLayerInstance(ref, skeleton);
@@ -1803,7 +1979,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // Keyed on the CURRENT reference set, not on which of them built successfully. An overlay
         // whose ir failed to compile has no instance, and dropping its tag here would stop us
         // watching it — so fixing the blueprint and saving would change nothing until a restart.
-        layerIr.keySet().removeIf(ref -> !layers.contains(AssetRef.of(ref)));
+        List<String> refs = linkableLayerRefs();
+        layerIr.keySet().removeIf(ref -> !refs.contains(ref));
     }
 
     @Nullable
