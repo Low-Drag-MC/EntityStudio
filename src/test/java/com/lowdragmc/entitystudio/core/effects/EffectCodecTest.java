@@ -64,6 +64,28 @@ class EffectCodecTest {
         assertEquals(2, read.executions().size());
     }
 
+    /**
+     * ⚠️⚠️ <b>Stacks-scale-modifiers survives a save, and an old file still means "on".</b> A flag
+     * the codec drops is one the editor silently resets on the author's next Save — the shape that
+     * ate an author's executions once already — and a flag that read back as {@code false} by
+     * default would quietly halve every stacking effect written before it existed.
+     */
+    @Test
+    void theStackScalingFlagSurvivesAndDefaultsToOnForOlderFiles() {
+        EffectDef off = EffectDef.builder("es:mark").lasting(9f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                .factorInStackCount(false)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -2f)).build();
+
+        CompoundTag tag = EffectCodec.write(off);
+        assertEquals(off, EffectCodec.read("es:mark", tag));
+
+        // an asset written before the flag existed: the key is simply not there
+        tag.getCompound("stacking").remove("factorInStackCount");
+        assertTrue(EffectCodec.read("es:mark", tag).factorInStackCount(),
+                "⚠️ an older file keeps scaling by the stack count, which is what it did");
+    }
+
     /** An effect with no executions must not grow an empty list in its file. */
     @Test
     void anEffectWithoutExecutionsWritesNothingAboutThem() {

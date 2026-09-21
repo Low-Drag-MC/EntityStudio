@@ -156,6 +156,16 @@ public final class EsEffectNodes {
          */
         @InputPort
         public int level = 1;
+        /**
+         * How many stacks this one application is worth — Unreal's {@code Stacks}.
+         *
+         * <p>⚠️⚠️ <b>Not the same as running this node three times.</b> One application of three
+         * stacks asks the effect's stacking rules once: one duration refresh, one period reset, one
+         * overflow decision. Three applications ask them three times — a different answer wherever
+         * any of those policies is not idempotent, and a shape the loop cannot express.
+         */
+        @InputPort
+        public int stacks = 1;
         /** Whether it went on. False on a client, on a body with no ability system, or when refused. */
         @OutputPort
         public boolean applied;
@@ -202,7 +212,8 @@ public final class EsEffectNodes {
                             source == null ? null : source.attributes())
                             // ⚠️ And the library it came out of travels with it, so the effects and
                             // the formulas this one names are looked up where this one was
-                            .fromLibrary(ref2 -> resolve(from, ref2), from::calculation),
+                            .fromLibrary(ref2 -> resolve(from, ref2), from::calculation)
+                            .withStacks(ctx.getInput("stacks", Integer.class, 1)),
                             sourceId(source));
                 }
             }
@@ -482,6 +493,9 @@ public final class EsEffectNodes {
         public java.util.List<net.minecraft.world.entity.Entity> targets;
         @InputPort
         public int level = 1;
+        /** How many stacks each body takes at once — see {@code Apply Effect}'s pin of this name. */
+        @InputPort
+        public int stacks = 1;
         /** How many bodies took it. */
         @OutputPort
         public int applied;
@@ -504,9 +518,10 @@ public final class EsEffectNodes {
                     ESRpc.warnOnce("apply-to-targets-missing:" + ref,
                             "Apply Effect To Targets found no effect at '{}'", ref);
                 } else {
+                    Integer stacks = ctx.getInput("stacks", Integer.class, 1);
                     applied = system.applyEffectToTargets(
                             com.lowdragmc.entitystudio.core.ability.TargetData.of(list),
-                            effect, level == null ? 1 : level);
+                            effect, level == null ? 1 : level, stacks == null ? 1 : stacks);
                 }
             }
             ctx.setOutput("applied", applied);

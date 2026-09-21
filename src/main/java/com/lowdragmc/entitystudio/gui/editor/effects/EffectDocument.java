@@ -126,6 +126,8 @@ public class EffectDocument implements IConfigurable {
     private Stacking.DurationPolicy stackDuration = Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION;
     private Stacking.PeriodPolicy stackPeriod = Stacking.PeriodPolicy.NEVER_RESET;
     private Stacking.ExpirationPolicy stackExpiration = Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK;
+    /** ⚠️ True, as Unreal's is — see {@link EffectDef#factorInStackCount()}. */
+    private boolean factorInStackCount = true;
 
     public EffectDocument() {
     }
@@ -150,6 +152,7 @@ public class EffectDocument implements IConfigurable {
         document.stackDuration = def.stackDuration();
         document.stackPeriod = def.stackPeriod();
         document.stackExpiration = def.stackExpiration();
+        document.factorInStackCount = def.factorInStackCount();
         return document;
     }
 
@@ -205,7 +208,8 @@ public class EffectDocument implements IConfigurable {
                 .duration(duration)
                 .modifiers(modifiers)
                 .stacking(stacking, stackLimit)
-                .stackPolicies(stackDuration, stackPeriod, stackExpiration);
+                .stackPolicies(stackDuration, stackPeriod, stackExpiration)
+                .factorInStackCount(factorInStackCount);
         if (duration == EffectDuration.HAS_DURATION) {
             builder.lasting(durationSeconds);
         }
@@ -305,6 +309,9 @@ public class EffectDocument implements IConfigurable {
                         () -> stackExpiration, value -> stackExpiration = value,
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK, true,
                         List.of(Stacking.ExpirationPolicy.values()), Stacking.ExpirationPolicy::name)));
+        stack.addConfigurators(tipped("es.effect.factor_in_stack_count.tips",
+                new BooleanConfigurator("es.effect.factor_in_stack_count",
+                        () -> factorInStackCount, value -> factorInStackCount = value, true, true)));
         father.addConfigurators(stack);
 
         ArrayConfiguratorGroup<EffectComponentRow> parts = tipped("es.effect.components.tips",

@@ -1781,8 +1781,20 @@ public class AbilitySystemComponent extends ESComponent
      * must pass it.
      */
     public boolean applyEffectToSelf(EffectDef effect, int level) {
+        return applyEffectToSelf(effect, level, 1);
+    }
+
+    /**
+     * The same, worth {@code stacks} stacks — Unreal's {@code ApplyGameplayEffectToOwner}'s third
+     * argument.
+     *
+     * <p>⚠️ One application of three stacks, <b>not</b> three applications: the stacking policies
+     * are asked once. See {@link EffectSpec#withStacks}.
+     */
+    public boolean applyEffectToSelf(EffectDef effect, int level, int stacks) {
         return effect != null && applyEffect(new EffectSpec(effect, level, EffectContext.NONE, attributes)
-                .fromLibrary(this::resolveEffect, this::calculation), 0) >= 0;
+                .fromLibrary(this::resolveEffect, this::calculation)
+                .withStacks(stacks), 0) >= 0;
     }
 
     /**
@@ -1808,6 +1820,11 @@ public class AbilitySystemComponent extends ESComponent
      * @return how many bodies it was applied to
      */
     public int applyEffectToTargets(TargetData targets, EffectDef effect, int level) {
+        return applyEffectToTargets(targets, effect, level, 1);
+    }
+
+    /** The same, each application worth {@code stacks} stacks — Unreal's {@code ApplyGameplayEffectToTarget}. */
+    public int applyEffectToTargets(TargetData targets, EffectDef effect, int level, int stacks) {
         if (targets == null || targets.isEmpty() || effect == null || !isAuthority()) {
             return 0;
         }
@@ -1822,7 +1839,8 @@ public class AbilitySystemComponent extends ESComponent
             // snapshots the victim's armour would otherwise read the first victim's for all of them.
             EffectSpec spec = new EffectSpec(effect, level,
                     EffectContext.from(hostEntity(), actor), attributes)
-                    .fromLibrary(this::resolveEffect, this::calculation);
+                    .fromLibrary(this::resolveEffect, this::calculation)
+                    .withStacks(stacks);
             AbilitySystemComponent victim = AbilitySystems.of(actor);
             if (victim != null) {
                 if (victim.applyEffect(spec, sourceId) >= 0) {

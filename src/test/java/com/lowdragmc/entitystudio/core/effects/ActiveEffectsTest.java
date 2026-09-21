@@ -173,6 +173,111 @@ class ActiveEffectsTest {
                 "⚠️ two stacks: ×2.0, not ×3.0 — the 0.5 doubled, not the 1.5");
     }
 
+    /**
+     * ⭐⭐⭐ <b>One application worth three stacks</b> — Unreal's {@code Stacks} argument, and the
+     * shape that cannot be written as a loop.
+     *
+     * <p>⚠️⚠️ <b>{@code EXTEND_DURATION} is the assertion, not the stack count.</b> Three separate
+     * applications also reach three stacks, so a test that only counted them would pass with this
+     * whole feature deleted and a {@code for} loop in its place. What differs is how many times the
+     * stacking policies were asked: three applications extend the clock three times, one application
+     * of three stacks extends it once. That is the difference, and it is the only reading that sees
+     * it.
+     */
+    @Test
+    void oneApplicationCanBeWorthSeveralStacks() {
+        Body body = new Body();
+        EffectDef bleed = EffectDef.builder("es:bleed").lasting(5f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                .stackPolicies(Stacking.DurationPolicy.EXTEND_DURATION,
+                        Stacking.PeriodPolicy.NEVER_RESET, Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+        body.attributes.setBase(AttributeSets.ARMOR, 10f);
+
+        body.effects.apply(EffectSpec.of(bleed), 0);
+        body.effects.apply(EffectSpec.of(bleed).withStacks(2), 0);
+
+        ActiveEffect active = body.effects.list().getFirst();
+        assertEquals(1, body.effects.list().size(), "still one effect");
+        assertEquals(3, active.stacks(), "worth three");
+        assertEquals(7f, body.attributes.current(AttributeSets.ARMOR), EPS, "−1 three times");
+        assertEquals(10f, active.remainingSeconds(), EPS,
+                "⚠️ extended ONCE by the second application, not twice — 5 + 5, not 5 + 5 + 5");
+    }
+
+    /**
+     * ⚠️ The clamp on a <b>first</b> application, which is a different line from the one that clamps
+     * a stack arriving onto an existing effect (Unreal has both: {@code GameplayEffect.cpp:4369} and
+     * {@code :4256}). Without it one application could put a body past a limit every later
+     * application respects.
+     */
+    @Test
+    void aFirstApplicationIsCappedByTheStackLimitToo() {
+        Body body = new Body();
+        EffectDef bleed = EffectDef.builder("es:bleed").lasting(5f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+        body.attributes.setBase(AttributeSets.ARMOR, 10f);
+
+        body.effects.apply(EffectSpec.of(bleed).withStacks(9), 0);
+
+        assertEquals(2, body.effects.list().getFirst().stacks(), "capped at two");
+        assertEquals(8f, body.attributes.current(AttributeSets.ARMOR), EPS, "and worth two, not nine");
+    }
+
+    /** The same clamp on the other path: three stacks arriving onto one, with a limit of two. */
+    @Test
+    void stackingPastTheLimitStopsAtItRatherThanBeingRefused() {
+        Body body = new Body();
+        EffectDef bleed = EffectDef.builder("es:bleed").lasting(5f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+
+        body.effects.apply(EffectSpec.of(bleed), 0);
+        int handle = body.effects.apply(EffectSpec.of(bleed).withStacks(3), 0);
+
+        assertTrue(handle > 0, "it applied — the body was not yet at the limit when it arrived");
+        assertEquals(2, body.effects.list().getFirst().stacks());
+    }
+
+    /**
+     * ⚠️ An <b>instant</b> effect at three stacks is three times the modifier. Unreal's two execute
+     * paths both read {@code GetModifierMagnitude(idx)}, which factors the count in — so "hit for
+     * three stacks" and "hit three times" agree on the damage, and differ only in how often the
+     * stacking rules were asked (which for an instant effect is never).
+     */
+    @Test
+    void anInstantEffectAtThreeStacksIsWorthThree() {
+        Body body = new Body();
+        EffectDef hit = EffectDef.instant("es:hit",
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -2f));
+
+        body.effects.apply(EffectSpec.of(hit).withStacks(3), 0);
+
+        assertEquals(14f, body.attributes.base(AttributeSets.HEALTH), EPS, "20 − 2×3");
+    }
+
+    /**
+     * ⚠️⚠️ <b>Unreal's {@code bFactorInStackCount}, off.</b> The stacks are still counted — they are
+     * what a finisher consumes — they just stop scaling the modifier. Without the flag an author has
+     * no way to say "five of these" without also saying "five times as strong".
+     */
+    @Test
+    void stacksNeedNotScaleTheModifier() {
+        Body body = new Body();
+        body.attributes.setBase(AttributeSets.ARMOR, 10f);
+        EffectDef mark = EffectDef.builder("es:mark").lasting(9f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                .factorInStackCount(false)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -2f)).build();
+
+        body.effects.apply(EffectSpec.of(mark).withStacks(3), 0);
+
+        assertEquals(3, body.effects.list().getFirst().stacks(), "three stacks are still three");
+        assertEquals(8f, body.attributes.current(AttributeSets.ARMOR), EPS,
+                "⚠️ but still −2, not −6");
+    }
+
     @Test
     void theStackLimitHolds() {
         Body body = new Body();

@@ -59,6 +59,12 @@ import java.util.Locale;
  * @param overflowEffects   ⚠️ applied when a stack arrives at the limit — the "and at five stacks it
  *                          detonates" shape
  * @param denyOverflowApplication whether hitting the limit refuses the application outright
+ * @param factorInStackCount ⚠️ whether the stack count scales this effect's modifiers — Unreal's
+ *                          {@code bFactorInStackCount}, <b>on by default there and here</b>. Off is
+ *                          for an effect whose stacks mean something other than "more of it": five
+ *                          stacks of a mark that a finisher consumes is one debuff counted five
+ *                          times, not a debuff five times as strong. Executions are unaffected
+ *                          either way — a formula that wants the count reads it itself.
  */
 public record EffectDef(String id, EffectDuration duration, EffectMagnitude durationMagnitude,
                         EffectMagnitude period, boolean executeOnApplication,
@@ -67,7 +73,8 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
                         Stacking.Type stacking, int stackLimit,
                         Stacking.DurationPolicy stackDuration, Stacking.PeriodPolicy stackPeriod,
                         Stacking.ExpirationPolicy stackExpiration,
-                        List<String> overflowEffects, boolean denyOverflowApplication) {
+                        List<String> overflowEffects, boolean denyOverflowApplication,
+                        boolean factorInStackCount) {
 
     /**
      * <b>A reference, as an id</b> — case-folded, and the only correct way to compare a reference an
@@ -181,6 +188,8 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private Stacking.ExpirationPolicy stackExpiration = Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK;
         private final List<String> overflowEffects = new ArrayList<>();
         private boolean denyOverflowApplication;
+        /** ⚠️ True, as Unreal's is — see the record component. */
+        private boolean factorInStackCount = true;
 
         private Builder(String id) {
             this.id = id;
@@ -267,6 +276,12 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
             return this;
         }
 
+        /** Unreal's {@code bFactorInStackCount}. See the record component for when to turn it off. */
+        public Builder factorInStackCount(boolean value) {
+            this.factorInStackCount = value;
+            return this;
+        }
+
         /** Adds one calculation this effect runs — see {@link ExecutionDef}. */
         public Builder execution(ExecutionDef execution) {
             if (execution != null) {
@@ -291,7 +306,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         public EffectDef build() {
             return new EffectDef(id, duration, durationMagnitude, period, executeOnApplication,
                     modifiers, executions, components, stacking, stackLimit, stackDuration, stackPeriod,
-                    stackExpiration, overflowEffects, denyOverflowApplication);
+                    stackExpiration, overflowEffects, denyOverflowApplication, factorInStackCount);
         }
     }
 }

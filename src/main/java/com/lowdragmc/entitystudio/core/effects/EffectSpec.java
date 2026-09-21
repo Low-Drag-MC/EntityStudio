@@ -70,6 +70,19 @@ public final class EffectSpec {
     @Nullable
     private Function<String, Executions.Execution> calculations;
 
+    /**
+     * <b>How many stacks this application is worth</b> — Unreal's {@code FGameplayEffectSpec::StackCount},
+     * set by {@code SetStackCount} and exposed on the author's side as the {@code Stacks} parameter of
+     * {@code ApplyGameplayEffectToOwner} / {@code ToTarget}.
+     *
+     * <p>⚠️⚠️ <b>Not the same as applying the effect that many times.</b> One application of three
+     * stacks asks the stacking rules <i>once</i>: one duration refresh, one period reset, one
+     * overflow decision. Three applications ask them three times, which is a different answer
+     * wherever any of those policies is not idempotent — and there is no way to write the first with
+     * the second.
+     */
+    private int stacks = 1;
+
     public EffectSpec(EffectDef def, int level, EffectContext context,
                       @Nullable AttributeContainer source) {
         this.def = def;
@@ -90,6 +103,17 @@ public final class EffectSpec {
 
     public int level() {
         return level;
+    }
+
+    /** How many stacks this application is worth; never below one. */
+    public int stacks() {
+        return stacks;
+    }
+
+    /** Unreal's {@code SetStackCount}. Values below one mean one — an application is at least itself. */
+    public EffectSpec withStacks(int count) {
+        this.stacks = Math.max(1, count);
+        return this;
     }
 
     public EffectContext context() {

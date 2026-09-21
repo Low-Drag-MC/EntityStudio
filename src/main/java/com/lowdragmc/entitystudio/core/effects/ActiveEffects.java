@@ -130,7 +130,10 @@ public final class ActiveEffects {
         }
 
         if (def.duration() == EffectDuration.INSTANT) {
-            execute(spec, 1);
+            // ⚠️ The spec's count, not one: an instant effect applied at three stacks is three times
+            // the modifier, which is what Unreal's execution does too — both of its execute paths
+            // read GetModifierMagnitude(idx), and that factors the stack count in.
+            execute(spec, spec.stacks());
             for (EffectComponent component : def.components()) {
                 component.onExecuted(target, spec);
             }
@@ -146,6 +149,11 @@ public final class ActiveEffects {
         float duration = spec.durationSeconds(target.attributes());
         float period = spec.periodSeconds(target.attributes());
         ActiveEffect effect = new ActiveEffect(nextHandle++, spec, sourceId, duration, period);
+        // ⚠️ Clamped on the FIRST application too, not only when stacking onto an existing one
+        // (Unreal: GameplayEffect.cpp:4369). Four stacks of a three-stack effect has to be three
+        // however it arrived, or a single application could put a body past a limit that every
+        // later application respects.
+        effect.setStacks(capStacks(def, spec.stacks()));
         active.add(effect);
 
         boolean allowed = true;
@@ -225,7 +233,10 @@ public final class ActiveEffects {
                 return -1;
             }
         } else {
-            effect.setStacks(effect.stacks() + 1);
+            // Unreal's GameplayEffect.cpp:4236 — existing + incoming, then clamped to the limit. An
+            // application worth three stacks onto a body one short of the cap adds one, not three,
+            // and is not refused for it.
+            effect.setStacks(capStacks(def, effect.stacks() + spec.stacks()));
         }
 
         switch (def.stackDuration()) {
@@ -244,6 +255,12 @@ public final class ActiveEffects {
             addModifiers(effect);
         }
         return effect.handle();
+    }
+
+    /** {@code count}, never above the effect's limit and never below one. {@code 0} means no limit. */
+    private static int capStacks(EffectDef def, int count) {
+        int capped = Math.max(1, count);
+        return def.stackLimit() > 0 ? Math.min(capped, def.stackLimit()) : capped;
     }
 
     private void applyAdditional(EffectSpec spec, boolean onApplication) {
@@ -493,7 +510,8 @@ public final class ActiveEffects {
                 installed[i] = Float.NaN;   // ⚠️ NaN = "not installed", and NaN != NaN, so a row
                 continue;                   // that starts qualifying is always seen as a change
             }
-            float magnitude = stacked(spec.magnitudeOf(modifier, attributes), modifier.op(), effect.stacks());
+            float magnitude = scaledByStacks(effect.def(),
+                    spec.magnitudeOf(modifier, attributes), modifier.op(), effect.stacks());
             installed[i] = magnitude;
             attributes.addModifier(effect.handle(), modifier.attribute().id(), modifier.op(), magnitude);
         }
@@ -535,7 +553,8 @@ public final class ActiveEffects {
         for (int i = 0; i < modifiers.size() && i < installed.length; i++) {
             EffectModifier modifier = modifiers.get(i);
             float now = modifier.qualifies(sourceTags(spec), target.ownedTags())
-                    ? stacked(spec.magnitudeOf(modifier, attributes), modifier.op(), effect.stacks())
+                    ? scaledByStacks(effect.def(),
+                            spec.magnitudeOf(modifier, attributes), modifier.op(), effect.stacks())
                     : Float.NaN;
             if (Float.compare(now, installed[i]) != 0) {
                 // ⚠️ Remove ALL of this effect's modifiers and put them back, rather than editing
@@ -579,7 +598,8 @@ public final class ActiveEffects {
             if (!modifier.qualifies(sourceTags(spec), target.ownedTags())) {
                 continue;
             }
-            float magnitude = stacked(spec.magnitudeOf(modifier, attributes), modifier.op(), stacks);
+            float magnitude = scaledByStacks(spec.def(),
+                    spec.magnitudeOf(modifier, attributes), modifier.op(), stacks);
             // ⚠️⚠️ Through the TARGET, not straight into the container — see
             // EffectComponent.EffectTarget#writeBase. For most attributes the two are the same
             // thing; for es:health on a LivingEntity the container is a view of Minecraft's health
@@ -702,6 +722,19 @@ public final class ActiveEffects {
      * ({@code GameplayEffectTypes.cpp:129}): {@code bias + (magnitude − bias) × stacks}, for every
      * operator but {@link ModOp#OVERRIDE}, which ignores stacks entirely.
      */
+    /**
+     * A <b>modifier's</b> magnitude, scaled by the stack count only when the effect asks for it —
+     * Unreal's {@code bFactorInStackCount}, read in {@code GetModifierMagnitude}.
+     *
+     * <p>⚠️ Modifiers only. An execution's emitted rows go through {@link #stacked} directly, gated
+     * by the execution's own {@code isStackCountHandledManually} — a formula that was handed the
+     * count and did its own arithmetic must not have it applied twice, and that is a decision the
+     * formula makes rather than the asset.
+     */
+    private static float scaledByStacks(EffectDef def, float magnitude, ModOp op, int stacks) {
+        return def != null && !def.factorInStackCount() ? magnitude : stacked(magnitude, op, stacks);
+    }
+
     static float stacked(float magnitude, ModOp op, int stacks) {
         if (op == ModOp.OVERRIDE || stacks <= 1) {
             return magnitude;

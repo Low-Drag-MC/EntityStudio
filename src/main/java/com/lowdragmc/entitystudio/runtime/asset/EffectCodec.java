@@ -98,6 +98,11 @@ public final class EffectCodec {
             if (effect.denyOverflowApplication()) {
                 stacking.putBoolean("denyOverflow", true);
             }
+            // ⚠️ Written only when OFF, and read back defaulting to on — so an asset saved before
+            // this flag existed keeps scaling its modifiers by the stack count, which is what it did.
+            if (!effect.factorInStackCount()) {
+                stacking.putBoolean("factorInStackCount", false);
+            }
             tag.put("stacking", stacking);
         }
         return tag;
@@ -143,6 +148,8 @@ public final class EffectCodec {
                     Stacking.PeriodPolicy.byName(stacking.getString("period")),
                     Stacking.ExpirationPolicy.byName(stacking.getString("expiration")));
             builder.overflow(readStrings(stacking, "overflow"), stacking.getBoolean("denyOverflow"));
+            builder.factorInStackCount(!stacking.contains("factorInStackCount")
+                    || stacking.getBoolean("factorInStackCount"));
         }
         EffectDef built = builder.build();
         // ⚠️ The period's magnitude is set after the builder, because `every` takes a float and the
@@ -153,7 +160,8 @@ public final class EffectCodec {
                     built.modifiers(), built.executions(), built.components(),
                     built.stacking(), built.stackLimit(),
                     built.stackDuration(), built.stackPeriod(), built.stackExpiration(),
-                    built.overflowEffects(), built.denyOverflowApplication());
+                    built.overflowEffects(), built.denyOverflowApplication(),
+                    built.factorInStackCount());
         }
         return built;
     }
