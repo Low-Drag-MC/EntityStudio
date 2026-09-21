@@ -189,10 +189,6 @@ public final class MoveReadingEditorNodes {
                     .build();
         }
 
-        @Override
-        public UIElement createDescriptionUI() {
-            return MoveResultEditorNodes.description("es.node.move.value.desc");
-        }
     }
 
     /** A vector off the frame: the velocity, the facing, what was asked for, the floor's normal. */
@@ -222,9 +218,5 @@ public final class MoveReadingEditorNodes {
                     .build();
         }
 
-        @Override
-        public UIElement createDescriptionUI() {
-            return MoveResultEditorNodes.description("es.node.move.vector.desc");
-        }
     }
 }

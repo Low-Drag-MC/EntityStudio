@@ -18,6 +18,40 @@ public abstract class AnimEditorNode extends Node {
     public abstract String irTypeId();
 
     /**
+     * ⭐⭐⭐ <b>The documentation panel beside a selected node, assembled the way the blueprint
+     * editor's is</b> — {@code KilaGraph.NodeDescriptions}, which is deliberately graph-agnostic:
+     * the shader graph and the blueprint both route here, and now so does every node of ours.
+     *
+     * <p>Everything comes from lang keys under {@code kg.node.<node id>}, so a node is documented
+     * by adding text and nothing else:
+     *
+     * <table>
+     *   <tr><td>{@code .tooltip}</td><td>the summary line — also the hover tooltip</td></tr>
+     *   <tr><td>{@code .desc.1} … {@code .N}</td><td>body paragraphs</td></tr>
+     *   <tr><td>{@code .in.<port>} / {@code .out.<port>}</td><td>one line per pin, with its type chip</td></tr>
+     *   <tr><td>{@code .option.<id>.tooltip}</td><td>a row's meaning, and {@code .<value>} for a choice</td></tr>
+     *   <tr><td>{@code .example.1} … {@code .N}</td><td>a worked example</td></tr>
+     *   <tr><td>{@code .note.1} … {@code .N}</td><td>caveats, drawn as warnings</td></tr>
+     * </table>
+     *
+     * <p>⚠️⚠️⚠️ <b>What this replaced was a bare wrapped paragraph on five nodes out of sixty-one</b>
+     * — a hand-rolled {@code TextElement} in {@code MoveResultEditorNodes}, with every other node in
+     * the animation blueprint, the transition rules and the movement graph showing nothing at all.
+     * The panel was not missing because nobody had written the text; it was missing because each
+     * node had to build its own UI to have any, and fifty-six of them reasonably did not. Routing
+     * the base class at the shared builder turns "document a node" into "write a lang entry", which
+     * is the only version of it that gets done.
+     *
+     * <p>⚠️ Returns null for a node with no keys at all, which keeps the side panel collapsed rather
+     * than showing an empty header. That is {@code NodeDescriptions}' own rule and it is why this
+     * could be switched on for everything before the text existed for everything.
+     */
+    @Override
+    public com.lowdragmc.lowdraglib2.gui.ui.UIElement createDescriptionUI() {
+        return com.lowdragmc.kilagraph.graph.util.NodeDescriptions.build(this);
+    }
+
+    /**
      * Option ids this node needs carried into the IR, whatever their type.
      *
      * <p>Declared here rather than in the front-end's switch because that switch has now silently

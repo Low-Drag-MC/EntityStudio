@@ -139,6 +139,19 @@ MUTATIONS = [
      "        if (Math.abs(slack) <= leashDegrees) {\n            return out;\n        }",
      "        if (true) {\n            return out;\n        }"),
 
+    # --- the node documentation panel: text, and something that renders it ---
+    ("*NodeDescriptionsTest*",
+     "a palette node ships with no summary line",
+     "src/main/resources/assets/entitystudio/lang/en_us.json",
+     '  "kg.node.es.node.expr.clamp.tooltip"',
+     '  "kg.node.es.node.expr.clamp.tooltip.disabled"'),
+
+    ("*NodeDescriptionsTest*",
+     "nothing renders the descriptions any more",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/nodes/AnimEditorNode.java",
+     "        return com.lowdragmc.kilagraph.graph.util.NodeDescriptions.build(this);",
+     "        return null;"),
+
     # --- a turn generator an author DREW, and the values they typed into it ---
     ("*TurnGeneratorTest*",
      "the values an author typed are not written down",

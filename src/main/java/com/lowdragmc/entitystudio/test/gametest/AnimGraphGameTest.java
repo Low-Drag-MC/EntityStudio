@@ -700,6 +700,13 @@ public final class AnimGraphGameTest {
 
     // ---- registration & fixed nodes
 
+    // ⚠️⚠️⚠️ There is no GameTest here for "every palette node renders its description", and the
+    // attempt is worth recording: it reported all 127 nodes as blank, correctly. A description
+    // panel is assembled from TRANSLATIONS (NodeDescriptions asks LocalizationUtils.exist for every
+    // section), and a dedicated server has no language file — so on GameTestServer every node has
+    // no content and the panel is legitimately null. The property is a client one; the two halves
+    // that CAN be checked are NodeDescriptionsTest, which reads en_us.json directly.
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void nodeRegistriesArePopulated(GameTestHelper helper) {

@@ -51,21 +51,13 @@ public final class MoveResultEditorNodes {
     private MoveResultEditorNodes() {
     }
 
-    /**
-     * The paragraph the node library shows beside a selected node — {@link Node#createDescriptionUI}.
-     *
-     * <p>⚠️ Worth having on every node here and not only the complicated ones. These nodes are the
-     * whole vocabulary of a graph type nobody has seen before: "Set State" means nothing until
-     * somebody says that a movement graph is a pure function and that this is how it remembers
-     * anything.
-     */
-    static UIElement description(String key) {
-        TextElement text = new TextElement();
-        text.textStyle(style -> style.textWrap(TextWrap.WRAP))
-                .setText(Component.translatable(key).getString())
-                .layout(layout -> layout.widthPercent(100));
-        return text;
-    }
+    // ⚠️⚠️⚠️ There was a `description(key)` helper here — a wrapped TextElement — and three nodes
+    // in this file plus two next door called it. That was the whole of the documentation panel in
+    // the animation blueprint, the transition rules and the movement graph: five nodes out of
+    // sixty-one, because having any meant building your own UI. It is gone; AnimEditorNode routes
+    // every node at KilaGraph's NodeDescriptions, which assembles the same panel the blueprint
+    // editor's nodes get — summary, paragraphs, a line per pin, the options, examples and notes —
+    // out of lang keys alone.
 
     // ---- the settings' editors ----
 
@@ -289,10 +281,6 @@ public final class MoveResultEditorNodes {
                     .withDefaultValue(true).build();
         }
 
-        @Override
-        public UIElement createDescriptionUI() {
-            return description("es.node.move.proposed.desc");
-        }
     }
 
     /**
@@ -314,11 +302,16 @@ public final class MoveResultEditorNodes {
         }
 
         /**
-         * Which of the two this is, for the description and the pin's tip.
+         * Which of the two this is, for the pin's tip.
          *
          * <p>⚠️ Derived from {@link #irTypeId()} rather than declared again: the four classes are
          * two behaviours × two widths, and a second place saying which behaviour is a second place
          * to get it wrong.
+         *
+         * <p>⚠️⚠️ The <b>description</b> no longer comes through here — it is keyed off the node's
+         * own id now ({@code AnimEditorNode.createDescriptionUI}), so the scalar and vector
+         * variants get their own text instead of sharing one paragraph that had to be vague enough
+         * for both.
          */
         private String descriptionKey() {
             return NodeTypeIds.MOVE_SET_STATE.equals(irTypeId())
@@ -331,11 +324,6 @@ public final class MoveResultEditorNodes {
                     .withDisplayName(Component.translatable("es.move.setting.var"))
                     .withTooltips(Tooltips.of("es.move.setting.var.tips"))
                     .withDefaultValue("").build();
-        }
-
-        @Override
-        public UIElement createDescriptionUI() {
-            return description(descriptionKey());
         }
 
         @Override
