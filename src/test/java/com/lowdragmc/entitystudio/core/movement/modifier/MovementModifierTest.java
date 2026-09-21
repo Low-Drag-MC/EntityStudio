@@ -199,6 +199,181 @@ class MovementModifierTest {
                 "and two of them compose");
     }
 
+    // ---- the other two kinds ----
+
+    /**
+     * ⭐ <b>A cap only ever lowers, and two caps give the lower of the two.</b>
+     *
+     * <p>That is the whole reason it is not {@link ScaledSpeedModifier} with a small number: two
+     * scales multiply, so two independent half-slows make a quarter — right for debuffs and wrong
+     * for terrain, where two overlapping patches of mud are not four times as thick.
+     */
+    @Test
+    void aSpeedCapLowersAndTwoCapsGiveTheLower() {
+        MoveState state = new MoveState();
+        MoveSettings authored = new MoveSettings();
+        MoveSettings derived = new MoveSettings();
+        float top = authored.maxWalkSpeed;
+
+        state.modifiers.queue(SpeedCapModifier.of(top + 10f, -1f).tagged("generous"));
+        tick(state, authored, derived);
+        assertEquals(top, derived.maxWalkSpeed, 1e-4f, "a cap above the body's own speed does nothing");
+
+        state.modifiers.queue(SpeedCapModifier.of(1f, -1f).tagged("mud"));
+        tick(state, authored, derived);
+        assertEquals(1f, derived.maxWalkSpeed, 1e-4f, "the lower cap is the one that is felt");
+
+        state.modifiers.queue(SpeedCapModifier.of(2f, -1f).tagged("snow"));
+        tick(state, authored, derived);
+        assertEquals(1f, derived.maxWalkSpeed, 1e-4f,
+                "and a third, looser one does not loosen the tighter — caps do not compose upwards");
+    }
+
+    /** ⚠️ And it leaves acceleration alone: a cap answers "how fast", not "how quickly you get there". */
+    @Test
+    void aSpeedCapDoesNotTouchAcceleration() {
+        MoveState state = new MoveState();
+        MoveSettings authored = new MoveSettings();
+        MoveSettings derived = new MoveSettings();
+
+        state.modifiers.queue(SpeedCapModifier.of(0.5f, -1f));
+        tick(state, authored, derived);
+        assertEquals(authored.acceleration, derived.acceleration, 1e-4f);
+        assertEquals(authored.braking, derived.braking, 1e-4f);
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A facing lock is a gate, a turn rate scale is a number, and only the gate reaches
+     * everything.</b>
+     *
+     * <p>The scale multiplies {@code turnRate}, which a mode with a turn generator does not use and
+     * a mode that snaps expresses as a negative. So the two are not the same knob at different
+     * strengths — which is why the kind carries both rather than one.
+     */
+    @Test
+    void aFacingLockGatesTurningAndAScaleOnlySlowsARate() {
+        MoveState state = new MoveState();
+        MoveSettings authored = new MoveSettings();
+        MoveSettings derived = new MoveSettings();
+        float rate = authored.turnRate;
+
+        state.modifiers.queue(ScaledTurnModifier.scaled(0.5f, -1f).tagged("heavy"));
+        tick(state, authored, derived);
+        assertEquals(rate * 0.5f, derived.turnRate, 1e-3f, "half the rate");
+        assertTrue(derived.turnBody, "and the body still turns");
+
+        state.modifiers.queue(ScaledTurnModifier.locked(-1f).tagged("stun"));
+        tick(state, authored, derived);
+        assertFalse(derived.turnBody, "a lock stops it turning at all");
+    }
+
+    /** ⚠️ A snap is not a speed, so it has no half — the scale leaves a negative rate alone. */
+    @Test
+    void aTurnScaleLeavesASnappingRateAlone() {
+        MoveState state = new MoveState();
+        MoveSettings authored = new MoveSettings();
+        MoveSettings derived = new MoveSettings();
+        authored.turnRate = -1f;
+
+        state.modifiers.queue(ScaledTurnModifier.scaled(0.5f, -1f));
+        tick(state, authored, derived);
+        assertEquals(-1f, derived.turnRate, 1e-4f,
+                "scaled, it would still be negative and still snap, but with a number nobody chose");
+    }
+
+    // ---- the tag, now that it is on the base ----
+
+    /**
+     * ⭐ Every kind gets the tag rules without writing them, which is what moving the field to the
+     * base bought. The kind that forgot to implement {@code matches} used to stack with itself.
+     */
+    @Test
+    void theTagRulesApplyToAKindThatNeverMentionsThem() {
+        MoveState state = new MoveState();
+        state.modifiers.queue(SpeedCapModifier.of(1f, -1f).tagged("mud"));
+        state.modifiers.queue(SpeedCapModifier.of(1f, -1f).tagged("mud"));
+        state.modifiers.flush(DT, contextFor(state));
+        assertEquals(1, state.modifiers.activeCount(), "two of the same tag do not stack");
+
+        state.modifiers.queue(SpeedCapModifier.of(2f, -1f).tagged("snow"));
+        state.modifiers.flush(DT, contextFor(state));
+        assertEquals(2, state.modifiers.activeCount(), "a different tag is a different modifier");
+
+        assertTrue(state.modifiers.cancelByTag("mud"), "and the tag cancels it");
+        assertEquals(1, state.modifiers.activeCount());
+    }
+
+    /** ⚠️ Untagged is Unreal's rule exactly: one of a kind, whatever it carries. */
+    @Test
+    void untaggedFallsBackToOnePerKind() {
+        MoveState state = new MoveState();
+        state.modifiers.queue(SpeedCapModifier.of(1f, -1f));
+        state.modifiers.queue(SpeedCapModifier.of(2f, -1f));
+        state.modifiers.flush(DT, contextFor(state));
+        assertEquals(1, state.modifiers.activeCount());
+        assertFalse(state.modifiers.activeAt(0).hasTag(""),
+                "and a blank tag matches nothing, so a cleanse cannot sweep up untagged effects");
+    }
+
+    /**
+     * ⚠️ The tag travels in the group's header rather than in each kind's payload, so a kind cannot
+     * forget to write it — and a kind whose payload is empty still arrives tagged.
+     */
+    @Test
+    void theTagSurvivesTheWireForAKindThatWritesNothingElse() {
+        MoveState state = new MoveState();
+        state.modifiers.queue(ScaledTurnModifier.locked(-1f).tagged("stun"));
+        state.modifiers.flush(DT, contextFor(state));
+
+        ESStateBytes wire = new ESStateBytes(32);
+        state.modifiers.write(wire);
+        MovementModifierGroup arrived = new MovementModifierGroup();
+        arrived.read(ESStateBytes.reading(wire.toByteArray()));
+
+        assertEquals(1, arrived.activeCount());
+        assertEquals("stun", arrived.activeAt(0).tag);
+        assertTrue(((ScaledTurnModifier) arrived.activeAt(0)).lockFacing);
+        assertTrue(state.modifiers.matches(arrived), "and the two ends agree they are the same");
+    }
+
+    /**
+     * ⚠️⚠️ Two that differ <b>only</b> by tag are not the same, and nothing else would notice.
+     *
+     * <p>The tag left each kind's payload when it moved to the base, so the byte comparison that
+     * used to catch this now says the two payloads are identical. A replay that reproduced the
+     * wrong one would expire on the same tick and scale the same setting — and then be cleansed by
+     * a different potion than the original.
+     */
+    @Test
+    void twoGroupsDifferingOnlyByTagDoNotMatch() {
+        MoveState mine = new MoveState();
+        MoveState theirs = new MoveState();
+        mine.modifiers.queue(SpeedCapModifier.of(1f, 5f).tagged("mud"));
+        theirs.modifiers.queue(SpeedCapModifier.of(1f, 5f).tagged("snow"));
+        mine.modifiers.flush(DT, contextFor(mine));
+        theirs.modifiers.flush(DT, contextFor(theirs));
+
+        assertFalse(mine.modifiers.matches(theirs.modifiers),
+                "a different tag is a different modifier");
+        theirs.modifiers.activeAt(0).tag = "mud";
+        assertTrue(mine.modifiers.matches(theirs.modifiers),
+                "and the same one once the tags agree");
+    }
+
+    /** A copy carries everything the base owns, which is what a rollback restores from. */
+    @Test
+    void aCopyCarriesTheBaseFields() {
+        SpeedCapModifier original = SpeedCapModifier.of(1.5f, 4f);
+        original.tagged("mud");
+        original.elapsed = 1.25f;
+        MovementModifier copy = original.copy();
+
+        assertEquals(1.5f, ((SpeedCapModifier) copy).maxSpeed, 1e-4f);
+        assertEquals(4f, copy.duration, 1e-4f);
+        assertEquals(1.25f, copy.elapsed, 1e-4f);
+        assertEquals("mud", copy.tag);
+    }
+
     // ---- start and end events ----
 
     /** They fire once each, and an end fires however the modifier left. */

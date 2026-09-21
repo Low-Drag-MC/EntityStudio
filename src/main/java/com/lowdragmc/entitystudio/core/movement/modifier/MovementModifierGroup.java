@@ -204,7 +204,8 @@ public final class MovementModifierGroup {
         for (int i = 0; i < ours.size(); i++) {
             MovementModifier a = ours.get(i);
             MovementModifier b = theirs.get(i);
-            if (a.type() != b.type() || a.duration != b.duration || a.elapsed != b.elapsed) {
+            if (a.type() != b.type() || a.duration != b.duration || a.elapsed != b.elapsed
+                    || !a.tag.equals(b.tag)) {
                 return false;
             }
             payload.clear();
@@ -258,6 +259,7 @@ public final class MovementModifierGroup {
             out.varInt(modifier.type().index());
             out.f32(modifier.duration);
             out.f32(modifier.elapsed);
+            out.utf(modifier.tag);
             payload.clear();
             modifier.write(payload);
             byte[] bytes = payload.toByteArray();
@@ -272,6 +274,7 @@ public final class MovementModifierGroup {
             int index = in.varInt();
             float duration = in.f32();
             float elapsed = in.f32();
+            String tag = in.utf();
             byte[] raw = in.bytes();
             MovementModifierType<?> type = MovementModifiers.byIndex(index);
             if (type == null || list.size() >= MAX_MODIFIERS) {
@@ -280,6 +283,7 @@ public final class MovementModifierGroup {
             MovementModifier modifier = type.create();
             modifier.duration = duration;
             modifier.elapsed = elapsed;
+            modifier.tag = tag;
             modifier.read(ESStateBytes.reading(raw));
             list.add(modifier);
         }

@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * <b>Scales how fast a body moves</b> — the "changing groups of settings" Unreal names as the
@@ -27,13 +29,19 @@ public final class ScaledSpeedModifier extends MovementModifier {
             MovementModifiers.register("es:scaled_speed", ScaledSpeedModifier::new);
 
     /** Multiplies {@code maxWalkSpeed}. 0.5 is half speed; 2 is double. */
+    @Configurable(name = "es.movement.modifier.speed_scale")
+    @ConfigNumber(range = {0, 16}, wheel = 0.05)
     public float speedScale = 1f;
+
     /** Multiplies {@code acceleration} and {@code braking} — see the class note. */
+    @Configurable(name = "es.movement.modifier.acceleration_scale")
+    @ConfigNumber(range = {0, 16}, wheel = 0.05)
     public float accelerationScale = 1f;
+
     /** Multiplies {@code jumpVelocity}. */
+    @Configurable(name = "es.movement.modifier.jump_scale")
+    @ConfigNumber(range = {0, 16}, wheel = 0.05)
     public float jumpScale = 1f;
-    /** What {@code cancelByTag} matches on. Empty to be cancellable only by handle. */
-    public String tag = "";
 
     public ScaledSpeedModifier() {
     }
@@ -45,16 +53,6 @@ public final class ScaledSpeedModifier extends MovementModifier {
         modifier.accelerationScale = scale;
         modifier.duration = seconds;
         return modifier;
-    }
-
-    public ScaledSpeedModifier tagged(String tag) {
-        this.tag = tag == null ? "" : tag;
-        return this;
-    }
-
-    public ScaledSpeedModifier jumping(float jumpScale) {
-        this.jumpScale = jumpScale;
-        return this;
     }
 
     @Override
@@ -70,28 +68,11 @@ public final class ScaledSpeedModifier extends MovementModifier {
         settings.jumpVelocity *= jumpScale;
     }
 
-    /**
-     * ⚠️ Narrowed by tag, unlike the default. Two different slows from two different sources are
-     * two different modifiers and both should apply; two copies of the <i>same</i> slow should
-     * not stack. The tag is what tells them apart, and an untagged one falls back to the base
-     * rule of one per kind.
-     */
-    @Override
-    public boolean matches(MovementModifier other) {
-        return other instanceof ScaledSpeedModifier scaled && scaled.tag.equals(tag);
-    }
-
-    @Override
-    public boolean hasTag(String tag) {
-        return !this.tag.isEmpty() && this.tag.equals(tag);
-    }
-
     @Override
     public void write(ESStateOut out) {
         out.f32(speedScale);
         out.f32(accelerationScale);
         out.f32(jumpScale);
-        out.utf(tag);
     }
 
     @Override
@@ -99,19 +80,14 @@ public final class ScaledSpeedModifier extends MovementModifier {
         speedScale = in.f32();
         accelerationScale = in.f32();
         jumpScale = in.f32();
-        tag = in.utf();
     }
 
     @Override
     public MovementModifier copy() {
-        ScaledSpeedModifier copy = new ScaledSpeedModifier();
+        ScaledSpeedModifier copy = copyBaseTo(new ScaledSpeedModifier());
         copy.speedScale = speedScale;
         copy.accelerationScale = accelerationScale;
         copy.jumpScale = jumpScale;
-        copy.tag = tag;
-        copy.duration = duration;
-        copy.elapsed = elapsed;
-        copy.adoptHandleIfUnset(handle());
         return copy;
     }
 }

@@ -29,6 +29,17 @@ public final class MovementModifiers {
 
     public static synchronized void bootstrap() {
         touch(ScaledSpeedModifier.TYPE);
+        touch(ScaledTurnModifier.TYPE);
+        touch(SpeedCapModifier.TYPE);
+    }
+
+    /** Every registered kind's id, in the order they travel — what a kind picker offers. */
+    public static synchronized List<String> ids() {
+        List<String> out = new ArrayList<>(sorted.size());
+        for (MovementModifierType<?> type : sorted) {
+            out.add(type.id());
+        }
+        return List.copyOf(out);
     }
 
     private static void touch(MovementModifierType<?> type) {

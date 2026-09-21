@@ -1,0 +1,215 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import org.jetbrains.annotations.Nullable;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * <b>What a kind of {@link MovementModifier} looks like to an author</b> — the pins
+ * {@code Queue Movement Modifier} draws, the field each pin writes, and the name the kind is shown
+ * under.
+ *
+ * <h2>⭐ Read off the kind's own {@code @Configurable} fields</h2>
+ *
+ * <p>Not from a table here, and that is the whole point: a modifier somebody else registers gets
+ * its pins with <b>no edit to this file</b>, in the same way {@code TurnGeneratorRows} draws a turn
+ * generator's dials by walking its annotations rather than by knowing about it. A table would make
+ * the third movement channel the one where adding a kind means editing the author surface too — and
+ * the kind whose author forgot is silently unreachable from a graph.
+ *
+ * <p>⚠️ The annotation is therefore <b>load-bearing</b> on a modifier, not decoration: a field
+ * without one has no pin. {@link MovementModifier#duration} deliberately has none — it is on every
+ * kind, so the node spells it out rather than drawing it once per kind.
+ *
+ * <h2>⚠️ Why the declaration needs no mirror</h2>
+ *
+ * <p>{@code Queue Layered Move} carries a packed copy of the parameters it was drawn against,
+ * because its parameters come from an <b>asset</b> that a dedicated server or an unloaded library
+ * may not have. A modifier kind is a compiled-in Java class: every machine that can load the script
+ * can name its fields, so there is nothing to lose and nothing to carry.
+ */
+public final class ModifierKinds {
+
+    /** What the picker shows before a kind has been chosen. */
+    public static final String NONE = "";
+
+    private static final Map<String, Kind> CACHE = new ConcurrentHashMap<>();
+
+    private ModifierKinds() {
+    }
+
+    /**
+     * One kind's author surface: its pins in order, the field each one writes, and the key each one
+     * is labelled with — the same key the Inspector would draw the field under.
+     */
+    private record Kind(List<EventParams.Param> params, Map<String, Field> fields,
+                        Map<String, String> labels) {
+    }
+
+    /** Every kind an author may pick, with the blank that means "none yet" first. */
+    public static List<String> choices() {
+        List<String> choices = new ArrayList<>();
+        choices.add(NONE);
+        choices.addAll(MovementModifiers.ids());
+        return List.copyOf(choices);
+    }
+
+    /**
+     * The translation key a kind is shown under — {@code es:scaled_speed} →
+     * {@code es.movement.modifier.es_scaled_speed}.
+     *
+     * <p>⚠️ Built from the id rather than listed, so a kind another mod registers gets a key without
+     * an edit here. The cost is that {@code LangCoverageTest} cannot see these — it scans literals —
+     * which is why {@code ModifierKindsTest} checks the shipped kinds by hand.
+     */
+    public static String label(String id) {
+        return id.isEmpty() ? "es.movement.modifier.none"
+                : "es.movement.modifier." + id.replace(':', '_');
+    }
+
+    /** The pins this kind declares, or empty for a kind nothing here registered. */
+    public static List<EventParams.Param> parameters(String kindId) {
+        Kind kind = kindOf(kindId);
+        return kind == null ? List.of() : kind.params();
+    }
+
+    /**
+     * The key one pin is labelled with — its field's {@code @Configurable} name, so the pin and the
+     * Inspector row say the same thing. Falls back to the field's own name, which is what a kind
+     * that annotated without naming would otherwise show as blank.
+     */
+    public static String paramLabel(String kindId, String param) {
+        Kind kind = kindOf(kindId);
+        String key = kind == null ? null : kind.labels().get(param);
+        return key == null || key.isEmpty() ? param : key;
+    }
+
+    /** A fresh modifier of this kind, or null for a kind nothing here registered. */
+    @Nullable
+    public static MovementModifier create(String kindId) {
+        MovementModifierType<?> type = MovementModifiers.byId(kindId);
+        return type == null ? null : type.create();
+    }
+
+    /**
+     * Writes one pin's value onto a modifier.
+     *
+     * @return whether it landed — false for a name this kind does not declare, or a value of a
+     *         shape the field cannot hold
+     */
+    public static boolean set(MovementModifier modifier, String name, @Nullable Object value) {
+        Kind kind = kindOf(modifier.type().id());
+        Field field = kind == null ? null : kind.fields().get(name);
+        if (field == null || value == null) {
+            return false;
+        }
+        try {
+            Class<?> type = field.getType();
+            if (type == float.class && value instanceof Number number) {
+                field.setFloat(modifier, number.floatValue());
+            } else if (type == int.class && value instanceof Number number) {
+                field.setInt(modifier, number.intValue());
+            } else if (type == boolean.class && value instanceof Boolean flag) {
+                field.setBoolean(modifier, flag);
+            } else if (type == String.class && value instanceof String text) {
+                field.set(modifier, text);
+            } else {
+                return false;
+            }
+            return true;
+        } catch (IllegalAccessException refused) {
+            return false;
+        }
+    }
+
+    @Nullable
+    private static Kind kindOf(String kindId) {
+        MovementModifierType<?> type = MovementModifiers.byId(kindId);
+        return type == null ? null : CACHE.computeIfAbsent(kindId, ignored -> describe(type));
+    }
+
+    /**
+     * ⚠️ Walks the class and its superclasses, so {@link MovementModifier#tag} — declared once on
+     * the base — is a pin on every kind rather than a pin nobody has.
+     */
+    private static Kind describe(MovementModifierType<?> type) {
+        MovementModifier fresh = type.create();
+        List<EventParams.Param> params = new ArrayList<>();
+        Map<String, Field> fields = new LinkedHashMap<>();
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (Class<?> level = fresh.getClass();
+             level != null && MovementModifier.class.isAssignableFrom(level);
+             level = level.getSuperclass()) {
+            for (Field field : level.getDeclaredFields()) {
+                if (!field.isAnnotationPresent(Configurable.class)
+                        || Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
+                TypeHandle handle = handleFor(field.getType());
+                if (handle == null) {
+                    WarnOnce.warn("modifier-param-type:" + type.id() + ":" + field.getName(),
+                            "[es] The movement modifier '{}' declares '{}' as a {}, which no pin can "
+                                    + "carry — it has no pin and a script cannot set it. Movement "
+                                    + "modifier fields are float, int, boolean or String.",
+                            type.id(), field.getName(), field.getType().getSimpleName());
+                    continue;
+                }
+                field.setAccessible(true);
+                params.add(new EventParams.Param(field.getName(), handle, defaultOf(field, fresh)));
+                fields.put(field.getName(), field);
+                labels.put(field.getName(), field.getAnnotation(Configurable.class).name());
+            }
+        }
+        return new Kind(List.copyOf(params),
+                Collections.unmodifiableMap(new LinkedHashMap<>(fields)),
+                Collections.unmodifiableMap(new LinkedHashMap<>(labels)));
+    }
+
+    /**
+     * ⭐ The value a fresh modifier of this kind starts with, put on the pin.
+     *
+     * <p>An input pin nothing is wired to reads back as its type's zero, never as null, so a
+     * default that is not <i>on the pin</i> is a default nothing can reach — the mistake
+     * {@code EventParams.Param.declaredDefault} was added for. A speed scale would default to 0 and
+     * every unwired queue would stop the body dead.
+     */
+    @Nullable
+    private static Object defaultOf(Field field, MovementModifier fresh) {
+        try {
+            return field.get(fresh);
+        } catch (IllegalAccessException refused) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private static TypeHandle handleFor(Class<?> type) {
+        if (type == float.class) {
+            return TypeHandles.FLOAT;
+        }
+        if (type == int.class) {
+            return TypeHandles.INT;
+        }
+        if (type == boolean.class) {
+            return TypeHandles.BOOL;
+        }
+        if (type == String.class) {
+            return TypeHandles.STRING;
+        }
+        return null;
+    }
+}

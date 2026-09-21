@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.GraphLayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
@@ -20,6 +21,7 @@ import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
@@ -367,6 +369,222 @@ public class EsMovementNodes {
                 }
             }
             ctx.setOutput("ended", ended);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Starts a modifier on whatever mover is driving {@code entity}</b> — Unreal's
+     * {@code QueueMovementModifier}.
+     *
+     * <p>⚠️ The <b>driving mover only</b>, with no {@link TemporaryMovers} lending, and for a
+     * sharper reason than the instant effects below. A modifier changes the terms a <i>mode</i> runs
+     * under; a body that has no mover runs no mode of ours, so there are no terms to change. Lending
+     * one would produce a mover doing nothing at a modified speed.
+     *
+     * @return the handle to cancel it with, or {@link MovementModifier#NO_HANDLE}
+     */
+    private static int queueModifier(@Nullable Entity entity, MovementModifier modifier, String node) {
+        MovementComponent mover = modifiableMover(entity, node);
+        return mover == null ? MovementModifier.NO_HANDLE : mover.queueModifier(modifier);
+    }
+
+    /** The mover a modifier node may reach, saying once why it could not. */
+    @Nullable
+    private static MovementComponent modifiableMover(@Nullable Entity entity, String node) {
+        if (entity == null) {
+            return null;
+        }
+        if (entity.level().isClientSide()) {
+            WarnOnce.warn("movement-node-client:" + node,
+                    "[es] {} ran on a client and did nothing: a modifier lives in the replicated "
+                            + "movement state, so the server decides who is slowed and a client's own "
+                            + "would be removed by the next correction. Gate the graph on Has "
+                            + "Authority.", node);
+            return null;
+        }
+        MovementComponent mover = DrivenEntities.drivingMover(entity);
+        if (mover == null) {
+            WarnOnce.warn("movement-node-nomover:" + node,
+                    "[es] {} was aimed at a body with no mover, which runs none of our movement modes "
+                            + "and so has no settings to modify.", node);
+        }
+        return mover;
+    }
+
+    /**
+     * <b>Changes the terms a body moves under, for a while</b> — Unreal's
+     * {@code UMoverComponent::QueueMovementModifier}, and the third of Mover's three channels.
+     *
+     * <p>A layered move <i>proposes motion</i> and an instant effect <i>writes state once</i>. This
+     * does neither: it scales, caps or gates the numbers the movement mode is about to use, for as
+     * long as it lasts, and then stops. A slow written as a layered move has to know what the body
+     * was going to do in order to propose a smaller version of it, so it fights the mode instead of
+     * scaling it; a slow written as an instant effect lasts one tick.
+     *
+     * <p>⭐ <b>The kind's own fields are the pins.</b> A kind declares them with {@code @Configurable}
+     * and {@link ModifierKinds} reads them off, so a modifier somebody registers is reachable from a
+     * graph with no node written for it — the same arrangement {@link QueueLayeredMove} has with a
+     * drawn move, for the same reason.
+     */
+    @NodeAttribute(name = "es_queue_movement_modifier", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class QueueMovementModifier extends AnnotatedNode {
+
+        /** Which kind of modifier to start. */
+        public static final String KIND_OPTION = "kind";
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering, else the script's own body. */
+        @InputPort
+        public Entity target;
+
+        /**
+         * Seconds. <b>Negative lasts until something cancels it</b>, zero applies for exactly one
+         * tick — Unreal's three cases, and why the default is negative rather than 0: a buff whose
+         * duration pin was never touched should hold until it is taken away, not vanish on the tick
+         * it started.
+         */
+        @InputPort
+        public float duration = -1f;
+
+        /** What cancels it later. {@link MovementModifier#NO_HANDLE} when nothing started. */
+        @OutputPort
+        public int handle;
+
+        String kind() {
+            return optionValue(KIND_OPTION, String.class, ModifierKinds.NONE);
+        }
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            ctx.addOption(KIND_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue(ModifierKinds.NONE)
+                    .withConfigurable((value, type) -> IConfigurable.create(group ->
+                            group.addConfigurator(new SelectorConfigurator<>(
+                                    "es.node.option.modifier_kind",
+                                    () -> value.getValue() instanceof String id ? id : ModifierKinds.NONE,
+                                    value::setValue, ModifierKinds.NONE, true,
+                                    ModifierKinds.choices(), ModifierKinds::label))))
+                    .build();
+        }
+
+        /**
+         * ⚠️ Keyed by field name rather than by position, unlike a drawn move's pins. A kind's
+         * fields come from a compiled class, so they cannot change under a saved script the way an
+         * edited asset's can — which is also why there is nothing to mirror.
+         */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            String kind = kind();
+            for (EventParams.Param param : ModifierKinds.parameters(kind)) {
+                var port = ctx.addInputPort(param.name(), param.type())
+                        .withDisplayName(Component.translatable(
+                                ModifierKinds.paramLabel(kind, param.name())));
+                if (param.declaredDefault() != null) {
+                    port.withDefaultValue(param.declaredDefault());
+                }
+                port.build();
+            }
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            String kind = ctx.getOption(KIND_OPTION, String.class, ModifierKinds.NONE);
+            MovementModifier modifier = ModifierKinds.create(kind);
+            int started = MovementModifier.NO_HANDLE;
+            if (modifier == null) {
+                WarnOnce.warn("queue-modifier-kind:" + kind,
+                        "[es] Queue Movement Modifier has no kind picked, or names '{}' which nothing "
+                                + "here registered, so it did nothing.", kind);
+            } else {
+                modifier.duration = ctx.getInput("duration", Float.class, -1f);
+                for (EventParams.Param param : ModifierKinds.parameters(kind)) {
+                    ModifierKinds.set(modifier, param.name(), ctx.getInputRaw(param.name()));
+                }
+                started = queueModifier(victim(ctx), modifier, "Queue Movement Modifier");
+            }
+            ctx.setOutput("handle", started);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Ends one modifier by its handle</b> — Unreal's {@code CancelModifierFromHandle}.
+     *
+     * <p>⚠️ A handle is <b>local to the machine that minted it</b>, so the one to cancel with is the
+     * one {@link QueueMovementModifier} handed back on this side. Storing it in a script variable is
+     * what a buff with an early end does.
+     */
+    @NodeAttribute(name = "es_cancel_movement_modifier", group = GROUP,
+            graphTypes = EsScriptGraph.class)
+    public static class CancelMovementModifier extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering. */
+        @InputPort
+        public Entity target;
+
+        /** What Queue Movement Modifier handed back. */
+        @InputPort
+        public int handle;
+
+        /** False when it had already expired or was cancelled — not an error. */
+        @OutputPort
+        public boolean cancelled;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MovementComponent mover = modifiableMover(victim(ctx), "Cancel Movement Modifier");
+            ctx.setOutput("cancelled", mover != null
+                    && mover.cancelModifier(ctx.getInput("handle", Integer.class,
+                    MovementModifier.NO_HANDLE)));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Ends every modifier carrying a tag</b> — Unreal's {@code CancelModifiersByTag}, and what a
+     * cleanse is.
+     *
+     * <p>⭐ The reason to reach for this rather than a handle: the thing that removes a debuff is
+     * usually not the thing that applied it. A potion that clears slows has no handle to any of
+     * them, and every slow that wants to be clearable says so by being tagged.
+     */
+    @NodeAttribute(name = "es_cancel_movement_modifiers_by_tag", group = GROUP,
+            graphTypes = EsScriptGraph.class)
+    public static class CancelMovementModifiersByTag extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Whose; unwired, the target of the hit this run is answering. */
+        @InputPort
+        public Entity target;
+
+        /** The tag to clear. Blank matches nothing — an untagged modifier is handle-only. */
+        @InputPort
+        public String tag = "";
+
+        /** Whether anything carried it. */
+        @OutputPort
+        public boolean cancelled;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MovementComponent mover = modifiableMover(victim(ctx), "Cancel Movement Modifiers By Tag");
+            ctx.setOutput("cancelled", mover != null
+                    && mover.cancelModifiersByTag(ctx.getInput("tag", String.class, "")));
             ctx.flow("next");
         }
     }

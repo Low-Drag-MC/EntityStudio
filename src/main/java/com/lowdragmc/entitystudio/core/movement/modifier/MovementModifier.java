@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * <b>Something that changes how a body moves without moving it</b> — Unreal's
@@ -59,6 +60,22 @@ public abstract class MovementModifier {
     public float elapsed;
 
     /**
+     * <b>What {@code cancelByTag} matches on, and what tells two of a kind apart.</b> Empty to be
+     * cancellable only by handle.
+     *
+     * <p>⭐ On the base rather than on each kind, and it earns its place twice. It is what
+     * {@link #matches} uses, so "two different slows from two different sources both apply, but two
+     * copies of the same slow do not stack" is the behaviour a kind gets for free instead of the
+     * behaviour a kind has to remember to write — and the one that forgets is silently wrong in a
+     * way that only shows up when two effects overlap.
+     *
+     * <p>It also travels in the group's header rather than in each kind's payload, so a kind cannot
+     * forget to write it either.
+     */
+    @Configurable(name = "es.movement.modifier.tag", tips = "es.movement.modifier.tag.tips")
+    public String tag = "";
+
+    /**
      * ⚠️⚠️ <b>Local to one machine.</b> A handle is minted by whoever queued the modifier and is
      * used to cancel it later; it is <b>not</b> replicated, because a client and a server minting
      * handles independently would collide. Unreal says the same thing in
@@ -105,17 +122,23 @@ public abstract class MovementModifier {
      * Whether {@code other} is the same modifier for the purpose of "do not stack two of these".
      *
      * <p>Unreal's default compares the type and nothing else, and its own note admits the
-     * limitation: "Mover expects to only have one type of modifier active at a time". Ours is the
-     * same default and a subclass with a subject — a modifier that slows one named thing — should
-     * narrow it.
+     * limitation: "Mover expects to only have one type of modifier active at a time". Ours narrows
+     * it by {@link #tag}, so two slows from two different sources both apply while two copies of
+     * the same one do not stack — an untagged pair falls back to Unreal's rule exactly.
      */
     public boolean matches(MovementModifier other) {
-        return other != null && other.type() == type();
+        return other != null && other.type() == type() && other.tag.equals(tag);
     }
 
     /** Whether it carries {@code tag} — what {@code cancelByTag} matches on. */
     public boolean hasTag(String tag) {
-        return false;
+        return !this.tag.isEmpty() && this.tag.equals(tag);
+    }
+
+    /** Names it, so {@code cancelByTag} can reach it and two of a kind can tell each other apart. */
+    public MovementModifier tagged(String tag) {
+        this.tag = tag == null ? "" : tag;
+        return this;
     }
 
     public int handle() {
@@ -140,11 +163,31 @@ public abstract class MovementModifier {
         }
     }
 
+    /**
+     * ⚠️ <b>Only this kind's own fields.</b> Duration, clock and tag travel in the group's header;
+     * writing them again here would decode as somebody else's field.
+     */
     public abstract void write(ESStateOut out);
 
     public abstract void read(ESStateIn in);
 
     public abstract MovementModifier copy();
+
+    /**
+     * Carries duration, clock, tag and handle onto a fresh modifier, so a kind's own {@link #copy}
+     * only has to say what is its own.
+     *
+     * <p>⚠️ It exists because the field-by-field alternative has already cost a bug: the layered
+     * move group's copy dropped a field added after it was written, and nothing failed until a
+     * rollback produced a body that turned when the original had not.
+     */
+    protected final <T extends MovementModifier> T copyBaseTo(T copy) {
+        copy.duration = duration;
+        copy.elapsed = elapsed;
+        copy.tag = tag;
+        copy.assignHandle(handle);
+        return copy;
+    }
 
     /** What a start/end event may reach. Narrow, for the reason {@code InstantMoveEffect} gives. */
     public interface Context {
