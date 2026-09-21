@@ -1,0 +1,374 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledTurnModifier;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.ModifierKinds;
+import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>The two movement nodes an author has to operate rather than merely place.</b>
+ *
+ * <p>{@code MovementModifierNodesGameTest} proves what a picked kind does to the pins and to the
+ * mover; not one of its assertions touches a control. What only a drawn editor can show:
+ *
+ * <ul>
+ *   <li>that the kind dropdown <b>exists on the node</b> and offers the shipped kinds — the
+ *       {@code mutate_modifier.py} sweep says in as many words that it cannot reach this;</li>
+ *   <li>that the kinds are shown by <b>name</b> and not by id. The label key is built from the id
+ *       ({@code es:scaled_speed} → {@code es.movement.modifier.es_scaled_speed}), so
+ *       {@code ModifierKindsTest} can only check that the key is in the language file — whether the
+ *       widget translates it or draws the key is a different question, and it is this one;</li>
+ *   <li>that a pick <b>sticks</b>. ⚠️⚠️⚠️ This dropdown is built with {@code forceUpdate}, which is
+ *       exactly the shape that produced the reported bug where the montage filter could not be
+ *       moved off its first value: the pick happened, the option was written, and the selector
+ *       re-read a stale supplier on the next frame and put it back. Asked on the same frame as the
+ *       pick, the assertion passes against the broken build;</li>
+ *   <li>that a pin an author has not touched shows the kind's own default. A pin reads back as its
+ *       type's zero, and a speed scale of zero stops the body dead — the box has to say 1.</li>
+ * </ul>
+ */
+@LDLRegisterClient(name = "es_movement_nodes", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class MovementNodesScenario implements UIScenario {
+
+    /** The name this scenario writes its script under — removed again in teardown. */
+    private static final String ASSET = "UiTestMovementNodes";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "editor", "script").guiScale(2).scenarioTimeoutMs(120_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        s.settleMs(600)
+                .step("create and open a script holding the two movement nodes", ctx ->
+                        EsUiTest.addAndOpen(ctx, ScriptResource.INSTANCE, ASSET, fixture()))
+                .waitUntil("the graph editor is open on it", ctx -> scriptView(ctx) != null
+                        && queueModel(ctx) != null && impactModel(ctx) != null);
+        EsUiTest.collapseScene(s, MovementNodesScenario::scriptView);
+
+        // ⚠️ Into the visible canvas FIRST, and clear of the Blackboard in the top-left and the
+        // floating Inspector in the top-right — a node under either is drawn under it while its
+        // controls keep bounds that a click still resolves to.
+        s.step("bring Queue Movement Modifier into the canvas and select it", ctx -> {
+            GraphView view = scriptView(ctx).getCurrentView();
+            var container = view.getContentViewContainer();
+            queueModel(ctx).setPosition(container.worldToLocalLayoutOffset(new Vector2f(
+                    view.getPositionX() + 420f, view.getPositionY() + 360f)));
+            impactModel(ctx).setPosition(container.worldToLocalLayoutOffset(new Vector2f(
+                    view.getPositionX() + view.getSizeWidth() - 720f, view.getPositionY() + 640f)));
+            view.clearAllSelected();
+            view.addSelected(queueModel(ctx));
+        }).settleMs(500);
+
+        s.group("before a kind is picked", g -> g
+                .check("the kind dropdown is drawn on the node", ctx -> {
+                    var row = kindRow(ctx);
+                    ctx.log("kind row = " + (row == null ? "none" : row.selector.getCandidates()));
+                    return row != null;
+                })
+                .check("it offers the blank and every shipped kind", ctx -> {
+                    List<?> candidates = kindRow(ctx).selector.getCandidates();
+                    ctx.log("candidates = " + candidates);
+                    return candidates.contains(ModifierKinds.NONE)
+                            && candidates.containsAll(MovementModifiers.bootstrapped());
+                })
+                // ⭐⭐⭐ By NAME. The key is concatenated from the id, so nothing that scans literals
+                // can see it and nothing outside a drawn widget can say whether it was translated.
+                .check("and shows them by name rather than by id", ctx -> {
+                    List<String> drawn = drawnKindLabels(ctx);
+                    ctx.log("drawn labels = " + drawn);
+                    return drawn.contains("Scaled Speed") && drawn.contains("Speed Cap")
+                            && drawn.stream().noneMatch(label -> label.startsWith("es."));
+                })
+                .check("and the node has no kind-specific pins yet", ctx -> {
+                    var inputs = queueModel(ctx).getInputsById().keySet();
+                    ctx.log("inputs = " + inputs);
+                    return !inputs.contains("speedScale") && inputs.contains("duration");
+                }));
+
+        s.step("pick Scaled Speed", ctx -> pickKind(ctx, ScaledSpeedModifier.TYPE.id()))
+                .settleMs(600);
+
+        s.group("picking a kind grows that kind's own pins", g -> g
+                // ⚠️⚠️⚠️ AFTER frames have passed. On the same frame as the pick this passes against
+                // a build where the selector puts the old value back on the next tick.
+                .check("and it is still Scaled Speed a moment later", ctx -> {
+                    ctx.log("the row reads " + kindRow(ctx).getValue());
+                    return ScaledSpeedModifier.TYPE.id().equals(kindRow(ctx).getValue());
+                })
+                .check("the kind's three scales and the base tag arrived as pins", ctx -> {
+                    var inputs = queueModel(ctx).getInputsById().keySet();
+                    ctx.log("inputs = " + inputs);
+                    return inputs.containsAll(List.of("speedScale", "accelerationScale",
+                            "jumpScale", "tag"));
+                })
+                // ⭐ The pin is labelled with the field's @Configurable name, so the node and an
+                // Inspector row would say the same thing. A raw Java field name on a pin is what an
+                // author sees if the label is taken from the reflection rather than the annotation.
+                .check("labelled with the kind's own names, not its Java field names", ctx -> {
+                    String drawn = pinLabel(ctx, "speedScale");
+                    ctx.log("the speedScale pin is labelled '" + drawn + "'");
+                    return Component.translatable("es.movement.modifier.speed_scale").getString()
+                            .equals(drawn) && !"speedScale".equals(drawn);
+                })
+                // ⭐⭐⭐ An untouched pin reads back as its type's zero, and a speed scale of zero
+                // stops the body dead. The box has to open on the kind's own 1.
+                .check("and the boxes open on the kind's own defaults, not on zero", ctx -> {
+                    Object scale = constant(ctx, "speedScale");
+                    Object jump = constant(ctx, "jumpScale");
+                    ctx.log("speedScale box = " + scale + ", jumpScale box = " + jump);
+                    return scale instanceof Number n && n.floatValue() == 1f
+                            && jump instanceof Number j && j.floatValue() == 1f;
+                }))
+                .screenshot("80_modifier_kind_picker");
+
+        s.step("pick Scaled Turn instead", ctx -> pickKind(ctx, ScaledTurnModifier.TYPE.id()))
+                .settleMs(600);
+
+        s.group("changing the kind changes the pins with it", g -> g
+                .check("it is still Scaled Turn a moment later", ctx ->
+                        ScaledTurnModifier.TYPE.id().equals(kindRow(ctx).getValue()))
+                .check("the turn dials arrived and the speed scales went", ctx -> {
+                    var inputs = queueModel(ctx).getInputsById().keySet();
+                    ctx.log("inputs = " + inputs);
+                    return inputs.contains("turnRateScale") && inputs.contains("lockFacing")
+                            && !inputs.contains("speedScale");
+                })
+                // the tag is declared on the base class, so it survives the swap — which is the
+                // whole reason the reflection walks superclasses
+                .check("and the tag pin, which every kind inherits, is still there", ctx ->
+                        queueModel(ctx).getInputsById().containsKey("tag")));
+
+        s.step("select On Movement Impact", ctx -> {
+            GraphView view = scriptView(ctx).getCurrentView();
+            view.clearAllSelected();
+            view.addSelected(impactModel(ctx));
+        }).settleMs(500);
+
+        s.group("the impact event draws everything it reports", g -> g
+                .check("its seven outputs are on the node", ctx -> {
+                    var outputs = impactModel(ctx).getOutputsById().keySet();
+                    ctx.log("outputs = " + outputs);
+                    return outputs.containsAll(List.of("self", "normal", "lostSpeed", "landing",
+                            "mode", "attempted", "achieved"));
+                })
+                // ⚠️ A pin with a blank label is what an author sees when a node ships without its
+                // language entries — the node still works and is unreadable.
+                .check("and every one of them is labelled", ctx -> {
+                    List<String> blank = new ArrayList<>();
+                    for (var entry : impactModel(ctx).getOutputsById().entrySet()) {
+                        String label = entry.getValue().getDisplayName().getString();
+                        if (label.isBlank() || label.startsWith("kg.") || label.startsWith("es.")) {
+                            blank.add(entry.getKey() + "='" + label + "'");
+                        }
+                    }
+                    ctx.log("unreadable pin labels: " + blank);
+                    return blank.isEmpty();
+                }))
+                .screenshot("81_on_movement_impact");
+
+        // ⚠️ A node's documentation is assembled from its `kg.node.<name>.*` keys and exists ONLY in
+        // the editor — nothing outside a drawn panel ever reads it, so a node with a name the keys
+        // do not match ships a blank panel and every other test in the project passes.
+        s.group("an author can read what these nodes do", g -> g
+                .check("the Queue node's panel carries its summary", ctx -> described(ctx, queueModel(ctx))
+                        .contains(Component.translatable(
+                                "kg.node.es_queue_movement_modifier.tooltip").getString()))
+                .check("and explains the pins that are not a kind's own", ctx -> described(ctx, queueModel(ctx))
+                        .contains(Component.translatable(
+                                "kg.node.es_queue_movement_modifier.out.handle").getString()))
+                .check("and the impact event carries its own", ctx -> described(ctx, impactModel(ctx))
+                        .contains(Component.translatable(
+                                "kg.node.es_on_movement_impact.tooltip").getString()))
+                .check("including the pin an author is meant to branch on", ctx -> described(ctx, impactModel(ctx))
+                        .contains(Component.translatable(
+                                "kg.node.es_on_movement_impact.out.lostSpeed").getString())));
+
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.teardown("take the script this scenario wrote back out of the library", ctx -> {
+            var provider = EsUiTest.fileProvider(ScriptResource.INSTANCE);
+            if (provider == null) {
+                ctx.log("no writable script provider to clean");
+                return;
+            }
+            List<com.lowdragmc.lowdraglib2.editor.resource.IResourcePath> doomed = new ArrayList<>();
+            for (var entry : provider) {
+                if (ASSET.equals(provider.getResourceName(entry.getKey()))) {
+                    doomed.add(entry.getKey());
+                }
+            }
+            ctx.log("removing " + doomed.size() + " leftover " + ASSET);
+            doomed.forEach(provider::removeResource);
+        });
+    }
+
+    // ---- the fixture ----
+
+    /** A Queue Movement Modifier with no kind picked yet, and an On Movement Impact beside it. */
+    private static CompoundTag fixture() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel queue = ESGameTestHelpers.addNode(model, EsMovementNodes.QueueMovementModifier.class);
+        queue.setPosition(new Vector2f(0, 0));
+        NodeModel impact = ESGameTestHelpers.addNode(model, EsMovementNodes.OnMovementImpact.class);
+        impact.setPosition(new Vector2f(0, 520));
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    // ---- the live graph ----
+
+    @Nullable
+    private static GraphEditorView scriptView(TestContext ctx) {
+        for (var view : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
+            if (view instanceof GraphEditorView graph && graph.getGraph() instanceof EsScriptGraph) {
+                return graph;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static NodeModel nodeOf(TestContext ctx, Class<?> type) {
+        GraphEditorView view = scriptView(ctx);
+        if (view == null) {
+            return null;
+        }
+        for (var node : view.getCurrentView().getGraph().graphModel.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && type.isInstance(custom.getNode())
+                    && node instanceof NodeModel model) {
+                return model;
+            }
+        }
+        return null;
+    }
+
+    private static NodeModel queueModel(TestContext ctx) {
+        return nodeOf(ctx, EsMovementNodes.QueueMovementModifier.class);
+    }
+
+    private static NodeModel impactModel(TestContext ctx) {
+        return nodeOf(ctx, EsMovementNodes.OnMovementImpact.class);
+    }
+
+    /**
+     * The kind dropdown, found by what it offers rather than by a label.
+     *
+     * <p>⚠️ Several selectors are drawn at once — the node's body and the floating Inspector each
+     * carry a copy — so this takes the first whose candidates are modifier ids, and every assertion
+     * is about that same one.
+     */
+    @SuppressWarnings("unchecked")
+    @Nullable
+    private static SelectorConfigurator<String> kindRow(TestContext ctx) {
+        List<SelectorConfigurator<?>> found = new ArrayList<>();
+        collect(scriptView(ctx), SelectorConfigurator.class, found);
+        for (SelectorConfigurator<?> row : found) {
+            if (row.selector.getCandidates().contains(ScaledSpeedModifier.TYPE.id())) {
+                return (SelectorConfigurator<String>) row;
+            }
+        }
+        return null;
+    }
+
+    /** Picks a kind the way the dropdown's own click path does. */
+    private static void pickKind(TestContext ctx, String kind) {
+        SelectorConfigurator<String> row = kindRow(ctx);
+        ctx.require("the kind dropdown is drawn", row != null);
+        ctx.require("it offers " + kind + ", not " + row.selector.getCandidates(),
+                row.selector.getCandidates().contains(kind));
+        row.selector.setSelected(kind);
+    }
+
+    /**
+     * What the dropdown would draw for each kind — the mapping the selector was built with, run
+     * through the same translation the widget does.
+     *
+     * <p>⚠️ Read off {@link ModifierKinds#label} rather than scraped out of the open menu: the menu
+     * is only built while it is open, and opening it is a gesture this scenario has no need of. What
+     * would go wrong — a key drawn instead of a name — shows up either way, because the widget's own
+     * label path is {@code Component.translatable} on exactly this string.
+     */
+    private static List<String> drawnKindLabels(TestContext ctx) {
+        List<String> drawn = new ArrayList<>();
+        for (Object candidate : kindRow(ctx).selector.getCandidates()) {
+            drawn.add(Component.translatable(ModifierKinds.label((String) candidate)).getString());
+        }
+        return drawn;
+    }
+
+    private static String pinLabel(TestContext ctx, String portId) {
+        var port = queueModel(ctx).getInputsById().get(portId);
+        ctx.require("the node has a '" + portId + "' pin", port != null);
+        return port.getDisplayName().getString();
+    }
+
+    /**
+     * Every word of a node's description panel, run down the same path the editor's side panel
+     * takes ({@code Node.createDescriptionUI}, which assembles it from the node's lang keys).
+     *
+     * <p>⚠️ Matched against the <b>translated keys</b> rather than the English they happen to
+     * produce. A literal here turns "somebody reworded the tooltip" into "the panel is empty",
+     * which is a true-sounding failure about the wrong thing.
+     */
+    private static String described(TestContext ctx, NodeModel model) {
+        UIElement panel = ((ICustomNodeModel) model).getNode().createDescriptionUI();
+        ctx.require("the node builds a description panel at all", panel != null);
+        List<com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement> lines = new ArrayList<>();
+        collect(panel, com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement.class, lines);
+        StringBuilder text = new StringBuilder();
+        for (var line : lines) {
+            text.append(line.getText().getString()).append('\n');
+        }
+        ctx.log("description panel: " + lines.size() + " lines, " + text.length() + " characters");
+        return text.toString();
+    }
+
+    /** What the pin's own box is holding — an author's starting value, before anything is typed. */
+    @Nullable
+    private static Object constant(TestContext ctx, String portId) {
+        var constant = queueModel(ctx).getInputConstantsById().get(portId);
+        return constant == null ? null : constant.getValue();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> void collect(@Nullable UIElement element, Class<?> type, List<T> into) {
+        if (element == null) {
+            return;
+        }
+        for (UIElement child : element.getChildren()) {
+            if (type.isInstance(child)) {
+                into.add((T) child);
+            }
+            collect(child, type, into);
+        }
+    }
+}

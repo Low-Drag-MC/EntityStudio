@@ -7,9 +7,12 @@ This sweep covers what was added to close that, plus the two rules that moved to
 
     python tools/mutate_modifier.py             # the JUnit table
     python tools/mutate_modifier.py --gametest  # the GameTest table (one full run per entry)
+    python tools/mutate_modifier.py --uitest    # the drawn editor (es_movement_nodes)
 
-⚠️ What neither table reaches: the picker widget itself. Whether `SelectorConfigurator` draws the
-kind list is a UI claim, and the honest home for it is a uitest scenario, not a mutation.
+⚠️ The third table exists because the first two cover what a picked kind DOES and neither can say
+whether an author can pick one. Whether the dropdown is drawn, whether it shows names or ids,
+whether a pick sticks past the frame it was made on, and what the box a pin opens with says are all
+questions only a drawn editor answers.
 """
 import importlib.util
 import pathlib
@@ -147,7 +150,96 @@ GAMETEST_MUTATIONS = [
      "                modifier.duration = 0f;"),
 ]
 
+# What only a drawn editor can answer. The two tables above cover what a picked kind DOES; none of
+# them can say whether an author can pick one, whether the kinds are shown by name or by id, or
+# whether the box a pin opens with says 1.
+UITEST_MUTATIONS = [
+    # ⚠️⚠️⚠️ The reported bug's shape, on this dropdown: the selector is built with forceUpdate and
+    # re-reads its supplier every screen tick, so a supplier that answers with anything but the live
+    # option puts the old value back on the next frame. The pick really happens and is really undone.
+    ("the kind dropdown reads a stale value, so a pick is undone on the next frame",
+     NODES,
+     "                                    () -> value.getValue() instanceof String id ? id : ModifierKinds.NONE,",
+     "                                    () -> ModifierKinds.NONE,"),
+
+    ("the kinds are shown by id rather than by name",
+     KINDS,
+     "        return id.isEmpty() ? \"es.movement.modifier.none\"\n"
+     "                : \"es.movement.modifier.\" + id.replace(':', '_');",
+     "        return id;"),
+
+    ("a pin is labelled with its Java field name instead of the kind's own",
+     NODES,
+     "                        .withDisplayName(Component.translatable(\n"
+     "                                ModifierKinds.paramLabel(kind, param.name())));",
+     "                        .withDisplayName(Component.literal(param.name()));"),
+
+    ("the box a pin opens with says 0 rather than the kind's own default",
+     NODES,
+     "                if (param.declaredDefault() != null) {\n"
+     "                    port.withDefaultValue(param.declaredDefault());\n"
+     "                }",
+     ""),
+
+    # ⚠️ A node's documentation lives only in the editor's side panel, assembled from keys named
+    # after the node. Rename the node and the panel goes blank — and nothing else in the project
+    # notices, because nothing else reads those keys.
+    ("the impact node is named something its language keys do not match, so its panel is blank",
+     NODES,
+     "    @NodeAttribute(name = \"es_on_movement_impact\", group = GROUP, graphTypes = EsScriptGraph.class)",
+     "    @NodeAttribute(name = \"es_on_movement_impact_x\", group = GROUP, graphTypes = EsScriptGraph.class)"),
+
+    ("the kind option draws no picker at all, so it can only be set from Java",
+     NODES,
+     "                    .withConfigurable((value, type) -> IConfigurable.create(group ->\n"
+     "                            group.addConfigurator(new SelectorConfigurator<>(\n"
+     "                                    \"es.node.option.modifier_kind\",\n"
+     "                                    () -> value.getValue() instanceof String id ? id : ModifierKinds.NONE,\n"
+     "                                    value::setValue, ModifierKinds.NONE, true,\n"
+     "                                    ModifierKinds.choices(), ModifierKinds::label))))",
+     "                    .withoutConfigurator()"),
+]
+
 main = _mod.main
+
+
+def run_uitest(_entry=None):
+    """One `es_movement_nodes` through the parallel runner; None when it passed (SURVIVED).
+
+    ⚠️ Through `runParTest` rather than a bare `runClient -PldTest=…`: the two runners disagree,
+    and the one the suite is verified with is the one a sweep has to use — `mutate_preview_stats`
+    records a direct run whose baseline failed on a step nine sections from anything it touched.
+    """
+    import pathlib as _pathlib
+    import subprocess
+    proc = subprocess.run(
+        _mod.launcher() + ["runParTest", "verifyParTest", "-PldTest=es_movement_nodes",
+                           "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                           "--console=plain"],
+        capture_output=True, timeout=1800, **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    report = _pathlib.Path("build/ldlib2-uitest-par/shard0/report.txt")
+    said = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
+    if proc.returncode == 0 and "status    : PASS" in said:
+        return None
+    lines = [line.strip() for line in said.splitlines() if "[FAIL]" in line or "[ERR ]" in line]
+    return lines[:5] or ["(failed with no recognisable report)"]
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 0)
+    if not table:
+        print("no uitest mutation label contains", repr(only))
+        return
+    fails = run_uitest()
+    if fails:
+        print("ABORTED: es_movement_nodes does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, run_uitest, lambda entry: entry)
+
 
 if __name__ == "__main__":
     _mod.MUTATIONS = MUTATIONS
@@ -155,5 +247,7 @@ if __name__ == "__main__":
     only = _mod.argv_value("--only")
     if "--gametest" in sys.argv:
         _mod.main_gametest(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
     else:
         main(only)
