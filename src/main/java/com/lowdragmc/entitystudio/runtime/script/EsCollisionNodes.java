@@ -10,6 +10,7 @@ import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -94,6 +95,127 @@ public final class EsCollisionNodes {
     }
 
     private static final Quaternionf UPRIGHT = new Quaternionf();
+
+    // ---- overlap, as a pair ----
+
+    /**
+     * What an {@code On Overlap} run carries — the volume and what walked into or out of it.
+     *
+     * <p>A record rather than two pins fished out of the context for the reason {@code Hit} is one:
+     * an entry node reads it whole, and a second field added later reaches every node that wants it
+     * without a second lookup path.
+     */
+    public record Overlap(ColliderComponent volume, Entity other, boolean begin) {
+    }
+
+    /** The shared half of the two overlap entries — which volume's overlaps this one hears. */
+    public interface OverlapEntry extends com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry {
+        /** The object name of the volume this is limited to; empty hears every volume on the tree. */
+        String filter();
+    }
+
+    @Nullable
+    private static Overlap overlapOf(ExecContext ctx) {
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
+        return context == null ? null : context.extra(Overlap.class);
+    }
+
+    /**
+     * <b>Something walked into one of this body's volumes</b> — Unreal's
+     * {@code OnComponentBeginOverlap}.
+     *
+     * <p>⚠️⚠️ <b>Paired with {@link OnOverlapEnd}, and that is the point of it.</b> An attack's
+     * {@code On Hit} reports an event that happened and has nothing to say afterwards; this pair
+     * reports a <b>state</b>, which is what standing in fire, holding a beam on a target and being
+     * inside a trigger all are. Anything that has to stop when the body leaves needs the other half.
+     *
+     * <p>⚠️ The volume has to have <b>Overlap Events</b> switched on. Off is the default here —
+     * unlike Unreal, whose physics scene walks the pairs anyway — because ours is a query per volume
+     * per tick and almost no volume wants it.
+     *
+     * <p>⚠️ Fires on <b>both sides</b>, like every other collision event: colliders are placed on
+     * the client too. Gate anything the server owns with {@code Switch Has Authority}.
+     */
+    @NodeAttribute(name = "es_on_overlap_begin", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnOverlapBegin extends AnnotatedNode implements OverlapEntry {
+
+        /** Which volume's overlaps, by its object's Name; empty hears every volume on this tree. */
+        @Option
+        public String volume = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** What walked in. */
+        @OutputPort
+        public Entity other;
+        /** The volume it walked into, so one handler can serve several. */
+        @OutputPort
+        public String name = "";
+
+        @Override
+        public String filter() {
+            return optionValue("volume", String.class, "");
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Overlap overlap = overlapOf(ctx);
+            ctx.setOutput("other", overlap == null ? null : overlap.other());
+            ctx.setOutput("name", overlap == null ? "" : volumeName(overlap.volume()));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Something stopped overlapping one of this body's volumes</b> — Unreal's
+     * {@code OnComponentEndOverlap}.
+     *
+     * <p>⚠️⚠️ <b>It also fires for reasons that are not movement</b>, and a graph has to be written
+     * for that: the volume being switched off, losing the pose that placed it, or being released all
+     * end every overlap they were holding. That is Unreal's rule too — <i>"End all overlaps that
+     * exist, in case GetGenerateOverlapEvents() was true last tick"</i> — and the alternative is a
+     * door that stays open because the thing that opened it stopped existing.
+     */
+    @NodeAttribute(name = "es_on_overlap_end", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnOverlapEnd extends AnnotatedNode implements OverlapEntry {
+
+        /** Which volume's overlaps, by its object's Name; empty hears every volume on this tree. */
+        @Option
+        public String volume = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /**
+         * What left.
+         *
+         * <p>⚠️ Still handed over when the body has been removed from the world — it is the object
+         * that was inside, and a graph keeping a count has to be able to take it back off. Ask
+         * {@code Is Alive} if that matters.
+         */
+        @OutputPort
+        public Entity other;
+        @OutputPort
+        public String name = "";
+
+        @Override
+        public String filter() {
+            return optionValue("volume", String.class, "");
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Overlap overlap = overlapOf(ctx);
+            ctx.setOutput("other", overlap == null ? null : overlap.other());
+            ctx.setOutput("name", overlap == null ? "" : volumeName(overlap.volume()));
+            ctx.flow("next");
+        }
+    }
+
+    /** The object a volume sits on, which is what an author named it by. */
+    static String volumeName(@Nullable ColliderComponent volume) {
+        var owner = volume == null ? null : volume.owner();
+        return owner == null ? "" : owner.name();
+    }
 
     // ---- the switch ----
 

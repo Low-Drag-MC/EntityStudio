@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionBackend;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionEvents;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -17,6 +18,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
@@ -137,6 +139,8 @@ public final class ColliderGameTest {
     /**
      * ⭐⭐ <b>A collider that is switched off is not there</b> — Unreal's {@code SetCollisionEnabled},
      * and the difference between "this volume is gone" and "this volume answers nothing".
+     *
+     * <p>(The overlap-pair tests are further down, under {@code OverlapLog}.)
      *
      * <p>⚠️⚠️ <b>The reading is a QUERY, not the flag.</b> Asserting {@code isCollisionEnabled()}
      * after setting it would pass with the whole mechanism deleted — the field would still hold what
@@ -541,6 +545,167 @@ public final class ColliderGameTest {
         assertTrue(helper, "laid on its side, the ray to the side now hits",
                 world.castRay(sideFrom, sideTo, ANY, hurt()) != null);
         assertTrue(helper, "and the one above no longer does", rayAt(pig, 1.8, ANY, hurt()) == null);
+        helper.succeed();
+    }
+
+    // ---- overlap, as a pair (doc 33 §34): Unreal's OnComponentBegin/EndOverlap ----
+
+    /** Every overlap the world reported, in order, as {@code "+id"} / {@code "-id"}. */
+    private static final class OverlapLog implements CollisionEvents.Listener {
+        final List<String> events = new java.util.ArrayList<>();
+
+        @Override
+        public void onOverlapBegin(ColliderComponent volume, net.minecraft.world.entity.Entity other) {
+            events.add("+" + other.getId());
+        }
+
+        @Override
+        public void onOverlapEnd(ColliderComponent volume, net.minecraft.world.entity.Entity other) {
+            events.add("-" + other.getId());
+        }
+    }
+
+    /**
+     * A trigger volume on {@code watcher} that reports what walks in, and the log it writes to.
+     *
+     * <p>⚠️ Radius 1.5 and no offset, so a pig on the same block is inside and one six blocks away
+     * is not — the two places the tests below move between. Wide enough that a tick of settling
+     * cannot carry a body across the boundary by accident.
+     */
+    private static ColliderComponent watcher(GameTestHelper helper, Pig body) {
+        return mounted(helper, body, c -> {
+            c.shape().kind = EsShape.Kind.SPHERE;
+            c.shape().radius = 1.5f;
+            c.offset().set(0f, 0f, 0f);
+            c.setGenerateOverlapEvents(true);
+        });
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Begin and end, both of them</b> — Unreal's {@code OnComponentBeginOverlap} and
+     * {@code OnComponentEndOverlap}, which this layer had neither of.
+     *
+     * <p>⚠️⚠️ <b>The end is the assertion.</b> A begin on its own is what the attack window already
+     * gave; everything this pair exists for — a body that stops standing in fire, a beam that leaves
+     * its target, a door that closes — is the other half, and a test that checked only the begin
+     * would pass with the whole end path deleted.
+     *
+     * <p>⚠️ And once each. A volume that re-reported a body it already knew about, every tick, would
+     * be the stream of pulses that was already there under another name.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aVolumeReportsWhatWalksInAndOutExactlyOnce(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        watcher(helper, body);
+        OverlapLog log = new OverlapLog();
+        CollisionEvents.addListener(log);
+        try {
+            for (int i = 0; i < 3; i++) {
+                ESGameTestHelpers.tick(body);
+            }
+            assertEq(helper, "nothing is inside to begin with", 0, log.events.size());
+
+            walker.moveTo(body.getX(), body.getY(), body.getZ());
+            for (int i = 0; i < 3; i++) {
+                ESGameTestHelpers.tick(body);
+            }
+            assertEq(helper, "it walked in, once", List.of("+" + walker.getId()), log.events);
+
+            walker.moveTo(body.getX() + 7, body.getY(), body.getZ() + 7);
+            for (int i = 0; i < 3; i++) {
+                ESGameTestHelpers.tick(body);
+            }
+            assertEq(helper, "and out again, once",
+                    List.of("+" + walker.getId(), "-" + walker.getId()), log.events);
+        } finally {
+            CollisionEvents.removeListener(log);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>Switching the volume off ends what was inside it</b> — Unreal says this in a comment
+     * on the line that does it: <i>"End all overlaps that exist, in case GetGenerateOverlapEvents()
+     * was true last tick (i.e. was just turned off)"</i>.
+     *
+     * <p>⚠️⚠️ Without it the body never left as far as any graph is concerned, and a door opened on
+     * begin stays open for ever. It is the easiest half of this feature to leave out, because
+     * everything looks correct until somebody switches a volume off with something standing in it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void switchingAVolumeOffEndsWhatWasInsideIt(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        // ⚠️ Spawned apart and moved in, not spawned on top: two bodies in one block are pushed
+        // apart by vanilla before the third tick, and "it is inside" then depends on which way.
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent volume = watcher(helper, body);
+        OverlapLog log = new OverlapLog();
+        CollisionEvents.addListener(log);
+        try {
+            walker.moveTo(body.getX(), body.getY(), body.getZ());
+            for (int i = 0; i < 3; i++) {
+                ESGameTestHelpers.tick(body);
+            }
+            assertEq(helper, "it is inside", List.of("+" + walker.getId()), log.events);
+
+            volume.setCollisionEnabled(false);
+            ESGameTestHelpers.tick(body);
+
+            assertEq(helper, "switching the volume off ended the overlap, with nobody moving",
+                    List.of("+" + walker.getId(), "-" + walker.getId()), log.events);
+        } finally {
+            CollisionEvents.removeListener(log);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A volume reports nothing until it is asked to.</b> Off is the default here — unlike
+     * Unreal, whose physics scene is walking the pairs anyway — because ours is a query per volume
+     * per tick, and a default that quietly turned itself on would put that query on every hurt box
+     * in the world.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aVolumeReportsNothingUntilItIsAskedTo(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        walker.moveTo(body.getX(), body.getY(), body.getZ());
+        ColliderComponent volume = mounted(helper, body, c -> {
+            c.shape().kind = EsShape.Kind.SPHERE;
+            c.shape().radius = 1.5f;
+            c.offset().set(0f, 0f, 0f);
+        });
+        assertTrue(helper, "off by default", !volume.isGeneratingOverlapEvents());
+
+        OverlapLog log = new OverlapLog();
+        CollisionEvents.addListener(log);
+        try {
+            for (int i = 0; i < 3; i++) {
+                ESGameTestHelpers.tick(body);
+            }
+            assertEq(helper, "and says nothing, with a body standing in it", 0, log.events.size());
+        } finally {
+            CollisionEvents.removeListener(log);
+        }
         helper.succeed();
     }
 }

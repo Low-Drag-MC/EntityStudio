@@ -90,7 +90,8 @@ import java.util.List;
 public class ScriptComponent extends ESComponent
         implements MontageListener, LatentHost,
         com.lowdragmc.entitystudio.runtime.combat.HitReceiver,
-        com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver {
+        com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver,
+        com.lowdragmc.entitystudio.runtime.collision.CollisionEvents.OverlapReceiver {
 
     public static final String TYPE = "script";
 
@@ -146,6 +147,8 @@ public class ScriptComponent extends ESComponent
     private List<NodeModel> onHit = List.of();
     /** The script's {@code On Movement Impact} entries — what the mover's blocked sweeps go to. */
     private List<NodeModel> onImpact = List.of();
+    private List<NodeModel> onOverlapBegin = List.of();
+    private List<NodeModel> onOverlapEnd = List.of();
     /** The player this component listens to, once it found one on its tree. */
     @Nullable
     private MontagePlayer montagesListenedTo;
@@ -1218,6 +1221,47 @@ public class ScriptComponent extends ESComponent
         active.execute(context(0f, impact), onImpact);
     }
 
+    /**
+     * <b>Something walked into one of this body's volumes</b> — and, on the other call, out of it.
+     *
+     * <p>⚠️ Both sides, like {@link #onHit}: colliders are placed on the client too. A graph gates
+     * what the server owns itself.
+     */
+    @Override
+    public void onOverlapBegin(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent volume,
+                               net.minecraft.world.entity.Entity other) {
+        dispatchOverlap(onOverlapBegin, volume, other, true);
+    }
+
+    @Override
+    public void onOverlapEnd(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent volume,
+                             net.minecraft.world.entity.Entity other) {
+        dispatchOverlap(onOverlapEnd, volume, other, false);
+    }
+
+    private void dispatchOverlap(List<NodeModel> entries,
+                                 com.lowdragmc.entitystudio.runtime.collision.ColliderComponent volume,
+                                 net.minecraft.world.entity.Entity other, boolean begin) {
+        EsScriptRunner active = runner();
+        if (active == null || entries.isEmpty() || !isActive()) {
+            return;
+        }
+        String name = EsCollisionNodes.volumeName(volume);
+        // a fresh list per event, for the reason onHit states: a graph answering one may produce
+        // another from inside this run
+        List<NodeModel> wanted = new ArrayList<>(entries.size());
+        for (NodeModel node : entries) {
+            String filter = node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsCollisionNodes.OverlapEntry entry ? entry.filter() : "";
+            if (filter.isEmpty() || filter.equals(name)) {
+                wanted.add(node);
+            }
+        }
+        if (!wanted.isEmpty()) {
+            active.execute(context(0f, new EsCollisionNodes.Overlap(volume, other, begin)), wanted);
+        }
+    }
+
     /** Only from {@link #updateTick}, which has already asked {@link #runsHere}. */
     private void beginIfDue() {
         if (begun) {
@@ -1435,6 +1479,8 @@ public class ScriptComponent extends ESComponent
             customEvents = Map.of();
             onHit = List.of();
             onImpact = List.of();
+            onOverlapBegin = List.of();
+            onOverlapEnd = List.of();
             onTagChanged = List.of();
             tagListenEpoch = -1;
             onWarp = List.of();
@@ -1461,6 +1507,8 @@ public class ScriptComponent extends ESComponent
         customEvents = events.isEmpty() ? Map.of() : events;
         onHit = graph.entriesOf(EsCombatNodes.OnHit.class);
         onImpact = graph.entriesOf(EsMovementNodes.OnMovementImpact.class);
+        onOverlapBegin = graph.entriesOf(EsCollisionNodes.OnOverlapBegin.class);
+        onOverlapEnd = graph.entriesOf(EsCollisionNodes.OnOverlapEnd.class);
         onTagChanged = graph.entriesOf(EsTagNodes.OnTagChanged.class);
         // same memo, same reason as listenEpoch below: re-indexing is not a shape change
         tagListenEpoch = -1;

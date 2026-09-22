@@ -89,6 +89,47 @@ public class ColliderComponent extends ESComponent {
     protected boolean collisionEnabled = true;
 
     /**
+     * <b>Whether this volume reports what walks into and out of it</b> — Unreal's
+     * {@code bGenerateOverlapEvents}, and the thing that makes a trigger a trigger.
+     *
+     * <h2>⚠️⚠️ Off by default, where Unreal's is on</h2>
+     *
+     * <p>A deliberate inversion, and the reason is the backend rather than taste. Unreal's overlap
+     * set is a by-product of the physics scene's broadphase, which is walking those pairs anyway, so
+     * on-by-default costs nothing and {@code bGenerateOverlapEvents} exists to turn it <i>off</i>.
+     * Ours is an <b>explicit query per volume per tick</b> ({@code CollisionWorld} has casts and
+     * overlaps and no contact pairs at all) — so on by default would make every hurt box on every
+     * body in the world pay, every tick, for something almost none of them use.
+     *
+     * <p>⚠️ Both sides must opt in, as Unreal requires: this volume <i>and</i> whatever it is asking
+     * about. That falls out of the query rather than being a second check — the target channel this
+     * volume asks for still has to be one the other volume answers.
+     */
+    @Configurable(name = "es.collider.overlap_events", tips = "es.collider.overlap_events.tips")
+    protected boolean generateOverlapEvents = false;
+
+    /**
+     * What this volume is watching for — the channel its overlap reporting asks about.
+     *
+     * <p>⚠️ Authorable rather than "everything", because "what counts as walking into me" is the
+     * whole of what a trigger is: a pressure plate watches bodies, a parry window watches incoming
+     * blades. An {@code any} would make every trigger also fire on the arrows, the particles' hit
+     * boxes and the other trigger next to it.
+     */
+    @Configurable(name = "es.collider.overlap_target", tips = "es.collider.overlap_target.tips")
+    protected ChannelName overlapTarget = ChannelName.of(CollisionChannels.HURT_ID);
+
+    /**
+     * What this volume overlapped on the last tick it looked — the set the next one is diffed
+     * against.
+     *
+     * <p>⚠️ <b>The entities, not their ids.</b> An end has to be reportable for a body that was
+     * removed between two ticks, and an id that no longer resolves would make that end either
+     * silent or null-handed — which is a graph that counts what is inside it and drifts up for ever.
+     */
+    private final List<net.minecraft.world.entity.Entity> overlapping = new ArrayList<>(0);
+
+    /**
      * What this volume <b>is</b> — one channel, the way an Unreal object has one {@code ObjectType}.
      *
      * <p>Not a set. "This is a hurt volume" is a statement about the volume; "what may find it" is
@@ -279,6 +320,33 @@ public class ColliderComponent extends ESComponent {
                         ColliderComponent::setCollisionEnabled);
     }
 
+    /** Whether this volume reports what walks in and out — see {@link #generateOverlapEvents}. */
+    public boolean isGeneratingOverlapEvents() {
+        return generateOverlapEvents;
+    }
+
+    /**
+     * Turns overlap reporting on or off — Unreal's {@code SetGenerateOverlapEvents}.
+     *
+     * <p>⚠️ Turning it <b>off ends every overlap this volume was holding</b>, which is Unreal's rule
+     * and the one that is easy to miss: a listener that heard a begin and never the matching end
+     * would count a body as inside for the rest of the game.
+     */
+    public void setGenerateOverlapEvents(boolean value) {
+        if (generateOverlapEvents == value) {
+            return;
+        }
+        generateOverlapEvents = value;
+        if (!value) {
+            endAllOverlaps();
+        }
+    }
+
+    /** What this volume is currently overlapping — live, and only meaningful while it reports. */
+    public List<net.minecraft.world.entity.Entity> overlapping() {
+        return java.util.Collections.unmodifiableList(overlapping);
+    }
+
     /** Whether the author has this volume switched on — see {@link #collisionEnabled}. */
     public boolean isCollisionEnabled() {
         return collisionEnabled;
@@ -404,7 +472,82 @@ public class ColliderComponent extends ESComponent {
         ensureVolume(level);
         writeTransform(1f);
         syncPart(level);
+        updateOverlaps(level);
     }
+
+    /**
+     * <b>Who is in this volume now, and who stopped being</b> — Unreal's {@code UpdateOverlaps}.
+     *
+     * <p>⚠️⚠️ <b>The else branch is the part that is easy to leave out and the part that matters.</b>
+     * Unreal says it in a comment on that exact line — <i>"End all overlaps that exist, in case
+     * GetGenerateOverlapEvents() was true last tick (i.e. was just turned off)"</i>. Without it a
+     * volume that is switched off, loses its pose, or has its events turned off leaves everything it
+     * was touching believing it still is, for ever. A graph that opened a door on begin and closes
+     * it on end would leave the door open.
+     */
+    private void updateOverlaps(Level level) {
+        boolean live = generateOverlapEvents && collisionEnabled && inWorld;
+        if (!live) {
+            endAllOverlaps();
+            return;
+        }
+        net.minecraft.world.phys.Vec3 at = worldPositionAbsolute();
+        List<net.minecraft.world.entity.Entity> now = new ArrayList<>(
+                CollisionQueries.overlap(level, shape, at, worldRotation(),
+                        channel(), overlapTarget.id(), host()));
+        // ⚠️⚠️⚠️ And everything that declares no volumes of ours, which is almost everything in a
+        // Minecraft world: a pig has no hurt box, it has a bounding box. Without this a trigger
+        // notices only other authored characters, which is a trigger that looks broken the first
+        // time anybody walks a cow into it — the same split PlainBodies exists for on the hit path
+        // and the same one Overlap Sphere was missing when it shipped.
+        //
+        // ⚠️ Unconditional, where an attack window has a hitPlainBodies switch. An attack can
+        // legitimately want to ignore them (a spell that only touches its own kind); a volume asked
+        // "what is inside you" that left out most of the world is answering a different question.
+        var plain = new ArrayList<com.lowdragmc.entitystudio.runtime.combat.PlainBodies.PlainHit>();
+        com.lowdragmc.entitystudio.runtime.combat.PlainBodies.sweep(level, host(), shape,
+                at.x, at.y, at.z, at.x, at.y, at.z, overlapTarget.id(), null, plain);
+        for (var hit : plain) {
+            if (hit.entity() != null && !now.contains(hit.entity())) {
+                now.add(hit.entity());
+            }
+        }
+        // ⚠️ Ends before begins, which is Unreal's order too: a body that left one volume and
+        // entered another on the same tick must not be seen as inside both at once by a graph that
+        // keeps a count.
+        for (int i = overlapping.size() - 1; i >= 0; i--) {
+            net.minecraft.world.entity.Entity was = overlapping.get(i);
+            if (!now.contains(was)) {
+                overlapping.remove(i);
+                CollisionEvents.publishEnd(this, was);
+            }
+        }
+        for (net.minecraft.world.entity.Entity entity : now) {
+            if (entity != null && !overlapping.contains(entity)) {
+                overlapping.add(entity);
+                CollisionEvents.publishBegin(this, entity);
+            }
+        }
+    }
+
+    /**
+     * Ends every overlap this volume is holding — because it went out of the world, was switched
+     * off, stopped reporting, or is being released.
+     */
+    private void endAllOverlaps() {
+        if (overlapping.isEmpty()) {
+            return;
+        }
+        // ⚠️ Drained into a copy first: an end handler may switch this very collider, and a graph
+        // reaching back into the list being iterated is the shape three other listeners in this
+        // project were fixed for.
+        List<net.minecraft.world.entity.Entity> ending = new ArrayList<>(overlapping);
+        overlapping.clear();
+        for (net.minecraft.world.entity.Entity entity : ending) {
+            CollisionEvents.publishEnd(this, entity);
+        }
+    }
+
 
     /**
      * <b>Moves the volume to where the body is being drawn</b> — the client only; a dedicated
@@ -786,6 +929,10 @@ public class ColliderComponent extends ESComponent {
     }
 
     private void release() {
+        // ⚠️ Before anything is torn down, and it is the whole of Unreal's rule about a component
+        // that goes away: whoever was inside has to be told they no longer are. A volume released
+        // while something stood in it would otherwise leave that graph counting it for ever.
+        endAllOverlaps();
         dropPart();
         if (volume != null) {
             volume.close();

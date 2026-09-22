@@ -1350,6 +1350,35 @@ GAMETEST_MUTATIONS = [
      NODES,
      "                            .withStacks(ctx.getInput(\"stacks\", Integer.class, 1)),",
      "                            .withStacks(1),"),
+    # ---- overlap as a pair (doc 33 §34): Unreal's OnComponentBegin/EndOverlap ----
+    # ⭐⭐⭐ THE half that is easy to leave out, and Unreal writes a comment on the line that does it.
+    # A volume switched off, unposed or released has to end what it was holding; without it a graph
+    # counts a body as inside for ever and nothing looks wrong until somebody tries it.
+    ("a volume that stops reporting leaves everything inside it believing it still is",
+     COLLIDER,
+     "        if (!live) {\n            endAllOverlaps();\n            return;\n        }",
+     "        if (!live) {\n            return;\n        }"),
+    # ⚠️ The other direction: a volume that re-reports what it already knew is a stream of pulses,
+    # which is what was there before this pair existed.
+    ("a volume reports a begin every tick for a body that was already inside",
+     COLLIDER,
+     "            if (entity != null && !overlapping.contains(entity)) {",
+     "            if (entity != null) {"),
+    # ⚠️⚠️ Plain mobs again. A trigger that notices only authored bodies looks broken the first time
+    # anybody walks a cow into it — the same hole Overlap Sphere shipped with.
+    ("a trigger notices only authored bodies, so no ordinary mob can walk into one",
+     COLLIDER,
+     "        for (var hit : plain) {\n"
+     "            if (hit.entity() != null && !now.contains(hit.entity())) {\n"
+     "                now.add(hit.entity());\n            }\n        }",
+     "        plain.clear();"),
+    # ⚠️ Off by default is a deliberate inversion of Unreal's; on by default would put a per-tick
+    # query on every hurt box in the world.
+    ("every collider reports overlaps whether or not anybody asked",
+     COLLIDER,
+     "    protected boolean generateOverlapEvents = false;",
+     "    protected boolean generateOverlapEvents = true;"),
+
     # ---- a collider can be switched off (doc 33 §33): Unreal's SetCollisionEnabled ----
     # ⭐⭐ The switch reaching the world. Surviving would mean the flag is stored and read by nothing,
     # which is the "a checkbox that decorates the editor" shape this line keeps producing.
