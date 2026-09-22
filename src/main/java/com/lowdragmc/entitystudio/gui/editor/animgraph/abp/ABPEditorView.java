@@ -18,7 +18,9 @@ import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
@@ -678,9 +680,16 @@ public class ABPEditorView extends View {
                     variable.getName(), false);
             nameRow.setTextValidator(name -> blueprint.canRename(variable, name));
             group.addConfigurator(nameRow);
-            group.addConfigurator(new SelectorConfigurator<>("es.abp.variable.type",
+            // ⚠️⚠️ A SEARCH box, not a drop-down. The type list is open now — every type the Event
+            // Graph carries, which is every type LDLib2 knows plus every asset kind and anything a
+            // mod adds — so a menu of it is a scroll through hundreds of entries in no order anybody
+            // asked for. Typing three letters is the only interaction that scales with that.
+            group.addConfigurator(new SearchComponentConfigurator<>("es.abp.variable.type",
                     variable::getDataTypeHandle,
                     type -> {
+                        if (type == null || type == variable.getDataTypeHandle()) {
+                            return;
+                        }
                         variable.setDataTypeHandle(type);
                         // the constant still holds a value of the OLD type; re-seed it, or the
                         // default row would hand a Vector3f to a float accessor
@@ -692,9 +701,24 @@ public class ABPEditorView extends View {
                         revalidate();
                     },
                     variable.getDataTypeHandle(), false,
-                    // whatever the Event Graph carries — a mod's type is selectable with no change
-                    blueprint.eventGraph().graphModel.getVariableSupportTypes(),
-                    TypeHandle::getFriendlyName));
+                    (word, handler) -> {
+                        String search = word.toLowerCase(java.util.Locale.ROOT);
+                        // whatever the Event Graph carries — a mod's type is selectable with no
+                        // change here, and no registration with the animation system either
+                        for (TypeHandle type
+                                : blueprint.eventGraph().graphModel.getVariableSupportTypes()) {
+                            if (Thread.currentThread().isInterrupted()) {
+                                return;   // the search runs off-thread; cancelled as the query moves
+                            }
+                            if (type.getFriendlyName().toLowerCase(java.util.Locale.ROOT)
+                                    .contains(search)) {
+                                handler.accept(type);
+                            }
+                        }
+                    },
+                    TypeHandle::getFriendlyName,
+                    UIElementProvider.text(type ->
+                            Component.literal(type == null ? "---" : type.getFriendlyName()))));
             // Public/private, in Unreal's sense: EXPOSED is what an AnimationBlueprintComponent may
             // override on the instance, LOCAL is the graph's own business.
             group.addConfigurator(new SelectorConfigurator<>("es.abp.variable.scope",
@@ -702,11 +726,16 @@ public class ABPEditorView extends View {
                     variable::setScope,
                     variable.getScope(), false,
                     List.of(VariableScope.EXPOSED, VariableScope.LOCAL), VariableScope::name));
-            // ⚠️ Offered only when the type can actually carry a value across (doc 39 §7), and only
-            // for an EXPOSED one — a LOCAL variable is written by the Event Graph, which does not
-            // run on a server, so there would never be a server value to send.
-            if (variable.getScope() == VariableScope.EXPOSED
-                    && EsVarTypes.canReplicate(variable.getDataTypeHandle())) {
+            // ⚠️ Offered whenever the type can actually carry a value across (doc 39 §7).
+            //
+            // ⚠️⚠️⚠️ <b>Not gated on the scope, and that gate was a real bug.</b> It used to be
+            // offered for EXPOSED variables only, on the reasoning that a local one is written by
+            // the Event Graph and a server runs no Event Graph. The reasoning is wrong and the
+            // shipped examples disprove it: the sword's {@code Armed} is written by a server-side
+            // script and read by the pose graph, so it is nobody's to edit from outside — LOCAL —
+            // and it is the one variable that MUST reach the other client. Scope says who may set a
+            // variable; replication says who needs to be told. They are different questions.
+            if (EsVarTypes.canReplicate(variable.getDataTypeHandle())) {
                 group.addConfigurator(new BooleanConfigurator("es.abp.variable.replicate",
                         () -> blueprint.isReplicated(variable),
                         value -> blueprint.setReplicated(variable, value),

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -116,6 +117,10 @@ public class AbpOutlinerPanel extends UIElement {
             case VARIABLES, LAYERS -> Icons.SETTINGS;
             default -> Icons.FILE;
         }));
+        VariableDeclarationModelBase variable = node.variable();
+        if (variable != null) {
+            return container.addChildren(icon, variableName(variable), spacer(), typeChip(variable));
+        }
         TextElement label = new TextElement();
         label.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER))
                 .setText(rowText(node))
@@ -124,8 +129,7 @@ public class AbpOutlinerPanel extends UIElement {
                     l.flex(1);
                 })
                 .setOverflowVisible(false);
-        VariableDeclarationModelBase variable = node.variable();
-        if (variable != null || node.layer() != null) {
+        if (node.layer() != null) {
             // renames land in the inspector; reflect them live
             label.addEventListener(UIEvents.TICK, e -> label.setText(rowText(node)));
             label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
@@ -133,11 +137,62 @@ public class AbpOutlinerPanel extends UIElement {
         return container.addChildren(icon, label);
     }
 
+    /**
+     * A variable row is {@code name — gap — type}, the type on a background of its own.
+     *
+     * <p>⚠️ Both texts size themselves to their content ({@code adaptiveWidth}) and the gap between
+     * them takes the slack, so the type sits hard against the right edge however long the name is.
+     * The previous row was one label reading {@code name  (type)}, which put the type wherever the
+     * name happened to end — a column of them was unreadable, and the type is the thing an author
+     * scans for.
+     */
+    private UIElement variableName(VariableDeclarationModelBase variable) {
+        TextElement name = new TextElement();
+        name.textStyle(style -> {
+                    style.adaptiveWidth(true);
+                    style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER);
+                    style.textColor(ColorPattern.LIGHT_GRAY.color);
+                })
+                .setText(Component.literal(variable.getName()))
+                .layout(l -> l.heightPercent(100));
+        // renames land in the inspector; reflect them live
+        name.addEventListener(UIEvents.TICK, e -> name.setText(Component.literal(variable.getName())));
+        return name;
+    }
+
+    /** The slack between the name and the type — the only thing in the row that stretches. */
+    private UIElement spacer() {
+        return new UIElement().layout(l -> l.flex(1));
+    }
+
+    private UIElement typeChip(VariableDeclarationModelBase variable) {
+        TextElement type = new TextElement();
+        type.textStyle(style -> {
+                    style.adaptiveWidth(true);
+                    style.textAlignVertical(Vertical.CENTER);
+                    style.textColor(ColorPattern.WHITE.color);
+                })
+                .setText(Component.literal(variable.getDataTypeHandle().getFriendlyName()))
+                .layout(l -> {
+                    l.heightPercent(100);
+                    l.paddingHorizontal(2);
+                })
+                .style(style -> style.backgroundTexture(ColorPattern.T_GRAY.rectTexture()));
+        // the type is editable in the inspector too, and a retype must show here without a rebuild
+        type.addEventListener(UIEvents.TICK, e ->
+                type.setText(Component.literal(variable.getDataTypeHandle().getFriendlyName())));
+        return type;
+    }
+
     private static Component rowText(AbpTreeNode node) {
         VariableDeclarationModelBase variable = node.variable();
         if (variable != null) {
             // displayName, not name(): "vector" leaves the author guessing at the width, and the
             // width is what decides whether their graph compiles
+            //
+            // ⚠️ Still one string, because this is what the row is CALLED — searching, the tooltip
+            // and the UI tests all read it. What the row LOOKS like is createRow's business, and it
+            // draws the two halves separately so the types line up down the panel.
             return Component.literal(variable.getName() + "  ("
                     + variable.getDataTypeHandle().getFriendlyName() + ")");
         }
@@ -170,7 +225,11 @@ public class AbpOutlinerPanel extends UIElement {
         AbpLayer layer = node.layer();
         String name = variable != null ? variable.getName() : layer != null ? layer.name() : null;
         String suffix = name == null ? "" : "_" + name.replaceAll("[^A-Za-z0-9_]", "_");
-        return "es_row_" + node.kind().name().toLowerCase(java.util.Locale.ROOT) + suffix;
+        return rowIdFor(node.kind()) + suffix;
+    }
+
+    private static String rowIdFor(AbpTreeNode.Kind kind) {
+        return "es_row_" + kind.name().toLowerCase(java.util.Locale.ROOT);
     }
 
     private void decorateRow(AbpTreeNode node, UIElement rowUI) {
@@ -182,7 +241,24 @@ public class AbpOutlinerPanel extends UIElement {
         if (node.kind() != AbpTreeNode.Kind.VARIABLES) {
             return;
         }
-        rowUI.addChild(addButton(this::showAddVariableMenu));
+        // ⚠️⚠️ Adds one straight away rather than opening a type menu. The type list is open — every
+        // type the Event Graph carries — so a menu of it was a scroll through hundreds of entries
+        // before an author could get a variable at all. A new variable is a Float called
+        // NewVariable, uniquely numbered, selected in the Inspector; the type is a search box there,
+        // which is the only control that scales with a list nobody can enumerate.
+        rowUI.addChild(addButton(event -> addVariable(TypeHandles.FLOAT))
+                .setId(addButtonId(AbpTreeNode.Kind.VARIABLES)));
+    }
+
+    /**
+     * The id of a group row's {@code +}.
+     *
+     * <p>⚠️ An id rather than "the Button inside that row", for the reason {@link #rowId} gives about
+     * positions: a descendant query is a statement about the row's internals, and the row grew a type
+     * chip the day after this was written.
+     */
+    public static String addButtonId(AbpTreeNode.Kind kind) {
+        return rowIdFor(kind) + "_add";
     }
 
     private UIElement addButton(java.util.function.Consumer<UIEvent> onClick) {
@@ -193,8 +269,15 @@ public class AbpOutlinerPanel extends UIElement {
                     l.width(7);
                     l.height(7);
                 });
-        // a click on the button must not also select/expand the row
+        // ⚠️⚠️⚠️ <b>All three, and the missing one had a symptom nobody could have guessed from the
+        // code.</b> This stopped MOUSE_DOWN only, and the tree toggles a group open or shut on
+        // CLICK — so pressing {@code +} on the Variables row added a variable and <b>closed the
+        // group it went into</b>, and the author saw nothing happen at all. It went unnoticed while
+        // {@code +} opened a type menu, because the menu covered the row and the second click landed
+        // on the menu; it showed up the moment the button added one outright.
         add.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+        add.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
+        add.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
         return add;
     }
 
@@ -270,18 +353,26 @@ public class AbpOutlinerPanel extends UIElement {
         } else if (hovered != null && hovered.kind() == AbpTreeNode.Kind.LAYERS) {
             menu.leaf("es.abp.add_layer", this::addLayer);
         } else {
-            addVariableEntries(menu);
+            menu.leaf("es.abp.add_variable", () -> addVariable(TypeHandles.FLOAT));
         }
         openMenu(menu, event.x, event.y);
         event.stopPropagation();
     }
 
+    /**
+     * ⚠️⚠️⚠️ <b>Expanded AFTER the rebuild, not before.</b> {@code host.revalidate()} rebuilds this
+     * tree in place, and the group nodes it builds are fresh objects — so expanding the one we are
+     * holding and then asking for a rebuild expands something that is about to be thrown away. The
+     * symptom is the worst kind: press {@code +}, and the thing you just added is not on screen,
+     * because the group it went into closed. It was invisible until the + button existed, because
+     * every other path here already had the group open.
+     */
     private void addLayer() {
         AbpLayer layer = blueprint.addLayer();
-        expandGroup(AbpTreeNode.Kind.LAYERS);
         host.inspectLayer(layer);
         host.loadLayerGraph(layer);
         host.revalidate();
+        expandGroup(AbpTreeNode.Kind.LAYERS);
     }
 
     private void renameLayer(AbpLayer layer) {
@@ -296,31 +387,15 @@ public class AbpOutlinerPanel extends UIElement {
                 .show(getModularUI());
     }
 
-    private void showAddVariableMenu(UIEvent event) {
-        TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        addVariableEntries(menu);
-        openMenu(menu, event.x, event.y);
-    }
-
-    private void addVariableEntries(TreeBuilder.Menu menu) {
-        menu.branch("es.abp.add_variable", sub -> {
-            // Every type the Event Graph carries, which is now the same question as "every type a
-            // variable may have" — a mod's type appears here with no change to this menu, and no
-            // registration with the animation system either.
-            for (TypeHandle type : blueprint.eventGraph().graphModel.getVariableSupportTypes()) {
-                sub.leaf(Component.literal(type.getFriendlyName()), () -> addVariable(type));
-            }
-        });
-    }
-
     private void addVariable(TypeHandle type) {
         VariableDeclarationModelBase variable = blueprint.addVariable(type);
         if (variable == null) {
             return;
         }
-        expandGroup(AbpTreeNode.Kind.VARIABLES);
+        // after the rebuild, not before — see addLayer
         host.inspectVariable(variable);
         host.revalidate();
+        expandGroup(AbpTreeNode.Kind.VARIABLES);
     }
 
     private void renameVariable(VariableDeclarationModelBase variable) {
