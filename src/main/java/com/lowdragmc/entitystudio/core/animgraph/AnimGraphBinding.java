@@ -68,19 +68,18 @@ public final class AnimGraphBinding {
     private static final int[] NO_CURVE_SLOTS = new int[0];
 
     /**
-     * Kept past bind time <b>only</b> for a Sequence Player whose clip is driven by a wire — see
-     * {@link #dynamicClip(String)}. Everything else resolves once, here, and never asks again.
+     * Kept past bind time only for a driven asset pin — see {@link #dynamicClip(String)}.
+     *
+     * <p>⚠️ A binding is cached and shared, so <b>a resolver handed to {@link #bind} must not
+     * capture per-entity state</b> or it pins that entity for as long as the cache holds this.
      */
     private final ClipResolver resolver;
     /**
-     * Clips named by a variable at run time, bound on first use. Value is a {@link BoundClip} or
-     * {@link #UNRESOLVED}, so a name that resolves to nothing is not looked up again every frame.
+     * Clips named by a variable at run time, bound on first use; {@link #UNRESOLVED} for a name that
+     * resolves to nothing, so it is not looked up again every frame.
      *
-     * <p>⚠️ Concurrent because a binding is shared by a whole crowd and the graph updates in
-     * parallel (doc 23 §4). Bounded and cleared wholesale rather than evicted one at a time, the
-     * same rule and the same number as a Slot node's own clip cache — the cap is there so a
-     * variable driven from a list of a thousand clips cannot grow this without limit, and the
-     * wholesale clear is there because anything cleverer needs ordering this has no use for.
+     * <p>⚠️ Concurrent because a binding is shared by a crowd that updates in parallel (doc 23 §4).
+     * Bounded and cleared wholesale — the same rule and number as a Slot node's clip cache.
      */
     private final java.util.concurrent.ConcurrentHashMap<String, Object> dynamicClips =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -94,10 +93,9 @@ public final class AnimGraphBinding {
     /**
      * A clip the graph did not know about at bind time, bound to this skeleton.
      *
-     * <p>⚠️ {@code curveSlots} maps onto the table this binding already has, and a curve name that
-     * is not in it gets {@code -1}: the table is sized at bind time and every instance's curve
-     * array with it, so a clip chosen at run time can raise a curve the graph already knows and
-     * cannot invent a new one. A player skips the {@code -1}s.
+     * <p>⚠️ {@code curveSlots} maps onto the table this binding already has; a name not in it gets
+     * {@code -1} and the player skips it. The table — and every instance's curve array — is sized
+     * at bind time, so a run-time clip can raise a known curve and cannot invent a new one.
      */
     public record BoundClip(Clip clip, ClipBinding binding,
                             @org.jetbrains.annotations.Nullable AdditiveSampler additive,
@@ -205,11 +203,9 @@ public final class AnimGraphBinding {
      * Binds a clip named at <b>run time</b> — a Sequence Player whose clip pin is driven by a Clip
      * variable (design doc 39 §8).
      *
-     * <p>Everything else about a graph's clips is settled at bind time and shared by the crowd; this
-     * is the one thing that cannot be, because the name only exists once the graph is running. The
-     * result is shared all the same: the binding, the additive sampler and the curve map are
-     * immutable, so a hundred entities pointing the same variable at the same clip bind it once. The
-     * per-player {@code SampleCursors} are not here for exactly that reason — they are state.
+     * <p>The result is still shared: the binding, the sampler and the curve map are immutable, so a
+     * crowd pointing one variable at one clip binds it once. The per-player {@code SampleCursors}
+     * are deliberately not here — they are state.
      *
      * @return the bound clip, or {@code null} for a blank name or one that resolves to nothing
      */
@@ -232,6 +228,12 @@ public final class AnimGraphBinding {
             return null;
         }
         ClipBinding clipBinding = ClipBinding.bind(clip, skeleton);
+        // the same thing bind() reports for a clip the graph named itself — a clip chosen at run
+        // time can be as wrong for this rig, and silence there is a character that just stops moving
+        for (String joint : clipBinding.unresolvedJoints()) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-clip-joint:" + ref + ":" + joint,
+                    "clip {}: joint not in skeleton: {}", ref, joint);
+        }
         AdditiveSampler additive = null;
         if (clip.additive().isAdditive()) {
             Clip base = clip.additive().baseClipRef().isEmpty() ? null

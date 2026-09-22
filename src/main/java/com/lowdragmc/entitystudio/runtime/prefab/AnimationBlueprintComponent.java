@@ -1361,15 +1361,32 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         invalidate();
     }
 
-    @Nullable
-    private BlendSpace resolveBlendSpace(String ref) {
-        if (liveBlendSpaces != null) {
-            BlendSpace live = liveBlendSpaces.apply(ref);
+    /**
+     * ⚠️⚠️ <b>The resolvers a binding is given must not capture this component.</b> A shareable
+     * binding is cached under (blueprintRef, skeletonRef) and outlives whichever entity happened to
+     * build it — and it keeps its resolvers now, for the asset pins a variable can drive. A method
+     * reference here would pin that entity's whole object tree for as long as the cache holds the
+     * binding. The library is the right thing to hold: the binding already refers to its assets.
+     */
+    private com.lowdragmc.entitystudio.core.animgraph.ClipResolver libraryResolvers() {
+        PrefabAssets.Resolver library = assets();
+        return library::clip;
+    }
+
+    private com.lowdragmc.entitystudio.core.animgraph.BlendSpaceResolver blendSpaceResolver() {
+        PrefabAssets.Resolver library = assets();
+        // the live hook belongs to the blend space editor's own preview, which never shares a
+        // binding — so capturing it cannot outlive the component either
+        java.util.function.Function<String, BlendSpace> live = liveBlendSpaces;
+        return ref -> {
             if (live != null) {
-                return live;
+                BlendSpace edited = live.apply(ref);
+                if (edited != null) {
+                    return edited;
+                }
             }
-        }
-        return assets().blendSpace(ref);
+            return library.blendSpace(ref);
+        };
     }
 
     // ---- frame update ----
@@ -1972,7 +1989,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return null;
         }
         AnimGraphBinding binding = AnimGraphBinding.bind(graph, rig,
-                clipRef -> assets().clip(clipRef), this::resolveBlendSpace);
+                libraryResolvers(), blendSpaceResolver());
         for (String diagnostic : binding.diagnostics()) {
             EntityStudio.LOGGER.warn("java blueprint '{}': {}", blueprint.ref(), diagnostic);
         }
@@ -2243,7 +2260,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 return null;
             }
             AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton,
-                    clipRef -> assets().clip(clipRef), this::resolveBlendSpace);
+                    libraryResolvers(), blendSpaceResolver());
             for (String diagnostic : binding.diagnostics()) {
                 EntityStudio.LOGGER.warn("layer overlay '{}': {}", ref, diagnostic);
             }
@@ -2281,7 +2298,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return null;
         }
         AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton,
-                clipRef -> assets().clip(clipRef), this::resolveBlendSpace);
+                libraryResolvers(), blendSpaceResolver());
         for (String diagnostic : binding.diagnostics()) {
             // visible at default log level — "clip not found" / "joint not in skeleton" are the two
             // most common reasons a blueprint silently plays bind pose
