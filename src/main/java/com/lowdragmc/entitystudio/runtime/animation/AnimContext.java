@@ -155,20 +155,20 @@ public final class AnimContext {
     // ---- the wire ----
 
     /**
-     * The names the blueprint's author ticked "replicate", or <b>null when nobody has said</b>
-     * (design doc 39 §7).
+     * The names the blueprint's author ticked "replicate" (design doc 39 §7).
      *
-     * <p>⚠️ Null and empty are different, and conflating them is a silent regression: empty means
-     * "this blueprint replicates nothing", null means the blueprint has not resolved yet or
-     * predates the tick — and those must fall back to what every variable did before the tick
-     * existed, which is "a number goes, an object does not".
+     * <p>⚠️⚠️⚠️ <b>Empty is the default and it means "nothing goes".</b> This used to treat null as
+     * "nobody has said" and fall back to "every number goes", so that a blueprint written before the
+     * tick kept replicating what it used to. The fallback is gone, and deliberately: it made the
+     * default depend on when the asset was last saved, so two blueprints in one editor disagreed
+     * about a variable of the same type with nothing on screen to explain it. A variable reaches the
+     * other client because an author said so — see {@code ExposedVariables#replicatedNames}.
      */
-    @Nullable
-    private java.util.Set<String> replicated;
+    private java.util.Set<String> replicated = java.util.Set.of();
 
-    /** Told by whoever resolved the blueprint. Null puts it back to the pre-tick behaviour. */
+    /** Told by whoever resolved the blueprint. */
     public void setReplicated(@Nullable java.util.Set<String> names) {
-        this.replicated = names;
+        this.replicated = names == null ? java.util.Set.of() : names;
     }
 
     private boolean replicates(String name) {
@@ -183,9 +183,7 @@ public final class AnimContext {
         if (value.type().isReference() && !EsVariableCodec.canEncode(value.type())) {
             return false;
         }
-        // Untold falls back to what every variable did before the tick existed, which is numbers
-        // only — an object was never sent then and must not start being sent now.
-        return replicated == null ? !value.type().isReference() : replicated.contains(name);
+        return replicated.contains(name);
     }
 
     /** Type tags. Values are the contract; do not renumber. */

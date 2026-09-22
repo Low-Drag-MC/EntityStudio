@@ -57,7 +57,8 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
      * see {@code ExposedVariables}. Absent when a blueprint exposes none, so an asset that offers
      * nothing to override keeps a byte-identical tag.
      */
-    public static final String EXPOSED_TAG = "exposed";
+    public static final String EXPOSED_TAG =
+            com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.SEGMENT;
 
     public static final AnimationBlueprintResource INSTANCE = new AnimationBlueprintResource();
 
@@ -201,13 +202,6 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         // and without it there is a trap with no symptom: open such a blueprint in the editor, save
         // it, and the projection is written with every flag false — replication silently off, for a
         // character that worked yesterday, visible only to a second player.
-        if (!(tag.get(EXPOSED_TAG) instanceof ListTag)) {
-            for (var variable : blueprint.variables()) {
-                if (AnimationBlueprint.typeOf(variable).width() > 0) {
-                    blueprint.setReplicated(variable, true);
-                }
-            }
-        }
         // the graphs above were rebuilt before this table existed, so every variable node typed its
         // pins against nothing; now that the types are known, let them define themselves properly
         blueprint.refreshVariableTypedNodes();

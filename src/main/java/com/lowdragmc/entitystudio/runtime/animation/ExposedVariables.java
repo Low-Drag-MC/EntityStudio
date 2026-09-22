@@ -41,47 +41,53 @@ import java.util.List;
  */
 public final class ExposedVariables {
 
+    /**
+     * The key this projection is stored under, and the asset type that stores it.
+     *
+     * <p>⚠️ Here rather than only on {@code AnimationBlueprintResource}, because a <b>dedicated
+     * server</b> has to read the segment and cannot load the editor's resource classes at all.
+     */
+    public static final String SEGMENT = "exposed";
+    public static final String ASSET_TYPE = "es_abp";
+
     private static final String NAME = "name";
     private static final String TYPE = "type";
     private static final String DEFAULT = "default";
-    /**
-     * Whether the author ticked "replicate" (design doc 39 §7).
-     *
-     * <p>⚠️ <b>Absent means "whatever it did before the tick existed"</b> — replicated when it is a
-     * number, not otherwise — rather than false. An asset written before this key would otherwise
-     * come back with every variable silently stopping at the server, and the symptom of that is
-     * another player seeing the wrong pose, which nothing in a single-player editor would ever show.
-     */
+    /** Whether the author ticked "Instance Editable" — {@link VariableScope#EXPOSED}. */
+    private static final String EXPOSED = "exposed";
+    /** Whether the author ticked "Replicate" (design doc 39 §7). Absent means no. */
     private static final String REPLICATED = "replicated";
 
     private ExposedVariables() {
     }
 
     /**
-     * The names an author asked to replicate, or null when the asset predates the segment.
+     * The names an author asked to replicate — empty when nobody asked, which is the default.
      *
-     * <p>Null and empty are different answers and the caller has to keep them apart: empty means
-     * "this blueprint replicates nothing", null means "nobody has said", and the second one has to
-     * fall back to the pre-tick behaviour rather than to silence.
+     * <p>⚠️⚠️⚠️ <b>Off unless ticked, for every variable, whatever the asset's age.</b> This used to
+     * answer null for an asset with no projection and let the runtime fall back to "every number
+     * goes", so that content written before the tick kept replicating what it used to. That produced
+     * the one thing worse than either rule on its own: <b>the default depended on when the asset was
+     * last saved</b>. A blueprint the examples regenerate came back with nothing ticked and one
+     * loaded from an older file came back with everything ticked, side by side in the same editor,
+     * with nothing on screen to say why. One rule, and it is Unreal's — a variable is the graph's own
+     * until an author says otherwise.
+     *
+     * <p>⚠️ Independent of {@link #EXPOSED}. Scope says who may edit a variable from outside;
+     * replication says who needs to be told its value. The sword's {@code Armed} is nobody's to edit
+     * and still has to reach the other client, because only the server knows the blade came out.
      */
-    @org.jetbrains.annotations.Nullable
     public static java.util.Set<String> replicatedNames(@org.jetbrains.annotations.Nullable ListTag list) {
-        if (list == null) {
-            return null;
-        }
         java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        if (list == null) {
+            return names;
+        }
         for (int i = 0; i < list.size(); i++) {
             if (!(list.get(i) instanceof CompoundTag tag)) {
                 continue;
             }
             String name = tag.getString(NAME);
-            if (name.isEmpty()) {
-                continue;
-            }
-            boolean replicated = tag.contains(REPLICATED)
-                    ? tag.getBoolean(REPLICATED)
-                    : EsVarTypes.of(TypeHandle.create(tag.getString(TYPE))).width() > 0;
-            if (replicated) {
+            if (!name.isEmpty() && tag.getBoolean(REPLICATED)) {
                 names.add(name);
             }
         }
@@ -89,18 +95,23 @@ public final class ExposedVariables {
     }
 
     /**
-     * Writes the {@link VariableScope#EXPOSED} declarations, in blackboard order.
+     * Writes EVERY declaration, in blackboard order, each carrying its own scope.
      *
-     * <p>Local ones are skipped: the whole point of the scope is that a variable can be the graph's
-     * own business, and offering an Inspector row for one would be offering to break it.
+     * <p>⚠️⚠️⚠️ <b>All of them, not only the exposed ones — the two flags are orthogonal and this
+     * segment carries both.</b> It used to skip {@link VariableScope#LOCAL}, which was fine only
+     * while every variable was exposed by default. Now that a variable is local until an author says
+     * otherwise, skipping local ones would take their Replicate tick out of the file with them: the
+     * sword's {@code Armed} is local — nothing outside the graph sets it — and it is the one variable
+     * in the shipped examples that <i>has</i> to reach the other client.
+     *
+     * <p>Who reads what: {@link #read} filters to exposed, because that is the Inspector's question;
+     * {@link #replicatedNames} ignores scope entirely, because that is the wire's.
      */
     public static ListTag write(List<? extends VariableDeclarationModelBase> declarations) {
         ListTag list = new ListTag();
         for (VariableDeclarationModelBase declaration : declarations) {
-            if (declaration.getScope() != VariableScope.EXPOSED) {
-                continue;
-            }
             CompoundTag tag = new CompoundTag();
+            tag.putBoolean(EXPOSED, declaration.getScope() == VariableScope.EXPOSED);
             tag.putString(NAME, declaration.getName());
             tag.putString(TYPE, declaration.getDataTypeHandle().getIdentification());
             // Always written, never inferred on the way out: the absent-key fallback above is for
@@ -127,7 +138,11 @@ public final class ExposedVariables {
     }
 
     /**
-     * Rebuilds the declarations, detached from any graph.
+     * Rebuilds the {@link VariableScope#EXPOSED} declarations, detached from any graph.
+     *
+     * <p>⚠️ The filter is here rather than in {@link #write}: the file carries every variable so the
+     * Replicate ticks survive, and this is the half of it the Inspector asks for. A row for a local
+     * variable would be an offer to break the graph from outside.
      *
      * <p>⚠️ Real {@link VariableDeclarationModel}s rather than a shape of our own, because
      * {@code ScriptVariableKinds} — which already knows how to store, save, resolve and draw a
@@ -142,6 +157,9 @@ public final class ExposedVariables {
         List<VariableDeclarationModelBase> declarations = new ArrayList<>(list.size());
         for (int i = 0; i < list.size(); i++) {
             if (!(list.get(i) instanceof CompoundTag tag)) {
+                continue;
+            }
+            if (!tag.getBoolean(EXPOSED)) {
                 continue;
             }
             String name = tag.getString(NAME);

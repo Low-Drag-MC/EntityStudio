@@ -151,22 +151,30 @@ class AnimContextTest {
     }
 
     /**
-     * ⚠️ <b>Nobody having said is not the same as "replicate nothing".</b> A blueprint that has not
-     * resolved, or one saved before the tick existed, has to keep sending what it sent then — every
-     * number — or an asset that worked yesterday silently stops reaching other players today, with
-     * no symptom a single-player editor would ever show.
+     * ⚠️⚠️⚠️ <b>Nothing goes until an author ticks it — including a number, including a context
+     * nobody has told anything.</b>
+     *
+     * <p>This used to be the opposite: untold meant "send every number", so that a blueprint written
+     * before the tick existed kept replicating what it used to. That fallback is gone on purpose. It
+     * made the default depend on <b>when the asset was last saved</b> — a blueprint the examples
+     * regenerate replicated nothing and one loaded from an older file replicated everything, side by
+     * side in one editor, with nothing on screen to say why. One rule now, and it is Unreal's.
      */
     @Test
-    void anUntoldContextStillSendsItsNumbers() {
+    void nothingIsSentUntilSomebodyTicksIt() {
         AnimContext sent = new AnimContext();
         sent.setFloat("Charge", 2f);
 
-        assertEquals(2f, roundTrip(sent).getFloat("Charge", -1f),
-                "untold, so the pre-tick behaviour stands");
+        assertEquals(-1f, roundTrip(sent).getFloat("Charge", -1f),
+                "untold means untold: a number is not on the wire by being a number");
 
         sent.setReplicated(java.util.Set.of());
         assertEquals(-1f, roundTrip(sent).getFloat("Charge", -1f),
-                "told 'nothing', which is a different answer and is honoured");
+                "told 'nothing' is the same answer");
+
+        sent.setReplicated(java.util.Set.of("Charge"));
+        assertEquals(2f, roundTrip(sent).getFloat("Charge", -1f),
+                "and it goes as soon as it is asked for");
     }
 
     /**
@@ -222,6 +230,10 @@ class AnimContextTest {
     void theTableRoundTrips() {
         AnimContext sent = new AnimContext();
         sent.setFloat("Charge", 3.5f).setBool("IsRolling", true).setInt("Combo", 2);
+        // ⚠️ Asked for by name, because nothing is on the wire by default any more. This test is
+        // about the encoding — that a float, a bool and an int survive the trip — so it ticks all
+        // three rather than measuring the gate, which nothingIsSentUntilSomebodyTicksIt does.
+        sent.setReplicated(java.util.Set.of("Charge", "IsRolling", "Combo"));
 
         var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
         sent.write(wire);
@@ -246,6 +258,10 @@ class AnimContextTest {
         AnimContext sent = new AnimContext();
         sent.set("Target", AnimContext.Value.ofObject(LIVE, new Object()));
         sent.setFloat("Speed", 1f);
+        // ⚠️ BOTH ticked, which is the whole point: the author asked for the object as loudly as for
+        // the float, and it still does not go — nothing in this process has a form to send. A test
+        // that ticked only Speed would pass whether or not the guard existed.
+        sent.setReplicated(java.util.Set.of("Target", "Speed"));
 
         var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
         sent.write(wire);
