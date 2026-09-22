@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreati
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -20,7 +21,7 @@ import org.joml.Vector2f;
 public final class AbpVariableNodes {
 
     /** Drag payload carried from the outliner to a graph canvas. */
-    public record DraggingAbpVariable(AbpVariable variable) {
+    public record DraggingAbpVariable(VariableDeclarationModelBase variable) {
     }
 
     private AbpVariableNodes() {
@@ -31,7 +32,7 @@ public final class AbpVariableNodes {
         if (type.width() == 3) {
             return GetVariableEditorNodes.GetVector.class;
         }
-        if (type.kind() == VarType.Kind.BOOLEAN) {
+        if (type.widget() == VarType.Widget.BOOLEAN) {
             return GetVariableEditorNodes.GetBool.class;
         }
         return GetVariableEditorNodes.GetFloat.class;
@@ -48,10 +49,12 @@ public final class AbpVariableNodes {
      * @return the node, or {@code null} when there is no getter this variable can have here
      */
     @Nullable
-    public static NodeModel create(CustomGraphModelImpl model, AbpVariable variable, Vector2f position,
+    public static NodeModel create(CustomGraphModelImpl model,
+                                   VariableDeclarationModelBase variable, Vector2f position,
                                    boolean eventGraph) {
+        VarType type = AnimationBlueprint.typeOf(variable);
         Class<? extends Node> nodeClass;
-        if (variable.type().isReference()) {
+        if (type.isReference()) {
             // A pose graph and a transition rule both run on ExprProgram, which is a register
             // machine over floats — so there is nothing here that could hold this value. Refusing
             // the drop is the whole difference between an author learning that in one second and
@@ -63,13 +66,13 @@ public final class AbpVariableNodes {
             }
             nodeClass = EsEventNodes.GetVariable.class;
         } else {
-            nodeClass = getterFor(variable.type());
+            nodeClass = getterFor(type);
         }
         var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
         if (!(CustomGraphModelImpl.createNodeFromData(data, nodeClass) instanceof NodeModel node)) {
             return null;
         }
-        AnimEditorNode.writeOption(node, "var", variable.name());
+        AnimEditorNode.writeOption(node, "var", variable.getName());
         return node;
     }
 
@@ -81,12 +84,13 @@ public final class AbpVariableNodes {
      * rather than into KilaGraph's variable store.
      */
     @Nullable
-    public static NodeModel createSetter(CustomGraphModelImpl model, AbpVariable variable, Vector2f position) {
+    public static NodeModel createSetter(CustomGraphModelImpl model,
+                                         VariableDeclarationModelBase variable, Vector2f position) {
         var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
         if (!(CustomGraphModelImpl.createNodeFromData(data, EsEventNodes.SetVariable.class) instanceof NodeModel node)) {
             return null;
         }
-        AnimEditorNode.writeOption(node, "var", variable.name());
+        AnimEditorNode.writeOption(node, "var", variable.getName());
         return node;
     }
 }

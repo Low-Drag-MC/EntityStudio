@@ -658,16 +658,19 @@ public final class SwordCharacterExample {
         CharacterExample.declare(blueprint, VarType.FLOAT, SPEED);
         CharacterExample.declare(blueprint, VarType.VECTOR, VELOCITY);
         CharacterExample.declare(blueprint, VarType.FLOAT, VERTICAL_SPEED);
-        CharacterExample.declare(blueprint, VarType.BOOL, GROUNDED).setDefaultValue(1f);
+        CharacterExample.declare(blueprint, VarType.BOOL, GROUNDED, 1f);
         CharacterExample.declare(blueprint, VarType.BOOL, FALLING);
         CharacterExample.declare(blueprint, VarType.BOOL, CROUCHING);
         CharacterExample.declare(blueprint, VarType.BOOL, SPRINTING);
         CharacterExample.declare(blueprint, VarType.FLOAT, FACING);
         CharacterExample.declare(blueprint, VarType.FLOAT, DIRECTION);
         // false: a character that has never been told otherwise stands with the blade away
-        CharacterExample.declare(blueprint, VarType.BOOL, ARMED);
+        // ⚠️ Replicated, unlike everything else here. The sword script decides this on the server
+        // (SwordInputExample's Set Anim Variable) and no amount of looking at the entity would tell
+        // another player's client whether the blade is out — see CharacterExample#declareReplicated.
+        CharacterExample.declareReplicated(blueprint, VarType.BOOL, ARMED);
         // 1, not 0: the preview and an un-driven instance walk at the clip's own speed
-        CharacterExample.declare(blueprint, VarType.FLOAT, WALK_RATE).setDefaultValue(1f);
+        CharacterExample.declare(blueprint, VarType.FLOAT, WALK_RATE, 1f);
         blueprint.refreshVariableTypedNodes();
 
         buildEventGraph(blueprint);

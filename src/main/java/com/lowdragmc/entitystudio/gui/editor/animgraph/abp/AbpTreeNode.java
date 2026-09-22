@@ -53,8 +53,9 @@ public class AbpTreeNode implements ITreeNode<Object, Void> {
 
     /** The variable this row stands for, or null on any other kind. */
     @Nullable
-    public AbpVariable variable() {
-        return key instanceof AbpVariable variable ? variable : null;
+    public com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase variable() {
+        return key instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable
+                .VariableDeclarationModelBase variable ? variable : null;
     }
 
     /** The animation layer this row stands for, or null on any other kind. */
@@ -109,7 +110,7 @@ public class AbpTreeNode implements ITreeNode<Object, Void> {
                 }
             }
             case VARIABLES -> {
-                for (AbpVariable variable : blueprint.variables()) {
+                for (var variable : blueprint.variables()) {
                     children.add(new AbpTreeNode(blueprint, this, Kind.VARIABLE, variable, dimension + 1));
                 }
             }

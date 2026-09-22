@@ -182,7 +182,8 @@ public final class FoxExample {
         // whole reason a physics chain is a graph node at all. "Go rigid while this is happening" is
         // something the graph knows; wired to a pin it can be answered by a state, a curve or a
         // script, and the fox is where that is demonstrated as well as tested.
-        blueprint.addVariable(VarType.FLOAT).setDefaultValue(1f);
+        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
+                .set(blueprint.addVariable(VarType.FLOAT), 1f);
         blueprint.renameVariable(blueprint.variables().getLast(), TAIL_ALPHA);
         blueprint.refreshVariableTypedNodes();
 

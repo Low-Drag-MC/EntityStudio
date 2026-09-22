@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -123,7 +124,7 @@ public class AbpOutlinerPanel extends UIElement {
                     l.flex(1);
                 })
                 .setOverflowVisible(false);
-        AbpVariable variable = node.variable();
+        VariableDeclarationModelBase variable = node.variable();
         if (variable != null || node.layer() != null) {
             // renames land in the inspector; reflect them live
             label.addEventListener(UIEvents.TICK, e -> label.setText(rowText(node)));
@@ -133,11 +134,12 @@ public class AbpOutlinerPanel extends UIElement {
     }
 
     private static Component rowText(AbpTreeNode node) {
-        AbpVariable variable = node.variable();
+        VariableDeclarationModelBase variable = node.variable();
         if (variable != null) {
             // displayName, not name(): "vector" leaves the author guessing at the width, and the
             // width is what decides whether their graph compiles
-            return Component.literal(variable.name() + "  (" + variable.type().displayName() + ")");
+            return Component.literal(variable.getName() + "  ("
+                    + variable.getDataTypeHandle().getFriendlyName() + ")");
         }
         AbpLayer layer = node.layer();
         if (layer != null) {
@@ -164,9 +166,9 @@ public class AbpOutlinerPanel extends UIElement {
      * that impossible to get wrong, and give styling and UI tests the same handle.
      */
     public static String rowId(AbpTreeNode node) {
-        AbpVariable variable = node.variable();
+        VariableDeclarationModelBase variable = node.variable();
         AbpLayer layer = node.layer();
-        String name = variable != null ? variable.name() : layer != null ? layer.name() : null;
+        String name = variable != null ? variable.getName() : layer != null ? layer.name() : null;
         String suffix = name == null ? "" : "_" + name.replaceAll("[^A-Za-z0-9_]", "_");
         return "es_row_" + node.kind().name().toLowerCase(java.util.Locale.ROOT) + suffix;
     }
@@ -199,7 +201,7 @@ public class AbpOutlinerPanel extends UIElement {
     // ---- interactions
 
     private void onSelected(AbpTreeNode node) {
-        AbpVariable variable = node.variable();
+        VariableDeclarationModelBase variable = node.variable();
         AbpLayer layer = node.layer();
         if (variable != null) {
             host.inspectVariable(variable);
@@ -234,7 +236,7 @@ public class AbpOutlinerPanel extends UIElement {
             host.loadLayerGraph(layer);
             return;
         }
-        AbpVariable variable = node.variable();
+        VariableDeclarationModelBase variable = node.variable();
         if (variable != null) {
             // the drag route is primary; this is the always-available fallback (design doc 14 §2.4)
             host.createGetterAtViewCenter(variable);
@@ -246,7 +248,7 @@ public class AbpOutlinerPanel extends UIElement {
             return;
         }
         AbpTreeNode hovered = treeList.getHoveredNode();
-        AbpVariable variable = hovered == null ? null : hovered.variable();
+        VariableDeclarationModelBase variable = hovered == null ? null : hovered.variable();
         AbpLayer layer = hovered == null ? null : hovered.layer();
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         if (variable != null) {
@@ -302,25 +304,29 @@ public class AbpOutlinerPanel extends UIElement {
 
     private void addVariableEntries(TreeBuilder.Menu menu) {
         menu.branch("es.abp.add_variable", sub -> {
-            // whatever is registered, in registration order — a mod's type appears here with no
-            // change to this menu
-            for (VarType type : VarType.all()) {
-                sub.leaf(Component.literal(type.displayName()), () -> addVariable(type));
+            // Every type the Event Graph carries, which is now the same question as "every type a
+            // variable may have" — a mod's type appears here with no change to this menu, and no
+            // registration with the animation system either.
+            for (TypeHandle type : blueprint.eventGraph().graphModel.getVariableSupportTypes()) {
+                sub.leaf(Component.literal(type.getFriendlyName()), () -> addVariable(type));
             }
         });
     }
 
-    private void addVariable(VarType type) {
-        AbpVariable variable = blueprint.addVariable(type);
+    private void addVariable(TypeHandle type) {
+        VariableDeclarationModelBase variable = blueprint.addVariable(type);
+        if (variable == null) {
+            return;
+        }
         expandGroup(AbpTreeNode.Kind.VARIABLES);
         host.inspectVariable(variable);
         host.revalidate();
     }
 
-    private void renameVariable(AbpVariable variable) {
+    private void renameVariable(VariableDeclarationModelBase variable) {
         // the validator must reject duplicates too, otherwise confirm closes the dialog and the
         // rename silently no-ops; show() goes to the UI root, not this ~22%-wide pane
-        Dialog.stringEditorDialog("es.abp.rename_variable", variable.name(),
+        Dialog.stringEditorDialog("es.abp.rename_variable", variable.getName(),
                         name -> blueprint.canRename(variable, name),
                         name -> {
                             if (blueprint.renameVariable(variable, name)) {

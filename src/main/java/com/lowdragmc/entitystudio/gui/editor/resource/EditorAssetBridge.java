@@ -166,6 +166,17 @@ public final class EditorAssetBridge {
 
         @Nullable
         @Override
+        public net.minecraft.nbt.ListTag blueprintExposedVariables(String ref) {
+            ensureLibrary();
+            CompoundTag asset = AssetLookup.findByRef(AnimationBlueprintResource.INSTANCE, ref);
+            return asset != null
+                    && asset.get(AnimationBlueprintResource.EXPOSED_TAG)
+                            instanceof net.minecraft.nbt.ListTag exposed
+                    ? exposed : null;
+        }
+
+        @Nullable
+        @Override
         public InputActionDef inputAction(String ref) {
             ensureLibrary();
             return AssetLookup.findByRef(InputActionResource.INSTANCE, ref);

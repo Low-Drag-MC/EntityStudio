@@ -17,17 +17,26 @@ import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 /**
  * The Animation Blueprint asset (design doc 14 §2.2) — one asset = one animation blueprint
  * document, not one graph. Stored form:
- * <pre>{ variables:[{name,type,default}], previewSource, rootMotionMode,
+ * <pre>{ previewSource, rootMotionMode,
  *   main:&lt;graph model NBT&gt;, event:&lt;graph model NBT&gt;,
  *   layers:[{name, inputs:[…], graph:&lt;graph model NBT&gt;}],
+ *   exposed:[{name,type,default,replicated}],
  *   ir:&lt;IR NBT&gt;, irVersion }</pre>
- * The editor reads and writes all of it; the runtime loads {@code ir} (the pose graph) and
- * {@code event} (a KilaGraph blueprint) and never touches the edit-time models (doc 07 §7).
+ * The editor reads and writes all of it; the runtime loads {@code ir} (the pose graph),
+ * {@code event} (a KilaGraph blueprint) and {@code exposed} (what a component may override) and
+ * never touches the edit-time models (doc 07 §7).
+ *
+ * <p>⚠️ <b>{@code variables} is read and never written.</b> The variable table is the Event Graph's
+ * blackboard now and travels inside {@code event}; a document old enough to carry the standalone
+ * list is migrated once ({@code AnimationBlueprint#loadVariables}) and saved without it.
+ * {@code exposed} is a <i>projection</i> of that table, in the same relationship {@code ir} has to
+ * the graphs — derived on every save, never edited.
  * {@code layers} is edit-time only — a layer's compiled form travels inside {@code ir}.
  * A translation failure never loses the document: the {@code ir} segment is simply absent and
  * readers must tolerate that. {@code layers} is omitted entirely when there are none, so a
@@ -43,6 +52,12 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
 
     public static final String IR_TAG = "ir";
     public static final String IR_VERSION_TAG = "irVersion";
+    /**
+     * The exposed variables, projected for whoever holds the blueprint rather than authors it —
+     * see {@code ExposedVariables}. Absent when a blueprint exposes none, so an asset that offers
+     * nothing to override keeps a byte-identical tag.
+     */
+    public static final String EXPOSED_TAG = "exposed";
 
     public static final AnimationBlueprintResource INSTANCE = new AnimationBlueprintResource();
 
@@ -83,7 +98,20 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
     /** The full asset tag for a blueprint, refreshing the {@code ir} segment from the front-end. */
     public CompoundTag serializeBlueprint(AnimationBlueprint blueprint) {
         CompoundTag root = new CompoundTag();
-        root.put(AnimationBlueprint.VARIABLES_TAG, blueprint.serializeVariables());
+        // ⚠️ No VARIABLES_TAG. The variables are the Event Graph's blackboard now and go out with
+        // its model below; writing the old list beside them would be the second table again, and
+        // this one would be the stale copy. The read side still accepts it — see
+        // AnimationBlueprint#loadVariables, which migrates it once and never writes it back.
+        //
+        // What DOES go out beside it is a projection of the exposed ones, in exactly the
+        // relationship the ir segment has to the graphs: derived here on every save, never edited,
+        // never read back into the document. It is what lets a component offer an override row
+        // before anything is running — see ExposedVariables.
+        ListTag exposed = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
+                .write(blueprint.variables());
+        if (!exposed.isEmpty()) {
+            root.put(EXPOSED_TAG, exposed);
+        }
         // the source reference always (blank when the subject is not one), so a blueprint previewing
         // on a Source Model keeps the byte layout it had before a prefab could be the subject
         root.putString(AnimationBlueprint.PREVIEW_SOURCE_TAG, blueprint.previewSource());
@@ -164,6 +192,22 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
                     layerTag.getString("name"), graph, inputs, false));
         }
         blueprint.loadVariables(tag.getList(AnimationBlueprint.VARIABLES_TAG, Tag.TAG_COMPOUND));
+        // ⚠️⚠️ The replicate tick is part of the declaration and came back with the Event Graph's
+        // model above — EXCEPT for an asset written before the tick existed, which has it false on
+        // every variable. False is not what those did: every numeric variable replicated then.
+        //
+        // The runtime copes with that on its own (ExposedVariables#replicatedNames answers null for
+        // a missing projection, and the context falls back to "numbers go"). This is the OTHER half,
+        // and without it there is a trap with no symptom: open such a blueprint in the editor, save
+        // it, and the projection is written with every flag false — replication silently off, for a
+        // character that worked yesterday, visible only to a second player.
+        if (!(tag.get(EXPOSED_TAG) instanceof ListTag)) {
+            for (var variable : blueprint.variables()) {
+                if (AnimationBlueprint.typeOf(variable).width() > 0) {
+                    blueprint.setReplicated(variable, true);
+                }
+            }
+        }
         // the graphs above were rebuilt before this table existed, so every variable node typed its
         // pins against nothing; now that the types are known, let them define themselves properly
         blueprint.refreshVariableTypedNodes();

@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.eventgraph;
 
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.kilagraph.graph.type.KGGraphModel;
 
 /**
@@ -23,16 +22,54 @@ public class EsEventGraphModel extends KGGraphModel {
     }
 
     /**
-     * Empty, overriding {@link KGGraphModel}'s exec-flow entry.
+     * Every type a pin may carry, <b>plus a reference into each asset library</b>.
      *
-     * <p>KilaGraph offers {@code EXECUTION_FLOW} in the blackboard so a subgraph can declare exec
-     * pins. The Event Graph declares no variables at all — the ABP table is the only source — so
-     * offering the picker at all would be offering a second place to declare one.
+     * <p>⚠️ This used to answer {@code List.of()} — and this override, not the {@code Graph}-level
+     * one, is what the blackboard actually asks ({@code Blackboard:439}) — on the reasoning that the
+     * ABP's own table was the single declaration site. The blackboard <i>is</i> that table now
+     * (design doc 39 §6), so emptying it would close the only one there is.
+     *
+     * <p><b>The asset kinds are what make a blueprint reusable</b>: a {@code Clip} variable is
+     * "which animation does this play", and swapping it on the component swaps the animation without
+     * touching the graph. Their value is the library path — a plain {@code String}, so it lands in
+     * the reference lane — and the handle carries that library's picker, so the row an author edits
+     * comes for free ({@code EsAssetTypeHandles}). Asked per call rather than listed once: an
+     * add-on's kind gets a handle the first time anything wants one.
+     *
+     * <p>The same arrangement {@code EsScriptGraph} has for a script's exposed variables.
      */
     @Override
-    public java.util.List<TypeHandle> getVariableSupportTypes() {
-        return java.util.List.of();
+    public java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle>
+            getVariableSupportTypes() {
+        var types = new java.util.ArrayList<>(super.getVariableSupportTypes());
+        for (var asset : com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.all()) {
+            if (!types.contains(asset)) {
+                types.add(asset);
+            }
+        }
+        return types;
     }
+
+    /**
+     * The Event Graph's own declaration, which carries the <b>replicate</b> tick (doc 39 §7).
+     *
+     * <p>Honoured on the way back in as well as on the way out — that took a LDLib2 fix
+     * ({@code 2.2.41.1}), without which the flag would have survived exactly until the first
+     * reload.
+     */
+    @Override
+    public Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel>
+            getVariableDeclarationModelType() {
+        return EsVariableDeclarationModel.class;
+    }
+
+    // ⚠️ canCreateVariableNode is NOT overridden any more. It used to answer false, because
+    // LDLib2's VariableNodeModel reads KilaGraph's VariableStore while an ABP variable lives in the
+    // AnimGraphInstance's float block — so such a node missed our values, fell back to the
+    // declaration's default and read that same number for ever. Both sides read the same numbers
+    // now (EventGraphVariables seeds and harvests around each run, doc 39 V5), so dragging a
+    // variable out of the blackboard spawns a node that works, the same as dragging one out of the
+    // ABP outliner always did.
 
     // canAssignTo is inherited unchanged. The wide-to-wide rule EntityStudio used to add here now
     // lives in KGGraphModel, because the vector types and the nodes that read them interchangeably

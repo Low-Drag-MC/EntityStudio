@@ -50,11 +50,17 @@ import java.util.function.Function;
  * own nodes against {@code BlueprintGraph} would push them into every other blueprint editor in the
  * game. Composing the two node lists here is both the working option and the polite one.
  *
- * <p><b>Variables are not declared here.</b> {@link #getVariableSupportTypes} is empty and the
- * editor builds no blackboard panel, because the ABP variable table is the single source
- * (design doc README, "framework Blackboard retired"). KilaGraph's {@code SetVarNode} is filtered
- * out of the library for the same reason: it writes to a {@code Map<String, Object>} that nothing
- * downstream reads.
+ * <p><b>Variables ARE declared here</b> — this graph's blackboard is the blueprint's variable
+ * table (design doc 39 §6). It used to be the other way round: the ABP kept a table of its own and
+ * {@link #getVariableSupportTypes} answered empty to stop a second one appearing. What that bought
+ * was a table with four types, no scope and no codec, so an ABP could not declare a variable of a
+ * type its own graph carried happily. There is still exactly one table; it is the one that already
+ * knows how to do all of that.
+ *
+ * <p>KilaGraph's {@code SetVarNode} is still filtered out of the library, and now for a sharper
+ * reason than "nothing reads it": an ABP variable's value lives in the {@code AnimGraphInstance}'s
+ * float block, and {@code SetVarNode} writes the store. Reading is bridged
+ * ({@code EventGraphVariables}); writing is {@code EsEventNodes.SetVariable}.
  */
 public class EsEventGraph extends Graph {
 
@@ -149,6 +155,16 @@ public class EsEventGraph extends Graph {
             // a damped value, a previous-frame edge, a Cache and a loop counter keep everything they
             // know. Wiping that once per frame leaves them permanently at their first step.
             executor.invalidateNodeOutputs(reader);
+        }
+        // ⚠️ The same job for the other family of readers. A blackboard node reads KilaGraph's
+        // VariableStore rather than the parameter block, so "this variable just changed" has to
+        // reach it as a republished value, not as a dropped memo. It is also what lets the harvest
+        // tell a write that came from here from one that came from there
+        // (EventGraphVariables#harvest).
+        EsEvalEnvironment environment = EsEvalEnvironment.of(executor);
+        var instance = environment == null ? null : environment.instance();
+        if (instance != null) {
+            EventGraphVariables.refresh(instance, environment.variables(), varName);
         }
     }
 
@@ -602,30 +618,34 @@ public class EsEventGraph extends Graph {
         com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.init();
         List<TypeHandle> types = new ArrayList<>(BLUEPRINT_TYPES.getSupportTypes());
         types.add(EsTypeHandles.VECTOR);
-        // Every registered reference type, so a pin carrying one is a type the graph admits to
-        // supporting. Derived from the registry rather than listed: a mod's reference type has to
-        // appear here for its own nodes to be wirable, and it cannot edit this method.
-        for (com.lowdragmc.entitystudio.core.animgraph.ir.VarType type
-                : com.lowdragmc.entitystudio.core.animgraph.ir.VarType.all()) {
-            if (type.isReference()) {
-                TypeHandle handle = EsTypeHandles.forVarType(type);
-                if (!types.contains(handle)) {
-                    types.add(handle);
-                }
+        // Whatever EntityStudio and its add-ons put in the palette — a mover, and whatever a mod
+        // offers. Listed rather than hard-coded because a mod's own type has to appear here for its
+        // own nodes to be wirable, and it cannot edit this method.
+        for (TypeHandle handle
+                : com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.offered()) {
+            if (!types.contains(handle)) {
+                types.add(handle);
             }
         }
         return types;
     }
 
     /**
-     * Empty on purpose: the ABP variable table is the only place a variable is declared.
+     * <b>Null, meaning "the same types a pin may carry"</b> — which is what turns the blackboard on
+     * (design doc 39 §6).
      *
-     * <p>LDLib2's blackboard would otherwise offer a second one, and two tables that can drift is
-     * the shape of bug where the graph reads a variable the runtime has never heard of.
+     * <p>⚠️ This used to be {@code List.of()}, on the reasoning that the ABP's own variable table
+     * was the single declaration site and a second one could drift. The reasoning was right; the
+     * conclusion had it backwards. Suppressing the blackboard did not remove the second table, it
+     * just made <i>ours</i> the one that existed — a closed registry of four numeric types, with no
+     * scope, no default-value editor and no codec, so an ABP could not declare a variable of a type
+     * the Event Graph was perfectly happy to carry. There is still exactly one table. It is this
+     * one, and it is the one that already knows how to do all of that.
      */
     @Override
+    @Nullable
     public List<TypeHandle> getVariableSupportTypes() {
-        return List.of();
+        return null;
     }
 
     /**

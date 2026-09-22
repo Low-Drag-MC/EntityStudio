@@ -134,8 +134,11 @@ public class EventGraphScenario implements UIScenario {
                 // zero-width type would silently do.
                 .check("the reference variable survived the asset round trip", ctx -> {
                     var mount = EsUiTest.blueprintView(ctx).blueprint().variable("Mount");
-                    ctx.log("Mount = " + (mount == null ? "<missing>" : String.valueOf(mount.type())));
-                    return mount != null && mount.type().isReference();
+                    var type = mount == null ? null
+                            : com.lowdragmc.entitystudio.gui.editor.animgraph.abp
+                                    .AnimationBlueprint.typeOf(mount);
+                    ctx.log("Mount = " + (type == null ? "<missing>" : String.valueOf(type)));
+                    return type != null && type.isReference();
                 })
                 .screenshot("60_event_graph"));
 
@@ -212,9 +215,8 @@ public class EventGraphScenario implements UIScenario {
         s.group("retyping a variable keeps its wires alive", g -> g
                 .step("retype Echo from Float to Vector3", ctx -> {
                     var blueprint = EsUiTest.blueprintView(ctx).blueprint();
-                    var variable = blueprint.variable("Echo");
-                    variable.setType(com.lowdragmc.entitystudio.core.animgraph.ir.VarType.VECTOR);
-                    blueprint.refreshVariableTypedNodes();
+                    blueprint.setVariableType(blueprint.variable("Echo"),
+                            com.lowdragmc.entitystudio.core.animgraph.ir.VarType.VECTOR);
                 })
                 .settleMs(300)
                 .check("the Set still has something wired into its value pin", ctx -> {
@@ -224,9 +226,8 @@ public class EventGraphScenario implements UIScenario {
                 })
                 .step("put it back to Float", ctx -> {
                     var blueprint = EsUiTest.blueprintView(ctx).blueprint();
-                    blueprint.variable("Echo").setType(
+                    blueprint.setVariableType(blueprint.variable("Echo"),
                             com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT);
-                    blueprint.refreshVariableTypedNodes();
                 })
                 .settleMs(300)
                 .check("and back again, the wire is still there",

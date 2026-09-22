@@ -59,10 +59,9 @@ class ReferenceVariableTest {
     /** A second reference type, for the "two references do not become interchangeable" checks. */
     private static final VarType OTHER = register("test:other", Runnable.class);
 
+    /** Made, not registered: a reference type is its value class and needs no table (doc 39 §4.1). */
     private static VarType register(String id, Class<?> valueClass) {
-        VarType existing = VarType.get(id);
-        return existing != null ? existing
-                : VarType.register(VarType.reference(id, id, valueClass, 0xFF123456));
+        return VarType.reference(id, id, valueClass, 0xFF123456);
     }
 
     private static AnimGraphInstance instance(IRGraph ir) {
@@ -107,7 +106,7 @@ class ReferenceVariableTest {
     @Test
     void aNumericTypeStillCannotBeDeclaredWithNoComponents() {
         assertThrows(IllegalArgumentException.class, () -> new VarType(
-                "test:empty", "Empty", VarType.Kind.CONTINUOUS, new String[0], new float[0], 0));
+                "test:empty", "Empty", VarType.Widget.CONTINUOUS, new String[0], new float[0], 0));
     }
 
     // ---- layout
@@ -287,7 +286,10 @@ class ReferenceVariableTest {
      */
     @Test
     void aPlaceholderForAnAbsentReferenceTypeTakesNoSlotEither() {
-        VarType placeholder = VarType.placeholder("somemod:goneref", 0);
+        // The shape EsVarTypes.recorded() hands back for an id this build cannot resolve at a
+        // recorded width of zero — see EsVarTypesTest#anUnresolvableTypeKeepsTheWidthTheDocumentRecorded
+        // for where that decision is made. What is under test here is what core does with it.
+        VarType placeholder = VarType.reference("somemod:goneref", "somemod:goneref", Object.class, 0);
         assertEquals(0, placeholder.width());
         assertTrue(placeholder.isReference());
 

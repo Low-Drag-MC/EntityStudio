@@ -266,5 +266,15 @@ public final class EntityAnimator {
         public void setInt(int index, int value) {
             instance.setInt(index, value);
         }
+
+        @Override
+        public int refIndex(String name) {
+            return instance.refIndex(name);
+        }
+
+        @Override
+        public void setRef(int index, @org.jetbrains.annotations.Nullable Object value) {
+            instance.setRef(index, value);
+        }
     }
 }

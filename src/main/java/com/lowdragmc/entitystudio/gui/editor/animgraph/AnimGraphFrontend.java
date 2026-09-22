@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
@@ -157,8 +156,16 @@ public final class AnimGraphFrontend {
         }
         List<IRVariable> variables = new ArrayList<>();
         if (root != null) {
-            for (AbpVariable variable : root.variables()) {
-                variables.add(new IRVariable(variable.name(), variable.type(), variable.defaults()));
+            for (var variable : root.variables()) {
+                // The declaration's default is a typed Constant — a Vector3f, a Boolean — and the
+                // IR wants the float components the parameter block is laid out with. One converter,
+                // so "what does this variable start at" has one answer.
+                com.lowdragmc.entitystudio.core.animgraph.ir.VarType type =
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint
+                                .typeOf(variable);
+                variables.add(new IRVariable(variable.getName(), type,
+                        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
+                                .read(variable, type)));
             }
         }
         // root motion mode is blueprint-level, exactly like the variable table: only the Main Anim

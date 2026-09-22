@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
-import java.util.HashMap;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -24,12 +27,52 @@ import java.util.Map;
  * <p>Data plus its own wire form, and nothing else — no side, no graph, no entity. The codec is
  * here rather than beside it because the sort order in {@link #write} is what makes change
  * detection work, and a codec that lived elsewhere could be given a different one.
+ *
+ * <h2>⚠️ One table keyed by name, not one table per Java primitive (doc 39 §4.2, V0)</h2>
+ * This held three maps — {@code Map<String,Float>}, {@code <String,Boolean>},
+ * {@code <String,Integer>} — and that shape is why {@link VarType} meant nothing here: a fourth
+ * kind of value had nowhere to go. A value now carries the type it was written as, so a fourth kind
+ * is a {@link Value}, not a fourth map.
+ *
+ * <p>⚠️ <b>It also makes a name have one type.</b> With three maps, {@code setFloat("x")} followed
+ * by {@code setBool("x")} left {@code x} in two of them at once and {@link #applyTo} wrote both,
+ * last one winning by iteration order. That was never intended and nothing reported it.
  */
 public final class AnimContext {
 
-    private final Map<String, Float> floats = new HashMap<>();
-    private final Map<String, Boolean> bools = new HashMap<>();
-    private final Map<String, Integer> ints = new HashMap<>();
+    /**
+     * <b>One runtime value</b> — the value a graph reads this frame, and nothing else.
+     *
+     * <p>⚠️ It deliberately does <b>not</b> know what an author typed or what a save would write
+     * down (doc 39 §4.4). Those belong to the variable's <i>declaration</i> and to the component's
+     * <i>override</i> of it, which are LDLib2's {@code VariableDeclarationModelBase} and
+     * {@code ScriptVariableKinds} respectively — both already open to any type LDLib2 knows.
+     * Teaching this record about authored forms produced a private enum classifying types by how
+     * they save, which is a third answer to a question that already had one.
+     *
+     * <p>Which field is meaningful follows from the type's width: {@code numbers} holds one entry
+     * per component, and a {@link VarType#isReference() width-zero} type carries {@code object}
+     * instead.
+     */
+    public record Value(VarType type, float[] numbers, @Nullable Object object) {
+
+        public static Value of(VarType type, float value) {
+            return new Value(type, new float[]{value}, null);
+        }
+
+        /** A value that is an object rather than a bundle of numbers. */
+        public static Value ofObject(VarType type, @Nullable Object object) {
+            return new Value(type, NO_NUMBERS, object);
+        }
+
+        public float number() {
+            return numbers.length == 0 ? 0f : numbers[0];
+        }
+    }
+
+    private static final float[] NO_NUMBERS = new float[0];
+
+    private final Map<String, Value> values = new LinkedHashMap<>();
 
     /**
      * Bumped by every write, so a holder can tell whether anything changed without comparing maps.
@@ -47,65 +90,122 @@ public final class AnimContext {
     // ---- writing
 
     public AnimContext setFloat(String name, float value) {
-        floats.put(name, value);
-        version++;
-        return this;
+        return set(name, Value.of(VarType.FLOAT, value));
     }
 
     public AnimContext setBool(String name, boolean value) {
-        bools.put(name, value);
-        version++;
-        return this;
+        return set(name, Value.of(VarType.BOOL, value ? 1f : 0f));
     }
 
     public AnimContext setInt(String name, int value) {
-        ints.put(name, value);
+        return set(name, Value.of(VarType.INT, value));
+    }
+
+    /** The general form: a value of any type, replacing whatever that name held. */
+    public AnimContext set(String name, Value value) {
+        values.put(name, value);
         version++;
         return this;
     }
 
     // ---- reading (hosts derive from these, tests assert on them)
 
+    /**
+     * ⚠️ The typed getters answer only for the type that was written. A name set as a bool read
+     * back as a float is the fallback, not {@code 1.0} — a silent coercion here would be the same
+     * mistake the three-map version made in the other direction.
+     */
     public float getFloat(String name, float fallback) {
-        Float value = floats.get(name);
-        return value == null ? fallback : value;
+        return numberOf(name, VarType.FLOAT, fallback);
     }
 
     public boolean getBool(String name, boolean fallback) {
-        Boolean value = bools.get(name);
-        return value == null ? fallback : value;
+        return numberOf(name, VarType.BOOL, fallback ? 1f : 0f) > 0.5f;
     }
 
     public int getInt(String name, int fallback) {
-        Integer value = ints.get(name);
-        return value == null ? fallback : value;
+        return (int) numberOf(name, VarType.INT, fallback);
+    }
+
+    private float numberOf(String name, VarType type, float fallback) {
+        Value value = values.get(name);
+        return value == null || !value.type().equals(type) ? fallback : value.number();
+    }
+
+    @Nullable
+    public Value get(String name) {
+        return values.get(name);
     }
 
     public boolean isEmpty() {
-        return floats.isEmpty() && bools.isEmpty() && ints.isEmpty();
+        return values.isEmpty();
     }
 
     public void clear() {
         version++;
-        floats.clear();
-        bools.clear();
-        ints.clear();
+        values.clear();
     }
 
     /** Copies every value out of {@code other} into this context. */
     public void mergeAuthored(AnimContext other) {
         version++;
-        floats.putAll(other.floats);
-        bools.putAll(other.bools);
-        ints.putAll(other.ints);
+        values.putAll(other.values);
     }
 
     // ---- the wire ----
 
-    /** Type tags, so one buffer can carry all three kinds. Values are the contract; do not renumber. */
+    /**
+     * The names the blueprint's author ticked "replicate", or <b>null when nobody has said</b>
+     * (design doc 39 §7).
+     *
+     * <p>⚠️ Null and empty are different, and conflating them is a silent regression: empty means
+     * "this blueprint replicates nothing", null means the blueprint has not resolved yet or
+     * predates the tick — and those must fall back to what every variable did before the tick
+     * existed, which is "a number goes, an object does not".
+     */
+    @Nullable
+    private java.util.Set<String> replicated;
+
+    /** Told by whoever resolved the blueprint. Null puts it back to the pre-tick behaviour. */
+    public void setReplicated(@Nullable java.util.Set<String> names) {
+        this.replicated = names;
+    }
+
+    private boolean replicates(String name) {
+        Value value = values.get(name);
+        if (value == null) {
+            return false;
+        }
+        // ⚠️ An object only goes if something can encode it. The editor already refuses the tick
+        // for a type that cannot be ({@code EsVarTypes.canReplicate}), so this is the half that
+        // holds when a graph was assembled in Java and nobody was asked — and it is what keeps a
+        // live mover off the wire whatever anybody ticked.
+        if (value.type().isReference() && !EsVariableCodec.canEncode(value.type())) {
+            return false;
+        }
+        // Untold falls back to what every variable did before the tick existed, which is numbers
+        // only — an object was never sent then and must not start being sent now.
+        return replicated == null ? !value.type().isReference() : replicated.contains(name);
+    }
+
+    /** Type tags. Values are the contract; do not renumber. */
     private static final byte FLOAT = 0;
     private static final byte BOOL = 1;
     private static final byte INT = 2;
+    /**
+     * A multi-component number: the type id, a component count, then that many floats.
+     *
+     * <p>⚠️ The three scalar tags above stay exactly as they were — a name and four bytes, no type
+     * id — because they are what movement and gameplay write every tick and what the overwhelming
+     * majority of a block is. This one costs a string, and a vector variable is set a few times a
+     * fight, not sixty times a second.
+     */
+    private static final byte NUMBERS = 3;
+    /**
+     * A value that is not a number at all: the type id, then whatever LDLib2's accessor for it
+     * encoded. What lets an asset reference — "which clip does this play" — be replicated.
+     */
+    private static final byte OPAQUE = 4;
 
     /**
      * Writes every value, sorted by name.
@@ -113,26 +213,40 @@ public final class AnimContext {
      * <p><b>Sorted, and that is load-bearing.</b> The bytes are compared against what was last sent
      * to decide whether anything changed, so an unstable order would look like a change every tick
      * and replicate a character's whole animation state twenty times a second for ever.
+     *
+     * <p>⚠️ A width-zero value is skipped: what it holds is an object of this process, and an object
+     * id on the wire would name nothing on the other side.
      */
     public void write(com.lowdragmc.entitystudio.core.state.ESStateOut buf) {
-        buf.varInt(floats.size() + bools.size() + ints.size());
-        writeSorted(buf, floats, FLOAT, (b, v) -> b.f32((Float) v));
-        writeSorted(buf, bools, BOOL, (b, v) -> b.bool((Boolean) v));
-        writeSorted(buf, ints, INT, (b, v) -> b.varInt((Integer) v));
-    }
-
-    private static void writeSorted(com.lowdragmc.entitystudio.core.state.ESStateOut buf,
-                                    Map<String, ?> values, byte tag,
-                                    java.util.function.BiConsumer<com.lowdragmc.entitystudio.core.state.ESStateOut, Object> write) {
-        if (values.isEmpty()) {
-            return;
-        }
         java.util.List<String> names = new java.util.ArrayList<>(values.keySet());
+        names.removeIf(name -> !replicates(name));
         java.util.Collections.sort(names);
+        buf.varInt(names.size());
         for (String name : names) {
+            Value value = values.get(name);
             buf.utf(name);
-            buf.i8(tag);
-            write.accept(buf, values.get(name));
+            if (value.type().isReference()) {
+                buf.i8(OPAQUE);
+                buf.utf(value.type().id());
+                byte[] encoded = EsVariableCodec.encode(value.type(), value.object());
+                buf.bytes(encoded, 0, encoded.length);
+            } else if (value.type().width() > 1) {
+                buf.i8(NUMBERS);
+                buf.utf(value.type().id());
+                buf.i8(value.numbers().length);
+                for (float component : value.numbers()) {
+                    buf.f32(component);
+                }
+            } else if (value.type().equals(VarType.BOOL)) {
+                buf.i8(BOOL);
+                buf.bool(value.number() > 0.5f);
+            } else if (value.type().equals(VarType.INT)) {
+                buf.i8(INT);
+                buf.varInt((int) value.number());
+            } else {
+                buf.i8(FLOAT);
+                buf.f32(value.number());
+            }
         }
     }
 
@@ -145,6 +259,28 @@ public final class AnimContext {
                 case FLOAT -> setFloat(name, buf.f32());
                 case BOOL -> setBool(name, buf.bool());
                 case INT -> setInt(name, buf.varInt());
+                case NUMBERS -> {
+                    VarType type = EsVarTypes.recorded(buf.utf(), 0);
+                    float[] components = new float[buf.i8()];
+                    for (int c = 0; c < components.length; c++) {
+                        components[c] = buf.f32();
+                    }
+                    // ⚠️ The width comes from the WIRE, not from the type: a reader whose copy of
+                    // the mod defines it differently must still consume exactly what was written,
+                    // or every value after this one is read out of the middle of this one.
+                    set(name, new Value(type.width() == components.length ? type
+                            : EsVarTypes.recorded(type.id(), components.length),
+                            components, null));
+                }
+                case OPAQUE -> {
+                    VarType type = EsVarTypes.recorded(buf.utf(), 0);
+                    Object decoded = EsVariableCodec.decode(type, buf.bytes());
+                    // A type this side cannot decode drops the value rather than guessing; the
+                    // bytes are consumed above either way, so the rest of the block still parses.
+                    if (decoded != null) {
+                        set(name, Value.ofObject(type, decoded));
+                    }
+                }
                 default -> {
                     return;   // an unknown tag means the rest of this slot cannot be parsed
                 }
@@ -152,21 +288,11 @@ public final class AnimContext {
         }
     }
 
-    /** Consumes a written block without applying it — for a reader whose graph is not up yet. */
-    public static void skip(com.lowdragmc.entitystudio.core.state.ESStateIn buf) {
-        int count = buf.varInt();
-        for (int i = 0; i < count; i++) {
-            buf.utf();
-            switch ((byte) buf.i8()) {
-                case FLOAT -> buf.f32();
-                case BOOL -> buf.bool();
-                case INT -> buf.varInt();
-                default -> {
-                    return;
-                }
-            }
-        }
-    }
+    // ⚠️ There was a `skip(ESStateIn)` here, for "a reader whose graph is not up yet". It had no
+    // production caller and never could have: the block travels as one length-prefixed `bytes()`
+    // field (AnimationBlueprintComponent#readVariables), so a reader that does not want it steps
+    // over it by the length, without knowing a single tag. Its two tests tested only itself — and
+    // this change had begun ADDING tags to it, which is how dead code earns its keep.
 
     // ---- applying
 
@@ -181,26 +307,31 @@ public final class AnimContext {
      */
     public int applyTo(ParameterSink instance) {
         int written = 0;
-        for (var entry : floats.entrySet()) {
-            int index = instance.paramIndex(entry.getKey());
-            if (index >= 0) {
-                instance.setFloat(index, entry.getValue());
-                written++;
+        for (var entry : values.entrySet()) {
+            Value value = entry.getValue();
+            if (value.type().isReference()) {
+                // ⚠️ A null object writes nothing rather than clearing what the graph already had.
+                // "The library has not answered yet" and "there is deliberately nothing here" reach
+                // this the same way, and only one of them is an instruction.
+                int refIndex = instance.refIndex(entry.getKey());
+                if (refIndex >= 0 && value.object() != null) {
+                    instance.setRef(refIndex, value.object());
+                    written++;
+                }
+                continue;
             }
-        }
-        for (var entry : bools.entrySet()) {
             int index = instance.paramIndex(entry.getKey());
-            if (index >= 0) {
-                instance.setBool(index, entry.getValue());
-                written++;
+            if (index < 0) {
+                continue;
             }
-        }
-        for (var entry : ints.entrySet()) {
-            int index = instance.paramIndex(entry.getKey());
-            if (index >= 0) {
-                instance.setInt(index, entry.getValue());
-                written++;
+            if (value.type().equals(VarType.BOOL)) {
+                instance.setBool(index, value.number() > 0.5f);
+            } else if (value.type().equals(VarType.INT)) {
+                instance.setInt(index, (int) value.number());
+            } else {
+                instance.setFloat(index, value.number());
             }
+            written++;
         }
         return written;
     }
@@ -219,5 +350,10 @@ public final class AnimContext {
         void setBool(int index, boolean value);
 
         void setInt(int index, int value);
+
+        /** Index into the reference lane, or {@code -1} — the width-zero half of the table. */
+        int refIndex(String name);
+
+        void setRef(int index, @Nullable Object value);
     }
 }

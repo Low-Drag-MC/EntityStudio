@@ -676,6 +676,65 @@ public final class ESGameTestHelpers {
         };
     }
 
+    /**
+     * {@link #clipLibrary()} that also answers a <b>saved blueprint</b> — its compiled IR and the
+     * exposed variables a component may override.
+     *
+     * <p>The component's override rows are read from the asset, not from a running graph, so a test
+     * that handed it a live IR ({@code setLiveIr}) would skip the path an author actually uses.
+     */
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver blueprintLibrary(
+            String blueprintRef, CompoundTag ir, net.minecraft.nbt.ListTag exposed) {
+        var inner = clipLibrary();
+        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
+            @Override
+            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+                return inner.mesh(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+                return inner.material(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
+                return inner.clip(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+                return inner.skeleton(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+                return inner.blendSpace(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintIr(String ref) {
+                return blueprintRef.equals(ref) ? ir : inner.blueprintIr(ref);
+            }
+
+            @Override
+            public CompoundTag blueprintEventGraph(String ref) {
+                return inner.blueprintEventGraph(ref);
+            }
+
+            @Override
+            public net.minecraft.nbt.ListTag blueprintExposedVariables(String ref) {
+                return blueprintRef.equals(ref) ? exposed : inner.blueprintExposedVariables(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
+                    net.minecraft.resources.ResourceLocation ref) {
+                return inner.prefabTemplate(ref);
+            }
+        };
+    }
+
     /** The same, also answering montage references — what a {@code Play Montage} node resolves through. */
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,

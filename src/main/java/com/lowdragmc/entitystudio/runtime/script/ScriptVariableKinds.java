@@ -379,6 +379,19 @@ public final class ScriptVariableKinds {
 
     // ---- the two operations that need the declaration beside the stored form ----
 
+    /**
+     * What a variable is worth when nothing has overridden it — the declaration's own initial value.
+     *
+     * <p>Null for a declaration with no initialization model, which LDLib2 creates only for the
+     * types it considers to {@code requiresInitialization}. Callers hand this to
+     * {@link #row} as the fallback, so a cleared row shows what clearing it gave back.
+     */
+    @Nullable
+    public static Object declaredDefault(VariableDeclarationModelBase declaration) {
+        Constant initial = declaration.getInitializationModel();
+        return initial == null ? null : initial.getValue();
+    }
+
     /** NBT for a stored form: the declaration's type is what a typed constant is saved under. */
     public static Tag save(Kind kind, Object stored, @Nullable VariableDeclarationModelBase declaration) {
         if (kind != DEFAULT) {

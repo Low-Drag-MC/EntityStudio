@@ -74,15 +74,16 @@ public final class EsFixtures {
     /**
      * A variable type {@code core} does not define, at a width nothing was written for.
      *
-     * <p>Registered from the test package on purpose: that is exactly the position a mod is in, and
-     * it is the only way to find out whether the registry is a real extension point or a list with
-     * a {@code register} method bolted on.
+     * <p>⚠️ <b>Derived, not registered</b> (design doc 39 §4.1). It used to be a
+     * {@code VarType.register} call from the test package, on the reasoning that this is exactly the
+     * position a mod is in. It still is — the position is just better now: nothing registers a
+     * variable type any more, so a mod's type works by naming a {@code TypeHandle}, and this fixture
+     * proves it by using one the animation system was never told about.
      */
     public static VarType customVector4() {
-        VarType existing = VarType.get("estest:vector4");
-        return existing != null ? existing : VarType.register(new VarType(
-                "estest:vector4", "Vector4", VarType.Kind.CONTINUOUS,
-                new String[]{"X", "Y", "Z", "W"}, new float[]{0f, 0f, 0f, 1f}, 0xFF00E5FF));
+        return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.of(
+                com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
+                        .handleFor(org.joml.Vector4f.class));
     }
 
     /**
@@ -266,7 +267,8 @@ public final class EsFixtures {
         String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, "Mannequin");
         blueprint.setPreviewSource(source == null ? "" : source);
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "UpperAlpha");
-        blueprint.variable("UpperAlpha").setDefaultValue(1f);
+        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
+                .set(blueprint.variable("UpperAlpha"), 1f);
 
         // Layer 1: the legs. No input pose — it produces a pose rather than processing one.
         var lower = blueprint.addLayer();
@@ -410,7 +412,8 @@ public final class EsFixtures {
         String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, "amy");
         blueprint.setPreviewSource(source == null ? "" : source);
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Alpha");
-        blueprint.variable("Alpha").setDefaultValue(0.5f);
+        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
+                .set(blueprint.variable("Alpha"), 0.5f);
         blueprint.renameVariable(blueprint.addVariable(VarType.BOOL), "Moving");
         ctx.log("full blueprint: clip=" + clip + " preview source=" + source);
 

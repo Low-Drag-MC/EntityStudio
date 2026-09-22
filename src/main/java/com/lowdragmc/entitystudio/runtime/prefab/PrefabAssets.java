@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -76,6 +77,27 @@ public final class PrefabAssets {
          */
         @Nullable
         CompoundTag blueprintEventGraph(String ref);
+
+        /**
+         * The <b>exposed variables</b> segment of a blueprint asset — what a component may override
+         * on its instance, projected from the blackboard (see {@code ExposedVariables}).
+         *
+         * <p>Its own segment, and not read out of the other two, because it is wanted at a time
+         * neither is usable: an Inspector drawing a component's rows has no graph instance to read
+         * a parameter table off and no reason to deserialise a whole Event Graph.
+         *
+         * <p>⚠️ A {@code default} of null, unlike its siblings, and the reason is worth stating
+         * because the obvious objection is right: a silent default is how a resolver that forgot
+         * looks. What makes it safe here is that {@code PrefabAssetsGuardTest} does not take the
+         * interface's word for it — it drives every string-keyed lookup through the guarded wrapper
+         * and asserts each one <i>arrives</i>, so the forwarding this actually protects is checked
+         * by reflection rather than by anyone remembering. The alternative was seventeen stub
+         * resolvers, almost all of them tests, each hand-given a method that answers null.
+         */
+        @Nullable
+        default ListTag blueprintExposedVariables(String ref) {
+            return null;
+        }
 
         /**
          * The shared template tree of a prefab. Callers copy it; they never mutate it.
@@ -331,6 +353,12 @@ public final class PrefabAssets {
             @Override
             public CompoundTag blueprintEventGraph(String ref) {
                 return isBlank(ref) ? null : inner.blueprintEventGraph(ref);
+            }
+
+            @Nullable
+            @Override
+            public ListTag blueprintExposedVariables(String ref) {
+                return isBlank(ref) ? null : inner.blueprintExposedVariables(ref);
             }
 
             @Nullable

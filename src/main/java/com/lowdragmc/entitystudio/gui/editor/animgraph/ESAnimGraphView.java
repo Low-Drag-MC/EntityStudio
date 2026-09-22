@@ -179,9 +179,9 @@ public class ESAnimGraphView extends GraphView {
             if (graph instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph) {
                 Vector2f at = dropPosition(event);
                 var menu = TreeBuilder.Menu.start()
-                        .leaf(Component.translatable("es.abp.drop_get", dragged.variable().name()),
+                        .leaf(Component.translatable("es.abp.drop_get", dragged.variable().getName()),
                                 () -> AbpVariableNodes.create(graph.graphModel, dragged.variable(), at, true))
-                        .leaf(Component.translatable("es.abp.drop_set", dragged.variable().name()),
+                        .leaf(Component.translatable("es.abp.drop_set", dragged.variable().getName()),
                                 () -> AbpVariableNodes.createSetter(graph.graphModel, dragged.variable(), at));
                 var editor = getFirstAncestorOfType(com.lowdragmc.lowdraglib2.editor.ui.Editor.class);
                 if (editor != null) {
@@ -216,7 +216,8 @@ public class ESAnimGraphView extends GraphView {
     }
 
     /** The double-click fallback for the same operation: spawn the getter mid-canvas. */
-    public void createGetterAtCenter(com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable variable) {
+    public void createGetterAtCenter(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase variable) {
         Graph graph = getGraph();
         if (!(graph instanceof AnimGraph || graph instanceof TransitionRuleGraph)) {
             return;

@@ -62,9 +62,13 @@ public record IRVariable(String name, VarType type, float[] defaults) {
 
     @Override
     public boolean equals(Object other) {
+        // ⚠️ type.equals, not ==. It was identity while every VarType came from a registry, so one
+        // id meant one instance; types are derived now and a round trip legitimately produces a
+        // different instance of the same type. Identity here made the codec's own round-trip test
+        // pass for the wrong reason and fail for no reason.
         return other instanceof IRVariable variable
                 && name.equals(variable.name)
-                && type == variable.type
+                && type.equals(variable.type)
                 && java.util.Arrays.equals(defaults, variable.defaults);
     }
 

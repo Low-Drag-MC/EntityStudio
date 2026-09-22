@@ -422,7 +422,8 @@ public final class SkirtExample {
         // chain is a graph node at all: "go rigid while this is happening" is something the graph
         // knows. It is also the switch to look at this demo with — put it to 0 in the blueprint's
         // variable table and the skirt is welded to the legs, which is the honest before-and-after.
-        blueprint.addVariable(VarType.FLOAT).setDefaultValue(1f);
+        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
+                .set(blueprint.addVariable(VarType.FLOAT), 1f);
         blueprint.renameVariable(blueprint.variables().getLast(), ALPHA);
         blueprint.refreshVariableTypedNodes();
 

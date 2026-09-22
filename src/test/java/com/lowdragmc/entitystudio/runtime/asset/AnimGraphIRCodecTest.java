@@ -17,24 +17,18 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Round-trip semantics for {@link AnimGraphIRCodec} (arrays compared structurally, order preserved). */
 public class AnimGraphIRCodecTest {
 
-    /** Registered once for this class; a second registration of the same id is refused by design. */
-    private static final VarType CUSTOM = registerCustom();
-
-    private static VarType registerCustom() {
-        VarType existing = VarType.get("test:rgba");
-        return existing != null ? existing : VarType.register(new VarType(
-                "test:rgba", "RGBA", VarType.Kind.CONTINUOUS,
-                new String[]{"R", "G", "B", "A"}, new float[]{0f, 0f, 0f, 1f}, 0xFFFFFFFF));
-    }
+    /**
+     * A four-wide type {@code core} does not define — <b>derived, not registered</b>. The bake path
+     * stores type ids, so a type the animation system was never told about has to survive one.
+     */
+    private static final VarType CUSTOM = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
+            .of(com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
+                    .handleFor(org.joml.Vector4f.class));
 
     /** A zero-width type: no numbers to round-trip, only its identity and its place in the layout. */
-    private static final VarType REFERENCE = registerReference();
-
-    private static VarType registerReference() {
-        VarType existing = VarType.get("test:codec_ref");
-        return existing != null ? existing
-                : VarType.register(VarType.reference("test:codec_ref", "Ref", Runnable.class, 0xFF00FFFF));
-    }
+    private static final VarType REFERENCE = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
+            .of(com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
+                    .handleFor(Runnable.class));
 
     /**
      * A reference type nothing registered — the mod that defined it was removed — must come back

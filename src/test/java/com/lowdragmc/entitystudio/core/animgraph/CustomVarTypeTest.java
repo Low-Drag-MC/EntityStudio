@@ -23,18 +23,22 @@ import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.resolver;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.skeleton3;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A variable type the compiler has never heard of, registered from outside.
+ * A variable type the compiler has never heard of.
  *
- * <p>This is the test that decides whether "types are a registry" means anything. It is easy to
- * hand out a {@code register} method and still have every consumer quietly assume the four
- * built-ins — a width-4 value read as a scalar loses three components with no error anywhere. So
- * everything here uses a type {@code core} does not define, and checks it survives the whole path:
- * declaration → parameter layout → per-component defaults → expression.
+ * <p>This is the test that decides whether "a type is whatever width it says" means anything. It is
+ * easy for every consumer to quietly assume the four built-ins — a width-4 value read as a scalar
+ * loses three components with no error anywhere. So everything here uses a type {@code core} does
+ * not define, and checks it survives the whole path: declaration → parameter layout →
+ * per-component defaults → expression.
+ *
+ * <p>⚠️ The type is <b>made, not registered</b>. There was a registry and three tests here about
+ * it; it is gone (design doc 39 §4.1) — a type is a {@code TypeHandle} and its lane is derived from
+ * the Java class, so nothing has to be told about one. {@code EsVarTypesTest} asserts the
+ * derivation that replaced it.
  *
  * <h2>Why the host changed</h2>
  *
@@ -61,16 +65,9 @@ class CustomVarTypeTest {
      * across the lot, or reads only the first, produces a visibly wrong number rather than a
      * plausible one.
      */
-    private static final VarType VECTOR4 = register();
-
-    private static VarType register() {
-        VarType existing = VarType.get("test:vector4");
-        if (existing != null) {
-            return existing;
-        }
-        return VarType.register(new VarType("test:vector4", "Vector4", VarType.Kind.CONTINUOUS,
-                new String[]{"X", "Y", "Z", "W"}, new float[]{1f, 2f, 3f, 4f}, 0xFF00FFFF));
-    }
+    private static final VarType VECTOR4 = new VarType("test:vector4", "Vector4",
+            VarType.Widget.CONTINUOUS, new String[]{"X", "Y", "Z", "W"},
+            new float[]{1f, 2f, 3f, 4f}, 0xFF00FFFF);
 
     @BeforeEach
     void registerFunctions() {
@@ -165,28 +162,16 @@ class CustomVarTypeTest {
         return AnimGraphBinding.bind(compileOk(ir), skeleton3(), resolver()).newInstance();
     }
 
-    // ---- the registry itself ----
-
-    @Test
-    void aRegisteredTypeIsFoundByIdAndListed() {
-        assertEquals(VECTOR4, VarType.get("test:vector4"));
-        assertTrue(VarType.all().contains(VECTOR4));
-        // the built-ins keep their place at the head of the list, so the common cases stay on top
-        assertEquals(VarType.FLOAT, VarType.all().getFirst());
-    }
-
-    /** Overwriting an id would retype every variable already saved under it. */
-    @Test
-    void registeringTheSameIdTwiceIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> VarType.register(
-                new VarType("test:vector4", "Impostor", VarType.Kind.CONTINUOUS,
-                        new String[]{""}, new float[]{0f}, 0)));
-    }
+    // ⚠️ The two tests that were here asserted the registry: that a registered type was found by
+    // id and listed, and that registering an id twice was refused. There is no registry (doc 39
+    // §4.1) — a type is a TypeHandle and its lane is derived from the Java class, so nothing has to
+    // be told about one and there is no id to collide. EsVarTypesTest asserts the derivation that
+    // replaced them.
 
     @Test
     void aTypeMustHaveOneDefaultPerComponent() {
         assertThrows(IllegalArgumentException.class, () -> new VarType(
-                "test:mismatched", "Bad", VarType.Kind.CONTINUOUS,
+                "test:mismatched", "Bad", VarType.Widget.CONTINUOUS,
                 new String[]{"X", "Y"}, new float[]{0f}, 0));
     }
 
@@ -326,36 +311,36 @@ class CustomVarTypeTest {
         assertEquals(4, VECTOR4.width());
         assertEquals("Vector4", VECTOR4.displayName());
         assertEquals("W", VECTOR4.componentName(3));
-        assertEquals(VarType.Kind.CONTINUOUS, VECTOR4.kind());
-        assertNotNull(VarType.get("test:vector4"));
+        assertEquals(VarType.Widget.CONTINUOUS, VECTOR4.widget());
     }
 
     /**
-     * A document naming a type nothing registered — the mod that defined it was removed.
+     * A document naming a type this build cannot resolve — the mod that defined it was removed.
      *
      * <p>Degrading it to Float is worse than it sounds: the next save writes {@code "float"} and the
      * id, the width and every extra default are gone for good, so merely <i>opening</i> the file
      * without the mod corrupts it. Worse still at runtime, a narrower stand-in shifts every variable
      * after it onto the wrong slot.
+     *
+     * <p>⚠️ <b>Where that decision is made moved.</b> It used to be {@code VarType.placeholder},
+     * which registered a stand-in — and then <i>refused</i> the real type when the mod came back.
+     * It is {@code EsVarTypes.recorded} now, keyed on the width the document wrote down, with no
+     * registry to poison; {@code EsVarTypesTest} asserts that half. This is still {@code core}'s
+     * half: what the parameter layout does with such a type once it has one.
      */
     @Test
-    void anUnregisteredTypeIdKeepsItsIdentityAndItsWidth() {
-        VarType placeholder = VarType.placeholder("somemod:gone", 4);
-        assertEquals("somemod:gone", placeholder.id());
-        assertEquals(4, placeholder.width());
-
-        // it behaves like any other registered type from here on
-        assertEquals(placeholder, VarType.get("somemod:gone"));
+    void aTypeThisBuildCannotResolveKeepsItsIdentityAndItsWidth() {
+        VarType absent = new VarType("somemod:gone", "somemod:gone", VarType.Widget.CONTINUOUS,
+                new String[]{"X", "Y", "Z", "W"}, new float[4], 0xFF9E9E9E);
+        assertEquals("somemod:gone", absent.id());
+        assertEquals(4, absent.width());
 
         GB host = hostGraph();
-        host.varTyped("missing", placeholder);
+        host.varTyped("missing", absent);
         host.var("after", VarType.FLOAT, 7f);
         AnimGraphInstance inst = instance(host.build());
         assertEquals(4, inst.binding().graph().params().width(0));
         assertEquals(7f, inst.getParam(inst.paramIndex("after")), EPS,
                 "the variable after it must still be at the slot the graph was compiled against");
-
-        // and asking twice does not register twice, which would throw
-        assertEquals(placeholder, VarType.placeholder("somemod:gone", 4));
     }
 }

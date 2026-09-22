@@ -343,7 +343,7 @@ public final class EsEventNodes {
             // A boolean lives in the parameter block as 0/1, but its pin is BOOL and every consumer
             // downstream — KilaGraph's Branch above all — asks for a real Boolean. Publishing the
             // float would coerce to nothing and silently take the false arm.
-            if (variable >= 0 && params.type(variable).kind() == VarType.Kind.BOOLEAN) {
+            if (variable >= 0 && params.type(variable).widget() == VarType.Widget.BOOLEAN) {
                 ctx.setOutput("out", (Object) (instance.getParam(slot) > 0.5f));
                 return;
             }
@@ -410,7 +410,7 @@ public final class EsEventNodes {
                 if (slot >= 0) {
                     var params = instance.binding().graph().params();
                     int variable = params.indexOf(name);
-                    if (variable >= 0 && params.type(variable).kind() == VarType.Kind.BOOLEAN) {
+                    if (variable >= 0 && params.type(variable).widget() == VarType.Widget.BOOLEAN) {
                         // symmetric with GetVariable: the wire carries a Boolean, the block stores 0/1
                         instance.setParamRaw(slot, ctx.getBool("value", false) ? 1f : 0f);
                         EsEventGraph.invalidateReadersOf(ctx.getExecutor(), name);

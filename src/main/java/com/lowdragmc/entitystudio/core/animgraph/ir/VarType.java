@@ -39,24 +39,32 @@ public final class VarType {
     private static final Map<String, VarType> REGISTRY = new LinkedHashMap<>();
 
     /**
-     * How a value is edited and stepped, which is the only thing the runtime cannot infer from a
-     * width. Everything is floats underneath — this says how to present and round them.
+     * <b>Which control an editor draws for a value of this type</b> — data, not a widget:
+     * {@code core} may not name one (design doc 01 §3), so it says <i>what kind of thing</i> the
+     * value is and {@code VarTypeRows} decides what that looks like.
+     *
+     * <p>⚠️ This used to be {@code Kind} with the three numeric cases only, which forced
+     * {@link #reference} to answer {@code CONTINUOUS} — its own javadoc said so: "Kind is
+     * CONTINUOUS and means nothing here". A type that has to lie about itself is a type nothing can
+     * dispatch on, and it is why a reference variable has no inspector row at all today.
      */
-    public enum Kind {
+    public enum Widget {
         /** Free-running numbers: a plain field per component. */
         CONTINUOUS,
         /** Whole numbers; the editor steps by 1 and truncates. Exact up to 2^24. */
         INTEGRAL,
         /** A checkbox; 0 is false and anything above 0.5 is true. */
-        BOOLEAN
+        BOOLEAN,
+        /** No control here: whether a value of this type can be edited is LDLib2's question. */
+        OPAQUE
     }
 
     public static final VarType FLOAT = register(
-            scalar("float", "Float", Kind.CONTINUOUS, 0f, 0xFF8FD14F));
+            scalar("float", "Float", Widget.CONTINUOUS, 0f, 0xFF8FD14F));
     public static final VarType INT = register(
-            scalar("int", "Int", Kind.INTEGRAL, 0f, 0xFF4FD1C5));
+            scalar("int", "Int", Widget.INTEGRAL, 0f, 0xFF4FD1C5));
     public static final VarType BOOL = register(
-            scalar("bool", "Bool", Kind.BOOLEAN, 0f, 0xFFD14F4F));
+            scalar("bool", "Bool", Widget.BOOLEAN, 0f, 0xFFD14F4F));
     /**
      * Three floats — position, velocity, direction, axis.
      *
@@ -65,12 +73,12 @@ public final class VarType {
      * allocation, and the instruction set stays the size it is.
      */
     public static final VarType VECTOR = register(new VarType(
-            "vector3", "Vector3", Kind.CONTINUOUS,
+            "vector3", "Vector3", Widget.CONTINUOUS,
             new String[]{"X", "Y", "Z"}, new float[]{0f, 0f, 0f}, 0xFFF3C13A));
 
     private final String id;
     private final String displayName;
-    private final Kind kind;
+    private final Widget widget;
     private final String[] componentNames;
     private final float[] defaults;
     private final int color;
@@ -85,24 +93,25 @@ public final class VarType {
      *                       passes a single empty name.
      * @param defaults       one value per component, so a default facing can be {@code (0, 0, 1)}
      */
-    public VarType(String id, String displayName, Kind kind, String[] componentNames,
+    public VarType(String id, String displayName, Widget widget, String[] componentNames,
                    float[] defaults, int color) {
-        this(id, displayName, kind, componentNames, defaults, color, null);
+        this(id, displayName, widget, componentNames, defaults, color, null);
         if (componentNames.length == 0) {
             throw new IllegalArgumentException(id + ": a numeric type needs at least one component;"
                     + " use VarType.reference(...) for something that is not a number");
         }
     }
 
-    private VarType(String id, String displayName, Kind kind, String[] componentNames,
-                    float[] defaults, int color, @org.jetbrains.annotations.Nullable Class<?> valueClass) {
+    private VarType(String id, String displayName, Widget widget,
+                    String[] componentNames, float[] defaults, int color,
+                    @org.jetbrains.annotations.Nullable Class<?> valueClass) {
         if (componentNames.length != defaults.length) {
             throw new IllegalArgumentException(id + ": " + componentNames.length
                     + " component(s) but " + defaults.length + " default(s)");
         }
         this.id = id;
         this.displayName = displayName;
-        this.kind = kind;
+        this.widget = widget;
         this.componentNames = componentNames.clone();
         this.defaults = defaults.clone();
         this.color = color;
@@ -110,8 +119,8 @@ public final class VarType {
     }
 
     /** A one-component type — the common case. */
-    public static VarType scalar(String id, String displayName, Kind kind, float defaultValue, int color) {
-        return new VarType(id, displayName, kind, new String[]{""}, new float[]{defaultValue}, color);
+    public static VarType scalar(String id, String displayName, Widget widget, float defaultValue, int color) {
+        return new VarType(id, displayName, widget, new String[]{""}, new float[]{defaultValue}, color);
     }
 
     /**
@@ -122,16 +131,12 @@ public final class VarType {
      * has no authored form at all: it is put into the instance's reference lane at runtime, and it
      * is never serialized and never crosses the network.
      *
-     * <p><b>{@link Kind} is {@code CONTINUOUS} and means nothing here.</b> Kind exists to tell the
-     * editor which numeric control to draw, and a reference has no numeric control. Left non-null
-     * rather than made optional because every existing caller of {@link #kind()} would otherwise
-     * have to learn about null to keep working.
-     *
      * @param valueClass what a reader casts to. A node's pin type is minted from this, so two
      *                   reference types with different classes cannot be wired together.
      */
     public static VarType reference(String id, String displayName, Class<?> valueClass, int color) {
-        return new VarType(id, displayName, Kind.CONTINUOUS, new String[0], new float[0], color,
+        return new VarType(id, displayName, Widget.OPAQUE,
+                new String[0], new float[0], color,
                 java.util.Objects.requireNonNull(valueClass, "valueClass"));
     }
 
@@ -151,8 +156,8 @@ public final class VarType {
         return displayName;
     }
 
-    public Kind kind() {
-        return kind;
+    public Widget widget() {
+        return widget;
     }
 
     /**
@@ -206,75 +211,51 @@ public final class VarType {
         return color;
     }
 
-    // ---- registry ----
+    // ---- the four built-ins, by id ----
 
     /**
-     * @return the type, so a caller can register and assign a constant in one expression
-     * @throws IllegalArgumentException if the id is taken — silently overwriting would retype
-     *                                  every variable already saved under that id
+     * ⚠️ <b>Private, and this is no longer an extension point.</b> It was one: a mod registered a
+     * type and the animation system learned about it. That inverted (design doc 39 §4.1) — a type is
+     * a {@code TypeHandle} now and its lane is derived from the Java class, so a mod's type works
+     * without telling anybody. What remains is a table of the four this class itself defines, which
+     * is exactly what {@link #get} needs to answer.
      */
-    public static VarType register(VarType type) {
-        VarType existing = REGISTRY.putIfAbsent(type.id(), type);
-        if (existing != null) {
-            throw new IllegalArgumentException("variable type already registered: " + type.id());
-        }
+    private static VarType register(VarType type) {
+        REGISTRY.put(type.id(), type);
         return type;
     }
 
     /**
-     * @return the type with this id, or {@code null} when nothing registered it. A document naming
-     * a missing type is a real situation — the mod that added it was removed — so callers must
-     * handle null rather than assume.
+     * The built-in type with this id, or {@code null}.
+     *
+     * <p>The one caller is the move-graph reader, whose documents record a type id and whose
+     * variables are always one of the four. ⚠️ <b>Not the way an animation blueprint resolves a
+     * type</b> — that is {@code EsVarTypes.recorded}, which derives from the handle and falls back
+     * to the width the document wrote down, so a type this build does not have keeps its layout
+     * instead of vanishing.
      */
     public static VarType get(String id) {
         return REGISTRY.get(id);
     }
 
     /**
-     * The type for an id nothing registered — a placeholder standing in for the mod that is gone.
+     * By id <b>and width</b>.
      *
-     * <p>Reading such a document must not quietly turn the variable into a Float: the next save
-     * would then write {@code "float"} and the id, the width and every extra default would be
-     * destroyed for good, so simply reopening a document without a mod installed would corrupt it.
-     * A placeholder of the recorded width keeps the file round-tripping and keeps the graph
-     * compiling — the values are floats either way — until the mod comes back.
-     *
-     * <p>Registered like any other type, so a later {@code register} of the real one is refused
-     * rather than silently shadowing what documents already hold. That is the right order: the mod
-     * should load before its documents do.
+     * <p>⚠️ It used to be id alone, which was safe only while every type came from the registry —
+     * one id could name one instance. Types are derived now ({@code EsVarTypes.of}) and a document
+     * naming a type nothing can resolve is rebuilt at its recorded width, so two instances of one id
+     * at different widths can exist in a session. Calling those equal would let a graph compiled
+     * against a four-wide layout be treated as matching a one-wide one, and every variable after it
+     * would read its neighbour's slot.
      */
-    public static VarType placeholder(String id, int width) {
-        VarType existing = REGISTRY.get(id);
-        if (existing != null) {
-            return existing;
-        }
-        if (width == 0) {
-            // A reference stand-in, and the width matters more here than anywhere: giving it one
-            // float slot instead of none would push every variable declared after it onto the wrong
-            // slot, so a document with an absent mod would not merely lose one value, it would read
-            // all the others as each other's.
-            return register(reference(id, id, Object.class, 0xFF9E9E9E));
-        }
-        String[] names = new String[Math.max(1, width)];
-        for (int c = 0; c < names.length; c++) {
-            names[c] = names.length == 1 ? "" : String.valueOf((char) ('X' + c));
-        }
-        return register(new VarType(id, id, Kind.CONTINUOUS, names, new float[names.length], 0xFF9E9E9E));
-    }
-
-    /** In registration order: the built-ins first, then whatever mods added. */
-    public static List<VarType> all() {
-        return List.copyOf(REGISTRY.values());
-    }
-
     @Override
     public boolean equals(Object other) {
-        return other instanceof VarType type && id.equals(type.id);
+        return other instanceof VarType type && id.equals(type.id) && width() == type.width();
     }
 
     @Override
     public int hashCode() {
-        return Objects.hashCode(id);
+        return 31 * Objects.hashCode(id) + width();
     }
 
     @Override

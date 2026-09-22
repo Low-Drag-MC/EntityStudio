@@ -415,8 +415,9 @@ public class ScriptComponent extends ESComponent
 
     @Nullable
     private static Object declaredDefault(VariableDeclarationModelBase declaration) {
-        Constant initial = declaration.getInitializationModel();
-        return initial == null ? null : initial.getValue();
+        // moved to ScriptVariableKinds when the animation blueprint's component grew the same
+        // rows; kept as a private forwarder so this file still reads the way it did
+        return ScriptVariableKinds.declaredDefault(declaration);
     }
 
     /**

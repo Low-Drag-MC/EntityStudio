@@ -46,7 +46,7 @@ public final class VarTypeRows {
             final int component = c;
             String name = type.componentName(c);
             String rowLabel = name.isEmpty() ? label : label + " " + name;
-            switch (type.kind()) {
+            switch (type.widget()) {
                 case BOOLEAN -> group.addConfigurator(new BooleanConfigurator(rowLabel,
                         () -> access.get(component) > 0.5f,
                         value -> access.set(component, value ? 1f : 0f),
@@ -59,6 +59,10 @@ public final class VarTypeRows {
                         () -> access.get(component),
                         value -> access.set(component, value.floatValue()),
                         defaults[component], forceUpdate).setWheel(0.01f));
+                // ⚠️ Unreachable from this loop by construction: it runs per float component, and
+                // OPAQUE has none. A width-zero value is edited from the value itself, not from a
+                // slot, which is LDLib2's job rather than this one's.
+                case OPAQUE -> { }
             }
         }
     }

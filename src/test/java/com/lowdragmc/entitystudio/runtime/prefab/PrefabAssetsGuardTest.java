@@ -224,6 +224,18 @@ class PrefabAssetsGuardTest {
             return null;
         }
 
+        /**
+         * ⚠️ Overridden even though the interface gives it a {@code default}. That default is what
+         * spares seventeen stub resolvers a method that answers null; this recorder is the one
+         * place it must NOT be inherited, because inheriting it is indistinguishable from the
+         * wrapper never forwarding the call — which is the whole thing this class measures.
+         */
+        @Override
+        public net.minecraft.nbt.ListTag blueprintExposedVariables(String ref) {
+            asked.add("blueprintExposedVariables");
+            return null;
+        }
+
         @Override
         public com.lowdragmc.entitystudio.runtime.input.InputActionDef inputAction(String ref) {
             asked.add("inputAction");

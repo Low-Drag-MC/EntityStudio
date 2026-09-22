@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.blendspace;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -227,9 +226,9 @@ public class BlendSpaceEditorView extends View {
 
         AnimationBlueprint blueprint = new AnimationBlueprint(graph);
         blueprint.setPreviewSubject(document.previewSubject());
-        AbpVariable x = blueprint.addVariable(VarType.FLOAT);
+        var x = blueprint.addVariable(VarType.FLOAT);
         blueprint.renameVariable(x, "X");
-        AbpVariable y = blueprint.addVariable(VarType.FLOAT);
+        var y = blueprint.addVariable(VarType.FLOAT);
         blueprint.renameVariable(y, "Y");
 
         NodeModel output = findNode(model, OutputPoseEditorNode.class);

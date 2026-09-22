@@ -13,8 +13,8 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphMode
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
@@ -331,6 +331,69 @@ public final class AnimGraphGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>A blueprint saved before the variables moved still opens with its variables</b> — design
+     * doc 39 §6.1.
+     *
+     * <p>The old asset carried a {@code variables} list of {@code {name, type, default}}. Nothing
+     * writes it now, so this is the only thing keeping every already-shipped blueprint alive, and
+     * it is one-way: the next save writes declarations and the list is gone for good.
+     *
+     * <p>⚠️ {@code "VECTOR"} and {@code "movement"} are here because they are the two spellings that
+     * do <b>not</b> survive a plain lookup — the first is an enum constant name from before types
+     * had ids, the second is a name of ours for a type that is derived from {@code MovementView}
+     * now. A migration that quietly dropped them would take a variable off the table and leave every
+     * node reading it dangling, which is the failure this exists to prevent.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAssetWrittenBeforeTheMoveStillOpensWithItsVariables(GameTestHelper helper) {
+        CompoundTag stored = AnimationBlueprintResource.INSTANCE
+                .serializeBlueprint(new AnimationBlueprint(new AnimGraph(true)));
+        ListTag old = new ListTag();
+        old.add(variableTag("Alpha", "float", 0.5f));
+        old.add(variableTag("Armed", "BOOL", 0f));          // the pre-id enum spelling
+        CompoundTag facing = variableTag("Facing", "VECTOR", 0f);
+        facing.putFloat("default1", 0f);
+        facing.putFloat("default2", 1f);
+        old.add(facing);
+        CompoundTag mover = variableTag("Mover", "movement", 0f);
+        mover.putInt("width", 0);                           // a reference: no slot, and it must stay so
+        old.add(mover);
+        stored.put(AnimationBlueprint.VARIABLES_TAG, old);
+
+        AnimationBlueprint loaded = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(stored);
+        assertEq(helper, "every variable was migrated", 4, loaded.variables().size());
+        assertEq(helper, "Alpha kept its type", VarType.FLOAT,
+                AnimationBlueprint.typeOf(loaded.variable("Alpha")));
+        assertEq(helper, "and its default", 0.5f,
+                EsVariableDefaults.read(loaded.variable("Alpha"), VarType.FLOAT)[0], EPS);
+        assertEq(helper, "the enum spelling still resolves", VarType.BOOL,
+                AnimationBlueprint.typeOf(loaded.variable("Armed")));
+        assertEq(helper, "so does the old vector spelling", VarType.VECTOR,
+                AnimationBlueprint.typeOf(loaded.variable("Facing")));
+        assertEq(helper, "with every component, not just the first", 1f,
+                EsVariableDefaults.read(loaded.variable("Facing"), VarType.VECTOR)[2], EPS);
+        assertTrue(helper, "and the mover is still a reference, taking no float slot",
+                AnimationBlueprint.typeOf(loaded.variable("Mover")).isReference());
+
+        // one way: the next save has declarations and no list
+        CompoundTag resaved = AnimationBlueprintResource.INSTANCE.serializeBlueprint(loaded);
+        assertTrue(helper, "the list is not written back",
+                resaved.get(AnimationBlueprint.VARIABLES_TAG) == null);
+        assertEq(helper, "and re-reading does not duplicate them", 4,
+                AnimationBlueprintResource.INSTANCE.deserializeBlueprint(resaved).variables().size());
+        helper.succeed();
+    }
+
+    private static CompoundTag variableTag(String name, String type, float defaultValue) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("name", name);
+        tag.putString("type", type);
+        tag.putFloat("default", defaultValue);
+        return tag;
+    }
+
     // ---- the ABP asset: variables + nested graphs + behavior through one round trip
 
     @GameTest(template = "empty")
@@ -338,8 +401,12 @@ public final class AnimGraphGameTest {
     public static void blueprintRoundTrip(GameTestHelper helper) {
         AnimationBlueprint original = buildVariableDrivenBlueprint(helper);
         CompoundTag stored = AnimationBlueprintResource.INSTANCE.serializeBlueprint(original);
-        assertTrue(helper, "variables segment present",
-                stored.get(AnimationBlueprint.VARIABLES_TAG) instanceof ListTag);
+        // ⚠️ NO variables segment: the variables are the Event Graph's blackboard now and travel
+        // inside its model (design doc 39 §6). Writing the old list beside them would be a second
+        // table, and it would be the stale one. The assertion below — that they come back — is the
+        // one that matters, and it is satisfied through the event segment.
+        assertTrue(helper, "the retired variables segment is not written",
+                stored.get(AnimationBlueprint.VARIABLES_TAG) == null);
         assertTrue(helper, "main segment present",
                 stored.get(AnimationBlueprint.MAIN_TAG) instanceof CompoundTag);
         assertTrue(helper, "ir segment present",
@@ -349,13 +416,14 @@ public final class AnimGraphGameTest {
 
         // 1. the variable table survived, values and all
         assertEq(helper, "variable count", 2, loaded.variables().size());
-        AbpVariable alpha = loaded.variable("Alpha");
+        var alpha = loaded.variable("Alpha");
         assertTrue(helper, "Alpha survived", alpha != null);
-        assertEq(helper, "Alpha type", VarType.FLOAT, alpha.type());
-        assertEq(helper, "Alpha default", 0.5f, alpha.defaultValue(), EPS);
-        AbpVariable armed = loaded.variable("Armed");
+        assertEq(helper, "Alpha type", VarType.FLOAT, AnimationBlueprint.typeOf(alpha));
+        assertEq(helper, "Alpha default", 0.5f,
+                EsVariableDefaults.read(alpha, VarType.FLOAT)[0], EPS);
+        var armed = loaded.variable("Armed");
         assertTrue(helper, "Armed survived", armed != null);
-        assertEq(helper, "Armed type", VarType.BOOL, armed.type());
+        assertEq(helper, "Armed type", VarType.BOOL, AnimationBlueprint.typeOf(armed));
 
         // 2. the nested state machine (and its rule graph mapping) survived
         StateMachineNodeModel smNode = findModel(loaded.mainGraph().graphModel, StateMachineNodeModel.class);
@@ -820,7 +888,7 @@ public final class AnimGraphGameTest {
 
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Alpha");
-        blueprint.variable("Alpha").setDefaultValue(0.5f);
+        EsVariableDefaults.set(blueprint.variable("Alpha"), 0.5f);
         blueprint.renameVariable(blueprint.addVariable(VarType.BOOL), "Armed");
         return blueprint;
     }

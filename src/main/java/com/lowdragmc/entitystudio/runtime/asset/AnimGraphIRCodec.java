@@ -274,14 +274,18 @@ public final class AnimGraphIRCodec {
     private static VarType readType(CompoundTag varTag) {
         if (varTag.contains("typeId")) {
             String id = varTag.getString("typeId");
-            VarType type = VarType.get(id);
-            if (type != null) {
-                return type;
+            if (id.equals("movement")) {
+                // the mover type used to be registered under a name of ours; it is derived from
+                // MovementView now, and an asset baked before that still says the old spelling
+                return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.MOVEMENT;
             }
-            // The mod that defined it is not present. Standing in at the recorded width keeps the
-            // parameter block laid out the way the graph was compiled against — degrading to Float
-            // would shift every variable after it onto the wrong slot.
-            return VarType.placeholder(id, recordedWidth(varTag));
+            // ⚠️ Resolved, not looked up in a registry. Nothing registers a type any more — the
+            // width and the lane are derived from the TypeHandle the id names, and a type this side
+            // cannot resolve keeps the recorded width so the parameter block stays laid out the way
+            // the graph was compiled against. Degrading to Float would shift every variable after
+            // it onto the wrong slot.
+            return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
+                    .recorded(id, recordedWidth(varTag));
         }
         return switch (varTag.getByte("type")) {
             case 1 -> VarType.INT;

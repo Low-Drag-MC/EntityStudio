@@ -1,8 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
+import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.google.common.util.concurrent.Runnables;
@@ -94,7 +99,7 @@ public class ABPEditorView extends View {
     private IResourcePath assetPath;
     /** Set by an edit that changes the inspector's SHAPE; applied on the next tick (see ctor). */
     @Nullable
-    private AbpVariable deferredInspect;
+    private VariableDeclarationModelBase deferredInspect;
     /** True while this view is itself handing the Details pane a new configurable. */
     private boolean selfInspecting;
 
@@ -180,7 +185,7 @@ public class ABPEditorView extends View {
         // pointing at the detached one, silently swallowing every later keystroke. So any
         // re-inspect triggered by an edit is deferred to the next tick.
         addEventListener(UIEvents.TICK, e -> {
-            AbpVariable pending = deferredInspect;
+            VariableDeclarationModelBase pending = deferredInspect;
             if (pending != null) {
                 deferredInspect = null;
                 inspectVariable(pending);
@@ -551,8 +556,15 @@ public class ABPEditorView extends View {
         // random. Values still read and write the live instance; they simply degrade to the
         // declared default while one is being built.
         inspectDocument(IConfigurable.create(group -> {
-            for (AbpVariable variable : blueprint.variables()) {
-                VarTypeRows.build(group, variable.name(), variable.type(),
+            for (VariableDeclarationModelBase variable : blueprint.variables()) {
+                VarType type = AnimationBlueprint.typeOf(variable);
+                // ⚠️ Numeric variables only. These rows drive the live instance's FLOAT BLOCK by
+                // slot, and a reference variable has no slot in it — what it points at is put there
+                // by whoever owns the object, not typed in here.
+                if (type.isReference()) {
+                    continue;
+                }
+                VarTypeRows.build(group, variable.getName(), type,
                         new VarTypeRows.Access() {
                             @Override
                             public float get(int component) {
@@ -564,7 +576,7 @@ public class ABPEditorView extends View {
                                 setLiveComponent(variable, component, value);
                             }
                         },
-                        variable.defaults(), true);
+                        EsVariableDefaults.read(variable, type), true);
             }
         }));
     }
@@ -577,21 +589,26 @@ public class ABPEditorView extends View {
      * past the variable — quietly showing the neighbouring parameter's value, or running off the
      * end of the block.
      */
-    private float liveComponent(AbpVariable variable, int component) {
+    private float liveComponent(VariableDeclarationModelBase variable, int component) {
         var driver = preview.driver();
         var instance = driver == null ? null : driver.instance();
         if (instance == null) {
-            return variable.defaultValue(component);
+            return declaredDefault(variable, component);
         }
         ParameterTable params = instance.binding().graph().params();
         int index = liveIndex(params, variable);
         if (index < 0 || component >= params.width(index)) {
-            return variable.defaultValue(component);
+            return declaredDefault(variable, component);
         }
         return instance.getParam(params.slotOf(index) + component);
     }
 
-    private void setLiveComponent(AbpVariable variable, int component, float value) {
+    private static float declaredDefault(VariableDeclarationModelBase variable, int component) {
+        float[] defaults = EsVariableDefaults.read(variable, AnimationBlueprint.typeOf(variable));
+        return component >= 0 && component < defaults.length ? defaults[component] : 0f;
+    }
+
+    private void setLiveComponent(VariableDeclarationModelBase variable, int component, float value) {
         var driver = preview.driver();
         var instance = driver == null ? null : driver.instance();
         if (instance == null) {
@@ -604,9 +621,9 @@ public class ABPEditorView extends View {
         }
     }
 
-    private static int liveIndex(ParameterTable params, AbpVariable variable) {
+    private static int liveIndex(ParameterTable params, VariableDeclarationModelBase variable) {
         for (int v = 0; v < params.variableCount(); v++) {
-            if (params.name(v).equals(variable.name())) {
+            if (params.name(v).equals(variable.getName())) {
                 return v;
             }
         }
@@ -614,20 +631,20 @@ public class ABPEditorView extends View {
     }
 
     /** Parameter slot for a variable in the live preview instance, or -1 when there is none. */
-    private int liveSlot(AbpVariable variable) {
+    private int liveSlot(VariableDeclarationModelBase variable) {
         var component = preview.driver();
         var instance = component == null ? null : component.instance();
-        return instance == null ? -1 : instance.paramIndex(variable.name());
+        return instance == null ? -1 : instance.paramIndex(variable.getName());
     }
 
-    private float liveParam(AbpVariable variable) {
+    private float liveParam(VariableDeclarationModelBase variable) {
         var component = preview.driver();
         var instance = component == null ? null : component.instance();
         int slot = liveSlot(variable);
-        return instance == null || slot < 0 ? variable.defaultValue() : instance.getParam(slot);
+        return instance == null || slot < 0 ? declaredDefault(variable, 0) : instance.getParam(slot);
     }
 
-    private void setLiveParam(AbpVariable variable, float value) {
+    private void setLiveParam(VariableDeclarationModelBase variable, float value) {
         var component = preview.driver();
         var instance = component == null ? null : component.instance();
         int slot = liveSlot(variable);
@@ -637,50 +654,66 @@ public class ABPEditorView extends View {
     }
 
     /**
-     * Right pane for a variable: name / type / default. Rebuilt (not merely refreshed) when the
-     * type changes, because the default row's shape follows the type.
+     * Right pane for a variable: name / type / scope / default. Rebuilt (not merely refreshed) when
+     * the type changes, because the default row's shape follows the type.
+     *
+     * <p>⚠️ <b>The default row is the declaration's own</b> ({@code buildConfigurator}, which goes
+     * through {@code ITypeConfigurable} or LDLib2's accessor for the Java type). It used to be a
+     * number field per float component, which is why a variable could only be one of four numeric
+     * types — the row could not have drawn anything else. It draws anything now, and a type nothing
+     * has an editor for simply gets no row rather than a broken one.
      */
-    public void inspectVariable(AbpVariable variable) {
+    public void inspectVariable(VariableDeclarationModelBase variable) {
         inspectDocument(IConfigurable.create(group -> {
             // The text field commits on EVERY keystroke, so intermediate text is routinely blank
             // or colliding. Reject those in the field's own validator (it just turns red) rather
             // than by rebuilding the inspector — see the TICK note in the constructor.
             StringConfigurator nameRow = new StringConfigurator("es.abp.variable.name",
-                    variable::name,
+                    variable::getName,
                     name -> {
                         if (blueprint.renameVariable(variable, name)) {
                             revalidate();
                         }
                     },
-                    variable.name(), false);
+                    variable.getName(), false);
             nameRow.setTextValidator(name -> blueprint.canRename(variable, name));
             group.addConfigurator(nameRow);
             group.addConfigurator(new SelectorConfigurator<>("es.abp.variable.type",
-                    variable::type,
+                    variable::getDataTypeHandle,
                     type -> {
-                        variable.setType(type);
+                        variable.setDataTypeHandle(type);
+                        // the constant still holds a value of the OLD type; re-seed it, or the
+                        // default row would hand a Vector3f to a float accessor
+                        variable.createInitializationValue();
                         // every getter and setter referencing it now has the wrong pin type
                         blueprint.refreshVariableTypedNodes();
                         // the default row's shape follows the type, so the panel has to be rebuilt
                         deferredInspect = variable;
                         revalidate();
                     },
-                    variable.type(), false,
-                    // whatever is registered — a mod's type is selectable here with no change
-                    VarType.all(), VarType::displayName));
-            VarTypeRows.buildKeyed(group, "es.abp.variable.default", variable.type(),
-                    new VarTypeRows.Access() {
-                        @Override
-                        public float get(int component) {
-                            return variable.defaultValue(component);
-                        }
-
-                        @Override
-                        public void set(int component, float value) {
-                            variable.setDefaultValue(component, value);
-                        }
-                    },
-                    variable.type().defaults(), false);
+                    variable.getDataTypeHandle(), false,
+                    // whatever the Event Graph carries — a mod's type is selectable with no change
+                    blueprint.eventGraph().graphModel.getVariableSupportTypes(),
+                    TypeHandle::getFriendlyName));
+            // Public/private, in Unreal's sense: EXPOSED is what an AnimationBlueprintComponent may
+            // override on the instance, LOCAL is the graph's own business.
+            group.addConfigurator(new SelectorConfigurator<>("es.abp.variable.scope",
+                    variable::getScope,
+                    variable::setScope,
+                    variable.getScope(), false,
+                    List.of(VariableScope.EXPOSED, VariableScope.LOCAL), VariableScope::name));
+            // ⚠️ Offered only when the type can actually carry a value across (doc 39 §7), and only
+            // for an EXPOSED one — a LOCAL variable is written by the Event Graph, which does not
+            // run on a server, so there would never be a server value to send.
+            if (variable.getScope() == VariableScope.EXPOSED
+                    && EsVarTypes.canReplicate(variable.getDataTypeHandle())) {
+                group.addConfigurator(new BooleanConfigurator("es.abp.variable.replicate",
+                        () -> blueprint.isReplicated(variable),
+                        value -> blueprint.setReplicated(variable, value),
+                        false, false)
+                        .setTips(Component.translatable("es.abp.variable.replicate.tip")));
+            }
+            variable.buildConfigurator(group);
         }));
     }
 
@@ -725,7 +758,7 @@ public class ABPEditorView extends View {
      * centre pane currently shows. The primary route is dragging the row onto the canvas
      * ({@code ESAnimGraphView.onGraphViewDragPerform}).
      */
-    public void createGetterAtViewCenter(AbpVariable variable) {
+    public void createGetterAtViewCenter(VariableDeclarationModelBase variable) {
         if (graphEditor.getCurrentView() instanceof ESAnimGraphView view) {
             view.createGetterAtCenter(variable);
         }

@@ -766,7 +766,7 @@ public final class WitheredExample {
         CharacterExample.declare(blueprint, VarType.FLOAT, DIRECTION);
         // 1, not 0: the editor preview and an instance nobody is driving walk at the clip's own rate
         // rather than standing frozen
-        CharacterExample.declare(blueprint, VarType.FLOAT, WALK_RATE).setDefaultValue(1f);
+        CharacterExample.declare(blueprint, VarType.FLOAT, WALK_RATE, 1f);
         blueprint.refreshVariableTypedNodes();
 
         buildEventGraph(blueprint);

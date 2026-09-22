@@ -30,13 +30,20 @@ import com.lowdragmc.entitystudio.core.state.*;
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.animation.EntityAnimator;
+import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -209,6 +216,21 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * and a client rebuilding its animator on a re-saved asset lost every value it had been given.
      */
     private final AnimContext vars = new AnimContext();
+    /**
+     * This instance's values for the blueprint's <b>exposed</b> variables, in their stored form —
+     * see {@link #setVariable}.
+     *
+     * <p>⚠️ A different thing from {@link #vars} beside it, and the distinction is the whole design
+     * (doc 39 §4.4): these are what an <b>author</b> wrote on this prefab and are saved with it,
+     * while {@code vars} is what <b>gameplay</b> decided this frame. An override seeds the graph
+     * when one is built; the context writes into it every tick.
+     */
+    private final java.util.Map<String, CompoundTag> variableOverrides = new java.util.LinkedHashMap<>();
+    /** The blueprint {@link #exposedCache} was read for — see {@link #exposedVariables()}. */
+    @Nullable
+    private transient String exposedFor;
+    @Nullable
+    private transient List<VariableDeclarationModelBase> exposedCache;
     /**
      * The montages this component plays — Unreal's montage instances on the anim instance
      * (doc 24 §4.2). Lives here rather than on the animator because it survives a graph rebuild
@@ -951,6 +973,144 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return vars;
     }
 
+    // ---- exposed variable overrides (design doc 39 §6, V2) ----
+
+    /**
+     * <b>This instance's value for one of the blueprint's exposed variables</b> — "this character's
+     * Walk is that clip".
+     *
+     * <p>Authored data: it is saved with the component and read by the graph the next time one is
+     * built, which is what makes a blueprint reusable — pick it, swap a few animations, done.
+     *
+     * <p>⚠️ <b>Not replicated, deliberately.</b> An override lives in the prefab, and both sides
+     * build their tree from the same prefab ({@code StudioEntity}: "the tree is built by the tick
+     * that follows"), so there is nothing for the wire to carry. It is the same channel
+     * {@code ScriptComponent}'s overrides use, and the same one Unreal's class defaults use: asset
+     * content, not entity state.
+     *
+     * <p>What a value <i>is</i> for a given variable — an asset's library path, a number of the
+     * declared width — is {@code ScriptVariableKinds}' business; nothing here branches on a type.
+     *
+     * @param value {@code null} clears it back to the blueprint's own default
+     */
+    public void setVariable(String name, @Nullable Object value) {
+        VariableDeclarationModelBase declaration = exposedVariable(name);
+        if (declaration == null) {
+            ESRpc.warnOnce("abp-variable:" + effectiveBlueprintRef() + ":" + name,
+                    "blueprint {} exposes no variable '{}' — the value was not set",
+                    effectiveBlueprintRef(), name);
+            return;
+        }
+        ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
+        Object stored = kind.stored(value, owner == null ? null : owner.root(), declaration);
+        if (stored == null) {
+            variableOverrides.remove(name);
+        } else {
+            variableOverrides.put(name, ScriptVariableKinds.wrap(kind, stored, declaration));
+        }
+        applyVariableOverrides();
+    }
+
+    /**
+     * The stored form of this instance's value, or null when it has none of its own.
+     *
+     * <p>Readable off a component on no tree at all — a saved value carries its kind, so it can say
+     * what it holds without the blueprint being resolvable.
+     */
+    @Nullable
+    public Object variableOverride(String name) {
+        CompoundTag saved = variableOverrides.get(name);
+        return saved == null ? null : ScriptVariableKinds.unwrap(saved, exposedVariable(name));
+    }
+
+    /** The names this instance has values of its own for. */
+    public java.util.Set<String> overriddenVariables() {
+        return java.util.Collections.unmodifiableSet(variableOverrides.keySet());
+    }
+
+    /**
+     * The blueprint's exposed variables, or empty when it exposes none or is not resolvable.
+     *
+     * <p>Cached per blueprint reference: the Inspector asks for these on every rebuild, and
+     * decoding a constant per variable per rebuild would be paid for by an author dragging a
+     * slider. Dropped when the reference changes, which is the only thing that can change them
+     * without a re-save — and a re-save changes the reference's tag identity, which
+     * {@link #invalidate()} already reacts to.
+     */
+    public List<VariableDeclarationModelBase> exposedVariables() {
+        String ref = effectiveBlueprintRef();
+        if (!ref.equals(exposedFor)) {
+            exposedFor = ref;
+            ListTag tag = ref.isEmpty() ? null : assets().blueprintExposedVariables(ref);
+            exposedCache = tag == null ? List.of() : ExposedVariables.read(tag);
+            // ⚠️ Null through, not an empty set. A blueprint with no projection is one saved before
+            // the replicate tick existed, and it has to keep sending what it sent then — see
+            // AnimContext#setReplicated.
+            vars.setReplicated(ExposedVariables.replicatedNames(tag));
+        }
+        return exposedCache == null ? List.of() : exposedCache;
+    }
+
+    @Nullable
+    private VariableDeclarationModelBase exposedVariable(String name) {
+        for (VariableDeclarationModelBase declaration : exposedVariables()) {
+            if (declaration.getName().equals(name)) {
+                return declaration;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Writes every override into the running graph.
+     *
+     * <p>Both lanes: a number goes into the parameter block by slot, an object into the reference
+     * lane. A name the compiled graph does not have is skipped rather than reported — a blueprint
+     * may expose a variable its pose graph never reads, and the override is still the honest record
+     * of what the author asked for.
+     */
+    private void applyVariableOverrides() {
+        // ⚠️ First, and NOT inside the early return below. Reading the projection is also what
+        // tells the context which variables the author ticked to replicate, and most components
+        // override nothing — so returning early on that would leave every one of them sending
+        // whatever the pre-tick fallback said, with the ticks silently doing nothing.
+        List<VariableDeclarationModelBase> exposed = exposedVariables();
+        AnimGraphInstance inst = instance();
+        if (inst == null || variableOverrides.isEmpty()) {
+            return;
+        }
+        ESObject root = owner == null ? null : owner.root();
+        for (VariableDeclarationModelBase declaration : exposed) {
+            CompoundTag saved = variableOverrides.get(declaration.getName());
+            if (saved == null) {
+                continue;
+            }
+            ScriptVariableKinds.Kind kind = ScriptVariableKinds.kindOf(saved);
+            Object stored = ScriptVariableKinds.unwrap(saved, declaration);
+            if (kind == null || stored == null) {
+                continue;
+            }
+            writeVariable(inst, declaration.getName(), kind.resolve(stored, root));
+        }
+    }
+
+    /** One resolved value into whichever lane its name occupies. */
+    private void writeVariable(AnimGraphInstance inst, String name, @Nullable Object value) {
+        int ref = inst.refIndex(name);
+        if (ref >= 0) {
+            // ⚠️ An asset override resolves to its library PATH, not to the loaded asset: the kind
+            // has no library to consult. Whoever reads the lane resolves it — the same arrangement
+            // a montage pin has.
+            inst.setRef(ref, value);
+            return;
+        }
+        int slot = inst.paramIndex(name);
+        if (slot < 0 || !(value instanceof Number number)) {
+            return;
+        }
+        inst.setFloat(slot, number.floatValue());
+    }
+
     // ---- playback API (preview transport) ----
 
     public void play() {
@@ -1650,6 +1810,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private void rebuild() {
         resolvedBlueprint = blueprint.ref();
         resolvedSkeleton = skeleton.ref();
+        // ⚠️ Dropped here rather than only when the REFERENCE changes. A re-save leaves the
+        // reference alone and replaces the asset behind it, which is the whole reason this method
+        // runs again — and a cache keyed on the reference would then serve the variables the
+        // blueprint had before the author edited them: stale override rows, and stale replicate
+        // flags, with nothing to suggest the editor was out of date.
+        exposedFor = null;
+        exposedCache = null;
         if (owner == null) {
             dropAnimator();
             return;
@@ -1792,6 +1959,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         layersDirty = !linkableLayerRefs().isEmpty();
         poseVersion++;
         bindBones();
+        // ⚠️ After the instance exists and before anything reads it. An override is an INITIAL
+        // value, not a per-frame clamp — Unreal's AnimNext applies its FVariableOverridesCollection
+        // at allocation for the same reason — so the Event Graph and gameplay can move it
+        // afterwards, and it costs nothing per frame.
+        applyVariableOverrides();
         if (liveIr != null) {
             animator.instance().enableDebug();
         }
@@ -2080,6 +2252,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     public void buildConfigurator(ConfiguratorGroup father) {
         // blueprint / skeleton / layers / speed all come from @Configurable
         super.buildConfigurator(father);
+        buildOverrideRows(father);
         buildParameterRows(father);
     }
 
@@ -2093,6 +2266,46 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * rows (Blueprint, Skeleton, Layers, Speed) under a list that could not be collapsed. It opens
      * expanded, because watching a variable while the blend moves is what it is for.
      */
+    /**
+     * <b>One row per exposed variable: what this character overrides the blueprint with.</b>
+     *
+     * <p>This is what makes a blueprint plug-and-play — pick it, then swap the clips and flip the
+     * switches it exposes, without opening it.
+     *
+     * <p>⚠️ Drawn from the <b>asset</b>, not from a running graph, which is the whole difference
+     * from {@link #buildParameterRows} below: an author sets these in the prefab editor where
+     * nothing is playing, and the rows below draw nothing at all without a live instance.
+     *
+     * <p>The row itself is the type's — {@code ScriptVariableKinds} resolves it through the asset
+     * kind's picker or LDLib2's accessor for the Java type. A type nothing has an editor for gets
+     * no row rather than a broken one, which is the honest answer and costs nothing to say.
+     */
+    private void buildOverrideRows(ConfiguratorGroup father) {
+        List<VariableDeclarationModelBase> exposed = exposedVariables();
+        if (exposed.isEmpty()) {
+            return;
+        }
+        ConfiguratorGroup group = new ConfiguratorGroup("es.abp.overrides", false);
+        boolean any = false;
+        for (VariableDeclarationModelBase declaration : exposed) {
+            String name = declaration.getName();
+            ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
+            var row = ScriptVariableKinds.row(kind, name,
+                    () -> variableOverride(name),
+                    value -> setVariable(name, value),
+                    () -> owner == null ? null : owner.root(),
+                    ScriptVariableKinds.declaredDefault(declaration),
+                    declaration);
+            if (row != null) {
+                group.addConfigurator(row);
+                any = true;
+            }
+        }
+        if (any) {
+            father.addConfigurator(group);
+        }
+    }
+
     private void buildParameterRows(ConfiguratorGroup father) {
         AnimGraphInstance inst = instance();
         if (inst == null) {
@@ -2285,6 +2498,49 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * a script's write and the next tick swallow the declaration: the value reached the newcomer
      * and every existing watcher waited for the audit. {@link #writeMontages} has the same note.
      */
+    /**
+     * The overrides — <b>saved, not replicated</b> (see {@link #setVariable}).
+     *
+     * <p>{@code EndTag} for a component with none, so one that overrides nothing adds no key and
+     * keeps a byte-identical tag. The same shape {@code ScriptComponent} uses.
+     */
+    @Override
+    public Tag serializeAdditionalNBT(HolderLookup.Provider provider) {
+        if (variableOverrides.isEmpty()) {
+            return net.minecraft.nbt.EndTag.INSTANCE;
+        }
+        CompoundTag tag = new CompoundTag();
+        for (var entry : variableOverrides.entrySet()) {
+            tag.put(entry.getKey(), entry.getValue().copy());
+        }
+        return tag;
+    }
+
+    /**
+     * ⚠️ Cleared here rather than in {@link #deserializeAdditionalNBT}: the parser only calls that
+     * when the key is present, and a save with no overrides has none — so an undo back to "nothing
+     * overridden" has to clear what is there, or the values would survive their own removal.
+     */
+    @Override
+    public void beforeDeserialize() {
+        super.beforeDeserialize();
+        variableOverrides.clear();
+    }
+
+    @Override
+    public void deserializeAdditionalNBT(Tag tag, HolderLookup.Provider provider) {
+        super.deserializeAdditionalNBT(tag, provider);
+        if (!(tag instanceof CompoundTag compound)) {
+            return;
+        }
+        for (String key : compound.getAllKeys()) {
+            if (compound.get(key) instanceof CompoundTag value) {
+                variableOverrides.put(key, value.copy());
+            }
+        }
+        applyVariableOverrides();
+    }
+
     private void writeVariables(ESStateOut out) {
         var payload = new ESStateBytes(32);
         vars.write(payload);

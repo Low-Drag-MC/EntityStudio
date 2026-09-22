@@ -7,8 +7,12 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.ModifierFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
@@ -17,20 +21,24 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
  * The Animation Blueprint document (design doc 14 §2.1) — Unreal's Animation Blueprint asset:
  * a container whose contents are blueprint-level, not graph-level. It owns
  * <ul>
- *   <li>the single {@link AbpVariable} table (the compiler's root {@code variables} segment),</li>
  *   <li>the Main Anim Graph,</li>
- *   <li>the Event Graph (a KilaGraph blueprint, doc 18 §14), and</li>
+ *   <li>the Event Graph (a KilaGraph blueprint, doc 18 §14) — <b>and its blackboard, which is the
+ *       blueprint's variable table</b>, and</li>
  *   <li>the {@link AbpLayer} table — the animation layers this blueprint declares (doc 06 §5.15).</li>
  * </ul>
- * None of it leaks into the graph model, which is exactly the point of the container: variables,
- * preview and layers stop being a per-dive-level concern.
+ *
+ * <p>⚠️ <b>The variables used to be a table of this class's own</b> ({@code AbpVariable}: a name, a
+ * registered {@code VarType} and some floats), on the reasoning that LDLib2's blackboard would be a
+ * second table that could drift from it. What that actually bought was a table with four types, no
+ * scope, no default-value editor and no codec — so an ABP could not declare a variable of a type
+ * its own Event Graph carried happily. There is still one table; it is the blackboard's, and every
+ * one of those things comes with it (design doc 39 §6).
  *
  * <p>This is the edit-time document only — the runtime never sees it, it reads the asset's
  * {@code ir} segment (doc 07 §7).
@@ -50,7 +58,7 @@ public class AnimationBlueprint {
     private static final String DEFAULT_VARIABLE_NAME = "NewVar";
     private static final String DEFAULT_LAYER_NAME = "NewLayer";
 
-    private final List<AbpVariable> variables = new ArrayList<>();
+
     /**
      * The animation layers this blueprint declares (design doc 06 §5.15) — reusable pose
      * functions, and the interface another blueprint implements to override one at runtime.
@@ -152,8 +160,14 @@ public class AnimationBlueprint {
         this.rootMotionMode = mode == null ? RootMotionMode.DEFAULT : mode;
     }
 
-    public List<AbpVariable> variables() {
-        return Collections.unmodifiableList(variables);
+    /**
+     * This blueprint's variables, in blackboard order.
+     *
+     * <p>Read live off the Event Graph's model rather than copied: the blackboard panel edits it
+     * directly, and a snapshot here would be the second table this change exists to remove.
+     */
+    public List<VariableDeclarationModelBase> variables() {
+        return eventGraph.graphModel.getGraphVariableModels();
     }
 
     // ---- animation layers
@@ -357,24 +371,106 @@ public class AnimationBlueprint {
      */
     @Nullable
     public VarType variableType(String name) {
-        AbpVariable variable = variable(name);
-        return variable == null ? null : variable.type();
+        VariableDeclarationModelBase variable = variable(name);
+        return variable == null ? null : typeOf(variable);
     }
 
-    public AbpVariable variable(String name) {
-        for (AbpVariable variable : variables) {
-            if (variable.name().equals(name)) {
+    /**
+     * <b>Whether this variable's value is sent to the clients drawing the entity</b> (design doc
+     * 39 §7) — Unreal's per-property {@code Replicated}, ticked in the variable's details.
+     *
+     * <p>Off unless the author says otherwise, and only offered for a type that can be encoded
+     * ({@code EsVarTypes.canReplicate}): a tick that silently dropped the value would read like a
+     * feature, and its failure — another player seeing the wrong pose — shows up nowhere a
+     * single-player editor would look.
+     */
+    public boolean isReplicated(VariableDeclarationModelBase variable) {
+        return com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel
+                .isReplicated(variable);
+    }
+
+    /**
+     * @return false when the type cannot be encoded, so nothing was changed — the caller should not
+     * have offered the tick
+     */
+    public boolean setReplicated(VariableDeclarationModelBase variable, boolean replicated) {
+        if (replicated && !com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
+                .canReplicate(variable.getDataTypeHandle())) {
+            return false;
+        }
+        return com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel
+                .setReplicated(variable, replicated);
+    }
+
+    /** Which lane and width a declaration occupies — see {@code EsVarTypes} for the whole rule. */
+    public static VarType typeOf(VariableDeclarationModelBase variable) {
+        return com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
+                .of(variable.getDataTypeHandle());
+    }
+
+    /**
+     * Retypes a variable, re-seeding its default and re-defining every node that reads it.
+     *
+     * <p>⚠️ All three, together. The constant still holds a value of the <i>old</i> type until it is
+     * re-seeded, so a Vector3 retyped to Float would hand a {@code Vector3f} to a float accessor;
+     * and a getter that is not re-defined keeps a pin of the old type with live wires hanging off it.
+     *
+     * @return false when nothing can resolve a handle for the type
+     */
+    public boolean setVariableType(VariableDeclarationModelBase variable, VarType type) {
+        TypeHandle handle = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleOf(type);
+        if (handle == null) {
+            return false;
+        }
+        variable.setDataTypeHandle(handle);
+        variable.createInitializationValue();
+        refreshVariableTypedNodes();
+        return true;
+    }
+
+    @Nullable
+    public VariableDeclarationModelBase variable(String name) {
+        for (VariableDeclarationModelBase variable : variables()) {
+            if (variable.getName().equals(name)) {
                 return variable;
             }
         }
         return null;
     }
 
-    /** Appends a variable with a unique auto-generated name; returns it for immediate inspection. */
-    public AbpVariable addVariable(VarType type) {
-        AbpVariable variable = new AbpVariable(uniqueName(DEFAULT_VARIABLE_NAME), type);
-        variables.add(variable);
-        return variable;
+    /**
+     * Appends a variable with a unique auto-generated name; returns it for immediate inspection.
+     *
+     * <p>{@link VariableScope#EXPOSED} by default, which is what makes it settable from outside the
+     * graph — the whole point of a reusable blueprint. An author narrows it to
+     * {@link VariableScope#LOCAL} in the blackboard when a variable is the graph's own business.
+     */
+    @Nullable
+    public VariableDeclarationModelBase addVariable(TypeHandle type) {
+        return eventGraph.graphModel.createGraphVariableDeclaration(type,
+                uniqueName(DEFAULT_VARIABLE_NAME), ModifierFlags.NONE, VariableScope.EXPOSED,
+                null, Integer.MAX_VALUE, null, null, null);
+    }
+
+    /**
+     * The same, for code holding a lane type rather than a handle — examples, fixtures and tests
+     * that build a blueprint in Java and only care that a variable is "a float".
+     *
+     * @return null when nothing can resolve a handle for the type, which is the same answer the
+     * blackboard gives for a type it cannot declare
+     */
+    @Nullable
+    public VariableDeclarationModelBase addVariable(VarType type) {
+        TypeHandle handle = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.handleOf(type);
+        if (handle == null) {
+            // Said out loud rather than returned quietly: every caller here goes straight on to
+            // renameVariable, which takes null without complaint, so the variable would simply not
+            // be there and every node naming it would dangle with nothing to explain why.
+            EntityStudio.LOGGER.warn("no type handle resolves '{}'; no variable was declared",
+                    type.id());
+            return null;
+        }
+        return addVariable(handle);
     }
 
     /**
@@ -382,12 +478,12 @@ public class AnimationBlueprint {
      * not already taken. Exposed so the editing widgets can reject bad input up front instead of
      * writing it and reacting to the failure.
      */
-    public boolean canRename(AbpVariable variable, @Nullable String newName) {
+    public boolean canRename(VariableDeclarationModelBase variable, @Nullable String newName) {
         String trimmed = newName == null ? "" : newName.trim();
         if (trimmed.isEmpty()) {
             return false;
         }
-        return trimmed.equals(variable.name()) || variable(trimmed) == null;
+        return trimmed.equals(variable.getName()) || variable(trimmed) == null;
     }
 
     /**
@@ -401,13 +497,16 @@ public class AnimationBlueprint {
      *
      * @return false when the name is blank or already taken (the variable is left untouched)
      */
-    public boolean renameVariable(AbpVariable variable, String newName) {
-        if (!variables.contains(variable) || !canRename(variable, newName)) {
+    public boolean renameVariable(VariableDeclarationModelBase variable, String newName) {
+        if (!variables().contains(variable) || !canRename(variable, newName)) {
             return false;
         }
-        String from = variable.name();
+        String from = variable.getName();
         String to = newName.trim();
         variable.setName(to);
+        // ⚠️ Nothing to keep in step here any more. The replicate tick used to be a name-keyed set
+        // on this class and had to be re-keyed by hand; it lives on the declaration now, so a
+        // rename carries it the way a rename should.
         // Rewrite the nodes that referenced the old name (doc 14 Q19 left this for "a later pass" —
         // this is it). It stopped being optional when pins became data-driven: a dangling reference
         // used to be a diagnostic, but now it also drops the pin back to Float and parks every wire
@@ -453,14 +552,17 @@ public class AnimationBlueprint {
         }
     }
 
-    public boolean removeVariable(AbpVariable variable) {
-        boolean removed = variables.remove(variable);
-        if (removed) {
-            // the nodes that referenced it are now dangling; let their pins settle back so the
-            // diagnostics say "unknown variable" instead of leaving stale types behind
-            refreshVariableTypedNodes();
+    public boolean removeVariable(VariableDeclarationModelBase variable) {
+        if (!variables().contains(variable)) {
+            return false;
         }
-        return removed;
+        // false: the Event Graph's own Get/Set nodes are deleted with it by the blackboard, but the
+        // POSE graph's readers are not the blackboard's to see. They are left dangling on purpose —
+        // the diagnostics then say "unknown variable", which is a message an author can act on,
+        // rather than nodes quietly vanishing out of a graph they were not looking at.
+        eventGraph.graphModel.deleteVariableDeclaration(variable, false);
+        refreshVariableTypedNodes();
+        return true;
     }
 
     /**
@@ -480,29 +582,21 @@ public class AnimationBlueprint {
 
     // ---- serialization (the document's own two segments; the ir segment is added by the resource)
 
-    public ListTag serializeVariables() {
-        ListTag list = new ListTag();
-        for (AbpVariable variable : variables) {
-            CompoundTag tag = new CompoundTag();
-            tag.putString("name", variable.name());
-            tag.putString("type", variable.type().id());
-            tag.putFloat("default", variable.defaultValue());
-            // every component past the first; a scalar's tag stays byte-identical to before
-            for (int c = 1; c < variable.type().width(); c++) {
-                tag.putFloat("default" + c, variable.defaultValue(c));
-            }
-            // see AnimGraphIRCodec: the count of "defaultN" keys cannot distinguish a scalar from a
-            // zero-width reference, and getting that wrong moves every variable after it
-            if (variable.type().width() == 0) {
-                tag.putInt("width", 0);
-            }
-            list.add(tag);
-        }
-        return list;
-    }
-
+    /**
+     * <b>Migration only, and one way</b> (design doc 39 §6).
+     *
+     * <p>Nothing writes this segment any more — the variables live in the Event Graph's model and
+     * are serialized with it. A document written before that carries the old list, so it is read
+     * here and turned into declarations. A document that already has declarations is left alone:
+     * re-running the migration over a saved blackboard would duplicate every variable.
+     *
+     * <p>⚠️ Runs <b>after</b> the graph models are deserialized (see {@code
+     * AnimationBlueprintResource}), because that is where the declarations have to end up.
+     */
     public void loadVariables(ListTag list) {
-        variables.clear();
+        if (list.isEmpty() || !variables().isEmpty()) {
+            return;
+        }
         for (int i = 0; i < list.size(); i++) {
             if (!(list.get(i) instanceof CompoundTag tag)) {
                 continue;
@@ -524,41 +618,52 @@ public class AnimationBlueprint {
                     width = Math.max(width, 3);
                 }
             }
-            AbpVariable variable = new AbpVariable(name, parseType(tag.getString("type"), width),
-                    tag.getFloat("default"));
-            // one per component of whatever width the type turned out to be. Absent keys read 0,
-            // which is right for documents written before per-component defaults existed.
-            for (int c = 1; c < variable.type().width(); c++) {
-                variable.setDefaultValue(c, tag.contains("default" + c)
-                        ? tag.getFloat("default" + c)
-                        : tag.getFloat(c == 1 ? "defaultY" : "defaultZ"));
+            VarType type = parseType(tag.getString("type"), width);
+            TypeHandle handle = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
+                    .handleOf(type);
+            if (handle == null) {
+                EntityStudio.LOGGER.warn("variable '{}' was declared as '{}', which nothing can "
+                        + "resolve — it was dropped rather than retyped", name, type.id());
+                continue;
             }
-            variables.add(variable);
+            float[] defaults = new float[type.width()];
+            for (int c = 0; c < defaults.length; c++) {
+                String key = c == 0 ? "default" : "default" + c;
+                defaults[c] = tag.contains(key) ? tag.getFloat(key)
+                        : tag.getFloat(c == 1 ? "defaultY" : "defaultZ");
+            }
+            var declaration = eventGraph.graphModel.createGraphVariableDeclaration(handle, name,
+                    ModifierFlags.NONE, VariableScope.EXPOSED, null, Integer.MAX_VALUE,
+                    null, null, null);
+            if (declaration != null) {
+                com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
+                        .write(declaration, type, defaults);
+            }
         }
     }
 
     /**
-     * Documents written before types were a registry stored the enum constant name, so
-     * {@code "VECTOR"} has to keep resolving to {@code vector3}.
+     * The type a pre-move document named.
      *
-     * <p>An id nothing registered means the mod that defined the type is gone. Falling back to
-     * Float keeps the document loadable, which is the right trade for an editor — but it is a
-     * silent retype, so it is logged.
+     * <p>⚠️ <b>The legacy spellings are checked first, by name, and that order is load-bearing.</b>
+     * Documents written while types were an enum stored the constant name, and {@code TypeHandle}
+     * answers <i>every</i> name — {@code "BOOL"} resolves to {@code TypeHandles$Unknown} rather than
+     * to nothing. Resolving first and falling back second therefore turned a bool into a reference
+     * variable of an unknown type, which takes no float slot: the variable stopped existing for the
+     * graph and every node reading it went quiet.
+     *
+     * <p>{@code "movement"} is the other one: the mover type used to be registered under a name of
+     * ours and is derived from {@code MovementView} now.
      */
     private static VarType parseType(String raw, int width) {
-        VarType type = VarType.get(raw);
-        if (type == null) {
-            type = VarType.get(raw.toLowerCase(Locale.ROOT));
-        }
-        if (type == null && raw.equalsIgnoreCase("vector")) {
-            type = VarType.VECTOR;
-        }
-        if (type == null) {
-            EntityStudio.LOGGER.warn("unknown variable type '{}'; keeping it as a {}-wide placeholder "
-                    + "so the document still round-trips", raw, width);
-            return VarType.placeholder(raw, width);
-        }
-        return type;
+        return switch (raw) {
+            case "FLOAT" -> VarType.FLOAT;
+            case "INT" -> VarType.INT;
+            case "BOOL" -> VarType.BOOL;
+            case "VECTOR", "vector" -> VarType.VECTOR;
+            case "movement" -> com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.MOVEMENT;
+            default -> com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.recorded(raw, width);
+        };
     }
 
     private String uniqueName(String base) {

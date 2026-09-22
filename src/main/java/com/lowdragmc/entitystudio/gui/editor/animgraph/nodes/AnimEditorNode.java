@@ -68,7 +68,9 @@ public abstract class AnimEditorNode extends Node {
             return null;
         }
         var variable = blueprint.variable(readStringOption("var", ""));
-        return variable == null ? null : variable.type();
+        return variable == null ? null
+                : com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint
+                        .typeOf(variable);
     }
 
     @Override

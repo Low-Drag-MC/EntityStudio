@@ -13,8 +13,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * One editor pin type per registered {@link VarType} — the bridge that makes {@code core}'s type
- * registry mean something in a graph.
+ * One editor pin type per {@link VarType} — the lane a variable occupies, drawn as a pin.
+ *
+ * <p>⚠️ "Per <i>registered</i> type" until design doc 39 §4.1: {@code VarType} was a registry and
+ * this made its entries mean something in a graph. The direction is the other way now —
+ * {@code EsVarTypes} derives the lane from a {@code TypeHandle} — so what this does is complete the
+ * loop for the places that still hold a {@code VarType} and need the pin it came from.
  *
  * <p><b>Why {@code runtime} and not {@code gui}.</b> These used to live beside the pose-graph
  * editor, which was fine while the only thing that drew a vector pin was the editor. The Event
@@ -79,12 +83,14 @@ public final class EsTypeHandles {
         // both ends ask TypeHandleHelpers for the same class and get the same handle. Giving it a
         // width-derived handle instead would produce a pin that looks right and connects to nothing.
         if (type.isReference()) {
-            TypeHandle handle = TypeHandleHelpers.fromType(type.valueClass());
+            // KilaGraph-canonical: a class it overrode has to answer with the handle everything
+            // else uses, or a Get of a variable of that class mints a pin nothing connects to.
+            TypeHandle handle = EsVarTypes.handleFor(type.valueClass());
             remember(handle, type);
             return handle;
         }
         if (type.width() == 1) {
-            return type.kind() == VarType.Kind.BOOLEAN ? TypeHandles.BOOL : TypeHandles.FLOAT;
+            return type.widget() == VarType.Widget.BOOLEAN ? TypeHandles.BOOL : TypeHandles.FLOAT;
         }
         // widths KilaGraph already has a type for reuse it, so a mod's hsv3 and a Vector3 are the
         // same pin type and wire together without anyone arranging it

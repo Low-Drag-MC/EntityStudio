@@ -704,7 +704,7 @@ public final class CharacterExample {
         // true, not false. This is the value the preview and any un-driven instance runs on once
         // the guard above stops the Event Graph writing, and "not grounded" sends the state machine
         // straight to the airborne state — a character that has never moved, falling for ever.
-        declare(blueprint, VarType.BOOL, GROUNDED).setDefaultValue(1f);
+        declare(blueprint, VarType.BOOL, GROUNDED, 1f);
         declare(blueprint, VarType.BOOL, FALLING);
         declare(blueprint, VarType.BOOL, CROUCHING);
         declare(blueprint, VarType.BOOL, SPRINTING);
@@ -716,7 +716,7 @@ public final class CharacterExample {
         // Event Graph writing and this is the value the preview runs on — and a climb clip whose
         // play rate is frozen at zero looks exactly like a broken state rather than like a hanging
         // character, because in the preview there is no ladder for it to be hanging on.
-        declare(blueprint, VarType.FLOAT, CLIMB_RATE).setDefaultValue(1f);
+        declare(blueprint, VarType.FLOAT, CLIMB_RATE, 1f);
         declare(blueprint, VarType.FLOAT, FACING);
         declare(blueprint, VarType.FLOAT, DIRECTION);
         blueprint.refreshVariableTypedNodes();
@@ -830,10 +830,38 @@ public final class CharacterExample {
         return node;
     }
 
-    static com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable declare(
+    static com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase declare(
             AnimationBlueprint blueprint, VarType type, String name) {
         var variable = blueprint.addVariable(type);
         blueprint.renameVariable(variable, name);
+        return variable;
+    }
+
+    /** The same, starting at a value other than the type's own default. */
+    static com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase declare(
+            AnimationBlueprint blueprint, VarType type, String name, float defaultValue) {
+        var variable = declare(blueprint, type, name);
+        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults.set(variable, defaultValue);
+        return variable;
+    }
+
+    /**
+     * A variable <b>something outside the graph decides</b>, so its value is sent to every client
+     * drawing the entity (design doc 39 §7).
+     *
+     * <p>⚠️ Not the default, and the difference is the whole point of the tick. Almost every
+     * variable these examples declare is written by the Event Graph from the mover — speed, whether
+     * the feet are down, which way the body is going — and a client works all of those out for
+     * itself, every frame, for free. The ones that come through here are the ones it <i>cannot</i>:
+     * a stance a script chose, on the server, for reasons the client never saw.
+     *
+     * <p>Getting this wrong has no symptom in single player. The character animates perfectly for
+     * the author and stands in the wrong pose for everybody else.
+     */
+    static com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase
+            declareReplicated(AnimationBlueprint blueprint, VarType type, String name) {
+        var variable = declare(blueprint, type, name);
+        blueprint.setReplicated(variable, true);
         return variable;
     }
 

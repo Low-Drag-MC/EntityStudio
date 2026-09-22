@@ -180,6 +180,27 @@ public class SwordCharacterScenario implements UIScenario {
                 .check("the armed jump states and the finisher, which this file has",
                         ctx -> built(ctx).jumpStates() && built(ctx).finisher())
                 .check("and nothing this set names is missing", ctx -> built(ctx).missingClips().isEmpty())
+                // ⚠️⚠️ Exactly one variable is sent to the other players' clients, and which one is
+                // the whole distinction (doc 39 §7). `Armed` is the sword script's decision, taken
+                // on the server; miss it and the blade is out for the player holding it and away
+                // for everybody else — with nothing at all to see in single player. Every other
+                // variable here is worked out from the mover by the Event Graph on each client
+                // already, so ticking one would pay bandwidth per tick for a number the receiver
+                // was about to calculate anyway.
+                .check("only Armed replicates, because only the server knows it", ctx -> {
+                    var asset = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.findByRef(
+                            com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource.INSTANCE,
+                            built(ctx).blueprintRef());
+                    var names = asset == null ? null
+                            : com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
+                                    .replicatedNames(asset.get(
+                                            com.lowdragmc.entitystudio.gui.editor.resource
+                                                    .AnimationBlueprintResource.EXPOSED_TAG)
+                                            instanceof net.minecraft.nbt.ListTag list ? list : null);
+                    ctx.log("replicated = " + names);
+                    return names != null && names.size() == 1
+                            && names.contains(SwordCharacterExample.ARMED);
+                })
                 // ⚠️⚠️ The per-bone table this character runs on, and the blend that names it
                 // (doc 24 §4.15). Written onto a COPY of the imported rig, so this also says the
                 // copy is what the prefab points at — a re-export of the model rewrites the import

@@ -96,6 +96,11 @@ public final class EventGraphExecution implements EventGraphRunner {
         }
         environment.bind(instance, deltaSeconds);
         try {
+            // ⚠️ Around the run, not inside it: a node resolves its cell once and reads through
+            // the reference afterwards, so this is once per variable per update rather than once
+            // per read. It is what lets KilaGraph's own variable machinery — a blackboard node, a
+            // SetVar, subgraph composition — see the same values ES's own Get/Set do (doc 39 V5).
+            EventGraphVariables.seed(instance, environment.variables());
             // Every input changed since last update, so last update's memo is all stale — this is
             // one generation bump, not a table walk.
             executor.clearCache();
