@@ -32,7 +32,14 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     private final int clipRefIndex;
     private final ValuePin playRate;
     private final LoopMode loopMode;
-    private final float startPosition;
+    /**
+     * Where the playhead starts — Unreal's {@code StartPosition}, a pin there and here.
+     *
+     * <p>⚠️ A {@link ValuePin} and not a float: it was pinnable in the Details before it could be
+     * read from a wire, so an author who promoted it and connected something got the number the
+     * setting used to hold, silently. Read on reset, which is the only moment it means anything.
+     */
+    private final ValuePin startPosition;
     private final int syncGroup;
     private final SyncRole syncRole;
 
@@ -42,11 +49,12 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
 
     public SequencePlayerNode(int clipSlot, ValuePin playRate, LoopMode loopMode, float startPosition,
                               int syncGroup, SyncRole syncRole, int stateSlot) {
-        this(clipSlot, -1, playRate, loopMode, startPosition, syncGroup, syncRole, stateSlot);
+        this(clipSlot, -1, playRate, loopMode, ValuePin.constant(startPosition), syncGroup, syncRole,
+                stateSlot);
     }
 
     public SequencePlayerNode(int clipSlot, int clipRefIndex, ValuePin playRate, LoopMode loopMode,
-                              float startPosition, int syncGroup, SyncRole syncRole, int stateSlot) {
+                              ValuePin startPosition, int syncGroup, SyncRole syncRole, int stateSlot) {
         super(stateSlot);
         this.clipSlot = clipSlot;
         this.clipRefIndex = clipRefIndex;
@@ -100,6 +108,13 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         int[] curveSlots = NO_CURVES;
         /** The reference this state's clip was resolved from, for the driven kind. */
         String boundRef = "";
+        /**
+         * ⚠️ Set when the playhead was seeded without an instance to ask, which is every state the
+         * moment it is created. The start position is a pin now, and a pin can only be evaluated
+         * against a running instance — so the seeding is finished on the first update, before
+         * anything reads the playhead.
+         */
+        boolean startPending = true;
     }
 
     private static final int[] NO_CURVES = new int[0];
@@ -113,7 +128,9 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             bindTo(s, binding.clip(clipSlot), binding.clipBinding(clipSlot),
                     binding.additiveSampler(clipSlot), binding.curveSlotsFor(binding.clip(clipSlot)));
         }
-        resetState(s);
+        // ⚠️ No instance yet, so the start position cannot be evaluated here — State#startPending
+        // says so and the first update finishes the job.
+        resetState(null, s);
         return s;
     }
 
@@ -153,13 +170,15 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         } else {
             bindTo(s, bound.clip(), bound.binding(), bound.additive(), bound.curveSlots());
         }
-        resetState(s);
+        resetState(instance, s);
         return s.clip;
     }
 
-    private void resetState(State s) {
-        s.raw = startPosition;
-        s.prevRaw = startPosition;
+    private void resetState(@org.jetbrains.annotations.Nullable AnimGraphInstance instance, State s) {
+        s.startPending = instance == null;
+        float start = instance == null ? 0f : startPosition.eval(instance);
+        s.raw = start;
+        s.prevRaw = start;
         s.lastWeight = 0f;
         s.justReset = true;
         if (s.cursors != null) {
@@ -169,7 +188,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
 
     @Override
     protected void reset(AnimGraphInstance instance) {
-        resetState(state(instance));
+        resetState(instance, state(instance));
     }
 
     private State state(AnimGraphInstance instance) {
@@ -180,6 +199,9 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         Clip clip = clipOf(instance);
         State s = state(instance);
+        if (s.startPending) {
+            resetState(instance, s);
+        }
         s.lastWeight = weight;
         if (clip == null) {
             return;

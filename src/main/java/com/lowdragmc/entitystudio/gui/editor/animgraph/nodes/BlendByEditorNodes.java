@@ -14,11 +14,21 @@ public final class BlendByEditorNodes {
     private BlendByEditorNodes() {
     }
 
-    /** Shared by both, so the two nodes cannot drift apart on an id the compiler reads by name. */
+    /**
+     * Shared by both, so the two nodes cannot drift apart on an id the compiler reads by name.
+     *
+     * <p>Promotable to a pin: how long a selector blend takes is a thing the graph knows — a
+     * character that should snap while dodging and ease while walking is one variable, not two
+     * copies of the node.
+     */
     private static void blendTime(IOptionDefinitionContext context) {
-        context.addOption("blendTime", TypeHandles.FLOAT).withDefaultValue(0.1f)
-                .withDisplayName(Component.translatable("es.node.option.blend_time"))
-                .showInInspectorOnly().build();
+        PinnableOptions.defineFloat(context, "blendTime", 0.1f,
+                Component.translatable("es.node.option.blend_time"));
+    }
+
+    private static void blendTimePort(IPortDefinitionContext context, AnimEditorNode node) {
+        PinnableOptions.defineFloatPort(context, node, "blendTime", 0.1f,
+                Component.translatable("es.node.option.blend_time"));
     }
 
     private static void resetOnActivation(IOptionDefinitionContext context) {
@@ -42,6 +52,7 @@ public final class BlendByEditorNodes {
 
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
+            blendTimePort(context, this);
             context.addInputPort("true", AnimTypeHandles.POSE_LOCAL)
                     .withDisplayName(Component.literal("True")).build();
             context.addInputPort("false", AnimTypeHandles.POSE_LOCAL)
@@ -71,6 +82,7 @@ public final class BlendByEditorNodes {
 
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
+            blendTimePort(context, this);
             int count = Math.max(1, Math.min(16, readIntOption("count", 2)));
             for (int i = 0; i < count; i++) {
                 context.addInputPort("pose" + i, AnimTypeHandles.POSE_LOCAL)

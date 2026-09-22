@@ -51,12 +51,8 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
                 .showInInspectorOnly().build();
         // Unreal pins Start Position too — a montage-like "come in part way through" is a graph
         // decision as often as an authored one
-        PinnableOptions.define(context, "startPosition", TypeHandles.FLOAT, 0f, Codec.FLOAT,
-                Component.translatable("es.node.option.start_position"),
-                (get, set) -> com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
-                        group.addConfigurator(new com.lowdragmc.lowdraglib2.configurator.ui
-                                .NumberConfigurator("es.node.option.start_position",
-                                get::get, v -> set.accept(v.floatValue()), 0f, true))));
+        PinnableOptions.defineFloat(context, "startPosition", 0f,
+                Component.translatable("es.node.option.start_position"));
         SyncOptions.define(context);
     }
 
@@ -67,7 +63,7 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
                 com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
                         com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP), "",
                 Component.translatable("es.node.option.clip"));
-        PinnableOptions.definePort(context, this, "startPosition", TypeHandles.FLOAT, 0f,
+        PinnableOptions.defineFloatPort(context, this, "startPosition", 0f,
                 Component.translatable("es.node.option.start_position"));
         context.addInputPort("playRate", TypeHandles.FLOAT)
                 .withDisplayName(Component.translatable("es.node.port.play_rate"))

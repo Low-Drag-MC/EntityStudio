@@ -210,6 +210,7 @@ public final class AnimGraphCompiler {
         List<String> names = new ArrayList<>();
         List<VarType> types = new ArrayList<>();
         List<Float> defaults = new ArrayList<>();
+        List<String> referenceDefaults = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (IRVariable variable : variables) {
             if (!seen.add(variable.name())) {
@@ -222,12 +223,16 @@ public final class AnimGraphCompiler {
             for (float component : variable.defaults()) {
                 defaults.add(component);
             }
+            // one per VARIABLE, so the two lists are not the same shape — a reference's default is
+            // an asset path, which has no slot in the float block to live in
+            referenceDefaults.add(variable.referenceDefault());
         }
         float[] defaultArray = new float[defaults.size()];
         for (int i = 0; i < defaultArray.length; i++) {
             defaultArray[i] = defaults.get(i);
         }
-        return new ParameterTable(names.toArray(new String[0]), types.toArray(new VarType[0]), defaultArray);
+        return new ParameterTable(names.toArray(new String[0]), types.toArray(new VarType[0]),
+                defaultArray, referenceDefaults.toArray(new String[0]));
     }
 
     // ---- ANIMGRAPH bodies (the root graph and every state's graph)
@@ -458,7 +463,8 @@ public final class AnimGraphCompiler {
                 ValuePin active = valuePin(index, node, "active", 0f, visited);
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByBoolNode(
                         truePose, falsePose, active,
-                        node.floatOption("blendTime", 0f), node.boolOption("resetOnActivation", false),
+                        pinnableValuePin(index, node, "blendTime", 0f, visited),
+                        node.boolOption("resetOnActivation", false),
                         nextStateSlot());
             }
             case NodeTypeIds.BLEND_INT -> {
@@ -470,7 +476,8 @@ public final class AnimGraphCompiler {
                 ValuePin indexPin = valuePin(index, node, "index", 0f, visited);
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByIntNode(
                         poses, indexPin,
-                        node.floatOption("blendTime", 0f), node.boolOption("resetOnActivation", false),
+                        pinnableValuePin(index, node, "blendTime", 0f, visited),
+                        node.boolOption("resetOnActivation", false),
                         nextStateSlot());
             }
             case NodeTypeIds.USE_CACHED_POSE -> {
@@ -577,9 +584,33 @@ public final class AnimGraphCompiler {
         }
         ValuePin playRate = valuePin(index, node, "playRate", 1f, visited);
         LoopMode loop = LoopMode.parse(node.stringOption("loop", "UseClip"), LoopMode.USE_CLIP);
-        float startPosition = node.floatOption("startPosition", 0f);
+        // ⚠️ valuePin, not floatOption. A setting the author may promote to a pin has to be READ as
+        // a pin, or promoting it produces a port whose wire the compiler never looks at — which is
+        // precisely the bug the clip pin had. valuePin falls back to the port's own constant, and
+        // that constant is seeded from the setting, so an unpinned node is unchanged.
+        ValuePin startPosition = pinnableValuePin(index, node, "startPosition", 0f, visited);
         return new SequencePlayerNode(slot, clipRef, playRate, loop, startPosition,
                 syncGroupOf(node), syncRoleOf(node), nextStateSlot());
+    }
+
+    /**
+     * A numeric setting an author may promote to a pin, read whichever way it currently is.
+     *
+     * <p>Three states, one call: not pinned, so there is no port and the <b>setting</b> is the
+     * value; pinned and unwired, where the port's own constant has already been copied over the
+     * setting by the front-end; pinned and wired, which is an ordinary expression pin.
+     *
+     * <p>⚠️ The difference from {@link #valuePin} is the fallback. That one falls back to the
+     * caller's literal, which for a pinnable setting is the type's zero — so an unpinned node would
+     * compile as if the author had never touched it.
+     */
+    private ValuePin pinnableValuePin(GraphIndex index, IRNode node, String id, float fallback,
+                                      Set<UUID> visited) {
+        float authored = node.floatOption(id, fallback);
+        if (index.singleIncoming(node.id(), id, report) == null) {
+            return ValuePin.constant(authored);
+        }
+        return valuePin(index, node, id, authored, visited);
     }
 
     /**

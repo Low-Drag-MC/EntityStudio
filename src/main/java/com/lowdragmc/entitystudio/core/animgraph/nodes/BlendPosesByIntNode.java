@@ -15,10 +15,16 @@ import java.util.function.Consumer;
 public final class BlendPosesByIntNode extends AnimNode {
     private final AnimNode[] poses;
     private final ValuePin index;
-    private final float blendTime;
+    /** How long the fade takes — a {@link ValuePin} so the setting can be promoted to a pin. */
+    private final ValuePin blendTime;
     private final boolean resetOnActivation;
 
     public BlendPosesByIntNode(AnimNode[] poses, ValuePin index, float blendTime, boolean resetOnActivation,
+                               int stateSlot) {
+        this(poses, index, ValuePin.constant(blendTime), resetOnActivation, stateSlot);
+    }
+
+    public BlendPosesByIntNode(AnimNode[] poses, ValuePin index, ValuePin blendTime, boolean resetOnActivation,
                                int stateSlot) {
         super(stateSlot);
         if (poses.length == 0) {
@@ -26,7 +32,7 @@ public final class BlendPosesByIntNode extends AnimNode {
         }
         this.poses = poses.clone();
         this.index = index;
-        this.blendTime = Math.max(0f, blendTime);
+        this.blendTime = blendTime;
         this.resetOnActivation = resetOnActivation;
     }
 
@@ -67,6 +73,7 @@ public final class BlendPosesByIntNode extends AnimNode {
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         State s = (State) instance.nodeState(stateSlot);
         int selected = clampIndex(index.eval(instance));
+        float fade = Math.max(0f, blendTime.eval(instance));
         if (!s.initialized) {
             s.initialized = true;
             s.previous = selected;
@@ -75,13 +82,13 @@ public final class BlendPosesByIntNode extends AnimNode {
         } else if (selected != s.current) {
             s.previous = s.current;
             s.current = selected;
-            s.alpha = blendTime <= 0f ? 1f : 0f;
+            s.alpha = fade <= 0f ? 1f : 0f;
             if (resetOnActivation) {
                 poses[selected].initializeSubtree(instance);
             }
         }
         if (s.alpha < 1f) {
-            s.alpha = blendTime <= 0f ? 1f : Math.min(1f, s.alpha + dt / blendTime);
+            s.alpha = fade <= 0f ? 1f : Math.min(1f, s.alpha + dt / fade);
         }
         float wCurrent = weight * s.alpha;
         float wPrevious = weight * (1f - s.alpha);

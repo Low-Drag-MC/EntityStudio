@@ -16,16 +16,26 @@ public final class BlendPosesByBoolNode extends AnimNode {
     private final AnimNode truePose;
     private final AnimNode falsePose;
     private final ValuePin active;
-    private final float blendTime;
+    /**
+     * How long the fade takes — a {@link ValuePin} so the setting can be promoted to a pin and
+     * driven, which is the only way a wire into it is ever read. Clamped at zero on evaluation:
+     * a negative blend time is a divide-by-nothing, and the graph may hand one over.
+     */
+    private final ValuePin blendTime;
     private final boolean resetOnActivation;
 
     public BlendPosesByBoolNode(AnimNode truePose, AnimNode falsePose, ValuePin active,
                                 float blendTime, boolean resetOnActivation, int stateSlot) {
+        this(truePose, falsePose, active, ValuePin.constant(blendTime), resetOnActivation, stateSlot);
+    }
+
+    public BlendPosesByBoolNode(AnimNode truePose, AnimNode falsePose, ValuePin active,
+                                ValuePin blendTime, boolean resetOnActivation, int stateSlot) {
         super(stateSlot);
         this.truePose = truePose;
         this.falsePose = falsePose;
         this.active = active;
-        this.blendTime = Math.max(0f, blendTime);
+        this.blendTime = blendTime;
         this.resetOnActivation = resetOnActivation;
     }
 
@@ -70,12 +80,13 @@ public final class BlendPosesByBoolNode extends AnimNode {
             }
         }
         float target = isActive ? 1f : 0f;
-        if (blendTime <= 0f) {
+        float fade = Math.max(0f, blendTime.eval(instance));
+        if (fade <= 0f) {
             s.alpha = target;
         } else if (s.alpha < target) {
-            s.alpha = Math.min(target, s.alpha + dt / blendTime);
+            s.alpha = Math.min(target, s.alpha + dt / fade);
         } else if (s.alpha > target) {
-            s.alpha = Math.max(target, s.alpha - dt / blendTime);
+            s.alpha = Math.max(target, s.alpha - dt / fade);
         }
         float wTrue = weight * s.alpha;
         float wFalse = weight * (1f - s.alpha);

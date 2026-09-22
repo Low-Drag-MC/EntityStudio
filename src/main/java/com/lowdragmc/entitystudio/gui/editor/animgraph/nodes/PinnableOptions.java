@@ -4,7 +4,9 @@ import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -67,6 +69,27 @@ public final class PinnableOptions {
                         IConfigurable.create(group -> buildRow(group, id, value, fallback, editor)))
                 .showInInspectorOnly()
                 .build();
+    }
+
+    /**
+     * A number an author may promote to a pin — the common case, so it is one call.
+     *
+     * <p>⚠️ Every one of these must be read by the compiler through {@code pinnableValuePin}, not
+     * through {@code floatOption}: a setting that grows a port whose wire nothing reads is worse
+     * than a setting that could not be promoted at all.
+     */
+    public static void defineFloat(IOptionDefinitionContext context, String id, float fallback,
+                                   Component displayName) {
+        define(context, id, TypeHandles.FLOAT, fallback, Codec.FLOAT, displayName,
+                (get, set) -> IConfigurable.create(group -> group.addConfigurator(
+                        new NumberConfigurator(displayName.getString(), get::get,
+                                v -> set.accept(v.floatValue()), fallback, true))));
+    }
+
+    /** The port a pinned number turns into. Call beside the node's own ports. */
+    public static void defineFloatPort(IPortDefinitionContext context, AnimEditorNode node,
+                                       String id, float fallback, Component displayName) {
+        definePort(context, node, id, TypeHandles.FLOAT, fallback, displayName);
     }
 
     /**
