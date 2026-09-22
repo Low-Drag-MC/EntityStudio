@@ -189,4 +189,27 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     public CompoundTag blueprintEventGraph(String ref) {
         return null;
     }
+
+    /**
+     * ⚠️⚠️⚠️ <b>The server reads this one too, and it is the only side that has to.</b> Everything
+     * else about a blueprint is a picture — the server draws nothing, so it reads neither the pose
+     * graph nor the Event Graph above. This segment is not a picture: it is the list of variables
+     * the author ticked <b>Replicate</b> on, and deciding what goes on the wire is the server's job
+     * by definition. Left unimplemented it answered null for every blueprint, and the ticks worked
+     * only in a single-player editor — which nothing in a single-player editor could ever show.
+     *
+     * <p>⚠️ It reads the asset file's {@code exposed} list and never its node models, the same thing
+     * that makes {@code moveGraph} above possible here: no editor classes, no graph toolkit.
+     */
+    @Nullable
+    @Override
+    public net.minecraft.nbt.ListTag blueprintExposedVariables(String ref) {
+        return blueprintExposed.get(ref);
+    }
+
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<net.minecraft.nbt.ListTag>
+            blueprintExposed = new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>(
+                    com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.ASSET_TYPE,
+                    tag -> tag.get(com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
+                            .SEGMENT) instanceof net.minecraft.nbt.ListTag list ? list : null);
 }

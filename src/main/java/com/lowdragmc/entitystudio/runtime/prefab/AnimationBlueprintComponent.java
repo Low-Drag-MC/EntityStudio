@@ -229,6 +229,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /** The blueprint {@link #exposedCache} was read for — see {@link #exposedVariables()}. */
     @Nullable
     private transient String exposedFor;
+    /** The projection {@link #exposedCache} was built from, so an edited blueprint is noticed. */
+    @Nullable
+    private transient ListTag exposedTag;
+    /** Ticks until the projection is read off disk again — see {@link #exposedVariables()}. */
+    private transient int exposedRecheck;
+    private static final int EXPOSED_RECHECK_TICKS = 60;
     @Nullable
     private transient List<VariableDeclarationModelBase> exposedCache;
     /**
@@ -1039,13 +1045,26 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     public List<VariableDeclarationModelBase> exposedVariables() {
         String ref = effectiveBlueprintRef();
-        if (!ref.equals(exposedFor)) {
+        // ⚠️⚠️⚠️ <b>The lookup itself is not free and this runs on the server's tick.</b>
+        // {@code AssetFile.Cache} keys on the file's modification time, so every call is a stat
+        // syscall — once per tick per entity once the server started asking. Measured: it was enough
+        // to make es_mp_dodge's "the server never had to correct the driver" go red, which is a
+        // movement correction caused by an animation lookup. So the answer is reused for a while and
+        // re-read on the same cadence the blueprint's own asset check uses.
+        if (ref.equals(exposedFor) && --exposedRecheck > 0) {
+            return exposedCache == null ? List.of() : exposedCache;
+        }
+        exposedRecheck = EXPOSED_RECHECK_TICKS;
+        ListTag tag = ref.isEmpty() ? null : assets().blueprintExposedVariables(ref);
+        // ⚠️⚠️⚠️ Keyed on the TAG as well as the ref, and the ref alone was a bug an author hits on
+        // their first edit: add a variable to a blueprint, save it, and the ref has not changed — so
+        // a cache that only watches the ref never notices, and the component goes on offering the
+        // rows the blueprint had when it was first looked at. The new variable simply does not
+        // appear, which reads as "the override layer does not work".
+        if (!ref.equals(exposedFor) || !java.util.Objects.equals(tag, exposedTag)) {
             exposedFor = ref;
-            ListTag tag = ref.isEmpty() ? null : assets().blueprintExposedVariables(ref);
+            exposedTag = tag == null ? null : tag.copy();
             exposedCache = tag == null ? List.of() : ExposedVariables.read(tag);
-            // ⚠️ Null through, not an empty set. A blueprint with no projection is one saved before
-            // the replicate tick existed, and it has to keep sending what it sent then — see
-            // AnimContext#setReplicated.
             vars.setReplicated(ExposedVariables.replicatedNames(tag));
         }
         return exposedCache == null ? List.of() : exposedCache;
@@ -1711,6 +1730,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     private void resolve() {
+        // ⚠️⚠️⚠️ <b>Which variables replicate is settled HERE, before any of the branches below.</b>
+        // It used to be settled inside rebuild(), and rebuild() is only one of the ways a component
+        // arrives at a working blueprint — a side that builds no graph takes a different one. The
+        // side that builds no graph is the SERVER, and the server is the only side whose answer to
+        // this question matters, because it is the one doing the sending. Every branch below returns
+        // early somewhere; this line is above all of them on purpose.
+        //
+        // ⚠️ Cheap after the first call: the lookup is a cached file read keyed on the blueprint
+        // reference, and the set is only rebuilt when the projection's bytes actually change.
+        exposedVariables();
         if (liveIr != null) {
             if (rebuildRequested) {
                 rebuildRequested = false;
@@ -1816,7 +1845,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // blueprint had before the author edited them: stale override rows, and stale replicate
         // flags, with nothing to suggest the editor was out of date.
         exposedFor = null;
+        exposedTag = null;
         exposedCache = null;
+        exposedRecheck = 0;   // a rebuild is exactly when the cadence above must not be waited out
+        // ⚠️⚠️⚠️ <b>Read back immediately, and here rather than anywhere downstream.</b> Reading the
+        // projection is what tells the context which variables the author ticked to replicate, and
+        // for a long time the only thing that did it was applyVariableOverrides — which returns
+        // early when a component has no overrides, and is not reached at all on a side that builds
+        // no graph instance. A SERVER is both of those. It went unnoticed because an untold context
+        // used to fall back to "every number goes"; with that fallback removed the same gap means
+        // the server ticks the box and sends nothing, and the only witness is a second client.
+        // es_mp_sword is exactly that witness: 'B' waits ten seconds for a blade that is out on
+        // everybody else's screen. Every early return below is past this line on purpose.
+        exposedVariables();
         if (owner == null) {
             dropAnimator();
             return;
@@ -2576,6 +2617,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Override
     public void updateTick(float deltaSeconds) {
         tickMontages(deltaSeconds);
+        // ⚠️⚠️⚠️ <b>This is how the SERVER learns which variables replicate, and it needs its own
+        // way.</b> Everywhere else the projection is read off the back of resolving a blueprint —
+        // and {@code resolve()} is driven by the client's animator, which a server does not have.
+        // So a server held an empty set for ever and sent nothing, while the value sat in its
+        // context and every client computed a default. It was invisible until the "untold means
+        // every number goes" fallback was removed, and then visible only to a SECOND client:
+        // es_mp_sword's watcher reads Armed = 0 while the driver reads 1.
+        //
+        // ⚠️ Cheap: the lookup is a cached file read keyed on the blueprint reference and the set is
+        // rebuilt only when the projection's bytes change.
+        exposedVariables();
         int version = vars.version();
         if (version != publishedVars) {
             publishedVars = version;
