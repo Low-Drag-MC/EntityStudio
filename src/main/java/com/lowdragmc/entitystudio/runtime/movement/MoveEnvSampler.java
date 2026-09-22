@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
@@ -213,7 +213,7 @@ public final class MoveEnvSampler {
         env.swimSpeedFactor = shed <= 1e-4f ? 1f : (1f - WATER_RETENTION) / shed;
     }
 
-    public static void sample(Entity entity, MoveEnv env, MoveSettings settings) {
+    public static void sample(Entity entity, MoveEnv env, SharedSettings settings) {
         env.reset();
 
         BlockPos below = BlockPos.containing(entity.getX(),

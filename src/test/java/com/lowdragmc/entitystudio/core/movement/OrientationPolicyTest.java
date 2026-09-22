@@ -16,10 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class OrientationPolicyTest {
 
-    private static MoveSettings settings(boolean turnBody, boolean maintain) {
-        MoveSettings settings = new MoveSettings();
-        settings.turnBody = turnBody;
-        settings.maintainLastOrientation = maintain;
+    private static SharedSettings settings(boolean turnBody, boolean maintain) {
+        SharedSettings settings = SharedSettings.defaults();
+        settings.common().turnBody = turnBody;
+        settings.common().maintainLastOrientation = maintain;
         return settings;
     }
 
@@ -50,7 +50,7 @@ class OrientationPolicyTest {
     @Test
     void toMovementFacesThePush() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(true, true);
+        SharedSettings settings = settings(true, true);
 
         MoveIntentBuilder forward = asking(0f, 1f, 0f);
         policy.apply(forward, settings);
@@ -77,7 +77,7 @@ class OrientationPolicyTest {
     @Test
     void releasingTheStickKeepsTheLastDirectionAsked() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(true, true);
+        SharedSettings settings = settings(true, true);
 
         MoveIntentBuilder pressed = asking(0f, -1f, 0f);
         policy.apply(pressed, settings);
@@ -94,7 +94,7 @@ class OrientationPolicyTest {
     @Test
     void withoutTheSettingReleasingTheStickDropsTheFacing() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(true, false);
+        SharedSettings settings = settings(true, false);
 
         policy.apply(asking(0f, -1f, 0f), settings);
         MoveIntentBuilder released = asking(0f, 0f, 0f);
@@ -106,7 +106,7 @@ class OrientationPolicyTest {
      * <b>Facing the camera is this class's job again</b> — Unreal's second branch, restored.
      *
      * <p>It used to be folded into a leash angle of zero, applied afterwards in the solver. The
-     * fold is gone (see {@link MoveSettings#orientToMovement}), so the two behaviours are now two
+     * fold is gone (see {@link SharedSettings#orientToMovement}), so the two behaviours are now two
      * answers from this one method, which is where {@code AMoverExamplesCharacter::ProduceInput}
      * puts them.
      *
@@ -116,8 +116,8 @@ class OrientationPolicyTest {
      */
     @Test
     void theFlagChoosesBetweenFacingTheTravelAndFacingTheCamera() {
-        MoveSettings toMovement = settings(true, true);
-        toMovement.orientToMovement = true;
+        SharedSettings toMovement = settings(true, true);
+        toMovement.common().orientToMovement = true;
         MoveIntentBuilder going = new MoveIntentBuilder();
         going.reset(0f, 0f);
         going.look(75f, 0f);
@@ -128,8 +128,8 @@ class OrientationPolicyTest {
         assertEquals(-15f, orientation(going), 1e-3f,
                 "left of a look direction of 75 is 75 - 90: the direction of travel");
 
-        MoveSettings toCamera = settings(true, true);
-        toCamera.orientToMovement = false;
+        SharedSettings toCamera = settings(true, true);
+        toCamera.common().orientToMovement = false;
         MoveIntentBuilder looking = new MoveIntentBuilder();
         looking.reset(0f, 0f);
         looking.look(75f, 0f);
@@ -150,8 +150,8 @@ class OrientationPolicyTest {
      */
     @Test
     void facingTheCameraFallsBackToTheTravelWhenNobodyIsLooking() {
-        MoveSettings toCamera = settings(true, true);
-        toCamera.orientToMovement = false;
+        SharedSettings toCamera = settings(true, true);
+        toCamera.common().orientToMovement = false;
 
         MoveIntentBuilder mob = new MoveIntentBuilder();
         mob.reset(0f, 0f);          // no look() call: MoveFlags.LOOK stays clear
@@ -172,7 +172,7 @@ class OrientationPolicyTest {
     @Test
     void aProducersOwnDecisionSurvivesThePolicy() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(true, true);
+        SharedSettings settings = settings(true, true);
 
         MoveIntentBuilder aimed = asking(0f, 1f, 0f);
         aimed.orientTo(123f);
@@ -190,7 +190,7 @@ class OrientationPolicyTest {
     @Test
     void forgettingDropsTheHeldDirection() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(true, true);
+        SharedSettings settings = settings(true, true);
 
         policy.apply(asking(0f, -1f, 0f), settings);
         policy.forget();

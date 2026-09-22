@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -209,7 +209,7 @@ public final class VanillaMovementGameTest {
         StudioEntity inTheOpen = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(7, 5, 1));
 
         MoveEnv env = new MoveEnv();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
 
         MoveEnvSampler.sample(onLadder, env, settings);
         assertTrue(helper, "a ladder is climbable", env.climbable);
@@ -374,7 +374,7 @@ public final class VanillaMovementGameTest {
         }
 
         assertEq(helper, "the control walks at its authored speed",
-                plainMover.settings().maxWalkSpeed, plainMover.horizontalSpeed(), 0.1f);
+                plainMover.settings().common().maxSpeed, plainMover.horizontalSpeed(), 0.1f);
         // Swiftness I is +20% on the attribute
         assertEq(helper, "and the potion is worth a fifth more",
                 plainMover.horizontalSpeed() * 1.2f, hastedMover.horizontalSpeed(), 0.15f);
@@ -416,7 +416,7 @@ public final class VanillaMovementGameTest {
         assertEq(helper, "the sprint is the mode's multiplier and not vanilla's on top of it",
                 mover.maxSpeed(), mover.horizontalSpeed(), 0.15f);
         assertTrue(helper, "which is well short of 1.69x the walk, got " + mover.horizontalSpeed(),
-                mover.horizontalSpeed() < mover.settings().maxWalkSpeed * 1.6f);
+                mover.horizontalSpeed() < mover.settings().common().maxSpeed * 1.6f);
         helper.succeed();
     }
 

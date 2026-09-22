@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
@@ -208,7 +208,7 @@ public final class LayeredMoveGroup {
      * @return the mix mode of the combination, or null when nothing contributed
      */
     public MoveMixMode generate(MoveState state, MoveInput input, MoveEnv env,
-                                MoveSettings settings, ProposedMove out) {
+                                SharedSettings settings, ProposedMove out) {
         LayeredMove.Context context = contextOf(state, env, settings);
         flush(state, input, env, settings, context);
         if (moves.isEmpty()) {
@@ -292,7 +292,7 @@ public final class LayeredMoveGroup {
                 out.angularRoll += scratch.angularRoll;
                 out.hasAngularVelocity = true;
                 // ⚠️ Carried, because it decides what the SECOND mixing step does with the result
-                // (MoveSettings.allowTurnDuringRootMotion). Dropping it here leaves a flag that
+                // (SharedSettings.allowTurnDuringRootMotion). Dropping it here leaves a flag that
                 // works in a unit test of the solver and never once fires in a world.
                 out.angularIsRootMotion |= scratch.angularIsRootMotion;
             }
@@ -356,7 +356,7 @@ public final class LayeredMoveGroup {
      * <p>Rebuilt only when one of the three changes identity — once per mover in practice rather
      * than once per tick, for the reason the scratch buffers above exist.
      */
-    private LayeredMove.Context contextOf(MoveState state, MoveEnv env, MoveSettings settings) {
+    private LayeredMove.Context contextOf(MoveState state, MoveEnv env, SharedSettings settings) {
         if (context == null || contextState != state || contextEnv != env
                 || contextSettings != settings) {
             contextState = state;
@@ -374,7 +374,7 @@ public final class LayeredMoveGroup {
                 }
 
                 @Override
-                public MoveSettings settings() {
+                public SharedSettings settings() {
                     return contextSettings;
                 }
             };
@@ -385,7 +385,7 @@ public final class LayeredMoveGroup {
     private LayeredMove.Context context;
     private MoveState contextState;
     private MoveEnv contextEnv;
-    private MoveSettings contextSettings;
+    private SharedSettings contextSettings;
 
     private boolean winsOverride(LayeredMove move) {
         if (move.priority > highestPriority) {
@@ -443,7 +443,7 @@ public final class LayeredMoveGroup {
      * did not collect its {@link FinishVelocity}, so a <b>cut</b> montage left the body coasting on
      * the clip's last velocity. See {@link #queued}.
      */
-    private void flush(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    private void flush(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                        LayeredMove.Context context) {
         moves.removeIf(move -> {
             // ⚠️ With the frame, not without: a move whose ending is a rule rather than a duration

@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.transitions;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -31,7 +31,7 @@ public class EnterGlideTransition implements MoveTransition {
 
     @Nullable
     @Override
-    public String evaluate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings) {
+    public String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
         return env.gliding ? MovementModes.GLIDING : null;
     }
 }

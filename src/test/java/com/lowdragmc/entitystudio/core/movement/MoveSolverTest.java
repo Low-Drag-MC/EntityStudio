@@ -147,7 +147,7 @@ class MoveSolverTest {
         world.hasFloor = false;                       // stepped off the ledge
         MoveState state = new MoveState();
         state.modeId = MovementModes.FALLING;
-        MoveSettings settings = new MoveSettings();
+        SharedSettings settings = SharedSettings.defaults();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         ModeTable modes = humanoid();
 
@@ -182,7 +182,7 @@ class MoveSolverTest {
         world.hasFloor = false;
         MoveState state = new MoveState();
         state.modeId = MovementModes.FALLING;
-        MoveSettings settings = new MoveSettings();
+        SharedSettings settings = SharedSettings.defaults();
         ModeTable modes = humanoid();
         // one tick long, and it settles at zero when it ends — a montage's root motion move
         LinearVelocityMove carry = LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 0f,
@@ -223,7 +223,7 @@ class MoveSolverTest {
     @Test
     void sameInputsProduceTheSameState() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
 
         MoveState a = grounded();
         MoveState b = grounded();
@@ -252,7 +252,7 @@ class MoveSolverTest {
     @Test
     void rollbackAndReplayReproducesTheSameState() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
         List<MoveInput> inputs = new ArrayList<>();
         for (int tick = 0; tick < 12; tick++) {
             MoveInput input = forward(tick < 6 ? 1f : 0.25f);
@@ -295,7 +295,7 @@ class MoveSolverTest {
     @Test
     void displacementScalesWithTicks() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
 
         float twenty = travel(modes, settings, 20);
         float forty = travel(modes, settings, 40);
@@ -303,7 +303,7 @@ class MoveSolverTest {
                 "40 ticks should travel about twice as far as 20, got " + twenty + " -> " + forty);
     }
 
-    private static float travel(ModeTable modes, MoveSettings settings, int ticks) {
+    private static float travel(ModeTable modes, SharedSettings settings, int ticks) {
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
@@ -320,7 +320,7 @@ class MoveSolverTest {
     @Test
     void walkingAcceleratesTowardMaxSpeedAndStops() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
@@ -328,7 +328,7 @@ class MoveSolverTest {
         for (int i = 0; i < 40; i++) {
             MoveSolver.step(state, forward(1f), new MoveEnv(), settings, modes, world, scratch);
         }
-        assertEquals(settings.maxWalkSpeed, state.horizontalSpeed(), 0.05f,
+        assertEquals(settings.common().maxSpeed, state.horizontalSpeed(), 0.05f,
                 "should have reached walk speed");
 
         for (int i = 0; i < 40; i++) {
@@ -342,7 +342,7 @@ class MoveSolverTest {
     @Test
     void turningKeepsSpeed() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
@@ -370,7 +370,7 @@ class MoveSolverTest {
         FlatWorld world = new FlatWorld();
         world.hasFloor = false;   // the floor is gone this tick
 
-        MoveSolver.step(state, forward(1f), new MoveEnv(), MoveSettings.defaults(), modes, world,
+        MoveSolver.step(state, forward(1f), new MoveEnv(), SharedSettings.defaults(), modes, world,
                 scratch);
 
         assertEquals(MovementModes.FALLING, state.modeId, "should have switched to falling");
@@ -380,7 +380,7 @@ class MoveSolverTest {
     @Test
     void landingReturnsToWalkingAndClearsTheJumpCount() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
         MoveState state = new MoveState();
         state.modeId = MovementModes.FALLING;
         state.block(CharacterMoveBlock.TYPE).jumpCount = 1;
@@ -406,7 +406,7 @@ class MoveSolverTest {
         FlatWorld world = new FlatWorld();
 
         MoveInput jump = forward(0f).set(MoveFlags.JUMP, true);
-        MoveSolver.step(state, jump, new MoveEnv(), MoveSettings.defaults(), modes, world, scratch);
+        MoveSolver.step(state, jump, new MoveEnv(), SharedSettings.defaults(), modes, world, scratch);
 
         assertEquals(1, legs(state).jumpCount);
         assertFalse(legs(state).grounded);
@@ -423,7 +423,7 @@ class MoveSolverTest {
     @Test
     void aSecondJumpInTheAirIsRefused() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
@@ -447,8 +447,8 @@ class MoveSolverTest {
     @Test
     void aRaisedJumpBudgetAllowsASecondJump() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
-        settings.maxJumps = 2;
+        SharedSettings settings = SharedSettings.defaults();
+        settings.common().maxJumps = 2;
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
@@ -479,7 +479,7 @@ class MoveSolverTest {
     @Test
     void hittingAWallZeroesTheHorizontalVelocity() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
@@ -508,7 +508,7 @@ class MoveSolverTest {
     @Test
     void slidingAlongAWallKeepsTheSpeedThatGotThrough() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
@@ -540,7 +540,7 @@ class MoveSolverTest {
     @Test
     void fallingIntoAWallAlsoKeepsOnlyWhatGotThrough() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
         MoveState state = new MoveState();
         state.modeId = MovementModes.FALLING;
         state.velocity.set(3f, 0f, 3f);
@@ -598,7 +598,7 @@ class MoveSolverTest {
         world.ceiling = 0.05f;   // barely any headroom
 
         MoveInput jump = forward(0f).set(MoveFlags.JUMP, true);
-        MoveSolver.step(state, jump, new MoveEnv(), MoveSettings.defaults(), modes, world, scratch);
+        MoveSolver.step(state, jump, new MoveEnv(), SharedSettings.defaults(), modes, world, scratch);
 
         assertEquals(1, legs(state).jumpCount, "the jump is still spent");
         assertEquals(0f, state.velocity.y, 1e-4f,
@@ -685,7 +685,7 @@ class MoveSolverTest {
 
             @Override
             public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                     MoveSettings settings, ProposedMove out) {
+                                     SharedSettings settings, ProposedMove out) {
                 out.velocity.set(input.intent).mul(12f);
                 out.velocity.y = -1f;   // a slow sink
                 out.delta.set(out.velocity).mul(input.dt);
@@ -693,7 +693,7 @@ class MoveSolverTest {
 
             @Override
             public void simulate(MoveState state, MoveInput input, MoveEnv env,
-                                 MoveSettings settings, ProposedMove proposed,
+                                 SharedSettings settings, ProposedMove proposed,
                                  MoveExecutor executor, MoveExecutor.SweepResult scratch) {
                 scratch.reset();
                 executor.sweep(proposed.delta, scratch);
@@ -713,7 +713,7 @@ class MoveSolverTest {
         world.y = 10f;
 
         MoveInput input = forward(1f);
-        MoveSolver.step(state, input, new MoveEnv(), MoveSettings.defaults(), dragon, world, scratch);
+        MoveSolver.step(state, input, new MoveEnv(), SharedSettings.defaults(), dragon, world, scratch);
 
         assertEquals(glide, state.modeId);
         assertEquals(12f, state.velocity.z, 1e-4f, "the custom mode decided the velocity");
@@ -776,7 +776,7 @@ class MoveSolverTest {
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
 
         // the assertion is that this returns at all
-        MoveSolver.step(state, forward(1f), new MoveEnv(), MoveSettings.defaults(), table,
+        MoveSolver.step(state, forward(1f), new MoveEnv(), SharedSettings.defaults(), table,
                 new FlatWorld(), scratch);
         assertTrue(state.modeId.equals(MovementModes.WALKING) || state.modeId.equals(pong));
     }
@@ -785,11 +785,11 @@ class MoveSolverTest {
     private record BouncingMode(String id, String other) implements MovementMode {
         @Override
         public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 MoveSettings settings, ProposedMove out) {
+                                 SharedSettings settings, ProposedMove out) {
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove proposed, MoveExecutor executor,
                              MoveExecutor.SweepResult scratch) {
             proposed.requestMode(other, input.dt);
@@ -803,7 +803,7 @@ class MoveSolverTest {
         state.modeId = "somebody_elses:mode";
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
 
-        MoveSolver.step(state, forward(1f), new MoveEnv(), MoveSettings.defaults(), humanoid(),
+        MoveSolver.step(state, forward(1f), new MoveEnv(), SharedSettings.defaults(), humanoid(),
                 new FlatWorld(), scratch);
 
         assertEquals("somebody_elses:mode", state.modeId);
@@ -816,7 +816,7 @@ class MoveSolverTest {
     @Test
     void groundFrictionChangesHowFastSpeedIsReached() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
 
         MoveEnv ice = new MoveEnv();
         ice.groundFriction = 0.98f;
@@ -826,7 +826,7 @@ class MoveSolverTest {
                 "ordinary ground should build speed faster than ice");
     }
 
-    private static float speedAfter(ModeTable modes, MoveSettings settings, MoveEnv env, int ticks) {
+    private static float speedAfter(ModeTable modes, SharedSettings settings, MoveEnv env, int ticks) {
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
@@ -840,7 +840,7 @@ class MoveSolverTest {
     @Test
     void intentMagnitudeIsHonouredBelowOneAndClampedAbove() {
         ModeTable modes = humanoid();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
 
         float half = terminalSpeed(modes, settings, 0.5f);
         float full = terminalSpeed(modes, settings, 1f);
@@ -850,7 +850,7 @@ class MoveSolverTest {
         assertEquals(full, over, 1e-4f, "beyond full deflection must clamp, not go faster");
     }
 
-    private static float terminalSpeed(ModeTable modes, MoveSettings settings, float magnitude) {
+    private static float terminalSpeed(ModeTable modes, SharedSettings settings, float magnitude) {
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();

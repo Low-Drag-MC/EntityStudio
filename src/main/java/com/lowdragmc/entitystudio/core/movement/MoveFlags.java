@@ -42,7 +42,7 @@ public final class MoveFlags {
      * <p><b>A flag rather than a null, because the field has no empty value.</b> The control
      * rotation falls back to the body's facing when nothing is steering, deliberately — an aim
      * offset computed as {@code controlYaw − bodyYaw} then comes out at zero, which is the truth for
-     * an unsteered mover. But {@link MoveSettings#orientToMovement} has to tell the two cases
+     * an unsteered mover. But {@link SharedSettings#orientToMovement} has to tell the two cases
      * apart: "face the camera" on a body whose camera is its own facing would forbid it from
      * turning at all, so an AI walker with no controller would be pinned wherever it was spawned —
      * which is why {@code OrientationPolicy} falls back to the direction of travel when this flag

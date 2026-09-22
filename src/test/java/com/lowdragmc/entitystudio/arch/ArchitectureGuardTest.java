@@ -39,7 +39,7 @@ class ArchitectureGuardTest {
      * inspector. Moving that package to {@code runtime} deleted all of it. <b>A guard that is not
      * scoped to the property it defends will be paid for by code that never threatened it.</b>
      *
-     * <p>The annotation exception below is the same argument at a smaller scale: {@code MoveSettings}
+     * <p>The annotation exception below is the same argument at a smaller scale: {@code SharedSettings}
      * and the modes carry numbers an author tunes, and the alternative is what this project already
      * had — a runtime component declaring the same five fields again and copying them across. An
      * annotation type has no behaviour, so it cannot make a replay diverge.

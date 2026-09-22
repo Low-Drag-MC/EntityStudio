@@ -2,13 +2,15 @@ package com.lowdragmc.entitystudio.core.movement.transitions;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * Deep enough fluid means swim — <b>whatever the mover was doing.</b>
@@ -27,26 +29,41 @@ public class EnterFluidTransition implements MoveTransition {
 
     public static final String ID = "es:enter_fluid";
 
-    /**
-     * Fluid overlapping the mover, in blocks, above which it swims.
-     *
-     * <p>Measured as {@code Entity.getFluidHeight}, so it is depth relative to the mover's own box
-     * rather than the depth of the pool: ankle-deep water on a tall creature and a full block on a
-     * short one are the same number, which is the behaviour anyone would expect and not the one a
-     * block-count would give.
-     */
-    @Configurable(name = "es.movement.swim_depth", tips = "es.movement.swim_depth.tips")
-    @ConfigNumber(range = {0, 3}, wheel = 0.05)
-    protected float swimDepth = 0.6f;
-
     @Override
     public String id() {
         return ID;
     }
 
+    /**
+     * ⭐ The depth it swims at lives with the <b>swimming</b> numbers, not here — Unreal keeps
+     * {@code SwimmingStartImmersionDepth} in its settings for the same reason. "Deep enough to
+     * swim" and "how I swim" are one feature, and an author raising one expects the other beside
+     * it. It is also why a transition declares settings at all
+     * ({@code MovementModeTransition.h:74-76}).
+     */
+    @Override
+    public List<MovementSettingsType<?>> sharedSettingsClasses() {
+        return List.of(CommonLegacySettings.TYPE, SwimmingSettings.TYPE);
+    }
+
+    /**
+     * ⚠️ Depth is measured as {@code Entity.getFluidHeight}, so it is relative to the mover's own
+     * box rather than the depth of the pool: ankle-deep water on a tall creature and a full block
+     * on a short one are the same number, which is the behaviour anyone would expect and not the
+     * one a block-count would give.
+     *
+     * <p>The mode it names comes from the settings too — Unreal's
+     * {@code SwimmingMovementModeName}. Naming {@code es:swimming} with a literal, as this did,
+     * makes the rule unusable by any mover that spells its swim differently.
+     */
     @Nullable
     @Override
-    public String evaluate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings) {
-        return env.fluidHeight >= swimDepth ? MovementModes.SWIMMING : null;
+    public String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
+        SwimmingSettings water = settings.get(SwimmingSettings.TYPE);
+        CommonLegacySettings common = settings.common();
+        if (water == null || common == null) {
+            return null;
+        }
+        return env.fluidHeight >= water.startImmersionDepth ? common.swimmingMovementMode : null;
     }
 }

@@ -163,7 +163,7 @@ public class FollowCameraComponent extends ESComponent {
      * disables it. A speed of zero already means "no lag"; the bool is a second way to say the same
      * thing and a second thing to get wrong.
      *
-     * <p>⚠️ This used to cite {@code MoveSettings.bodyLookLeash} as the same reasoning — one angle
+     * <p>⚠️ This used to cite {@code SharedSettings.bodyLookLeash} as the same reasoning — one angle
      * collapsing Unreal's two orientation bools. That collapse has since been undone: Unreal has no
      * leash, and {@code orientToMovement} is its flag, kept as a flag. The argument above stands on
      * its own; the precedent it claimed does not.

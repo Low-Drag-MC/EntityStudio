@@ -16,7 +16,7 @@ import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -44,7 +44,7 @@ class MontageRootMotionMoveTest {
     private final MoveState state = new MoveState();
     private final MoveInput input = new MoveInput();
     private final MoveEnv env = new MoveEnv();
-    private final MoveSettings settings = new MoveSettings();
+    private final SharedSettings settings = SharedSettings.defaults();
     private final ProposedMove out = new ProposedMove();
 
     /** A 1 s clip whose root travels {@code x} along +x, offered as root motion or not. */
@@ -179,7 +179,7 @@ class MontageRootMotionMoveTest {
         assertTrue(out.hasAngularVelocity, "this one really does turn");
         assertTrue(Math.abs(out.angularYaw) > 1f, "and by a real amount, got " + out.angularYaw);
         // ⚠️ And that the turn is an ANIMATION's. This move is the only thing that says so, and it
-        // is the one thing MoveSettings.allowTurnDuringRootMotion tests for — unmarked, the opt-in
+        // is the one thing SharedSettings.common().allowTurnDuringRootMotion tests for — unmarked, the opt-in
         // that lets a player keep steering during an attack would be about a kind of move that
         // never occurs, and would silently do nothing with every assertion above still green.
         assertTrue(out.angularIsRootMotion, "and it came out of a clip");
@@ -610,7 +610,7 @@ class MontageRootMotionMoveTest {
      * <p>A body told to face 90° away turns there at its turn rate — unless a montage is carrying
      * it, in which case the montage's own turn is what the mixer takes, and the facing does not
      * move. <b>This is the default</b>; the test below is the same thing with
-     * {@link MoveSettings#allowTurnDuringRootMotion} on.
+     * {@link SharedSettings#allowTurnDuringRootMotion} on.
      *
      * <p>⚠️ Against a <b>control body</b> rather than a threshold, and for the reason the test
      * above gives: "the yaw did not change" is also what a test that forgot to ask for a turn
@@ -646,7 +646,7 @@ class MontageRootMotionMoveTest {
 
     /**
      * ⭐⭐⭐ <b>And with the switch on, it does turn — while still being carried.</b>
-     * {@link MoveSettings#allowTurnDuringRootMotion}, Unreal's
+     * {@link SharedSettings#allowTurnDuringRootMotion}, Unreal's
      * {@code bAllowPhysicsRotationDuringAnimRootMotion}.
      *
      * <p>Both halves asserted, because either one alone is satisfied by a bug. A body that turns
@@ -666,7 +666,7 @@ class MontageRootMotionMoveTest {
         Montage asset = montage(lunge);
         env.assets = library(asset, lunge);
         ModeTable modes = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
-        settings.allowTurnDuringRootMotion = true;
+        settings.common().allowTurnDuringRootMotion = true;
 
         MoveState steered = new MoveState();
         steered.modeId = MovementModes.WALKING;

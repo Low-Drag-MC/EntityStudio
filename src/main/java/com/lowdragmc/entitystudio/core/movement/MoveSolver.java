@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import org.joml.Vector3f;
 
@@ -46,8 +48,19 @@ public final class MoveSolver {
      *
      * @param scratch reusable buffers, so a thousand movers do not allocate a thousand times
      */
-    public static void step(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public static void step(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                             ModeTable modes, MoveExecutor executor, Scratch scratch) {
+        // Resolved once rather than per slice: a lookup is an array read, but the two null checks
+        // that follow it are a rule, and a rule asked in four places is a rule that can disagree
+        // with itself.
+        //
+        // ⚠️ Null is not a fault — it is what a mover whose modes declared no shared numbers looks
+        // like, which is Unreal's FindSharedSettings returning nullptr. What it means here is that
+        // the solver has no opinion about turning or about planes, and the modes get on with it.
+        CommonLegacySettings common = settings.common();
+        PlanarConstraintSettings plane = settings.get(PlanarConstraintSettings.TYPE);
+        boolean constrained = plane != null && plane.constrainToPlane;
+
         float remaining = input.dt;
         int changes = 0;
         /** Whether this tick's based-movement carry has been spent — see where it is applied. */
@@ -125,10 +138,11 @@ public final class MoveSolver {
             // the leash anyway. "Something else owns the facing" has to mean the solver proposes no
             // turn at all, not that it asks for a turn of zero and lets a rule override it.
             float targetYaw = MovementUtils.desiredYaw(state, scratch.slice, settings);
-            TurnGenerator turning = settings.turnBody ? mode.turnGenerator() : null;
+            TurnGenerator turning = common != null && common.turnBody ? mode.turnGenerator() : null;
             if (turning == null) {
-                scratch.proposed.angularYaw = MovementUtils.turnToward(state.yaw, targetYaw,
-                        settings.turnRate, scratch.slice.dt);
+                scratch.proposed.angularYaw = common == null ? 0f
+                        : MovementUtils.turnToward(state.yaw, targetYaw, common.turningRate,
+                                scratch.slice.dt);
             } else {
                 // ⚠️ Pitch and roll targets are the body's own, so a generator that turns all three
                 // axes contributes nothing to the two nobody has an opinion about. Unreal passes a
@@ -154,7 +168,7 @@ public final class MoveSolver {
             }
             if (mix != null) {
                 merge(scratch.proposed, scratch.layered, mix, scratch.slice.dt,
-                        settings.allowTurnDuringRootMotion);
+                        common != null && common.allowTurnDuringRootMotion);
             }
             // And what a move that ENDED this tick asked to leave behind — after the merge, and
             // ⚠️ unconditionally, because the tick a move ends on is a tick where `mix` is usually
@@ -191,8 +205,8 @@ public final class MoveSolver {
             // ⚠️ AFTER everything that proposes motion, so a layered move, a mode and a finish
             // velocity are all constrained alike; a constraint applied before the merge would be
             // one any override could step straight out of.
-            if (settings.planarConstraint) {
-                constrainToPlane(state, scratch.proposed, settings);
+            if (constrained) {
+                constrainToPlane(state, scratch.proposed, plane);
             }
 
             mode.simulate(state, scratch.slice, env, settings, scratch.proposed, tracked,
@@ -225,7 +239,7 @@ public final class MoveSolver {
             // ⚠️⚠️⚠️ A second clamp used to sit here — the body/look leash, applied to the RESULT of
             // the turn rather than to its target, on the argument that a player spinning the camera
             // can leave the window faster than any rate could bring them back. It is gone with the
-            // leash itself (MoveSettings.orientToMovement says why), and its absence is the whole
+            // leash itself (SharedSettings.orientToMovement says why), and its absence is the whole
             // behavioural difference: the facing is now exactly what the turn generator produced,
             // and nothing reaches in afterwards to move it. Unreal has no such step — a turn there
             // is the angular velocity and nothing else.
@@ -277,12 +291,12 @@ public final class MoveSolver {
      * use — and spend all of it the instant the constraint was lifted.
      */
     private static void constrainToPlane(MoveState state, ProposedMove proposed,
-                                         MoveSettings settings) {
-        Vector3f normal = settings.planarConstraintNormal;
+                                         PlanarConstraintSettings plane) {
+        Vector3f normal = plane.planeConstraintNormal;
         MovementUtils.projectOntoPlane(proposed.velocity, normal);
         MovementUtils.projectOntoPlane(proposed.delta, normal);
         float off = MovementUtils.offPlane(state.locationX(), state.locationY(), state.locationZ(),
-                normal, settings.planarConstraintOffset);
+                normal, plane.planeConstraintOffset);
         if (off != 0f) {
             proposed.delta.x -= normal.x * off;
             proposed.delta.y -= normal.y * off;
@@ -309,7 +323,7 @@ public final class MoveSolver {
      * "swim" while swimming would burn the change budget every tick.
      */
     private static String transitionTo(MoveState state, MoveInput input, MoveEnv env,
-                                       MoveSettings settings, ModeTable modes) {
+                                       SharedSettings settings, ModeTable modes) {
         var transitions = modes.transitions();
         for (int i = 0; i < transitions.size(); i++) {   // indexed: no iterator, twenty times a second
             MoveTransition transition = transitions.get(i);
@@ -478,7 +492,7 @@ public final class MoveSolver {
          * a modifier needs no cleanup and why a rollback cannot leave one half-applied. See
          * {@code MovementModifier}.
          */
-        public final MoveSettings effective = new MoveSettings();
+        public final SharedSettings effective = new SharedSettings();
     }
 
     /**
@@ -492,7 +506,7 @@ public final class MoveSolver {
      * @return the settings the tick should use — {@code authored} itself when nothing is active,
      *         so the ordinary case costs one branch and no copy
      */
-    public static MoveSettings deriveSettings(MoveState state, float dt, MoveSettings authored,
+    public static SharedSettings deriveSettings(MoveState state, float dt, SharedSettings authored,
                                               Scratch scratch, MovementModifier.Context context) {
         if (state.modifiers.isEmpty()) {
             return authored;

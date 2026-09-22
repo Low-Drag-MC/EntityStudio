@@ -46,6 +46,12 @@ public class EntityStudio {
                     // one side would arrive as whatever kind sits at that index on the other. See
                     // InstantMoveEffects.bootstrap.
                     com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffects.bootstrap();
+                    // ⚠️ And the settings bundles. These do not replicate, so the hazard is not a
+                    // wire one — it is that a bundle registers by class-load, and a mover asked for
+                    // its settings before the class was touched would materialise nothing: an
+                    // Inspector missing a whole group and a prefab whose numbers silently do not
+                    // load. See MovementSettingsTypes.bootstrap.
+                    com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes.bootstrap();
                     // ⚠️ And the modifier channel. Same index-on-the-wire hazard again.
                     com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers.bootstrap();
                     // ⚠️ And a fourth. A named flag's BIT is decided by which names are registered,

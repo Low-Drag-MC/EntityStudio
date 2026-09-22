@@ -6,12 +6,15 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -24,7 +27,7 @@ import java.util.List;
  * On the ground and under its own power.
  *
  * <p>Its own numbers are the ones nothing else reads. Walk speed, acceleration and the jump budget
- * are shared ({@link MoveSettings}) because falling reads them too; a sprint multiplier is walking's
+ * are shared ({@link SharedSettings}) because falling reads them too; a sprint multiplier is walking's
  * alone. Subclassable — see {@link MovementMode}.
  */
 public class WalkingMode implements MovementMode {
@@ -55,28 +58,20 @@ public class WalkingMode implements MovementMode {
     @Nullable
     protected TurnGenerator turnGenerator;
 
-    /** Multiplier applied while sprinting. Vanilla is 1.3. */
-    @Configurable(name = "es.movement.sprint_multiplier",
-            tips = "es.movement.sprint_multiplier.tips")
-    @ConfigNumber(range = {0, 5}, wheel = 0.05)
-    protected float sprintMultiplier = 1.3f;
-
-    /** Multiplier applied while sneaking. Vanilla is ~0.3. */
-    @Configurable(name = "es.movement.sneak_multiplier",
-            tips = "es.movement.sneak_multiplier.tips")
-    @ConfigNumber(range = {0, 5}, wheel = 0.05)
-    protected float sneakMultiplier = 0.3f;
-
     /**
-     * Multiplier applied while prone. Vanilla has no equivalent — this is ours.
+     * The numbers this mode reads that are not its own — Unreal's {@code SharedSettingsClasses},
+     * which {@code UWalkingMode}'s constructor fills with exactly the first of these
+     * ({@code WalkingMode.cpp:22}).
      *
-     * <p>Slower than a sneak, which is what makes the stance worth having: an author who wants a
-     * crawl that reads as a crawl needs it distinctly below the crouch, and a number is the honest
-     * way to say how far.
+     * <p>⚠️ The stance multipliers were fields <b>here</b>, on the argument that a sprint
+     * multiplier is walking's alone. They are settings now, and the reason is the one this whole
+     * refactor is about: a number on a mode is a number a modifier cannot reach, so nothing could
+     * ever slow a sprint without also slowing the walk it is a multiple of.
      */
-    @Configurable(name = "es.movement.prone_multiplier", tips = "es.movement.prone_multiplier.tip")
-    @ConfigNumber(range = {0, 5}, wheel = 0.05)
-    protected float proneMultiplier = 0.15f;
+    @Override
+    public List<MovementSettingsType<?>> sharedSettingsClasses() {
+        return List.of(CommonLegacySettings.TYPE, StanceSettings.TYPE);
+    }
 
     /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
     @Override
@@ -134,27 +129,32 @@ public class WalkingMode implements MovementMode {
      * {@code GetMaxSpeed()} answers for the current state for the same reason
      * ({@code IsCrouching() ? MaxWalkSpeedCrouched : MaxWalkSpeed}).
      */
-    protected float stanceMultiplier(MoveState state) {
+    protected float stanceMultiplier(MoveState state, SharedSettings settings) {
+        StanceSettings stances = settings.get(StanceSettings.TYPE);
+        if (stances == null) {
+            return 1f;   // a mover whose author took the stance numbers away has one speed
+        }
         CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
         if (stance.prone) {
-            return proneMultiplier;
+            return stances.proneMultiplier;
         }
         if (stance.sprinting) {
-            return sprintMultiplier;
+            return stances.sprintMultiplier;
         }
         if (stance.crouching) {
-            return sneakMultiplier;
+            return stances.crouchMultiplier;
         }
         return 1f;
     }
 
     @Override
-    public float maxSpeed(MoveState state, MoveSettings settings) {
-        return settings.maxWalkSpeed * stanceMultiplier(state);
+    public float maxSpeed(MoveState state, SharedSettings settings) {
+        CommonLegacySettings common = settings.common();
+        return common == null ? 0f : common.maxSpeed * stanceMultiplier(state, settings);
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove out) {
         // out.delta is scratch until the last line of this method, where it becomes the answer.
         // Two `new Vector3f()` per mover per tick used to live here, which is exactly the allocation
@@ -173,7 +173,11 @@ public class WalkingMode implements MovementMode {
         // into "is it crouching / is it sprinting", and reading that rather than the flags means
         // there is one definition of each: the number this scales by and the boolean a watcher is
         // told and an animation graph blends on cannot drift apart.
-        float speed = settings.maxWalkSpeed * stanceMultiplier(state);
+        CommonLegacySettings common = settings.common();
+        if (common == null) {
+            return;   // declared above and not there: nothing shared says how fast this walks
+        }
+        float speed = common.maxSpeed * stanceMultiplier(state, settings);
         // The block underfoot, and the body's own attribute. speedFactor is where a potion of
         // Swiftness lands — vanilla scales the same walk by the same attribute, and before it was
         // read the attribute was sampled every tick and thrown away, so potions did nothing at all
@@ -199,12 +203,12 @@ public class WalkingMode implements MovementMode {
         out.velocity.set(state.velocity);
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
         MovementUtils.accelerateHorizontal(out.velocity, out.delta,
-                settings.acceleration * grip, settings.braking * grip,
-                settings.stopThreshold, input.dt);
+                common.acceleration * grip, common.deceleration * grip,
+                common.stopThreshold, input.dt);
 
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps) {
-            out.velocity.y = settings.jumpVelocity;
+        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < common.maxJumps) {
+            out.velocity.y = common.jumpUpwardsSpeed;
         } else {
             // a small downward bias, so the sweep keeps reporting ground contact on flat floors and
             // on the way down a slope, instead of the mover skipping into falling every few ticks
@@ -215,11 +219,13 @@ public class WalkingMode implements MovementMode {
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        boolean jumped = MovementUtils.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps;
+        CommonLegacySettings common = settings.common();
+        boolean jumped = common != null && MovementUtils.jumpPressed(input, legs)
+                && legs.jumpCount < common.maxJumps;
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);
@@ -240,7 +246,7 @@ public class WalkingMode implements MovementMode {
             legs.grounded = false;
             legs.airTicks = 0;
             legs.jumpWasHeld = true;   // this press is spent; holding must not buy a second jump
-            proposed.requestMode(MovementModes.FALLING, 0f);
+            proposed.requestMode(settings.airMode(), 0f);
             return;
         }
         legs.jumpWasHeld = input.has(MoveFlags.JUMP);
@@ -254,6 +260,6 @@ public class WalkingMode implements MovementMode {
         // walked off the edge: hand the rest of the tick to falling rather than hanging in the air
         // until the next one
         legs.grounded = false;
-        proposed.requestMode(MovementModes.FALLING, 0f);
+        proposed.requestMode(settings.airMode(), 0f);
     }
 }

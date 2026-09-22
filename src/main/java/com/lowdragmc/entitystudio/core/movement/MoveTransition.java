@@ -28,12 +28,24 @@ public interface MoveTransition {
     String id();
 
     /**
+     * <b>Which bundles of authored numbers this rule reads</b> — Unreal's
+     * {@code UBaseMovementModeTransition::SharedSettingsClasses} ({@code MovementModeTransition.h:74-76}).
+     *
+     * <p>A transition declares them on the same terms a mode does, and for the same reason: "you are
+     * deep enough to swim" and "this is how you swim" are one feature and one set of numbers, so the
+     * depth belongs beside the swim speed rather than on the rule that reads it.
+     */
+    default java.util.List<MovementSettingsType<?>> sharedSettingsClasses() {
+        return java.util.List.of();
+    }
+
+    /**
      * @return the mode this rule wants running instead, or null to leave the decision alone.
      *         Naming the mode already running, or one this mover's table does not have, is the same
      *         as null — a rule may be written once and used by movers that lack the destination.
      */
     @Nullable
-    String evaluate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings);
+    String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings);
 
     /** Called immediately before the switch this rule caused. */
     default void onTrigger(MoveState state, String from, String to) {

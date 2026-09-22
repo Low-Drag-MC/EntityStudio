@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.core.movement.turn;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -28,7 +28,7 @@ class TurnGeneratorTest {
     private final MoveInput input = new MoveInput();
     private final com.lowdragmc.entitystudio.core.movement.MoveEnv env =
             new com.lowdragmc.entitystudio.core.movement.MoveEnv();
-    private final MoveSettings settings = new MoveSettings();
+    private final SharedSettings settings = SharedSettings.defaults();
     private final ProposedMove proposed = new ProposedMove();
     private final Vector3f out = new Vector3f();
 
@@ -446,8 +446,8 @@ class TurnGeneratorTest {
         asked.controlYaw = 90f;
         asked.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
 
-        MoveSettings held = new MoveSettings();
-        held.turnBody = false;
+        SharedSettings held = SharedSettings.defaults();
+        held.common().turnBody = false;
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         for (int tick = 0; tick < 4; tick++) {
             MoveSolver.step(state, asked, env, held, modes, new OpenAir(), scratch);
@@ -457,7 +457,7 @@ class TurnGeneratorTest {
         // ⚠️ and the control: with it back on, the same setup really does drag the body
         MoveState free = new MoveState();
         free.modeId = MovementModes.WALKING;
-        MoveSettings turning = new MoveSettings();
+        SharedSettings turning = SharedSettings.defaults();
         MoveSolver.Scratch other = new MoveSolver.Scratch();
         MoveSolver.step(free, asked, env, turning, modes, new OpenAir(), other);
         assertNotEquals(0f, free.yaw, "or this proves nothing");

@@ -42,7 +42,7 @@ import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -307,7 +307,7 @@ public final class CharacterExample {
      * @param orientToMovement whether the body faces where it is going or where the camera is —
      *                      the decision that makes third-person feel, and an <b>authoring
      *                      decision</b> rather than anything derivable. See
-     *                      {@link MoveSettings#orientToMovement}. It is a parameter and not a rule
+     *                      {@link SharedSettings#orientToMovement}. It is a parameter and not a rule
      *                      about the clip set: what clips exist decides what the blend space
      *                      <i>can</i> be, and the author decides how the character should
      *                      <i>feel</i>. Those are two questions and an earlier version of this
@@ -1219,7 +1219,7 @@ public final class CharacterExample {
         // Whatever the caller asked for. It is authored data on the prefab from here on — an author
         // changes it in the Inspector like any other setting, and it is inert on a copy nobody is
         // steering, so the same file spawned as an NPC faces where it walks whatever this says.
-        mover.settings().orientToMovement = orientToMovement;
+        mover.settings().common().orientToMovement = orientToMovement;
         root.addComponent(mover);
         // What a person able to move it looks like: a script that says what the keys mean, and a
         // declaration of which key set is live while this prefab is on somebody. Two components,

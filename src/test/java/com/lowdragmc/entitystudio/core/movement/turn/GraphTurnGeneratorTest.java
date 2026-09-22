@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
@@ -70,7 +70,7 @@ class GraphTurnGeneratorTest {
     private final MoveState state = new MoveState();
     private final MoveInput input = new MoveInput();
     private final MoveEnv env = new MoveEnv();
-    private final MoveSettings settings = new MoveSettings();
+    private final SharedSettings settings = SharedSettings.defaults();
     private final ProposedMove proposed = new ProposedMove();
     private final Vector3f out = new Vector3f();
 

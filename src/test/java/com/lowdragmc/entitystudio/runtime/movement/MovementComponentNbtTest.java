@@ -7,7 +7,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.BeforeAll;
@@ -23,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A mover's authored numbers live in three places now, and all of them are new.
  *
- * <p>The shared ones are a sub-configurable {@code MoveSettings}; the per-mode and per-transition
+ * <p>The shared ones are a sub-configurable {@code SharedSettings}; the per-mode and per-transition
  * ones are written by {@code MovementComponent.serializeAdditionalNBT}, keyed by id, because both
  * hang off a table rather than off a field the annotation parser could find. None of these paths
  * existed before — every number used to be a plain field on {@code CharacterMovementComponent}
@@ -79,54 +81,82 @@ class MovementComponentNbtTest {
         assertNull(((WalkingMode) loaded.modes().get(MovementModes.WALKING)).turnGenerator());
     }
 
-    /** Walking's sprint multiplier is the mode's own — it has to travel under the mode's id. */
+    /**
+     * A mode's own numbers travel under the mode's id, and are loaded back into the mode.
+     *
+     * <p>Falling's air control, because after the settings refactor it is one of the few numbers
+     * still genuinely a mode's own: the speeds and the stance multipliers are settings bundles now,
+     * precisely so a modifier can reach them.
+     */
     @Test
-    void aModesOwnNumberSurvivesTheRoundTrip() {
+    void aModesOwnNumberIsWrittenUnderItsIdAndComesBack() {
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        CompoundTag tag = authored.serialize();
+        CompoundTag falling = modeTags(tag).getCompound(MovementModes.FALLING);
+        assertTrue(falling.contains("airControl"),
+                "a mode's numbers must be written under its id, got " + modeTags(tag));
+        falling.putFloat("airControl", 0.75f);
+
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(tag);
+
+        // ⚠️ Read back by serialising the LOADED mover, not by trusting the tag we edited: that is
+        // the difference between "the bytes said 0.75" and "the mode is holding 0.75".
+        assertEquals(0.75f, modeTags(loaded.serialize())
+                .getCompound(MovementModes.FALLING).getFloat("airControl"), 1e-4f);
+    }
+
+    /**
+     * ⭐ A settings bundle's numbers travel under the bundle's id, and changing one changes what the
+     * body does.
+     *
+     * <p>The sprint multiplier, which used to be a field on the walking mode. ⚠️ Sprinting is set
+     * on the state because {@code maxSpeed()} answers for the stance the body is actually in — as
+     * Unreal's does ({@code IsCrouching() ? MaxWalkSpeedCrouched : MaxWalkSpeed}). It used to apply
+     * the sprint multiplier whatever the stance, which made it a ceiling the mode could never
+     * reach; this test read that value and so was the last thing holding it.
+     */
+    @Test
+    void aSettingsBundlesNumberSurvivesTheRoundTripAndChangesTheSpeed() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
         authored.state().modeId = MovementModes.WALKING;
-        // ⚠️ Sprinting, because the number this test edits is the sprint multiplier and
-        // {@code maxSpeed()} answers for the stance the body is actually in — as Unreal's does
-        // ({@code IsCrouching() ? MaxWalkSpeedCrouched : MaxWalkSpeed}). It used to apply the
-        // sprint multiplier whatever the stance, which made it a ceiling the mode could never
-        // reach; this test read that value and so was the last thing holding it.
         authored.state().block(CharacterMoveBlock.TYPE).sprinting = true;
-        float before = authored.maxSpeed();   // maxWalkSpeed * sprintMultiplier
+        float before = authored.maxSpeed();   // maxSpeed * sprintMultiplier
 
         CompoundTag tag = authored.serialize();
-        CompoundTag walking = modeTags(tag).getCompound(MovementModes.WALKING);
-        assertTrue(walking.contains("sprintMultiplier"),
-                "a mode's numbers must be written under its id, got " + modeTags(tag));
-        walking.putFloat("sprintMultiplier", 4f);
+        CompoundTag stance = settingTags(tag).getCompound(StanceSettings.TYPE.id());
+        assertTrue(stance.contains("sprintMultiplier"),
+                "a bundle's numbers must be written under its type id, got " + settingTags(tag));
+        assertNull(modeTags(tag).get(StanceSettings.TYPE.id()),
+                "a bundle must not land in the modes map — the ids share no namespace");
+        stance.putFloat("sprintMultiplier", 4f);
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(tag);
         loaded.state().modeId = MovementModes.WALKING;
         loaded.state().block(CharacterMoveBlock.TYPE).sprinting = true;
 
-        assertNotEquals(before, loaded.maxSpeed(), 1e-4f, "editing the mode's number changed nothing");
-        assertEquals(authored.settings().maxWalkSpeed * 4f, loaded.maxSpeed(), 1e-3f);
+        assertNotEquals(before, loaded.maxSpeed(), 1e-4f, "editing the number changed nothing");
+        assertEquals(authored.settings().common().maxSpeed * 4f, loaded.maxSpeed(), 1e-3f);
     }
 
     /**
-     * A transition's numbers travel too, and in their own map.
+     * ⭐ A bundle a <b>transition</b> declared travels and changes the transition's decision.
      *
      * <p>Asserted by making the mover swim in a puddle it would have walked through: the authored
-     * threshold is the only thing that changed.
+     * threshold is the only thing that changed. That the depth reaches the fluid rule at all is the
+     * point of {@code MoveTransition.sharedSettingsClasses()} — the number lives beside the swim
+     * speed, which is the feature it belongs to, and the rule that reads it declared it.
      */
     @Test
-    void aTransitionsOwnNumberSurvivesTheRoundTripAndChangesTheDecision() {
+    void aBundleATransitionDeclaredChangesItsDecision() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
         CompoundTag tag = authored.serialize();
 
-        CompoundTag rule = tag.getCompound("_additional")
-                .getCompound(MovementComponent.TRANSITIONS_KEY)
-                .getCompound(EnterFluidTransition.ID);
-        assertTrue(rule.contains("swimDepth"),
-                "a transition's numbers must be written under its id, got "
-                        + tag.getCompound("_additional"));
-        assertNull(modeTags(tag).get(EnterFluidTransition.ID),
-                "a transition must not land in the modes map — the ids share no namespace");
-        rule.putFloat("swimDepth", 0.05f);
+        CompoundTag water = settingTags(tag).getCompound(SwimmingSettings.TYPE.id());
+        assertTrue(water.contains("startImmersionDepth"),
+                "the swim depth must travel, got " + tag.getCompound("_additional"));
+        water.putFloat("startImmersionDepth", 0.05f);
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(tag);
@@ -137,6 +167,24 @@ class MovementComponentNbtTest {
                 "the default threshold should have walked through it");
         assertEquals(MovementModes.SWIMMING, modeAfterATick(loaded, puddle),
                 "the authored threshold should have swum in it");
+    }
+
+    /**
+     * ⚠️ A bundle absent from the tag keeps its own defaults, on the same terms a mode does — this
+     * is what a file written before the bundle existed looks like.
+     */
+    @Test
+    void aBundleMissingFromTheTagKeepsItsDefaults() {
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        authored.settings().common().maxSpeed = 9.5f;
+        CompoundTag tag = authored.serialize();
+        settingTags(tag).remove(CommonLegacySettings.TYPE.id());
+
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(tag);
+
+        assertEquals(new CharacterMovementComponent().settings().common().maxSpeed,
+                loaded.settings().common().maxSpeed, 1e-4f);
     }
 
     /**
@@ -152,18 +200,18 @@ class MovementComponentNbtTest {
     @Test
     void theSharedSettingsSurviveTheRoundTrip() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
-        authored.settings().maxWalkSpeed = 9.5f;
-        authored.settings().orientToMovement = false;
-        authored.settings().turnBody = false;
+        authored.settings().common().maxSpeed = 9.5f;
+        authored.settings().common().orientToMovement = false;
+        authored.settings().common().turnBody = false;
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(authored.serialize());
 
-        assertEquals(9.5f, loaded.settings().maxWalkSpeed, 1e-4f);
-        assertFalse(loaded.settings().orientToMovement,
+        assertEquals(9.5f, loaded.settings().common().maxSpeed, 1e-4f);
+        assertFalse(loaded.settings().common().orientToMovement,
                 "a strafing character faces its camera, and must still after a round trip — the "
                         + "default is the other way, so a dropped field is a silent pirouette");
-        assertFalse(loaded.settings().turnBody);
+        assertFalse(loaded.settings().common().turnBody);
     }
 
     /**
@@ -189,6 +237,10 @@ class MovementComponentNbtTest {
 
     private static CompoundTag modeTags(CompoundTag componentTag) {
         return componentTag.getCompound("_additional").getCompound(MovementComponent.MODES_KEY);
+    }
+
+    private static CompoundTag settingTags(CompoundTag componentTag) {
+        return componentTag.getCompound("_additional").getCompound(MovementComponent.SETTINGS_KEY);
     }
 
     /**

@@ -12,7 +12,7 @@ import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
 import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MovePredictor;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveTrajectory;
@@ -25,7 +25,10 @@ import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
+import com.lowdragmc.entitystudio.core.movement.MovementSettings;
+import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
@@ -84,19 +87,26 @@ public abstract class MovementComponent extends ESComponent
     public static final String MODES_KEY = "modes";
     /** Where a transition's authored numbers live inside {@code _additional}. */
     public static final String TRANSITIONS_KEY = "transitions";
+    /**
+     * Where a shared settings bundle's authored numbers live inside {@code _additional}.
+     *
+     * <p>⚠️ Keyed by the settings type's id and never by position, for the reason the modes are:
+     * registration order differs between installations once a third mod adds a bundle, and a
+     * positional encoding would silently give one bundle another's numbers.
+     */
+    public static final String SETTINGS_KEY = "settings";
 
     /**
-     * The numbers more than one mode reads.
+     * <b>The bundles of authored numbers this mover carries</b> — Unreal's
+     * {@code UMoverComponent::SharedSettings} ({@code MoverComponent.h:915}).
      *
-     * <p>A sub-configurable rather than a set of fields mirrored onto this class: the mirror is what
-     * was here, and it silently disagreed with itself — {@code applySettings()} copied five
-     * component fields over whatever {@link #setSettings} had just installed, so a profile could not
-     * change a walk speed on a component that had ever been attached or deserialised. One
-     * declaration, in {@link MoveSettings}, annotated where it lives.
+     * <p>Not a field of its own to edit: which bundles exist is decided by the modes and
+     * transitions {@link #buildModes} put on the table, each declaring what it reads, plus
+     * {@link #sharedSettingsClasses()} for what belongs to the body rather than to any one way of
+     * moving. {@link #refreshSharedSettings()} materialises the union, which is Unreal's method of
+     * the same name ({@code MoverComponent.h:815-816}).
      */
-    @Configurable(name = "es.movement.settings", tips = "es.movement.settings.tips",
-            subConfigurable = true)
-    protected final MoveSettings settings = new MoveSettings();
+    protected final SharedSettings settings = new SharedSettings();
 
     protected final MoveState state = new MoveState();
     protected final MoveSolver.Scratch scratch = new MoveSolver.Scratch();
@@ -211,12 +221,60 @@ public abstract class MovementComponent extends ESComponent
         return state;
     }
 
-    public MoveSettings settings() {
+    /**
+     * This mover's authored numbers — Unreal's {@code FindSharedSettings}, one level up.
+     *
+     * <p>⚠️ Asks for the table first, because the table is what decides which bundles exist. A
+     * caller that reached for a walk speed on a freshly constructed component would otherwise be
+     * answered null, and "the settings are empty until something else happens to touch the modes"
+     * is not a rule anybody would guess.
+     */
+    public SharedSettings settings() {
+        modes();
         return settings;
     }
 
-    public void setSettings(MoveSettings settings) {
+    public void setSettings(SharedSettings settings) {
+        modes();
         this.settings.copyFrom(settings);
+    }
+
+    /**
+     * <b>Settings this mover carries because of what it <i>is</i>, not because of how it moves.</b>
+     *
+     * <p>Unreal gathers {@code SharedSettings} from modes and transitions only, and keeps the
+     * planar constraint as a plain field on the component with a setter. We cannot: a setter
+     * mutates the component, and a correction that rewinds past the call has nothing to put back.
+     * So the constraint is a bundle like any other and this is where the component declares it —
+     * which is also the seam a subclass extends to add its own.
+     */
+    protected List<MovementSettingsType<?>> sharedSettingsClasses() {
+        return List.of(PlanarConstraintSettings.TYPE);
+    }
+
+    /**
+     * <b>Materialises the union of what everything on this mover declared</b> — Unreal's
+     * {@code RefreshSharedSettings}.
+     *
+     * <p>⚠️ It <b>clears first</b>, so a bundle nothing declares any more is gone rather than
+     * lingering with numbers an author cannot see and the simulation still reads. Installing is
+     * idempotent, so a bundle that survives the refresh keeps what was set on it.
+     */
+    protected final void refreshSharedSettings() {
+        settings.clear();
+        for (MovementSettingsType<?> type : sharedSettingsClasses()) {
+            settings.install(type);
+        }
+        for (MovementMode mode : modes.all()) {
+            for (MovementSettingsType<?> type : mode.sharedSettingsClasses()) {
+                settings.install(type);
+            }
+        }
+        for (MoveTransition transition : modes.transitions()) {
+            for (MovementSettingsType<?> type : transition.sharedSettingsClasses()) {
+                settings.install(type);
+            }
+        }
     }
 
     /** Gives this mover something to move, and says it is its to move. */
@@ -618,6 +676,10 @@ public abstract class MovementComponent extends ESComponent
     protected final ModeTable modes() {
         if (modes == null) {
             modes = buildModes(new ModeTable());
+            // ⚠️ Here and nowhere else: the table is what says which settings exist, so the two are
+            // built in one step and cannot be out of step. Unreal calls RefreshSharedSettings from
+            // the same places for the same reason.
+            refreshSharedSettings();
         }
         if (state.modeId.isEmpty()) {
             state.modeId = modes.startingMode();
@@ -997,7 +1059,7 @@ public abstract class MovementComponent extends ESComponent
                 }
 
                 @Override
-                public MoveSettings settings() {
+                public SharedSettings settings() {
                     return settings;
                 }
             };
@@ -1199,7 +1261,11 @@ public abstract class MovementComponent extends ESComponent
     @Override
     public float maxSpeed() {
         var mode = modes().get(state.modeId);
-        return mode == null ? settings.maxWalkSpeed : mode.maxSpeed(state, settings);
+        if (mode != null) {
+            return mode.maxSpeed(state, settings);
+        }
+        var common = settings.common();
+        return common == null ? 0f : common.maxSpeed;
     }
 
     // ---- intent (Unreal's AddInputVector / ConsumeInputVector) ----
@@ -1857,7 +1923,7 @@ public abstract class MovementComponent extends ESComponent
      * <b>Whether the world may shove this body.</b> Fireworks, explosions, currents, other entities.
      *
      * <p>On, because a mover nobody has configured should behave like a Minecraft entity — the same
-     * default {@link MoveSettings} takes for its speeds. Off is for a body that is <i>not</i> a
+     * default {@link SharedSettings} takes for its speeds. Off is for a body that is <i>not</i> a
      * physical object in the world's sense: a lift, a cutscene rig, a boss that decides for itself
      * where it stands. It is the whole of the switch, deliberately, rather than a scale: "how much
      * is this pushed" already has an owner in vanilla ({@code KNOCKBACK_RESISTANCE} and
@@ -2710,7 +2776,7 @@ public abstract class MovementComponent extends ESComponent
         // ⚠️ After the instant effects and before the step. After, because an effect may have
         // forced a mode and a remap modifier is entitled to redirect the mode the tick actually
         // runs in; before, because the settings a tick uses must not change part-way through it.
-        MoveSettings effective = MoveSolver.deriveSettings(
+        SharedSettings effective = MoveSolver.deriveSettings(
                 state, input.dt, settings, scratch, modifierContext());
         // ⚠️ peek, not block: a mover with no legs is entitled to have allocated none, and
         // MovementBackendGameTest asserts exactly that. Asking the creating way would have made this
@@ -2771,7 +2837,7 @@ public abstract class MovementComponent extends ESComponent
      * platform has since moved on, so re-querying would carry the body by this frame's platform
      * travel once for every replayed tick. See {@link MoveEnv#resimulating}.
      */
-    private void adoptWorldTransform(@Nullable CharacterMoveBlock legs, MoveSettings effective) {
+    private void adoptWorldTransform(@Nullable CharacterMoveBlock legs, SharedSettings effective) {
         env.baseCarry.zero();
         env.baseCarryYaw = 0f;
         Entity entity = hostEntity();
@@ -2801,7 +2867,8 @@ public abstract class MovementComponent extends ESComponent
         state.updateCurrentMovementBase();
         env.baseCarry.set((float) (state.locationX() - wasX), (float) (state.locationY() - wasY),
                 (float) (state.locationZ() - wasZ));
-        env.baseCarryYaw = effective.ignoreBaseRotation ? 0f
+        var common = effective.common();
+        env.baseCarryYaw = common != null && common.ignoreBaseRotation ? 0f
                 : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);
         state.setLocationWorld(wasX, wasY, wasZ);
     }
@@ -3097,8 +3164,14 @@ public abstract class MovementComponent extends ESComponent
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        super.buildConfigurator(father);   // the shared settings, from @Configurable
+        super.buildConfigurator(father);   // this component's own @Configurable rows
         ModeTable table = modes();
+        // ⭐ A group per settings bundle, before the modes, because these are the numbers several
+        // of them share. What is here is decided by what the modes declared — a mover with no swim
+        // has no swimming group at all, which is the whole point of a collection.
+        for (MovementSettings bundle : settings.all()) {
+            addGroup(father, bundle.displayName(), bundle);
+        }
         for (MovementMode mode : table.all()) {
             addGroup(father, mode.id(), mode);
         }
@@ -3136,6 +3209,13 @@ public abstract class MovementComponent extends ESComponent
     public Tag serializeAdditionalNBT(HolderLookup.@NotNull Provider provider) {
         ModeTable table = modes();
         CompoundTag root = new CompoundTag();
+        CompoundTag settingTags = new CompoundTag();
+        for (MovementSettings bundle : settings.all()) {
+            put(settingTags, bundle.type().id(), bundle, provider);
+        }
+        if (!settingTags.isEmpty()) {
+            root.put(SETTINGS_KEY, settingTags);
+        }
         CompoundTag modeTags = new CompoundTag();
         for (MovementMode mode : table.all()) {
             put(modeTags, mode.id(), mode, provider);
@@ -3159,6 +3239,10 @@ public abstract class MovementComponent extends ESComponent
             return;
         }
         ModeTable table = modes();
+        CompoundTag settingTags = root.getCompound(SETTINGS_KEY);
+        for (MovementSettings bundle : settings.all()) {
+            read(settingTags, bundle.type().id(), bundle, provider);
+        }
         CompoundTag modeTags = root.getCompound(MODES_KEY);
         for (MovementMode mode : table.all()) {
             read(modeTags, mode.id(), mode, provider);

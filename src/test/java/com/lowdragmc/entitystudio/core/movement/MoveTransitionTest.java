@@ -63,7 +63,7 @@ class MoveTransitionTest {
         MoveState state = new MoveState();
         state.modeId = startMode;
         state.block(CharacterMoveBlock.TYPE).grounded = world == FLOOR;
-        MoveSolver.step(state, new MoveInput(), env, MoveSettings.defaults(), modes, world,
+        MoveSolver.step(state, new MoveInput(), env, SharedSettings.defaults(), modes, world,
                 new MoveSolver.Scratch());
         return state.modeId;
     }
@@ -131,7 +131,7 @@ class MoveTransitionTest {
         MoveInput input = new MoveInput();
         input.intent.set(0f, 0f, 1f);
 
-        MoveSolver.step(state, input, deepWater(), MoveSettings.defaults(), swimmer(), NOWHERE,
+        MoveSolver.step(state, input, deepWater(), SharedSettings.defaults(), swimmer(), NOWHERE,
                 new MoveSolver.Scratch());
 
         assertEquals(MovementModes.SWIMMING, state.modeId);
@@ -159,7 +159,7 @@ class MoveTransitionTest {
         state.modeId = MovementModes.FALLING;
         state.block(CharacterMoveBlock.TYPE).jumpCount = 1;
 
-        MoveSolver.step(state, new MoveInput(), deepWater(), MoveSettings.defaults(), swimmer(),
+        MoveSolver.step(state, new MoveInput(), deepWater(), SharedSettings.defaults(), swimmer(),
                 NOWHERE, new MoveSolver.Scratch());
 
         assertEquals(MovementModes.SWIMMING, state.modeId);
@@ -179,9 +179,9 @@ class MoveTransitionTest {
         walker.block(CharacterMoveBlock.TYPE).grounded = true;
 
         for (int i = 0; i < 40; i++) {
-            MoveSolver.step(swimmer, input, deepWater(), MoveSettings.defaults(), swimmer(), NOWHERE,
+            MoveSolver.step(swimmer, input, deepWater(), SharedSettings.defaults(), swimmer(), NOWHERE,
                     new MoveSolver.Scratch());
-            MoveSolver.step(walker, input, new MoveEnv(), MoveSettings.defaults(), swimmer(), FLOOR,
+            MoveSolver.step(walker, input, new MoveEnv(), SharedSettings.defaults(), swimmer(), FLOOR,
                     new MoveSolver.Scratch());
         }
 
@@ -199,7 +199,7 @@ class MoveTransitionTest {
         state.modeId = MovementModes.SWIMMING;
 
         for (int i = 0; i < 60; i++) {
-            MoveSolver.step(state, new MoveInput(), deepWater(), MoveSettings.defaults(), swimmer(),
+            MoveSolver.step(state, new MoveInput(), deepWater(), SharedSettings.defaults(), swimmer(),
                     NOWHERE, new MoveSolver.Scratch());
         }
 
@@ -216,7 +216,7 @@ class MoveTransitionTest {
         MoveInput up = new MoveInput().set(MoveFlags.JUMP, true);
 
         for (int i = 0; i < 20; i++) {
-            MoveSolver.step(state, up, deepWater(), MoveSettings.defaults(), swimmer(), NOWHERE,
+            MoveSolver.step(state, up, deepWater(), SharedSettings.defaults(), swimmer(), NOWHERE,
                     new MoveSolver.Scratch());
         }
 
@@ -231,14 +231,14 @@ class MoveTransitionTest {
         }
 
         @Override
-        public void generateMove(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+        public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                                  ProposedMove out) {
             out.velocity.set(0f, 0f, 1f);
             out.delta.set(out.velocity).mul(input.dt);
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove proposed, MoveExecutor executor,
                              MoveExecutor.SweepResult scratch) {
             scratch.reset();

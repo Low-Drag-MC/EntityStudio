@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
@@ -54,7 +54,7 @@ import java.util.Set;
  * <ul>
  *   <li><b>The head</b> is hand-written, because those values have no schema: the move's own clock,
  *       the slice, the two derived conveniences, and the plain fields of {@link MoveInput},
- *       {@link MoveEnv} and {@link MoveSettings}.</li>
+ *       {@link MoveEnv} and {@link SharedSettings}.</li>
  *   <li><b>{@link MoveState}</b> and every state block follows, off
  *       {@link MoveState#schema} — which prefixes a block's fields with its id, so
  *       {@code es:character.grounded}, and which reads them through the non-creating accessor.</li>
@@ -377,7 +377,7 @@ public final class MoveGraphContext {
      * <p>Called once per generate round and shared by every source in it — see the class note.
      */
     public static void fillFrame(float[] ctx, MoveState state, MoveInput input, MoveEnv env,
-                                 MoveSettings settings, Vector3f scratch) {
+                                 SharedSettings settings, Vector3f scratch) {
         ctx[DT] = input.dt;
 
         ctx[HORIZONTAL_SPEED] = state.horizontalSpeed();
@@ -402,12 +402,17 @@ public final class MoveGraphContext {
         ctx[STEP_HEIGHT] = env.stepHeight;
         ctx[SPEED_FACTOR] = env.speedFactor;
 
-        ctx[MAX_WALK_SPEED] = settings.maxWalkSpeed;
-        ctx[ACCELERATION] = settings.acceleration;
-        ctx[BRAKING] = settings.braking;
-        ctx[JUMP_VELOCITY] = settings.jumpVelocity;
-        ctx[MAX_JUMPS] = settings.maxJumps;
-        ctx[TURN_RATE] = settings.turnRate;
+        // ⚠️ Zero when the mover carries no common settings, which is what an authored graph should
+        // see: asking "how fast may I walk" of a body whose author declared no walk is not a
+        // question with a number, and a made-up default would be a graph steering by a speed
+        // nothing in the simulation uses.
+        var common = settings.common();
+        ctx[MAX_WALK_SPEED] = common == null ? 0f : common.maxSpeed;
+        ctx[ACCELERATION] = common == null ? 0f : common.acceleration;
+        ctx[BRAKING] = common == null ? 0f : common.deceleration;
+        ctx[JUMP_VELOCITY] = common == null ? 0f : common.jumpUpwardsSpeed;
+        ctx[MAX_JUMPS] = common == null ? 0f : common.maxJumps;
+        ctx[TURN_RATE] = common == null ? 0f : common.turningRate;
 
         Layout built = layout();
         List<ESStateField<MoveState>> stateFields = built.stateFields();

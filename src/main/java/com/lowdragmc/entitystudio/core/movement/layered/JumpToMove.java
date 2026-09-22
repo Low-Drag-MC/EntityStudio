@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
@@ -140,7 +140,7 @@ public final class JumpToMove extends LayeredMove {
 
     @Override
     public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                MoveSettings settings, ProposedMove out) {
+                                SharedSettings settings, ProposedMove out) {
         if (!(duration > 0f) || !(input.dt > 0f)) {
             WarnOnce.warn("jump-to-duration",
                     "a Jump To layered move was queued with a duration of {} and did nothing: it is "

@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -83,7 +83,7 @@ public final class MoveDebug {
             return "no mover";
         }
         MoveState state = mover.state();
-        MoveSettings settings = mover.settings();
+        var common = mover.settings().common();
         MoveEnv env = mover.env;
         // ⚠️ The stance, because the walking target is maxWalkSpeed × stanceMultiplier(state) and a
         // stance that disagrees between two copies is a speed that disagrees between them — with
@@ -101,9 +101,9 @@ public final class MoveDebug {
                                 + (legs.grounded ? "" : "/air"))
                 + " vel=" + round(state.velocity.x) + "," + round(state.velocity.y) + "," + round(state.velocity.z)
                 + " speed=" + round(state.horizontalSpeed())
-                + " | maxWalk=" + round(settings.maxWalkSpeed)
-                + " accel=" + round(settings.acceleration)
-                + " braking=" + round(settings.braking)
+                + " | maxWalk=" + round(common == null ? 0f : common.maxSpeed)
+                + " accel=" + round(common == null ? 0f : common.acceleration)
+                + " braking=" + round(common == null ? 0f : common.deceleration)
                 + " | speedFactor=" + round(env.speedFactor)
                 + " blockSpeed=" + round(env.blockSpeedFactor)
                 + " friction=" + round(env.groundFriction)

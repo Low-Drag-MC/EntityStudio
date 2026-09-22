@@ -79,11 +79,11 @@ MUTATIONS = [
      "            // velocity are all constrained alike; a constraint applied before the merge"
      " would be\n"
      "            // one any override could step straight out of.\n"
-     "            if (settings.planarConstraint) {\n"
-     "                constrainToPlane(state, scratch.proposed, settings);\n"
+     "            if (constrained) {\n"
+     "                constrainToPlane(state, scratch.proposed, plane);\n"
      "            }",
-     "            if (settings.planarConstraint) {\n"
-     "                constrainToPlane(state, scratch.proposed, settings);\n"
+     "            if (constrained) {\n"
+     "                constrainToPlane(state, scratch.proposed, plane);\n"
      "            }\n\n" + CARRY),
 
     # ---- the half a carried velocity could never express ----
@@ -279,17 +279,17 @@ GAMETEST_MUTATIONS = [
 
     ("ignoring the base's rotation also stops the rider being carried round it",
      MOVER,
-     "        env.baseCarryYaw = effective.ignoreBaseRotation ? 0f\n"
+     "        env.baseCarryYaw = common != null && common.ignoreBaseRotation ? 0f\n"
      "                : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);",
-     "        if (effective.ignoreBaseRotation) {\n"
+     "        if (common != null && common.ignoreBaseRotation) {\n"
      "            env.baseCarry.zero();\n"
      "        }\n"
-     "        env.baseCarryYaw = effective.ignoreBaseRotation ? 0f\n"
+     "        env.baseCarryYaw = common != null && common.ignoreBaseRotation ? 0f\n"
      "                : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);"),
 
     ("the rider is turned by a platform even when the author asked for it not to be",
      MOVER,
-     "        env.baseCarryYaw = effective.ignoreBaseRotation ? 0f\n"
+     "        env.baseCarryYaw = common != null && common.ignoreBaseRotation ? 0f\n"
      "                : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);",
      "        env.baseCarryYaw = MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);"),
 

@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
@@ -380,9 +380,10 @@ class MoveStateCodecTest {
         public void generateMove(MoveState state,
                                  MoveInput input,
                                  MoveEnv env,
-                                 MoveSettings settings,
+                                 SharedSettings settings,
                                  ProposedMove out) {
-            out.delta.set(input.intent).mul(settings.maxWalkSpeed * input.dt);
+            var common = settings.common();
+            out.delta.set(input.intent).mul((common == null ? 0f : common.maxSpeed) * input.dt);
         }
 
         /** Moves the body and keeps nothing: no floor, no jump budget, no coyote timer. */
@@ -390,7 +391,7 @@ class MoveStateCodecTest {
         public void simulate(MoveState state,
                              MoveInput input,
                              MoveEnv env,
-                             MoveSettings settings,
+                             SharedSettings settings,
                              ProposedMove proposed,
                              MoveExecutor executor,
                              MoveExecutor.SweepResult scratch) {

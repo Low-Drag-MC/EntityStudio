@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.instant;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ class InstantMoveEffectTest {
         double z;
         boolean teleported;
         private final MoveEnv env = new MoveEnv();
-        private final MoveSettings settings = new MoveSettings();
+        private final SharedSettings settings = SharedSettings.defaults();
 
         /** Set to false to stand in for a destination the body does not fit in. */
         boolean allowTeleport = true;
@@ -56,7 +56,7 @@ class InstantMoveEffectTest {
         }
 
         @Override
-        public MoveSettings settings() {
+        public SharedSettings settings() {
             return settings;
         }
     }

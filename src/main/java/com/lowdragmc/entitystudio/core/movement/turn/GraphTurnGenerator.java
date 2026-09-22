@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.turn;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
@@ -133,13 +133,13 @@ public class GraphTurnGenerator extends TurnGenerator {
 
     @Override
     public Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
-                            MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+                            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                             float dt, ProposedMove proposed, Vector3f out) {
         out.zero();
         CompiledMoveGraph graph = bind(env);
         if (graph == null || dt <= 0f) {
             // ⚠️ Zero rather than the default rule. A mode that has been given a generator has said
-            // what it wants to turn by; quietly turning at MoveSettings.turnRate instead, because
+            // what it wants to turn by; quietly turning at SharedSettings.turnRate instead, because
             // the asset happened not to load, is the kind of "nearly right" that is found months
             // later by somebody wondering why one character ignores its dial.
             return out;

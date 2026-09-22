@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -153,11 +154,11 @@ class PlanarConstraintTest {
 
         @Override
         public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 MoveSettings settings, ProposedMove out) {
+                                 SharedSettings settings, ProposedMove out) {
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove proposed, MoveExecutor executor,
                              MoveExecutor.SweepResult scratch) {
             scratch.reset();
@@ -171,13 +172,13 @@ class PlanarConstraintTest {
 
         @Override
         public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 MoveSettings settings, ProposedMove out) {
+                                 SharedSettings settings, ProposedMove out) {
             out.velocity.set(4f, 0f, 4f);
             out.delta.set(out.velocity).mul(input.dt);
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove proposed, MoveExecutor executor,
                              MoveExecutor.SweepResult scratch) {
             scratch.reset();
@@ -191,11 +192,11 @@ class PlanarConstraintTest {
 
         @Override
         public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 MoveSettings settings, ProposedMove out) {
+                                 SharedSettings settings, ProposedMove out) {
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove proposed, MoveExecutor executor,
                              MoveExecutor.SweepResult scratch) {
             scratch.reset();
@@ -204,11 +205,12 @@ class PlanarConstraintTest {
         }
     }
 
-    private static MoveSettings heldAt(double planeZ) {
-        MoveSettings settings = MoveSettings.defaults();
-        settings.planarConstraint = true;
-        settings.planarConstraintNormal.set(0f, 0f, 1f);
-        settings.planarConstraintOffset = planeZ;
+    private static SharedSettings heldAt(double planeZ) {
+        SharedSettings settings = SharedSettings.defaults();
+        PlanarConstraintSettings plane = settings.get(PlanarConstraintSettings.TYPE);
+        plane.constrainToPlane = true;
+        plane.planeConstraintNormal.set(0f, 0f, 1f);
+        plane.planeConstraintOffset = planeZ;
         return settings;
     }
 
@@ -313,7 +315,7 @@ class PlanarConstraintTest {
     void theVelocityIsFlattenedOntoThePlaneToo() {
         MoveState state = standingAt(0, 64, 64.5);
         state.velocity.set(3f, 0f, 9f);
-        MoveSettings settings = heldAt(64.5);
+        SharedSettings settings = heldAt(64.5);
         // a mode that simply re-proposes the body's own velocity, which is what a real one does
         ModeTable moving = new ModeTable().put(new MovementMode() {
             @Override
@@ -323,13 +325,13 @@ class PlanarConstraintTest {
 
             @Override
             public void generateMove(MoveState s, MoveInput input, MoveEnv env,
-                                     MoveSettings set, ProposedMove out) {
+                                     SharedSettings set, ProposedMove out) {
                 out.velocity.set(s.velocity);
                 out.delta.set(s.velocity).mul(input.dt);
             }
 
             @Override
-            public void simulate(MoveState s, MoveInput input, MoveEnv env, MoveSettings set,
+            public void simulate(MoveState s, MoveInput input, MoveEnv env, SharedSettings set,
                                  ProposedMove proposed, MoveExecutor executor,
                                  MoveExecutor.SweepResult scratch) {
                 scratch.reset();

@@ -1,7 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -16,7 +17,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * <h2>⭐ Why the facing lock lives here rather than in a setting</h2>
  *
  * <p>"The body cannot turn while this montage plays" is a rule with a <b>duration</b>, and
- * {@code MoveSettings.turnBody} has none — it is the author saying something else owns the facing
+ * {@code SharedSettings.turnBody} has none — it is the author saying something else owns the facing
  * for this prefab's whole life. Queueing this for the montage's length says the same thing for as
  * long as it is true and then stops saying it, with nothing to put back. That is the difference
  * between the two channels and the reason a flag was the wrong place for it.
@@ -39,7 +40,7 @@ public final class ScaledTurnModifier extends MovementModifier {
      *   <li>a mode whose turn rate is negative — <i>snap</i>, which is not a speed and so has no
      *       half;</li>
      *   <li>a mode with a {@code TurnGenerator}, which replaces the rate outright rather than being
-     *       bounded by it ({@code MoveSettings.turnRate} says why).</li>
+     *       bounded by it ({@code SharedSettings.turnRate} says why).</li>
      * </ul>
      * {@link #lockFacing} reaches both, because it is a gate rather than a number.
      */
@@ -78,12 +79,16 @@ public final class ScaledTurnModifier extends MovementModifier {
     }
 
     @Override
-    public void applyTo(MoveSettings settings, MoveState state) {
-        if (settings.turnRate > 0f) {
-            settings.turnRate *= Math.max(0f, turnRateScale);
+    public void applyTo(SharedSettings settings, MoveState state) {
+        CommonLegacySettings common = settings.common();
+        if (common == null) {
+            return;
+        }
+        if (common.turningRate > 0f) {
+            common.turningRate *= Math.max(0f, turnRateScale);
         }
         if (lockFacing) {
-            settings.turnBody = false;
+            common.turnBody = false;
         }
     }
 

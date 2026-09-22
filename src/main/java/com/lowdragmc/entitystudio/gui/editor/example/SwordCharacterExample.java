@@ -957,7 +957,7 @@ public final class SwordCharacterExample {
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().orientToMovement = orientToMovement;
+        mover.settings().common().orientToMovement = orientToMovement;
         // ⭐⭐⭐ The turn generator slot, filled — Unreal's UWalkingMode::TurnGenerator, and this is
         // the example that shows what it is for. A body that faces where it is going turns a lot,
         // and the default rule turns it at a flat rate and stops dead on arrival; an exact damped

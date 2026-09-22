@@ -32,7 +32,7 @@ class DirectionIntentTest {
     private final MoveState state = new MoveState();
     private final MoveInput input = new MoveInput();
     private final MoveEnv env = new MoveEnv();
-    private final MoveSettings settings = new MoveSettings();
+    private final SharedSettings settings = SharedSettings.defaults();
     private final ProposedMove out = new ProposedMove();
 
     private MoveMixMode generate(LayeredMoveGroup group) {
@@ -158,7 +158,7 @@ class DirectionIntentTest {
 
         @Override
         public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                    MoveSettings settings, ProposedMove out) {
+                                    SharedSettings settings, ProposedMove out) {
             out.directionIntent.set(x, y, z);
             out.hasDirectionIntent = true;
             return true;

@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -37,7 +37,7 @@ class FinishVelocityTest {
     private final MoveState state = new MoveState();
     private final MoveInput input = new MoveInput();
     private final MoveEnv env = new MoveEnv();
-    private final MoveSettings settings = new MoveSettings();
+    private final SharedSettings settings = SharedSettings.defaults();
     private final ProposedMove out = new ProposedMove();
 
     private static final float TICK = 1f / 20f;
@@ -256,7 +256,7 @@ class FinishVelocityTest {
         MoveSolver.step(dashing, idle, env, settings, modes, floor, scratch);
         MoveSolver.step(dashing, idle, env, settings, modes, floor, scratch);
 
-        assertEquals(12f - settings.braking * TICK, dashing.velocity.z, 1e-4f,
+        assertEquals(12f - settings.common().deceleration * TICK, dashing.velocity.z, 1e-4f,
                 "one tick of braking, not a stop and not a hard cut");
     }
 

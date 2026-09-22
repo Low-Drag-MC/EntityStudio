@@ -6,12 +6,14 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -21,11 +23,11 @@ import java.util.List;
  * Airborne, under gravity, with whatever air control this mode allows.
  *
  * <p>Air control and terminal velocity are its own — nothing else reads them. Walk speed and the
- * jump budget are shared ({@link MoveSettings}) because walking reads them too.
+ * jump budget are shared ({@link SharedSettings}) because walking reads them too.
  */
 public class FallingMode implements MovementMode {
 
-    /** Fraction of {@link MoveSettings#acceleration} usable while airborne. 0 is no air control. */
+    /** Fraction of {@link SharedSettings#acceleration} usable while airborne. 0 is no air control. */
     @Configurable(name = "es.movement.air_control", tips = "es.movement.air_control.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     protected float airControl = 0.2f;
@@ -52,6 +54,12 @@ public class FallingMode implements MovementMode {
         return List.of(CharacterMoveBlock.TYPE);
     }
 
+    /** Unreal's {@code FallingMode.cpp:28} declares exactly this one. */
+    @Override
+    public List<MovementSettingsType<?>> sharedSettingsClasses() {
+        return List.of(CommonLegacySettings.TYPE);
+    }
+
     @Override
     public String id() {
         return MovementModes.FALLING;
@@ -63,7 +71,7 @@ public class FallingMode implements MovementMode {
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove out) {
         // out.delta is scratch until the last line — see WalkingMode.generateMove
         MovementUtils.clampIntent(input.intent, out.delta);
@@ -75,18 +83,22 @@ public class FallingMode implements MovementMode {
         // mid-jump, which reads as hitting an invisible wall.
         // the same ceiling walking steers toward, attribute and all — otherwise a body under a
         // potion of Swiftness decelerates the moment it leaves the ground
-        float speed = settings.maxWalkSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
+        CommonLegacySettings common = settings.common();
+        if (common == null) {
+            return;   // declared and not there: nothing shared says how fast this steers
+        }
+        float speed = common.maxSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
-        MovementUtils.accelerateHorizontal(out.velocity, out.delta, settings.acceleration * airControl,
-                settings.braking * airControl, settings.stopThreshold, input.dt);
+        MovementUtils.accelerateHorizontal(out.velocity, out.delta, common.acceleration * airControl,
+                common.deceleration * airControl, common.stopThreshold, input.dt);
 
         // An air jump, when the budget allows one. This is where a double jump lives: walking can
         // only ever spend the first, because by the second the mover is no longer walking. The
         // solver has already reduced JUMP to a fresh press, so holding the key does not spend
         // every jump on the tick after take-off.
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps) {
-            out.velocity.y = settings.jumpVelocity;
+        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < common.maxJumps) {
+            out.velocity.y = common.jumpUpwardsSpeed;
         } else if (env.levitating) {
             // Levitation REPLACES gravity rather than fighting it — vanilla's is an `else if` on the
             // same chain, so a levitating body neither falls nor accelerates past the effect's own
@@ -107,11 +119,13 @@ public class FallingMode implements MovementMode {
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        boolean airJumped = MovementUtils.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps;
+        CommonLegacySettings common = settings.common();
+        boolean airJumped = common != null && MovementUtils.jumpPressed(input, legs)
+                && legs.jumpCount < common.maxJumps;
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);
@@ -133,7 +147,7 @@ public class FallingMode implements MovementMode {
             state.velocity.y = 0f;
             // land, and spend what is left of the tick walking — otherwise a landing costs a tick
             // of standing still, which is visible as a hitch at the bottom of every jump
-            proposed.requestMode(MovementModes.WALKING, 0f);
+            proposed.requestMode(settings.groundMode(), 0f);
             return;
         }
 

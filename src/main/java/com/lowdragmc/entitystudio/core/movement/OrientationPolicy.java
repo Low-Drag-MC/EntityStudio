@@ -20,7 +20,7 @@ package com.lowdragmc.entitystudio.core.movement;
  * would be two mechanisms deciding one angle. The fold was the mistake: it put a decision that
  * Unreal makes on the <i>producer</i>, where the camera and the keys are, inside the <i>solver</i>,
  * where neither belongs, and it made "turn like this instead" inexpressible because a number has no
- * seam to extend. The branch is back, {@link MoveSettings#orientToMovement} is the flag, and the
+ * seam to extend. The branch is back, {@link SharedSettings#orientToMovement} is the flag, and the
  * leash is gone — see that field for what went with it.
  *
  * <p>So this class is Epic's block entire, plus the memory it has and a pure function cannot:
@@ -47,14 +47,15 @@ public final class OrientationPolicy {
     /**
      * Writes the orientation into {@code out}, given what the producers put there.
      *
-     * @param settings the authored policy — {@link MoveSettings#turnBody} and
-     *                 {@link MoveSettings#maintainLastOrientation}
+     * @param settings the authored policy — {@code CommonLegacySettings.turnBody} and
+     *                 {@code CommonLegacySettings.maintainLastOrientation}
      */
-    public void apply(MoveIntentBuilder out, MoveSettings settings) {
+    public void apply(MoveIntentBuilder out, SharedSettings settings) {
         if (out.orientationDecided()) {
             return;   // a producer had a specific opinion; the prefab's policy is the default, not a veto
         }
-        if (!settings.turnBody) {
+        var common = settings.common();
+        if (common == null || !common.turnBody) {
             out.orientToNothing();
             return;
         }
@@ -67,10 +68,10 @@ public final class OrientationPolicy {
             // mob's: the mob has no look direction, so it walks where it walks whatever the flag
             // says. Unreal never has to write this because everything it steers has a controller.
             boolean looking = (out.flags() & MoveFlags.LOOK) != 0;
-            lastAffirmative = settings.orientToMovement || !looking ? pushYaw(out) : out.yaw();
+            lastAffirmative = common.orientToMovement || !looking ? pushYaw(out) : out.yaw();
             hasLastAffirmative = true;
             out.orientTo(lastAffirmative);
-        } else if (settings.maintainLastOrientation && hasLastAffirmative) {
+        } else if (common.maintainLastOrientation && hasLastAffirmative) {
             // the release case: without this a body that was turning when the key came up stops
             // half way round, which reads as an animation fault and is an input one
             out.orientTo(lastAffirmative);

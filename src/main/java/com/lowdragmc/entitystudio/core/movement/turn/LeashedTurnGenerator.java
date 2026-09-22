@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.core.movement.turn;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
@@ -70,7 +70,7 @@ public class LeashedTurnGenerator extends TurnGenerator {
 
     @Override
     public Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
-                            MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+                            MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                             float dt, ProposedMove proposed, Vector3f out) {
         if (dt <= 0f) {
             return out.zero();

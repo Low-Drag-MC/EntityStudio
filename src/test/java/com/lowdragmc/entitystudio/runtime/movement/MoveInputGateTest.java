@@ -130,7 +130,7 @@ class MoveInputGateTest {
         body.addComponent(mover);
         body.addComponent(controller);
         var walker = new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent();
-        walker.setSpeed(mover.settings().maxWalkSpeed);
+        walker.setSpeed(mover.settings().common().maxSpeed);
         body.addComponent(walker);
 
         var asked = mover.gatherInput();
@@ -170,7 +170,7 @@ class MoveInputGateTest {
         input.dt = 0.05f;
         mover.state().layered.generate(mover.state(), input,
                 new com.lowdragmc.entitystudio.core.movement.MoveEnv(),
-                new com.lowdragmc.entitystudio.core.movement.MoveSettings(), proposed);
+                new com.lowdragmc.entitystudio.core.movement.SharedSettings(), proposed);
 
         assertEquals(8f, proposed.velocity.z, 1e-4f,
                 "the shove is a layered move and the lock never sees it");

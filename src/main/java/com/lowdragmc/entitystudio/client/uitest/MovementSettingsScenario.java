@@ -1,0 +1,347 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>A mover's settings, as the author sees them</b> — one Inspector group per settings bundle.
+ *
+ * <p>⚠️ <b>This is the layer the data tests cannot reach, and it is where the refactor is visible.</b>
+ * Settings used to be a single {@code MoveSettings} struct drawn as one sub-configurable called
+ * "Shared Settings", with every mode's own numbers exiled onto the modes below it. They are a
+ * collection of typed bundles now — Unreal's {@code UMoverComponent::SharedSettings} — each declared
+ * by the modes and transitions that read it, and each drawn as its own group.
+ *
+ * <p>The three things pinned here are exactly the three an author would notice and no unit test can
+ * see:
+ * <ul>
+ *   <li><b>There is a group per bundle</b>, titled, and the list is what the modes asked for rather
+ *       than a hard-coded set.</li>
+ *   <li><b>The swim speed is in "Swimming Settings", not under the swimming mode</b> — the single
+ *       most visible consequence of the move, and the reason a slow now applies in water at all.</li>
+ *   <li><b>The rows are wired to the live mover</b>: pressing one changes what the simulation reads,
+ *       rather than a copy the Inspector made.</li>
+ * </ul>
+ */
+@LDLRegisterClient(name = "es_movement_settings", group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY, environment = RegistrationEnvironment.DEV_ONLY)
+public class MovementSettingsScenario implements UIScenario {
+
+    /** The mover under test. It builds the full shipped table, so every bundle is declared. */
+    private static final String MOVER = "character_movement";
+
+    /** The group titles, as {@code MovementSettings.displayName()} resolves them. */
+    private static final String COMMON = "Common Settings";
+    private static final String STANCE = "Stance Settings";
+    private static final String PLANE = "Planar Constraint";
+    private static final String SWIMMING = "Swimming Settings";
+    private static final String FLIGHT = "Flight Settings";
+
+    /** What the walk speed row reads before anything is typed into it. */
+    private static final String SPEED_TEXT = "es.movesettings.speed_text";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "editor", "movement").guiScale(2).scenarioTimeoutMs(120_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        // ⚠️ The Inspector shares its column with the Hierarchy, and a mover's rows run a long way
+        // down it — the groups below the fold report as "occluded", which reads like a missing
+        // group rather than a short pane.
+        EsUiTest.collapseView(s, "the Hierarchy, so the whole settings list is reachable",
+                ctx -> EsUiTest.editor(ctx).hierarchyView, ctx -> EsUiTest.editor(ctx).inspectorView);
+
+        s.settleMs(600).step("an object carrying a character mover, selected", ctx -> {
+            ESObject root = EsUiTest.editor(ctx).prefabRoot();
+            ctx.require("the project has a root", root != null);
+            ESObject subject = new ESObject("Mover");
+            root.addChild(subject);
+            ESComponent created = ESComponents.create(MOVER);
+            ctx.require("the fixture component '" + MOVER + "' exists", created != null);
+            subject.addComponent(created);
+            EsUiTest.editor(ctx).onObjectSelected(subject);
+        }).settleMs(700);
+
+        s.group("a group per settings bundle", g -> g
+                .check("the five the shipped modes between them declared are all drawn", ctx -> {
+                    List<String> titles = groupTitles(ctx);
+                    ctx.log("inspector groups: " + titles);
+                    return titles.contains(COMMON) && titles.contains(STANCE)
+                            && titles.contains(PLANE) && titles.contains(SWIMMING)
+                            && titles.contains(FLIGHT);
+                })
+                // ⚠️ The old single group is gone, not merely joined. A build that still drew
+                // "Shared Settings" would pass every check above and be showing the author two
+                // places to set one number.
+                .check("and the single struct they replaced is not", ctx -> {
+                    List<String> titles = groupTitles(ctx);
+                    return !titles.contains("Shared Settings");
+                }));
+
+        // ⚠️⚠️⚠️ The modes that had their numbers taken away have <b>no group at all</b> now, and
+        // that is what makes the "not under the mode" half of this scenario mean something: a
+        // folded group builds no rows, so "the swim speed is not under the swimming mode" would be
+        // vacuously true for a folded one however the numbers were arranged.
+        s.group("the modes whose numbers moved have nothing left to draw", g -> g
+                .check("the swimming mode has no group of its own", ctx ->
+                        groupTitled(ctx, "es:swimming") == null)
+                .check("nor the flying mode", ctx -> groupTitled(ctx, "es:flying") == null)
+                .check("nor the fluid rule, whose depth went with the swim speed", ctx ->
+                        groupTitled(ctx, "es:enter_fluid") == null)
+                // ⚠️ And falling still has one, or the check above says nothing about where the
+                // numbers went — only that the Inspector stopped drawing mode groups.
+                .check("while falling, whose air control is genuinely its own, still has one",
+                        ctx -> groupTitled(ctx, "es:falling") != null));
+
+        // ⚠️ One group open at a time, folded again afterwards: the Inspector shares its column
+        // with the Hierarchy and five open groups of movement numbers run well past the bottom of
+        // it, where the runner reports a row as occluded rather than as missing.
+        unfoldedCheck(s, COMMON, "the walk speed and the three mode names", COMMON,
+                "Walk Speed", "Ground Mode", "Air Mode", "Swimming Mode");
+        // ⭐⭐⭐ The headline of the refactor, seen from the Inspector: the swim numbers are a
+        // bundle of their own, which is the only reason a slow can reach them.
+        unfoldedCheck(s, SWIMMING, "the swim speed, and the depth that came off the fluid rule",
+                SWIMMING, "Swim Speed", "Swim Depth");
+        unfoldedCheck(s, FLIGHT, "the flight speed, off the flying mode", FLIGHT, "Flight Speed");
+        unfoldedCheck(s, STANCE, "the stance multipliers, off the walking mode", STANCE,
+                "Sprint Multiplier", "Sneak Multiplier");
+        // ⚠️ The plane is the COMPONENT's bundle rather than any mode's — Unreal keeps it on the
+        // component too — so it is there whatever modes a body happens to have.
+        unfoldedCheck(s, PLANE, "all three rows of the constraint the component declares", PLANE,
+                "Lock To A Plane", "Plane Normal", "Plane Offset");
+
+        // ⚠️ And the walking mode, OPEN, does not have the multipliers any more — the half of the
+        // move that a closed group cannot state.
+        unfold(s, "es:walking");
+        s.check("the walking mode no longer carries the stance multipliers", ctx ->
+                        rowIn(ctx, "es:walking", "Sprint Multiplier") == null
+                                && rowIn(ctx, "es:walking", "Sneak Multiplier") == null)
+                .check("and it is genuinely open, so that is a statement about its rows", ctx -> {
+                    ConfiguratorGroup walking = groupTitled(ctx, "es:walking");
+                    return walking != null && !walking.isCollapse();
+                });
+        fold(s, "es:walking");
+
+        // ⚠️ Through the idempotent helper rather than a bare toggle: a bare one closes the group
+        // whenever the previous step left it open, and a closed group's rows are still in the tree
+        // — laid out at a few pixels wide, where a click lands on the pane behind them.
+        unfold(s, COMMON);
+
+        s.group("the rows drive the live mover", g -> {
+            g.step("click into the walk speed row", ctx -> {
+                NumberConfigurator row = (NumberConfigurator) rowIn(ctx, COMMON, "Walk Speed");
+                ctx.require("the walk speed row is there", row != null);
+                ctx.put(SPEED_TEXT, row.textField.getRawText());
+                // ⚠️ Through clickPointInside, which requires the point to be inside the drawn
+                // Inspector: a row laid out past the bottom of a scrolling pane still has
+                // coordinates, and a click at them lands on whatever IS drawn there — silently,
+                // with the failure surfacing three steps later as "the keystrokes went nowhere".
+                float[] at = EsUiTest.clickPointInside(ctx, "the walk speed field", row.textField,
+                        EsUiTest.editor(ctx).inspectorView);
+                ctx.input().mouseDown(at[0], at[1], 0);
+                ctx.input().mouseUp(at[0], at[1], 0);
+            }).check("it took the keyboard", ctx -> {
+                NumberConfigurator row = (NumberConfigurator) rowIn(ctx, COMMON, "Walk Speed");
+                return row != null && row.textField.isFocused()
+                        && row.textField.getRawText().equals(ctx.get(SPEED_TEXT));
+            });
+            // ⚠️ One keystroke per step. The Inspector rebuilds its groups whenever the document
+            // changes, and a row rebuilt under the cursor takes the keyboard with it — so every
+            // keystroke after the first goes nowhere while the end state can still look right.
+            for (int i = 0; i < 8; i++) {
+                g.step("backspace " + (i + 1), ctx -> {
+                    ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+                    ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+                });
+            }
+            g.check("the field emptied and the row survived it", ctx -> {
+                NumberConfigurator row = (NumberConfigurator) rowIn(ctx, COMMON, "Walk Speed");
+                ctx.log("walk speed field reads '"
+                        + (row == null ? "<gone>" : row.textField.getRawText()) + "'");
+                return row != null && row.textField.getRawText().isEmpty()
+                        && row.textField.isFocused();
+            }).step("type '9'", ctx -> ctx.input().charTyped('9', 0))
+                    // ⭐ The claim: the group the Inspector drew is wired to the settings bundle the
+                    // solver reads, not to a copy the panel made while building the group.
+                    .check("and the mover's own common settings took it", ctx -> {
+                        MovementComponent mover = mover(ctx);
+                        ctx.log("mover walk speed = "
+                                + (mover == null ? "<no mover>" : mover.settings().common().maxSpeed));
+                        return mover != null
+                                && Math.abs(mover.settings().common().maxSpeed - 9f) < 1e-4f;
+                    });
+        });
+
+        s.check("the constraint the component declared is off, as an unconfigured one must be",
+                ctx -> {
+                    MovementComponent mover = mover(ctx);
+                    return mover != null && !mover.settings()
+                            .get(PlanarConstraintSettings.TYPE).constrainToPlane;
+                });
+
+        s.screenshot("es_movement_settings");
+    }
+
+    // ---- folding ----
+    //
+    // The groups come up folded and build their rows when unfolded, so every statement about which
+    // rows a group has must open it first — and a statement that a row is ABSENT is worth nothing
+    // unless it is open.
+
+    /** Opens {@code title}, checks the rows it should have, and folds it again. */
+    private static void unfoldedCheck(ScenarioBuilder s, String title, String what, String group,
+                                      String... labels) {
+        unfold(s, title);
+        s.check(title + " has " + what, ctx -> {
+            for (String label : labels) {
+                if (rowIn(ctx, group, label) == null) {
+                    ctx.log("'" + title + "' has no row called '" + label + "'; it has "
+                            + rowLabels(ctx, group));
+                    return false;
+                }
+            }
+            return true;
+        });
+        fold(s, title);
+    }
+
+    /**
+     * Opens {@code title} by <b>pressing its bar</b>, unless it is open already.
+     *
+     * <p>⚠️ Idempotent rather than asserting it started folded. The Inspector remembers which
+     * groups an author had open ({@code ESObjectInspector.UNFOLDED}), so whether a given group
+     * comes up folded depends on what the session did before — which is a fact about the editor's
+     * memory and not about movement settings.
+     */
+    private static void unfold(ScenarioBuilder s, String title) {
+        s.step("unfold '" + title + "'", ctx -> {
+            ConfiguratorGroup group = groupTitled(ctx, title);
+            ctx.require("the group '" + title + "' is in the Inspector: " + groupTitles(ctx),
+                    group != null);
+            if (group.isCollapse()) {
+                clickTitle(ctx, title);
+            }
+        }).settleMs(400).check("'" + title + "' is open", ctx -> {
+            ConfiguratorGroup group = groupTitled(ctx, title);
+            return group != null && !group.isCollapse();
+        });
+    }
+
+    private static void fold(ScenarioBuilder s, String title) {
+        s.step("fold '" + title + "' again", ctx -> {
+            ConfiguratorGroup group = groupTitled(ctx, title);
+            if (group != null && !group.isCollapse()) {
+                clickTitle(ctx, title);
+            }
+        }).settleMs(250);
+    }
+
+    private static void clickTitle(TestContext ctx, String title) {
+        ConfiguratorGroup group = groupTitled(ctx, title);
+        ctx.require("the group '" + title + "' is in the Inspector", group != null);
+        var bar = group.label;
+        float x = bar.getPositionX() + bar.getSizeWidth() / 2f;
+        float y = bar.getPositionY() + bar.getSizeHeight() / 2f;
+        ctx.input().mouseDown(x, y, 0);
+        ctx.input().mouseUp(x, y, 0);
+    }
+
+    private static List<String> rowLabels(TestContext ctx, String title) {
+        ConfiguratorGroup group = groupTitled(ctx, title);
+        if (group == null) {
+            return List.of();
+        }
+        List<Configurator> rows = new ArrayList<>();
+        collect(group, Configurator.class, rows);
+        return rows.stream().filter(row -> row != group)
+                .map(row -> row.getLabel().getString()).toList();
+    }
+
+    // ---- reaching into the Inspector ----
+
+    @Nullable
+    private static MovementComponent mover(TestContext ctx) {
+        var shown = EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable();
+        if (!(shown instanceof com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector view)) {
+            return null;
+        }
+        for (ESComponent component : view.object().components()) {
+            if (component instanceof MovementComponent found) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static List<String> groupTitles(TestContext ctx) {
+        List<ConfiguratorGroup> groups = new ArrayList<>();
+        collect(EsUiTest.editor(ctx).inspectorView, ConfiguratorGroup.class, groups);
+        return groups.stream().map(group -> group.getLabel().getString()).toList();
+    }
+
+    @Nullable
+    private static ConfiguratorGroup groupTitled(TestContext ctx, String title) {
+        List<ConfiguratorGroup> groups = new ArrayList<>();
+        collect(EsUiTest.editor(ctx).inspectorView, ConfiguratorGroup.class, groups);
+        for (ConfiguratorGroup group : groups) {
+            if (title.equalsIgnoreCase(group.getLabel().getString())) {
+                return group;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The row labelled {@code label} <b>inside the group titled {@code title}</b>, or null.
+     *
+     * <p>⚠️ Inside the group, never anywhere in the Inspector: a folded group keeps its rows in the
+     * element tree, so a search over the whole pane would find "Swim Speed" wherever it lives and
+     * every assertion about <i>which</i> group owns it would be vacuous — which is the entire point
+     * of this scenario.
+     */
+    @Nullable
+    private static Configurator rowIn(TestContext ctx, String title, String label) {
+        ConfiguratorGroup group = groupTitled(ctx, title);
+        if (group == null) {
+            return null;
+        }
+        List<Configurator> rows = new ArrayList<>();
+        collect(group, Configurator.class, rows);
+        for (Configurator row : rows) {
+            if (row != group && label.equalsIgnoreCase(row.getLabel().getString())) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    private static <T> void collect(UIElement element, Class<T> type, List<T> out) {
+        if (type.isInstance(element)) {
+            out.add(type.cast(element));
+        }
+        for (UIElement child : element.getChildren()) {
+            collect(child, type, out);
+        }
+    }
+}

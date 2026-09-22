@@ -82,7 +82,7 @@ class StanceTest {
     private static MoveState run(MoveInput in, int ticks) {
         MoveState state = grounded();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
-        MoveSettings settings = MoveSettings.defaults();
+        SharedSettings settings = SharedSettings.defaults();
         ModeTable modes = humanoid();
         FlatWorld world = new FlatWorld();
         for (int i = 0; i < ticks; i++) {

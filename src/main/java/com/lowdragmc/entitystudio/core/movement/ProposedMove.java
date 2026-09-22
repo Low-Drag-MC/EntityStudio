@@ -72,7 +72,7 @@ public final class ProposedMove {
      * <b>Whether that turn came out of an animation</b> — set by {@code MontageRootMotionMove} and
      * by nothing else.
      *
-     * <p>The one thing {@link MoveSettings#allowTurnDuringRootMotion} needs to know. Unreal asks the
+     * <p>The one thing {@link SharedSettings#allowTurnDuringRootMotion} needs to know. Unreal asks the
      * same question as {@code HasAnimRootMotion()} and gates the identical decision on it
      * ({@code CharacterMovementComponent.cpp:3044}): a clip's own rotation is a different kind of
      * claim on the body's facing from a knockback's, because the author animated it, and only that

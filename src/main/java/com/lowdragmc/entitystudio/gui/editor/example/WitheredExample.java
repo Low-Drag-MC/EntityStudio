@@ -160,7 +160,7 @@ public final class WitheredExample {
     /**
      * <b>A little higher than a player jumps</b>, in blocks per second.
      *
-     * <p>{@code MoveSettings.jumpVelocity}'s default of 8.4 is vanilla's own, which clears about 1.25
+     * <p>{@code SharedSettings.jumpVelocity}'s default of 8.4 is vanilla's own, which clears about 1.25
      * blocks; height goes with the square of this, so {@value #JUMP_VELOCITY} reaches about
      * {@code 1.25 × (9.5/8.4)² ≈ 1.6} blocks. Enough to feel like a boss rather than a person, and
      * short of the 2-block step that would change what the character can walk onto.
@@ -971,12 +971,12 @@ public final class WitheredExample {
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().orientToMovement = orientToMovement;
+        mover.settings().common().orientToMovement = orientToMovement;
         // The ring the blend space is laid out at IS the cap, so "moving" is the walk pose — see
         // WALK_SPEED. It is vanilla's own number, so this line changes nothing today and is here
         // because the two have to be the same number and one of them is in an asset.
-        mover.settings().maxWalkSpeed = WALK_SPEED;
-        mover.settings().jumpVelocity = JUMP_VELOCITY;
+        mover.settings().common().maxSpeed = WALK_SPEED;
+        mover.settings().common().jumpUpwardsSpeed = JUMP_VELOCITY;
         // ⭐ The one prefab that turns this on, so there is somewhere to see what it does. Withered
         // is a four-hit combo with root motion in every swing, and with the default - the clip owns
         // the facing outright - a player who starts the chain pointing the wrong way cannot correct
@@ -985,7 +985,7 @@ public final class WitheredExample {
         // top. Unreal's bAllowPhysicsRotationDuringAnimRootMotion, and the same two statements in
         // the same order. Every other prefab here leaves it off, which is the engine's default and
         // what a committed attack normally wants.
-        mover.settings().allowTurnDuringRootMotion = true;
+        mover.settings().common().allowTurnDuringRootMotion = true;
         root.addComponent(mover);
 
         root.addComponent(new PlayerInputComponent());

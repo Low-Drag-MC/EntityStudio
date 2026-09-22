@@ -29,7 +29,8 @@ _mod = importlib.util.module_from_spec(_notify)
 _notify.loader.exec_module(_mod)
 
 UTILS = "src/main/java/com/lowdragmc/entitystudio/core/movement/MovementUtils.java"
-SETTINGS = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSettings.java"
+SETTINGS = ("src/main/java/com/lowdragmc/entitystudio/core/movement/settings/"
+            "PlanarConstraintSettings.java")
 SOLVER = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSolver.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 MODIFIER = "src/main/java/com/lowdragmc/entitystudio/core/movement/modifier/PlaneConstraintModifier.java"
@@ -78,31 +79,31 @@ MUTATIONS = [
      "        return x * normal.x + y * normal.y + z * normal.z;",
      "        return x * normal.x + y * normal.y;"),
 
-    ("*MoveSettingsTest*",
+    ("*SharedSettingsTest*",
      "the derived settings share the author's vector, so a modifier writes the author's plane",
      SETTINGS,
-     "        planarConstraintNormal.set(other.planarConstraintNormal);",
-     "        planarConstraintNormal = other.planarConstraintNormal;"),
+     "        planeConstraintNormal.set(from.planeConstraintNormal);",
+     "        planeConstraintNormal = from.planeConstraintNormal;"),
 
-    ("*MoveSettingsTest*",
+    ("*SharedSettingsTest*",
      "the plane's offset is not carried, so it reverts on every modified tick",
      SETTINGS,
-     "        planarConstraintOffset = other.planarConstraintOffset;",
+     "        planeConstraintOffset = from.planeConstraintOffset;",
      ""),
 
-    ("*MoveSettingsTest*",
+    ("*SharedSettingsTest*",
      "the offset is narrowed to float on the way through the copy taken every tick",
      SETTINGS,
-     "        planarConstraintOffset = other.planarConstraintOffset;",
-     "        planarConstraintOffset = (float) other.planarConstraintOffset;"),
+     "        planeConstraintOffset = from.planeConstraintOffset;",
+     "        planeConstraintOffset = (float) from.planeConstraintOffset;"),
 
     # ---- the direction half ----
 
     ("*PlanarConstraintTest*",
      "nothing is constrained at all, so the body walks off its plane",
      SOLVER,
-     "            if (settings.planarConstraint) {\n"
-     "                constrainToPlane(state, scratch.proposed, settings);\n"
+     "            if (constrained) {\n"
+     "                constrainToPlane(state, scratch.proposed, plane);\n"
      "            }",
      ""),
 
@@ -157,17 +158,17 @@ MUTATIONS = [
      SOLVER,
      "        float off = MovementUtils.offPlane(state.locationX(), state.locationY(),"
      " state.locationZ(),\n"
-     "                normal, settings.planarConstraintOffset);",
+     "                normal, plane.planeConstraintOffset);",
      "        float off = MovementUtils.offPlane((float) state.locationX(),"
      " (float) state.locationY(),\n"
-     "                (float) state.locationZ(), normal, (float) settings.planarConstraintOffset);"),
+     "                (float) state.locationZ(), normal, (float) plane.planeConstraintOffset);"),
 ]
 
 GAMETEST_MUTATIONS = [
     ("the solver does not constrain the proposal, so the body walks off its plane",
      SOLVER,
-     "            if (settings.planarConstraint) {\n"
-     "                constrainToPlane(state, scratch.proposed, settings);\n"
+     "            if (constrained) {\n"
+     "                constrainToPlane(state, scratch.proposed, plane);\n"
      "            }",
      ""),
 
@@ -194,8 +195,8 @@ GAMETEST_MUTATIONS = [
 
     ("the modifier's plane is a normal with no offset, so it holds the body at the world origin",
      MODIFIER,
-     "        settings.planarConstraintOffset = offset;",
-     "        settings.planarConstraintOffset = 0;"),
+     "        plane.planeConstraintOffset = offset;",
+     "        plane.planeConstraintOffset = 0;"),
 ]
 
 main = _mod.main

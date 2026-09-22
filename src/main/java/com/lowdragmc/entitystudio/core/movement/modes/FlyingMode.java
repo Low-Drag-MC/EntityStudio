@@ -6,12 +6,15 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -52,50 +55,19 @@ import java.util.List;
  */
 public class FlyingMode implements MovementMode {
 
-    /** Level speed under full intent, blocks/s. Vanilla's creative flight is about 10.9. */
-    @Configurable(name = "es.movement.fly_speed", tips = "es.movement.fly_speed.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.5)
-    protected float flySpeed = 10.9f;
-
-    /** Multiplier while sprinting. Vanilla doubles the flying speed. */
-    @Configurable(name = "es.movement.fly_sprint_multiplier",
-            tips = "es.movement.fly_sprint_multiplier.tips")
-    @ConfigNumber(range = {0, 10}, wheel = 0.1)
-    protected float sprintMultiplier = 2f;
-
-    /** Climb and dive speed, blocks/s. Vanilla's is about 7.5. */
-    @Configurable(name = "es.movement.fly_vertical_speed",
-            tips = "es.movement.fly_vertical_speed.tips")
-    @ConfigNumber(range = {0, 100}, wheel = 0.5)
-    protected float verticalSpeed = 7.5f;
-
-    /**
-     * How fast level speed converges on what was asked for, per second.
-     *
-     * <p>1.8 is vanilla's 0.91-per-tick air friction: {@code (1 − 0.91) × 20}. It is the reason
-     * creative flight coasts rather than stopping dead, and it is a feel knob rather than a physical
-     * constant, which is why it is authored.
-     */
-    @Configurable(name = "es.movement.fly_drag", tips = "es.movement.fly_drag.tips")
-    @ConfigNumber(range = {0, 40}, wheel = 0.1)
-    protected float drag = 1.8f;
-
-    /**
-     * The same for the vertical, per second — <b>separate, because vanilla's are.</b>
-     *
-     * <p>8 is the 0.6-per-tick retention {@code Player.travel} applies to the vertical and nothing
-     * else. Sharing one number would either make rising sluggish or make level flight twitchy; the
-     * asymmetry is what makes creative flight feel the way it does.
-     */
-    @Configurable(name = "es.movement.fly_vertical_drag",
-            tips = "es.movement.fly_vertical_drag.tips")
-    @ConfigNumber(range = {0, 40}, wheel = 0.1)
-    protected float verticalDrag = 8f;
-
     /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
     @Override
     public List<MoveStateBlockType<?>> stateBlocks() {
         return List.of(CharacterMoveBlock.TYPE);
+    }
+
+    /**
+     * ⭐ Its own speeds are <b>settings</b> now, for the reason {@link SwimmingSettings} gives: a
+     * number on a mode is a number no modifier can reach.
+     */
+    @Override
+    public List<MovementSettingsType<?>> sharedSettingsClasses() {
+        return List.of(CommonLegacySettings.TYPE, FlightSettings.TYPE);
     }
 
     @Override
@@ -109,8 +81,9 @@ public class FlyingMode implements MovementMode {
     }
 
     @Override
-    public float maxSpeed(MoveState state, MoveSettings settings) {
-        return flySpeed * sprintMultiplier;
+    public float maxSpeed(MoveState state, SharedSettings settings) {
+        FlightSettings flight = settings.get(FlightSettings.TYPE);
+        return flight == null ? 0f : flight.flySpeed * flight.sprintMultiplier;
     }
 
     /** Vanilla's {@code resetFallDistance()}, one line below the vertical damping in {@code travel}. */
@@ -131,28 +104,33 @@ public class FlyingMode implements MovementMode {
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove out) {
         // out.delta is scratch until the last line — see WalkingMode.generateMove
         MovementUtils.clampIntent(input.intent, out.delta);
 
         // The stance, not the key — the same source WalkingMode scales by, so "sprinting" means one
         // thing to the speed, to the watcher across the map and to the animation graph.
+        FlightSettings flight = settings.get(FlightSettings.TYPE);
+        if (flight == null) {
+            return;   // declared and not there: nothing says how this body flies
+        }
         CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
-        float speed = flySpeed * (stance.sprinting ? sprintMultiplier : 1f) * env.blockSpeedFactor;
+        float speed = flight.flySpeed * (stance.sprinting ? flight.sprintMultiplier : 1f)
+                * env.blockSpeedFactor;
 
         // JUMP and DESCEND rather than JUMP and SNEAK, exactly as swimming reads them: a flying body
         // is not crouching, and vanilla agrees — LocalPlayer.aiStep counts shift as −1 on the flight
         // axis while Player.updatePlayerPose refuses to crouch a flying player at all.
         float targetY = 0f;
         if (input.has(MoveFlags.JUMP)) {
-            targetY = verticalSpeed;
+            targetY = flight.verticalSpeed;
         } else if (input.has(MoveFlags.DESCEND)) {
-            targetY = -verticalSpeed;
+            targetY = -flight.verticalSpeed;
         }
 
-        float pull = Math.min(1f, drag * input.dt);
-        float verticalPull = Math.min(1f, verticalDrag * input.dt);
+        float pull = Math.min(1f, flight.drag * input.dt);
+        float verticalPull = Math.min(1f, flight.verticalDrag * input.dt);
         out.velocity.set(state.velocity);
         out.velocity.x += (out.delta.x * speed - out.velocity.x) * pull;
         out.velocity.z += (out.delta.z * speed - out.velocity.z) * pull;
@@ -162,7 +140,7 @@ public class FlyingMode implements MovementMode {
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
@@ -200,8 +178,7 @@ public class FlyingMode implements MovementMode {
         // …or the toggle went off, or the game mode stopped allowing it at all.
         if (!env.mayFly || !legs.flying) {
             legs.flying = false;
-            proposed.requestMode(scratch.onGround ? MovementModes.WALKING : MovementModes.FALLING,
-                    0f);
+            proposed.requestMode(settings.groundOrAirMode(scratch.onGround), 0f);
         }
     }
 }

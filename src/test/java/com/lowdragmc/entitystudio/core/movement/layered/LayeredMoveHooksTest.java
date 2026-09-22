@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
@@ -25,7 +25,7 @@ class LayeredMoveHooksTest {
     private final MoveState state = new MoveState();
     private final MoveInput input = new MoveInput();
     private final MoveEnv env = new MoveEnv();
-    private final MoveSettings settings = new MoveSettings();
+    private final SharedSettings settings = SharedSettings.defaults();
     private final ProposedMove out = new ProposedMove();
 
     private void generate(LayeredMoveGroup group) {
@@ -227,7 +227,7 @@ class LayeredMoveHooksTest {
 
         @Override
         public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                    MoveSettings settings, ProposedMove out) {
+                                    SharedSettings settings, ProposedMove out) {
             return false;
         }
 

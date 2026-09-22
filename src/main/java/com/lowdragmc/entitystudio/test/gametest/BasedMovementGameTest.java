@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -251,7 +252,7 @@ public final class BasedMovementGameTest {
         Boat boat = platform(helper, new BlockPos(2, 3, 2));
         StudioEntity rider = riderOn(helper, boat);
         MovementComponent mover = rider.movement();
-        mover.settings().ignoreBaseRotation = true;
+        mover.settings().common().ignoreBaseRotation = true;
         rider.setPos(boat.getX() + 0.5, rider.getY(), boat.getZ());
         ESGameTestHelpers.tick(rider);
         float from = mover.yaw();
@@ -291,9 +292,9 @@ public final class BasedMovementGameTest {
         StudioEntity rider = riderOn(helper, boat);
         MovementComponent mover = rider.movement();
         double heldAt = rider.getZ();
-        mover.settings().planarConstraint = true;
-        mover.settings().planarConstraintNormal.set(0f, 0f, 1f);
-        mover.settings().planarConstraintOffset = heldAt;
+        mover.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane = true;
+        mover.settings().get(PlanarConstraintSettings.TYPE).planeConstraintNormal.set(0f, 0f, 1f);
+        mover.settings().get(PlanarConstraintSettings.TYPE).planeConstraintOffset = heldAt;
 
         // the platform travels ACROSS the plane, which is the only direction that can expose this
         for (int i = 0; i < 8; i++) {

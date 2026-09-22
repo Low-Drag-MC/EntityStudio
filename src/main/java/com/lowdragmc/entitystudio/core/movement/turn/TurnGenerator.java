@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.turn;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import org.joml.Vector3f;
@@ -32,7 +32,7 @@ import org.joml.Vector3f;
  * that matters most — {@code UBlueprintableTurnGenerator}, a base class whose only purpose is to let
  * a project write its own in Blueprint. A fixed rule with a rate dial cannot express "snap to the
  * nearest enemy while this attack plays"; a replaceable object can, and that is the whole reason
- * this type exists rather than another field on {@code MoveSettings}.
+ * this type exists rather than another field on {@code SharedSettings}.
  *
  * <h2>The contract</h2>
  *
@@ -83,7 +83,7 @@ public abstract class TurnGenerator {
      */
     public abstract Vector3f getTurn(float targetYaw, float targetPitch, float targetRoll,
                                      MoveState state, MoveInput input, MoveEnv env,
-                                     MoveSettings settings, float dt, ProposedMove proposed,
+                                     SharedSettings settings, float dt, ProposedMove proposed,
                                      Vector3f out);
 
     /** An independent copy — a mover gets its own, so one body's dials are not every body's. */

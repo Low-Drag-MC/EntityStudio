@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -56,8 +59,22 @@ public final class SpeedCapModifier extends MovementModifier {
     }
 
     @Override
-    public void applyTo(MoveSettings settings, MoveState state) {
-        settings.maxWalkSpeed = Math.min(settings.maxWalkSpeed, Math.max(0f, maxSpeed));
+    public void applyTo(SharedSettings settings, MoveState state) {
+        float cap = Math.max(0f, maxSpeed);
+        CommonLegacySettings common = settings.common();
+        if (common != null) {
+            common.maxSpeed = Math.min(common.maxSpeed, cap);
+        }
+        // ⭐ The same cap in water and in the air, for the reason ScaledSpeedModifier gives: a cap
+        // that only held on the ground is a cap a player can step out of.
+        SwimmingSettings water = settings.get(SwimmingSettings.TYPE);
+        if (water != null) {
+            water.swimSpeed = Math.min(water.swimSpeed, cap);
+        }
+        FlightSettings flight = settings.get(FlightSettings.TYPE);
+        if (flight != null) {
+            flight.flySpeed = Math.min(flight.flySpeed, cap);
+        }
     }
 
     @Override

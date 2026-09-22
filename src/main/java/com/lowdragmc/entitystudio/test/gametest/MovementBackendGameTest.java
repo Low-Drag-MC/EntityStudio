@@ -728,7 +728,7 @@ public final class MovementBackendGameTest {
     public static void aRollbackPutsTheFacingBackOnBothCopies(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
         CharacterMovementComponent mover = entity.movement();
-        mover.settings().turnBody = false;   // nothing must turn it back on its own
+        mover.settings().common().turnBody = false;   // nothing must turn it back on its own
 
         mover.state().yaw = 40f;
         mover.state().pitch = 5f;

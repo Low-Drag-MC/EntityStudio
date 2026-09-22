@@ -56,7 +56,7 @@ class MovePredictorTest {
         MoveInput input = new MoveInput();
         input.dt = DT;
         MoveEnv env = new MoveEnv();
-        MoveSettings settings = new MoveSettings();
+        SharedSettings settings = SharedSettings.defaults();
         ModeTable table = modes();
 
         MoveTrajectory predicted = new MoveTrajectory(8);
@@ -89,7 +89,7 @@ class MovePredictorTest {
         MoveState before = new MoveState();
         before.copyFrom(state);
 
-        MovePredictor.predict(state, new MoveInput(), new MoveEnv(), new MoveSettings(), modes(),
+        MovePredictor.predict(state, new MoveInput(), new MoveEnv(), SharedSettings.defaults(), modes(),
                 DT, 8, new MovePredictor.Scratch(), new MoveTrajectory(8));
 
         assertTrue(state.matches(before), "the state asked about is exactly as it was");
@@ -102,9 +102,9 @@ class MovePredictorTest {
         MoveTrajectory first = new MoveTrajectory(4);
         MoveTrajectory second = new MoveTrajectory(4);
 
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), new MoveSettings(),
+        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
                 modes(), DT, 4, scratch, first);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), new MoveSettings(),
+        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
                 modes(), DT, 4, scratch, second);
 
         for (int i = 0; i < 4; i++) {
@@ -125,7 +125,7 @@ class MovePredictorTest {
         input.dt = DT;
         input.intent.set(0f, 0f, 1f);
         MoveEnv env = new MoveEnv();
-        MoveSettings settings = new MoveSettings();
+        SharedSettings settings = SharedSettings.defaults();
 
         MoveState free = new MoveState();
         free.modeId = MovementModes.WALKING;
@@ -156,12 +156,12 @@ class MovePredictorTest {
     @Test
     void aFullTrajectoryKeepsTheStepsItHadRoomFor() {
         MoveTrajectory small = new MoveTrajectory(3);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), new MoveSettings(),
+        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
                 modes(), DT, 50, new MovePredictor.Scratch(), small);
         assertEquals(3, small.count());
 
         MoveTrajectory roomy = new MoveTrajectory(8);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), new MoveSettings(),
+        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
                 modes(), DT, 8, new MovePredictor.Scratch(), roomy);
         for (int i = 0; i < 3; i++) {
             assertEquals(roomy.offsetAt(i).y, small.offsetAt(i).y, 1e-6f, "sample " + i);
@@ -173,11 +173,11 @@ class MovePredictorTest {
     @Test
     void nothingToPredictIsEmpty() {
         MoveTrajectory out = new MoveTrajectory(4);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), new MoveSettings(),
+        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
                 modes(), 0f, 4, new MovePredictor.Scratch(), out);
         assertEquals(0, out.count());
 
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), new MoveSettings(),
+        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
                 modes(), DT, 0, new MovePredictor.Scratch(), out);
         assertEquals(0, out.count());
     }
@@ -187,7 +187,7 @@ class MovePredictorTest {
     @Test
     void aTimeBetweenSamplesIsInterpolated() {
         MoveTrajectory out = new MoveTrajectory(8);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), new MoveSettings(),
+        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
                 modes(), DT, 8, new MovePredictor.Scratch(), out);
 
         Vector3f mid = out.offsetAt(DT * 1.5f, new Vector3f());
@@ -202,7 +202,7 @@ class MovePredictorTest {
     @Test
     void pastTheEndIsTheLastSampleRatherThanAGuess() {
         MoveTrajectory out = new MoveTrajectory(4);
-        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), new MoveSettings(),
+        MovePredictor.predict(falling(), new MoveInput(), new MoveEnv(), SharedSettings.defaults(),
                 modes(), DT, 4, new MovePredictor.Scratch(), out);
 
         Vector3f far = out.offsetAt(100f, new Vector3f());

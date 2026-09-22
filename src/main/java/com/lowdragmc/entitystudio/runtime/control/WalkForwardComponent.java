@@ -83,6 +83,8 @@ public class WalkForwardComponent extends InputProducerComponent {
         // maxWalkSpeed × sprintMultiplier so an asked-for 4.317 came out as 3.32 and nothing could
         // ever reach 4.317; falling returns maxWalkSpeed so the body sped up 30% stepping off a
         // ledge; swimming returns swimSpeed, a third divisor.
-        out.move(Math.min(1f, speed / Math.max(0.01f, mover.settings().maxWalkSpeed)), 0f);
+        var common = mover.settings().common();
+        float walk = common == null ? 0f : common.maxSpeed;
+        out.move(Math.min(1f, speed / Math.max(0.01f, walk)), 0f);
     }
 }

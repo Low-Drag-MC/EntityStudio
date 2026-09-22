@@ -53,6 +53,29 @@ public interface MovementMode {
         return List.of();
     }
 
+    /**
+     * <b>Which bundles of authored numbers this mode reads</b> — Unreal's
+     * {@code SharedSettingsClasses}, which every shipped mode fills in its own constructor
+     * ({@code WalkingMode.cpp:22}, {@code FallingMode.cpp:28}, …).
+     *
+     * <p>A mover materialises the union of this over the modes and transitions it was built from,
+     * so a flying sword that has no ground mode carries no ground numbers — not in memory, not in
+     * the Inspector, not on disk. That is the whole reason settings are a collection rather than
+     * one struct; see {@link SharedSettings}.
+     *
+     * <p>⚠️ <b>A bundle a mode reads and did not declare is not there.</b>
+     * {@link SharedSettings#get} answers null, exactly as Unreal's {@code FindSharedSettings} does,
+     * and a mode that dereferenced it anyway would be a mode that only works beside whichever other
+     * mode happened to declare it. Declaring is therefore not optional;
+     * {@code MovementModeContractTest} checks the built-in ones.
+     *
+     * <p>Empty by default: a mode with numbers of its own and no shared ones is a perfectly good
+     * mode.
+     */
+    default List<MovementSettingsType<?>> sharedSettingsClasses() {
+        return List.of();
+    }
+
     /** Namespaced registry id — {@code "es:walking"}, {@code "mymod:glide"}. Stable across sides. */
     String id();
 
@@ -68,7 +91,7 @@ public interface MovementMode {
      * modes, and neither mode has to know the other exists.
      *
      * <p>Null by default, and null means <i>the default rule</i> rather than <i>no turning</i> —
-     * {@code MoveSolver} turns at {@code MoveSettings.turnRate} when a mode has no opinion, exactly
+     * {@code MoveSolver} turns at {@code SharedSettings.turnRate} when a mode has no opinion, exactly
      * as Unreal falls back to {@code ComputeAngularVelocityDegrees(..., TurningRate)}.
      */
     @org.jetbrains.annotations.Nullable
@@ -83,7 +106,7 @@ public interface MovementMode {
      * <p>Nothing here may touch the world: that is the half of the tick that has to be replayable,
      * and the executor is deliberately not a parameter.
      */
-    void generateMove(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                       ProposedMove out);
 
     /**
@@ -93,7 +116,7 @@ public interface MovementMode {
      * the right mode — by calling {@link ProposedMove#requestMode} on {@code proposed} — because
      * whether you have walked off a ledge is only knowable after trying to walk.
      */
-    void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                   ProposedMove proposed, MoveExecutor executor, MoveExecutor.SweepResult scratch);
 
     // ---- what other systems ask about a mode, so nobody has to compare id strings ----
@@ -126,8 +149,9 @@ public interface MovementMode {
     }
 
     /** Ceiling for this mode, so a normalised play rate has something to divide by. */
-    default float maxSpeed(MoveState state, MoveSettings settings) {
-        return settings.maxWalkSpeed;
+    default float maxSpeed(MoveState state, SharedSettings settings) {
+        var common = settings.common();
+        return common == null ? 0f : common.maxSpeed;
     }
 
     /**

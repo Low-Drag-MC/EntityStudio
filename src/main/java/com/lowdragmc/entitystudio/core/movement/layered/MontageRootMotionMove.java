@@ -7,7 +7,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
@@ -110,7 +110,7 @@ import java.util.List;
  * clip that does not proposes exactly zero, which holds the facing still. Both come out of the same
  * line, which is why neither needed a switch.
  *
- * <p>The one switch there is goes the other way: {@code MoveSettings.allowTurnDuringRootMotion}
+ * <p>The one switch there is goes the other way: {@code SharedSettings.allowTurnDuringRootMotion}
  * (Unreal's {@code bAllowPhysicsRotationDuringAnimRootMotion}, off by default) lets the mode's own
  * turning <i>compose</i> with the clip's instead of being replaced by it.
  *
@@ -240,7 +240,7 @@ public final class MontageRootMotionMove extends LayeredMove {
 
     @Override
     public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                MoveSettings settings, ProposedMove out) {
+                                SharedSettings settings, ProposedMove out) {
         float dt = input.dt;
         if (dt <= 0f || !bind(env.assets)) {
             return false;
@@ -299,7 +299,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         out.angularYaw = (float) -Math.toDegrees(travel[3]) * fadeWeight(dt) / dt;
         out.hasAngularVelocity = true;
         // ⭐ And that this turn is an ANIMATION's, which is the one thing
-        // MoveSettings.allowTurnDuringRootMotion needs in order to be about root motion rather than
+        // SharedSettings.allowTurnDuringRootMotion needs in order to be about root motion rather than
         // about every override — Unreal asks the same question as HasAnimRootMotion(). This move is
         // the only thing that sets it.
         out.angularIsRootMotion = true;

@@ -5,12 +5,14 @@ import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -111,6 +113,12 @@ public class GlidingMode implements MovementMode {
         return List.of(CharacterMoveBlock.TYPE);
     }
 
+    /** Only for the turning rate: a glide's speed comes out of its own lift and drag. */
+    @Override
+    public List<MovementSettingsType<?>> sharedSettingsClasses() {
+        return List.of(CommonLegacySettings.TYPE);
+    }
+
     @Override
     public String id() {
         return MovementModes.GLIDING;
@@ -123,7 +131,7 @@ public class GlidingMode implements MovementMode {
 
     /** A dive is fast; nothing else in this project reaches these speeds under its own power. */
     @Override
-    public float maxSpeed(MoveState state, MoveSettings settings) {
+    public float maxSpeed(MoveState state, SharedSettings settings) {
         return 40f;
     }
 
@@ -157,7 +165,7 @@ public class GlidingMode implements MovementMode {
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove out) {
         // Vanilla's arithmetic is written per tick; ours is per second. `ticks` converts every
         // increment, and the two drags below convert the same way — 0.99 retained per tick is
@@ -205,18 +213,19 @@ public class GlidingMode implements MovementMode {
         // the body is genuinely tilted, which is a thing a LivingEntity cannot express and a mover
         // can. Only when something is actually looking — an unsteered glider has no pitch to adopt,
         // and the solver's own default already turns it toward where it is going.
-        if (input.hasLook()) {
+        CommonLegacySettings common = settings.common();
+        if (input.hasLook() && common != null) {
             out.angularYaw = MovementUtils.turnToward(state.yaw, input.controlYaw,
-                    settings.turnRate, input.dt);
+                    common.turningRate, input.dt);
             out.angularPitch = MovementUtils.turnToward(state.pitch, input.controlPitch,
-                    settings.turnRate, input.dt);
+                    common.turningRate, input.dt);
         }
 
         out.delta.set(out.velocity).mul(input.dt);
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
@@ -243,8 +252,7 @@ public class GlidingMode implements MovementMode {
         // ever reacting to it — but reacting on the same tick rather than the next one, because a
         // tick of gliding physics after landing is a body sliding across the ground.
         if (!env.gliding) {
-            proposed.requestMode(scratch.onGround ? MovementModes.WALKING : MovementModes.FALLING,
-                    0f);
+            proposed.requestMode(settings.groundOrAirMode(scratch.onGround), 0f);
         }
     }
 }

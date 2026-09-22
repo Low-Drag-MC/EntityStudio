@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
+import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -61,11 +64,34 @@ public final class ScaledSpeedModifier extends MovementModifier {
     }
 
     @Override
-    public void applyTo(MoveSettings settings, MoveState state) {
-        settings.maxWalkSpeed *= speedScale;
-        settings.acceleration *= accelerationScale;
-        settings.braking *= accelerationScale;
-        settings.jumpVelocity *= jumpScale;
+    public void applyTo(SharedSettings settings, MoveState state) {
+        CommonLegacySettings common = settings.common();
+        if (common != null) {
+            common.maxSpeed *= speedScale;
+            common.acceleration *= accelerationScale;
+            common.deceleration *= accelerationScale;
+            common.jumpUpwardsSpeed *= jumpScale;
+        }
+        // ⭐⭐⭐ And the speeds a body moves at when it is NOT walking. This is the defect the
+        // settings collection was built to fix: they were fields on SwimmingMode and FlyingMode,
+        // out of reach of anything that derives a tick's settings, so every slow and every haste in
+        // the game silently stopped applying the moment the body entered water or left the ground.
+        //
+        // ⚠️ Named types rather than "everything with a speed", which is what Unreal does too —
+        // FStanceModifier reaches for UStanceSettings and UCommonLegacyMovementSettings by name
+        // (StanceModifier.cpp:241-248). A mode a third party writes keeps its own speed; that is
+        // the cost of a settings bundle being a feature's own rather than a shared struct, and the
+        // remedy is for that mode's settings to be scaled by a modifier that knows about them.
+        SwimmingSettings water = settings.get(SwimmingSettings.TYPE);
+        if (water != null) {
+            water.swimSpeed *= speedScale;
+            water.verticalSwimSpeed *= speedScale;
+        }
+        FlightSettings flight = settings.get(FlightSettings.TYPE);
+        if (flight != null) {
+            flight.flySpeed *= speedScale;
+            flight.verticalSpeed *= speedScale;
+        }
     }
 
     @Override

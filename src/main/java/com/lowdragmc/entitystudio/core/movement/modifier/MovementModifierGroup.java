@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
@@ -173,7 +173,7 @@ public final class MovementModifierGroup {
      *
      * <p>⭐ The whole reason a modifier needs no cleanup — see {@link MovementModifier}.
      */
-    public void deriveSettings(MoveSettings authored, MoveSettings into, MoveState state) {
+    public void deriveSettings(SharedSettings authored, SharedSettings into, MoveState state) {
         into.copyFrom(authored);
         for (int i = 0; i < active.size(); i++) {
             active.get(i).applyTo(into, state);

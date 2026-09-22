@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <h2>What the model is</h2>
  *
  * <p>There is one rule and one knob. The body always aims at the direction it is moving, and
- * {@link MoveSettings#bodyLookLeash} says how far it may get from where the controller is looking.
+ * {@link SharedSettings#bodyLookLeash} says how far it may get from where the controller is looking.
  * Zero welds it to the camera (strafing), 180 frees it entirely (orient to movement), and vanilla's
  * 50 is in between — which is not a compromise but a transcription: {@code LivingEntity.tickHeadTurn}
  * eases {@code yBodyRot} toward the travel direction and then clamps it to within
@@ -71,18 +71,18 @@ class RotationTest {
     }
 
     /** The body free to face wherever it is going. */
-    private static MoveSettings free(float rate) {
-        MoveSettings settings = MoveSettings.defaults();
-        settings.orientToMovement = true;
-        settings.turnRate = rate;
+    private static SharedSettings free(float rate) {
+        SharedSettings settings = SharedSettings.defaults();
+        settings.common().orientToMovement = true;
+        settings.common().turningRate = rate;
         return settings;
     }
 
-    private static void run(MoveState state, MoveInput input, MoveSettings settings, int ticks) {
+    private static void run(MoveState state, MoveInput input, SharedSettings settings, int ticks) {
         run(state, input, settings, humanoid(), ticks);
     }
 
-    private static void run(MoveState state, MoveInput input, MoveSettings settings, ModeTable modes,
+    private static void run(MoveState state, MoveInput input, SharedSettings settings, ModeTable modes,
                             int ticks) {
         MoveEnv env = new MoveEnv();
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
@@ -156,7 +156,7 @@ class RotationTest {
     void aTurnLandsExactlyRatherThanOscillating() {
         MoveState state = grounded(0f);
         MoveInput input = intent(1f, 0f);
-        MoveSettings settings = free(90f);
+        SharedSettings settings = free(90f);
         run(state, input, settings, 200);
         assertEquals(-90f, state.yaw, 1e-3f, "it must settle on the direction, not around it");
 
@@ -193,7 +193,7 @@ class RotationTest {
     // welds the body to the camera, leash 50 is vanilla's tickHeadTurn arithmetic, the clamp is
     // applied to the RESULT so a spun mouse cannot outrun it, it crosses the seam the short way,
     // and it is inert with nothing looking. All five tested a mechanism this mover no longer has —
-    // see MoveSettings.orientToMovement for why it went and what replaced it.
+    // see SharedSettings.orientToMovement for why it went and what replaced it.
     //
     // ⭐ What survives is the property they were ultimately protecting, which is the one a 2D
     // locomotion blend space needs: THE BODY CAN FACE SOMEWHERE THE TRAVEL IS NOT. Only its cause
@@ -243,8 +243,8 @@ class RotationTest {
     /** And a mover whose facing something else owns is not touched. */
     @Test
     void aBodyWhoseFacingSomethingElseOwnsIsNotTouched() {
-        MoveSettings settings = free(500f);
-        settings.turnBody = false;
+        SharedSettings settings = free(500f);
+        settings.common().turnBody = false;
 
         MoveState state = grounded(12f);
         run(state, looking(intent(1f, 0f), 90f), settings, 10);
@@ -263,7 +263,7 @@ class RotationTest {
         MoveState whole = grounded(0f);
         MoveState half = grounded(0f);
         MoveInput input = intent(1f, 0f);
-        MoveSettings settings = free(90f);
+        SharedSettings settings = free(90f);
 
         run(whole, input, settings, 1);
 
@@ -289,12 +289,12 @@ class RotationTest {
 
         @Override
         public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 MoveSettings settings, ProposedMove proposed) {
+                                 SharedSettings settings, ProposedMove proposed) {
             proposed.requestMode(MovementModes.WALKING, input.dt / 2f);
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove proposed, MoveExecutor executor,
                              MoveExecutor.SweepResult scratch) {
         }
@@ -347,12 +347,12 @@ class RotationTest {
 
         @Override
         public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 MoveSettings settings, ProposedMove proposed) {
+                                 SharedSettings settings, ProposedMove proposed) {
             proposed.angularRoll = rate;
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove proposed, MoveExecutor executor,
                              MoveExecutor.SweepResult scratch) {
         }
@@ -376,7 +376,7 @@ class RotationTest {
     void replayingTheSameInputsReproducesTheSameFacing() {
         MoveState first = grounded(23f);
         MoveState second = grounded(23f);
-        MoveSettings settings = free(137f);
+        SharedSettings settings = free(137f);
 
         float[][] script = {{1f, 0f, 10f}, {0.5f, 0.5f, 80f}, {0f, -1f, -140f}, {0f, 0f, -140f},
                 {-1f, 0.2f, 20f}};

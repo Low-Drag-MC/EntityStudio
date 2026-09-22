@@ -23,7 +23,7 @@ import com.lowdragmc.entitystudio.core.movement.transitions.LevitationTransition
  * <p>Mover 2.0's {@code UCharacterMoverComponent} — its only subclass of the mover, and like it,
  * this adds no simulation of its own. What it contributes is which modes exist, the questions that
  * only make sense once there are legs ({@link #jumpCount()}), and the presses gameplay makes rather
- * than steers. The numbers live on the modes and in {@link com.lowdragmc.entitystudio.core.movement.MoveSettings};
+ * than steers. The numbers live on the modes and in {@link com.lowdragmc.entitystudio.core.movement.SharedSettings};
  * this class used to declare five of them a second time and copy them across, which meant a profile
  * and an inspector could each believe they owned the walk speed.
  *

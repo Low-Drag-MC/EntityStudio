@@ -114,7 +114,7 @@ final class Worlds {
             travelled.add(out.moved);
         };
         for (int i = 0; i < ticks; i++) {
-            MoveSolver.step(state, input, env, MoveSettings.defaults(), modes, recording, scratch);
+            MoveSolver.step(state, input, env, SharedSettings.defaults(), modes, recording, scratch);
         }
         return travelled;
     }

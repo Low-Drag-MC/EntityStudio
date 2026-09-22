@@ -280,7 +280,7 @@ public final class InputProducerGameTest {
         }
         // the facing must not follow the push, or the two contributions rotate into each other and
         // the axis test below stops distinguishing them
-        mover.settings().turnBody = false;
+        mover.settings().common().turnBody = false;
 
         // after the attach, which ticks the tree once to build it — those calls are real and
         // counting them here would measure the fixture rather than the tick under test
@@ -419,9 +419,9 @@ public final class InputProducerGameTest {
         }
         // face where it is going rather than where it is looking, so this measures the release rule
         // and nothing else
-        mover.settings().orientToMovement = true;
-        mover.settings().maintainLastOrientation = true;
-        mover.settings().turnRate = 200f;   // slow enough that a 180 takes eighteen ticks
+        mover.settings().common().orientToMovement = true;
+        mover.settings().common().maintainLastOrientation = true;
+        mover.settings().common().turningRate = 200f;   // slow enough that a 180 takes eighteen ticks
         mover.state().yaw = 0f;
         entity.setYRot(0f);
         // a fixed frame to measure "backwards" against — without one, forward/strafe are relative to

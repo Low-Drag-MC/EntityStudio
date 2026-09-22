@@ -519,7 +519,9 @@ public final class ESCommands {
                     line.append("\n      facing: ").append(String.format(
                             "body %.1f, look %.1f, facing %s",
                             mover.yaw(), mover.controlYaw(),
-                            mover.settings().orientToMovement ? "the travel" : "the camera"));
+                            mover.settings().common() == null ? "nothing (no shared settings)"
+                                    : mover.settings().common().orientToMovement ? "the travel"
+                                            : "the camera"));
                 }
                 if (mount.controls() && mover != null) {
                     line.append("\n      driving this entity: ")

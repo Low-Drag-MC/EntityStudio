@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -175,7 +175,7 @@ public final class MovementGameTest {
 
         double travelled = entity.getZ() - startZ;
         assertTrue(helper, "it should have covered ground, got " + travelled, travelled > 1.0);
-        assertEq(helper, "and reached its walking speed", movement.settings().maxWalkSpeed,
+        assertEq(helper, "and reached its walking speed", movement.settings().common().maxSpeed,
                 movement.horizontalSpeed(), 0.05f);
         assertEq(helper, "on the ground", MovementModes.WALKING, movement.modeId());
         helper.succeed();
@@ -264,8 +264,8 @@ public final class MovementGameTest {
     public static void differentSettingsMoveDifferently(GameTestHelper helper) {
         StudioEntity slow = spawnMover(helper, new BlockPos(1, 2, 1));
         StudioEntity fast = spawnMover(helper, new BlockPos(3, 2, 1));
-        slow.movement().settings().maxWalkSpeed = 2f;
-        fast.movement().settings().maxWalkSpeed = 8f;
+        slow.movement().settings().common().maxSpeed = 2f;
+        fast.movement().settings().common().maxSpeed = 8f;
 
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             slow.movement().addInputVector(0f, 0f, 1f);
@@ -388,7 +388,7 @@ public final class MovementGameTest {
     public static void anUnsteeredMoverLooksWhereItFaces(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent movement = entity.movement();
-        movement.settings().turnBody = false;
+        movement.settings().common().turnBody = false;
         movement.state().yaw = 120f;
         ESGameTestHelpers.tick(entity);
 
@@ -577,7 +577,7 @@ public final class MovementGameTest {
     public static void theFacingTheSolverDecidedOnReachesTheEntity(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
         CharacterMovementComponent mover = entity.movement();
-        mover.settings().turnRate = -1f;   // snap, so one tick is the whole answer
+        mover.settings().common().turningRate = -1f;   // snap, so one tick is the whole answer
 
         mover.addInputVector(1f, 0f, 0f);   // due east
         ESGameTestHelpers.tick(entity);
@@ -638,13 +638,13 @@ public final class MovementGameTest {
 
         @Override
         public void generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                 MoveSettings settings, ProposedMove out) {
+                                 SharedSettings settings, ProposedMove out) {
             out.velocity.set(input.intent).mul(6f);   // no gravity: hovering is the whole point
             out.delta.set(out.velocity).mul(input.dt);
         }
 
         @Override
-        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove proposed, MoveExecutor executor,
                              MoveExecutor.SweepResult sweep) {
             sweep.reset();

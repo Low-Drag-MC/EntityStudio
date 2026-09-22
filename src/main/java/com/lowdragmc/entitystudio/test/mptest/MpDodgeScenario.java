@@ -243,7 +243,7 @@ public class MpDodgeScenario implements MPScenario {
              * ⭐ It is NOT the montage clock (this window has no montage in it) and NOT the request
              * queue (the blame line reads "NOTHING UPSTREAM — same mode, same playhead, same
              * facing, different answer"). Two simulations given the same input disagreeing about
-             * velocity leaves MoveSettings and MoveEnv as the things that can differ, and that is
+             * velocity leaves SharedSettings and MoveEnv as the things that can differ, and that is
              * where the next pass starts.
              */
             sc.check("an ordinary walk with this body desynchronises the two ends", walkCorrections == 0);

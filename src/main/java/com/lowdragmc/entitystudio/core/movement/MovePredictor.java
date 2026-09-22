@@ -60,7 +60,7 @@ public final class MovePredictor {
      * @param samples how many steps to ask for; {@code out} stops taking them when it is full, and
      *                what it keeps is the first ones
      */
-    public static void predict(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public static void predict(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                                ModeTable modes, float dt, int samples, Scratch scratch,
                                MoveTrajectory out) {
         out.reset();
@@ -125,7 +125,7 @@ public final class MovePredictor {
 
         final MoveState state = new MoveState();
         final MoveInput input = new MoveInput();
-        final MoveSettings derived = new MoveSettings();
+        final SharedSettings derived = new SharedSettings();
         final MoveSolver.Scratch solver = new MoveSolver.Scratch();
         final NoWorld executor = new NoWorld();
         final Vector3f taken = new Vector3f();

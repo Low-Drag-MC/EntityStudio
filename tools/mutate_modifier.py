@@ -68,27 +68,28 @@ MUTATIONS = [
     ("*MovementModifierTest*",
      "the cap is written rather than taken as the lower, so a looser cap loosens a tighter one",
      CAP,
-     "        settings.maxWalkSpeed = Math.min(settings.maxWalkSpeed, Math.max(0f, maxSpeed));",
-     "        settings.maxWalkSpeed = Math.max(0f, maxSpeed);"),
+     "            common.maxSpeed = Math.min(common.maxSpeed, cap);",
+     "            common.maxSpeed = cap;"),
 
     ("*MovementModifierTest*",
      "the cap also scales acceleration, so it reads as a debuff rather than as terrain",
      CAP,
-     "        settings.maxWalkSpeed = Math.min(settings.maxWalkSpeed, Math.max(0f, maxSpeed));",
-     "        settings.maxWalkSpeed = Math.min(settings.maxWalkSpeed, Math.max(0f, maxSpeed));\n"
-     "        settings.acceleration = Math.min(settings.acceleration, Math.max(0f, maxSpeed));"),
+     "            common.maxSpeed = Math.min(common.maxSpeed, cap);",
+     "            common.maxSpeed = Math.min(common.maxSpeed, cap);\n"
+     "            common.acceleration = Math.min(common.acceleration, cap);"),
 
     ("*MovementModifierTest*",
      "the turn scale is applied to a snapping rate too, turning a snap into a number nobody chose",
      TURN,
-     "        if (settings.turnRate > 0f) {\n            settings.turnRate *= Math.max(0f, turnRateScale);\n        }",
-     "        settings.turnRate *= Math.max(0f, turnRateScale);"),
+     "        if (common.turningRate > 0f) {\n"
+     "            common.turningRate *= Math.max(0f, turnRateScale);\n        }",
+     "        common.turningRate *= Math.max(0f, turnRateScale);"),
 
     ("*MovementModifierTest*",
      "the facing lock is a turn rate of zero rather than a gate, so a turn generator still turns",
      TURN,
-     "        if (lockFacing) {\n            settings.turnBody = false;\n        }",
-     "        if (lockFacing) {\n            settings.turnRate = 0f;\n        }"),
+     "        if (lockFacing) {\n            common.turnBody = false;\n        }",
+     "        if (lockFacing) {\n            common.turningRate = 0f;\n        }"),
 
     # ---- the completeness guard that this registry did not have ----
     ("*MovementModifiersBootstrapTest*",

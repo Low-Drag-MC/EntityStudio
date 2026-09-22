@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -108,6 +109,80 @@ public final class MovementModifierGameTest {
     }
 
     /**
+     * ⭐⭐⭐ <b>And it is felt in the water too.</b>
+     *
+     * <p>The defect the settings collection was built to fix, end to end. The swim speed was a
+     * field on {@code SwimmingMode}; a modifier derives <i>settings</i>; so every movement debuff
+     * in the game silently stopped applying the moment a body stepped into a pond, and started
+     * again when it climbed out. Nothing threw, nothing logged, and the only way to notice was to
+     * race a slowed player across a lake.
+     *
+     * <p>⚠️ <b>One body, measured twice</b>, rather than a free one beside a slowed one. The
+     * A/B-in-one-template pattern the test above uses needs a second body three blocks away, and
+     * three blocks is the edge of a one-block template's barrier box — a swimmer, unlike a walker,
+     * is pushed about by the water and wanders out of it, which turns an unrelated sweep test red
+     * with an extra entity in its area. The same body before and after is a tighter comparison
+     * anyway: everything else about it is identical by construction.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aSlowIsFeltInTheWaterToo(GameTestHelper helper) {
+        StudioEntity entity = swimmer(helper);
+        MovementComponent mover = entity.movement();
+        double fromX = entity.getX();
+        double fromY = entity.getY();
+        double fromZ = entity.getZ();
+
+        swim(entity, 10);
+        assertEq(helper, "it really is swimming", MovementModes.SWIMMING, mover.state().modeId);
+        float freeSpeed = mover.horizontalSpeed();
+
+        // ⚠️ Put back where it started, keeping its velocity: the pool is a few blocks long and a
+        // second run of the same length would swim out of the far end of it — which reads as the
+        // slow working, because a walking body out of water is a different measurement entirely.
+        entity.setPos(fromX, fromY, fromZ);
+        assertTrue(helper, "the slow was queued",
+                mover.queueModifier(ScaledSpeedModifier.of(0.25f, -1f).tagged("test"))
+                        != MovementModifier.NO_HANDLE);
+        // ⚠️⚠️ Longer than the free run, because water is an APPROACH to a target speed: its time
+        // constant is 1/waterDrag = a quarter of a second, so ten ticks is only two of them and the
+        // body would still be carrying a third of its old speed. Fifteen is three, and lands.
+        swim(entity, 15);
+
+        assertEq(helper, "and still is", MovementModes.SWIMMING, mover.state().modeId);
+        float slowedSpeed = mover.horizontalSpeed();
+        EntityStudio.LOGGER.info("[es] swimming free {} against slowed {}", freeSpeed, slowedSpeed);
+        assertTrue(helper, "a slowed swimmer should be well under half the speed: free "
+                        + freeSpeed + " against slowed " + slowedSpeed,
+                slowedSpeed < freeSpeed * 0.5f && slowedSpeed > 0f);
+        helper.succeed();
+    }
+
+    private static void swim(StudioEntity entity, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            entity.movement().addInputVector(0f, 0f, 1f);
+            ESGameTestHelpers.tick(entity);
+        }
+    }
+
+    /** A body in water deep enough for the fluid rule to put it into swimming. */
+    private static StudioEntity swimmer(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        // ⚠️ Two blocks of it: the fluid rule measures overlap with the body's own box, and one
+        // block under a 1.8-block body is under the 0.6 the default threshold asks for.
+        // ⚠️⚠️ And a pool rather than a column: the body is driven along +Z and a one-block puddle
+        // is left behind on the second tick.
+        for (int z = 0; z <= 5; z++) {
+            helper.setBlock(new BlockPos(1, 2, z), net.minecraft.world.level.block.Blocks.WATER);
+            helper.setBlock(new BlockPos(1, 3, z), net.minecraft.world.level.block.Blocks.WATER);
+        }
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
+        MoverPrefabs.give(entity);
+        tick(entity, 4);   // settle, and let the fluid rule notice
+        return entity;
+    }
+
+    /**
      * ⚠️ And it stops being felt the moment it expires, with nothing put back anywhere — the
      * derived-settings claim, end to end.
      */
@@ -116,19 +191,19 @@ public final class MovementModifierGameTest {
     public static void anExpiredSlowLeavesNothingBehind(GameTestHelper helper) {
         StudioEntity entity = body(helper);
         MovementComponent mover = entity.movement();
-        float authored = mover.settings().maxWalkSpeed;
+        float authored = mover.settings().common().maxSpeed;
         tick(entity, 4);
 
         mover.queueModifier(ScaledSpeedModifier.of(0.25f, 0.25f).tagged("test"));
         tick(entity, 2);
         assertEq(helper, "it is running", 1, mover.state().modifiers.activeCount());
         assertEq(helper, "and the author's own settings are untouched while it runs",
-                authored, mover.settings().maxWalkSpeed, 1e-4f);
+                authored, mover.settings().common().maxSpeed, 1e-4f);
 
         tick(entity, 10);   // well past a quarter of a second
         assertEq(helper, "it expired", 0, mover.state().modifiers.activeCount());
         assertEq(helper, "and the settings were never written, so there was nothing to restore",
-                authored, mover.settings().maxWalkSpeed, 1e-4f);
+                authored, mover.settings().common().maxSpeed, 1e-4f);
         helper.succeed();
     }
 

@@ -242,7 +242,7 @@ public final class InstantEffectGameTest {
             public void generateMove(com.lowdragmc.entitystudio.core.movement.MoveState state,
                                      com.lowdragmc.entitystudio.core.movement.MoveInput input,
                                      com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                                     com.lowdragmc.entitystudio.core.movement.MoveSettings settings,
+                                     com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
                                      com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
             }
 
@@ -250,7 +250,7 @@ public final class InstantEffectGameTest {
             public void simulate(com.lowdragmc.entitystudio.core.movement.MoveState state,
                                  com.lowdragmc.entitystudio.core.movement.MoveInput input,
                                  com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                                 com.lowdragmc.entitystudio.core.movement.MoveSettings settings,
+                                 com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
                                  com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
                                  com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
                                  com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult sweep) {

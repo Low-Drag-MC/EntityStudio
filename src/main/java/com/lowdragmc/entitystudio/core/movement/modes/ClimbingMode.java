@@ -6,12 +6,14 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.settings.CommonLegacySettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -80,6 +82,12 @@ public class ClimbingMode implements MovementMode {
         return List.of(CharacterMoveBlock.TYPE);
     }
 
+    /** It accelerates and brakes like everything else; the climb speeds above are its own. */
+    @Override
+    public List<MovementSettingsType<?>> sharedSettingsClasses() {
+        return List.of(CommonLegacySettings.TYPE);
+    }
+
     @Override
     public String id() {
         return MovementModes.CLIMBING;
@@ -91,7 +99,7 @@ public class ClimbingMode implements MovementMode {
     }
 
     @Override
-    public float maxSpeed(MoveState state, MoveSettings settings) {
+    public float maxSpeed(MoveState state, SharedSettings settings) {
         return climbSpeed;
     }
 
@@ -117,7 +125,7 @@ public class ClimbingMode implements MovementMode {
     }
 
     @Override
-    public void generateMove(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove out) {
         // out.delta is scratch until the last line — see WalkingMode.generateMove
         MovementUtils.clampIntent(input.intent, out.delta);
@@ -127,10 +135,14 @@ public class ClimbingMode implements MovementMode {
         // Horizontal is a target rather than vanilla's clamp-what-you-had, which is the model every
         // other mode here uses. The ceiling is the same number; what differs is that stepping onto a
         // ladder at a sprint sheds the excess over a few ticks instead of on one.
+        CommonLegacySettings common = settings.common();
+        if (common == null) {
+            return;   // declared and not there: nothing shared says how this accelerates
+        }
         float speed = climbSpeed * env.blockSpeedFactor;
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
-        MovementUtils.accelerateHorizontal(out.velocity, out.delta, settings.acceleration,
-                settings.braking, settings.stopThreshold, input.dt);
+        MovementUtils.accelerateHorizontal(out.velocity, out.delta, common.acceleration,
+                common.deceleration, common.stopThreshold, input.dt);
 
         // Gravity first, then the ladder's two clamps — vanilla's order, and the reason a climb
         // settles at a speed rather than accelerating away from one.
@@ -147,7 +159,7 @@ public class ClimbingMode implements MovementMode {
     }
 
     @Override
-    public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+    public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
@@ -193,7 +205,7 @@ public class ClimbingMode implements MovementMode {
         // Let go. Only the mode that is on the climbable can notice it ended — the same division as
         // swimming leaving the water and walking finding a ledge.
         if (!env.climbable) {
-            proposed.requestMode(MovementModes.FALLING, 0f);
+            proposed.requestMode(settings.airMode(), 0f);
         }
     }
 }

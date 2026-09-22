@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -94,7 +94,7 @@ public abstract class MovementModifier {
      * state that does not replicate, which presents as a client and a server disagreeing about how
      * fast a body is — a correction every tick, with nothing in any log.
      */
-    public abstract void applyTo(MoveSettings settings, MoveState state);
+    public abstract void applyTo(SharedSettings settings, MoveState state);
 
     /** Once, when it becomes active. Presentation only — see the class note. */
     public void onStart(Context context) {

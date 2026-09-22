@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.graph;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
@@ -105,7 +105,7 @@ public final class GraphLayeredMove extends LayeredMove {
 
     @Override
     public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                MoveSettings settings, ProposedMove out) {
+                                SharedSettings settings, ProposedMove out) {
         CompiledMoveGraph graph = bind(env);
         if (graph == null || !(input.dt > 0f)) {
             return false;
@@ -159,7 +159,7 @@ public final class GraphLayeredMove extends LayeredMove {
      * being dropped — it has not failed, it simply has not started.
      */
     @Override
-    public boolean isFinished(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings) {
+    public boolean isFinished(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
         CompiledMoveGraph graph = bind(env);
         if (failedToBind) {
             return true;

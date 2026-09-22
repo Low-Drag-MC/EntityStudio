@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.modifier.PlaneConstraintModifier;
+import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -42,9 +43,9 @@ public final class PlanarConstraintGameTest {
     /** Locks the mover to the plane of constant Z that it is standing on right now. */
     private static double lockToItsOwnZ(StudioEntity entity) {
         MovementComponent mover = entity.movement();
-        mover.settings().planarConstraint = true;
-        mover.settings().planarConstraintNormal.set(0f, 0f, 1f);
-        mover.settings().planarConstraintOffset = entity.getZ();
+        mover.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane = true;
+        mover.settings().get(PlanarConstraintSettings.TYPE).planeConstraintNormal.set(0f, 0f, 1f);
+        mover.settings().get(PlanarConstraintSettings.TYPE).planeConstraintOffset = entity.getZ();
         return entity.getZ();
     }
 
@@ -205,7 +206,7 @@ public final class PlanarConstraintGameTest {
                         + offPlane(entity, plane),
                 Math.abs(offPlane(entity, plane)) < 1e-3);
         assertTrue(helper, "and the author's own settings were never written",
-                !mover.settings().planarConstraint);
+                !mover.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane);
 
         // ⚠️⚠️⚠️ BOTH halves have to follow the modifier, not just the one the solver reads. Driving
         // at the plane only exercises the direction half — a constrainer that read the author's
@@ -225,7 +226,7 @@ public final class PlanarConstraintGameTest {
             ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "and it is still not written after the modifier expired", false,
-                mover.settings().planarConstraint);
+                mover.settings().get(PlanarConstraintSettings.TYPE).constrainToPlane);
         assertTrue(helper, "the body is free again: it went " + offPlane(entity, plane),
                 offPlane(entity, plane) > 0.3);
         helper.succeed();

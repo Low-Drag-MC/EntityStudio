@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
@@ -108,7 +108,7 @@ public final class MoveGraphAuthoringGameTest {
         MoveState state = new MoveState();
         MoveInput input = new MoveInput();
         MoveEnv env = new MoveEnv();
-        MoveSettings settings = new MoveSettings();
+        SharedSettings settings = SharedSettings.defaults();
         ProposedMove out = new ProposedMove();
         env.moveGraphs = ref -> compiled;
 
@@ -171,7 +171,7 @@ public final class MoveGraphAuthoringGameTest {
         input.dt = 0.05f;
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(GraphLayeredMove.of(compiled));
-        MoveMixMode mixed = group.generate(new MoveState(), input, env, new MoveSettings(), out);
+        MoveMixMode mixed = group.generate(new MoveState(), input, env, SharedSettings.defaults(), out);
 
         assertTrue(helper, "it contributed at all (ir=" + proposedIR.options() + ")", mixed != null);
         assertTrue(helper, "the turn rate typed into the pin, got " + out.angularYaw
@@ -232,7 +232,7 @@ public final class MoveGraphAuthoringGameTest {
         input.dt = 0.05f;
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(GraphLayeredMove.of(loaded));
-        group.generate(new MoveState(), input, env, new MoveSettings(), out);
+        group.generate(new MoveState(), input, env, SharedSettings.defaults(), out);
         assertTrue(helper, "it lifts by the parameter's default, got " + out.velocity,
                 Math.abs(out.velocity.y - 7f) < 1e-4f);
 
@@ -295,13 +295,13 @@ public final class MoveGraphAuthoringGameTest {
         group.add(GraphLayeredMove.of(loaded));
 
         ProposedMove first = new ProposedMove();
-        group.generate(state, input, env, new MoveSettings(), first);
+        group.generate(state, input, env, SharedSettings.defaults(), first);
         assertTrue(helper, "the first tick proposes one helping, got " + first.velocity,
                 first.velocity.distance(1f, 2f, 3f) < 1e-4f);
 
         // the second tick sees what the first stored — all three components of it
         ProposedMove second = new ProposedMove();
-        group.generate(state, input, env, new MoveSettings(), second);
+        group.generate(state, input, env, SharedSettings.defaults(), second);
         assertTrue(helper, "the second tick proposes two, got " + second.velocity,
                 second.velocity.distance(2f, 4f, 6f) < 1e-4f);
         helper.succeed();
@@ -348,7 +348,7 @@ public final class MoveGraphAuthoringGameTest {
         float drift = 0f;
         for (int tick = 0; tick < Math.round(KnockUpExample.DURATION / input.dt); tick++) {
             out.reset();
-            group.generate(state, input, env, new MoveSettings(), out);
+            group.generate(state, input, env, SharedSettings.defaults(), out);
             height += out.velocity.y * input.dt;
             drift = out.velocity.x;
             peak = Math.max(peak, height);
@@ -421,7 +421,7 @@ public final class MoveGraphAuthoringGameTest {
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(move);
         ProposedMove out = new ProposedMove();
-        group.generate(new MoveState(), input, env, new MoveSettings(), out);
+        group.generate(new MoveState(), input, env, SharedSettings.defaults(), out);
         // peak = 8 * height / (duration * (2 - hang)), sampled half a slice in
         float expected = 8f * 4f
                 / (KnockUpExample.DURATION * (2f - KnockUpExample.HANG_DEFAULT));
@@ -486,7 +486,7 @@ public final class MoveGraphAuthoringGameTest {
         LayeredMoveGroup group = new LayeredMoveGroup();
         group.add(GraphLayeredMove.of(graph));
         ProposedMove out = new ProposedMove();
-        group.generate(new MoveState(), input, env, new MoveSettings(), out);
+        group.generate(new MoveState(), input, env, SharedSettings.defaults(), out);
 
         assertTrue(helper, "it starts at the whole declared vector, got " + out.velocity,
                 Math.abs(out.velocity.x - 1f) < 1e-4f
@@ -547,7 +547,7 @@ public final class MoveGraphAuthoringGameTest {
         env.moveGraphs = ref -> graph;
         MoveInput input = new MoveInput();
         input.dt = 0.05f;
-        MoveSettings settings = new MoveSettings();
+        SharedSettings settings = SharedSettings.defaults();
         MoveState state = new MoveState();
 
         GraphLayeredMove running = GraphLayeredMove.of(graph);
@@ -686,7 +686,7 @@ public final class MoveGraphAuthoringGameTest {
             float fastest = 0f;
             for (int tick = 0; tick < Math.round(KnockUpExample.DURATION / input.dt); tick++) {
                 out.reset();
-                group.generate(state, input, env, new MoveSettings(), out);
+                group.generate(state, input, env, SharedSettings.defaults(), out);
                 height += out.velocity.y * input.dt;
                 peak = Math.max(peak, height);
                 fastest = Math.max(fastest, Math.abs(out.velocity.y) * input.dt);
@@ -917,7 +917,7 @@ public final class MoveGraphAuthoringGameTest {
 
         MoveEnv env = new MoveEnv();
         env.moveGraphs = ref -> drawn;
-        MoveSettings settings = new MoveSettings();
+        SharedSettings settings = SharedSettings.defaults();
         ProposedMove proposed = new ProposedMove();
 
         // body yaw, where the camera looks, where the mode wants it to face

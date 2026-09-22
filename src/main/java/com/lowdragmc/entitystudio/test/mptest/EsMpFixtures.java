@@ -36,7 +36,7 @@ import net.minecraft.resources.ResourceLocation;
  * What is under test here is where a body <i>points</i>, and a player's own vanilla model is turned
  * by {@code yBodyRot} — which our mover writes — so the visible evidence needs no assets at all.
  *
- * <p><b>The leash is authored, not set at runtime.</b> {@code MoveSettings.bodyLookLeash} rides
+ * <p><b>The leash is authored, not set at runtime.</b> {@code SharedSettings.bodyLookLeash} rides
  * inside the component's persisted data, so writing two prefabs that differ only in that number is
  * how a scenario switches control schemes. Reaching into {@code mover.settings()} on one side (as
  * the solo scenario does, because it has only one side to reach into) would have the client
@@ -554,7 +554,7 @@ public final class EsMpFixtures {
     private static void write(ResourceLocation id, boolean orientToMovement) {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().orientToMovement = orientToMovement;
+        mover.settings().common().orientToMovement = orientToMovement;
         root.addComponent(mover);
 
         var input = clientInputAssets();

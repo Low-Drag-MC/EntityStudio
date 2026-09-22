@@ -58,7 +58,7 @@ public record ClipSet(
      *   <li><b>No strafe or backward set</b>, so the locomotion is one-dimensional: the only clip
      *       there is describes a body walking along its own facing. What a character <i>does</i>
      *       about that — turn to face the travel, or hold to the camera and accept sliding legs —
-     *       is not decided here. It is {@code MoveSettings.orientToMovement}, authored on the prefab.
+     *       is not decided here. It is {@code SharedSettings.orientToMovement}, authored on the prefab.
      *       This record says what clips exist and nothing about feel.</li>
      *   <li><b>No landing clip.</b> {@code jumpLand} is null and the state machine leaves the
      *       landing state out entirely rather than playing an idle for a fifth of a second and

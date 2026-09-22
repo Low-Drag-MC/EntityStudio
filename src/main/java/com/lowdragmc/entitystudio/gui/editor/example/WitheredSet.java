@@ -18,7 +18,7 @@ import java.util.List;
  * answers it {@code false} — {@link ClipSet#KAYKIT} is kept as the worked example of what the second
  * dimension needs and nothing builds it. This is the first source that actually carries
  * {@code walk_b} / {@code walk_l} / {@code walk_r}, which is why it is also the first character whose
- * body can be locked to the camera ({@code MoveSettings.orientToMovement = false}) without its legs pointing
+ * body can be locked to the camera ({@code SharedSettings.orientToMovement = false}) without its legs pointing
  * somewhere it is not going.
  *
  * @param idle         the pose at speed 0 — laid across <b>every</b> direction column of the blend

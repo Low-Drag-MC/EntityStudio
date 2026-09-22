@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
@@ -110,7 +110,7 @@ public abstract class LayeredMove {
      * @return false to contribute nothing this slice, which is not the same as finishing
      */
     public abstract boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                         MoveSettings settings, ProposedMove out);
+                                         SharedSettings settings, ProposedMove out);
 
     /**
      * <b>Once, on the tick this move becomes active</b> — Unreal's {@code OnStart}, called from
@@ -154,7 +154,7 @@ public abstract class LayeredMove {
 
         MoveEnv env();
 
-        MoveSettings settings();
+        SharedSettings settings();
     }
 
     /**
@@ -191,7 +191,7 @@ public abstract class LayeredMove {
      * not care, which is why the default ignores all four; an authored graph does care, because its
      * ending is a rule somebody drew.
      */
-    public boolean isFinished(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings) {
+    public boolean isFinished(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
         return isFinished();
     }
 

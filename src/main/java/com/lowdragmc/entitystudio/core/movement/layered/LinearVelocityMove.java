@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.layered;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
@@ -121,7 +121,7 @@ public final class LinearVelocityMove extends LayeredMove {
 
     @Override
     public boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
-                                MoveSettings settings, ProposedMove out) {
+                                SharedSettings settings, ProposedMove out) {
         float scale = 1f;
         if (fadeOut && duration > 0f) {
             scale = Math.max(0f, 1f - elapsed / duration);

@@ -180,7 +180,9 @@ public class PlayerScenario implements UIScenario {
                 if (mover == null) {
                     return false;
                 }
-                double ceiling = mover.settings().maxWalkSpeed * 1.35;   // sprint headroom
+                var common = mover.settings().common();
+                double walk = common == null ? 0 : common.maxSpeed;
+                double ceiling = walk * 1.35;   // sprint headroom
                 ctx.log("average " + ctx.<Double>get(AVERAGE) + " b/s against a ceiling of "
                         + ceiling + ", mover reports " + mover.horizontalSpeed());
                 return ctx.<Double>get(AVERAGE) < ceiling;
@@ -259,7 +261,7 @@ public class PlayerScenario implements UIScenario {
         // Holding W proves nothing about them: forward is measured in the camera's frame, so the
         // direction of travel and the look direction are the same number and every arrangement of
         // the two agrees. Holding A is where they come apart, and it is the whole of what
-        // MoveSettings.orientToMovement decides.
+        // SharedSettings.orientToMovement decides.
 
         strafe(s, "welded to the camera", false, "92_player_strafing", g -> {
             g.check("the body stayed on the camera", ctx -> {
@@ -565,8 +567,8 @@ public class PlayerScenario implements UIScenario {
                     HeldKeys.release(player);
                 }
                 MovementComponent mover = clientMover(ctx);
-                if (mover != null) {
-                    mover.settings().orientToMovement = orientToMovement;
+                if (mover != null && mover.settings().common() != null) {
+                    mover.settings().common().orientToMovement = orientToMovement;
                 }
                 // and get behind the body, or the screenshot below is a picture of grass. The
                 // subject here is the player's own model, which the first-person camera does not
@@ -576,8 +578,8 @@ public class PlayerScenario implements UIScenario {
             });
             g.server("and on the server, or the two would predict different rules", sc -> {
                 MovementComponent mover = serverMover(sc);
-                if (mover != null) {
-                    mover.settings().orientToMovement = orientToMovement;
+                if (mover != null && mover.settings().common() != null) {
+                    mover.settings().common().orientToMovement = orientToMovement;
                 }
                 // square on, facing +Z, so the numbers below are readable rather than merely relative
                 ServerPlayer player = sc.player();

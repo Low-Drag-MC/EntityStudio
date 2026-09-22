@@ -1,7 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement.modifier;
 
-import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -9,11 +10,11 @@ import org.joml.Vector3f;
 
 /**
  * <b>Locks a body to a plane for as long as it runs</b> — the runtime way into
- * {@code MoveSettings.planarConstraint}.
+ * {@code SharedSettings.planarConstraint}.
  *
  * <h2>⭐ Why a modifier and not a setting a script writes</h2>
  *
- * <p>{@code MoveSettings} is what an author set and the simulation may not touch it — a script that
+ * <p>{@code SharedSettings} is what an author set and the simulation may not touch it — a script that
  * wrote a plane into it would break replay in the way that class spells out: replaying past ticks
  * against the new plane is wrong, and snapshotting the plane so a rollback restores it would forget
  * that the plane was ever set.
@@ -45,7 +46,7 @@ public final class PlaneConstraintModifier extends MovementModifier {
     public Vector3f normal = new Vector3f(0f, 0f, 1f);
 
     /**
-     * Where the plane sits along that normal — see {@code MoveSettings.planarConstraintOffset} for
+     * Where the plane sits along that normal — see {@code SharedSettings.planarConstraintOffset} for
      * why this is a distance and not a point.
      *
      * <p>⚠️ A graph's pin for it is a <b>float</b>, because that is what a graph's numbers are. At
@@ -76,13 +77,14 @@ public final class PlaneConstraintModifier extends MovementModifier {
     }
 
     @Override
-    public void applyTo(MoveSettings settings, MoveState state) {
-        if (normal.lengthSquared() < 1e-8f) {
+    public void applyTo(SharedSettings settings, MoveState state) {
+        PlanarConstraintSettings plane = settings.get(PlanarConstraintSettings.TYPE);
+        if (plane == null || normal.lengthSquared() < 1e-8f) {
             return;
         }
-        settings.planarConstraint = true;
-        settings.planarConstraintNormal.set(normal);
-        settings.planarConstraintOffset = offset;
+        plane.constrainToPlane = true;
+        plane.planeConstraintNormal.set(normal);
+        plane.planeConstraintOffset = offset;
     }
 
     /** ⚠️ {@code f64} for the offset. It is a world coordinate; see the field. */
