@@ -33,7 +33,21 @@ public final class GetVariableEditorNodes {
 
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("var", TypeHandles.STRING).withDefaultValue("").build();
+            context.addOption("var", TypeHandles.STRING).withDefaultValue("")
+                    .withDisplayName(Component.translatable("es.node.option.var"))
+                    .showInInspectorOnly().build();
+        }
+
+        /**
+         * ⚠️ <b>The variable's name, in the title.</b> The name is a Details row now, and a graph
+         * reads six identical boxes without this — Unreal titles a variable getter with the
+         * variable for exactly that reason.
+         */
+        @Override
+        public Component getDisplayName() {
+            String name = readStringOption("var", "");
+            return name.isEmpty() ? super.getDisplayName()
+                    : Component.translatable("es.node.get_var.named", name);
         }
 
         /**
@@ -54,6 +68,7 @@ public final class GetVariableEditorNodes {
             context.addOutputPort("out", type == null ? fallbackType() : EsTypeHandles.forVarType(type))
                     .withDisplayName(Component.translatable("es.node.port.value"))
                     .build();
+            refreshTitle();
         }
 
         abstract TypeHandle fallbackType();

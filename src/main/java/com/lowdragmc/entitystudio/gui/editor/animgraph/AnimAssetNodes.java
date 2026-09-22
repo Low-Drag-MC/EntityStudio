@@ -90,7 +90,9 @@ public final class AnimAssetNodes {
         if (!(CustomGraphModelImpl.createNodeFromData(data, nodeClass) instanceof NodeModel node)) {
             return null;
         }
-        AnimEditorNode.writeOption(node, option, ref);
+        // both players' asset settings are pinnable, so the value is a PinnableValue
+        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions
+                .write(node, option, ref);
         String name = AssetLookup.displayName(ref);
         if (!name.isEmpty()) {
             // the node is titled after the asset, so a graph full of players reads as the

@@ -30,7 +30,16 @@ public class SlotEditorNode extends AnimEditorNode {
     public void onDefineOptions(IOptionDefinitionContext context) {
         context.addOption("slotName", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.slot_name"))
-                .withDefaultValue(MontageSlotTrack.DEFAULT_SLOT).build();
+                .withDefaultValue(MontageSlotTrack.DEFAULT_SLOT)
+                .showInInspectorOnly().build();
+    }
+
+    /** The slot's name in the title — a character has a body slot and an upper-body one. */
+    @Override
+    public Component getDisplayName() {
+        String slot = readStringOption("slotName", "");
+        return slot.isEmpty() ? super.getDisplayName()
+                : Component.translatable("es.node.slot.named", slot);
     }
 
     @Override
@@ -39,6 +48,7 @@ public class SlotEditorNode extends AnimEditorNode {
                 .withDisplayName(Component.translatable("es.node.port.source")).build();
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.pose")).build();
+        refreshTitle();
     }
 
     /** A string option travels to the IR by name; see {@link AnimEditorNode#exportedOptions()}. */

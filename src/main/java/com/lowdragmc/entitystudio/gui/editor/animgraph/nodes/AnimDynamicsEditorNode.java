@@ -191,9 +191,9 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        // ---- on the node body: the chain, the way Unreal's title reads "Chain: A -> B" ----
-        bone(context, "rootBone", "es.node.option.bound_bone", "es.anim_dynamics.bound_bone.tips", false);
-        bone(context, "tipBone", "es.node.option.chain_end", "es.anim_dynamics.chain_end.tips", false);
+        // ---- the chain: Details rows like every other setting, with the root in the node's title ----
+        bone(context, "rootBone", "es.node.option.bound_bone", "es.anim_dynamics.bound_bone.tips");
+        bone(context, "tipBone", "es.node.option.chain_end", "es.anim_dynamics.chain_end.tips");
         // ---- the values: one option per property, edited by its category rather than by a row of its own ----
         for (Category category : CATEGORIES) {
             for (String field : category.fields()) {
@@ -238,9 +238,8 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
      * <p>⚠️ The field carries <b>no label</b>: both places that draw an option write the name
      * beside it, and passing one here is what printed {@code Bound Bone Bound Bone} on the node.
      */
-    private void bone(IOptionDefinitionContext context, String id, String label, String tips,
-                      boolean inspectorOnly) {
-        var builder = context.addOption(id, AnimTypeHandles.BONE)
+    private void bone(IOptionDefinitionContext context, String id, String label, String tips) {
+        context.addOption(id, AnimTypeHandles.BONE)
                 .withDisplayName(Component.translatable(label))
                 .withTooltips(Tooltips.of(tips))
                 .withCodec(BoneName.CODEC)
@@ -249,11 +248,9 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
                         group.addConfigurator(new BoneNameConfigurator("",
                                 () -> value.getValue() instanceof BoneName bone ? bone.name() : "",
                                 name -> value.setValue(BoneName.of(name)), true)
-                                .checkAgainst(this::previewSkeleton))));
-        if (inspectorOnly) {
-            builder.showInInspectorOnly();
-        }
-        builder.build();
+                                .checkAgainst(this::previewSkeleton))))
+                .showInInspectorOnly()
+                .build();
     }
 
     /**
@@ -423,6 +420,7 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
                 .withDefaultValue(1f).build();
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.pose")).build();
+        refreshTitle();
     }
 
     @Override

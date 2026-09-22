@@ -42,10 +42,12 @@ public class LayerInputPoseEditorNode extends AnimEditorNode {
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
         context.addOption(OPTION_INPUT, TypeHandles.STRING).withDefaultValue("")
+                .withDisplayName(Component.translatable("es.node.option.input"))
                 .withConfigurable((value, type) -> ChoiceOptions.build(value, () -> {
                     AbpLayer layer = layer();
                     return layer == null ? List.<String>of() : List.copyOf(layer.inputs());
                 }))
+                .showInInspectorOnly()
                 .build();
     }
 

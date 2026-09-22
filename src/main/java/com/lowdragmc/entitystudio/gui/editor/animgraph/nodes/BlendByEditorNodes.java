@@ -14,6 +14,19 @@ public final class BlendByEditorNodes {
     private BlendByEditorNodes() {
     }
 
+    /** Shared by both, so the two nodes cannot drift apart on an id the compiler reads by name. */
+    private static void blendTime(IOptionDefinitionContext context) {
+        context.addOption("blendTime", TypeHandles.FLOAT).withDefaultValue(0.1f)
+                .withDisplayName(Component.translatable("es.node.option.blend_time"))
+                .showInInspectorOnly().build();
+    }
+
+    private static void resetOnActivation(IOptionDefinitionContext context) {
+        context.addOption("resetOnActivation", TypeHandles.BOOL).withDefaultValue(false)
+                .withDisplayName(Component.translatable("es.node.option.reset_on_activation"))
+                .showInInspectorOnly().build();
+    }
+
     @NodeAttribute(name = "es.node.blend_bool", group = "pose", graphTypes = AnimGraph.class)
     public static class ByBool extends AnimEditorNode {
         @Override
@@ -23,8 +36,8 @@ public final class BlendByEditorNodes {
 
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("blendTime", TypeHandles.FLOAT).withDefaultValue(0.1f).build();
-            context.addOption("resetOnActivation", TypeHandles.BOOL).withDefaultValue(false).build();
+            blendTime(context);
+            resetOnActivation(context);
         }
 
         @Override
@@ -49,9 +62,11 @@ public final class BlendByEditorNodes {
 
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("count", TypeHandles.INT).withDefaultValue(2).build();
-            context.addOption("blendTime", TypeHandles.FLOAT).withDefaultValue(0.1f).build();
-            context.addOption("resetOnActivation", TypeHandles.BOOL).withDefaultValue(false).build();
+            context.addOption("count", TypeHandles.INT).withDefaultValue(2)
+                    .withDisplayName(Component.translatable("es.node.option.count"))
+                    .showInInspectorOnly().build();
+            blendTime(context);
+            resetOnActivation(context);
         }
 
         @Override

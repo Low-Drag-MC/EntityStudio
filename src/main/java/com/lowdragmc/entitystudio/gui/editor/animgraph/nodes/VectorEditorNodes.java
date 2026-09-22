@@ -188,7 +188,17 @@ public final class VectorEditorNodes {
 
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("fn", TypeHandles.STRING).withDefaultValue("").build();
+            context.addOption("fn", TypeHandles.STRING).withDefaultValue("")
+                    .withDisplayName(Component.translatable("es.node.option.fn"))
+                    .showInInspectorOnly().build();
+        }
+
+        /** Which function, in the title — the setting that says so is a Details row now. */
+        @Override
+        public Component getDisplayName() {
+            String fn = readStringOption("fn", "");
+            return fn.isEmpty() ? super.getDisplayName()
+                    : Component.translatable("es.node.call.named", fn);
         }
 
         @Override
@@ -205,6 +215,7 @@ public final class VectorEditorNodes {
          */
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
+            refreshTitle();
             NativeFunction function = NativeFunctions.get(readStringOption("fn", ""));
             if (function == null) {
                 return;

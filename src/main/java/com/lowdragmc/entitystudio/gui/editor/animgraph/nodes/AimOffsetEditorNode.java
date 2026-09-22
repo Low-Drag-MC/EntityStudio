@@ -39,18 +39,14 @@ public class AimOffsetEditorNode extends AnimEditorNode {
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        context.addOption("blendSpace", TypeHandles.STRING).withDisplayName(Component.empty())
-                .withDefaultValue("")
-                .withConfigurable((value, type) -> PinnableOptions.withPin(this, "blendSpace",
-                        IConfigurable.create(group ->
+        PinnableOptions.define(context, "blendSpace", TypeHandles.STRING, "",
+                com.mojang.serialization.Codec.STRING,
+                Component.translatable("es.node.option.blend_space"),
+                (get, set) -> IConfigurable.create(group ->
                         group.addConfigurator(new AssetRefConfigurator<>(
-                                "es.node.option.blend_space",
-                                () -> value.getValue() instanceof String s ? s : "",
-                                value::setValue,
+                                "", get, set,
                                 BlendSpaceResource.INSTANCE, BlendSpace.class,
-                                ref -> Icons.NODE)))))
-                .build();
-        PinnableOptions.definePin(context, "blendSpace");
+                                ref -> Icons.NODE))));
         SyncOptions.define(context);
     }
 
@@ -77,5 +73,15 @@ public class AimOffsetEditorNode extends AnimEditorNode {
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.pose"))
                 .build();
+        refreshTitle();
+    }
+
+    /** The asset's name in the title — the setting itself is a Details row (see the Sequence Player). */
+    @Override
+    public Component getDisplayName() {
+        String asset = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup
+                .displayName(readStringOption("blendSpace", ""));
+        return asset.isEmpty() ? super.getDisplayName()
+                : Component.translatable("es.node.aim_offset.named", asset);
     }
 }

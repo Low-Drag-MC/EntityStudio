@@ -40,7 +40,9 @@ public class LinkedAnimLayerEditorNode extends AnimEditorNode {
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
         context.addOption(OPTION_LAYER, TypeHandles.STRING).withDefaultValue("")
+                .withDisplayName(Component.translatable("es.node.option.layer"))
                 .withConfigurable((value, type) -> ChoiceOptions.build(value, this::declaredLayerNames))
+                .showInInspectorOnly()
                 .build();
     }
 
@@ -55,6 +57,7 @@ public class LinkedAnimLayerEditorNode extends AnimEditorNode {
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.pose"))
                 .build();
+        refreshTitle();
     }
 
     /**

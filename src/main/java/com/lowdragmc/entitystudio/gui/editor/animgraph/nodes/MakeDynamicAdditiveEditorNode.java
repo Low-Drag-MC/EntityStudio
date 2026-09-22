@@ -29,6 +29,7 @@ public class MakeDynamicAdditiveEditorNode extends AnimEditorNode {
         context.addOption("meshSpace", TypeHandles.BOOL)
                 .withDisplayName(Component.translatable("es.node.option.mesh_space"))
                 .withDefaultValue(false)
+                .showInInspectorOnly()
                 .build();
     }
 

@@ -11,6 +11,8 @@ import java.util.List;
  * The two options every player that can join a sync group carries (design doc 06 §7): which group,
  * and whether it may set the group's rate. Shared so a Sequence Player and a Blend Space cannot
  * drift apart on option ids — the compiler reads both by the same names.
+ *
+ * <p>Both are Details rows, like every other anim node setting (doc 39 §8).
  */
 public final class SyncOptions {
 
@@ -22,9 +24,10 @@ public final class SyncOptions {
 
     public static void define(IOptionDefinitionContext context) {
         // blank = not in a group; players naming the same group share one normalized phase
-        context.addOption("syncGroup", TypeHandles.STRING).withDefaultValue("").build();
+        context.addOption("syncGroup", TypeHandles.STRING).withDefaultValue("")
+                .showInInspectorOnly().build();
         context.addOption("syncRole", TypeHandles.STRING).withDefaultValue(SyncRole.CAN_BE_LEADER.name())
                 .withConfigurable((value, type) -> ChoiceOptions.build(value, ROLES))
-                .build();
+                .showInInspectorOnly().build();
     }
 }

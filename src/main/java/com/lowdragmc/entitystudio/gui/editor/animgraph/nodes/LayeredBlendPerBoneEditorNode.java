@@ -146,6 +146,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
                 .withoutConfigurator()
+                .showInInspectorOnly()
                 .build();
     }
 

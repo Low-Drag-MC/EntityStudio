@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.mojang.serialization.Codec;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import net.minecraft.network.chat.Component;
@@ -30,40 +31,32 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
     public void onDefineOptions(IOptionDefinitionContext context) {
         // stored value = serialized resource path; the row is a full asset reference
         // (selector dialog + drag-drop, incl. Source Model drawer tiles) — scales to any clip count
-        // blank display name: the AssetRefConfigurator renders its own label (same reason as the
-        // Blend Space Player's asset option)
+        // ⚠️ The row's own label is blank and the DISPLAY NAME carries it: the inspector overwrites
+        // every option row's label with the option's display name, so a row that names itself and
+        // an option that does not ends up anonymous — which is how three Anim Dynamics lists lost
+        // their titles.
         // ⚠️ Unreal's Sequence: an Inspector row by default, a pin when the author says so — the
         // clip a state plays is the single most worth driving from the graph of anything on this
         // node, and until it could be, a Clip variable had nothing to connect to.
-        context.addOption("clip", TypeHandles.STRING).withDisplayName(Component.empty())
-                .withDefaultValue("")
-                .withConfigurable((value, type) -> PinnableOptions.withPin(this, "clip",
-                        com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
+        PinnableOptions.define(context, "clip", TypeHandles.STRING, "", Codec.STRING,
+                Component.translatable("es.node.option.clip"),
+                (get, set) -> com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
                         group.addConfigurator(new com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator<>(
-                                "es.node.option.clip",
-                                () -> value.getValue() instanceof String s ? s : "",
-                                value::setValue,
+                                "", get, set,
                                 ClipResource.INSTANCE, com.lowdragmc.entitystudio.core.clip.Clip.class,
-                                ref -> com.lowdragmc.lowdraglib2.gui.texture.Icons.FILE)))))
-                .build();
-        PinnableOptions.definePin(context, "clip");
+                                ref -> com.lowdragmc.lowdraglib2.gui.texture.Icons.FILE))));
         context.addOption("loop", TypeHandles.STRING).withDefaultValue("UseClip")
+                .withDisplayName(Component.translatable("es.node.option.loop"))
                 .withConfigurable((value, type) -> ChoiceOptions.build(value, LOOP_MODES))
-                .build();
+                .showInInspectorOnly().build();
         // Unreal pins Start Position too — a montage-like "come in part way through" is a graph
         // decision as often as an authored one
-        context.addOption("startPosition", TypeHandles.FLOAT).withDefaultValue(0f)
-                // ⚠️ The number row is built here rather than left to the default, because wrapping
-                // it is what adds the Pin switch — and a wrapper handed no editor would leave the
-                // setting with a switch and nowhere to type when it is NOT pinned.
-                .withConfigurable((value, type) -> PinnableOptions.withPin(this, "startPosition",
-                        com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
-                                group.addConfigurator(new com.lowdragmc.lowdraglib2.configurator.ui
-                                        .NumberConfigurator("es.node.option.start_position",
-                                        () -> value.getValue() instanceof Number n ? n.floatValue() : 0f,
-                                        v -> value.setValue(v.floatValue()), 0f, true)))))
-                .build();
-        PinnableOptions.definePin(context, "startPosition");
+        PinnableOptions.define(context, "startPosition", TypeHandles.FLOAT, 0f, Codec.FLOAT,
+                Component.translatable("es.node.option.start_position"),
+                (get, set) -> com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
+                        group.addConfigurator(new com.lowdragmc.lowdraglib2.configurator.ui
+                                .NumberConfigurator("es.node.option.start_position",
+                                get::get, v -> set.accept(v.floatValue()), 0f, true))));
         SyncOptions.define(context);
     }
 
@@ -83,5 +76,18 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.pose"))
                 .build();
+        refreshTitle();
+    }
+
+    /**
+     * ⚠️ <b>The clip's name, in the title.</b> Every setting on this node is a Details row now, so
+     * the clip is not drawn on the node any more — and a locomotion graph is a dozen Sequence
+     * Players. Unreal titles them {@code Play Idle_Walk_Run} for the same reason.
+     */
+    @Override
+    public Component getDisplayName() {
+        String clip = AssetLookup.displayName(readStringOption("clip", ""));
+        return clip.isEmpty() ? super.getDisplayName()
+                : Component.translatable("es.node.sequence_player.named", clip);
     }
 }

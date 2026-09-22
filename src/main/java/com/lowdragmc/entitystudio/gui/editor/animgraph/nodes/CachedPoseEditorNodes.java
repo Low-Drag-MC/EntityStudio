@@ -27,13 +27,24 @@ public final class CachedPoseEditorNodes {
 
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("name", TypeHandles.STRING).withDefaultValue("Cache").build();
+            context.addOption("name", TypeHandles.STRING).withDefaultValue("Cache")
+                    .withDisplayName(Component.translatable("es.node.option.cache_name"))
+                    .showInInspectorOnly().build();
         }
 
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addInputPort("pose", AnimTypeHandles.POSE_LOCAL)
                     .withDisplayName(Component.translatable("es.node.port.pose")).build();
+            refreshTitle();
+        }
+
+        /** The name is a Details row, so the title carries it — a graph has several of these. */
+        @Override
+        public Component getDisplayName() {
+            String name = readStringOption("name", "");
+            return name.isEmpty() ? super.getDisplayName()
+                    : Component.translatable("es.node.save_cached_pose.named", name);
         }
     }
 
@@ -46,13 +57,24 @@ public final class CachedPoseEditorNodes {
 
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            context.addOption("name", TypeHandles.STRING).withDefaultValue("Cache").build();
+            context.addOption("name", TypeHandles.STRING).withDefaultValue("Cache")
+                    .withDisplayName(Component.translatable("es.node.option.cache_name"))
+                    .showInInspectorOnly().build();
         }
 
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
             context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                     .withDisplayName(Component.translatable("es.node.port.pose")).build();
+            refreshTitle();
+        }
+
+        /** The name is a Details row, so the title carries it — a graph has several of these. */
+        @Override
+        public Component getDisplayName() {
+            String name = readStringOption("name", "");
+            return name.isEmpty() ? super.getDisplayName()
+                    : Component.translatable("es.node.use_cached_pose.named", name);
         }
     }
 }

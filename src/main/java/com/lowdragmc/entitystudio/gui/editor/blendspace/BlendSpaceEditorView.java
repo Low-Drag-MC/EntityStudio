@@ -222,7 +222,8 @@ public class BlendSpaceEditorView extends View {
         CustomGraphModelImpl model = (CustomGraphModelImpl) graph.graphModel;
         var data = new GraphNodeCreationData(model, new Vector2f(0, 0), SpawnFlags.DEFAULT, null);
         NodeModel node = (NodeModel) CustomGraphModelImpl.createNodeFromData(data, BlendSpacePlayerEditorNode.class);
-        AnimEditorNode.writeOption(node, "blendSpace", LIVE_REF);
+        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions
+                .write(node, "blendSpace", LIVE_REF);
 
         AnimationBlueprint blueprint = new AnimationBlueprint(graph);
         blueprint.setPreviewSubject(document.previewSubject());

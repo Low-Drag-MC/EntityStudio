@@ -266,16 +266,27 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 ctx.log("the node is titled '" + title + "'");
                 return title.contains(FoxExample.TAIL_ROOT);
             });
-            g.check("the node draws each bone option's name once, not twice", ctx -> {
+            // ⚠️⚠️ <b>This moved, and the defect it guards moved with it.</b> The chain used to be
+            // two rows on the node's own body; every anim node setting is a Details row now (doc 39
+            // §8), so the body draws nothing and the duplicate name can only happen in the
+            // inspector. Both halves are asserted — the body is empty, AND the inspector says each
+            // name exactly once — because either one alone would pass on a panel that lost the rows
+            // altogether.
+            g.check("the settings left the node body entirely", ctx -> {
                 List<String> labels = new ArrayList<>();
                 for (var container : ctx.query("*").withClass("__node-option-container__").list()) {
-                    List<String> texts = new ArrayList<>();
-                    collectLabels(container.element(), texts);
-                    if (texts.contains(FoxExample.TAIL_ROOT) || texts.stream().anyMatch(t -> t.equals("Bound Bone"))) {
-                        labels = texts;
-                    }
+                    collectLabels(container.element(), labels);
                 }
-                ctx.log("the Anim Dynamics node's body reads " + labels);
+                ctx.log("labels still drawn on node bodies: " + labels);
+                return labels.stream().noneMatch(text -> text.equals("Bound Bone")
+                        || text.equals("Chain End"));
+            });
+            g.check("and the inspector says each bone setting's name once, not twice", ctx -> {
+                List<String> labels = new ArrayList<>();
+                for (var panel : ctx.query("*").type(GraphInspector.class).list()) {
+                    collectLabels(panel.element(), labels);
+                }
+                ctx.log("the Anim Dynamics node's Details read " + labels);
                 return labels.stream().filter("Bound Bone"::equals).count() == 1
                         && labels.stream().filter("Chain End"::equals).count() == 1;
             });

@@ -1043,7 +1043,8 @@ public final class CharacterExample {
 
         CustomGraphModelImpl inner = body.graphModel;
         NodeModel player = addNode(inner, BlendSpacePlayerEditorNode.class, new Vector2f(-260, 0));
-        setOption(player, "blendSpace", ref);
+        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions
+                .write(player, "blendSpace", ref);
         NodeModel speed = addNode(inner, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, -40));
         setOption(speed, "var", SPEED);
         wire(inner, speed, "out", player, "x");
@@ -1087,7 +1088,8 @@ public final class CharacterExample {
 
         CustomGraphModelImpl inner = body.graphModel;
         NodeModel player = addNode(inner, SequencePlayerEditorNode.class, new Vector2f(-260, 0));
-        setOption(player, "clip", clipRef);
+        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions
+                .write(player, "clip", clipRef);
         // Stated rather than left at "UseClip": whether a jump loop is flagged looping in the source
         // file is the exporter's business, and a take-off that loops is a character that never lands.
         setOption(player, "loop", loop ? "Loop" : "Once");

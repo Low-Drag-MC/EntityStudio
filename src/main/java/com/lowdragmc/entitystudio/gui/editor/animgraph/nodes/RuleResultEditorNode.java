@@ -28,10 +28,21 @@ public class RuleResultEditorNode extends AnimEditorNode {
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        context.addOption("duration", TypeHandles.FLOAT).withDefaultValue(0.2f).build();
-        context.addOption("hasExitTime", TypeHandles.BOOL).withDefaultValue(false).build();
-        context.addOption("exitTime", TypeHandles.FLOAT).withDefaultValue(0.9f).build();
-        context.addOption("priority", TypeHandles.INT).withDefaultValue(0).build();
+        // ⚠️ Every one of these is Inspector-only, like every other anim node setting (doc 39 §8) —
+        // and here it also removes a duplicate: the transition panel already draws duration, exit
+        // time and priority, so the Result node drew a second editable copy of each right next to it.
+        context.addOption("duration", TypeHandles.FLOAT).withDefaultValue(0.2f)
+                .withDisplayName(Component.translatable("es.transition.duration"))
+                .showInInspectorOnly().build();
+        context.addOption("hasExitTime", TypeHandles.BOOL).withDefaultValue(false)
+                .withDisplayName(Component.translatable("es.transition.has_exit_time"))
+                .showInInspectorOnly().build();
+        context.addOption("exitTime", TypeHandles.FLOAT).withDefaultValue(0.9f)
+                .withDisplayName(Component.translatable("es.transition.exit_time"))
+                .showInInspectorOnly().build();
+        context.addOption("priority", TypeHandles.INT).withDefaultValue(0)
+                .withDisplayName(Component.translatable("es.transition.priority"))
+                .showInInspectorOnly().build();
         // Unreal's BlendMode (AnimStateTransitionNode.h:45-46). Stored by NAME so the option is a
         // String like every other persisted one here — an enum ordinal would move if the list grew.
         // ⚠️ withoutConfigurator, unlike duration/exitTime/priority next door: the generic row for a
@@ -41,6 +52,7 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("blendMode", TypeHandles.STRING)
                 .withDefaultValue(AlphaBlendOption.DEFAULT.name())
                 .withoutConfigurator()
+                .showInInspectorOnly()
                 .build();
         // The Custom curve — Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49).
         // Packed into ONE String, which is how this project's node options already carry a list
@@ -51,17 +63,26 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("curve", TypeHandles.STRING)
                 .withDefaultValue(BlendCurve.LINEAR.encode())
                 .withoutConfigurator()
+                .showInInspectorOnly()
                 .build();
         // Unreal's bDisabled (AnimStateTransitionNode.h:103-104): the transition is not compiled
-        context.addOption("disabled", TypeHandles.BOOL).withDefaultValue(false).build();
+        context.addOption("disabled", TypeHandles.BOOL).withDefaultValue(false)
+                .withDisplayName(Component.translatable("es.transition.disabled"))
+                .showInInspectorOnly().build();
         // Unreal's MinTimeBeforeReentry (AnimStateTransitionNode.h:73-74); negative = no such rule
-        context.addOption("minTimeBeforeReentry", TypeHandles.FLOAT).withDefaultValue(-1f).build();
+        context.addOption("minTimeBeforeReentry", TypeHandles.FLOAT).withDefaultValue(-1f)
+                .withDisplayName(Component.translatable("es.transition.min_time_before_reentry"))
+                .showInInspectorOnly().build();
         // Unreal's TransitionStart / TransitionEnd notifies (AnimStateTransitionNode.h:81-92): a
         // name, fired at AnimNotify_<Name>. Blank fires nothing. (Unreal's third one,
         // TransitionInterrupt, is not here — nothing can interrupt a transition yet; see
         // CompiledTransition.Notifies.)
-        context.addOption("startNotify", TypeHandles.STRING).withDefaultValue("").build();
-        context.addOption("endNotify", TypeHandles.STRING).withDefaultValue("").build();
+        context.addOption("startNotify", TypeHandles.STRING).withDefaultValue("")
+                .withDisplayName(Component.translatable("es.transition.start_notify"))
+                .showInInspectorOnly().build();
+        context.addOption("endNotify", TypeHandles.STRING).withDefaultValue("")
+                .withDisplayName(Component.translatable("es.transition.end_notify"))
+                .showInInspectorOnly().build();
         // Unreal's per-bone transition (FAnimationActiveTransitionEntry::BlendProfile,
         // AnimNode_StateMachine.h:68): "Specifying this will make the transition evaluate per-bone".
         // Blank is the ordinary whole-skeleton crossfade, and stays the default.
@@ -74,6 +95,7 @@ public class RuleResultEditorNode extends AnimEditorNode {
                                 () -> value.getValue() instanceof String s ? s : "",
                                 value::setValue,
                                 BlendProfileMode.TIME_FACTOR))))
+                .showInInspectorOnly()
                 .build();
     }
 
