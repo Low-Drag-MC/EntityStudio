@@ -430,7 +430,13 @@ public final class ScriptVariableKinds {
         if (accessor == IConfiguratorAccessor.DEFAULT) {
             return null;
         }
+        // ⚠️⚠️ The declared TYPE travels with the call. There is no Java field behind a graph
+        // variable, and an accessor that needs the type to build its editor — an enum, whose
+        // constants can only be listed from the class — got nothing and returned a bare row: an
+        // override that showed the variable's name with no control beside it. Reported as "enum 在
+        // blueprint overrides 还是没有 configurator，只有个 name".
         Configurator row = ((IConfiguratorAccessor<Object>) accessor).create(name,
+                com.lowdragmc.lowdraglib2.utils.ReflectionUtils.getRawType(declaration.getDataType()),
                 () -> {
                     Object own = stored.get();
                     return own == null ? fallback : own;
