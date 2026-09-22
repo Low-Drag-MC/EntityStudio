@@ -410,16 +410,56 @@ dependencies {
     compileOnly 'org.projectlombok:lombok:1.18.30'
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
 
-    // LDLib2
-    implementation("com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}:all")
+    // LDLib2, KilaGraph and Photon — compiled against AND bundled into the published jar with
+    // JarJar, so that installing EntityStudio installs what it needs (NeoForge picks the highest
+    // copy when something else ships one too).
+    //
+    // ⚠️⚠️⚠️ <b>LDLib2 and Photon are embedded at the {@code all} classifier and that is not
+    // cosmetic.</b> Both publish two jars: the plain one is the mod's own classes and nothing else,
+    // and the `all` one is that plus its own JarJar'd dependencies — measured on the versions pinned
+    // here, the plain LDLib2 jar contains 0 embedded jars and the `all` one contains 3; Photon, 0
+    // and 1. Bundling the plain jar therefore ships a mod whose own libraries are missing, which is
+    // a runtime failure in a build that compiled perfectly. KilaGraph publishes no `all` jar at all
+    // — its plain jar is the whole of it — which is why it alone has no classifier here, and is what
+    // Photon's own build script does.
+    //
+    // ⚠️⚠️⚠️ <b>{@code require}, not the {@code prefer} Photon's script uses, and the difference is
+    // a build that compiles and then fails at runtime.</b> `prefer` is Gradle's weakest constraint:
+    // it applies only when nothing else in the graph has an opinion. These three depend on each
+    // other — Photon and KilaGraph both require LDLib2 — so on any configuration that resolves their
+    // transitives, a `prefer` here simply loses. Measured: with `prefer`, `compileClasspath`
+    // resolved LDLib2 2.2.40.10 while `testRuntimeClasspath` resolved 2.2.40.4, so the code compiled
+    // against a class (`EditorOsWindow`) that was absent when the tests ran — and JarJar bundled
+    // 2.2.40.10 regardless, shipping a jar built against one version and carrying another.
+    // `require` takes part in conflict resolution and the highest wins, which is exactly what the
+    // plain `"group:name:version"` notation this replaced was doing.
+    //
+    // ⚠️ The version here is what this workspace compiles, runs and bundles. The `*_version_range`
+    // properties in gradle.properties are a different statement — what `neoforge.mods.toml` will
+    // *accept* — and are not set from here.
+    jarJar(implementation(group: 'com.lowdragmc.ldlib2',
+            name: "ldlib2-neoforge-${minecraft_version}", classifier: 'all')) {
+        version {
+            require "${ldlib2_version}"
+        }
+    }
 
     // jglTF (MIT) — glTF 2.0 parsing, editor-side import only (architecture guard keeps it out of
     // core/runtime/client; see docs/design/02). `libraries` covers compile + dev runs (with
     // transitives); jarJar does NOT include transitives, so each artifact is listed explicitly.
+    //
+    // ⚠️⚠️⚠️ <b>Upper-bounded to the 2.x line, for the reason the jackson block below states and
+    // after it happened here too.</b> These were open ranges, so what was compiled against
+    // ({@code jgltf_version}, 2.0.4) and what was BUNDLED drifted apart the moment upstream
+    // published a new major: a build on 2026-09-20 silently shipped 3.0.1 inside the jar while every
+    // class here was still compiled against 2.0.4. Nothing failed — the importer is the only caller
+    // and it was not exercised by the build — which is exactly what makes an open range on a library
+    // the wrong default. Raising the ceiling is a decision somebody makes after reading the release
+    // notes, not something a maven resolve does on a Tuesday.
     libraries("de.javagl:jgltf-model:${jgltf_version}")
-    jarJar(group: 'de.javagl', name: 'jgltf-model', version: "[${jgltf_version},)")
-    jarJar(group: 'de.javagl', name: 'jgltf-impl-v1', version: "[${jgltf_version},)")
-    jarJar(group: 'de.javagl', name: 'jgltf-impl-v2', version: "[${jgltf_version},)")
+    jarJar(group: 'de.javagl', name: 'jgltf-model', version: "[${jgltf_version},3.0)")
+    jarJar(group: 'de.javagl', name: 'jgltf-impl-v1', version: "[${jgltf_version},3.0)")
+    jarJar(group: 'de.javagl', name: 'jgltf-impl-v2', version: "[${jgltf_version},3.0)")
     // upper-bounded to the 2.x line: an open range resolves jackson-annotations to 3.0-rc*
     // (Jackson 3), which is incompatible with databind 2.x at runtime
     jarJar(group: 'com.fasterxml.jackson.core', name: 'jackson-databind', version: "[2.13,3.0)")
@@ -453,10 +493,21 @@ dependencies {
     libraries("com.github.xpenatan.jParser:runtime-desktop-jni_mac_x64:${jparser}")
     libraries("com.github.xpenatan.jParser:runtime-desktop-jni_mac_arm64:${jparser}")
 
-//    // KilaGraph
-    implementation("com.lowdragmc.kilagraph:kilagraph-neoforge-${minecraft_version}:${kilagraph_version}")
-//    // Photon
-    implementation("com.lowdragmc.photon:photon-neoforge-${minecraft_version}:${photon_version}")
+    // KilaGraph — no `all` classifier is published; see the LDLib2 note above. `require` for the
+    // same reason: Photon depends on KilaGraph, so a preference here would lose to it.
+    jarJar(implementation(group: 'com.lowdragmc.kilagraph',
+            name: "kilagraph-neoforge-${minecraft_version}")) {
+        version {
+            require "${kilagraph_version}"
+        }
+    }
+    // Photon
+    jarJar(implementation(group: 'com.lowdragmc.photon',
+            name: "photon-neoforge-${minecraft_version}", classifier: 'all')) {
+        version {
+            require "${photon_version}"
+        }
+    }
 
     // spark, the profiler. localRuntime = present in `runClient`/`runGameTestServer` and nowhere
     // else: it is not a compile dependency, not in the published jar, and not in mods.toml. It is
