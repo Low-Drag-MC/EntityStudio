@@ -52,6 +52,27 @@ public final class MoveSolver {
         int changes = 0;
         /** Whether this tick's based-movement carry has been spent — see where it is applied. */
         boolean carried = false;
+        // Every sweep below goes through this, so the state's location stays true across a sliced
+        // tick — which the plane constraint reads. See LocationTracker.
+        MoveExecutor tracked = scratch.tracker.begin(executor, state);
+
+        // ⭐ The platform's turn, before anything else looks at the facing. A body carried by a
+        // rotating base is turned by it — Unreal does this to the component's quaternion in
+        // ApplyMovementBaseChange — and the velocity turns with it, so a rider walking across a
+        // turning boat keeps walking across the boat instead of off the side of it.
+        //
+        // ⚠️ Before the loop and once, not per slice, for the same reason the carry below is: the
+        // whole tick's turn happened once, whatever the tick is divided into.
+        //
+        // ⚠️ It is applied to the body's facing rather than proposed as an angular velocity,
+        // because it is not something the body did: a turn generator that finds itself pointing
+        // somewhere new will turn back toward its target from there, which is exactly right, and
+        // one that has been told not to turn at all (turnBody off) keeps the platform's rotation,
+        // which is also exactly right.
+        if (env.baseCarryYaw != 0f) {
+            state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);
+            MovementUtils.rotateYaw(state.velocity, env.baseCarryYaw);
+        }
 
         while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {
             scratch.slice.copyFrom(input);
@@ -151,41 +172,30 @@ public final class MoveSolver {
             // not moving. Unreal leaves Velocity alone here for the same reason.
             //
             // ⚠️⚠️⚠️ ONCE per tick, on the first slice that actually runs — not once per slice.
-            //
-            // The obvious form is `fma(slice.dt, baseVelocity)` on every pass, and it is wrong: a
-            // slice's dt is all the time that is LEFT, and a mode that hands some of it back has
-            // already been given the whole of it. So on a tick where a mode hands over half way,
-            // the slices' dts sum to more than the tick — 0.05 then 0.025 — and the body is carried
-            // half as far again. It is a small error on exactly the ticks something interesting
-            // happened (stepping off a ledge, entering water), which is the kind that reads as a
-            // twitch and gets blamed on the animation.
-            //
-            // A whole tick's carry, applied once, is exact whatever the tick is divided into.
-            if (!carried && env.baseVelocity.lengthSquared() > 0f) {
-                scratch.proposed.delta.fma(input.dt, env.baseVelocity);
+            // A slice's dt is all the time that is LEFT, and a mode that hands some of it back has
+            // already been given the whole of it: on a tick where a mode hands over half way the
+            // slices' dts sum to MORE than the tick, so anything spent per slice is over-applied —
+            // on exactly the ticks something interesting happened (stepping off a ledge, entering
+            // water), which is the kind of error that reads as a twitch and gets blamed on the
+            // animation.
+            if (!carried && env.baseCarry.lengthSquared() > 0f) {
+                scratch.proposed.delta.add(env.baseCarry);
                 carried = true;
             }
 
-            // ⭐ The plane, on what is about to be executed — Unreal's ConstrainDirectionToPlane.
+            // ⭐ The plane, on what is about to be executed — Unreal's ConstrainDirectionToPlane
+            // and SnapUpdatedComponentToPlane, both of them, here.
+            //
             // ⚠️ After the carry, so a constrained body is not carried off its plane by a platform:
             // the constraint is absolute, and a plane something can push you out of is not one.
             // ⚠️ AFTER everything that proposes motion, so a layered move, a mode and a finish
             // velocity are all constrained alike; a constraint applied before the merge would be
             // one any override could step straight out of.
-            //
-            // ⚠️⚠️ The VELOCITY as well as the step, and that is the half only this place can do:
-            // the velocity becomes `state.velocity`, so leaving its off-plane component in would
-            // have a body accumulate speed it is never allowed to use — and spend it the instant
-            // the constraint was lifted. The other half, putting a body that has drifted back ON
-            // the plane, needs a position and lives with the executor (`PlaneConstrainer`).
             if (settings.planarConstraint) {
-                MovementUtils.projectOntoPlane(scratch.proposed.velocity,
-                        settings.planarConstraintNormal);
-                MovementUtils.projectOntoPlane(scratch.proposed.delta,
-                        settings.planarConstraintNormal);
+                constrainToPlane(state, scratch.proposed, settings);
             }
 
-            mode.simulate(state, scratch.slice, env, settings, scratch.proposed, executor,
+            mode.simulate(state, scratch.slice, env, settings, scratch.proposed, tracked,
                     scratch.sweep);
 
             // ⭐ What the body decided it was trying to do, kept so it replicates — see
@@ -206,6 +216,11 @@ public final class MoveSolver {
                     state.pitch + scratch.proposed.angularPitch * consumed);
             state.roll = MovementUtils.wrapDegrees(
                     state.roll + scratch.proposed.angularRoll * consumed);
+            // ⭐ And the rate it turned at, kept so it replicates — see
+            // MoveState.angularVelocityDegrees. The proposal's, not (new − old) / dt: those differ
+            // on a sliced tick, and the proposal is the number the body was actually turned by.
+            state.angularVelocityDegrees.set(scratch.proposed.angularPitch,
+                    scratch.proposed.angularYaw, scratch.proposed.angularRoll);
 
             // ⚠️⚠️⚠️ A second clamp used to sit here — the body/look leash, applied to the RESULT of
             // the turn rather than to its target, on the argument that a player spinning the camera
@@ -230,6 +245,48 @@ public final class MoveSolver {
                 // one does the same we would spin. The change counter is what stops it.
                 remaining = Math.max(0f, remaining - 1e-6f);
             }
+        }
+    }
+
+    /**
+     * <b>Holds a constrained body on its plane</b> — both halves of it, in one place.
+     *
+     * <h2>⭐ Why this is one function now and was two files</h2>
+     *
+     * <p>Taking the off-plane component out of the proposed movement is only half a constraint: it
+     * stops a body leaving the plane and does nothing about a body that is already off it. And
+     * something always is, because <b>the solver is not the only thing that moves the body</b> —
+     * vanilla's collision slides it along a wall, a boat or another entity shoves it, a piston
+     * pushes it, an instant effect teleports it, and none of that goes through a proposal.
+     *
+     * <p>The pull-back needs a position, {@link MoveState} deliberately did not have one, and so the
+     * second half lived in a {@code MoveExecutor} wrapper in the runtime that read the entity
+     * directly — which meant the rule existed in two files, applied at two different moments, and
+     * could only ever be half-tested by anything without a world. Giving the state a location
+     * retired the wrapper entirely.
+     *
+     * <h2>⭐ Folded into the step, not applied as a snap</h2>
+     *
+     * <p>The correction is added to the displacement about to be swept, so it goes through vanilla's
+     * collision like everything else: a body a long way off its plane is pulled back as far as the
+     * world allows and is stopped by whatever is between — rather than being teleported into a
+     * wall, which is what writing the position directly would do.
+     *
+     * <p>⚠️ The <b>velocity</b> as well as the step. The velocity becomes {@code state.velocity}, so
+     * leaving its off-plane component in would have a body accumulate speed it is never allowed to
+     * use — and spend all of it the instant the constraint was lifted.
+     */
+    private static void constrainToPlane(MoveState state, ProposedMove proposed,
+                                         MoveSettings settings) {
+        Vector3f normal = settings.planarConstraintNormal;
+        MovementUtils.projectOntoPlane(proposed.velocity, normal);
+        MovementUtils.projectOntoPlane(proposed.delta, normal);
+        float off = MovementUtils.offPlane(state.locationX(), state.locationY(), state.locationZ(),
+                normal, settings.planarConstraintOffset);
+        if (off != 0f) {
+            proposed.delta.x -= normal.x * off;
+            proposed.delta.y -= normal.y * off;
+            proposed.delta.z -= normal.z * off;
         }
     }
 
@@ -410,6 +467,8 @@ public final class MoveSolver {
         public final ProposedMove layered = new ProposedMove();
         /** Handed to a {@link TurnGenerator} to write into, so asking one allocates nothing. */
         final org.joml.Vector3f turn = new org.joml.Vector3f();
+        /** Wraps the caller's executor so the state's location keeps up — see {@link LocationTracker}. */
+        final LocationTracker tracker = new LocationTracker();
         public final MoveExecutor.SweepResult sweep = new MoveExecutor.SweepResult();
         /**
          * This tick's settings, derived from the authored ones by the active modifiers.

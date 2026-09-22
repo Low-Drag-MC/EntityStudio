@@ -4,6 +4,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The arithmetic a plane constraint is made of</b> — the half that lives in the solver.
@@ -125,5 +126,242 @@ class PlanarConstraintTest {
         assertEquals(0f, MovementUtils.offPlane(3, 70, 5, normal, plane), EPS);
         assertEquals(0f, MovementUtils.offPlane(4, 70, 4, normal, plane), EPS,
                 "and every other point on the same plane reads zero too");
+    }
+
+    // ---- the other half: a body that has drifted off is pulled back ----
+    //
+    // ⭐ This used to be untestable here. It needs a position, MoveState had none, so the pull-back
+    // lived in a MoveExecutor wrapper in the runtime and only a game test could reach it.
+
+    /** Records what the solver asked the world to do, and grants it. */
+    private static final class Recording implements MoveExecutor {
+
+        final Vector3f asked = new Vector3f();
+        int sweeps;
+
+        @Override
+        public void sweep(Vector3f delta, SweepResult out) {
+            out.reset();
+            out.moved.set(delta);
+            asked.add(delta);
+            sweeps++;
+        }
+    }
+
+    /** A mode that proposes nothing and sweeps whatever it was given. */
+    private record Still(String id) implements MovementMode {
+
+        @Override
+        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
+                                 MoveSettings settings, ProposedMove out) {
+        }
+
+        @Override
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+                             ProposedMove proposed, MoveExecutor executor,
+                             MoveExecutor.SweepResult scratch) {
+            scratch.reset();
+            executor.sweep(proposed.delta, scratch);
+            state.velocity.set(proposed.velocity);
+        }
+    }
+
+    /** A mode that proposes a step pointing diagonally across the plane. */
+    private record Walker(String id) implements MovementMode {
+
+        @Override
+        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
+                                 MoveSettings settings, ProposedMove out) {
+            out.velocity.set(4f, 0f, 4f);
+            out.delta.set(out.velocity).mul(input.dt);
+        }
+
+        @Override
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+                             ProposedMove proposed, MoveExecutor executor,
+                             MoveExecutor.SweepResult scratch) {
+            scratch.reset();
+            executor.sweep(proposed.delta, scratch);
+            state.velocity.set(proposed.velocity);
+        }
+    }
+
+    /** A mode that sweeps, then hands half the tick to {@code other}. */
+    private record HalfWay(String id, String other) implements MovementMode {
+
+        @Override
+        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
+                                 MoveSettings settings, ProposedMove out) {
+        }
+
+        @Override
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+                             ProposedMove proposed, MoveExecutor executor,
+                             MoveExecutor.SweepResult scratch) {
+            scratch.reset();
+            executor.sweep(proposed.delta, scratch);
+            proposed.requestMode(other, input.dt * 0.5f);
+        }
+    }
+
+    private static MoveSettings heldAt(double planeZ) {
+        MoveSettings settings = MoveSettings.defaults();
+        settings.planarConstraint = true;
+        settings.planarConstraintNormal.set(0f, 0f, 1f);
+        settings.planarConstraintOffset = planeZ;
+        return settings;
+    }
+
+    private static MoveState standingAt(double x, double y, double z) {
+        MoveState state = new MoveState();
+        state.modeId = "test:still";
+        state.setLocationWorld(x, y, z);
+        return state;
+    }
+
+    private static MoveInput tick() {
+        MoveInput input = new MoveInput();
+        input.dt = 1f / 20f;
+        return input;
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A body that has drifted off its plane is pulled back.</b>
+     *
+     * <p>And something always has moved it: vanilla's collision slides a body along a wall, a boat
+     * or another entity shoves it, a piston pushes it, an instant effect teleports it — none of
+     * which goes through a proposal, so taking the off-plane part out of the proposal is only half
+     * a constraint. Without this half the constraint is a slow leak that holds for a minute and then
+     * quietly stops being true.
+     */
+    @Test
+    void aBodyOffItsPlaneIsPulledBack() {
+        ModeTable table = new ModeTable().put(new Still("test:still")).starting("test:still");
+        Recording world = new Recording();
+
+        MoveSolver.step(standingAt(0, 64, 64.8), tick(), new MoveEnv(), heldAt(64.5), table,
+                world, new MoveSolver.Scratch());
+
+        assertEquals(-0.3f, world.asked.z, EPS, "back toward the plane, through the sweep");
+    }
+
+    /** A body already on its plane is not nudged — the ordinary case, every tick, for ever. */
+    @Test
+    void aBodyOnItsPlaneIsLeftAlone() {
+        ModeTable table = new ModeTable().put(new Still("test:still")).starting("test:still");
+        Recording world = new Recording();
+
+        MoveSolver.step(standingAt(0, 64, 64.5), tick(), new MoveEnv(), heldAt(64.5), table,
+                world, new MoveSolver.Scratch());
+
+        assertEquals(0f, world.asked.z, EPS);
+    }
+
+    /**
+     * ⚠️ <b>And a step that points across the plane never happens.</b>
+     *
+     * <p>The other half of the direction rule, and the half the pull-back hides: without it the body
+     * walks off the plane and is dragged back on the <i>next</i> tick, which is a body that shivers
+     * against its own constraint rather than one held by it.
+     */
+    @Test
+    void aStepAcrossThePlaneIsNotTaken() {
+        ModeTable table = new ModeTable().put(new Walker("test:still")).starting("test:still");
+        MoveState state = standingAt(0, 64, 64.5);
+        Recording world = new Recording();
+
+        MoveSolver.step(state, tick(), new MoveEnv(), heldAt(64.5), table, world,
+                new MoveSolver.Scratch());
+
+        assertEquals(0f, world.asked.z, EPS, "nothing was asked across the plane");
+        assertEquals(64.5, state.locationZ(), 1e-4, "so the body is still on it");
+        assertTrue(world.asked.x > 0f, "and it did travel along the plane");
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A tick sliced in two does not correct twice.</b>
+     *
+     * <p>The pull-back is computed per slice, which is right — but only because the state's location
+     * follows the body through every sweep. Were it not tracked, the second slice would read the
+     * position the tick started at, find the same drift again, and ask for the whole correction a
+     * second time: a body that overshoots its plane on exactly the ticks a mode changed.
+     */
+    @Test
+    void aSlicedTickDoesNotCorrectTwice() {
+        ModeTable table = new ModeTable()
+                .put(new HalfWay("test:first", "test:still"))
+                .put(new Still("test:still"))
+                .starting("test:first");
+        MoveState state = standingAt(0, 64, 64.8);
+        state.modeId = "test:first";
+        Recording world = new Recording();
+
+        MoveSolver.step(state, tick(), new MoveEnv(), heldAt(64.5), table, world,
+                new MoveSolver.Scratch());
+
+        assertEquals(2, world.sweeps, "the tick really was sliced in two");
+        assertEquals(-0.3f, world.asked.z, EPS, "and the drift was corrected once");
+        assertEquals(64.5, state.locationZ(), 1e-4, "leaving the body on its plane");
+    }
+
+    /**
+     * ⚠️ <b>The velocity is projected as well as the step.</b> The velocity becomes
+     * {@code state.velocity}, so an off-plane component left in it is speed the body may never use
+     * — and spends all at once the instant the constraint is lifted.
+     */
+    @Test
+    void theVelocityIsFlattenedOntoThePlaneToo() {
+        MoveState state = standingAt(0, 64, 64.5);
+        state.velocity.set(3f, 0f, 9f);
+        MoveSettings settings = heldAt(64.5);
+        // a mode that simply re-proposes the body's own velocity, which is what a real one does
+        ModeTable moving = new ModeTable().put(new MovementMode() {
+            @Override
+            public String id() {
+                return "test:still";
+            }
+
+            @Override
+            public void generateMove(MoveState s, MoveInput input, MoveEnv env,
+                                     MoveSettings set, ProposedMove out) {
+                out.velocity.set(s.velocity);
+                out.delta.set(s.velocity).mul(input.dt);
+            }
+
+            @Override
+            public void simulate(MoveState s, MoveInput input, MoveEnv env, MoveSettings set,
+                                 ProposedMove proposed, MoveExecutor executor,
+                                 MoveExecutor.SweepResult scratch) {
+                scratch.reset();
+                executor.sweep(proposed.delta, scratch);
+                s.velocity.set(proposed.velocity);
+            }
+        }).starting("test:still");
+
+        MoveSolver.step(state, tick(), new MoveEnv(), settings, moving, new Recording(),
+                new MoveSolver.Scratch());
+
+        assertEquals(3f, state.velocity.x, EPS, "along the plane, untouched");
+        assertEquals(0f, state.velocity.z, EPS, "across it, gone");
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>Far from spawn, which is where the first version of this feature died.</b>
+     *
+     * <p>It stored the plane as a {@code Vector3f} origin and every game test failed by half a
+     * block, because GameTest places its structures at coordinates like 10,875,603 where one float
+     * step is a whole block. The solver's half now reads the position out of the state, so this
+     * asserts that the state's doubles survive all the way to the correction the sweep is asked for.
+     */
+    @Test
+    void thePullBackWorksFarFromSpawn() {
+        ModeTable table = new ModeTable().put(new Still("test:still")).starting("test:still");
+        Recording world = new Recording();
+        double far = 10_875_603.5;
+
+        MoveSolver.step(standingAt(29_000_000.0, 64, far + 0.2), tick(), new MoveEnv(),
+                heldAt(far), table, world, new MoveSolver.Scratch());
+
+        assertEquals(-0.2f, world.asked.z, 1e-3f);
     }
 }

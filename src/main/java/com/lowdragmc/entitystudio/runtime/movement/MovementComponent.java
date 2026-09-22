@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
@@ -109,16 +110,9 @@ public abstract class MovementComponent extends ESComponent
     private final ImpactRecorder impacts = new ImpactRecorder();
 
     /**
-     * Holds a constrained body on its plane — see {@link PlaneConstrainer}. One per mover, re-armed
-     * each tick from that tick's <b>derived</b> settings, so a plane a modifier switched on is the
-     * one honoured.
-     */
-    private final PlaneConstrainer planes = new PlaneConstrainer();
-
-    /**
      * What this body is standing on, when that is something that moves — see {@link BasedMovement}.
-     * It holds the base between ticks, which is what lets a carry be a difference rather than a
-     * guess.
+     * Also this mover's {@link com.lowdragmc.entitystudio.core.movement.MovementBaseResolver}, which
+     * is how a state that arrived over the wire re-finds the platform it names.
      */
     private final BasedMovement based = new BasedMovement();
 
@@ -1821,6 +1815,10 @@ public abstract class MovementComponent extends ESComponent
             refreshOwnership(entity);
         }
         adoptProxyRoleIfNotOurs(entity);
+        // ⚠️ Here as well as inside solve(), because a proxy's backend never calls solve at all —
+        // it is told where the body is — and a proxy's state still has to say where the body is
+        // when anything asks it.
+        syncLocationFromWorld();
         // last tick's orientation, kept so the drawing can sweep to this tick's rather than snap to
         // it. Vanilla does the same with yBodyRotO — which covers the yaw and only the yaw, and a
         // body that banks needs all three.
@@ -2490,15 +2488,6 @@ public abstract class MovementComponent extends ESComponent
      */
     void sampleEnv(Entity entity, boolean resimulating) {
         MoveEnvSampler.sample(entity, env, settings);
-        // ⚠️ After the sampler, which resets the env — asking before it would have the carry wiped
-        // by the very call that fills everything else in.
-        //
-        // ⚠️⚠️ And NOT while resimulating: a replay re-runs ticks whose platform has since moved on,
-        // so asking the world again would carry the body by this frame's platform velocity for every
-        // one of them. The recorded run already contains the carry it had.
-        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
-        based.sample(resimulating ? null : entity, legs != null && legs.grounded,
-                pending.dt, env.baseVelocity);
         env.assets = montageAssets();
         env.montages = montagePlayer();
         env.moveGraphs = moveGraphAssets();
@@ -2727,22 +2716,94 @@ public abstract class MovementComponent extends ESComponent
         // MovementBackendGameTest asserts exactly that. Asking the creating way would have made this
         // read "it has legs now" for every mover in the world.
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
-        // ⚠️⚠️⚠️ The plane goes OUTSIDE the impact recorder, and the order is not a preference: the
-        // recorder measures what the world refused against what was attempted, and the plane's
-        // correction changes what is attempted. Nested the other way round, every tick a constrained
-        // body was pulled back towards its plane would be read as travel something took away — a
-        // phantom impact, on a body that hit nothing.
+        // ⚠️ After the instant effects, so a teleport is in the position the solver starts from
+        // rather than one tick behind it.
+        adoptWorldTransform(legs, effective);
         MoveSolver.step(state, input, env, effective, modes(),
-                planes.begin(
-                        impacts.begin(executor, state, input.dt, legs != null && legs.grounded),
-                        hostEntity(), effective),
+                impacts.begin(executor, state, input.dt, legs != null && legs.grounded),
                 scratch);
         MoveDebug.traced(this, input);
         announceImpact();
+        // ⚠️ The world is the authority on where the body ended up, and the state has been tracking
+        // it through every sweep (LocationTracker). Re-reading it here costs nothing and makes the
+        // state that is about to be published — and possibly sent as a correction — exactly the
+        // entity's position rather than a sum of narrowed sweep results.
+        syncLocationFromWorld();
         // and nothing else. Putting the facing onto the body used to happen here, which meant a
         // replay did it once per replayed tick and a proxy — whose backend never calls this — never
         // did it at all, so a body whose orientation arrived over the wire was drawn facing wherever
         // vanilla last guessed. It happens once, after the backend, in applyOrientation().
+    }
+
+    /**
+     * Tells the state where the body actually is.
+     *
+     * <p>Cheap and idempotent, and called wherever the world may have moved the body without the
+     * simulation: at the top of a tick, and again once the tick has run. Everything between the two
+     * is tracked through the executor, which is the only thing that knows what a sweep <i>achieved</i>
+     * as opposed to what it was asked for.
+     */
+    private void syncLocationFromWorld() {
+        Entity entity = hostEntity();
+        if (entity != null) {
+            state.setLocationWorld(entity.getX(), entity.getY(), entity.getZ());
+        }
+    }
+
+    /**
+     * <b>Puts the state in step with the world, and works out what the platform under the body did
+     * to it</b> — Unreal's {@code UBasedMovementUtils::ApplyMovementBaseChange}, which the walking
+     * mode calls at the top of its own simulation tick for the same reason.
+     *
+     * <p>The order inside matters and is not obvious:
+     * <ol>
+     *   <li>the location is taken from the entity <b>first</b>, so the base-relative offset the
+     *       carry is computed from is exact rather than a tick out of date;</li>
+     *   <li>the base's transform is then re-captured, which moves where {@code locationX()} says the
+     *       body is by exactly one tick of the platform's travel — rotation included;</li>
+     *   <li>that difference becomes {@link MoveEnv#baseCarry}, and the location is put <b>back</b>.
+     *       The body has not moved yet: the carry is folded into the step the solver is about to
+     *       sweep, and leaving the state pre-carried would have the tracker apply it a second time
+     *       when that sweep reported what it achieved.</li>
+     * </ol>
+     *
+     * <p>⚠️⚠️ Nothing is asked of the world while <b>resimulating</b>. A replay re-runs ticks whose
+     * platform has since moved on, so re-querying would carry the body by this frame's platform
+     * travel once for every replayed tick. See {@link MoveEnv#resimulating}.
+     */
+    private void adoptWorldTransform(@Nullable CharacterMoveBlock legs, MoveSettings effective) {
+        env.baseCarry.zero();
+        env.baseCarryYaw = 0f;
+        Entity entity = hostEntity();
+        if (entity == null) {
+            return;
+        }
+        state.setLocationWorld(entity.getX(), entity.getY(), entity.getZ());
+        if (env.resimulating) {
+            return;
+        }
+        var standing = based.find(entity, legs != null && legs.grounded);
+        // ⚠️ After find(), which is also what tells the resolver which level to look in. This does
+        // nothing except after a correction or a load, when the state holds a base's id and no
+        // object behind it — see MoveState.resolveMovementBase.
+        state.resolveMovementBase(based);
+        if (standing == null || !state.isOnMovementBase(standing)) {
+            // ⚠️ A base met for the first time carries nothing this tick: there is no previous
+            // capture to difference against, and inventing one from its velocity would make the
+            // first tick of standing on a platform a lurch.
+            state.setMovementBase(standing);
+            return;
+        }
+        double wasX = state.locationX();
+        double wasY = state.locationY();
+        double wasZ = state.locationZ();
+        float wasYaw = state.capturedBaseYaw();
+        state.updateCurrentMovementBase();
+        env.baseCarry.set((float) (state.locationX() - wasX), (float) (state.locationY() - wasY),
+                (float) (state.locationZ() - wasZ));
+        env.baseCarryYaw = effective.ignoreBaseRotation ? 0f
+                : MovementUtils.wrapDegrees(state.capturedBaseYaw() - wasYaw);
+        state.setLocationWorld(wasX, wasY, wasZ);
     }
 
     /**
@@ -2754,9 +2815,10 @@ public abstract class MovementComponent extends ESComponent
      * they are the same objects. {@link MovePredictor} says what a prediction cannot know (walls,
      * the world changing, new input, a modifier ending); all four matter and none is a bug.
      *
-     * <p>⚠️ The samples are <b>offsets from where the body is now</b>, not world positions. Partly
-     * because the solver has no position to give, and partly because a world position is exactly
-     * the number a float cannot hold far from spawn — the same trap the plane constraint fell into.
+     * <p>⚠️ The samples are <b>offsets from where the body is now</b>, not world positions, because
+     * a world position is exactly the number a float cannot hold far from spawn — the same trap the
+     * plane constraint fell into. (The solver does have a position to give now; that is not the
+     * reason, and it was half of it when this was written.)
      *
      * <p>⚠️⚠️ The returned trajectory belongs to this mover and is <b>refilled by the next call</b>.
      * Read what you need before asking again; do not keep it.

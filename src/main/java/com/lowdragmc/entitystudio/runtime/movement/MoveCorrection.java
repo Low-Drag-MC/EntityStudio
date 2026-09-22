@@ -19,11 +19,12 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
  * which is under one percent of its height. That is not "corrects rarely", it is "corrects on any
  * real divergence", and it is the number {@link #POSITION_TOLERANCE} is derived from.
  *
- * <p>Position lives beside the state rather than inside it, for the reason {@link MoveSnapshot}
- * gives: the world owns a position, and a second copy inside {@link MoveState} could disagree with
- * the first.
+ * <p><b>The position is in the state</b>, because that is where a position lives — see
+ * {@link MoveState}. It used to be three doubles beside it here, which meant a correction described
+ * a world coordinate; on a moving platform that is a coordinate the platform has left by the time
+ * the packet lands, and the client would put the body where the boat no longer is.
  */
-public record MoveCorrection(int seq, double x, double y, double z, byte[] state) {
+public record MoveCorrection(int seq, byte[] state) {
 
     /**
      * How far apart the two ends may be before the server corrects, in blocks.
@@ -42,21 +43,18 @@ public record MoveCorrection(int seq, double x, double y, double z, byte[] state
      * is a property of the kind of mover — see {@code MovementComponent.moveStateSchema}. A dragon's
      * correction carries a dragon's blocks and a character's carries a character's.
      */
-    public static MoveCorrection of(int seq, double x, double y, double z, MovementComponent mover) {
-        return new MoveCorrection(seq, x, y, z, MoveStateCodec.write(mover));
+    public static MoveCorrection of(int seq, MovementComponent mover) {
+        return new MoveCorrection(seq, MoveStateCodec.write(mover));
     }
 
     /** Positional bytes, for the reason {@link MoveBatch#write} gives. */
     public void write(ESStateOut out) {
         out.i32(seq);
-        out.f64(x);
-        out.f64(y);
-        out.f64(z);
         out.bytes(state, 0, state.length);
     }
 
     public static MoveCorrection read(ESStateIn in) {
-        return new MoveCorrection(in.i32(), in.f64(), in.f64(), in.f64(), in.bytes());
+        return new MoveCorrection(in.i32(), in.bytes());
     }
 
     /**
@@ -67,13 +65,14 @@ public record MoveCorrection(int seq, double x, double y, double z, byte[] state
      */
     public boolean into(MoveSnapshot snapshot, MovementComponent mover,
                         net.minecraft.world.entity.Entity entity) {
-        // the entity is moved first and captured second, because a snapshot is "the mover and the
-        // entity as they are" — there is no way to say "this state, but at that position" except by
-        // putting both in place and taking the picture
-        entity.setPos(x, y, z);
         if (!MoveStateCodec.read(state, mover)) {
             return false;
         }
+        // ⚠️ The state is decoded first and the entity moved second, which is the opposite of the
+        // order this used to be in — and it has to be, because where to put the entity is now
+        // something only the decoded state can say.
+        MoveState decoded = mover.state();
+        entity.setPos(decoded.locationX(), decoded.locationY(), decoded.locationZ());
         snapshot.capture(mover, entity);
         return true;
     }

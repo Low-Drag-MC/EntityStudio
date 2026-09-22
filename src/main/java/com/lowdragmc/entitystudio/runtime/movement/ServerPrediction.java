@@ -347,8 +347,9 @@ public final class ServerPrediction {
             everCorrected = true;
             lastCorrectionSeq = lastAppliedSeq;
             MoveDebug.serverCorrecting(lastAppliedSeq, claim, entity, mover);
-            return MoveCorrection.of(lastAppliedSeq, entity.getX(), entity.getY(), entity.getZ(),
-                    mover);
+            // ⚠️ No position argument: the mover's state holds where the body is, measured against
+            // whatever it is standing on, and that is what a correction is made of now.
+            return MoveCorrection.of(lastAppliedSeq, mover);
         }
     }
 }

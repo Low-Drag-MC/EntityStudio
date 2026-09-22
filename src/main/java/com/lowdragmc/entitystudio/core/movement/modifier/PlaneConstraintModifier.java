@@ -25,8 +25,9 @@ import org.joml.Vector3f;
  * reproduces exactly the plane that tick ran under.
  *
  * <p>⚠️ Both halves of the constraint follow from the derived settings, so queueing this gets the
- * direction rule in the solver and the location rule in {@code PlaneConstrainer} together. Neither
- * is reachable on its own and neither means much without the other.
+ * direction rule and the location rule together — they are the two halves of
+ * {@code MoveSolver.constrainToPlane}. Neither is reachable on its own and neither means much
+ * without the other.
  */
 public final class PlaneConstraintModifier extends MovementModifier {
 

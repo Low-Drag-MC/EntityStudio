@@ -175,7 +175,24 @@ public final class MovementUtils {
         return delta < 0f ? -rate : rate;
     }
 
-    /** Into [−180, 180), the same range and the same arithmetic as {@code Mth.wrapDegrees}. */
+    /**
+     * Turns {@code v} about the vertical axis by {@code degrees}, in place.
+     *
+     * <p>Minecraft's yaw convention — see {@link Orientation} — so local +Z at yaw θ points at
+     * {@code (−sin θ, cos θ)}, which is what makes this the inverse of the relation
+     * {@code MoveIntent.worldPush} applies and the same rotation {@link MoveState} converts a
+     * base-relative position with.
+     */
+    public static void rotateYaw(Vector3f v, float degrees) {
+        double radians = Math.toRadians(degrees);
+        float cos = (float) Math.cos(radians);
+        float sin = (float) Math.sin(radians);
+        float x = v.x * cos - v.z * sin;
+        float z = v.x * sin + v.z * cos;
+        v.x = x;
+        v.z = z;
+    }
+
     /**
      * <b>Takes out of {@code v} whatever part of it points off the plane</b> — Unreal's
      * {@code ConstrainDirectionToPlane}.
@@ -221,6 +238,7 @@ public final class MovementUtils {
         return x * normal.x + y * normal.y + z * normal.z;
     }
 
+    /** Into [−180, 180), the same range and the same arithmetic as {@code Mth.wrapDegrees}. */
     public static float wrapDegrees(float degrees) {
         float wrapped = degrees % 360f;
         if (wrapped >= 180f) {

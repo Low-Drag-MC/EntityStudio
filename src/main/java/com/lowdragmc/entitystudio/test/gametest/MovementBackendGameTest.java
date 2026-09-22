@@ -347,7 +347,15 @@ public final class MovementBackendGameTest {
         assertSamePlace(helper, "same drift east",
                 standalone.getX() - aX, replayed.getX() - bX);
         assertSamePlace(helper, "same height", standalone.getY(), replayed.getY());
-        assertTrue(helper, "and the same movement state", a.state().matches(b.state()));
+        // ⚠️ The state holds a location now, and these two were deliberately spawned four blocks
+        // apart — so the comparison is made at a common place. Everything else in a state is the
+        // claim being tested ("the backend changes nothing about how it moves"); where the two
+        // bodies are was asserted as travel, just above, which is the only form of it that means
+        // anything for movers that started somewhere different.
+        MoveState sameSpot = b.state().copy();
+        sameSpot.setLocationWorld(a.state().locationX(), a.state().locationY(),
+                a.state().locationZ());
+        assertTrue(helper, "and the same movement state", a.state().matches(sameSpot));
         helper.succeed();
     }
 

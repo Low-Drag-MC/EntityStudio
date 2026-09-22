@@ -30,8 +30,34 @@ import org.joml.Vector3f;
  * struct hand-mirroring {@code UCharacterMovementComponent}'s fields — is why adding one predicted
  * variable in Unreal means editing four places and why almost nobody adds a movement mode.
  *
- * <p>Position is <b>not</b> here. The world owns that: the entity's own position is the truth, and
- * duplicating it would create a second one that can disagree.
+ * <h2>⭐⭐⭐ Where the body is, is here</h2>
+ *
+ * <p>It was not, and the argument for leaving it out was that the world owns a position and a
+ * second copy could disagree with the first. That is true of a <i>duplicate</i> and this is not
+ * one: the location here is re-read from the entity at the start of every tick and advanced by
+ * exactly what each sweep achieved, so there is one number and the world is still what establishes
+ * it. What having it here buys is everything the absence cost —
+ *
+ * <ul>
+ *   <li>the solver can say "you have drifted off your plane, come back", which it could not, so a
+ *       plane constraint had to be <b>two halves</b> in two files, one of which could only run
+ *       where there was an entity;</li>
+ *   <li>a rollback restores a state and is done, instead of a state plus a position kept beside it
+ *       in {@code MoveSnapshot} and a third copy on the wire in {@code MoveCorrection};</li>
+ *   <li>and it can be <b>relative to what the body is standing on</b>, which is the whole of the
+ *       next paragraph.</li>
+ * </ul>
+ *
+ * <h2>⭐ Relative to the movement base if there is one, world space otherwise</h2>
+ *
+ * <p>Every comment on {@code FMoverDefaultSyncState}'s fields says exactly this, and the reason is
+ * not tidiness: a body standing on a moving platform has a <b>stable</b> location while the
+ * platform travels, so a correction that arrives three ticks late still says something true. Told
+ * "you were at world (12.5, 64, 8.1)" the client would put the body where the platform no longer
+ * is; told "you were 0.3 blocks forward of the middle of entity 57, whose middle was there at the
+ * time" it can reconstruct both the moment and the present. {@link #updateCurrentMovementBase()} is
+ * what turns the second into motion: re-capture where the platform is now, keep the base-relative
+ * offset, and the world location has moved by exactly what the platform did — rotation included.
  *
  * <p>Nor is a sequence number. There was one — "the anchor a correction refers to" — and it was
  * never written by anything that simulates, so it travelled in every correction as a zero and
@@ -106,12 +132,66 @@ public final class MoveState {
         int orientation = ESStateField.NET | ESStateField.SAVE;
         var builder = ESStateSchema.<MoveState>builder()
                 .vec3f("velocity", 0, state -> state.velocity)
+                // ⚠️⚠️⚠️ DOUBLES, and that is why this is a custom field rather than three f32s.
+                // A Minecraft coordinate runs to 30,000,000 and a float has 24 bits of mantissa:
+                // out there one float step is two blocks, so a correction written in floats would
+                // not only be imprecise, it would be a correction that moves a body that was
+                // already right. The plane constraint learned this the expensive way — see
+                // MovementUtils.offPlane.
+                //
+                // ⚠️ No NET and no SAVE, exactly like the velocity above and for the same reason:
+                // vanilla already broadcasts and saves an entity's position, so a second copy on
+                // those two channels could only disagree with the first. It travels in a
+                // CORRECTION, which asks for allMask() — and a correction is the one message where
+                // our number is the authority.
+                .custom("location", 0,
+                        (state, out) -> {
+                            out.f64(state.x);
+                            out.f64(state.y);
+                            out.f64(state.z);
+                        },
+                        (state, in) -> {
+                            state.x = in.f64();
+                            state.y = in.f64();
+                            state.z = in.f64();
+                        })
+                // What the body is standing on, and where that was when this location was measured.
+                // ⚠️ Without the captured transform the location above means nothing: it is an
+                // offset from a platform, and a receiver that read it against the platform's
+                // CURRENT position would apply the platform's travel twice.
+                .custom("movementBase", 0,
+                        (state, out) -> {
+                            out.i32(state.baseId);
+                            out.f64(state.baseX);
+                            out.f64(state.baseY);
+                            out.f64(state.baseZ);
+                            out.f32(state.baseYaw);
+                        },
+                        (state, in) -> {
+                            state.baseId = in.i32();
+                            state.baseX = in.f64();
+                            state.baseY = in.f64();
+                            state.baseZ = in.f64();
+                            state.setBaseYaw(in.f32());
+                            // ⚠️ The live object is NOT the id, and a decoded state has only the
+                            // id. Dropping it here is what forces resolveMovementBase() to look the
+                            // platform up again; keeping the one we happened to be holding would
+                            // have a corrected client carried by whatever it was standing on before
+                            // the correction.
+                            state.base = null;
+                        })
                 // ⚠️⚠️ NET, unlike the velocity above, and the asymmetry is the point: vanilla
                 // broadcasts deltaMovement so the velocity has a donor, and nothing anywhere
                 // broadcasts what a body is TRYING to do. A watcher's animation graph and its
                 // orientation warping both want this, and without it they read the velocity —
                 // which is zero for a character pushing against a wall.
                 .vec3f("moveIntent", ESStateField.NET, state -> state.moveDirectionIntent)
+                // ⚠️ NET, and the asymmetry with the velocity above is the same one, reversed: no
+                // vanilla channel carries how fast a body is TURNING. A watcher blending a turn in
+                // place, and orientation warping deciding how far to counter-rotate the feet, both
+                // want the rate rather than a difference of two replicated angles — which is the
+                // same number divided by however long the packets happened to be apart.
+                .vec3f("angularVelocity", ESStateField.NET, state -> state.angularVelocityDegrees)
                 .f32("yaw", orientation, state -> state.yaw, (state, value) -> state.yaw = value)
                 .f32("pitch", orientation, state -> state.pitch,
                         (state, value) -> state.pitch = value)
@@ -154,6 +234,59 @@ public final class MoveState {
 
     /** Blocks per second, world space. */
     public final Vector3f velocity = new Vector3f();
+
+    /**
+     * How fast the body is turning, degrees per second, as (pitch, yaw, roll) — Unreal's
+     * {@code AngularVelocityDegrees}.
+     *
+     * <p>Written from the turn the tick actually applied, so it is the rate the body <i>did</i>
+     * turn at rather than the one anything asked for. A mode that hands half its tick away turned
+     * for half a tick and this says so.
+     */
+    public final Vector3f angularVelocityDegrees = new Vector3f();
+
+    /** {@link #movementBaseId()} when the body is standing on nothing — the ordinary case. */
+    public static final int NO_BASE = -1;
+
+    /**
+     * Where the body is: <b>relative to the movement base if there is one, world space
+     * otherwise</b>. See the class javadoc for why it is here at all.
+     *
+     * <p>Private, and reached through {@link #locationX()} / {@link #setLocationWorld}, because the
+     * two spaces are the entire point: a caller that read the field would get a platform-relative
+     * offset roughly half the time and would be right about it roughly half the time.
+     */
+    private double x;
+    private double y;
+    private double z;
+
+    /**
+     * The live base, or null. <b>Not serialised</b> — {@link #baseId} is what travels, and
+     * {@link #resolveMovementBase} is what turns it back into this.
+     */
+    @Nullable
+    private transient MovementBase base;
+
+    private int baseId = NO_BASE;
+
+    /**
+     * Where the base was <b>when this location was measured against it</b>.
+     *
+     * <p>⚠️ Not "where the base is": the difference between the two is precisely one tick of the
+     * platform's travel, which is the carry. {@link #updateCurrentMovementBase()} is the moment
+     * the second becomes the first.
+     */
+    private double baseX;
+    private double baseY;
+    private double baseZ;
+    private float baseYaw;
+
+    /**
+     * {@link #baseYaw} as a rotation, kept because every conversion needs both and the field is
+     * written once per tick and read several times.
+     */
+    private transient double baseCos = 1;
+    private transient double baseSin;
 
     /**
      * Which way the body faces, in degrees, Minecraft's convention — 0 is +Z, 90 is −X.
@@ -304,8 +437,207 @@ public final class MoveState {
         return index >= 0 && index < blocks.length ? (T) blocks[index] : null;
     }
 
+    // ---- where the body is ----
+    //
+    // Unreal's Get/Set..._WorldSpace pairs on FMoverDefaultSyncState, with the same contract: the
+    // storage is base-relative when there is a base, every caller works in world space, and the
+    // conversion is nobody else's business.
+
+    /** Where the body is, world space. */
+    public double locationX() {
+        return baseId == NO_BASE ? x : baseX + x * baseCos - z * baseSin;
+    }
+
+    public double locationY() {
+        return baseId == NO_BASE ? y : baseY + y;
+    }
+
+    public double locationZ() {
+        return baseId == NO_BASE ? z : baseZ + x * baseSin + z * baseCos;
+    }
+
+    /**
+     * Says where the body is, in world space.
+     *
+     * <p>Called at the start of every tick with whatever the entity's position actually is, which
+     * is what keeps this one number rather than a second one: vanilla's collision, another entity's
+     * shove, a piston and a teleport all move a body without asking, and the next thing that reads
+     * a location should see where it really went.
+     */
+    public void setLocationWorld(double worldX, double worldY, double worldZ) {
+        if (baseId == NO_BASE) {
+            x = worldX;
+            y = worldY;
+            z = worldZ;
+            return;
+        }
+        double dx = worldX - baseX;
+        double dz = worldZ - baseZ;
+        x = dx * baseCos + dz * baseSin;
+        y = worldY - baseY;
+        z = -dx * baseSin + dz * baseCos;
+    }
+
+    /**
+     * Advances the location by a world-space displacement — what a sweep achieved.
+     *
+     * <p>⚠️ Through world space rather than added to the stored numbers, because on a rotated base
+     * those are not the same axes. A body facing along a boat that has turned 90° would have its
+     * step applied sideways.
+     */
+    public void moveByWorld(float dx, float dy, float dz) {
+        setLocationWorld(locationX() + dx, locationY() + dy, locationZ() + dz);
+    }
+
+    // ---- what the body is standing on ----
+
+    /** The base's id, or {@link #NO_BASE}. */
+    public int movementBaseId() {
+        return baseId;
+    }
+
+    /** Where the base was when this state's location was measured against it. */
+    public double capturedBaseX() {
+        return baseX;
+    }
+
+    public double capturedBaseY() {
+        return baseY;
+    }
+
+    public double capturedBaseZ() {
+        return baseZ;
+    }
+
+    public float capturedBaseYaw() {
+        return baseYaw;
+    }
+
+    /** Whether {@code candidate} is the base this state is already measured against. */
+    public boolean isOnMovementBase(@Nullable MovementBase candidate) {
+        return candidate == null ? baseId == NO_BASE : baseId == candidate.id();
+    }
+
+    /**
+     * Starts (or stops) measuring this body's position relative to {@code newBase}.
+     *
+     * <p><b>The world location is preserved across the change.</b> Standing on a boat and stepping
+     * off it is not a teleport, and Unreal's {@code SetTransforms_WorldSpace} takes a base for
+     * exactly this reason: the caller says where the body is in the world and which base to express
+     * that against, never both separately.
+     *
+     * @return whether the base's transform could be captured — false when there is no base, or when
+     *         the one offered has already gone away
+     */
+    public boolean setMovementBase(@Nullable MovementBase newBase) {
+        if (newBase == null && baseId == NO_BASE) {
+            // ⚠️ The ordinary case, every tick, for every body in the air — and without this it
+            // costs a pair of trigonometry calls and three conversions to arrive back where it
+            // started. Nothing is standing on nothing.
+            base = null;
+            return false;
+        }
+        double worldX = locationX();
+        double worldY = locationY();
+        double worldZ = locationZ();
+        base = newBase;
+        baseId = newBase == null ? NO_BASE : newBase.id();
+        boolean captured = captureBase();
+        setLocationWorld(worldX, worldY, worldZ);
+        return captured;
+    }
+
+    /**
+     * <b>Re-captures where the base is now, keeping the same base-relative position</b> — Unreal's
+     * {@code UpdateCurrentMovementBase}, word for word.
+     *
+     * <p>Which is what carrying a rider <i>is</i>: the offset from the platform does not change, the
+     * platform's own transform does, and {@link #locationX()} therefore answers somewhere else
+     * afterwards. Rotation comes with it for free — a boat that turns swings its passenger around
+     * the same arc it travels — and that is the whole difference from adding a platform's velocity
+     * to a rider's step, which cannot express turning at all.
+     *
+     * <p>⚠️ A base that has gone away is <b>dropped with the world location preserved</b>, not
+     * simply forgotten. Unreal clears the fields and leaves the (now base-relative) location
+     * meaning something else entirely; here that would teleport the body to within a few blocks of
+     * the world origin the instant a platform was destroyed under it.
+     *
+     * @return whether there is still a base
+     */
+    public boolean updateCurrentMovementBase() {
+        if (base != null && base.isValidBase()) {
+            captureBase();
+            return true;
+        }
+        if (baseId != NO_BASE) {
+            setMovementBase(null);
+        }
+        return false;
+    }
+
+    /**
+     * Re-attaches a decoded state to the live base it names.
+     *
+     * <p>Only ever does anything after a correction or a load: {@link #baseId} arrived over the wire
+     * and {@link #base} did not, because a live object is not a thing bytes can carry. A base that
+     * cannot be found — unloaded, dead, out of range — is dropped, with the world location
+     * preserved, so the body stands where it was rather than where an offset from a platform nobody
+     * has says.
+     */
+    public void resolveMovementBase(MovementBaseResolver resolver) {
+        if (baseId == NO_BASE || base != null) {
+            return;
+        }
+        MovementBase found = resolver.resolve(baseId);
+        if (found == null) {
+            setMovementBase(null);
+            return;
+        }
+        // ⚠️ NOT setMovementBase: that preserves the world location, and the world location we hold
+        // is the one computed from the captured transform that came WITH this state. Attaching is
+        // recognising the base we were already measured against, not moving onto a new one.
+        base = found;
+    }
+
+    private boolean captureBase() {
+        if (base != null && base.isValidBase()) {
+            baseX = base.baseX();
+            baseY = base.baseY();
+            baseZ = base.baseZ();
+            setBaseYaw(base.baseYaw());
+            return true;
+        }
+        base = null;
+        baseId = NO_BASE;
+        baseX = 0;
+        baseY = 0;
+        baseZ = 0;
+        setBaseYaw(0f);
+        return false;
+    }
+
+    private void setBaseYaw(float yaw) {
+        if (yaw == baseYaw) {
+            return;   // the cached pair already describes it — and a still platform is every tick
+        }
+        baseYaw = yaw;
+        double radians = Math.toRadians(yaw);
+        baseCos = Math.cos(radians);
+        baseSin = Math.sin(radians);
+    }
+
     public void copyFrom(MoveState other) {
         velocity.set(other.velocity);
+        angularVelocityDegrees.set(other.angularVelocityDegrees);
+        x = other.x;
+        y = other.y;
+        z = other.z;
+        base = other.base;
+        baseId = other.baseId;
+        baseX = other.baseX;
+        baseY = other.baseY;
+        baseZ = other.baseZ;
+        setBaseYaw(other.baseYaw);
         modeId = other.modeId;
         yaw = other.yaw;
         pitch = other.pitch;
@@ -374,7 +706,19 @@ public final class MoveState {
     public boolean matches(MoveState other) {
         if (!modeId.equals(other.modeId) || !velocity.equals(other.velocity, 0f)
                 || yaw != other.yaw || pitch != other.pitch || roll != other.roll
-                || !moveDirectionIntent.equals(other.moveDirectionIntent, 0f)) {
+                || !moveDirectionIntent.equals(other.moveDirectionIntent, 0f)
+                || !angularVelocityDegrees.equals(other.angularVelocityDegrees, 0f)) {
+            return false;
+        }
+        // ⭐ And where the body is, which is the whole reason a replay can now be checked by
+        // comparing two states instead of comparing two states AND two positions kept elsewhere.
+        // ⚠️ The stored numbers and the captured base together, not the world location: two states
+        // measured against the same platform at different moments of its travel can name the same
+        // world position and mean different things, and it is the platform-relative one a
+        // correction is about.
+        if (x != other.x || y != other.y || z != other.z || baseId != other.baseId
+                || baseX != other.baseX || baseY != other.baseY || baseZ != other.baseZ
+                || baseYaw != other.baseYaw) {
             return false;
         }
         if (!sameLayered(layered, other.layered)) {

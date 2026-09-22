@@ -1,10 +1,15 @@
 """Mutation check for the planar constraint — Unreal's bConstrainToPlane, in two halves.
 
-The direction half lives in the solver (what is about to be executed) and the location half beside
-the executor (where the body actually is), because `MoveState` and `MoveEnv` carry no position. Each
-half is useless on its own: without the first a constrained body banks speed it may not use, and
-without the second anything that moves the body outside a proposal — vanilla's own collision slide,
-a shove, a teleport — walks it off the plane for good.
+The direction half takes the off-plane part out of what is about to be executed; the location half
+pulls back a body that has already drifted. Each is useless on its own: without the first a
+constrained body banks speed it may not use, and without the second anything that moves the body
+outside a proposal — vanilla's own collision slide, a shove, a teleport — walks it off the plane for
+good.
+
+⭐ Both halves are in `MoveSolver.constrainToPlane` now, and both are killable from JUnit. The
+location half used to live in a `MoveExecutor` wrapper in the runtime, because it needs a position
+and `MoveState` had none — so the rule existed in two files, ran at two different moments, and only
+a GameTest could reach half of it.
 
     python tools/mutate_plane.py             # the JUnit table
     python tools/mutate_plane.py --gametest  # the GameTest table (one full run per entry)
@@ -26,7 +31,6 @@ _notify.loader.exec_module(_mod)
 UTILS = "src/main/java/com/lowdragmc/entitystudio/core/movement/MovementUtils.java"
 SETTINGS = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSettings.java"
 SOLVER = "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSolver.java"
-CONSTRAINER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/PlaneConstrainer.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 MODIFIER = "src/main/java/com/lowdragmc/entitystudio/core/movement/modifier/PlaneConstraintModifier.java"
 
@@ -91,59 +95,102 @@ MUTATIONS = [
      SETTINGS,
      "        planarConstraintOffset = other.planarConstraintOffset;",
      "        planarConstraintOffset = (float) other.planarConstraintOffset;"),
+
+    # ---- the direction half ----
+
+    ("*PlanarConstraintTest*",
+     "nothing is constrained at all, so the body walks off its plane",
+     SOLVER,
+     "            if (settings.planarConstraint) {\n"
+     "                constrainToPlane(state, scratch.proposed, settings);\n"
+     "            }",
+     ""),
+
+    # ⚠️ Only the velocity left out. The step is still constrained, so the body stays on its plane —
+    # and banks speed it may not use, which is what the velocity assertion reads.
+    ("*PlanarConstraintTest*",
+     "only the step is constrained and the velocity banks speed it may never use",
+     SOLVER,
+     "        MovementUtils.projectOntoPlane(proposed.velocity, normal);\n",
+     ""),
+
+    ("*PlanarConstraintTest*",
+     "only the velocity is constrained, so the step walks the body off the plane anyway",
+     SOLVER,
+     "        MovementUtils.projectOntoPlane(proposed.delta, normal);\n",
+     ""),
+
+    # ---- the location half: the one that used to need a world ----
+
+    # ⚠️⚠️⚠️ Nothing proposed the shove, so without this nothing notices it. A constraint that only
+    # cleaned the proposal would hold for a minute and then quietly stop being true.
+    ("*PlanarConstraintTest*",
+     "nothing pulls a body back, so anything that shoves it off the plane wins for good",
+     SOLVER,
+     "        if (off != 0f) {\n"
+     "            proposed.delta.x -= normal.x * off;\n"
+     "            proposed.delta.y -= normal.y * off;\n"
+     "            proposed.delta.z -= normal.z * off;\n"
+     "        }",
+     ""),
+
+    ("*PlanarConstraintTest*",
+     "the correction is applied the wrong way and pushes the body further off",
+     SOLVER,
+     "            proposed.delta.x -= normal.x * off;\n"
+     "            proposed.delta.y -= normal.y * off;\n"
+     "            proposed.delta.z -= normal.z * off;",
+     "            proposed.delta.x += normal.x * off;\n"
+     "            proposed.delta.y += normal.y * off;\n"
+     "            proposed.delta.z += normal.z * off;"),
+
+    # ⚠️⚠️ The position is read in doubles all the way from the state. Narrowed here, a plane far
+    # from spawn cannot be held — which is exactly how the first version of this feature died.
+    # ⚠️ Not here: "the pull-back is applied twice". It was written, it SURVIVED, and the reason is
+    # worth keeping — `constrainToPlane` is IDEMPOTENT. The second call projects the delta first,
+    # which removes the correction the first call had just added, and then adds it back: P(P(d) −
+    # n·off) − n·off = P(d) − n·off. So applying it twice is not a bug and needs no guard, which is
+    # also why it is safe to run per slice.
+
+    ("*PlanarConstraintTest*",
+     "the body's position is narrowed to float before it is measured against the plane",
+     SOLVER,
+     "        float off = MovementUtils.offPlane(state.locationX(), state.locationY(),"
+     " state.locationZ(),\n"
+     "                normal, settings.planarConstraintOffset);",
+     "        float off = MovementUtils.offPlane((float) state.locationX(),"
+     " (float) state.locationY(),\n"
+     "                (float) state.locationZ(), normal, (float) settings.planarConstraintOffset);"),
 ]
 
 GAMETEST_MUTATIONS = [
     ("the solver does not constrain the proposal, so the body walks off its plane",
      SOLVER,
      "            if (settings.planarConstraint) {\n"
-     "                MovementUtils.projectOntoPlane(scratch.proposed.velocity,\n"
-     "                        settings.planarConstraintNormal);\n"
-     "                MovementUtils.projectOntoPlane(scratch.proposed.delta,\n"
-     "                        settings.planarConstraintNormal);\n"
+     "                constrainToPlane(state, scratch.proposed, settings);\n"
      "            }",
      ""),
 
-    # ⚠️ Only the velocity left in. The step is still constrained, so the body stays on its plane —
-    # and banks speed it may not use, which is what the third assertion of the walking test reads.
-    ("only the step is constrained and the velocity banks speed it may never use",
-     SOLVER,
-     "                MovementUtils.projectOntoPlane(scratch.proposed.velocity,\n"
-     "                        settings.planarConstraintNormal);\n",
-     ""),
-
-    # ⚠️⚠️⚠️ The half the solver cannot do. Nothing proposed the shove, so nothing notices it.
     ("nothing pulls a body back, so anything that shoves it off the plane wins for good",
-     CONSTRAINER,
-     "        adjusted.x -= normal.x * off;\n"
-     "        adjusted.y -= normal.y * off;\n"
-     "        adjusted.z -= normal.z * off;",
+     SOLVER,
+     "        if (off != 0f) {\n"
+     "            proposed.delta.x -= normal.x * off;\n"
+     "            proposed.delta.y -= normal.y * off;\n"
+     "            proposed.delta.z -= normal.z * off;\n"
+     "        }",
      ""),
 
-    ("the correction is applied the wrong way and pushes the body further off",
-     CONSTRAINER,
-     "        adjusted.x -= normal.x * off;\n"
-     "        adjusted.y -= normal.y * off;\n"
-     "        adjusted.z -= normal.z * off;",
-     "        adjusted.x += normal.x * off;\n"
-     "        adjusted.y += normal.y * off;\n"
-     "        adjusted.z += normal.z * off;"),
+    # ⚠️ RETIRED, and worth saying why rather than leaving a gap. There used to be an entry here for
+    # "the plane is nested inside the impact recorder, so being held on it reads as hitting
+    # something": the recorder measures what the world refused against what was attempted, and the
+    # old wrapper changed the delta AFTER the recorder had taken the request. There is no wrapper
+    # now — the pull-back is folded into the proposal before anything sweeps it — so the request the
+    # recorder sees already includes the correction and there is no ordering left to get wrong.
 
-    # ⚠️⚠️⚠️ The ordering trap: the recorder measures what was refused against what was attempted,
-    # and the correction changes what is attempted.
-    ("the plane is nested inside the impact recorder, so being held on it reads as hitting something",
+    ("the solver reads the author's settings, so a modifier's plane is ignored",
      MOVER,
-     "                planes.begin(\n"
-     "                        impacts.begin(executor, state, input.dt, legs != null && legs.grounded),\n"
-     "                        hostEntity(), effective),",
-     "                impacts.begin(\n"
-     "                        planes.begin(executor, hostEntity(), effective),\n"
-     "                        state, input.dt, legs != null && legs.grounded),"),
-
-    ("the constrainer reads the author's settings, so a modifier's plane is ignored",
-     MOVER,
-     "                        hostEntity(), effective),",
-     "                        hostEntity(), settings),"),
+     "        MoveSolver.step(state, input, env, effective, modes(),",
+     "        MoveSolver.step(state, input, env, settings, modes(),"),
 
     ("the modifier's plane is a normal with no offset, so it holds the body at the world origin",
      MODIFIER,

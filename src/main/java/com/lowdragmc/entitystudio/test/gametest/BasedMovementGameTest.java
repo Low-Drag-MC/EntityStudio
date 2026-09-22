@@ -177,6 +177,138 @@ public final class BasedMovementGameTest {
     }
 
     /**
+     * ⭐⭐⭐ <b>A platform that turns swings its rider around it.</b>
+     *
+     * <p>The half that a carried <i>velocity</i> could not express at all, and the reason based
+     * movement is now a base-relative position rather than a sampled speed: a velocity has no
+     * rotation in it, so a body standing off-centre on a boat that spun on the spot stayed exactly
+     * where it was while the deck turned underneath it.
+     *
+     * <p>The rider is put half a block along +X of the boat's middle and the boat is turned a
+     * quarter turn; Minecraft's yaw takes +X to +Z, so the rider has to arrive half a block along
+     * +Z instead. ⚠️ Turned in ten steps rather than in one, because a quarter turn in a single
+     * tick is a 0.7-block sideways sweep and the test would be measuring what it collided with.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aTurningPlatformSwingsItsRiderAround(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = platform(helper, new BlockPos(2, 3, 2));
+        StudioEntity rider = riderOn(helper, boat);
+        rider.setPos(boat.getX() + 0.5, rider.getY(), boat.getZ());
+        ESGameTestHelpers.tick(rider);   // one tick to take the offset as its place on the boat
+
+        for (int i = 0; i < 10; i++) {
+            boat.setYRot(boat.getYRot() + 9f);
+            ESGameTestHelpers.tick(rider);
+        }
+
+        double alongX = rider.getX() - boat.getX();
+        double alongZ = rider.getZ() - boat.getZ();
+        EntityStudio.LOGGER.info("[es] after a quarter turn the rider sits at ({}, {}) of the boat",
+                alongX, alongZ);
+        assertEq(helper, "swung round to +Z of the boat", 0.5, alongZ, 0.15);
+        assertEq(helper, "and off the +X it started on", 0.0, alongX, 0.15);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>And turns the rider's facing with it.</b>
+     *
+     * <p>Standing on a rotating deck and ending up facing somewhere else is the whole point; a body
+     * that kept its world facing would have the deck slide round underneath it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aTurningPlatformTurnsTheRidersFacing(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = platform(helper, new BlockPos(2, 3, 2));
+        StudioEntity rider = riderOn(helper, boat);
+        ESGameTestHelpers.tick(rider);
+        float from = rider.movement().yaw();
+
+        for (int i = 0; i < 10; i++) {
+            boat.setYRot(boat.getYRot() + 9f);
+            ESGameTestHelpers.tick(rider);
+        }
+
+        float turned = rider.movement().yaw() - from;
+        EntityStudio.LOGGER.info("[es] the boat turned 90 and the rider turned {}", turned);
+        assertEq(helper, "the rider went round with the deck", 90f, turned, 2f);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>{@code ignoreBaseRotation} suppresses the facing and nothing else</b> — Unreal applies
+     * it to the component's quaternion and leaves the position alone, because "ignore base rotation"
+     * has never meant "ignore where the platform moved me to". A rider on a carousel who has asked
+     * not to be turned is still carried around the circle.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void ignoringBaseRotationStillCarriesTheRiderRound(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = platform(helper, new BlockPos(2, 3, 2));
+        StudioEntity rider = riderOn(helper, boat);
+        MovementComponent mover = rider.movement();
+        mover.settings().ignoreBaseRotation = true;
+        rider.setPos(boat.getX() + 0.5, rider.getY(), boat.getZ());
+        ESGameTestHelpers.tick(rider);
+        float from = mover.yaw();
+
+        for (int i = 0; i < 10; i++) {
+            boat.setYRot(boat.getYRot() + 9f);
+            ESGameTestHelpers.tick(rider);
+        }
+
+        EntityStudio.LOGGER.info("[es] ignoring base rotation: facing {} -> {}, offset ({}, {})",
+                from, mover.yaw(), rider.getX() - boat.getX(), rider.getZ() - boat.getZ());
+        assertEq(helper, "the facing was left alone", from, mover.yaw(), 1f);
+        assertEq(helper, "and the rider still went round with the deck", 0.5,
+                rider.getZ() - boat.getZ(), 0.15);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A constrained rider is held on its plane while the platform travels across it.</b>
+     *
+     * <p>Reaches the one thing inside the tick that reads where the body is <i>before</i> it has
+     * moved: the plane's pull-back. Working out the carry moves the state's location by a tick of
+     * the platform's travel — that is what a carry is — and the location has to be <b>put back</b>
+     * before the solver runs, because the body has not gone anywhere yet and the sweep is what will
+     * take it there.
+     *
+     * <p>Left pre-carried, the constraint measures the drift of a position the body has not reached,
+     * subtracts a correction for it, and walks the rider <i>backwards</i> along the plane's normal
+     * by one carry every tick — smoothly, and only for a constrained body on a moving platform,
+     * which is why nothing else here notices.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aConstrainedRiderIsHeldOnItsPlaneWhileCarried(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = platform(helper, new BlockPos(2, 3, 2));
+        StudioEntity rider = riderOn(helper, boat);
+        MovementComponent mover = rider.movement();
+        double heldAt = rider.getZ();
+        mover.settings().planarConstraint = true;
+        mover.settings().planarConstraintNormal.set(0f, 0f, 1f);
+        mover.settings().planarConstraintOffset = heldAt;
+
+        // the platform travels ACROSS the plane, which is the only direction that can expose this
+        for (int i = 0; i < 8; i++) {
+            boat.setPos(boat.getX(), boat.getY(), boat.getZ() + STEP);
+            ESGameTestHelpers.tick(rider);
+        }
+
+        EntityStudio.LOGGER.info("[es] constrained rider held at {} after the boat moved {}",
+                rider.getZ() - heldAt, STEP * 8);
+        assertEq(helper, "held on its plane however far the platform travelled across it",
+                heldAt, rider.getZ(), 0.05);
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ And the platform stopping stops the carry, on the tick it stops — the carry is this tick's
      * difference, not a velocity that keeps going.
      */

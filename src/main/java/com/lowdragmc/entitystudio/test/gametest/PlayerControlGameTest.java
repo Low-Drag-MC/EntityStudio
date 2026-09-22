@@ -259,8 +259,15 @@ public final class PlayerControlGameTest {
             return;
         }
         assertEq(helper, "which names the move it is about", 1, correction.seq());
+        // ⚠️ Where the body is is inside the encoded state now, not three doubles beside it, so the
+        // only honest way to ask is to decode the thing a client would decode. Measured before,
+        // because `into` puts the entity where the correction says — which would make comparing it
+        // against the entity afterwards a tautology.
+        double serverX = entity.getX();
+        var restored = new com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot();
+        assertTrue(helper, "and decodes", correction.into(restored, mover, entity));
         assertEq(helper, "and carries where the server really was",
-                (float) entity.getX(), (float) correction.x(), 1e-4f);
+                (float) serverX, (float) restored.x(), 1e-4f);
         helper.succeed();
     }
 

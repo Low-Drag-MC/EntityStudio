@@ -207,18 +207,19 @@ public final class MoveSettings {
      * on {@code UMovementComponent}, and what a 2.5D game is made of: a side-scrolling corridor, a
      * boss that circles on one ring, a rail a minecart-like thing runs along.
      *
-     * <p>⚠️ It is <b>two</b> rules, applied in two places, because they need two different things:
+     * <p>⚠️ It is <b>two</b> rules and they are both in {@code MoveSolver.constrainToPlane}:
      * <ul>
      *   <li><i>Direction</i> — the proposed velocity and step have their off-plane part taken out,
-     *       in the solver, so the body never builds up speed it is not allowed to have. That is
-     *       Unreal's {@code ConstrainDirectionToPlane}.</li>
-     *   <li><i>Location</i> — a body that has drifted off is pulled back, which needs to know
-     *       <b>where the body is</b>, and the solver deliberately does not: it computes steps and
-     *       the executor owns position. So that half lives beside the executor
-     *       ({@code PlaneConstrainer}), as Unreal's {@code ConstrainLocationToPlane} lives beside
-     *       its component. ⚠️ Without it the constraint is a slow leak — nothing in the solver
-     *       stops a shove, a boat or vanilla's own block collision from moving the body sideways.</li>
+     *       so the body never builds up speed it is not allowed to have. Unreal's
+     *       {@code ConstrainDirectionToPlane}.</li>
+     *   <li><i>Location</i> — a body that has drifted off is pulled back toward the plane. Unreal's
+     *       {@code SnapUpdatedComponentToPlane}. ⚠️ Without it the constraint is a slow leak —
+     *       nothing in the direction rule stops a shove, a boat or vanilla's own block collision
+     *       from moving the body sideways.</li>
      * </ul>
+     *
+     * <p>They were in two files, because the second needs to know where the body is and
+     * {@code MoveState} had no location. It has one now.
      *
      * <p>⭐ A script turns it on for a while through {@code PlaneConstraintModifier}, not by writing
      * here: this struct is what an author set, and the class note above says why a running game may
@@ -266,6 +267,24 @@ public final class MoveSettings {
             tips = "es.movement.planar_constraint_offset.tips")
     public double planarConstraintOffset = 0;
 
+    /**
+     * <b>Whether a rotating platform turns this body with it</b> — Unreal's
+     * {@code bIgnoreBaseRotation}, and the same default (off, so it does turn).
+     *
+     * <p>⚠️ It suppresses the <b>facing</b> only. A rider on a carousel who has asked not to be
+     * turned is still carried around the circle — that is where the platform put them, and
+     * "ignore base rotation" has never meant "ignore where the platform moved me to". Unreal
+     * applies the flag to the component's quaternion and to nothing else, in
+     * {@code ApplyMovementBaseChange}.
+     *
+     * <p>On is for a body whose facing has a different owner — a boss that always looks at the
+     * player, a turret, a cutscene rig — which is the same case {@link #turnBody} covers from the
+     * other direction.
+     */
+    @Configurable(name = "es.movement.ignore_base_rotation",
+            tips = "es.movement.ignore_base_rotation.tips")
+    public boolean ignoreBaseRotation = false;
+
     public static MoveSettings defaults() {
         return new MoveSettings();
     }
@@ -283,6 +302,7 @@ public final class MoveSettings {
         planarConstraint = other.planarConstraint;
         planarConstraintNormal.set(other.planarConstraintNormal);
         planarConstraintOffset = other.planarConstraintOffset;
+        ignoreBaseRotation = other.ignoreBaseRotation;
         maxWalkSpeed = other.maxWalkSpeed;
         acceleration = other.acceleration;
         braking = other.braking;

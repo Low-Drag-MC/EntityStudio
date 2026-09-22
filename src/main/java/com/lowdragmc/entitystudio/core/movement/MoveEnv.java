@@ -205,16 +205,28 @@ public final class MoveEnv {
     public boolean resimulating;
 
     /**
-     * <b>How fast whatever this body is standing on is moving</b>, blocks/s — Unreal's based
-     * movement ({@code FBasedMovementInfo}, {@code UpdateBasedMovement}), as the one number the
-     * solver needs from it.
+     * <b>How far whatever this body is standing on has moved it this tick</b>, blocks — Unreal's
+     * {@code UBasedMovementUtils::ApplyMovementBaseChange}, as the one displacement the solver needs
+     * from it.
      *
-     * <h2>⭐ A velocity carried into the step, not a teleport before it</h2>
+     * <h2>⭐ A displacement, measured, not a velocity sampled</h2>
+     *
+     * <p>It is the difference between where {@code MoveState}'s base-relative location puts the body
+     * against the platform's <i>last captured</i> transform and against its transform <i>now</i>. So
+     * a platform that turns swings its rider around the same arc, which a velocity cannot express at
+     * all — that was the previous shape, and it carried a rider in a straight line off the side of a
+     * rotating boat.
+     *
+     * <p>⚠️ Per <b>tick</b>, not per second, and the solver spends it exactly once however many
+     * times the tick is sliced. A slice's dt is all the time that is <i>left</i>, so slices sum to
+     * more than the tick and anything scaled by one is over-applied on precisely the ticks something
+     * interesting happened.
+     *
+     * <h2>⭐ Carried into the step, not applied as a teleport before it</h2>
      *
      * <p>It is added to the step the body is about to take, so it goes through the same sweep as
      * everything else: a rider carried into a wall is stopped by the wall, rather than placed
-     * inside it. A per-tick displacement would have been the obvious shape and is wrong — the solver
-     * slices a tick when the mode changes, and a displacement would be applied once per slice.
+     * inside it.
      *
      * <h2>⚠️ It is not added to the body's velocity, and that is the behaviour</h2>
      *
@@ -222,14 +234,23 @@ public final class MoveEnv {
      * was moving you, you were not moving. Unreal is the same: based movement moves the component
      * and leaves {@code Velocity} alone. It is also what keeps a rider's own walking speed the speed
      * it walks <i>across the platform</i>.
-     *
-     * <p>⚠️ Sampled from the world like everything else here, so a prediction — which freezes this
-     * frame's environment — assumes the platform keeps moving exactly as it is now.
      */
-    public final org.joml.Vector3f baseVelocity = new org.joml.Vector3f();
+    public final org.joml.Vector3f baseCarry = new org.joml.Vector3f();
+
+    /**
+     * How far the platform has turned this tick, degrees — zero when nothing is turning this body.
+     *
+     * <p>Applied to the body's facing <b>and to its velocity</b>: a rider walking forward across a
+     * turning boat keeps walking across the boat, not off the side of it. Unreal's
+     * {@code bIgnoreBaseRotation} is what suppresses this half while leaving {@link #baseCarry}
+     * alone, which is the honest division — a rider that does not turn with a carousel is still
+     * carried around it.
+     */
+    public float baseCarryYaw;
 
     public void reset() {
-        baseVelocity.zero();
+        baseCarry.zero();
+        baseCarryYaw = 0f;
         gravity = VANILLA_GRAVITY;
         descentGravity = VANILLA_GRAVITY;
         groundFriction = 0.6f;
@@ -263,7 +284,8 @@ public final class MoveEnv {
     }
 
     public void copyFrom(MoveEnv other) {
-        baseVelocity.set(other.baseVelocity);
+        baseCarry.set(other.baseCarry);
+        baseCarryYaw = other.baseCarryYaw;
         assets = other.assets;
         montages = other.montages;
         moveGraphs = other.moveGraphs;

@@ -27,9 +27,10 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
  * rule "a block absent from the tag is cleared on the receiver", which existed because the tag could
  * omit things and had to say what omission meant.
  *
- * <p>Position is <b>not</b> here. A correction carries one, but it belongs to the entity rather than
- * to the state, and putting it in would give {@link MoveState} the second source of truth it exists
- * without — see {@link MoveSnapshot}.
+ * <p>⭐ <b>Position is here</b>, because it is in the state — as a pair of doubles and the transform
+ * of whatever the body is standing on, so a correction says "you were <i>there on that boat</i>"
+ * rather than naming a world coordinate the boat has since left. It used to be three doubles in the
+ * {@link MoveCorrection} envelope instead; see {@link MoveState} for what that cost.
  */
 public final class MoveStateCodec {
 
