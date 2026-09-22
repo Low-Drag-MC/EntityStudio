@@ -53,7 +53,9 @@ public class PinnableOptionScenario implements UIScenario {
 
     private static final String PIN_TOGGLE = "#" + PinnableOptions.TOGGLE_ID + "clip";
     private static final String FIXTURE_CLIP = "fixture_clip";
+    private static final String FIXTURE_REF = "fixture_ref";
     private static final String DROPPED_CLIP = "dropped_clip";
+    private static final String POSE_BEFORE = "pose_before";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -79,8 +81,8 @@ public class PinnableOptionScenario implements UIScenario {
                 var graphView = graphView(ctx);
                 NodeModel player = player(ctx);
                 ctx.require("the fixture has a Sequence Player", player != null);
-                ctx.put(FIXTURE_CLIP, AssetLookup.displayName(
-                        playerNode(ctx).readStringOption("clip", "")));
+                ctx.put(FIXTURE_REF, playerNode(ctx).readStringOption("clip", ""));
+                ctx.put(FIXTURE_CLIP, AssetLookup.displayName(ctx.get(FIXTURE_REF, "")));
                 graphView.clearAllSelected();
                 graphView.addSelected(player);
             });
@@ -166,6 +168,14 @@ public class PinnableOptionScenario implements UIScenario {
             EsUiTest.drag(s, "drop it on the pinned port", EsUiTest.at(EsUiTest.DRAG_SOURCE),
                     PinnableOptionScenario::portAssetRowAt);
             g.settleMs(400);
+            // ⚠️⚠️ The canvas underneath spawns a Sequence Player for a dropped clip, and it used to
+            // do that for a drop the PORT had already taken — the pin was set and the author was
+            // left with a stray node they never asked for. See AssetRefConfigurator#onDragPerform.
+            g.check("and the canvas did not also spawn a node for it", ctx -> {
+                long players = sequencePlayers(ctx);
+                ctx.log("sequence players after the drop = " + players);
+                return players == 1;
+            });
             g.check("the port took it", ctx -> {
                 Object value = portConstant(ctx, "clip");
                 ctx.log("port value = " + value + ", expected " + ctx.get(DROPPED_CLIP, ""));
@@ -208,6 +218,80 @@ public class PinnableOptionScenario implements UIScenario {
             g.screenshot("63_pin_unpinned_again");
         });
 
+        // ⚠️⚠️⚠️ The path that was reported as "完全不工作", walked end to end in the editor: declare a
+        // Clip variable, give it a default, drop its getter on the canvas, wire it into the pinned
+        // port — and watch the preview actually animate. Every piece of this was green at the model
+        // level while the preview showed the bind pose, because nothing ever wrote the reference
+        // lane the player reads.
+        s.group("a Clip variable's default is what the preview plays", g -> {
+            g.step("declare a Clip variable pointing at a clip", ctx -> {
+                var blueprint = view(ctx).blueprint();
+                var variable = blueprint.addVariable(
+                        com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP));
+                ctx.require("the blackboard took a Clip variable", variable != null);
+                blueprint.renameVariable(variable, "Which");
+                // ⚠️ The fixture's own travelling clip, because it LOOPS — the one dropped on the
+                // port earlier is a one-shot that has long since finished holding its last pose,
+                // and "the rig is moving" cannot be asked of an animation that is over.
+                variable.getInitializationModel().setValue(ctx.get(FIXTURE_REF, ""));
+            }).settleMs(400);
+            g.check("Preview Values offers a row for it", ctx -> {
+                view(ctx).inspectPreviewValues();
+                List<String> labels = new ArrayList<>();
+                for (var panel : ctx.query("*").type(com.lowdragmc.lowdraglib2.gui.ui.elements
+                        .Inspector.class).list()) {
+                    collectLabels(panel.element(), labels);
+                }
+                ctx.log("preview value rows: " + labels);
+                return labels.stream().anyMatch("Which"::equalsIgnoreCase);
+            });
+            EsUiTest.clickPoint(s, "pin the clip again", PinnableOptionScenario::toggleAt);
+            g.settleMs(400).step("drop the variable's getter and wire it in", ctx -> {
+                ABPEditorView view = view(ctx);
+                var blueprint = view.blueprint();
+                view.createGetterAtViewCenter(blueprint.variable("Which"));
+                var model = view.graphEditor().getCurrentView().getGraph().graphModel;
+                NodeModel getter = EsFixtures.findNode(model, com.lowdragmc.entitystudio.gui.editor
+                        .animgraph.nodes.GetVariableEditorNodes.GetRef.class);
+                ctx.require("the drop made a reference getter", getter != null);
+                com.lowdragmc.entitystudio.runtime.script.GraphAuthoring
+                        .wire(model, getter, "out", player(ctx), "clip");
+            });
+            g.check("it compiles, with nothing to say about the wire", ctx -> {
+                var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler
+                        .compile(AnimGraphFrontend.translate(view(ctx).blueprint()));
+                ctx.log("compile said " + result.report().messages());
+                return result.success() && result.report().messages().isEmpty();
+            });
+            g.step("let the preview rebuild on it", ctx -> {
+                var driver = EsUiTest.previewDriver(ctx);
+                ctx.require("there is a preview", driver != null);
+                driver.invalidate();
+            });
+            g.timeoutMs(15_000).waitUntil("the preview compiled a new instance", ctx -> {
+                var driver = EsUiTest.previewDriver(ctx);
+                return driver != null && driver.instance() != null;
+            });
+            g.check("and the variable's clip is in the lane the player reads", ctx -> {
+                var instance = EsUiTest.previewDriver(ctx).instance();
+                int lane = instance.refIndex("Which");
+                Object held = lane < 0 ? null : instance.getRef(lane);
+                ctx.log("lane " + lane + " holds " + held);
+                return ctx.get(FIXTURE_REF, "").equals(held);
+            });
+            // ⚠️ The pose, not the lane. A value in the right place that nothing samples is exactly
+            // what the last round shipped, and it read as "the preview shows the bind pose".
+            g.step("sample the pose", ctx -> ctx.put(POSE_BEFORE, previewFingerprint(ctx)));
+            g.timeoutMs(10_000).waitUntil("the rig is moving, not sitting in the bind pose", ctx -> {
+                float before = ctx.get(POSE_BEFORE, 0f);
+                float now = previewFingerprint(ctx);
+                ctx.log("pose fingerprint " + before + " -> " + now);
+                return Math.abs(before - now) > 1e-4f;
+            });
+            g.screenshot("64_pin_driven_by_variable");
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
 
@@ -229,6 +313,13 @@ public class PinnableOptionScenario implements UIScenario {
     @Nullable
     private static NodeModel player(TestContext ctx) {
         return EsFixtures.findNode(graphView(ctx).getGraph().graphModel, SequencePlayerEditorNode.class);
+    }
+
+    private static long sequencePlayers(TestContext ctx) {
+        return graphView(ctx).getGraph().graphModel.getNodeModels().stream()
+                .filter(node -> node instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof SequencePlayerEditorNode)
+                .count();
     }
 
     private static SequencePlayerEditorNode playerNode(TestContext ctx) {
@@ -363,6 +454,13 @@ public class PinnableOptionScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** What the preview's rig is posed to right now — see {@link EsUiTest#poseFingerprint}. */
+    private static float previewFingerprint(TestContext ctx) {
+        var driver = EsUiTest.previewDriver(ctx);
+        var owner = driver == null ? null : driver.owner();
+        return owner == null ? 0f : EsUiTest.poseFingerprint(owner.root());
     }
 
     /** The middle of the switch's BUTTON — the label beside it is hidden and reacts to nothing. */

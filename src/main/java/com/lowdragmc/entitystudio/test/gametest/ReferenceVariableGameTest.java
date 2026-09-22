@@ -350,6 +350,64 @@ public final class ReferenceVariableGameTest {
      * passes just as happily when the override is stored, saved and never applied — which is what
      * "the value is on the component but the character still plays the old clip" looks like.
      */
+    /**
+     * <b>A binding does not hold the component that built it</b>.
+     *
+     * <p>⚠️⚠️ A binding keeps its asset resolvers now — a driven Clip pin has to look a name up
+     * while the graph runs — and a shareable one is cached under (blueprintRef, skeletonRef) and
+     * outlives whichever entity happened to build it. A resolver written as {@code this::…} would
+     * pin that entity's whole object tree for as long as the cache holds the binding. The library
+     * is fine to hold: the binding already refers to its assets.
+     *
+     * <p>Asked of the captured fields rather than of the garbage collector, so it answers the same
+     * way every run.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBindingDoesNotHoldTheComponentThatBuiltIt(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
+        CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
+        ESObject root = new ESObject();
+        PrefabInstance.in(ESGameTestHelpers.blueprintLibrary("bp", ir, new net.minecraft.nbt.ListTag()))
+                .editor(true).adopt(root);
+        AnimationBlueprintComponent component = new AnimationBlueprintComponent();
+        component.setBlueprintRef("bp");
+        component.setSkeletonRef("s");
+        root.addComponent(component);
+        component.resolveNow();
+        var instance = component.instance();
+        assertTrue(helper, "the graph built", instance != null);
+
+        java.util.List<String> held = new java.util.ArrayList<>();
+        for (String field : new String[]{"resolver", "blendSpaceResolver"}) {
+            collectCaptured(instance.binding(), field, held);
+        }
+        assertTrue(helper, "the binding's resolvers capture: " + held,
+                held.stream().noneMatch(name -> name.contains("AnimationBlueprintComponent")
+                        || name.contains("ESObject") || name.contains("PrefabInstance")));
+        helper.succeed();
+    }
+
+    /** Class names of everything the named resolver field's lambda closed over. */
+    private static void collectCaptured(Object binding, String fieldName, java.util.List<String> into) {
+        try {
+            var field = binding.getClass().getDeclaredField(fieldName);
+            field.setAccessible(true);
+            Object resolver = field.get(binding);
+            if (resolver == null) {
+                return;
+            }
+            for (var captured : resolver.getClass().getDeclaredFields()) {
+                captured.setAccessible(true);
+                Object value = captured.get(resolver);
+                into.add(value == null ? "null" : value.getClass().getName());
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot inspect " + fieldName, e);
+        }
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anOverriddenClipReachesTheGraph(GameTestHelper helper) {

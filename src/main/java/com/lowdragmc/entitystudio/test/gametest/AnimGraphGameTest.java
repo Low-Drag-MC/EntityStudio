@@ -38,6 +38,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -290,6 +291,84 @@ public final class AnimGraphGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>Promoting a setting keeps the wires the node already had</b>.
+     *
+     * <p>⚠️⚠️ Pinning re-defines the node, and a re-define rebuilds its whole port list. A wire that
+     * did not survive that is a graph silently coming apart under an author who only clicked a
+     * switch — and the node it left behind compiles to nothing while looking perfectly connected.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void promotingASettingKeepsTheNodesWires(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
+        setOption(player, "clip", "a");
+        NodeModel output = findCustom(main.graphModel, OutputPoseEditorNode.class);
+        wire(main.graphModel, player, "pose", output, "result");
+        assertEq(helper, "one wire to start with", 1, main.graphModel.getWireModels().size());
+
+        for (boolean pinned : new boolean[]{true, false, true}) {
+            setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script
+                    .PinnableValue<>(pinned, "a"));
+            player.defineNode();
+            assertEq(helper, "the pose wire survived pin=" + pinned,
+                    1, main.graphModel.getWireModels().size());
+        }
+        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler
+                .compile(AnimGraphFrontend.translate(blueprint(main)));
+        assertTrue(helper, "and the player is still reachable: " + result.report().messages(),
+                result.report().messages().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * <b>A pinned Loop decides whether the clip wraps</b> — Unreal's {@code bLoopAnimation}.
+     *
+     * <p>⚠️ The setting has three answers and the pin has two, so the two are read from different
+     * places in the IR — the one case where promoting a setting is not just "the port instead of
+     * the row". Both directions, from one variable, so a pin that were stuck either way fails.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPinnedLoopDecidesWhetherTheClipWraps(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = blueprint(main);
+        blueprint.renameVariable(blueprint.addVariable(VarType.BOOL), "Repeat");
+        blueprint.refreshVariableTypedNodes();
+
+        var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
+        setOption(player, "clip", "once");
+        setOption(player, "loop", new com.lowdragmc.entitystudio.runtime.script
+                .PinnableValue<>(true, "Once"));
+        player.defineNode();
+        NodeModel repeat = addNode(main.graphModel, GetVariableEditorNodes.GetBool.class,
+                new Vector2f(-200, 0));
+        setOption(repeat, "var", "Repeat");
+        wire(main.graphModel, repeat, "out", player, "loop");
+        wire(main.graphModel, player, "pose",
+                findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint, "pinned loop");
+        SequencePlayerNode compiledPlayer = playerOf(compiled);
+        var once = constX("once", "spine", 1f, 1f, false);
+
+        // ⚠️ Two instances, not one flipped halfway: a non-looping playhead is CLAMPED as it runs,
+        // so by the time the wire changed its mind the 2.5 seconds would already be gone.
+        var clamped = instantiate(compiled, once);
+        clamped.setFloat(clamped.paramIndex("Repeat"), 0f);
+        clamped.update(2.5f);
+        assertEq(helper, "false runs to the end and stops", 1f,
+                compiledPlayer.playbackRatio(clamped), 1e-3f);
+
+        var wrapped = instantiate(compiled, once);
+        wrapped.setFloat(wrapped.paramIndex("Repeat"), 1f);
+        wrapped.update(2.5f);
+        assertEq(helper, "true wraps, halfway through the third cycle", 0.5f,
+                compiledPlayer.playbackRatio(wrapped), 1e-3f);
+        helper.succeed();
+    }
+
     /** The one Sequence Player in a compiled graph — for the playhead queries. */
     private static SequencePlayerNode playerOf(CompiledAnimGraph graph) {
         SequencePlayerNode[] found = new SequencePlayerNode[1];
@@ -349,6 +428,11 @@ public final class AnimGraphGameTest {
                         AnimGraphFrontend.translate(blueprint)));
         var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(ir);
         assertTrue(helper, "it compiles: " + result.report().errors(), result.success());
+        // ⚠️⚠️ And QUIETLY. The getter is reached through the asset pin, which is the one path that
+        // does not go through the expression compiler — so it was compiled correctly and then
+        // reported as an unreachable node, which tells an author their wire does nothing.
+        assertTrue(helper, "and says nothing about the wire: " + result.report().messages(),
+                result.report().messages().isEmpty());
         var instance = instantiate(result.graph(),
                 constX("a", "spine", 1f, 1f, true), constX("b", "spine", 7f, 1f, true));
         assertEq(helper, "the declared clip is what poses the rig", 7f, spineX(instance, 0f), EPS);
@@ -474,6 +558,103 @@ public final class AnimGraphGameTest {
         assertTrue(helper, settings + " settings checked; drawn on the node body: " + onTheNode,
                 onTheNode.isEmpty());
         helper.succeed();
+    }
+
+    /**
+     * <b>Every anim node setting has a pin decision on record</b> — the other half of doc 39 §8.
+     *
+     * <p>⚠️⚠️ A setting is either promotable to a pin or named below with the reason it is not.
+     * A new setting is neither, so it fails here until somebody decides — which is the only way
+     * "we went through every node" stays true after the round that said it.
+     *
+     * <p>The reasons are all one of two kinds: the value is consumed at <b>compile time</b> (it
+     * allocates a slot, names a table, or decides the node's own ports, so there is nothing for a
+     * per-frame wire to change), or Unreal does not expose it either and we have no case of our own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyAnimNodeSettingHasAPinDecision(GameTestHelper helper) {
+        // id -> why it is not pinnable. Keyed by option id, because the ids are shared on purpose
+        // (blendTime is one setting declared once for two nodes).
+        Map<String, String> notPinnable = Map.ofEntries(
+                Map.entry("syncGroup", "a sync group is an index allocated at compile time; Unreal does not pin it either"),
+                Map.entry("syncRole", "decided per compiled player, like the group it belongs to"),
+                Map.entry("resetOnActivation", "what happens at a switch instant, baked into the compiled blend"),
+                Map.entry("count", "decides how many input ports the node HAS"),
+                Map.entry("name", "names a pose-cache slot reserved at compile time"),
+                Map.entry("var", "names a parameter slot resolved at compile time"),
+                Map.entry("slotName", "names a montage slot index resolved at compile time"),
+                Map.entry("fn", "decides the node's own ports, from the function's signature"),
+                Map.entry("layer", "names a layer signature the node's ports are built from"),
+                Map.entry("input", "names one of the layer's declared input poses, positionally"),
+                Map.entry("filters", "expanded into a per-bone weight table at bind time"),
+                Map.entry("masks", "the same, from named Blend Mask assets"),
+                Map.entry("blendMode", "chooses which of those two tables is built"),
+                Map.entry("meshSpace", "decides which compiled node is built"),
+                Map.entry("duration", "a transition's own property, baked into the compiled transition"),
+                Map.entry("hasExitTime", "the same"),
+                Map.entry("exitTime", "the same"),
+                Map.entry("priority", "the same — it orders transitions at compile time"),
+                Map.entry("curve", "the same"),
+                Map.entry("disabled", "the same: a disabled transition is not compiled at all"),
+                Map.entry("minTimeBeforeReentry", "the same"),
+                Map.entry("startNotify", "the same"),
+                Map.entry("endNotify", "the same"),
+                Map.entry("blendProfile", "names a per-bone table expanded at bind time"),
+                Map.entry("rootBone", "the chain is resolved against the skeleton at bind time"),
+                Map.entry("tipBone", "the same"),
+                Map.entry("bodies", "a list, edited as rows; the solver reads it once"),
+                Map.entry("sphericalLimits", "the same"),
+                Map.entry("planarLimits", "the same"));
+
+        List<String> undecided = new java.util.ArrayList<>();
+        int settings = 0;
+        settings += collectUndecidedSettings(new AnimGraph(true), notPinnable, undecided);
+        settings += collectUndecidedSettings(new com.lowdragmc.entitystudio.gui.editor.animgraph
+                .AnimLayerGraph(true), notPinnable, undecided);
+        settings += collectUndecidedSettings(new TransitionRuleGraph(true), notPinnable, undecided);
+        settings += collectUndecidedSettings(new AnimStateMachineGraph(true), notPinnable, undecided);
+        assertTrue(helper, "there are settings to check at all", settings > 20);
+        assertTrue(helper, settings + " settings checked; no pin decision recorded for: " + undecided,
+                undecided.isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * Records every setting that is neither promotable to a pin nor listed as deliberately not.
+     * An Anim Dynamics property is matched by its category prefix, because those are generated from
+     * the settings struct and naming forty of them would be a list of the same sentence.
+     */
+    private static int collectUndecidedSettings(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph,
+            Map<String, String> notPinnable, List<String> undecided) {
+        int seen = 0;
+        for (Class<? extends Node> nodeClass : graph.getSupportNodes()) {
+            NodeModel model;
+            try {
+                model = addNode((CustomGraphModelImpl) graph.graphModel, nodeClass);
+            } catch (RuntimeException e) {
+                continue;
+            }
+            if (!(model instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof AnimEditorNode node)
+                    || !(model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node
+                            .InputOutputPortsNodeModel io)) {
+                continue;
+            }
+            boolean animDynamics = node instanceof AnimDynamicsEditorNode;
+            for (var option : io.getNodeOptions()) {
+                seen++;
+                boolean pinnable = option.getPortModel().getEmbeddedValue() != null
+                        && option.getPortModel().getEmbeddedValue().getDefaultValue()
+                                instanceof com.lowdragmc.entitystudio.runtime.script.PinnableValue<?>;
+                if (pinnable || notPinnable.containsKey(option.id) || animDynamics) {
+                    continue;
+                }
+                undecided.add(nodeClass.getSimpleName() + "." + option.id);
+            }
+        }
+        return seen;
     }
 
     /**
