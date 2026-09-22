@@ -217,6 +217,67 @@ public final class EsCollisionNodes {
         return owner == null ? "" : owner.name();
     }
 
+    /**
+     * <b>Everything inside a volume right now</b> — Unreal's {@code GetOverlappingActors}, read off
+     * the set the volume already keeps.
+     *
+     * <p>⚠️⚠️ <b>Not a query.</b> {@code Overlap Collider} asks the world and costs a sweep;
+     * this reads what {@code On Overlap Begin} / {@code End} have been maintaining, so it is free
+     * and — more importantly — it <b>agrees with those events</b>. A graph that counted begins and
+     * ends by hand and a graph that asked here would otherwise be able to disagree, which is a bug
+     * nobody could reproduce.
+     *
+     * <p>⚠️ Empty unless the volume has <b>Overlap Events</b> switched on: with it off nothing is
+     * being maintained, and answering with a fresh sweep would make this node silently mean two
+     * different things.
+     */
+    @NodeAttribute(name = "es_get_overlapping", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetOverlapping extends AnnotatedNode {
+        /** Which volume: a collider, or an object to find one at or below; unwired, the owner. */
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public List<Entity> entities;
+        /** How many — so the commonest question needs no list node. */
+        @OutputPort
+        public int count;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Get Overlapping", ColliderComponent.class);
+            List<Entity> found = volume == null ? List.of() : volume.overlapping();
+            ctx.setOutput("entities", new ArrayList<>(found));
+            ctx.setOutput("count", found.size());
+        }
+    }
+
+    /**
+     * <b>Whether one body is inside a volume right now</b> — Unreal's {@code IsOverlappingActor}.
+     *
+     * <p>Reads the same maintained set {@link GetOverlapping} does; see its note about why that is
+     * not the same as asking the world.
+     */
+    @NodeAttribute(name = "es_is_overlapping", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsOverlapping extends AnnotatedNode {
+        /** Which volume. See {@link GetOverlapping#target}. */
+        @InputPort
+        public ESTarget target;
+        /** Who to ask about. */
+        @InputPort
+        public Entity other;
+        @OutputPort
+        public boolean inside;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Is Overlapping", ColliderComponent.class);
+            Entity who = ctx.getInput("other", Entity.class, null);
+            ctx.setOutput("inside", volume != null && who != null && volume.overlapping().contains(who));
+        }
+    }
+
     // ---- the switch ----
 
     /**

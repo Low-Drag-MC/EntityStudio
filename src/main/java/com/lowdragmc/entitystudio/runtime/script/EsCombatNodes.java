@@ -615,6 +615,60 @@ public final class EsCombatNodes {
     }
 
     /**
+     * <b>One of this body's volumes stopped an attack</b> — the defender's side of a {@code Block}
+     * response.
+     *
+     * <p>⚠️⚠️ Not the same as {@code On Hit}, which is the <b>attacker's</b> event and fires on the
+     * swinging body. This fires on the body that was swung at, and only when its volume's response
+     * to the attack's channel was {@code Block}. Until it existed a shield could stop an arrow with
+     * nothing on the shield's side told — no spark, no sound, no durability, no stagger — while the
+     * archer's graph heard everything.
+     *
+     * <p>⚠️ No damage follows a block, so {@code On Damaged} does <b>not</b> fire for one. These two
+     * are the whole of what a defender hears, and they never overlap.
+     */
+    @NodeAttribute(name = "es_on_blocked", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnBlocked extends AnnotatedNode implements HitEntry {
+
+        /** Which attacking window's blocks this reacts to, by its Name; empty hears every one. */
+        @Option
+        public String window = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Whose swing was stopped. */
+        @OutputPort
+        public Entity attacker;
+        /** Which of this body's volumes stopped it — {@code Shield}, {@code Guard}. */
+        @OutputPort
+        public String part = "";
+        @OutputPort
+        public Vector3f point;
+        /** From the stopping point back towards the blade. */
+        @OutputPort
+        public Vector3f normal;
+        /** The attacking window's own Name. */
+        @OutputPort
+        public String name = "";
+
+        @Override
+        public String filter() {
+            return optionValue("window", String.class, "");
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            Hit hit = hitOf(ctx);
+            ctx.setOutput("attacker", hit == null ? null : hit.attacker());
+            ctx.setOutput("part", hit == null ? "" : hit.targetPartName());
+            ctx.setOutput("point", hit == null ? new Vector3f() : vec(hit.point()));
+            ctx.setOutput("normal", hit == null ? new Vector3f(0f, 1f, 0f) : new Vector3f(hit.normal()));
+            ctx.setOutput("name", hit == null ? "" : hit.window());
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>Refuses the damage being offered</b> — only meaningful inside an {@code On Damage Incoming}.
      *
      * <p>⚠️ A node rather than a second exec pin on the entry, because refusing is a <i>decision the

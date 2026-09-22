@@ -1351,6 +1351,24 @@ GAMETEST_MUTATIONS = [
      NODES,
      "                            .withStacks(ctx.getInput(\"stacks\", Integer.class, 1)),",
      "                            .withStacks(1),"),
+    # ⭐⭐ The defender's side of a Block. The attacker already learns it from Hit.blocked, so this
+    # is the half that produced nothing: a shield stopped an arrow and the body holding it had no
+    # way to know.
+    ("the body that blocked is never told, so only the attacker learns a block happened",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
+     "                publishBlocked(hit);",
+     "                { }"),
+    ("a block is announced to the attacker's tree instead of the one that stopped it",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitEvents.java",
+     "        PrefabInstance tree = hit.targetTree();",
+     "        PrefabInstance tree = hit.attackerTree();"),
+    # ⚠️ The maintained set, read by Get/Is Overlapping. Answering from a fresh sweep instead would
+    # let the node and the events disagree.
+    ("the overlapping set is never published, so nothing can ask what is inside a volume",
+     COLLIDER,
+     "        return java.util.Collections.unmodifiableList(overlapping);",
+     "        return List.of();"),
+
     # ---- being hit (doc 33 §35): Unreal's OnTakeAnyDamage, which this project had nothing like ----
     # ⭐⭐⭐ The whole event. On Hit only ever fired for OUR windows and only on the attacker, so a
     # zombie hitting an authored character reached no graph anywhere in the world.

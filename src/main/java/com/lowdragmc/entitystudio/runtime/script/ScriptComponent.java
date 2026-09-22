@@ -150,6 +150,7 @@ public class ScriptComponent extends ESComponent
     private List<NodeModel> onImpact = List.of();
     private List<NodeModel> onOverlapBegin = List.of();
     private List<NodeModel> onOverlapEnd = List.of();
+    private List<NodeModel> onBlocked = List.of();
     private List<NodeModel> onDamaged = List.of();
     private List<NodeModel> onDamageIncoming = List.of();
     /** The player this component listens to, once it found one on its tree. */
@@ -1266,6 +1267,31 @@ public class ScriptComponent extends ESComponent
     }
 
     /**
+     * <b>One of this body's volumes stopped an attack.</b>
+     *
+     * <p>⚠️ Filtered by the attacking window's name, exactly as {@link #onHit} is — a guard that
+     * only answers a particular move is the same question from the other side.
+     */
+    @Override
+    public void onBlocked(com.lowdragmc.entitystudio.runtime.combat.Hit hit) {
+        EsScriptRunner active = runner();
+        if (active == null || onBlocked.isEmpty() || !isActive()) {
+            return;
+        }
+        List<NodeModel> wanted = new ArrayList<>(onBlocked.size());
+        for (NodeModel node : onBlocked) {
+            String filter = node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsCombatNodes.HitEntry entry ? entry.filter() : "";
+            if (filter.isEmpty() || filter.equals(hit.window())) {
+                wanted.add(node);
+            }
+        }
+        if (!wanted.isEmpty()) {
+            active.execute(context(0f, hit), wanted);
+        }
+    }
+
+    /**
      * <b>This body is about to be damaged</b>, and the graph may refuse it.
      *
      * <p>⚠️ Server only, because damage is — {@code DamageEvents} says so at length. There is no
@@ -1510,6 +1536,7 @@ public class ScriptComponent extends ESComponent
             onImpact = List.of();
             onOverlapBegin = List.of();
             onOverlapEnd = List.of();
+            onBlocked = List.of();
             onDamaged = List.of();
             onDamageIncoming = List.of();
             onTagChanged = List.of();
@@ -1540,6 +1567,7 @@ public class ScriptComponent extends ESComponent
         onImpact = graph.entriesOf(EsMovementNodes.OnMovementImpact.class);
         onOverlapBegin = graph.entriesOf(EsCollisionNodes.OnOverlapBegin.class);
         onOverlapEnd = graph.entriesOf(EsCollisionNodes.OnOverlapEnd.class);
+        onBlocked = graph.entriesOf(EsCombatNodes.OnBlocked.class);
         onDamaged = graph.entriesOf(EsCombatNodes.OnDamaged.class);
         onDamageIncoming = graph.entriesOf(EsCombatNodes.OnDamageIncoming.class);
         onTagChanged = graph.entriesOf(EsTagNodes.OnTagChanged.class);

@@ -71,9 +71,40 @@ public final class HitEvents {
                 for (int i = 0; i < receivers.size(); i++) {
                     deliver(receivers.get(i)::onHit, hit);
                 }
+                publishBlocked(hit);
                 publish(hit);
             }
         };
+    }
+
+    /**
+     * <b>Tells the body that stopped it</b>, when one did.
+     *
+     * <p>⚠️⚠️ The <b>target's</b> tree, looked up per hit — unlike the attacker's, which is found
+     * once when the window opens. A window sweeps whatever it meets, so there is no one defender to
+     * cache, and a shield that only heard about blocks from the last body hit would be worse than
+     * silence.
+     *
+     * <p>⚠️ Blocked only. "Tell me about every hit against me" sounds like the same event and is
+     * not: one that landed is {@code On Damaged}'s, which fires once the number is real. A hit that
+     * was <i>stopped</i> never produces damage and would otherwise be reported by nothing at all.
+     */
+    private static void publishBlocked(Hit hit) {
+        if (!hit.blocked()) {
+            return;
+        }
+        PrefabInstance tree = hit.targetTree();
+        if (tree == null) {
+            return;
+        }
+        for (HitReceiver receiver : tree.root().getComponentsInChildren(
+                HitReceiver.class, new ArrayList<>(2))) {
+            try {
+                receiver.onBlocked(hit);
+            } catch (RuntimeException e) {
+                EntityStudio.LOGGER.error("[es] a block receiver threw on {}", hit, e);
+            }
+        }
     }
 
     /** Tells the global listeners only — what a hit that arrived from elsewhere (a packet) does. */

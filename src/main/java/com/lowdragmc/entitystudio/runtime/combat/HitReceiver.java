@@ -9,4 +9,19 @@ package com.lowdragmc.entitystudio.runtime.combat;
 public interface HitReceiver {
 
     void onHit(Hit hit);
+
+    /**
+     * <b>One of this body's volumes stopped an attack</b> — the <i>defender's</i> side, and the one
+     * event a {@code Block} response produced nothing for.
+     *
+     * <p>⚠️⚠️ Told to the tree the <b>blocking volume</b> is on, not to the attacker's: the attacker
+     * already learns it from {@code Hit.blocked}. Without this a shield could stop an arrow and the
+     * body holding it had no way to know — no spark, no sound, no durability, no stagger — while the
+     * archer's graph was told in full.
+     *
+     * <p>⚠️ A default rather than a second method everybody must write: most receivers count combos
+     * and do not care who blocked what.
+     */
+    default void onBlocked(Hit hit) {
+    }
 }

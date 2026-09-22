@@ -697,6 +697,48 @@ public final class ColliderGameTest {
     }
 
     /**
+     * ⭐⭐ <b>What a volume is overlapping can be asked, and the answer is the same set the events
+     * maintain</b> — Unreal's {@code GetOverlappingActors} / {@code IsOverlappingActor}.
+     *
+     * <p>⚠️⚠️ <b>Not a fresh query, and that is the point.</b> Answering by sweeping the world again
+     * would let a graph that counted begins and ends disagree with a graph that asked — the same
+     * question with two answers, and a bug nobody could reproduce. So the reading below is taken
+     * against the events: what walked in is in the list, and what walked out is not.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whatAVolumeIsOverlappingCanBeAsked(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(11, 2, 11));
+        ColliderComponent volume = watcher(helper, body);
+
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(body);
+        }
+        assertEq(helper, "nothing inside to begin with", 0, volume.overlapping().size());
+
+        walker.moveTo(body.getX(), body.getY(), body.getZ());
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(body);
+        }
+        assertEq(helper, "one inside", 1, volume.overlapping().size());
+        assertTrue(helper, "and it is the one that walked in",
+                volume.overlapping().contains(walker));
+
+        walker.moveTo(body.getX() + 7, body.getY(), body.getZ() + 7);
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(body);
+        }
+        assertEq(helper, "and out again", 0, volume.overlapping().size());
+        helper.succeed();
+    }
+
+    /**
      * ⚠️ <b>A volume reports nothing until it is asked to.</b> Off is the default here — unlike
      * Unreal, whose physics scene is walking the pairs anyway — because ours is a query per volume
      * per tick, and a default that quietly turned itself on would put that query on every hurt box
