@@ -83,9 +83,7 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "unpinned, the clip is a setting and nothing else",
                 inputPort(player, "clip") == null);
 
-        ESGameTestHelpers.setOption(player,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions.pinId("clip"),
-                true);
+        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, ""));
         player.defineNode();
 
         var port = inputPort(player, "clip");
@@ -95,9 +93,7 @@ public final class AnimGraphGameTest {
                         com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP),
                 port.getDataTypeHandle());
 
-        ESGameTestHelpers.setOption(player,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions.pinId("clip"),
-                false);
+        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(false, ""));
         player.defineNode();
         assertTrue(helper, "and turning it off takes the port away again",
                 inputPort(player, "clip") == null);
@@ -121,9 +117,7 @@ public final class AnimGraphGameTest {
     public static void aPinnedSettingCompilesFromItsPort(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
         var player = addNode(graph.graphModel, SequencePlayerEditorNode.class);
-        setOption(player, "clip", "from_the_option");
-        setOption(player, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
-                .PinnableOptions.pinId("clip"), true);
+        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, "from_the_option"));
         player.defineNode();
         setInputConstant(player, "clip", "from_the_port");
 
@@ -173,14 +167,216 @@ public final class AnimGraphGameTest {
         // the other end: a pinned Sequence Player's clip port, which must be the same handle or
         // nothing an author drags will ever connect
         var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
-        setOption(player, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
-                .PinnableOptions.pinId("clip"), true);
+        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, ""));
         player.defineNode();
         var port = inputPort(player, "clip");
         assertTrue(helper, "the pinned player has a clip port", port != null);
         assertEq(helper, "and the two ends agree on the type",
                 out, port.getDataTypeHandle());
         helper.succeed();
+    }
+
+    /**
+     * <b>A Clip variable wired into a pinned clip pin actually swaps the animation</b> — design doc
+     * 39 §8, and the whole point of the pin.
+     *
+     * <p>⚠️⚠️⚠️ <b>The half that makes this a feature rather than a picture.</b> Adding the port,
+     * typing a clip into it and connecting a Clip variable's getter to it were all done and all
+     * visible, while the compiled player still read the clip its <i>setting</i> used to name —
+     * so the wire was drawn, the graph compiled, nothing was reported and the character kept
+     * playing the old animation. A wire that does nothing is worse than a pin that does not exist.
+     *
+     * <p>⚠️ Two different clips, told apart by the joint they pose. Binding the variable to the
+     * clip the setting already named would pass whichever one the runtime read.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClipVariableDrivesThePlayerAtRuntime(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = blueprint(main);
+        var walk = blueprint.addVariable(
+                com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP));
+        blueprint.renameVariable(walk, "Walk");
+        blueprint.refreshVariableTypedNodes();
+
+        var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
+        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, "never_played"));
+        player.defineNode();
+        var getter = com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes
+                .create(main.graphModel, walk, new Vector2f(-200, 0), false);
+        assertTrue(helper, "the Clip variable made a getter", getter != null);
+        wire(main.graphModel, getter, "out", player, "clip");
+        wire(main.graphModel, player, "pose",
+                findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint, "driven clip");
+        com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance = instantiate(compiled,
+                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 7f, 1f, true));
+        int lane = instance.refIndex("Walk");
+        assertTrue(helper, "the Clip variable has a reference lane", lane >= 0);
+
+        // nothing in the lane yet: the bind pose, not the setting's old clip
+        assertEq(helper, "an unset Clip variable poses nothing", 0f, spineX(instance, 0f), EPS);
+        instance.setRef(lane, "a");
+        assertEq(helper, "pointing it at 'a' plays a", 1f, spineX(instance, 0f), EPS);
+        instance.setRef(lane, "b");
+        assertEq(helper, "and moving it to 'b' plays b", 7f, spineX(instance, 0f), EPS);
+        instance.setRef(lane, "gone");
+        assertEq(helper, "a name that resolves to nothing falls back to the bind pose",
+                0f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>The same for a Blend Space Player's asset pin</b> — the two pins are one mechanism, and a
+     * feature that only worked on one of them would be the half-done kind.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlendSpaceVariableDrivesThePlayerAtRuntime(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = blueprint(main);
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "X");
+        var which = blueprint.addVariable(
+                com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLEND_SPACE));
+        blueprint.renameVariable(which, "Which");
+        blueprint.refreshVariableTypedNodes();
+
+        var player = addNode(main.graphModel, BlendSpacePlayerEditorNode.class);
+        setOption(player, "blendSpace", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, "never_played"));
+        player.defineNode();
+        var getter = com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes
+                .create(main.graphModel, which, new Vector2f(-200, 0), false);
+        assertTrue(helper, "the Blend Space variable made a getter", getter != null);
+        wire(main.graphModel, getter, "out", player, "blendSpace");
+        NodeModel getX = addNode(main.graphModel, GetVariableEditorNodes.GetFloat.class,
+                new Vector2f(-200, 120));
+        setOption(getX, "var", "X");
+        wire(main.graphModel, getX, "out", player, "x");
+        wire(main.graphModel, player, "pose",
+                findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint, "driven blend space");
+        BlendSpace other = new BlendSpace("other", new BlendSpace.Axis("Speed", 0f, 100f, 0f), null,
+                List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)));
+        var locomotion = locomotion();
+        var instance = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(compiled,
+                skeleton3(),
+                resolver(constX("slow", "spine", 1f, 1f, true), constX("fast", "spine", 3f, 1f, true),
+                        constX("still", "spine", 9f, 1f, true)),
+                name -> switch (name) {
+                    case "locomotion" -> locomotion;
+                    case "other" -> new BlendSpace("other", new BlendSpace.Axis("Speed", 0f, 100f, 0f),
+                            null, List.of(new BlendSpace.Sample("still", 0f, 0f)));
+                    default -> null;
+                }).newInstance();
+        int lane = instance.refIndex("Which");
+        assertTrue(helper, "the Blend Space variable has a reference lane", lane >= 0);
+        instance.setFloat(instance.paramIndex("X"), 0f);
+
+        assertEq(helper, "an unset asset variable poses nothing", 0f, spineX(instance, 0f), EPS);
+        instance.setRef(lane, "locomotion");
+        assertEq(helper, "pointing it at locomotion plays its slow sample",
+                1f, spineX(instance, 0f), EPS);
+        instance.setRef(lane, "other");
+        assertEq(helper, "and moving it to another asset plays THAT one",
+                9f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>Anything else wired into the clip pin is reported, not silently ignored</b>.
+     *
+     * <p>⚠️ Forced rather than chosen: a pose graph's value pins compile to {@code ExprProgram}, a
+     * register machine over floats, and there is no register that can hold a clip. A Clip
+     * variable's getter is the one shape whose value has somewhere to live. Saying so is the whole
+     * difference between a limitation and a mystery.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anythingElseWiredIntoTheClipPinIsReported(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = blueprint(main);
+        var speed = blueprint.addVariable(VarType.FLOAT);
+        blueprint.renameVariable(speed, "Speed");
+        blueprint.refreshVariableTypedNodes();
+
+        var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
+        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script.PinnableValue<>(true, "walk"));
+        player.defineNode();
+        var getter = addNode(main.graphModel, GetVariableEditorNodes.GetFloat.class,
+                new Vector2f(-200, 0));
+        setOption(getter, "var", "Speed");
+        wire(main.graphModel, getter, "out", player, "clip");
+        wire(main.graphModel, player, "pose",
+                findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+
+        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler
+                .compile(AnimGraphFrontend.translate(blueprint));
+        assertTrue(helper, "a Float variable on the Clip pin is refused: "
+                + result.report().errors(), !result.report().errors().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * <b>Every anim node setting lives in the Details panel, never on the node</b> — design doc 39
+     * §8, and Unreal's anim graph, where a node draws pins and a title and nothing else.
+     *
+     * <p>⚠️⚠️ Written as a sweep over the registries rather than as a list, because a list is the
+     * thing that goes stale: the flag has to be asked for per option, so the next node anyone adds
+     * gets it wrong by default and no hand-written test would have named it. This names them all,
+     * for as long as they exist.
+     *
+     * <p>⚠️ A GameTest and not a uitest on purpose — option visibility is model state, so it can be
+     * asked of a node that was never drawn, and every node class can be instantiated here. What the
+     * uitest adds on top is the consequence: that the node element really draws no option rows.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyAnimNodeSettingIsAnInspectorRow(GameTestHelper helper) {
+        List<String> onTheNode = new java.util.ArrayList<>();
+        int settings = 0;
+        settings += collectNodeBodySettings(new AnimGraph(true), onTheNode);
+        settings += collectNodeBodySettings(new com.lowdragmc.entitystudio.gui.editor.animgraph
+                .AnimLayerGraph(true), onTheNode);
+        settings += collectNodeBodySettings(new TransitionRuleGraph(true), onTheNode);
+        settings += collectNodeBodySettings(new AnimStateMachineGraph(true), onTheNode);
+        assertTrue(helper, "there are settings to check at all", settings > 20);
+        assertTrue(helper, settings + " settings checked; drawn on the node body: " + onTheNode,
+                onTheNode.isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * Adds one of every node the graph supports and records the settings that would be drawn on the
+     * node's body. Returns how many settings it looked at, so an empty answer cannot pass for a
+     * clean one.
+     */
+    private static int collectNodeBodySettings(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph, List<String> onTheNode) {
+        int seen = 0;
+        for (Class<? extends Node> nodeClass : graph.getSupportNodes()) {
+            NodeModel model;
+            try {
+                model = addNode((CustomGraphModelImpl) graph.graphModel, nodeClass);
+            } catch (RuntimeException e) {
+                // a node the graph lists but cannot place on its own (a fixed node already there)
+                continue;
+            }
+            if (!(model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node
+                    .InputOutputPortsNodeModel io)) {
+                continue;
+            }
+            for (var option : io.getNodeOptions()) {
+                seen++;
+                if (option.getVisibility().showInNode()) {
+                    onTheNode.add(nodeClass.getSimpleName() + "." + option.id);
+                }
+            }
+        }
+        return seen;
     }
 
     @org.jetbrains.annotations.Nullable

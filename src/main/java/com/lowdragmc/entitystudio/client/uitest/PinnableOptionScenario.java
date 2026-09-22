@@ -1,0 +1,384 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.FieldValueInspector;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphInspector;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.NodeElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>Unreal's Pin switch on an anim node setting</b> — design doc 39 §8, pressed rather than called.
+ *
+ * <p>The GameTests prove what the MODEL does: pinning adds a port of the setting's own type, and the
+ * port's value is what compiles. Not one of them touches a control, and every user-visible half of
+ * this feature lives in a control:
+ *
+ * <ul>
+ *   <li>the settings are gone from the node body and the node says which clip it plays instead;</li>
+ *   <li>the switch is <b>on the setting's own row</b>, not a second row and not on the node;</li>
+ *   <li>⚠️⚠️⚠️ <b>flipping it redraws both panels on the spot.</b> {@code GraphView} builds the
+ *       inspector once, when the selection changes, and never again — so the first version of this
+ *       left the row showing an editor for a value the port now owned, and the node without the port,
+ *       until the author clicked something else and came back. Reported as "切换pin，inspector和node
+ *       的ui都不刷新"; the model-level tests were green the whole time;</li>
+ *   <li>a clip dropped on the pinned PORT is the clip that compiles — the report was a logger line
+ *       saying {@code Sequence Player has no clip assigned} right after setting one.</li>
+ * </ul>
+ */
+@LDLRegisterClient(name = "es_abp_pin", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class PinnableOptionScenario implements UIScenario {
+
+    private static final String PIN_TOGGLE = "#" + PinnableOptions.TOGGLE_ID + "clip";
+    private static final String FIXTURE_CLIP = "fixture_clip";
+    private static final String DROPPED_CLIP = "dropped_clip";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "abp", "pin").guiScale(2).scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+        s.settleMs(1200).step("create and open a blueprint with a Sequence Player",
+                        EsFixtures::createAndOpenFullBlueprint)
+                .waitUntil("the preview compiled a live instance", ctx -> {
+                    var driver = EsUiTest.previewDriver(ctx);
+                    return driver != null && driver.instance() != null;
+                });
+        EsUiTest.collapseScene(s, EsUiTest::blueprintView);
+        EsUiTest.idGraphCanvas(s);
+
+        s.group("an anim node draws pins and a title, not its settings", g -> {
+            g.step("select the Sequence Player", ctx -> {
+                var graphView = graphView(ctx);
+                NodeModel player = player(ctx);
+                ctx.require("the fixture has a Sequence Player", player != null);
+                ctx.put(FIXTURE_CLIP, AssetLookup.displayName(
+                        playerNode(ctx).readStringOption("clip", "")));
+                graphView.clearAllSelected();
+                graphView.addSelected(player);
+            });
+            g.settleMs(500);
+            // ⚠️ Off the node's OWN option container, not a global count: a port's embedded constant
+            // is drawn with the same element, so counting those everywhere would pass for the wrong
+            // reason — which is how "the node body is clean" could stay green with a row on it.
+            g.check("the node body has no setting rows left", ctx -> {
+                List<String> rows = bodyOptionRows(ctx);
+                ctx.log("rows on the node body: " + rows);
+                return rows.isEmpty();
+            });
+            g.check("and the title says which clip it plays", ctx -> {
+                String clip = ctx.get(FIXTURE_CLIP, "");
+                List<String> titles = titleLabels(ctx);
+                ctx.log("clip = '" + clip + "', node title = " + titles);
+                ctx.require("the fixture bound a clip at all", !clip.isEmpty());
+                return titles.stream().anyMatch(text -> text.contains(clip));
+            });
+            g.check("the inspector has the clip row, with the Pin switch on it", ctx -> {
+                Configurator row = inspectorRow(ctx, "es.node.option.clip");
+                boolean toggleOnTheRow = row != null && findToggle(row) != null;
+                boolean editorShown = row != null && row.inlineContainer.isDisplayed();
+                ctx.log("clip row = " + (row == null ? "absent" : row.getClass().getSimpleName())
+                        + ", switch on it = " + toggleOnTheRow + ", editor shown = " + editorShown);
+                // one row, both controls: the switch is not an option of its own
+                return toggleOnTheRow && editorShown;
+            });
+            g.check("and the switch is nowhere on the node itself", ctx -> {
+                boolean inside = descendant(nodeElement(ctx), PinnableOptions.TOGGLE_ID + "clip") != null;
+                ctx.log("pin switch inside the node element = " + inside);
+                return !inside;
+            });
+            g.screenshot("60_pin_unpinned");
+        });
+
+        s.group("flipping the switch redraws the node and the row, without re-selecting", g -> {
+            g.check("there is no clip port yet", ctx -> inputPort(ctx, "clip") == null);
+            // pressed through the button inside the toggle: with the label hidden, the element's
+            // centre is not necessarily inside the part that reacts
+            EsUiTest.clickPoint(s, "flip the clip setting to a pin", PinnableOptionScenario::toggleAt);
+            g.settleMs(600);
+            // ⚠️⚠️ NOTHING re-selects between the click and these checks. That is the whole test:
+            // the panels have to follow the value, and both of them are built once.
+            g.check("the node grew a clip port", ctx -> {
+                var port = inputPort(ctx, "clip");
+                ctx.log("clip port = " + (port == null ? null : port.getDataTypeHandle()));
+                return port != null;
+            });
+            g.check("and it is drawn on the node", ctx -> {
+                List<String> ports = portLabels(ctx);
+                ctx.log("ports drawn on the node: " + ports);
+                return ports.stream().anyMatch(text -> text.equalsIgnoreCase("Clip"));
+            });
+            g.check("the row gave its editor up to the port and kept the switch", ctx -> {
+                Configurator row = inspectorRow(ctx, "es.node.option.clip");
+                Toggle toggle = row == null ? null : findToggle(row);
+                ctx.log("editor shown = " + (row != null && row.inlineContainer.isDisplayed())
+                        + ", switch on = " + (toggle != null && toggle.isOn()));
+                return row != null && !row.inlineContainer.isDisplayed()
+                        && toggle != null && toggle.isOn();
+            });
+            g.screenshot("61_pin_pinned");
+        });
+
+        s.group("the pinned port is where the clip is set, and it is the clip that compiles", g -> {
+            g.step("arm a different clip to drop on it", ctx -> {
+                // ⚠️ A DIFFERENT clip from the one the fixture bound: dropping the same one would
+                // leave the value it already had, and every check below would pass without the drop
+                // ever having reached the port.
+                String current = playerNode(ctx).readStringOption("clip", "");
+                String other = null;
+                for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
+                    if (!entry.getKey().equals(current)) {
+                        other = entry.getKey();
+                        break;
+                    }
+                }
+                ctx.require("there is a second clip to drop", other != null);
+                ctx.put(DROPPED_CLIP, other);
+                EsUiTest.armAssetDrag(ctx, ClipResource.INSTANCE, other, "clip");
+            });
+            EsUiTest.drag(s, "drop it on the pinned port", EsUiTest.at(EsUiTest.DRAG_SOURCE),
+                    PinnableOptionScenario::portAssetRowAt);
+            g.settleMs(400);
+            g.check("the port took it", ctx -> {
+                Object value = portConstant(ctx, "clip");
+                ctx.log("port value = " + value + ", expected " + ctx.get(DROPPED_CLIP, ""));
+                return ctx.get(DROPPED_CLIP, "").equals(value);
+            });
+            // ⚠️ The compiler, not the model. "Sequence Player has no clip assigned" is a COMPILE
+            // error, and it is what the author saw after doing exactly the two steps above.
+            g.check("and the blueprint compiles with that clip, quietly", ctx -> {
+                var result = AnimGraphCompiler.compile(
+                        AnimGraphFrontend.translate(view(ctx).blueprint()));
+                ctx.log("compile errors = " + result.report().errors());
+                if (!result.report().errors().isEmpty()) {
+                    return false;
+                }
+                String carried = null;
+                for (var node : AnimGraphFrontend.translate(view(ctx).blueprint()).nodes()) {
+                    if ("anim.sequence_player".equals(node.typeId())) {
+                        carried = String.valueOf(node.options().get("clip"));
+                    }
+                }
+                ctx.log("the IR carried clip = " + carried);
+                return ctx.get(DROPPED_CLIP, "").equals(carried);
+            });
+            g.screenshot("62_pin_port_set");
+        });
+
+        s.group("flipping it back takes the port away and gives the row its editor", g -> {
+            EsUiTest.clickPoint(s, "flip the clip setting back to a setting",
+                    PinnableOptionScenario::toggleAt);
+            g.settleMs(600);
+            g.check("the port is gone", ctx -> inputPort(ctx, "clip") == null);
+            g.check("and the row can be typed into again", ctx -> {
+                Configurator row = inspectorRow(ctx, "es.node.option.clip");
+                Toggle toggle = row == null ? null : findToggle(row);
+                ctx.log("editor shown = " + (row != null && row.inlineContainer.isDisplayed())
+                        + ", switch on = " + (toggle != null && toggle.isOn()));
+                return row != null && row.inlineContainer.isDisplayed()
+                        && toggle != null && !toggle.isOn();
+            });
+            g.screenshot("63_pin_unpinned_again");
+        });
+
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    // ---- lookups ----
+
+    private static ABPEditorView view(TestContext ctx) {
+        return EsUiTest.blueprintView(ctx);
+    }
+
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView graphView(TestContext ctx) {
+        ABPEditorView view = view(ctx);
+        var graphView = view == null ? null : view.graphEditor().getCurrentView();
+        if (graphView == null) {
+            throw new IllegalStateException("no blueprint graph is open");
+        }
+        return graphView;
+    }
+
+    @Nullable
+    private static NodeModel player(TestContext ctx) {
+        return EsFixtures.findNode(graphView(ctx).getGraph().graphModel, SequencePlayerEditorNode.class);
+    }
+
+    private static SequencePlayerEditorNode playerNode(TestContext ctx) {
+        NodeModel model = player(ctx);
+        if (model instanceof ICustomNodeModel custom
+                && custom.getNode() instanceof SequencePlayerEditorNode node) {
+            return node;
+        }
+        throw new IllegalStateException("no Sequence Player in the open blueprint");
+    }
+
+    private static NodeElement nodeElement(TestContext ctx) {
+        var element = graphView(ctx).getModelElement(player(ctx));
+        if (!(element instanceof NodeElement node)) {
+            throw new IllegalStateException("the Sequence Player has no element on the canvas");
+        }
+        return node;
+    }
+
+    /** Setting rows the node drew in its own body — the thing that must be empty now. */
+    private static List<String> bodyOptionRows(TestContext ctx) {
+        var container = nodeElement(ctx).getNodeOptionContainer();
+        List<String> names = new ArrayList<>();
+        if (container == null) {
+            return names;
+        }
+        for (UIElement child : container.getChildren()) {
+            if (child instanceof FieldValueInspector row) {
+                names.add(row.fieldName.getText().getString());
+            }
+        }
+        return names;
+    }
+
+    private static List<String> titleLabels(TestContext ctx) {
+        List<String> texts = new ArrayList<>();
+        var title = nodeElement(ctx).getNodeTittle();
+        if (title != null) {
+            collectLabels(title, texts);
+        }
+        return texts;
+    }
+
+    private static List<String> portLabels(TestContext ctx) {
+        List<String> texts = new ArrayList<>();
+        var ports = nodeElement(ctx).getPortContainerElement();
+        if (ports != null) {
+            collectLabels(ports, texts);
+        }
+        return texts;
+    }
+
+    private static void collectLabels(UIElement element, List<String> into) {
+        if (element instanceof Label label) {
+            into.add(label.getText().getString());
+        }
+        for (UIElement child : element.getChildren()) {
+            collectLabels(child, into);
+        }
+    }
+
+    @Nullable
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel inputPort(
+            TestContext ctx, String id) {
+        NodeModel model = player(ctx);
+        if (model == null) {
+            return null;
+        }
+        for (var port : model.getInputPorts()) {
+            if (id.equals(port.getPortId())) {
+                return port;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static Object portConstant(TestContext ctx, String id) {
+        NodeModel model = player(ctx);
+        var constant = model == null ? null : model.getInputConstantsById().get(id);
+        return constant == null ? null : constant.getValue();
+    }
+
+    /** The inspector row whose label is the translated {@code key}. */
+    @Nullable
+    private static Configurator inspectorRow(TestContext ctx, String key) {
+        String label = net.minecraft.network.chat.Component.translatable(key).getString();
+        for (var panel : ctx.query("*").type(GraphInspector.class).list()) {
+            List<Configurator> rows = new ArrayList<>();
+            collectConfigurators(panel.element(), rows);
+            for (Configurator row : rows) {
+                if (label.equals(row.getLabel().getString())) {
+                    return row;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void collectConfigurators(UIElement element, List<Configurator> into) {
+        if (element instanceof Configurator configurator) {
+            into.add(configurator);
+        }
+        for (UIElement child : element.getChildren()) {
+            collectConfigurators(child, into);
+        }
+    }
+
+    @Nullable
+    private static Toggle findToggle(UIElement root) {
+        if (root instanceof Toggle toggle) {
+            return toggle;
+        }
+        for (UIElement child : root.getChildren()) {
+            Toggle found = findToggle(child);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static UIElement descendant(UIElement root, String id) {
+        if (id.equals(root.getId())) {
+            return root;
+        }
+        for (UIElement child : root.getChildren()) {
+            UIElement found = descendant(child, id);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** The middle of the switch's BUTTON — the label beside it is hidden and reacts to nothing. */
+    private static float[] toggleAt(TestContext ctx) {
+        Toggle toggle = ctx.el(PIN_TOGGLE).as(Toggle.class);
+        var bounds = ElementBounds.of(toggle.toggleButton);
+        return new float[]{bounds.centerX(), bounds.centerY()};
+    }
+
+    /** The asset row of the pinned clip port, on the node. */
+    private static float[] portAssetRowAt(TestContext ctx) {
+        UIElement pick = descendant(nodeElement(ctx), "es_asset_pick");
+        if (pick == null) {
+            throw new IllegalStateException("the pinned clip port has no asset row on the node");
+        }
+        var bounds = ElementBounds.of(pick);
+        return new float[]{bounds.centerX(), bounds.centerY()};
+    }
+}
