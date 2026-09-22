@@ -157,7 +157,15 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      */
     @org.jetbrains.annotations.Nullable
     private Clip clipOf(AnimGraphInstance instance) {
-        State s = state(instance);
+        return clipOf(instance, state(instance));
+    }
+
+    /**
+     * The same, for a caller that already has the state — which the per-frame ones do. An ordinary
+     * player then costs a field read and a branch here, and touches nothing else.
+     */
+    @org.jetbrains.annotations.Nullable
+    private Clip clipOf(AnimGraphInstance instance, State s) {
         if (clipRefIndex < 0) {
             return s.clip;
         }
@@ -200,8 +208,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
 
     @Override
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
-        Clip clip = clipOf(instance);
         State s = state(instance);
+        Clip clip = clipOf(instance, s);
         if (s.startPending) {
             resetState(instance, s);
         }
@@ -354,11 +362,11 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     public void evaluate(AnimGraphInstance instance, LocalPose out) {
         AnimGraphBinding binding = instance.binding();
         binding.skeleton().copyBindPoseTo(out);
-        Clip clip = clipOf(instance);
+        State s = state(instance);
+        Clip clip = clipOf(instance, s);
         if (clip == null) {
             return;
         }
-        State s = state(instance);
         ClipBinding clipBinding = s.clipBinding;
         AdditiveSampler additive = s.additive;
         if (additive != null) {
@@ -454,11 +462,12 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     /** Normalized playback position: wrapped to [0,1) when looping, clamped to [0,1] otherwise. */
     @Override
     public float playbackRatio(AnimGraphInstance instance) {
-        Clip clip = clipOf(instance);
+        State s = state(instance);
+        Clip clip = clipOf(instance, s);
         if (clip == null) {
             return 0f;
         }
-        return sampleTime(instance, clip, state(instance).raw) / clip.duration();
+        return sampleTime(instance, clip, s.raw) / clip.duration();
     }
 
     /**
@@ -467,11 +476,11 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      */
     @Override
     public boolean crossedExitTime(AnimGraphInstance instance, float exitNorm) {
-        Clip clip = clipOf(instance);
+        State s = state(instance);
+        Clip clip = clipOf(instance, s);
         if (clip == null) {
             return false;
         }
-        State s = state(instance);
         return crossedExit(s.prevRaw, s.raw, exitNorm, clip.duration(), effectiveLoop(instance, clip));
     }
 
