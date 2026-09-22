@@ -46,6 +46,10 @@ public final class BuiltInPrefabs {
         // Named rather than scanned, like LayeredMoves.bootstrap: an annotation scan needs the mod
         // list, and a list somebody has to edit is a list that fails loudly when they forget.
         com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers.register();
+        // The world-UI example (doc 40). Both sides, like everything here: the server builds the
+        // tree for the mount and a client that had never loaded the class would end up with a mount
+        // the server has and it does not.
+        HealthBarPrefab.register();
     }
 
     /**

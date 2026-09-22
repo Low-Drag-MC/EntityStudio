@@ -84,6 +84,11 @@ public class ESPrefabProject implements IProject {
                 InputActionResource.INSTANCE,
                 InputContextResource.INSTANCE,
                 ScriptResource.INSTANCE,
+                // ⚠️ LDLib2's own, like ColorsResource below it — not an EntityStudio asset type.
+                // A UITemplate is already browsable, serialisable and network-coded, and LDLib2
+                // ships the designer that authors one; wrapping it would have bought a second name
+                // for the same thing and a second format to keep in step. Doc 40 §2.
+                com.lowdragmc.lowdraglib2.editor.resource.UIResource.INSTANCE,
                 ColorsResource.INSTANCE
         );
     }

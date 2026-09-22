@@ -1,0 +1,368 @@
+package com.lowdragmc.entitystudio.runtime.prefab;
+
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+
+/**
+ * Draws a <b>user interface in the world</b>, at its object's transform — Unreal's
+ * {@code UWidgetComponent} in {@code EWidgetSpace::World}, Unity's {@code Canvas} in
+ * {@code RenderMode.WorldSpace}.
+ *
+ * <p>It is a thing in the scene: it has a real size in blocks, it gets smaller as you walk away,
+ * and it can be hidden behind a wall. That is what separates it from a HUD overlay, which keeps a
+ * constant pixel size and is never occluded. Both engines put the two behind one component and a
+ * mode enum ({@code EWidgetSpace}, {@code Canvas.renderMode}); this one does <b>world space only</b>
+ * and carries no such enum, because the screen-space path shares nothing with it but a handful of
+ * data fields — in Unreal it produces no scene proxy, no material, no body setup and no bounds —
+ * and a second component can be judged against real code when there is some.
+ *
+ * <h2>This class holds no UI</h2>
+ *
+ * <p>Only a reference and the numbers that place it. The live {@code ModularUI} and the off-screen
+ * target it is drawn into are client-side state held against this instance in
+ * {@code client/prefab/WorldUIs}, the same arrangement {@code PhotonFxPlayerComponent} keeps for
+ * live effects, and for a harder reason than style: {@code ArchitectureGuardTest} forbids anything
+ * under {@code runtime} from referencing {@code net.minecraft.client} or {@code blaze3d}, and a
+ * dedicated server loads this class.
+ *
+ * <p>That split is also why this is an ordinary two-sided component rather than a
+ * {@code clientOnly()} one, matching {@link MeshRendererComponent}: a server has to know an object
+ * carries a UI, how big it is and where it hangs — which is exactly what a hit query against an
+ * interactive world UI will need — it merely has no drawing code to load. Unreal draws the same
+ * line, keeping {@code UWidgetComponent} on the server and guarding its renderer with
+ * {@code !IsRunningDedicatedServer()}.
+ *
+ * <h2>Data is not this component's business</h2>
+ *
+ * <p>Nothing here replicates, and that is Unreal's model rather than a shortcut: neither
+ * {@code UUserWidget} nor {@code UWidgetComponent} mentions replication anywhere. Gameplay state
+ * reaches the client through the entity and through per-field component replication (doc 20), and
+ * the UI reads it there. A health bar over a mob reads the health vanilla already sent.
+ */
+public class WorldUIComponent extends ESComponent {
+
+    public static final String TYPE = "world_ui";
+
+    /** What to draw. A {@code UITemplate} from the library — see {@code UIResource}. */
+    @Configurable(name = "es.ui.template", tips = "es.ui.template.tips")
+    @ESAssetRef(ESAssetKinds.UI_ID)
+    private AssetRef template = AssetRef.EMPTY;
+
+    /**
+     * The UI's canvas, in interface pixels — Unreal's {@code DrawSize}.
+     *
+     * <p>⚠️ Not a size in blocks. This is how large the UI thinks it is while it lays itself out;
+     * {@link #pixelsPerBlock} turns that into a size in the world. Raising it makes the UI sharper
+     * and gives layout more room, at a bigger off-screen target.
+     */
+    @Configurable(name = "es.ui.draw_width", tips = "es.ui.draw_size.tips")
+    @ConfigNumber(range = {1, 1024})
+    private int drawWidth = 64;
+
+    @Configurable(name = "es.ui.draw_height", tips = "es.ui.draw_size.tips")
+    @ConfigNumber(range = {1, 1024})
+    private int drawHeight = 16;
+
+    /**
+     * Size the canvas to what the interface measured, rather than to the two fields above —
+     * Unreal's {@code bDrawAtDesiredSize}.
+     *
+     * <p>The authored size is still used for the first layout pass, because a flex layout needs a
+     * box to lay out inside; this decides whether the result is then rebuilt at what came out.
+     * A plate whose width is the name's width is the case for it.
+     */
+    @Configurable(name = "es.ui.draw_at_desired_size", tips = "es.ui.draw_at_desired_size.tips")
+    private boolean drawAtDesiredSize = false;
+
+    /**
+     * Where the object's origin sits on the canvas, {@code 0..1} — Unreal's {@code Pivot}.
+     *
+     * <p>⚠️ An <b>alignment</b>, not an offset: {@code (0.5, 1)} puts the bottom edge centre on the
+     * origin, which is what something floating above a head wants. Unreal's default is
+     * {@code (0.5, 0.5)} and so is this one, so that a UI first dropped on an object straddles it
+     * rather than vanishing to one side.
+     */
+    @Configurable(name = "es.ui.pivot_x", tips = "es.ui.pivot.tips")
+    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    private float pivotX = 0.5f;
+
+    @Configurable(name = "es.ui.pivot_y", tips = "es.ui.pivot.tips")
+    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    private float pivotY = 0.5f;
+
+    /**
+     * How many interface pixels span one block — the scale between the canvas and the world.
+     *
+     * <p>⚠️ <b>Unreal needs no such number</b>: there one unit is one centimetre, so {@code DrawSize}
+     * already is a size in the world. Here the two spaces are unrelated and something has to bridge
+     * them.
+     *
+     * <p>The default is vanilla's: a name tag is drawn at {@code poseStack.scale(0.025F, -0.025F, 0.025F)}, which
+     * is one pixel to a fortieth of a block. A UI authored at this value therefore matches the size
+     * of the text floating over a player, which is the one reference point every Minecraft player
+     * already has.
+     */
+    @Configurable(name = "es.ui.pixels_per_block", tips = "es.ui.pixels_per_block.tips")
+    @ConfigNumber(range = {1, 512}, wheel = 1)
+    private float pixelsPerBlock = 40f;
+
+    /** Which way it faces — see {@link WorldUIFacing}. */
+    @Configurable(name = "es.ui.facing", tips = "es.ui.facing.tips")
+    private WorldUIFacing facing = WorldUIFacing.BILLBOARD;
+
+    /**
+     * Whether a wall in front of it hides it.
+     *
+     * <p>⚠️ <b>Beyond Unreal</b>, where a world-space widget is a mesh and is always occluded.
+     * Vanilla offers both for name tags — the see-through variant is what makes a marker useful
+     * through terrain — and a health bar that disappears behind a fence post is a worse default
+     * than one that does not.
+     */
+    @Configurable(name = "es.ui.depth_test", tips = "es.ui.depth_test.tips")
+    private boolean depthTest = true;
+
+    /** Whether it is legible from behind, rather than invisible. Unreal's {@code bIsTwoSided}. */
+    @Configurable(name = "es.ui.two_sided", tips = "es.ui.two_sided.tips")
+    private boolean twoSided = true;
+
+    /**
+     * Blocks past which it is not drawn at all.
+     *
+     * <p>Unreal gets this from the primitive it is ({@code LDMaxDrawDistance}); here it is stated,
+     * because a chunk of Minecraft holds far more entities than a level of a shooter holds actors
+     * and one element tree each is not affordable.
+     */
+    @Configurable(name = "es.ui.max_distance", tips = "es.ui.max_distance.tips")
+    @ConfigNumber(range = {1, 256}, wheel = 1)
+    private float maxDrawDistance = 32f;
+
+    /**
+     * Seconds between redraws of the off-screen target; {@code 0} redraws every frame.
+     *
+     * <p>Unreal's {@code RedrawTime}, and the main way either engine makes a crowd of world UIs
+     * affordable: drawing the quad is cheap, laying the interface out again is not.
+     */
+    @Configurable(name = "es.ui.redraw_interval", tips = "es.ui.redraw_interval.tips")
+    @ConfigNumber(range = {0, 5}, wheel = 0.05)
+    private float redrawInterval = 0f;
+
+    /** When it may redraw at all — see {@link WorldUITickMode}. Unreal's {@code TickMode}. */
+    @Configurable(name = "es.ui.tick_mode", tips = "es.ui.tick_mode.tips")
+    private WorldUITickMode tickMode = WorldUITickMode.AUTOMATIC;
+
+    /**
+     * Redraws only when something asks — Unreal's {@code bManuallyRedraw}.
+     *
+     * <p>The ask is {@link #requestRedraw()}. Stronger than a long {@link #redrawInterval}: a
+     * readout that changes twice a minute costs nothing in between rather than a little.
+     */
+    @Configurable(name = "es.ui.manually_redraw", tips = "es.ui.manually_redraw.tips")
+    private boolean manuallyRedraw = false;
+
+    /** How its pixels meet the world — see {@link WorldUIBlendMode}. Unreal's {@code BlendMode}. */
+    @Configurable(name = "es.ui.blend_mode", tips = "es.ui.blend_mode.tips")
+    private WorldUIBlendMode blendMode = WorldUIBlendMode.TRANSPARENT;
+
+    /** Flat or bent — see {@link WorldUIGeometryMode}. Unreal's {@code GeometryMode}. */
+    @Configurable(name = "es.ui.geometry_mode", tips = "es.ui.geometry_mode.tips")
+    private WorldUIGeometryMode geometryMode = WorldUIGeometryMode.PLANE;
+
+    /** Degrees of arc under {@link WorldUIGeometryMode#CYLINDER}. Unreal's {@code CylinderArcAngle}. */
+    @Configurable(name = "es.ui.cylinder_arc", tips = "es.ui.cylinder_arc.tips")
+    @ConfigNumber(range = {1, 180}, wheel = 1)
+    private float cylinderArcAngle = 45f;
+
+    /**
+     * Multiplied over every pixel — Unreal's {@code TintColorAndOpacity}.
+     *
+     * <p>White is "leave it alone". The alpha is the whole interface's opacity, which is how a
+     * world UI fades in or out without every element having to know about it.
+     */
+    @Configurable(name = "es.ui.tint", tips = "es.ui.tint.tips")
+    @ConfigColor
+    private int tintColorAndOpacity = 0xFFFFFFFF;
+
+    /**
+     * What the canvas is cleared to before the interface draws — Unreal's {@code BackgroundColor}.
+     *
+     * <p>⚠️ Fully transparent by default, unlike a UI on a screen. Anything else puts a rectangle
+     * of that colour behind the whole interface, including the parts it deliberately left empty.
+     */
+    @Configurable(name = "es.ui.background", tips = "es.ui.background.tips")
+    @ConfigColor
+    private int backgroundColor = 0x00000000;
+
+    /**
+     * Bumped by {@link #requestRedraw()}; the client redraws when it differs from what it last drew.
+     *
+     * <p>⚠️ Not persisted and not replicated — a counter, not state. Both sides asking for a redraw
+     * would be meaningless anyway: only one of them has a screen.
+     */
+    private transient int redrawRequests;
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    public AssetRef template() {
+        return template;
+    }
+
+    public void setTemplate(AssetRef template) {
+        this.template = template == null ? AssetRef.EMPTY : template;
+    }
+
+    public int drawWidth() {
+        return drawWidth;
+    }
+
+    public int drawHeight() {
+        return drawHeight;
+    }
+
+    public void setDrawSize(int width, int height) {
+        this.drawWidth = Math.max(1, width);
+        this.drawHeight = Math.max(1, height);
+    }
+
+    public float pivotX() {
+        return pivotX;
+    }
+
+    public float pivotY() {
+        return pivotY;
+    }
+
+    public void setPivot(float x, float y) {
+        this.pivotX = x;
+        this.pivotY = y;
+    }
+
+    public float pixelsPerBlock() {
+        return pixelsPerBlock <= 0 ? 40f : pixelsPerBlock;
+    }
+
+    public void setPixelsPerBlock(float pixelsPerBlock) {
+        this.pixelsPerBlock = pixelsPerBlock;
+    }
+
+    public WorldUIFacing facing() {
+        return facing == null ? WorldUIFacing.BILLBOARD : facing;
+    }
+
+    public void setFacing(WorldUIFacing facing) {
+        this.facing = facing == null ? WorldUIFacing.BILLBOARD : facing;
+    }
+
+    public boolean depthTest() {
+        return depthTest;
+    }
+
+    public void setDepthTest(boolean depthTest) {
+        this.depthTest = depthTest;
+    }
+
+    public boolean twoSided() {
+        return twoSided;
+    }
+
+    public void setTwoSided(boolean twoSided) {
+        this.twoSided = twoSided;
+    }
+
+    public float maxDrawDistance() {
+        return maxDrawDistance;
+    }
+
+    public void setMaxDrawDistance(float maxDrawDistance) {
+        this.maxDrawDistance = maxDrawDistance;
+    }
+
+    public float redrawInterval() {
+        return redrawInterval;
+    }
+
+    public void setRedrawInterval(float redrawInterval) {
+        this.redrawInterval = Math.max(0f, redrawInterval);
+    }
+    public boolean drawAtDesiredSize() {
+        return drawAtDesiredSize;
+    }
+
+    public void setDrawAtDesiredSize(boolean drawAtDesiredSize) {
+        this.drawAtDesiredSize = drawAtDesiredSize;
+    }
+
+    public WorldUITickMode tickMode() {
+        return tickMode == null ? WorldUITickMode.AUTOMATIC : tickMode;
+    }
+
+    public void setTickMode(WorldUITickMode tickMode) {
+        this.tickMode = tickMode == null ? WorldUITickMode.AUTOMATIC : tickMode;
+    }
+
+    public boolean manuallyRedraw() {
+        return manuallyRedraw;
+    }
+
+    public void setManuallyRedraw(boolean manuallyRedraw) {
+        this.manuallyRedraw = manuallyRedraw;
+    }
+
+    public WorldUIBlendMode blendMode() {
+        return blendMode == null ? WorldUIBlendMode.TRANSPARENT : blendMode;
+    }
+
+    public void setBlendMode(WorldUIBlendMode blendMode) {
+        this.blendMode = blendMode == null ? WorldUIBlendMode.TRANSPARENT : blendMode;
+    }
+
+    public WorldUIGeometryMode geometryMode() {
+        return geometryMode == null ? WorldUIGeometryMode.PLANE : geometryMode;
+    }
+
+    public void setGeometryMode(WorldUIGeometryMode geometryMode) {
+        this.geometryMode = geometryMode == null ? WorldUIGeometryMode.PLANE : geometryMode;
+    }
+
+    public float cylinderArcAngle() {
+        return cylinderArcAngle;
+    }
+
+    public void setCylinderArcAngle(float cylinderArcAngle) {
+        this.cylinderArcAngle = cylinderArcAngle;
+    }
+
+    public int tintColorAndOpacity() {
+        return tintColorAndOpacity;
+    }
+
+    public void setTintColorAndOpacity(int tintColorAndOpacity) {
+        this.tintColorAndOpacity = tintColorAndOpacity;
+    }
+
+    public int backgroundColor() {
+        return backgroundColor;
+    }
+
+    public void setBackgroundColor(int backgroundColor) {
+        this.backgroundColor = backgroundColor;
+    }
+
+    /**
+     * Asks for one redraw — Unreal's {@code bManuallyRedraw} companion.
+     *
+     * <p>Answered by the client; on a server it is a no-op, because there is nothing to redraw.
+     * Costs a counter, so calling it when nothing changed is merely wasteful rather than wrong.
+     */
+    public void requestRedraw() {
+        redrawRequests++;
+    }
+
+    /** How many redraws have been asked for. The client compares it against what it last drew. */
+    public int redrawRequests() {
+        return redrawRequests;
+    }
+}

@@ -1,0 +1,119 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+
+/**
+ * <b>A health bar over a mob's head</b> — the world-UI path end to end (doc 40).
+ *
+ * <p>A built-in prefab carrying nothing but a {@code WorldUIComponent}, mounted {@code additive} on
+ * a plain vanilla villager: the interface is rendered off-screen, sampled as a texture and drawn as a
+ * camera-facing quad in the level pass, and it reads the villager's health through LDLib2's data binding.
+ *
+ * <h2>⚠️ What this has to catch, beyond "something appeared"</h2>
+ *
+ * <ul>
+ *   <li><b>The numbers follow the health.</b> A bar that renders beautifully and never changes is
+ *       the failure this whole feature exists to avoid, and a single screenshot cannot tell the
+ *       difference. So the fill is measured before and after a hit that takes exactly half, and
+ *       the assertion is that it <i>halved</i> - "it got smaller" would pass on a bar that lost
+ *       one pixel and on a bar that disappeared.</li>
+ *   <li><b>It is in the world, not on the screen.</b> A screen-space overlay anchored to a world
+ *       position looks identical from one spot and keeps its size as you walk away. Backing off
+ *       has to shrink it, or what got built is the wrong thing wearing the right name — the exact
+ *       mistake the first draft of doc 40 made in prose.</li>
+ *   <li><b>It is not drawn when it is behind you.</b> Turning round has to take it off the screen
+ *       rather than leave it smeared at an edge.</li>
+ * </ul>
+ *
+ * <p>⚠️ A <b>villager</b>, and both halves of that matter. Not a zombie, because the test world is
+ * peaceful and a hostile mob is removed the tick it spawns — which would present as "the bar never
+ * appeared". And not a pig, because {@code HealthBarPrefab} places the bar at a humanoid's name-tag
+ * height: on a pig it would float a block clear of it, which is a true picture of a real limitation
+ * but a confusing thing for the reference screenshots to show.
+ */
+@LDLRegisterClient(name = "es_world_ui", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class WorldUIScenario implements UIScenario {
+
+    private static final String RED_NEAR = "es.world_ui.red_near";
+    private static final String RED_HURT = "es.world_ui.red_hurt";
+    private static final String RED_FAR = "es.world_ui.red_far";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "ui").guiScale(2).scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        WorldUIFixture.spawnSubject(s)
+                .check("the client stood up exactly one interface", ctx -> WorldUIs.liveCount() == 1)
+                .screenshot("world_ui_health_full")
+                .step("count the bar's red while the subject is unhurt", ctx ->
+                        ctx.put(RED_NEAR, WorldUIPixels.countBarRed(ctx)))
+                .check("the bar is actually on screen", ctx -> ctx.<Integer>get(RED_NEAR) > 20);
+
+        // ---- the numbers follow the health
+        // A villager has twenty hit points, so ten is exactly half and the bar has a number to be wrong
+        // about. ⚠️ Enough ticks afterwards for vanilla's ten-tick hurt flash to end — not because
+        // the colour match would catch it, but so a screenshot of a failure shows the bar rather
+        // than a scarlet villager.
+        s.server("hurt the villager for exactly half its health", sc ->
+                        WorldUIFixture.run(sc, "damage @e[type=minecraft:villager,limit=1] 10"))
+                .serverTicks(15)
+                .settleMs(800)
+                .screenshot("world_ui_health_hurt")
+                .step("count the red again", ctx -> ctx.put(RED_HURT, WorldUIPixels.countBarRed(ctx)))
+                .check("the fill halved, because the health did", ctx -> {
+                    int before = ctx.get(RED_NEAR);
+                    int after = ctx.get(RED_HURT);
+                    double ratio = before == 0 ? 0 : (double) after / before;
+                    ctx.log("bar pixels: full=" + before + " hurt=" + after
+                            + " ratio=" + String.format("%.3f", ratio));
+                    // ⚠️ A ratio, not "smaller". "Smaller" passes on a bar that lost one pixel, and
+                    // on a bar that vanished — and both of those are the bug this exists to catch.
+                    return ratio > 0.40 && ratio < 0.60;
+                });
+
+        // ---- it is in the world: distance shrinks it
+        s.server("back the camera away from the subject", sc -> {
+            var player = sc.player();
+            player.connection.teleport(player.getX(), player.getY(), player.getZ() - 12, 0f, 0f);
+        }).serverTicks(5)
+                .settleMs(800)
+                .screenshot("world_ui_health_far")
+                .step("count the red from further off", ctx -> ctx.put(RED_FAR, WorldUIPixels.countBarRed(ctx)))
+                .check("it got smaller, so it is world space and not a screen overlay", ctx -> {
+                    int near = ctx.get(RED_HURT);
+                    int far = ctx.get(RED_FAR);
+                    ctx.log("red pixels: near=" + near + " far=" + far);
+                    // Only that it shrank. Pinning a ratio would be pinning the projection, and
+                    // this assertion is about which of two designs got built.
+                    return far > 0 && far < near;
+                });
+
+        // ---- and it is not drawn behind the camera
+        s.server("turn the camera around", sc -> {
+            var player = sc.player();
+            player.connection.teleport(player.getX(), player.getY(), player.getZ(), 180f, 0f);
+        }).serverTicks(5)
+                .settleMs(800)
+                .screenshot("world_ui_health_behind")
+                .check("nothing of it is left on screen", ctx -> {
+                    int behind = WorldUIPixels.countBarRed(ctx);
+                    ctx.log("red pixels with the subject behind the camera: " + behind);
+                    return behind == 0;
+                });
+
+        WorldUIFixture.cleanUp(s);
+    }
+
+
+}

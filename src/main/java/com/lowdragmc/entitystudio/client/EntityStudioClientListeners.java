@@ -21,6 +21,23 @@ public class EntityStudioClientListeners {
         commands.forEach(dispatcher::register);
     }
 
+    /**
+     * Redraws every world UI into its own off-screen target, before the level is drawn.
+     *
+     * <p>⚠️ <b>Before</b>, deliberately: rendering an interface binds another framebuffer, and
+     * doing that during the level pass would flush the world's batched geometry into it. See
+     * {@code WorldUIs}.
+     */
+    @SubscribeEvent
+    public static void onRenderFramePre(RenderFrameEvent.Pre event) {
+        if (net.minecraft.client.Minecraft.getInstance().level == null) {
+            com.lowdragmc.entitystudio.client.prefab.WorldUIs.releaseAll();
+            return;
+        }
+        com.lowdragmc.entitystudio.client.prefab.WorldUIs.renderFrame(
+                event.getPartialTick().getGameTimeDeltaPartialTick(false));
+    }
+
     /** Per-frame sampling for the performance bench; free when the profiler is not running. */
     @SubscribeEvent
     public static void onFrameRendered(RenderFrameEvent.Post event) {

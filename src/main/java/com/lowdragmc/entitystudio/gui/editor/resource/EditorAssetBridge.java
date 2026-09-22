@@ -197,6 +197,21 @@ public final class EditorAssetBridge {
         }
 
         /**
+         * A user interface, from LDLib2's own library.
+         *
+         * <p>⚠️ {@code findByRef} hands back <b>the library's instance</b> rather than a copy, which
+         * is what {@code PrefabAssets.Resolver#uiTemplate} requires and what lets {@code WorldUIs}
+         * tell "the author re-saved this" from "same asset, another frame" by identity alone.
+         */
+        @Nullable
+        @Override
+        public com.lowdragmc.lowdraglib2.gui.ui.UITemplate uiTemplate(String ref) {
+            ensureLibrary();
+            return AssetLookup.findByRef(
+                    com.lowdragmc.lowdraglib2.editor.resource.UIResource.INSTANCE, ref);
+        }
+
+        /**
          * The shared template of a prefab.
          *
          * <p>Parsed once and re-read only when the file's timestamp moves: instantiating an entity
@@ -268,6 +283,10 @@ public final class EditorAssetBridge {
                 Montage.class, ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE,
                 CompoundTag.class, ref -> Icons.NODE);
+        // LDLib2's own resource, browsed from our Inspector like any other — see ESAssetKinds.UI
+        AssetPickers.register(ESAssetKinds.UI,
+                com.lowdragmc.lowdraglib2.editor.resource.UIResource.INSTANCE,
+                com.lowdragmc.lowdraglib2.gui.ui.UITemplate.class, ref -> Icons.WIDGET_BASIC);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

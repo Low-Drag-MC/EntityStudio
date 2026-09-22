@@ -11,6 +11,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometryMode;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -501,6 +506,83 @@ public final class ComponentSerializationGameTest {
         assertTrue(helper, "the copy's rig resolves inside the copy", copiedBone != null);
         assertTrue(helper, "and not at the template's bone", copiedBone != bone);
         assertEq(helper, "same joint", "Hips", copiedBone.name());
+        helper.succeed();
+    }
+    /**
+     * Every authored field of a world UI survives a save and a load.
+     *
+     * <p>A GameTest and not a JUnit one for the reason at the top of this class, and present at all
+     * because a component type that reaches the registry reaches save files: an unregistered or
+     * mis-serialised one is dropped on load <b>and its data with it</b>, silently.
+     *
+     * <p>⚠️ Every field is set to something that is <b>not its default</b>. A round trip that only
+     * ever compares defaults passes just as happily when the serialiser writes nothing at all.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void worldUiCarriesEveryAuthoredField(GameTestHelper helper) {
+        registerTypes();
+        ESObject root = new ESObject("Anchor");
+        WorldUIComponent ui = root.addComponent(new WorldUIComponent());
+        ui.setTemplate(com.lowdragmc.entitystudio.runtime.prefab.AssetRef.of("file(Plate.ui)"));
+        ui.setDrawSize(96, 40);
+        ui.setDrawAtDesiredSize(true);
+        ui.setPivot(0.25f, 0.75f);
+        ui.setPixelsPerBlock(64f);
+        ui.setFacing(WorldUIFacing.BILLBOARD_Y);
+        ui.setDepthTest(false);
+        ui.setTwoSided(false);
+        ui.setMaxDrawDistance(12f);
+        ui.setRedrawInterval(0.25f);
+        ui.setTickMode(WorldUITickMode.DISABLED);
+        ui.setManuallyRedraw(true);
+        ui.setBlendMode(WorldUIBlendMode.MASKED);
+        ui.setGeometryMode(WorldUIGeometryMode.CYLINDER);
+        ui.setCylinderArcAngle(90f);
+        ui.setTintColorAndOpacity(0x80FF8800);
+        ui.setBackgroundColor(0x40102030);
+
+        WorldUIComponent reloaded = (WorldUIComponent) roundTrip(helper, ui);
+        assertEq(helper, "template", "file(Plate.ui)", reloaded.template().ref());
+        assertEq(helper, "draw width", 96, reloaded.drawWidth());
+        assertEq(helper, "draw height", 40, reloaded.drawHeight());
+        assertTrue(helper, "draw at desired size", reloaded.drawAtDesiredSize());
+        assertEq(helper, "pivot x", 0.25f, reloaded.pivotX(), 1e-6f);
+        assertEq(helper, "pivot y", 0.75f, reloaded.pivotY(), 1e-6f);
+        assertEq(helper, "pixels per block", 64f, reloaded.pixelsPerBlock(), 1e-6f);
+        assertEq(helper, "facing", WorldUIFacing.BILLBOARD_Y, reloaded.facing());
+        assertTrue(helper, "depth test off", !reloaded.depthTest());
+        assertTrue(helper, "two sided off", !reloaded.twoSided());
+        assertEq(helper, "max distance", 12f, reloaded.maxDrawDistance(), 1e-6f);
+        assertEq(helper, "redraw interval", 0.25f, reloaded.redrawInterval(), 1e-6f);
+        assertEq(helper, "tick mode", WorldUITickMode.DISABLED, reloaded.tickMode());
+        assertTrue(helper, "manually redraw", reloaded.manuallyRedraw());
+        assertEq(helper, "blend mode", WorldUIBlendMode.MASKED, reloaded.blendMode());
+        assertEq(helper, "geometry mode", WorldUIGeometryMode.CYLINDER, reloaded.geometryMode());
+        assertEq(helper, "cylinder arc", 90f, reloaded.cylinderArcAngle(), 1e-6f);
+        assertEq(helper, "tint", 0x80FF8800, reloaded.tintColorAndOpacity());
+        assertEq(helper, "background", 0x40102030, reloaded.backgroundColor());
+        helper.succeed();
+    }
+
+    /**
+     * The redraw counter is <b>not</b> part of the document.
+     *
+     * <p>{@code requestRedraw()} is a message to whichever machine has a screen, not authored state.
+     * Persisting it would put a number that changes every time a readout updates into the prefab
+     * file, so opening an editor on a running world would show it permanently dirty.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void worldUiRedrawRequestsAreNotSaved(GameTestHelper helper) {
+        registerTypes();
+        ESObject root = new ESObject("Anchor");
+        WorldUIComponent ui = root.addComponent(new WorldUIComponent());
+        CompoundTag before = ui.serialize();
+        ui.requestRedraw();
+        ui.requestRedraw();
+        assertEq(helper, "the counter did move", 2, ui.redrawRequests());
+        assertEq(helper, "but nothing was written", before, ui.serialize());
         helper.succeed();
     }
 }

@@ -183,6 +183,25 @@ public final class PrefabAssets {
             return null;
         }
 
+        /**
+         * A user interface description — LDLib2's {@code UITemplate}, by reference.
+         *
+         * <p>A {@code default} for the reason {@link #inputAction} gives, and this is the clearest
+         * case of it in the whole interface: a UI is drawn by the machine that has a screen and by
+         * nothing else, so "nothing" is the correct answer on a dedicated server rather than a gap
+         * in it.
+         *
+         * <p>⚠️ <b>Same identity rule as {@link #script}</b>: the object handed back must be the
+         * same one until the asset is re-saved. {@code WorldUIs} rebuilds a live UI when it is
+         * given a different template object, so a resolver that returned a fresh copy per call
+         * would tear the interface down and stand it back up every frame — losing focus, animation
+         * and any state an element holds, while looking almost right.
+         */
+        @Nullable
+        default com.lowdragmc.lowdraglib2.gui.ui.UITemplate uiTemplate(String ref) {
+            return null;
+        }
+
         /** Human-readable form of a reference, for labels. The raw reference is a fine fallback. */
         default String displayName(String ref) {
             return ref;
@@ -389,6 +408,12 @@ public final class PrefabAssets {
             @Override
             public com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph moveGraph(String ref) {
                 return isBlank(ref) ? null : inner.moveGraph(ref);
+            }
+
+            @Nullable
+            @Override
+            public com.lowdragmc.lowdraglib2.gui.ui.UITemplate uiTemplate(String ref) {
+                return isBlank(ref) ? null : inner.uiTemplate(ref);
             }
 
             @Nullable

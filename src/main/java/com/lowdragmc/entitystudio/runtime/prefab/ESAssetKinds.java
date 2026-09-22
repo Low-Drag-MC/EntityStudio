@@ -66,6 +66,7 @@ public final class ESAssetKinds {
     public static final String SCRIPT_ID = "script";
     public static final String MONTAGE_ID = "montage";
     public static final String MOVE_GRAPH_ID = "move_graph";
+    public static final String UI_ID = "ui";
 
     public static final ESAssetKind MESH = register(MESH_ID);
     public static final ESAssetKind MATERIAL = register(MATERIAL_ID);
@@ -83,6 +84,16 @@ public final class ESAssetKinds {
     public static final ESAssetKind MONTAGE = register(MONTAGE_ID);
     /** An authored layered move — see {@code MoveGraphResource}. */
     public static final ESAssetKind MOVE_GRAPH = register(MOVE_GRAPH_ID);
+    /**
+     * A user interface — <b>LDLib2's own {@code UIResource}, not one of ours</b>.
+     *
+     * <p>A {@code UITemplate} is already a browsable, serialisable, network-codec'd description of
+     * an element tree with its stylesheets, and LDLib2 ships the designer that authors one. Wrapping
+     * it in an EntityStudio asset type would have bought nothing but a second name for it. The kind
+     * exists here because a <i>reference</i> to one needs a kind — that is what gives the Inspector
+     * its picker and the graph its pin.
+     */
+    public static final ESAssetKind UI = register(UI_ID);
 
     private ESAssetKinds() {
     }

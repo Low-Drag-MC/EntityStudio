@@ -43,6 +43,9 @@ public final class ESClientComponents {
         // declared yet now THROWS rather than being quietly filed under a string nobody looks up.
         // Idempotent, so saying it here costs a boolean.
         com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+        // The interfaces this mod ships in code. Client-only, like every world UI: the server has
+        // the prefab that names one and no screen to put it on.
+        BuiltInWorldUIs.register();
         // the client-only types: presentation, and nothing a server could do with them
         // several per object, as Unreal hangs several Niagara components off one actor: one player
         // per effect, each with its own switch — the registry of live effects is keyed by the
@@ -63,6 +66,11 @@ public final class ESClientComponents {
         // registries could name a type this one does not have
         ComponentDrawers.register(ESComponents.of("mesh_renderer"), MeshDrawer.INSTANCE);
         ComponentDrawers.register(ESComponents.of("skinned_mesh_renderer"), SkinnedMeshDrawer.INSTANCE);
+        // ⚠️ The drawer only submits the quad. The interface behind it is rendered off-screen at
+        // the top of the frame by WorldUIs — see its class note on why that cannot happen here.
+        ComponentDrawers.register(ESComponents.of(
+                com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE),
+                WorldUIDrawer.INSTANCE);
         // one drawer against two types: they differ only in where the stack comes from
         ComponentDrawers.register(ESComponents.of(
                 com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent.TYPE),
@@ -89,6 +97,11 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(
                         com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent.TYPE),
                 new ItemStackTexture(Items.STONE));
+        // the same glyph LDLib2's own UIResource uses, so a world UI reads as the same kind of
+        // thing in our list as it does in the library it points into
+        ComponentIcons.register(ESComponents.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.TYPE),
+                Icons.WIDGET_BASIC);
         ComponentIcons.register(ESComponents.of("animation"), Icons.PLAY);
         ComponentIcons.register(ESComponents.of("animation_blueprint"), Icons.CURVE);
         ComponentIcons.register(ESComponents.of("character_movement"), Icons.MOVE);

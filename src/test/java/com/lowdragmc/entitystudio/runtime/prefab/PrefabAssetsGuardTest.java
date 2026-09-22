@@ -237,6 +237,12 @@ class PrefabAssetsGuardTest {
         }
 
         @Override
+        public com.lowdragmc.lowdraglib2.gui.ui.UITemplate uiTemplate(String ref) {
+            asked.add("uiTemplate");
+            return null;
+        }
+
+        @Override
         public com.lowdragmc.entitystudio.runtime.input.InputActionDef inputAction(String ref) {
             asked.add("inputAction");
             return null;

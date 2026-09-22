@@ -78,6 +78,15 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(BlockRendererComponent.TYPE, BlockRendererComponent::new)
                 .category(ESComponentType.RENDERING)
                 .allowMultiple());
+        // A user interface in the world (doc 40). Two-sided for the same reason as every renderer
+        // above: the server knows an object carries one and how big it is — which is what a hit
+        // query against an interactive one will need — and holds no drawing code. Unreal keeps
+        // UWidgetComponent on the server on the same terms.
+        // ⚠️ allowMultiple: a boss can carry a health bar and a name plate, and they are two
+        // interfaces at two offsets rather than one document with both in it.
+        shipped(ESComponentType.of(WorldUIComponent.TYPE, WorldUIComponent::new)
+                .category(ESComponentType.RENDERING)
+                .allowMultiple());
         // A clip's playhead moves on the display's clock, not the simulation's — so it overrides
         // updateFrame and not updateTick, which is the whole of saying so.
         shipped(ESComponentType.of("animation", AnimationComponent::new)
