@@ -21,23 +21,26 @@ import org.joml.Vector3f;
 public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     private final int clipSlot;
     /**
-     * The instance reference lane this player takes its clip from, or {@code -1} for the ordinary
-     * kind whose clip is settled at bind time — design doc 39 §8.
+     * The reference lane this player takes its clip from, or {@code -1} for the ordinary kind whose
+     * clip is settled at bind time — design doc 39 §8.
      *
-     * <p>⚠️ A <b>reference</b> lane and not a parameter slot, and that is not an implementation
-     * detail: {@code ExprProgram} is a register machine over floats, so a clip cannot travel
-     * through a pin expression at all. The compiler recognises the one shape that can — a Clip
-     * variable's getter wired straight in — and hands its lane index here.
+     * <p>⚠️ A reference lane and not a parameter slot: {@code ExprProgram} is a register machine
+     * over floats, so a clip cannot travel through a pin expression at all.
      */
     private final int clipRefIndex;
     private final ValuePin playRate;
     private final LoopMode loopMode;
     /**
-     * Where the playhead starts — Unreal's {@code StartPosition}, a pin there and here.
-     *
-     * <p>⚠️ A {@link ValuePin} and not a float: it was pinnable in the Details before it could be
-     * read from a wire, so an author who promoted it and connected something got the number the
-     * setting used to hold, silently. Read on reset, which is the only moment it means anything.
+     * Overrides {@link #loopMode} while the setting is pinned — Unreal's {@code bLoopAnimation},
+     * which is a pin there too. Null for the ordinary kind, whose three-way setting (including
+     * "follow the clip") is settled at compile time; a pin can only carry the two the graph can
+     * decide between.
+     */
+    @org.jetbrains.annotations.Nullable
+    private final ValuePin loopPin;
+    /**
+     * Where the playhead starts — Unreal's {@code StartPosition}, a pin there and here. Read on
+     * reset, the only moment it means anything.
      */
     private final ValuePin startPosition;
     private final int syncGroup;
@@ -55,7 +58,15 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
 
     public SequencePlayerNode(int clipSlot, int clipRefIndex, ValuePin playRate, LoopMode loopMode,
                               ValuePin startPosition, int syncGroup, SyncRole syncRole, int stateSlot) {
+        this(clipSlot, clipRefIndex, playRate, loopMode, null, startPosition, syncGroup, syncRole,
+                stateSlot);
+    }
+
+    public SequencePlayerNode(int clipSlot, int clipRefIndex, ValuePin playRate, LoopMode loopMode,
+                              @org.jetbrains.annotations.Nullable ValuePin loopPin,
+                              ValuePin startPosition, int syncGroup, SyncRole syncRole, int stateSlot) {
         super(stateSlot);
+        this.loopPin = loopPin;
         this.clipSlot = clipSlot;
         this.clipRefIndex = clipRefIndex;
         this.playRate = playRate;
@@ -109,10 +120,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         /** The reference this state's clip was resolved from, for the driven kind. */
         String boundRef = "";
         /**
-         * ⚠️ Set when the playhead was seeded without an instance to ask, which is every state the
-         * moment it is created. The start position is a pin now, and a pin can only be evaluated
-         * against a running instance — so the seeding is finished on the first update, before
-         * anything reads the playhead.
+         * ⚠️ The start position is a pin, and {@code createState} has no instance to evaluate it
+         * against — so the seeding is finished on the first update, before anything reads the head.
          */
         boolean startPending = true;
     }
@@ -122,15 +131,12 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     @Override
     protected Object createState(AnimGraphBinding binding) {
         State s = new State();
-        // A driven player has nothing to resolve yet — the variable is only readable once the
-        // instance is running, so the first update binds it.
+        // a driven player has nothing to resolve yet: the first update binds it
         if (clipRefIndex < 0) {
             bindTo(s, binding.clip(clipSlot), binding.clipBinding(clipSlot),
                     binding.additiveSampler(clipSlot), binding.curveSlotsFor(binding.clip(clipSlot)));
         }
-        // ⚠️ No instance yet, so the start position cannot be evaluated here — State#startPending
-        // says so and the first update finishes the job.
-        resetState(null, s);
+        resetState(null, s);   // no instance to evaluate the start position against yet
         return s;
     }
 
@@ -144,13 +150,10 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * This player's clip <b>right now</b>: the one bound to its slot, or the one the variable
-     * driving it names.
+     * This player's clip right now: the one bound to its slot, or the one the variable names.
      *
-     * <p>⚠️ Changing the variable re-seeds the playhead. A clip swapped underneath a running
-     * playhead would otherwise carry on at whatever second the old one had reached — halfway
-     * through a two-second walk becomes halfway through a half-second stab, which reads as the
-     * animation starting in the middle. Unreal's pinned Sequence reinitialises the same way.
+     * <p>⚠️ Changing the variable re-seeds the playhead — a clip swapped under a running one would
+     * otherwise come in at whatever second the old one had reached. Unreal reinitialises too.
      */
     @org.jetbrains.annotations.Nullable
     private Clip clipOf(AnimGraphInstance instance) {
@@ -209,7 +212,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         // just-reset: pretend prev is slightly below start so events exactly at the start fire ((prev, cur])
         float prev = s.justReset ? s.raw - 1e-4f : s.raw;
         s.justReset = false;
-        boolean loop = effectiveLoop(clip);
+        boolean loop = effectiveLoop(instance, clip);
         float raw = s.raw + advance(instance, clip, dt);
         if (!loop) {
             raw = Math.max(0f, Math.min(raw, clip.duration()));
@@ -238,12 +241,11 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (n == 0) {
             return;
         }
-        float t = sampleTime(clip, s.raw);
+        float t = sampleTime(instance, clip, s.raw);
         AdditiveSampler additive = s.additive;
         for (int i = 0; i < n; i++) {
-            // ⚠️ -1 is a curve this clip carries and the graph's table has no column for, which only
-            // a clip chosen at run time can produce: the table is sized at bind time, along with
-            // every instance's curve array. See AnimGraphBinding#dynamicClip.
+            // -1 = a curve the graph's table has no column for, which only a run-time clip can
+            // produce (the table is sized at bind time). See AnimGraphBinding#dynamicClip.
             if (s.curveSlots[i] < 0) {
                 continue;
             }
@@ -363,10 +365,10 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             // An additive clip's poses are deltas, so this player outputs a delta — which only
             // means anything under an Apply Additive (doc 30 §3.3). Root motion is deliberately not
             // put back: travel added to a delta would be applied on top of the base pose's own.
-            additive.sample(sampleTime(clip, s.raw), out, s.cursors);
+            additive.sample(sampleTime(instance, clip, s.raw), out, s.cursors);
             return;
         }
-        clip.sample(sampleTime(clip, s.raw), clipBinding, out, s.cursors);
+        clip.sample(sampleTime(instance, clip, s.raw), clipBinding, out, s.cursors);
         restoreRootMotionToPose(instance, clip, clipBinding, out, s.raw);
     }
 
@@ -386,6 +388,13 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
                 motion.samplePosition(clip.normalizeTime(raw), new Vector3f()));
     }
 
+    boolean effectiveLoop(@org.jetbrains.annotations.Nullable AnimGraphInstance instance, Clip clip) {
+        if (loopPin != null && instance != null) {
+            return loopPin.eval(instance) > 0.5f;
+        }
+        return effectiveLoop(clip);
+    }
+
     boolean effectiveLoop(Clip clip) {
         return switch (loopMode) {
             case USE_CLIP -> clip.loop();
@@ -399,9 +408,10 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * overrides a looping clip to one-shot, the end time is nudged below the duration so the
      * clip's own wrap ({@code Clip.normalizeTime}) cannot fold it back to the start.
      */
-    private float sampleTime(Clip clip, float raw) {
+    private float sampleTime(@org.jetbrains.annotations.Nullable AnimGraphInstance instance,
+                             Clip clip, float raw) {
         float d = clip.duration();
-        if (effectiveLoop(clip)) {
+        if (effectiveLoop(instance, clip)) {
             float t = raw % d;
             return t < 0 ? t + d : t;
         }
@@ -448,7 +458,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (clip == null) {
             return 0f;
         }
-        return sampleTime(clip, state(instance).raw) / clip.duration();
+        return sampleTime(instance, clip, state(instance).raw) / clip.duration();
     }
 
     /**
@@ -462,7 +472,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             return false;
         }
         State s = state(instance);
-        return crossedExit(s.prevRaw, s.raw, exitNorm, clip.duration(), effectiveLoop(clip));
+        return crossedExit(s.prevRaw, s.raw, exitNorm, clip.duration(), effectiveLoop(instance, clip));
     }
 
     public static boolean crossedExit(float prevRaw, float raw, float exitNorm, float duration, boolean loop) {

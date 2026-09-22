@@ -21,6 +21,22 @@ public final class ChoiceOptions {
         return build(value, () -> choices, s -> s);
     }
 
+    /**
+     * The same from a plain getter and setter — for a setting whose value is wrapped, and so cannot
+     * hand over its {@code IFieldValueConfigurable} directly (see {@code PinnableOptions}).
+     */
+    public static IConfigurable build(Supplier<String> get, java.util.function.Consumer<String> set,
+                                      List<String> choices) {
+        String fallback = choices.isEmpty() ? "" : choices.getFirst();
+        return IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(
+                "",
+                () -> {
+                    String value = get.get();
+                    return value == null || value.isEmpty() ? fallback : value;
+                },
+                set, fallback, true, choices, s -> s)));
+    }
+
     public static IConfigurable build(IFieldValueConfigurable value, Supplier<List<String>> choices) {
         return build(value, choices, s -> s);
     }

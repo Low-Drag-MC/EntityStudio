@@ -25,19 +25,17 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
     }
 
     /** UseClip = follow the clip asset's own loop flag; Loop/Once force the behavior. */
-    private static final java.util.List<String> LOOP_MODES = java.util.List.of("UseClip", "Loop", "Once");
+    public static final String LOOP_USE_CLIP = "UseClip";
+    public static final String LOOP_FORCED = "Loop";
+    private static final java.util.List<String> LOOP_MODES =
+            java.util.List.of(LOOP_USE_CLIP, LOOP_FORCED, "Once");
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        // stored value = serialized resource path; the row is a full asset reference
-        // (selector dialog + drag-drop, incl. Source Model drawer tiles) — scales to any clip count
-        // ⚠️ The row's own label is blank and the DISPLAY NAME carries it: the inspector overwrites
-        // every option row's label with the option's display name, so a row that names itself and
-        // an option that does not ends up anonymous — which is how three Anim Dynamics lists lost
-        // their titles.
-        // ⚠️ Unreal's Sequence: an Inspector row by default, a pin when the author says so — the
-        // clip a state plays is the single most worth driving from the graph of anything on this
-        // node, and until it could be, a Clip variable had nothing to connect to.
+        // Stored value = the serialized resource path; the row is a full asset reference (selector
+        // dialog + drag-drop). ⚠️ Its own label is blank and the DISPLAY NAME carries it: the
+        // inspector overwrites every row's label with the option's display name, so a row that
+        // names itself and an option that does not ends up anonymous.
         PinnableOptions.define(context, "clip", TypeHandles.STRING, "", Codec.STRING,
                 Component.translatable("es.node.option.clip"),
                 (get, set) -> com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
@@ -45,12 +43,12 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
                                 "", get, set,
                                 ClipResource.INSTANCE, com.lowdragmc.entitystudio.core.clip.Clip.class,
                                 ref -> com.lowdragmc.lowdraglib2.gui.texture.Icons.FILE))));
-        context.addOption("loop", TypeHandles.STRING).withDefaultValue("UseClip")
-                .withDisplayName(Component.translatable("es.node.option.loop"))
-                .withConfigurable((value, type) -> ChoiceOptions.build(value, LOOP_MODES))
-                .showInInspectorOnly().build();
-        // Unreal pins Start Position too — a montage-like "come in part way through" is a graph
-        // decision as often as an authored one
+        // ⚠️ Pinned, this becomes a BOOL port — Unreal's bLoopAnimation, which is a pin there too.
+        // The third setting ("follow the clip") is an authoring answer and has nothing for a graph
+        // to say, so the pin carries the two that do.
+        PinnableOptions.define(context, "loop", TypeHandles.STRING, LOOP_USE_CLIP, Codec.STRING,
+                Component.translatable("es.node.option.loop"),
+                (get, set) -> ChoiceOptions.build(get, set, LOOP_MODES));
         PinnableOptions.defineFloat(context, "startPosition", 0f,
                 Component.translatable("es.node.option.start_position"));
         SyncOptions.define(context);
@@ -63,6 +61,9 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
                 com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
                         com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP), "",
                 Component.translatable("es.node.option.clip"));
+        PinnableOptions.definePort(context, this, "loop", TypeHandles.BOOL,
+                Component.translatable("es.node.option.loop"),
+                LOOP_FORCED.equals(readStringOption("loop", LOOP_USE_CLIP)));
         PinnableOptions.defineFloatPort(context, this, "startPosition", 0f,
                 Component.translatable("es.node.option.start_position"));
         context.addInputPort("playRate", TypeHandles.FLOAT)
