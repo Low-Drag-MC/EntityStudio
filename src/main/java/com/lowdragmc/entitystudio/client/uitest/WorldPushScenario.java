@@ -43,6 +43,10 @@ public class WorldPushScenario implements UIScenario {
     private static final String BUILT = "built_character";
     private static final String TIMES = "y_times";
     private static final String LAST_STATE = "last_state";
+    /** What the bubble column overwrote, so teardown can put every block of it back. */
+    private static final String COLUMN_SAVED = "column_saved";
+    /** Where it was built, so teardown can also sweep up the water that ran off it. */
+    private static final String COLUMN_BASE = "column_base";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -54,6 +58,11 @@ public class WorldPushScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
+        // ⚠️⚠️ This scenario flies the player about on purpose — up a bubble column, down under
+        // creative flight — and every group leaves them somewhere else. The helper takes the one
+        // reading that is true for all of them: where they stood before any of it.
+        EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(1000).step("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -103,6 +112,47 @@ public class WorldPushScenario implements UIScenario {
             sc.player().getAbilities().flying = false;
             sc.player().onUpdateAbilities();
             sc.player().setGameMode(GameType.CREATIVE);
+        });
+        // ⚠️ Idempotent, and it has to be: this runs after a clean pass as well as after an abort,
+        // and on a clean pass the column is still standing — nothing above takes it down.
+        s.teardownServer("put the world, the body and the player back", sc -> {
+            java.util.Map<BlockPos, net.minecraft.world.level.block.state.BlockState> saved =
+                    sc.get(COLUMN_SAVED);
+            // ⚠️ `state().remove`, never `put(key, null)`: the scenario's scratch map is a
+            // ConcurrentHashMap, which throws on a null value — and a teardown that throws is a
+            // teardown that did not clean up, which is the one failure mode this whole step exists to
+            // prevent. It cost a run: the column stayed standing and es_skirt ran its rig underwater.
+            // ⚠️⚠️⚠️ <b>The water RAN OFF, and putting back the blocks we overwrote does not collect
+            // it.</b> Ten source blocks in open air twenty blocks up spread sideways and then fall
+            // the whole way to the ground, and every one of those positions is one this scenario
+            // never wrote and therefore never saved. Restoring only the saved ones left a pool
+            // standing where the player was about to be put back: measured, es_skirt ran the next
+            // scenario with its character waist-deep in it and never got a walk out of the body.
+            //
+            // ⚠️ Swept BEFORE the saved states go back, so a position that was water to begin with
+            // is restored as water rather than cleared. The box is generous on purpose — water
+            // spreads seven blocks and falls as far as there is room — and stays inside /fill's
+            // 32768 limit at 17 x 38 x 17.
+            BlockPos base = sc.get(COLUMN_BASE);
+            if (base != null) {
+                var source = sc.player().createCommandSourceStack()
+                        .withPermission(4).withSuppressedOutput();
+                sc.server().getCommands().performPrefixedCommand(source, String.format(
+                        "fill %d %d %d %d %d %d air replace water",
+                        base.getX() - 8, base.getY() - 25, base.getZ() - 8,
+                        base.getX() + 8, base.getY() + 12, base.getZ() + 8));
+                sc.state().remove(COLUMN_BASE);
+            }
+            if (saved != null) {
+                saved.forEach((at, was) -> sc.level().setBlock(at, was, 3));
+                sc.state().remove(COLUMN_SAVED);
+            }
+            // ⚠️ `replace` on {@code @s} again — the player IS this character until somebody says
+            // otherwise, and "otherwise" has to be here rather than a last step. See the same note in
+            // SkirtPhysicsScenario.
+            sc.server().getCommands().performPrefixedCommand(
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                    "es unmount @s body");
         });
     }
 
@@ -259,14 +309,29 @@ public class WorldPushScenario implements UIScenario {
                 // built at altitude on its own platform, so it needs no terrain and disturbs none:
                 // stone floor, soul sand on it, water above. Vanilla forms the column itself.
                 BlockPos base = player.blockPosition().atY(player.blockPosition().getY() + 20);
+                // ⚠️⚠️⚠️ Remembered, both of them, because "disturbs no terrain" is only true of the
+                // world BELOW — the platform and the ten blocks of water are still there after this
+                // scenario ends, twenty blocks over wherever the player was standing, and so is the
+                // player. The next scenario that stands the player up where they already are stands
+                // them up inside the column: measured, `es_skirt` ran its whole rig SWIMMING, which
+                // reads as a character of the wrong height whose skirt never stops moving.
+                java.util.Map<BlockPos, net.minecraft.world.level.block.state.BlockState> saved =
+                        new java.util.LinkedHashMap<>();
+                sc.put(COLUMN_SAVED, saved);
+                sc.put(COLUMN_BASE, base);
                 for (int x = -2; x <= 2; x++) {
                     for (int z = -2; z <= 2; z++) {
-                        level.setBlock(base.offset(x, -1, z), Blocks.STONE.defaultBlockState(), 3);
+                        BlockPos at = base.offset(x, -1, z);
+                        saved.put(at, level.getBlockState(at));
+                        level.setBlock(at, Blocks.STONE.defaultBlockState(), 3);
                     }
                 }
+                saved.put(base, level.getBlockState(base));
                 level.setBlock(base, Blocks.SOUL_SAND.defaultBlockState(), 3);
                 for (int y = 1; y <= 10; y++) {
-                    level.setBlock(base.above(y), Blocks.WATER.defaultBlockState(), 3);
+                    BlockPos at = base.above(y);
+                    saved.put(at, level.getBlockState(at));
+                    level.setBlock(at, Blocks.WATER.defaultBlockState(), 3);
                 }
                 player.getAbilities().flying = false;
                 player.onUpdateAbilities();

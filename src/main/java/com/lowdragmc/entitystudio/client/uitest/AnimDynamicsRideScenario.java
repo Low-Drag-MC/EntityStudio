@@ -97,6 +97,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(1200).step("author the fox", ctx ->
@@ -429,6 +430,14 @@ public class AnimDynamicsRideScenario implements UIScenario {
                 }
             });
         });
+
+        // ⚠️⚠️ The fox comes off, and from a teardown. `es mount @s` is a change to the PLAYER, who
+        // outlives this scenario — every later one that spawns a subject and waits for it to reach
+        // the client is then waiting in a world where the player is already wearing somebody.
+        s.teardownServer("take the fox off again", sc ->
+                sc.server().getCommands().performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s body"));
     }
 
     /**

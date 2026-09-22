@@ -40,6 +40,8 @@ public class FlightToggleScenario implements UIScenario {
 
     private static final String MOUNT = "control";
     private static final String HEIGHT = "es.flight.height";
+    /** What the plinth was built over, so teardown can take the plinth away again. */
+    private static final String PLINTH_SAVED = "es.flight.plinth_saved";
 
     /**
      * ⚠️ This one keeps the idle after its assertions, unlike the rest of the suite.
@@ -61,6 +63,7 @@ public class FlightToggleScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         s.settleMs(600)
                 .step("author the two prefabs: one that binds the toggle, one that does not", ctx -> {
@@ -191,9 +194,21 @@ public class FlightToggleScenario implements UIScenario {
                         net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                         player.blockPosition());
                 // a small plinth to step off, so "walked off" is unambiguous
+                //
+                // ⚠️⚠️⚠️ Saved, because this is built AT THE PLAYER'S FEET — `getHeightmapPos` returns
+                // the first free position above the ground, which is exactly where they are standing.
+                // Left behind it is a block in the floor at the spot every later scenario starts from:
+                // measured, es_player lost nine checks to it, every one of them a way of saying "the
+                // player did not move", because the player had been put back inside the stone.
+                java.util.Map<net.minecraft.core.BlockPos,
+                        net.minecraft.world.level.block.state.BlockState> saved =
+                        new java.util.LinkedHashMap<>();
+                sc.put(PLINTH_SAVED, saved);
                 for (int x = -1; x <= 1; x++) {
                     for (int z = -1; z <= 1; z++) {
-                        level.setBlock(ground.offset(x, 0, z),
+                        var at = ground.offset(x, 0, z);
+                        saved.put(at, level.getBlockState(at));
+                        level.setBlock(at,
                                 net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
                     }
                 }
@@ -255,6 +270,14 @@ public class FlightToggleScenario implements UIScenario {
             sc.server().getCommands().performPrefixedCommand(source, "es unmount @s " + MOUNT);
             sc.player().getAbilities().flying = false;
             sc.player().onUpdateAbilities();
+        });
+        s.teardownServer("take the plinth away again", sc -> {
+            java.util.Map<net.minecraft.core.BlockPos,
+                    net.minecraft.world.level.block.state.BlockState> saved = sc.get(PLINTH_SAVED);
+            if (saved != null) {
+                saved.forEach((at, was) -> sc.level().setBlock(at, was, 3));
+                sc.state().remove(PLINTH_SAVED);
+            }
         });
     }
 

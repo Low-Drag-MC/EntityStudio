@@ -90,7 +90,8 @@ public class SwimScenario implements UIScenario {
             var source = sc.player().createCommandSourceStack()
                     .withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);
-        }).waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
+        }).timeoutMs(20_000)
+                .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
                 .server("and hold on to which one it is", sc -> {
                     StudioEntity spawned = null;
                     double nearest = Double.MAX_VALUE;

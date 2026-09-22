@@ -95,6 +95,7 @@ public class IrisScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
         s.step("ask what this client is running", ctx -> {
             ctx.log("Iris installed = " + IrisCompat.isModInstalled()
                     + ", version = '" + IrisCompat.irisVersion() + "'");

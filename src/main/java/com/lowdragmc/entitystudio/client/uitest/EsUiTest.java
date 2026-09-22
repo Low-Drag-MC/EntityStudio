@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -887,6 +888,79 @@ public final class EsUiTest {
         return s.timeoutMs(20_000).waitUntil(
                 "the client's world holds no subject from anything that ran before",
                 ctx -> studioEntity(ctx) == null);
+    }
+
+    /**
+     * Puts the camera back on the player, in first person, when the scenario ends — however it ends.
+     *
+     * <p>⚠️⚠️⚠️ <b>The camera is process-wide state and neither of these is a small change to it.</b>
+     * Every scenario that wants to see the player's own body sets {@code THIRD_PERSON_BACK}, and the
+     * camera then sits several blocks BEHIND where the player is standing — a different position in
+     * the world, not just a different framing. A scenario that inherits it is aimed from somewhere it
+     * never asked to be: measured, {@code es_swim} lost three checks to this, because its camera was
+     * pulled out of the tub it is supposed to be submerged in, and "the frame was drawn with water
+     * fog" is false the moment the camera leaves the water.
+     *
+     * <p>⚠️⚠️⚠️ {@link ESCameraDriver#viewThrough} is the worse of the two, because what it leaves
+     * behind is not a setting but <b>somebody else's eyes</b> — and the entity it was pointed at is
+     * usually a subject the next scenario's {@code /es clear} then deletes. Measured: {@code es_camera}
+     * timed out one step after cutting to a subject, so the step that cuts back never ran, and two
+     * scenarios later {@code es_launch} photographed a screen of solid grass and spent twenty seconds
+     * waiting for a pig it could not see to land.
+     *
+     * <p>⚠️ A teardown rather than a last step, and that is the whole point of putting it here. The
+     * scenarios that do both of these already undo them at the end — but the end is exactly where an
+     * aborted scenario never reaches, and an abort is when the next one most needs the world to be as
+     * it found it.
+     */
+    public static ScenarioBuilder restoreCameraOnTeardown(ScenarioBuilder s) {
+        return s.teardown("put the camera back on the player, in first person", ctx -> {
+            ESCameraDriver.restoreView();
+            ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+        });
+    }
+
+    private static final String PLAYER_HOME = "es.uitest.player_home";
+
+    /**
+     * Records where the player is standing now, and puts them back there when the scenario ends —
+     * however it ends.
+     *
+     * <p>⚠️⚠️⚠️ <b>Where the player is standing is shared state, and most scenarios read it without
+     * knowing they do.</b> "Stand the player up", "put a subject five blocks in front of them",
+     * "spawn one" — all of those are relative to wherever the player happens to be, so a scenario
+     * that lifts them thirty blocks to look down at something hands the next one a world in which
+     * the floor is not where the floor is.
+     *
+     * <p>⭐⭐⭐ It cost days. {@code es_fx_player_world} lifts the camera thirty blocks and had no
+     * teardown at all; {@code es_launch} then stood the player up <i>where they already were</i>,
+     * put its pig in mid-air beside them, recorded <i>that</i> as "where the ground is", and spent
+     * thirty seconds waiting for a mount to hand back a body that was still falling. Four more
+     * scenarios behind it in the same shard never saw what they spawned. Every symptom of it — five
+     * scenarios red, a different five each run, nothing but timeouts — reads exactly like four
+     * clients fighting over one GPU, and it is not: it reproduces at {@code -PldTestJobs=1} with
+     * nothing else running, in sixty seconds, from
+     * {@code -PldTest=es_fx_player_world,es_launch}.
+     *
+     * <p>⚠️ Call it from {@code define}, before the scenario moves anybody. The recording is a server
+     * step, so it is ordered against the other server steps rather than racing them.
+     */
+    public static ScenarioBuilder restorePlayerOnTeardown(ScenarioBuilder s) {
+        s.server("remember where the player was standing", sc ->
+                sc.put(PLAYER_HOME, sc.player().position()));
+        return s.teardownServer("put the player back where this scenario found them", sc -> {
+            net.minecraft.world.phys.Vec3 home = sc.get(PLAYER_HOME);
+            if (home == null) {
+                return;
+            }
+            sc.player().connection.teleport(home.x, home.y, home.z,
+                    sc.player().getYRot(), sc.player().getXRot());
+            sc.player().setDeltaMovement(0, 0, 0);
+            // ⚠️ `state().remove`, never `put(key, null)` — the scratch map is a ConcurrentHashMap
+            // and throws on a null value, which would make this teardown the thing that failed to
+            // tear down. That exact mistake cost a run here.
+            sc.state().remove(PLAYER_HOME);
+        });
     }
 
     @Nullable

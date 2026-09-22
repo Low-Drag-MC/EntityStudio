@@ -140,6 +140,8 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String SHEATHE_KEY = "es.sword.sheathe.key";
     /** The stone the vanilla-interaction group clicks at, as a packed position. */
     private static final String TEST_BLOCK = "es.sword.vanilla_block";
+    /** The stone this scenario puts in the crosshair, so teardown can take it away after an abort. */
+    private static final String PLACED_BLOCK = "es.sword.placed_block";
     /** Whether the attack key is currently held, while a poll makes press edges. */
     private static final String ATTACK_DOWN = "es.sword.attack_down";
     /** Where the dodge was the last time a poll saw it, and where its section would have ended. */
@@ -154,6 +156,7 @@ public class SwordCharacterScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
         List<String> serverWindows = new CopyOnWriteArrayList<>();
         List<String> clientWindows = new CopyOnWriteArrayList<>();
         EsUiTest.openEditorWithProject(s);
@@ -1169,6 +1172,10 @@ public class SwordCharacterScenario implements UIScenario {
                 // eye height is 1.62, so the block one above the feet and one step ahead is exactly
                 // what the crosshair is on with pitch 0
                 BlockPos target = player.blockPosition().above().south();
+                // ⚠️ Remembered so teardown can take it away. The point of the group below is to
+                // BREAK it, so on a clean pass there is nothing left — but an abort anywhere in it
+                // leaves a stone block at head height one step from where every scenario starts.
+                sc.put(PLACED_BLOCK, target.immutable());
                 sc.player().level().setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
             });
             g.step("back behind the shoulder", ctx ->
@@ -1206,6 +1213,11 @@ public class SwordCharacterScenario implements UIScenario {
             sc.server().getCommands().performPrefixedCommand(source, "es unmount @s " + MOUNT);
             sc.server().getCommands().performPrefixedCommand(source, "es clear");
             sc.player().setGameMode(GameType.CREATIVE);
+            BlockPos placed = sc.get(PLACED_BLOCK);
+            if (placed != null) {
+                sc.level().setBlockAndUpdate(placed, Blocks.AIR.defaultBlockState());
+                sc.state().remove(PLACED_BLOCK);
+            }
         });
     }
 

@@ -110,6 +110,7 @@ public class RibbonPhysicsScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         // ⚠️ No reimportSources, and that is not an oversight: this subject has no source model. Its rig,
         // its mesh and its material are built from code, so this scenario also covers "a prefab whose
@@ -482,6 +483,18 @@ public class RibbonPhysicsScenario implements UIScenario {
                 return off < ctx.<Integer>get(CHAIN_ON) - 40;
             });
         });
+
+        // ⚠️⚠️ The ribbon comes off, and from a teardown. `es mount @s` is a change to the PLAYER, who
+        // outlives this scenario — every later one that spawns a subject and waits for it to reach the
+        // client is then waiting in a world where the player is already wearing somebody. The hit-box
+        // switch goes back for the same reason: it is a client-wide render setting, and the next
+        // scenario to count pixels would be counting this one's boxes.
+        s.teardown("put the hit boxes back", ctx ->
+                ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+        s.teardownServer("take the ribbon off again", sc ->
+                sc.server().getCommands().performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es unmount @s " + MOUNT));
     }
 
     /**

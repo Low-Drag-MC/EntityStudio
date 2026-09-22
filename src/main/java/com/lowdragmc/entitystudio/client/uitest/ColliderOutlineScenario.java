@@ -78,6 +78,7 @@ public class ColliderOutlineScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(1200).step("author a body carrying a capsule collider", ctx ->

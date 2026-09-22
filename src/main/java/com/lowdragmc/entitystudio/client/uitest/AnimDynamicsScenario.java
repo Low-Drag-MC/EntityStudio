@@ -87,6 +87,7 @@ public class AnimDynamicsScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(1200).step("author the fox: a blend space, a blueprint with a physics bone in it,"

@@ -49,6 +49,38 @@ public class CharacterScenario implements UIScenario {
     private static final String MOUNT = "body";
 
     private static final String BUILT = "es.character_built";
+    /** Every block this scenario overwrote, as it was, so teardown can fill the shaft back in. */
+    private static final String WORLD_SAVED = "es.character.world_saved";
+
+    /**
+     * Records {@code at} as it is now, once, so {@link #restoreWorld} can put it back.
+     *
+     * <p>⚠️⚠️⚠️ The climbing group does not only ADD a vine shaft — it then clears a five by
+     * twenty-five by five box to air to get rid of it again, and twelve of those twenty-five are
+     * BELOW the player. That is a pit in the floor at the spot the next scenario starts from, and it
+     * is left there. Every scenario in a shard shares one world.
+     */
+    private static void remember(com.lowdragmc.lowdraglib2.uitest.ServerContext sc,
+                                 net.minecraft.core.BlockPos at) {
+        java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState>
+                saved = sc.get(WORLD_SAVED);
+        if (saved == null) {
+            saved = new java.util.LinkedHashMap<>();
+            sc.put(WORLD_SAVED, saved);
+        }
+        saved.putIfAbsent(at.immutable(), sc.level().getBlockState(at));
+    }
+
+    /** Puts back everything {@link #remember} was called for. Idempotent, and safe with nothing saved. */
+    private static void restoreWorld(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+        java.util.Map<net.minecraft.core.BlockPos, net.minecraft.world.level.block.state.BlockState>
+                saved = sc.get(WORLD_SAVED);
+        if (saved == null) {
+            return;
+        }
+        saved.forEach((at, was) -> sc.level().setBlock(at, was, 3));
+        sc.state().remove(WORLD_SAVED);
+    }
     private static final String START_XZ = "es.character_start_xz";
     private static final String PLAYER_START = "es.character_player_start";
     private static final String BEFORE_ATTACK = "es.character.before_attack";
@@ -91,6 +123,7 @@ public class CharacterScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
         // what the server's montage player reports opening, written by its listener and read here.
         // ⚠️ Every name, not the last: a notify that opens after the damage window but before the
         // poll would otherwise overwrite it and read as "never opened"
@@ -798,6 +831,8 @@ public class CharacterScenario implements UIScenario {
                 for (int y = 0; y < 8; y++) {
                     for (int x = -1; x <= 1; x++) {
                         var at = base.offset(x, y, 0);
+                        remember(sc, at.north());
+                        remember(sc, at);
                         level.setBlock(at.north(), net.minecraft.world.level.block.Blocks.STONE
                                 .defaultBlockState(), 2);
                         // ⚠️ Vines rather than ladders, and that is not decoration either: a ladder
@@ -876,6 +911,7 @@ public class CharacterScenario implements UIScenario {
                 for (int y = -12; y <= 12; y++) {
                     for (int x = -2; x <= 2; x++) {
                         for (int z = -2; z <= 2; z++) {
+                            remember(sc, base.offset(x, y, z));
                             level.setBlock(base.offset(x, y, z),
                                     net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
                                     2);
@@ -945,6 +981,7 @@ public class CharacterScenario implements UIScenario {
             sc.server().getCommands().performPrefixedCommand(source, "es unmount @s " + MOUNT);
             sc.server().getCommands().performPrefixedCommand(source, "es clear");
             sc.player().setGameMode(GameType.CREATIVE);
+            restoreWorld(sc);
         });
     }
 

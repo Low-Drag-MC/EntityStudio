@@ -383,6 +383,7 @@ public class DeformVerifyScenario implements UIScenario {
                             + sc.get(EsFixtures.SUBJECT_PREFAB) + " \"" + sc.get(EsFixtures.LOCOMOTION_ABP) + "\"");
                     sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
                 })
+                .timeoutMs(20_000)
                 .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
                 .settleMs(1200);
 

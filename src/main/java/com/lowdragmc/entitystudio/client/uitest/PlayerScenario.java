@@ -78,6 +78,7 @@ public class PlayerScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         s.settleMs(600).step("author the prefab that drives a player", ctx ->
                         ctx.log("prefab " + ctx.put(EsFixtures.PLAYER_PREFAB,

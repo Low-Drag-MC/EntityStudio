@@ -95,6 +95,7 @@ public class CameraScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         s.settleMs(600).step("author two camera prefabs, near and far", ctx -> {
             ctx.put(NEAR_PREFAB, EsFixtures.createCameraPrefab("CamNear", c -> {

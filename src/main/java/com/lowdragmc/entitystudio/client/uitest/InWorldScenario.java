@@ -45,6 +45,7 @@ public class InWorldScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(1200).step("author the locomotion blueprint", ctx ->
@@ -76,7 +77,8 @@ public class InWorldScenario implements UIScenario {
             sc.server().getCommands().performPrefixedCommand(source,
                     "es spawn " + prefab + " \"" + blueprint + "\"");
             sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
-        }).waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
+        }).timeoutMs(20_000)
+                .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
 
         frameSubject(s);
 

@@ -80,6 +80,10 @@ public class LaunchScenario implements UIScenario {
     private static final String PREFAB_FLAT = "es.launch.prefab_flat";
     private static final String PIG = "es.launch.pig";
     private static final String GROUND_Y = "es.launch.ground_y";
+    /** Rolling state for the "has it stopped falling" wait: last tick read, height then, runs equal. */
+    private static final String SETTLING_TICK = "es.launch.settling_tick";
+    private static final String SETTLING_Y = "es.launch.settling_y";
+    private static final String SETTLING_COUNT = "es.launch.settling_count";
     private static final String PEAK = "es.launch.peak";
     private static final String FLIGHT = "es.launch.flight";
     private static final String SAMPLES = "es.launch.samples";
@@ -234,6 +238,47 @@ public class LaunchScenario implements UIScenario {
                 ctx.log("driven=" + driven);
                 return pig != null && !driven;
             });
+            // ⚠️⚠️ Landing is WAITED for, and the height is asserted after. Releasing the body is
+            // not the same event as reaching the floor — the mount lets go at the top of the fall
+            // and vanilla gravity does the rest, so how much of that fall has happened by the time
+            // the next step runs is a question about how many frames went by, and this suite runs
+            // four clients on one GPU. Asserting straight after the release read 2.4 blocks up on a
+            // loaded machine and 0.0 on an idle one, from the same build.
+            //
+            // ⚠️ Waiting for `onGround` is not waiting for the thing being asserted: a pig that came
+            // down somewhere else entirely — off the flat bit, into a hole, still held up by a mover
+            // that never let go — is on the ground too, and every one of those still fails below.
+            //
+            // ⚠️⚠️ Asked of the SERVER's copy, and asked as "its height stopped changing" rather than
+            // `onGround`. The client only lerps a non-player entity between the positions it is sent
+            // and never runs the collision step that sets that flag, so the client's pig can stand on
+            // the floor for ever with `onGround` false — and a pig with no AI does not obviously set
+            // it on the server either. Height is the thing this step actually means.
+            //
+            // ⚠️ Sampled once per SERVER TICK, not once per poll. Polling runs a frame at a time and a
+            // frame is shorter than a tick, so two polls inside one tick read the same height and a
+            // pig in mid-air would look settled.
+            g.timeoutMs(20_000).waitUntilServer("wait for it to finish falling", sc -> {
+                Integer id = sc.get(PIG);
+                var pig = id == null ? null : sc.level().getEntity(id);
+                if (pig == null) {
+                    return false;
+                }
+                long tick = sc.level().getGameTime();
+                Long lastTick = sc.get(SETTLING_TICK);
+                if (lastTick != null && lastTick == tick) {
+                    return false;   // same tick as the last reading; nothing new to compare
+                }
+                Double was = sc.get(SETTLING_Y);
+                double now = pig.getY();
+                int stable = was != null && Math.abs(now - was) < 1.0E-4
+                        ? (sc.<Integer>get(SETTLING_COUNT) == null ? 1 : sc.<Integer>get(SETTLING_COUNT) + 1)
+                        : 0;
+                sc.put(SETTLING_TICK, tick);
+                sc.put(SETTLING_Y, now);
+                sc.put(SETTLING_COUNT, stable);
+                return stable >= 3;
+            });
             g.check("and it is back on the ground", ctx -> {
                 Entity pig = pig(ctx);
                 double above = pig == null ? 99 : pig.getY() - ctx.<Double>get(GROUND_Y);
@@ -333,6 +378,26 @@ public class LaunchScenario implements UIScenario {
                 ctx.log("peak y = " + peak + ", " + near + " of " + flight.size()
                         + " samples within " + NEAR + " of it");
             });
+        });
+
+        // ⚠️⚠️⚠️ <b>The pig has to go, and it has to go from a teardown rather than a last step.</b>
+        // This is the one scenario that puts a VANILLA entity in the world, and it leaves it five
+        // blocks in front of the player wearing whatever the run last mounted on it. The next
+        // scenario to look for a pig finds it by type and distance, not by an id it spawned, so it
+        // picks up this one: measured, an aborted run here took `es_mount` down with it on
+        // "it carries no EntityStudio content", and then four more scenarios behind that.
+        //
+        // A last step would not do it. Everything above can abort — that is the case this exists for
+        // — and the abort path skips the rest of the queue but always runs teardown.
+        s.teardownServer("take the pig away again", sc -> {
+            Integer id = sc.get(PIG);
+            if (id == null) {
+                return;
+            }
+            var pig = sc.level().getEntity(id);
+            if (pig != null) {
+                pig.discard();
+            }
         });
     }
 

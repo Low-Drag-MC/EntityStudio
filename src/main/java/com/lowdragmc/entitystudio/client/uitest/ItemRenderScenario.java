@@ -76,6 +76,7 @@ public class ItemRenderScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
         // ⚠️ Before the editor opens, not after. Single-player stops ticking its server behind a
         // screen, so an inventory written while the editor is up would not reach the client — and
         // the editor section below is precisely about what the CLIENT's player is holding.

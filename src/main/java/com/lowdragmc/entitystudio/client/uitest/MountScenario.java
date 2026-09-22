@@ -56,6 +56,12 @@ public class MountScenario implements UIScenario {
                     sc.server().getCommands().performPrefixedCommand(source,
                             "summon minecraft:pig ~ ~ ~ {NoAI:1b,Silent:1b,NoGravity:0b}");
                 })
+                // ⚠️ Twenty seconds, which is what every other reading of "the thing I just spawned
+                // is on the client" in this package already asks for. Left on the five-second
+                // default this is the tightest wait in the suite for the slowest thing in it — a
+                // spawn has to reach the server, tick, and come back through the entity tracker —
+                // and it is the one that goes red first when four clients share a machine.
+                .timeoutMs(20_000)
                 .waitUntil("the pig reaches the client", ctx -> pig(ctx) != null)
                 .settleMs(400);
         framePig(s);
@@ -129,6 +135,20 @@ public class MountScenario implements UIScenario {
                 .check("and no tree is left behind", ctx ->
                         ESEntityRuntime.of(pig(ctx)) == null))
                 .screenshot("71_pig_unmounted");
+
+        // ⚠️⚠️ Both pigs go, including the one forty blocks away that nothing on screen ever showed.
+        // This scenario finds its subject by TYPE AND DISTANCE rather than by an id it kept, which is
+        // what lets it go through the real command — and is also what makes a stray pig from an
+        // earlier scenario indistinguishable from its own. Leaving one behind hands the next run of
+        // that same lookup somebody else's animal.
+        //
+        // ⚠️ A blanket selector rather than two ids, because both were summoned by command and
+        // neither id was ever read back. Scenarios in a shard run one after another in one world, so
+        // there is no pig here that is not this scenario's to remove.
+        s.teardownServer("take the pigs away again", sc ->
+                sc.server().getCommands().performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "kill @e[type=minecraft:pig]"));
     }
 
     /**

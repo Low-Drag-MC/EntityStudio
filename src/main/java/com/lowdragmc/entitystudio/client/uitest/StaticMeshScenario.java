@@ -177,7 +177,8 @@ public class StaticMeshScenario implements UIScenario {
             var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);
             sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
-        }).waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
+        }).timeoutMs(20_000)
+                .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
                 .settleMs(600);
 
         s.step("start counting from here", ctx -> RenderPaths.resetTotals())
@@ -293,6 +294,7 @@ public class StaticMeshScenario implements UIScenario {
                 .server("spawn it", sc -> sc.server().getCommands().performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es spawn " + sc.get(EsFixtures.GLASS_PROP_PREFAB)))
+                .timeoutMs(20_000)
                 .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
                 .settleMs(800);
 
