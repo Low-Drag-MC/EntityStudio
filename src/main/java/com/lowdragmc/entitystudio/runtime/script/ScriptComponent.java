@@ -395,8 +395,10 @@ public class ScriptComponent extends ESComponent
     /** The script's exposed variables, in blackboard order. */
     static List<VariableDeclarationModelBase> exposedVariables(EsScriptRunner runner) {
         List<VariableDeclarationModelBase> exposed = new ArrayList<>();
+        // ⚠️ The model's list is sparse — a deleted variable leaves a null so the indices the nodes
+        // hold stay put. Without the guard, deleting one crashed this on the next Inspector rebuild.
         for (VariableDeclarationModelBase declaration : runner.graph().graphModel.getGraphVariableModels()) {
-            if (declaration.getScope() == VariableScope.EXPOSED) {
+            if (declaration != null && declaration.getScope() == VariableScope.EXPOSED) {
                 exposed.add(declaration);
             }
         }

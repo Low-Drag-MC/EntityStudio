@@ -165,9 +165,26 @@ public class AnimationBlueprint {
      *
      * <p>Read live off the Event Graph's model rather than copied: the blackboard panel edits it
      * directly, and a snapshot here would be the second table this change exists to remove.
+     *
+     * <p>⚠️⚠️⚠️ <b>The model's list is SPARSE — deleting a variable leaves a null in it</b>, because
+     * the nodes that read a variable hold its index and those indices have to stay put. LDLib2's own
+     * callers all say so in the only way a contract like this ever gets said: every one of them
+     * filters. Iterating it straight crashed the editor on the tick after a delete, in the autosave
+     * — {@code ExposedVariables.write} asking a hole for its scope.
+     *
+     * <p>⚠️ So this is the one place that filters, rather than thirteen call sites each remembering
+     * to. Nothing downstream indexes into what comes back; the compiler, the resource writer and the
+     * outliner all walk it.
      */
     public List<VariableDeclarationModelBase> variables() {
-        return eventGraph.graphModel.getGraphVariableModels();
+        List<VariableDeclarationModelBase> live = eventGraph.graphModel.getGraphVariableModels();
+        List<VariableDeclarationModelBase> present = new ArrayList<>(live.size());
+        for (VariableDeclarationModelBase variable : live) {
+            if (variable != null) {
+                present.add(variable);
+            }
+        }
+        return Collections.unmodifiableList(present);
     }
 
     // ---- animation layers
@@ -441,14 +458,16 @@ public class AnimationBlueprint {
     /**
      * Appends a variable with a unique auto-generated name; returns it for immediate inspection.
      *
-     * <p>{@link VariableScope#EXPOSED} by default, which is what makes it settable from outside the
-     * graph — the whole point of a reusable blueprint. An author narrows it to
-     * {@link VariableScope#LOCAL} in the blackboard when a variable is the graph's own business.
+     * <p>⚠️⚠️ {@link VariableScope#LOCAL} by default, as Unreal's blueprint variables are: a variable
+     * is the graph's own business until an author says otherwise, and widening it to
+     * {@link VariableScope#EXPOSED} in the blackboard is what puts an override row on every component
+     * that carries this blueprint. It defaulted to EXPOSED and that made the scope mean nothing —
+     * nothing was ever local, so the Inspector offered a row for every working part of the graph.
      */
     @Nullable
     public VariableDeclarationModelBase addVariable(TypeHandle type) {
         return eventGraph.graphModel.createGraphVariableDeclaration(type,
-                uniqueName(DEFAULT_VARIABLE_NAME), ModifierFlags.NONE, VariableScope.EXPOSED,
+                uniqueName(DEFAULT_VARIABLE_NAME), ModifierFlags.NONE, VariableScope.LOCAL,
                 null, Integer.MAX_VALUE, null, null, null);
     }
 
@@ -632,8 +651,12 @@ public class AnimationBlueprint {
                 defaults[c] = tag.contains(key) ? tag.getFloat(key)
                         : tag.getFloat(c == 1 ? "defaultY" : "defaultZ");
             }
+            // ⚠️ LOCAL, the same as a variable declared today. Giving migrated ones EXPOSED instead
+            // would be the second rule that depends on when a file was written, and the first one —
+            // the replicate default — is being removed for exactly that: two blueprints side by side
+            // in one editor behaving differently, with nothing on screen to say why.
             var declaration = eventGraph.graphModel.createGraphVariableDeclaration(handle, name,
-                    ModifierFlags.NONE, VariableScope.EXPOSED, null, Integer.MAX_VALUE,
+                    ModifierFlags.NONE, VariableScope.LOCAL, null, Integer.MAX_VALUE,
                     null, null, null);
             if (declaration != null) {
                 com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
