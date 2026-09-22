@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -38,6 +39,14 @@ public final class ParameterTable {
     private final int[] offsets;
     /** Reference-lane index of each variable; parallel to {@link #names}. -1 for a number. */
     private final int[] refOffsets;
+    /**
+     * What each reference variable was declared pointing at; parallel to {@link #names}.
+     *
+     * <p>An asset variable's default, the same way {@link #defaults} holds a float's. Null for a
+     * number and for a reference nobody gave one — the runtime-only kinds ({@code Entity},
+     * {@code Level}) are always that.
+     */
+    private final String[] referenceDefaults;
     private final int slotCount;
     private final int refCount;
     private final Map<String, Integer> slotByName;
@@ -50,12 +59,27 @@ public final class ParameterTable {
      *                 after it onto the wrong parameter.
      */
     public ParameterTable(String[] names, VarType[] types, float[] defaults) {
+        this(names, types, defaults, null);
+    }
+
+    /**
+     * @param referenceDefaults one entry per <b>variable</b> (not per slot), holding the library
+     *                          path an asset variable was declared with and {@code null} everywhere
+     *                          else. May be {@code null} for a table with no such defaults.
+     */
+    public ParameterTable(String[] names, VarType[] types, float[] defaults,
+                          String @Nullable [] referenceDefaults) {
         if (names.length != types.length) {
             throw new IllegalArgumentException("parameter table arrays must have equal length");
         }
         this.names = names.clone();
         this.types = types.clone();
         this.defaults = defaults.clone();
+        this.referenceDefaults = new String[names.length];
+        if (referenceDefaults != null) {
+            System.arraycopy(referenceDefaults, 0, this.referenceDefaults, 0,
+                    Math.min(referenceDefaults.length, this.referenceDefaults.length));
+        }
         this.offsets = new int[names.length];
         this.refOffsets = new int[names.length];
         this.slotByName = new HashMap<>(names.length * 2);
@@ -150,6 +174,23 @@ public final class ParameterTable {
     public int refIndexOf(String name) {
         int index = indexOf(name);
         return index < 0 ? -1 : refOffsets[index];
+    }
+
+    /**
+     * The asset a reference lane was declared pointing at, or {@code null}.
+     *
+     * <p>Indexed by <b>lane</b>, not by variable, because that is what seeds a new instance — see
+     * {@code AnimGraphInstance}, which writes these into its reference lane at construction so a
+     * Clip variable's default is in place before the first update.
+     */
+    @Nullable
+    public String refDefault(int refIndex) {
+        for (int i = 0; i < refOffsets.length; i++) {
+            if (refOffsets[i] == refIndex) {
+                return referenceDefaults[i];
+            }
+        }
+        return null;
     }
 
     /** Default of one slot of the running block, by slot rather than by variable. */

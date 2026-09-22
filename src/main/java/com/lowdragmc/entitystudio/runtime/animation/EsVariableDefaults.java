@@ -32,6 +32,21 @@ public final class EsVariableDefaults {
      * consider to {@code requiresInitialization} — reads as the type's own defaults rather than as
      * zeros, so a type whose X starts at 1 keeps that promise.
      */
+    /**
+     * The asset a reference variable was declared pointing at, or {@code null}.
+     *
+     * <p>⚠️ The same initialization constant {@link #read} reads a number out of — the blackboard's
+     * type handle gives an asset variable a library picker, and the picker writes the path there.
+     * A runtime-only reference ({@code Entity}, {@code Level}) has nothing in it, which is the
+     * {@code null} case rather than a failure.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static String readReference(VariableDeclarationModelBase declaration) {
+        Constant initial = declaration.getInitializationModel();
+        Object value = initial == null ? null : initial.getValue();
+        return value instanceof String ref && !ref.isEmpty() ? ref : null;
+    }
+
     public static float[] read(VariableDeclarationModelBase declaration, VarType type) {
         if (type.isReference()) {
             return new float[0];

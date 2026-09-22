@@ -163,9 +163,17 @@ public final class AnimGraphFrontend {
                 com.lowdragmc.entitystudio.core.animgraph.ir.VarType type =
                         com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint
                                 .typeOf(variable);
-                variables.add(new IRVariable(variable.getName(), type,
-                        com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
-                                .read(variable, type)));
+                // ⚠️ A reference's default is an asset PATH, not a number — the blackboard's own
+                // picker writes it into the same initialization constant a float default lives in,
+                // and it has to travel or the variable arrives in the running graph pointing at
+                // nothing. See IRVariable.
+                variables.add(type.isReference()
+                        ? IRVariable.reference(variable.getName(), type,
+                                com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
+                                        .readReference(variable))
+                        : new IRVariable(variable.getName(), type,
+                                com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
+                                        .read(variable, type)));
             }
         }
         // root motion mode is blueprint-level, exactly like the variable table: only the Main Anim

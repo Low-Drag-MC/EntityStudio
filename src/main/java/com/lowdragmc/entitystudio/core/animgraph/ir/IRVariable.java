@@ -9,17 +9,34 @@ package com.lowdragmc.entitystudio.core.animgraph.ir;
  * a vector has. Scalars carry a one-element array (bool = 0/1).
  *
  * <p>A {@link VarType#isReference() reference} variable carries no numbers at all — its array is
- * empty. Nothing declares its value here either: a reference is filled in at runtime by whatever
- * decides which object this graph is about.
+ * empty. What it may carry is {@code referenceDefault}: the library path of the asset the author
+ * picked in the blackboard.
+ *
+ * <p>⚠️⚠️⚠️ <b>It did not, and that made an asset variable useless.</b> The rule here used to be
+ * "nothing declares a reference's value; it is filled in at runtime by whatever decides which
+ * object this graph is about" — which is true of {@code MovementView}, {@code Entity} and
+ * {@code Level}, the only references that existed when it was written. An asset reference is the
+ * opposite kind: the author picks it, in the same panel they pick a float default in, and it has to
+ * survive into the running graph like any other default. Without this an author set a Clip variable,
+ * wired it into a Sequence Player's pin, and got the bind pose — the lane was simply never written.
+ * {@code null} keeps the old meaning for the runtime-only kinds.
  */
-public record IRVariable(String name, VarType type, float[] defaults) {
+public record IRVariable(String name, VarType type, float[] defaults,
+                         @org.jetbrains.annotations.Nullable String referenceDefault) {
 
     public IRVariable {
         if (defaults.length != type.width()) {
             throw new IllegalArgumentException(
                     name + ": " + type + " needs " + type.width() + " defaults, got " + defaults.length);
         }
+        if (referenceDefault != null && !type.isReference()) {
+            throw new IllegalArgumentException(name + ": " + type + " is not a reference type");
+        }
         defaults = defaults.clone();
+    }
+
+    public IRVariable(String name, VarType type, float[] defaults) {
+        this(name, type, defaults, null);
     }
 
     /** Scalar-shaped declaration; a vector built this way starts at the origin. */
@@ -27,12 +44,19 @@ public record IRVariable(String name, VarType type, float[] defaults) {
         this(name, type, spread(type, defaultValue));
     }
 
-    /** A reference declaration: no numbers. */
+    /** A reference declaration pointing at nothing until something says otherwise. */
     public static IRVariable reference(String name, VarType type) {
+        return reference(name, type, null);
+    }
+
+    /** A reference declaration with the asset the author picked, by library path. */
+    public static IRVariable reference(String name, VarType type,
+                                       @org.jetbrains.annotations.Nullable String assetRef) {
         if (!type.isReference()) {
             throw new IllegalArgumentException(name + ": " + type + " is not a reference type");
         }
-        return new IRVariable(name, type, new float[0]);
+        return new IRVariable(name, type, new float[0],
+                assetRef == null || assetRef.isEmpty() ? null : assetRef);
     }
 
     private static float[] spread(VarType type, float value) {
@@ -69,16 +93,19 @@ public record IRVariable(String name, VarType type, float[] defaults) {
         return other instanceof IRVariable variable
                 && name.equals(variable.name)
                 && type.equals(variable.type)
-                && java.util.Arrays.equals(defaults, variable.defaults);
+                && java.util.Arrays.equals(defaults, variable.defaults)
+                && java.util.Objects.equals(referenceDefault, variable.referenceDefault);
     }
 
     @Override
     public int hashCode() {
-        return 31 * (31 * name.hashCode() + type.hashCode()) + java.util.Arrays.hashCode(defaults);
+        return 31 * (31 * (31 * name.hashCode() + type.hashCode())
+                + java.util.Arrays.hashCode(defaults)) + java.util.Objects.hashCode(referenceDefault);
     }
 
     @Override
     public String toString() {
-        return "IRVariable[" + name + ":" + type + "=" + java.util.Arrays.toString(defaults) + "]";
+        return "IRVariable[" + name + ":" + type + "="
+                + (referenceDefault != null ? referenceDefault : java.util.Arrays.toString(defaults)) + "]";
     }
 }

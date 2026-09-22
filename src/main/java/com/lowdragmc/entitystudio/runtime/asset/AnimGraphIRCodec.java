@@ -92,6 +92,11 @@ public final class AnimGraphIRCodec {
             if (variable.type().width() == 0) {
                 varTag.putInt("width", 0);
             }
+            // The asset an author picked for a reference variable. Written only when there is one,
+            // so a blueprint with no asset variables still bakes to a byte-identical ir segment.
+            if (variable.referenceDefault() != null) {
+                varTag.putString("ref", variable.referenceDefault());
+            }
             variables.add(varTag);
         }
         tag.put("variables", variables);
@@ -154,7 +159,9 @@ public final class AnimGraphIRCodec {
             for (int c = 0; c < defaults.length; c++) {
                 defaults[c] = varTag.getFloat(c == 0 ? "default" : "default" + c);
             }
-            variables.add(new IRVariable(varTag.getString("name"), type, defaults));
+            variables.add(varTag.contains("ref", Tag.TAG_STRING)
+                    ? IRVariable.reference(varTag.getString("name"), type, varTag.getString("ref"))
+                    : new IRVariable(varTag.getString("name"), type, defaults));
         }
 
         ListTag layersTag = tag.getList("layers", Tag.TAG_COMPOUND);

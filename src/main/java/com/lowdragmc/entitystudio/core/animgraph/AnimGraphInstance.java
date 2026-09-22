@@ -175,6 +175,12 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             params[slot] = table.slotDefault(slot);
         }
         this.refs = table.refCount() == 0 ? EMPTY_REFS : new Object[table.refCount()];
+        // ⚠️ Seeded, exactly like the float block above. An asset variable's default is authored in
+        // the blackboard beside every other default, and a lane that started empty meant a Clip
+        // variable wired into a Sequence Player's pin posed nothing until somebody wrote it by hand.
+        for (int lane = 0; lane < refs.length; lane++) {
+            refs[lane] = table.refDefault(lane);
+        }
         this.curveCount = binding.curveCount();
         this.curveNames = new String[curveCount];
         for (int i = 0; i < curveCount; i++) {
