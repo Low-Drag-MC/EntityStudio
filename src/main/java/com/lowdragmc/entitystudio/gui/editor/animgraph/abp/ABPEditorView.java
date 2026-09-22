@@ -560,10 +560,19 @@ public class ABPEditorView extends View {
         inspectDocument(IConfigurable.create(group -> {
             for (VariableDeclarationModelBase variable : blueprint.variables()) {
                 VarType type = AnimationBlueprint.typeOf(variable);
-                // ⚠️ Numeric variables only. These rows drive the live instance's FLOAT BLOCK by
-                // slot, and a reference variable has no slot in it — what it points at is put there
-                // by whoever owns the object, not typed in here.
+                // ⚠️⚠️ An ASSET reference gets a row too, and skipping it was a real hole: a Clip
+                // variable drives a Sequence Player's pin now, so it decides what the preview plays
+                // — and this panel is where an author tries values out. The runtime-only kinds
+                // ({@code Entity}, {@code Level}) still get none: nothing here could name one.
                 if (type.isReference()) {
+                    var kind = com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles
+                            .kindOf(variable.getDataTypeHandle());
+                    if (kind != null) {
+                        group.addConfigurator(com.lowdragmc.entitystudio.runtime.prefab
+                                .InspectorFields.assetRef(variable.getName(), kind,
+                                        () -> liveReference(variable),
+                                        ref -> setLiveReference(variable, ref)));
+                    }
                     continue;
                 }
                 VarTypeRows.build(group, variable.getName(), type,
@@ -603,6 +612,35 @@ public class ABPEditorView extends View {
             return declaredDefault(variable, component);
         }
         return instance.getParam(params.slotOf(index) + component);
+    }
+
+    /**
+     * What the live preview's reference lane holds for this variable, falling back to what the
+     * blackboard declared while no instance exists — the same arrangement the numeric rows use.
+     */
+    private String liveReference(VariableDeclarationModelBase variable) {
+        var driver = preview.driver();
+        var instance = driver == null ? null : driver.instance();
+        String declared = com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults
+                .readReference(variable);
+        if (instance == null) {
+            return declared == null ? "" : declared;
+        }
+        int lane = instance.refIndex(variable.getName());
+        Object live = lane < 0 ? null : instance.getRef(lane);
+        return live instanceof String ref ? ref : declared == null ? "" : declared;
+    }
+
+    private void setLiveReference(VariableDeclarationModelBase variable, String ref) {
+        var driver = preview.driver();
+        var instance = driver == null ? null : driver.instance();
+        if (instance == null) {
+            return;
+        }
+        int lane = instance.refIndex(variable.getName());
+        if (lane >= 0) {
+            instance.setRef(lane, ref == null || ref.isEmpty() ? null : ref);
+        }
     }
 
     private static float declaredDefault(VariableDeclarationModelBase variable, int component) {
