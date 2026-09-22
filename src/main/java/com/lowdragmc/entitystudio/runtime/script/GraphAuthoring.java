@@ -68,7 +68,24 @@ public final class GraphAuthoring {
             if (constant == null) {
                 throw new IllegalStateException("No constant for option " + optionId);
             }
-            constant.setValue(value);
+            // ⚠️⚠️ A setting an author may promote to a pin stores its value wrapped — the value AND
+            // the mode — so writing a bare one here stores something the option's codec cannot
+            // encode, and the setting is gone on the next load. This is the authoring entry point
+            // every fixture, example and test writes through, so the shape is honoured once, here.
+            //
+            // ⚠️ Asked of the DEFAULT rather than of the current value: the default is what the node
+            // declared and never changes, while the current value is whatever was written last — so
+            // reading it would make "is this pinnable" depend on whether anyone had written to it
+            // correctly before.
+            if (constant.getDefaultValue() instanceof PinnableValue<?> declared
+                    && !(value instanceof PinnableValue<?>)) {
+                Object current = constant.tryGetValue(Object.class).result().orElse(null);
+                // the mode is carried over: writing a value must not silently unpin a setting
+                boolean pinned = current instanceof PinnableValue<?> held ? held.pin() : declared.pin();
+                constant.setValue(new PinnableValue<>(pinned, value));
+            } else {
+                constant.setValue(value);
+            }
             node.defineNode();
             return;
         }

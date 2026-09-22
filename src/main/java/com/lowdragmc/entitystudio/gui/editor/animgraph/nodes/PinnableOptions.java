@@ -1,125 +1,184 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import com.mojang.serialization.Codec;
 import net.minecraft.network.chat.Component;
 
+import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
 /**
- * <b>An option an author may promote to an input pin</b> — Unreal's {@code Pin} dropdown in an anim
- * node's Details (design doc 39 §8).
+ * <b>Declares a node setting an author may promote to an input pin</b> — Unreal's {@code Pin}
+ * switch on an anim node property (design doc 39 §8).
  *
- * <h2>The rule this implements</h2>
- * Every anim node setting lives in the Inspector. A setting that is <i>worth</i> driving from the
- * graph carries a <b>Pin</b> switch beside it; turning it on gives the node an input port of that
- * setting's own type, and the setting's row goes away because the port has taken over. An unwired
- * port still shows its value — LDLib2 draws an unconnected input's default on the node, which is
- * exactly how Unreal's pinned Sequence and Play Rate Basis read.
+ * <h2>One option, one row</h2>
+ * A pinnable setting is a single {@code addOption} whose value is a {@link PinnableValue} and whose
+ * editor is the setting's ordinary row with a toggle on the end of it — {@code Clip [picker] [•]}.
+ * It is deliberately <b>not</b> a second option: two options meant two Details rows, two things to
+ * keep in step, and a stray checkbox on the node header.
  *
- * <p>⚠️⚠️ <b>The pin flag is an option like any other, and that is what makes it survive.</b> It is
- * stored beside the value under {@code <id>$pin} and declared {@code withoutConfigurator} — persisted
- * and undoable through the same path as everything else on the node, with no row of its own. A flag
- * kept anywhere else would be a second table to keep in step with the graph, which is the mistake
- * the framework blackboard was retired for.
+ * <h2>Where the value can be typed</h2>
+ * Not pinned, the Details row is the editor. Pinned, the node grows an input port of the setting's
+ * own type and <i>that</i> is the editor — an unwired port draws its own value, which is how
+ * Unreal's pinned Sequence and Play Rate Basis read — so the row's editor is hidden while the
+ * toggle stays, because two places to set one thing is the confusion this exists to remove.
  *
- * <p>⚠️⚠️⚠️ <b>The value option is NOT removed when the setting is pinned.</b> It stays, holding the
- * last value the author typed, and it is what the port's default is seeded from — so turning Pin off
- * again returns the setting rather than resetting it, and a graph saved with a pinned-but-unwired
- * port still compiles to the same thing it did before. Deleting the option on pin would make the two
- * states lossy in one direction only, which is the kind of asymmetry nobody discovers until they
- * have lost a value.
+ * <p>⚠️⚠️ <b>Inspector only, always.</b> Every anim node setting belongs in the Details panel; the
+ * node header is for pins. {@code showInInspectorOnly()} is applied here so no node that uses this
+ * can forget it, which is exactly how a stray Pin checkbox ended up on the Sequence Player's header.
  */
 public final class PinnableOptions {
+
+    /** Id prefix of the toggle element, so a test can press the one belonging to a given setting. */
+    public static final String TOGGLE_ID = "es_node_pin_";
 
     private PinnableOptions() {
     }
 
-    /** The option id the pin flag for {@code optionId} is stored under. */
-    public static String pinId(String optionId) {
-        return optionId + "$pin";
-    }
-
     /**
-     * Declares the pin flag beside a promotable option. Call it right after the option itself.
+     * Declares a pinnable setting.
      *
-     * <p>⚠️ {@code withoutConfigurator}: the switch is drawn beside the value by
-     * {@link #withPin}, not as a row of its own — a bare "Clip$pin" checkbox in the Details would
-     * be a second control for the same idea, in a different place, named after a field.
+     * @param valueHandle the setting's own type — also the type the port takes when it is pinned
+     * @param displayName the Details row's label; the inspector overwrites whatever label the
+     *                    editor gave itself with this, so a blank one erases the row's name
+     * @param editor      builds the setting's ordinary row, given a getter and a setter for the
+     *                    value INSIDE the wrapper; the toggle is appended to the row it produces
      */
-    public static void definePin(IOptionDefinitionContext context, String optionId) {
-        context.addOption(pinId(optionId), TypeHandles.BOOL)
-                .withDefaultValue(false)
-                .withoutConfigurator()
+    public static <T> void define(IOptionDefinitionContext context, String id,
+                                  TypeHandle valueHandle, T fallback, Codec<T> valueCodec,
+                                  Component displayName,
+                                  BiFunction<Supplier<T>, Consumer<T>, IConfigurable> editor) {
+        context.addOption(id, valueHandle)
+                .withDisplayName(displayName)
+                .withCodec(PinnableValue.codec(valueCodec))
+                .withDefaultValue(PinnableValue.of(fallback))
+                .withConfigurable((value, type) ->
+                        IConfigurable.create(group -> buildRow(group, id, value, fallback, editor)))
+                .showInInspectorOnly()
                 .build();
     }
 
-    /** Whether the author promoted this setting to a pin. */
-    public static boolean isPinned(AnimEditorNode node, String optionId) {
-        return node.readBoolOption(pinId(optionId), false);
-    }
-
     /**
-     * Wraps a setting's own editor so the Details row carries the Pin switch.
+     * The Details row: the setting's own editor, then the toggle.
      *
-     * <p>When the setting is pinned the value editor is left out entirely: the port is the control
-     * now, and showing both would be two places to set one thing — the exact confusion the
-     * Inspector's second variables list was just removed for.
+     * <p>⚠️⚠️ <b>The toggle rewrites the row it is standing in rather than asking for a new one.</b>
+     * {@code GraphView} builds the inspector once, when the selection changes, and never again — so
+     * a row that wanted to look different after a click had to be a row that could <i>change</i>.
+     * Hiding the editor and leaving the toggle is that; rebuilding the panel is not available from
+     * here and would take the keyboard away from whatever else is being typed into.
      */
-    public static IConfigurable withPin(AnimEditorNode node, String optionId,
-                                        IConfigurable valueEditor) {
-        return IConfigurable.create(group -> {
-            boolean pinned = isPinned(node, optionId);
-            if (!pinned && valueEditor != null) {
-                valueEditor.buildConfigurator(group);
-            }
-            group.addConfigurator(pinSwitch(node, optionId, pinned));
+    private static <T> void buildRow(ConfiguratorGroup group, String id,
+                                     IFieldValueConfigurable value, T fallback,
+                                     BiFunction<Supplier<T>, Consumer<T>, IConfigurable> editor) {
+        Supplier<PinnableValue<T>> held = () -> holdOf(value, fallback);
+        // built into a scratch group so the toggle can be attached to the row itself: the caller's
+        // group is flat, and adding the toggle to it would make the setting two rows again
+        var scratch = new ConfiguratorGroup();
+        editor.apply(() -> held.get().value(), v -> value.setValue(held.get().withValue(v)))
+                .buildConfigurator(scratch);
+        List<Configurator> rows = scratch.getConfigurators();
+        if (rows.isEmpty()) {
+            return;
+        }
+        Configurator row = rows.getFirst();
+        Toggle toggle = new Toggle();
+        toggle.noText();
+        toggle.setId(TOGGLE_ID + id);
+        toggle.layout(layout -> {
+            layout.width(14);
+            layout.height(14);
         });
+        toggle.style(style -> style.appendTooltips(Component.translatable("es.node.option.pin"),
+                Component.translatable("es.node.option.pin.tip")));
+        toggle.setOn(held.get().pin(), false);
+        // in the line, between the editor and the help icon — the editor is what gets hidden, so it
+        // has to be a sibling of it rather than a child
+        row.lineContainer.addChildAt(toggle, row.lineContainer.getChildren().indexOf(row.tip));
+
+        Runnable syncRow = () -> {
+            boolean pinned = held.get().pin();
+            for (Configurator configurator : rows) {
+                configurator.inlineContainer.setDisplay(!pinned);
+            }
+        };
+        toggle.setOnToggleChanged(pinned -> {
+            value.setValue(held.get().withPin(pinned));
+            // ⚠️ The toggle is a raw element, not a Configurator, so nothing fires the change event
+            // the option's own listener hangs off. Without this the value moves and the node never
+            // re-defines — the port the author just asked for does not appear until something else
+            // happens to rebuild the node.
+            value.notifyValueChanged();
+            syncRow.run();
+        });
+        syncRow.run();
+        rows.forEach(group::addConfigurator);
     }
 
-    private static BooleanConfigurator pinSwitch(AnimEditorNode node, String optionId,
-                                                 boolean pinned) {
-        var toggle = new BooleanConfigurator("es.node.option.pin",
-                () -> isPinned(node, optionId),
-                value -> {
-                    // ⚠️ writeOption re-defines the node for us, which is exactly what this needs:
-                    // the port set is a function of this flag, and the Details row for the value
-                    // appears or disappears with it.
-                    if (node.getNodeModel() instanceof com.lowdragmc.lowdraglib2.nodegraphtookit
-                            .model.node.NodeModel model) {
-                        AnimEditorNode.writeOption(model, pinId(optionId), value);
-                    }
-                },
-                false, false);
-        toggle.setTips(Component.translatable("es.node.option.pin.tip"));
-        return toggle;
+    @SuppressWarnings("unchecked")
+    private static <T> PinnableValue<T> holdOf(IFieldValueConfigurable value, T fallback) {
+        return value.getValue() instanceof PinnableValue<?> pinnable
+                ? (PinnableValue<T>) pinnable : PinnableValue.of(fallback);
+    }
+
+    /** Whether the author promoted this setting to a pin. */
+    public static boolean isPinned(AnimEditorNode node, String id) {
+        return PinnableValue.isPinned(node.rawPinnableOption(id));
     }
 
     /**
-     * Adds the input port a pinned setting turns into, seeded with the value the option holds.
+     * Adds the input port a pinned setting turns into, seeded with the value the setting holds.
      *
      * <p>Call from {@code onDefinePorts}, before the node's own ports, so a pinned setting reads
      * top-down in the same order the Details lists it.
-     *
-     * @return whether a port was added, which is the same question as "is this pinned"
      */
-    public static boolean definePort(IPortDefinitionContext context, AnimEditorNode node,
-                                     String optionId, TypeHandle handle, Object fallback,
-                                     Component displayName) {
-        if (!isPinned(node, optionId)) {
-            return false;
+    public static void definePort(IPortDefinitionContext context, AnimEditorNode node, String id,
+                                  TypeHandle handle, Object fallback, Component displayName) {
+        if (!isPinned(node, id)) {
+            return;
         }
-        Object current = node.rawOption(optionId);
-        var builder = context.addInputPort(optionId, handle)
-                .withDisplayName(displayName);
-        // ⚠️ The option's value, not the type's zero. A pinned-but-unwired port is the same setting
-        // it was a moment ago, and an author who pins one to see what it looks like must not find
-        // their clip replaced by nothing.
-        builder.withDefaultValue(current != null ? current : fallback);
-        builder.build();
-        return true;
+        Object current = PinnableValue.unwrap(node.rawPinnableOption(id));
+        context.addInputPort(id, handle)
+                .withDisplayName(displayName)
+                // the value it had a moment ago, not the type's zero: pinning a setting to see what
+                // it looks like must not replace the clip that was in it
+                .withDefaultValue(current != null ? current : fallback)
+                .build();
+    }
+
+    /**
+     * Writes a pinnable setting's value, keeping whatever mode it is in.
+     *
+     * <p>⚠️ Pinnable settings are written through this rather than {@code AnimEditorNode.setOption}:
+     * their stored value is the {@link PinnableValue}, so handing the generic writer a bare string
+     * stores something the option's codec cannot encode and the setting is gone on the next load.
+     * Everything that authors one of these — fixtures, examples, the asset-drop node factory, the
+     * blend space editor — goes through here.
+     */
+    public static void write(NodeModel model, String id, Object value) {
+        if (model == null) {
+            return;
+        }
+        boolean pinned = false;
+        for (var option : model.getNodeOptions()) {
+            if (option.id.equals(id)) {
+                var constant = model.getInputConstantsById().get(option.portModel.getUniqueName());
+                Object current = constant == null ? null
+                        : constant.tryGetValue(Object.class).result().orElse(null);
+                pinned = PinnableValue.isPinned(current);
+                break;
+            }
+        }
+        AnimEditorNode.writeOption(model, id, new PinnableValue<>(pinned, value));
     }
 }
