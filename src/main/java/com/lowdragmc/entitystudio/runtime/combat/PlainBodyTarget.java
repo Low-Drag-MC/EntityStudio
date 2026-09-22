@@ -59,18 +59,6 @@ import java.util.List;
  */
 public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
-    /**
-     * <b>The hit this class is delivering right now</b>, so that Minecraft's own mitigations can be
-     * stood down for it — see {@link #isOurComputedHit}.
-     *
-     * <p>⚠️ Static and unguarded because the whole window is one synchronous {@code hurt()} call on
-     * the server thread, exactly like {@code AbilitySystemComponent}'s own marker. A field on the
-     * instance would not do: the bridge has no way to reach the instance, which is the point of the
-     * instance being throwaway.
-     */
-    @Nullable
-    private static DamageSource computing;
-
     private final LivingEntity body;
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
@@ -127,7 +115,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * defensible pick is "the formula that just ran with your numbers is the answer".
      */
     public static boolean isOurComputedHit(@Nullable DamageSource source) {
-        return computing != null && computing == source;
+        // ⚠️ One marker for the whole project — see HitContext, which this and the ability system's
+        // identical copy were both folded into.
+        return HitContext.isComputed(source);
     }
 
     /** @return null when there is no plain body here — it is one of ours, or not alive */
@@ -277,12 +267,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         // them for ever.
         Entity from = spec == null ? attacker : spec.context().instigator(level);
         DamageSource source = DamageSources.of(level, from == null ? attacker : from, "");
-        DamageSource previous = computing;
-        computing = source;
-        try {
+        try (var scope = HitContext.enter(HitContext.Origin.EFFECT, source, null, spec, true)) {
             body.hurt(source, amount);
-        } finally {
-            computing = previous;
         }
         seed(AttributeSets.HEALTH, body.getHealth());
     }

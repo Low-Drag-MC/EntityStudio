@@ -6,7 +6,10 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.AttackExclusion;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
 import com.lowdragmc.entitystudio.runtime.combat.ColliderAttackSource;
+import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.combat.HitContext;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import com.lowdragmc.entitystudio.runtime.combat.HitPayload;
 import com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery;
@@ -292,7 +295,17 @@ public final class EsCombatNodes {
             if (bypassCooldown) {
                 victim.invulnerableTime = 0;
             }
-            return victim.hurt(damageSource(victim.level(), attacker, type), amount);
+            var source = damageSource(victim.level(), attacker, type);
+            // ⚠️ NOT computed: this is the author's raw number, and Minecraft's armour and enchants
+            // are meant to apply to it — unlike an effect's, which a formula has already mitigated.
+            // The origin still travels, and so does the window's hit when this node was reached from
+            // inside an On Hit (HitContext inherits it), which is what lets the receiving body know
+            // which swing and which part it was.
+            try (var scope = com.lowdragmc.entitystudio.runtime.combat.HitContext.enter(
+                    com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.SCRIPT,
+                    source, null, null, false)) {
+                return victim.hurt(source, amount);
+            }
         }
 
         /**
@@ -498,6 +511,138 @@ public final class EsCombatNodes {
             }
             ctx.setOutput("hits", hits);
             ctx.setOutput("entities", found);
+            ctx.flow("next");
+        }
+    }
+
+    // ---- being hit (doc 33 §35): the half only the attacker had ------------------------------
+
+    /** The shared half of the two damage entries. */
+    public interface DamageEntry extends com.lowdragmc.entitystudio.runtime.script.ScriptHostedEntry {
+    }
+
+    @Nullable
+    private static DamageEvents.Info damageOf(ExecContext ctx) {
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
+        if (context == null) {
+            return null;
+        }
+        DamageEvents.Incoming incoming = context.extra(DamageEvents.Incoming.class);
+        return incoming != null ? incoming.info() : context.extra(DamageEvents.Info.class);
+    }
+
+    /** Writes the pins both entries share, so a field added later reaches both. */
+    private static void publishDamage(ExecContext ctx, @Nullable DamageEvents.Info info) {
+        ctx.setOutput("amount", info == null ? 0f : info.amount());
+        ctx.setOutput("attacker", info == null ? null : info.attacker());
+        ctx.setOutput("origin", info == null ? HitContext.Origin.VANILLA.name() : info.origin().name());
+        ctx.setOutput("part", info == null ? "" : info.partName());
+        ctx.setOutput("window", info == null || info.hit() == null ? "" : info.hit().window());
+    }
+
+    /**
+     * <b>This body was damaged</b> — Unreal's {@code OnTakeAnyDamage}, and the event this project
+     * had no equivalent of.
+     *
+     * <p>⚠️⚠️ <b>It fires for the world's damage too.</b> {@code On Hit} only ever fired for our own
+     * attack windows and only on the <i>attacker</i>, so a zombie hitting an authored character
+     * produced nothing anywhere. Fall damage, a creeper, another mod's spell and our own sword all
+     * arrive here, told apart by {@code Origin}.
+     *
+     * <p>⚠️ After the fact: the health bar already says it, and nothing here can refuse it. To
+     * refuse, use {@code On Damage Incoming}.
+     */
+    @NodeAttribute(name = "es_on_damaged", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnDamaged extends AnnotatedNode implements DamageEntry {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** What got through — after armour, not what was swung. */
+        @OutputPort
+        public float amount;
+        /** Who did it. Null for fall damage, drowning, the void. */
+        @OutputPort
+        public Entity attacker;
+        /** {@code VANILLA}, {@code ATTACK_WINDOW}, {@code EFFECT} or {@code SCRIPT}. */
+        @OutputPort
+        public String origin = "";
+        /** Which of this body's hurt volumes, when an attack window named one. Empty otherwise. */
+        @OutputPort
+        public String part = "";
+        /** The attacking window's Name, when there was one. Empty for the world's own damage. */
+        @OutputPort
+        public String window = "";
+
+        @Override
+        public void execute(ExecContext ctx) {
+            publishDamage(ctx, damageOf(ctx));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>This body is about to be damaged</b>, and the graph may refuse it —
+     * {@code LivingIncomingDamageEvent}'s moment.
+     *
+     * <p>⚠️⚠️ <b>There is no "set the amount", deliberately.</b> What a hit is worth is the effect
+     * formula's decision (the executions, the vanilla mitigation dials); a second place to change it
+     * would be two subsystems quietly disagreeing about this body's armour. Unreal's
+     * {@code OnTakeAnyDamage} is read-only for the same reason. Use {@code Cancel Damage} to refuse
+     * it outright, and an effect to change what it is worth.
+     */
+    @NodeAttribute(name = "es_on_damage_incoming", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OnDamageIncoming extends AnnotatedNode implements DamageEntry {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** What is about to be taken, before this body's own mitigations finish with it. */
+        @OutputPort
+        public float amount;
+        @OutputPort
+        public Entity attacker;
+        @OutputPort
+        public String origin = "";
+        @OutputPort
+        public String part = "";
+        @OutputPort
+        public String window = "";
+
+        @Override
+        public void execute(ExecContext ctx) {
+            publishDamage(ctx, damageOf(ctx));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Refuses the damage being offered</b> — only meaningful inside an {@code On Damage Incoming}.
+     *
+     * <p>⚠️ A node rather than a second exec pin on the entry, because refusing is a <i>decision the
+     * graph reaches</i> — after a tag check, a stamina check, a parry window — and an entry pin
+     * would have to be wired before any of that could be asked.
+     */
+    @NodeAttribute(name = "es_cancel_damage", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class CancelDamage extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** False when this ran outside an On Damage Incoming, where there is nothing to refuse. */
+        @OutputPort
+        public boolean refused;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            DamageEvents.Incoming incoming = context == null ? null
+                    : context.extra(DamageEvents.Incoming.class);
+            if (incoming != null) {
+                incoming.cancel();
+            } else {
+                ESRpc.warnOnce("cancel-damage-outside",
+                        "Cancel Damage ran outside an On Damage Incoming and refused nothing");
+            }
+            ctx.setOutput("refused", incoming != null);
             ctx.flow("next");
         }
     }

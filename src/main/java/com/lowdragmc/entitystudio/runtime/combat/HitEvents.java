@@ -62,10 +62,17 @@ public final class HitEvents {
         List<HitReceiver> receivers = tree == null ? List.of()
                 : tree.root().getComponentsInChildren(HitReceiver.class, new ArrayList<>(2));
         return hit -> {
-            for (int i = 0; i < receivers.size(); i++) {
-                deliver(receivers.get(i)::onHit, hit);
+            // ⚠️⚠️ The whole delivery is inside the hit's context, so that anything the handlers do
+            // — an Apply Damage, an effect — is recognisable on the receiving side as <i>this</i>
+            // swing rather than as damage from nowhere. That is the single reason a defender can ask
+            // which window hit it, which part, and what the payload said; without it the graph on
+            // the far end sees only a number arriving.
+            try (var scope = HitContext.enter(HitContext.Origin.ATTACK_WINDOW, hit)) {
+                for (int i = 0; i < receivers.size(); i++) {
+                    deliver(receivers.get(i)::onHit, hit);
+                }
+                publish(hit);
             }
-            publish(hit);
         };
     }
 

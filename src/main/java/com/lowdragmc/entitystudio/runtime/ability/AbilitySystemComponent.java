@@ -1475,11 +1475,13 @@ public class AbilitySystemComponent extends ESComponent
         // exactly this call, and the finally closes it even if a listener throws.
         DamageSource source = DamageSources.of(living.level(),
                 spec.context().instigator(living.level()), "");
-        computedHit = source;
-        try {
+        // ⚠️ The origin travels with it now: a receiving graph can tell an authored effect's bite
+        // apart from a creeper. The hit, if this effect is being applied from inside an attack
+        // window's delivery, is inherited — see HitContext's note on nesting.
+        try (var scope = com.lowdragmc.entitystudio.runtime.combat.HitContext.enter(
+                com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.EFFECT,
+                source, null, spec, true)) {
             living.hurt(source, amount);
-        } finally {
-            computedHit = null;
         }
         mirrorVanillaHealth(living);
     }
@@ -1524,13 +1526,6 @@ public class AbilitySystemComponent extends ESComponent
 
     // ---- taking Minecraft's damage sequence over (doc 33 §18) ---------------------------------
 
-    /**
-     * The damage source of a hit <b>we</b> worked out and are handing to Minecraft right now, so
-     * that {@link VanillaDamageBridge} can tell it apart from a hit the world produced.
-     */
-    @Nullable
-    private DamageSource computedHit;
-
     /** The same for healing, where there is no source object to be identified by. */
     private boolean computedHeal;
 
@@ -1550,7 +1545,9 @@ public class AbilitySystemComponent extends ESComponent
      *         on it is already the answer
      */
     public boolean isOwnComputedHit(DamageSource source) {
-        return computedHit != null && computedHit == source;
+        // ⚠️ One marker for the whole project now. This was a field here and a second, identical one
+        // on PlainBodyTarget — two places to keep in step about the same fact.
+        return com.lowdragmc.entitystudio.runtime.combat.HitContext.isComputed(source);
     }
 
     /** @return whether this component is in the middle of delivering a heal it already worked out */
