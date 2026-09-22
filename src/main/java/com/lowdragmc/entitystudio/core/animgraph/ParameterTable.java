@@ -40,13 +40,12 @@ public final class ParameterTable {
     /** Reference-lane index of each variable; parallel to {@link #names}. -1 for a number. */
     private final int[] refOffsets;
     /**
-     * What each reference variable was declared pointing at; parallel to {@link #names}.
+     * What each reference variable was declared pointing at, <b>by lane</b>.
      *
      * <p>An asset variable's default, the same way {@link #defaults} holds a float's. Null for a
-     * number and for a reference nobody gave one — the runtime-only kinds ({@code Entity},
-     * {@code Level}) are always that.
+     * reference nobody gave one — the runtime-only kinds ({@code Entity}, {@code Level}) always are.
      */
-    private final String[] referenceDefaults;
+    private final String[] refDefaults;
     private final int slotCount;
     private final int refCount;
     private final Map<String, Integer> slotByName;
@@ -75,10 +74,10 @@ public final class ParameterTable {
         this.names = names.clone();
         this.types = types.clone();
         this.defaults = defaults.clone();
-        this.referenceDefaults = new String[names.length];
+        String[] byVariable = new String[names.length];
         if (referenceDefaults != null) {
-            System.arraycopy(referenceDefaults, 0, this.referenceDefaults, 0,
-                    Math.min(referenceDefaults.length, this.referenceDefaults.length));
+            System.arraycopy(referenceDefaults, 0, byVariable, 0,
+                    Math.min(referenceDefaults.length, byVariable.length));
         }
         this.offsets = new int[names.length];
         this.refOffsets = new int[names.length];
@@ -96,6 +95,13 @@ public final class ParameterTable {
         }
         this.slotCount = next;
         this.refCount = nextRef;
+        // re-indexed by lane, because that is how a new instance reads them: once each, in order
+        this.refDefaults = new String[nextRef];
+        for (int i = 0; i < names.length; i++) {
+            if (refOffsets[i] >= 0) {
+                refDefaults[refOffsets[i]] = byVariable[i];
+            }
+        }
         if (defaults.length != slotCount) {
             throw new IllegalArgumentException(
                     "defaults must have one entry per slot: expected " + slotCount + ", got " + defaults.length);
@@ -177,20 +183,13 @@ public final class ParameterTable {
     }
 
     /**
-     * The asset a reference lane was declared pointing at, or {@code null}.
-     *
-     * <p>Indexed by <b>lane</b>, not by variable, because that is what seeds a new instance — see
-     * {@code AnimGraphInstance}, which writes these into its reference lane at construction so a
-     * Clip variable's default is in place before the first update.
+     * The asset a reference lane was declared pointing at, or {@code null} — what
+     * {@code AnimGraphInstance} seeds its lane from, so a Clip variable's default is in place
+     * before the first update.
      */
     @Nullable
     public String refDefault(int refIndex) {
-        for (int i = 0; i < refOffsets.length; i++) {
-            if (refOffsets[i] == refIndex) {
-                return referenceDefaults[i];
-            }
-        }
-        return null;
+        return refIndex >= 0 && refIndex < refDefaults.length ? refDefaults[refIndex] : null;
     }
 
     /** Default of one slot of the running block, by slot rather than by variable. */

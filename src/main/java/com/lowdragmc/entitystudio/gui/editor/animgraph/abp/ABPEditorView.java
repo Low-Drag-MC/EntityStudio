@@ -560,10 +560,9 @@ public class ABPEditorView extends View {
         inspectDocument(IConfigurable.create(group -> {
             for (VariableDeclarationModelBase variable : blueprint.variables()) {
                 VarType type = AnimationBlueprint.typeOf(variable);
-                // ⚠️⚠️ An ASSET reference gets a row too, and skipping it was a real hole: a Clip
-                // variable drives a Sequence Player's pin now, so it decides what the preview plays
-                // — and this panel is where an author tries values out. The runtime-only kinds
-                // ({@code Entity}, {@code Level}) still get none: nothing here could name one.
+                // ⚠️⚠️ An ASSET reference gets a row too: a Clip variable drives a Sequence Player's
+                // pin, so it decides what the preview plays, and this is where values are tried out.
+                // The runtime-only kinds (Entity, Level) still get none — nothing here could name one.
                 if (type.isReference()) {
                     var kind = com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles
                             .kindOf(variable.getDataTypeHandle());

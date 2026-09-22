@@ -8,18 +8,13 @@ package com.lowdragmc.entitystudio.core.animgraph.ir;
  * to all three" quietly yields {@code (1, 1, 1)} — a value that is wrong for essentially every use
  * a vector has. Scalars carry a one-element array (bool = 0/1).
  *
- * <p>A {@link VarType#isReference() reference} variable carries no numbers at all — its array is
- * empty. What it may carry is {@code referenceDefault}: the library path of the asset the author
- * picked in the blackboard.
+ * <p>A {@link VarType#isReference() reference} variable carries no numbers — its array is empty —
+ * but it may carry {@code referenceDefault}: the library path of the asset the author picked.
  *
- * <p>⚠️⚠️⚠️ <b>It did not, and that made an asset variable useless.</b> The rule here used to be
- * "nothing declares a reference's value; it is filled in at runtime by whatever decides which
- * object this graph is about" — which is true of {@code MovementView}, {@code Entity} and
- * {@code Level}, the only references that existed when it was written. An asset reference is the
- * opposite kind: the author picks it, in the same panel they pick a float default in, and it has to
- * survive into the running graph like any other default. Without this an author set a Clip variable,
- * wired it into a Sequence Player's pin, and got the bind pose — the lane was simply never written.
- * {@code null} keeps the old meaning for the runtime-only kinds.
+ * <p>⚠️⚠️ <b>An asset reference IS authored, unlike the kinds this was written for.</b> The old rule
+ * ("a reference is filled in at runtime by whatever decides what this graph is about") holds for
+ * {@code Entity} and {@code Level}; an asset is picked in the blackboard beside every other default
+ * and has to survive into the running graph. Without it a Clip variable posed the bind pose.
  */
 public record IRVariable(String name, VarType type, float[] defaults,
                          @org.jetbrains.annotations.Nullable String referenceDefault) {

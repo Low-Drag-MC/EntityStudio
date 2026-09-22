@@ -207,8 +207,7 @@ public final class FoxExample {
         // ---- the Anim Graph: locomotion, then the tail ----
         CustomGraphModelImpl model = main.graphModel;
         NodeModel player = addNode(model, BlendSpacePlayerEditorNode.class, new Vector2f(-460, 0));
-        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions
-                .write(player, "blendSpace", blendSpaceRef);
+        setOption(player, "blendSpace", blendSpaceRef);
         NodeModel speedIn = addNode(model, GetVariableEditorNodes.GetFloat.class,
                 new Vector2f(-720, -40));
         setOption(speedIn, "var", SPEED);

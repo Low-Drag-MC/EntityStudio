@@ -440,7 +440,12 @@ public final class AnimGraphFrontend {
                 continue;
             }
             Object pinned = options.get("pin." + optionId);
-            if (pinned != null) {
+            // ⚠️ Same shape only. A setting whose PIN type differs from its own — the Sequence
+            // Player's Loop, a three-way string that pins as a boolean — must keep its own value
+            // here, or the compiler reads a Boolean through stringOption and silently gets the
+            // fallback. Those settings read "pin.<id>" themselves, which is still right there.
+            Object current = options.get(optionId);
+            if (pinned != null && (current == null || current.getClass() == pinned.getClass())) {
                 options.put(optionId, pinned);
             }
         }

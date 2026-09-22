@@ -85,15 +85,14 @@ public abstract class AnimEditorNode extends Node {
      * Writes {@link #getDisplayName()} back onto the node model, so a title that names one of the
      * node's settings follows that setting.
      *
-     * <p>⚠️⚠️ <b>The model's title is a stored value, captured once</b>, when the node is created
-     * ({@code CustomNodeModelImpl#initCustomNode}) — it is not a call back into the node. So a
-     * title built from an option was right at the moment of the drop and stayed that way for ever
-     * afterwards; the Linked Anim Layer and the Anim Dynamics node had one and neither ever showed
-     * it. Now that every setting is a Details row, the title is the only thing on the node that
-     * says <i>which</i> clip, cache or slot it is, so it has to keep up.
+     * <p>⚠️⚠️ <b>The model's title is a stored value captured once</b>
+     * ({@code CustomNodeModelImpl#initCustomNode}), not a call back into the node — so a title built
+     * from an option was right at the moment of the drop and never again. The Linked Anim Layer and
+     * the Anim Dynamics node both had one and neither ever showed it. With every setting in the
+     * Details, the title is the only thing on the node saying which clip or slot it is.
      *
-     * <p>Called at the end of {@code onDefinePorts} by the nodes with such a title. LDLib2
-     * re-defines a node whenever an option's value changes, which is exactly the moment.
+     * <p>Called at the end of {@code onDefinePorts}: LDLib2 re-defines a node whenever an option's
+     * value changes, which is exactly the moment.
      */
     protected void refreshTitle() {
         var model = getNodeModel();
@@ -162,10 +161,9 @@ public abstract class AnimEditorNode extends Node {
      * declared there arrived in the IR as {@code ""}.
      */
     public Object rawOption(String optionId) {
-        // ⚠️ Unwrapped. A setting an author may promote to a pin stores a PinnableValue — the value
-        // AND whether it is pinned — and every reader here wants the value. Unwrapping in the one
-        // place they all go through is what kept "clip" a String for the IR export, the compiler and
-        // every caller that never heard of pinning. Ask rawPinnableOption for the mode.
+        // ⚠️ Unwrapped: a pinnable setting stores the value AND its mode, and every reader here
+        // wants the value. Unwrapping in the one place they share is what kept "clip" a String for
+        // the IR export and every caller that never heard of pinning. rawPinnableOption has the mode.
         return PinnableValue.unwrap(rawPinnableOption(optionId));
     }
 
