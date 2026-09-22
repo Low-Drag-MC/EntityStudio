@@ -209,6 +209,26 @@ public final class EsMpClient {
         viewer.setOldPosAndRot();
     }
 
+    /**
+     * Sweeps this client's view by {@code degrees}, the way a hand on a mouse would.
+     *
+     * <p>⚠️ The <b>look</b> only. The body angle is the mover's to decide — it writes it every tick
+     * in {@code applyOrientation} — so setting that here would be overwritten within a tick and
+     * would prove nothing. What a player actually controls is this, and the mover reads it as the
+     * control rotation that the movement intent is measured against.
+     *
+     * @return the yaw it now holds, so a caller can log where the sweep got to
+     */
+    public static float turnViewBy(TestContext ctx, float degrees) {
+        LocalPlayer viewer = ctx.mc().player;
+        if (viewer == null) {
+            return Float.NaN;
+        }
+        viewer.setYRot(viewer.getYRot() + degrees);
+        viewer.setYHeadRot(viewer.getYRot());
+        return viewer.getYRot();
+    }
+
     /** What this client's crosshair is on, or null — the real {@code GameRenderer.pick} answer. */
     @Nullable
     public static Entity crosshairEntity(TestContext ctx) {
