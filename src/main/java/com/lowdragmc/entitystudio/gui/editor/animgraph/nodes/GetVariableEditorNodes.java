@@ -85,4 +85,30 @@ public final class GetVariableEditorNodes {
             return TypeHandles.BOOL;
         }
     }
+
+    /**
+     * <b>A reference variable's getter, in a pose graph</b> — design doc 39 §8.
+     *
+     * <p>⚠️⚠️⚠️ This did not exist, and dropping a Clip variable on a pose graph did <b>nothing</b>
+     * — a silent refusal in {@code AbpVariableNodes.create} whose stated reason was that a pose
+     * graph runs on {@code ExprProgram}, a register machine over floats, with nothing that could
+     * hold an object. That was true right up until two things landed: a reference lane on the
+     * instance, and a setting an author can promote to an asset-typed port. Now there is both
+     * somewhere to keep the value and something to plug it into, so the refusal is just a refusal.
+     *
+     * <p>The output pin follows the variable like every other getter here, which is what makes it
+     * connect: a Clip variable's pin and a pinned Sequence Player's clip port are the same handle,
+     * because both ask {@code EsTypeHandles.forVarType} / {@code EsAssetTypeHandles.of} for the
+     * asset kind's own.
+     */
+    @NodeAttribute(name = "es.node.get_var_ref", group = "variable",
+            graphTypes = {AnimGraph.class, TransitionRuleGraph.class})
+    public static class GetRef extends Base {
+        @Override
+        TypeHandle fallbackType() {
+            // a reference whose variable has not resolved yet: no pin type anything wires to, which
+            // is the honest answer while a document is still loading
+            return TypeHandles.UNKNOWN;
+        }
+    }
 }

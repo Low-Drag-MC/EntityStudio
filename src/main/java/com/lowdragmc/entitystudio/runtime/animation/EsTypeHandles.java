@@ -83,6 +83,17 @@ public final class EsTypeHandles {
         // both ends ask TypeHandleHelpers for the same class and get the same handle. Giving it a
         // width-derived handle instead would produce a pin that looks right and connects to nothing.
         if (type.isReference()) {
+            // ⚠️⚠️⚠️ <b>The handle the variable was DECLARED with, when there is one.</b> An asset
+            // kind's value class is a plain String — a clip reference is a resource path — so
+            // minting the pin from the value class gave a Get(Clip) a STRING pin with a text box:
+            // it connected to any label in the graph, refused the Sequence Player's clip port, and
+            // asked an author to type a resource path by hand. The declared handle is the asset
+            // kind's own, which is the one the pinned Sequence port carries.
+            TypeHandle declared = EsVarTypes.handleOf(type);
+            if (declared != null) {
+                remember(declared, type);
+                return declared;
+            }
             // KilaGraph-canonical: a class it overrode has to answer with the handle everything
             // else uses, or a Get of a variable of that class mints a pin nothing connects to.
             TypeHandle handle = EsVarTypes.handleFor(type.valueClass());

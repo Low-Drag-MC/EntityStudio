@@ -721,9 +721,18 @@ public class ABPEditorView extends View {
                             Component.literal(type == null ? "---" : type.getFriendlyName()))));
             // Public/private, in Unreal's sense: EXPOSED is what an AnimationBlueprintComponent may
             // override on the instance, LOCAL is the graph's own business.
+            // ⚠️⚠️ Rebuilt afterwards, the same as the type row above. Scope decides whether every
+            // component carrying this blueprint offers an override row for the variable, so changing
+            // it changes another panel — and a setter that only writes the field left that panel
+            // showing the old answer until the author clicked something else, which reads as the
+            // scope not having taken.
             group.addConfigurator(new SelectorConfigurator<>("es.abp.variable.scope",
                     variable::getScope,
-                    variable::setScope,
+                    scope -> {
+                        variable.setScope(scope);
+                        deferredInspect = variable;
+                        revalidate();
+                    },
                     variable.getScope(), false,
                     List.of(VariableScope.EXPOSED, VariableScope.LOCAL), VariableScope::name));
             // ⚠️ Offered whenever the type can actually carry a value across (doc 39 §7).
@@ -738,7 +747,13 @@ public class ABPEditorView extends View {
             if (EsVarTypes.canReplicate(variable.getDataTypeHandle())) {
                 group.addConfigurator(new BooleanConfigurator("es.abp.variable.replicate",
                         () -> blueprint.isReplicated(variable),
-                        value -> blueprint.setReplicated(variable, value),
+                        value -> {
+                            blueprint.setReplicated(variable, value);
+                            // same reason as the scope row: the tick is written into the projection
+                            // every component reads, so the panel showing it has to be rebuilt
+                            deferredInspect = variable;
+                            revalidate();
+                        },
                         false, false)
                         .setTips(Component.translatable("es.abp.variable.replicate.tip")));
             }

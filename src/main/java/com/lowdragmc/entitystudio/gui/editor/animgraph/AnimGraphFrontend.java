@@ -212,6 +212,7 @@ public final class AnimGraphFrontend {
             collectExplicitOptions(editorNode, options);
             if (model instanceof NodeModel nodeModel) {
                 collectPinConstants(nodeModel, options);
+                applyPinnedSettings(editorNode, options);
             }
             return new IRNode(model.getUid(), editorNode.irTypeId(), options);
         }
@@ -400,6 +401,39 @@ public final class AnimGraphFrontend {
                 options.putIfAbsent(key, i);
             } else if (value instanceof Boolean b) {
                 options.putIfAbsent(key, b);
+            } else if (value instanceof String s) {
+                // ⚠️ Strings carry too, and they did not until settings could be pinned. An asset
+                // reference IS a string here (see SequencePlayerEditorNode's clip), so a pinned
+                // Sequence whose value the author typed into the PORT — which is the only place it
+                // can be typed once it is a port — had nowhere to travel and compiled to "".
+                options.putIfAbsent(key, s);
+            }
+        }
+    }
+
+    /**
+     * Lets a pinned setting's PORT value stand in for the option it was promoted from.
+     *
+     * <p>⚠️⚠️ The option is still the source while the setting is not pinned, and still holds the
+     * last value afterwards — see {@code PinnableOptions}. What changes on pinning is only where an
+     * author can type: the Details row is gone and the port's default is the control. So this
+     * overwrites the option with the port's value, and only for settings that are actually pinned.
+     *
+     * <p>⚠️ Unwired only. A pinned port with a wire is driven by the graph, and what the IR gets
+     * then is the wire — handled by the compiler, not here.
+     */
+    private static void applyPinnedSettings(AnimEditorNode node, Map<String, Object> options) {
+        for (String optionId : List.copyOf(options.keySet())) {
+            if (optionId.startsWith("pin.")) {
+                continue;
+            }
+            if (!com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions
+                    .isPinned(node, optionId)) {
+                continue;
+            }
+            Object pinned = options.get("pin." + optionId);
+            if (pinned != null) {
+                options.put(optionId, pinned);
             }
         }
     }

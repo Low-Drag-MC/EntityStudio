@@ -28,6 +28,10 @@ public final class AbpVariableNodes {
     }
 
     public static Class<? extends Node> getterFor(VarType type) {
+        // a reference has no width to go by — its pin is minted from the type it was declared with
+        if (type.isReference()) {
+            return GetVariableEditorNodes.GetRef.class;
+        }
         // by shape, not by identity: a type nobody here has heard of still gets a usable getter
         if (type.width() == 3) {
             return GetVariableEditorNodes.GetVector.class;
@@ -55,16 +59,15 @@ public final class AbpVariableNodes {
         VarType type = AnimationBlueprint.typeOf(variable);
         Class<? extends Node> nodeClass;
         if (type.isReference()) {
-            // A pose graph and a transition rule both run on ExprProgram, which is a register
-            // machine over floats — so there is nothing here that could hold this value. Refusing
-            // the drop is the whole difference between an author learning that in one second and
-            // learning it from a compile error later: the shape-based fallback below would hand
-            // them a Float getter that looks entirely reasonable and reads a different variable's
-            // number. Doc 14 §7.4.
-            if (!eventGraph) {
-                return null;
-            }
-            nodeClass = EsEventNodes.GetVariable.class;
+            // ⚠️⚠️⚠️ <b>This used to refuse the drop outright in a pose graph, and the refusal was
+            // silent.</b> The reason given was that a pose graph runs on ExprProgram — a register
+            // machine over floats — with nothing that could hold an object. It was true until the
+            // instance grew a reference lane and a node setting could be promoted to an asset-typed
+            // port; now there is somewhere to keep the value AND something to plug it into, and the
+            // only thing the refusal achieved was "I dragged a Clip variable onto the graph and
+            // nothing happened". Doc 14 §7.4, revisited by doc 39 §8.
+            nodeClass = eventGraph ? EsEventNodes.GetVariable.class
+                    : GetVariableEditorNodes.GetRef.class;
         } else {
             nodeClass = getterFor(type);
         }

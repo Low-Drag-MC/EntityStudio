@@ -273,6 +273,101 @@ public class InspectorComponentScenario implements UIScenario {
                         find(ctx, PRODUCER) != null && find(ctx, COMPANION) != null);
         });
 
+        // ⚠️⚠️⚠️ <b>The rows describe ANOTHER document, and an author edits that one somewhere
+        // else.</b> Configurators are built once, when a thing is selected — so widening a blueprint
+        // variable to Instance Editable and saving left this list showing the old answer until the
+        // author clicked away and back. Reported as "the scope did not take". Nothing in the
+        // blueprint editor can fix it from its side: a revalidate() there rebuilds the blueprint's
+        // panel, not this one.
+        //
+        // ⚠️ The whole point of the test is that NOTHING re-selects the subject between the two
+        // halves. A version that called onObjectSelected again would pass against the bug.
+        s.group("the Blueprint Overrides rows follow the blueprint, with nothing re-selected", g -> {
+            g.step("give the subject a blueprint whose only variable is local", ctx -> {
+                        var blueprint = new com.lowdragmc.entitystudio.gui.editor.animgraph.abp
+                                .AnimationBlueprint();
+                        var alpha = blueprint.addVariable(com.lowdragmc.entitystudio.core.animgraph
+                                .ir.VarType.FLOAT);
+                        blueprint.renameVariable(alpha, "Alpha");
+                        ctx.put(OVERRIDE_BLUEPRINT, blueprint);
+                        var provider = EsUiTest.fileProvider(com.lowdragmc.entitystudio.gui.editor
+                                .resource.AnimationBlueprintResource.INSTANCE);
+                        var path = provider.createSubPath("AutoTestOverrideRows");
+                        provider.addResource(path, com.lowdragmc.entitystudio.gui.editor.resource
+                                .AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+                        ctx.put(OVERRIDE_PATH, path);
+
+                        // ⚠️ Its own object. The shared Subject already carries an `animation`
+                        // component, and an object takes one pose source — adding a second was
+                        // refused silently, so the first version of this test watched an Inspector
+                        // showing a component that was never there and "failed" whatever the code did.
+                        var probe = new ESObject("OverrideProbe");
+                        EsUiTest.editor(ctx).prefabRoot().addChild(probe);
+                        var abp = new com.lowdragmc.entitystudio.runtime.prefab
+                                .AnimationBlueprintComponent();
+                        abp.setBlueprintRef(path.getPathWithType());
+                        probe.addComponent(abp);
+                        ctx.require("the blueprint component was accepted",
+                                probe.getComponent(com.lowdragmc.entitystudio.runtime.prefab
+                                        .AnimationBlueprintComponent.class) != null);
+                        ctx.put(OVERRIDE_PROBE, abp);
+                        EsUiTest.editor(ctx).onObjectSelected(probe);
+                    })
+                    .settleMs(800)
+                    .check("so the component offers no overrides at all", ctx -> {
+                        var group = overridesGroup(ctx);
+                        ctx.log("Blueprint Overrides group = " + group);
+                        return group == null;
+                    })
+                    .step("widen it to Instance Editable and save, as an author would", ctx -> {
+                        var blueprint = ctx.<com.lowdragmc.entitystudio.gui.editor.animgraph.abp
+                                .AnimationBlueprint>get(OVERRIDE_BLUEPRINT);
+                        blueprint.variable("Alpha").setScope(com.lowdragmc.lowdraglib2
+                                .nodegraphtookit.model.variable.VariableScope.EXPOSED);
+                        var provider = EsUiTest.fileProvider(com.lowdragmc.entitystudio.gui.editor
+                                .resource.AnimationBlueprintResource.INSTANCE);
+                        provider.addResource(ctx.get(OVERRIDE_PATH), com.lowdragmc.entitystudio.gui
+                                .editor.resource.AnimationBlueprintResource.INSTANCE
+                                .serializeBlueprint(blueprint));
+                    })
+                    // the component re-reads the projection on a cadence rather than every tick —
+                    // a stat syscall per entity per tick cost a movement correction once already
+                    .timeoutMs(15_000).waitUntil("the row appears without anything being clicked",
+                            ctx -> {
+                                var abp = ctx.<com.lowdragmc.entitystudio.runtime.prefab
+                                        .AnimationBlueprintComponent>get(OVERRIDE_PROBE);
+                                var group = overridesGroup(ctx);
+                                ctx.log("exposed = " + abp.exposedVariables().size()
+                                        + "; group = " + group);
+                                return group != null;
+                            })
+                    .check("and it is Alpha's row", ctx -> {
+                        List<com.lowdragmc.lowdraglib2.configurator.ui.Configurator> rows =
+                                new java.util.ArrayList<>();
+                        collect(overridesGroup(ctx),
+                                com.lowdragmc.lowdraglib2.configurator.ui.Configurator.class, rows);
+                        var names = rows.stream().filter(r -> r != overridesGroup(ctx))
+                                .map(r -> r.getLabel().getString()).toList();
+                        ctx.log("override rows: " + names);
+                        return names.stream().anyMatch("Alpha"::equalsIgnoreCase);
+                    })
+                    .step("narrow it back to local and save again", ctx -> {
+                        var blueprint = ctx.<com.lowdragmc.entitystudio.gui.editor.animgraph.abp
+                                .AnimationBlueprint>get(OVERRIDE_BLUEPRINT);
+                        blueprint.variable("Alpha").setScope(com.lowdragmc.lowdraglib2
+                                .nodegraphtookit.model.variable.VariableScope.LOCAL);
+                        var provider = EsUiTest.fileProvider(com.lowdragmc.entitystudio.gui.editor
+                                .resource.AnimationBlueprintResource.INSTANCE);
+                        provider.addResource(ctx.get(OVERRIDE_PATH), com.lowdragmc.entitystudio.gui
+                                .editor.resource.AnimationBlueprintResource.INSTANCE
+                                .serializeBlueprint(blueprint));
+                    })
+                    // ⚠️ Both ways. A group that only ever grew would pass the half above while
+                    // leaving a row for a variable nobody may override any more.
+                    .timeoutMs(15_000).waitUntil("and it goes away again", ctx ->
+                            overridesGroup(ctx) == null);
+        });
+
         // ---- a script's exposed variables are Details rows on its component (doc 24 §12.3 item 5) ----
         s.group("a script's exposed variable is a row on the script component", g -> {
             g.step("give the subject a script declaring an exposed 'speed' of 2", ctx -> {
@@ -654,6 +749,26 @@ public class InspectorComponentScenario implements UIScenario {
     /** The object's component order, as type ids — the thing a Move Up/Down actually changes. */
     private static List<String> order(TestContext ctx) {
         return subject(ctx).components().stream().map(ESComponent::type).toList();
+    }
+
+    private static final String OVERRIDE_BLUEPRINT = "override_blueprint";
+    private static final String OVERRIDE_PATH = "override_path";
+    private static final String OVERRIDE_PROBE = "override_probe";
+
+    /** The Inspector's Blueprint Overrides group, or null when the blueprint exposes nothing. */
+    @Nullable
+    private static com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup overridesGroup(
+            TestContext ctx) {
+        List<com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup> groups =
+                new java.util.ArrayList<>();
+        collect(EsUiTest.editor(ctx).inspectorView,
+                com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup.class, groups);
+        for (var group : groups) {
+            if ("blueprint overrides".equalsIgnoreCase(group.getLabel().getString())) {
+                return group;
+            }
+        }
+        return null;
     }
 
     /** The Inspector's group for the script component, or null. */

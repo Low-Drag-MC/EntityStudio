@@ -234,6 +234,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient ListTag exposedTag;
     /** Ticks until the projection is read off disk again — see {@link #exposedVariables()}. */
     private transient int exposedRecheck;
+    /** Bumped whenever the projection is replaced, so Inspector rows can notice — see buildOverrideRows. */
+    private transient int exposedVersion;
     private static final int EXPOSED_RECHECK_TICKS = 60;
     @Nullable
     private transient List<VariableDeclarationModelBase> exposedCache;
@@ -1065,6 +1067,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             exposedFor = ref;
             exposedTag = tag == null ? null : tag.copy();
             exposedCache = tag == null ? List.of() : ExposedVariables.read(tag);
+            exposedVersion++;
             vars.setReplicated(ExposedVariables.replicatedNames(tag));
         }
         return exposedCache == null ? List.of() : exposedCache;
@@ -2294,41 +2297,65 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // blueprint / skeleton / layers / speed all come from @Configurable
         super.buildConfigurator(father);
         buildOverrideRows(father);
-        buildParameterRows(father);
     }
 
-    /**
-     * One row per blueprint variable, writing straight into the live instance — the "drag a
-     * parameter, watch the blend" workflow (M4 exit criterion). Triggers show as momentary
-     * checkboxes: ticking arms the trigger, which un-ticks itself once a transition consumes it.
-     *
-     * <p>⚠️ In a group of their own, which folds. This is the one part of the component that is as
-     * long as the author made it — a blueprint with twenty variables buried the component's own four
-     * rows (Blueprint, Skeleton, Layers, Speed) under a list that could not be collapsed. It opens
-     * expanded, because watching a variable while the blend moves is what it is for.
-     */
     /**
      * <b>One row per exposed variable: what this character overrides the blueprint with.</b>
      *
      * <p>This is what makes a blueprint plug-and-play — pick it, then swap the clips and flip the
      * switches it exposes, without opening it.
      *
-     * <p>⚠️ Drawn from the <b>asset</b>, not from a running graph, which is the whole difference
-     * from {@link #buildParameterRows} below: an author sets these in the prefab editor where
-     * nothing is playing, and the rows below draw nothing at all without a live instance.
+     * <p>⚠️ Drawn from the <b>asset</b>'s projection rather than from a running graph: an author
+     * sets these in the prefab editor, where nothing is playing.
      *
      * <p>The row itself is the type's — {@code ScriptVariableKinds} resolves it through the asset
      * kind's picker or LDLib2's accessor for the Java type. A type nothing has an editor for gets
      * no row rather than a broken one, which is the honest answer and costs nothing to say.
+     *
+     * <p>⚠️⚠️⚠️ <b>Rebuilt as the blueprint changes, and nothing else could do it.</b> These rows
+     * describe a DIFFERENT document — the blueprint — and an author edits that one in another view
+     * entirely. Configurators are built once when a thing is selected, so widening a variable to
+     * Instance Editable and saving left this list showing the old answer until the author clicked
+     * away and back, which reads as the scope not having taken. Nothing in the blueprint editor can
+     * fix that from its side: a {@code revalidate()} there rebuilds the blueprint's own panel, not
+     * this one. So the group watches the projection it was built from and refills itself.
      */
     private void buildOverrideRows(ConfiguratorGroup father) {
-        List<VariableDeclarationModelBase> exposed = exposedVariables();
-        if (exposed.isEmpty()) {
-            return;
-        }
         ConfiguratorGroup group = new ConfiguratorGroup("es.abp.overrides", false);
+        int[] shown = {Integer.MIN_VALUE};
+        boolean[] attached = {false};
+        Runnable sync = () -> {
+            // ⚠️⚠️ Asks for the projection rather than waiting to be told about it. The component's
+            // own tick re-reads it in a running world, but a component sitting in the prefab editor
+            // is not ticking anything — so a listener that only watched the version watched a number
+            // that never moved. It is the call that re-reads, and it is throttled inside.
+            exposedVariables();
+            if (shown[0] == exposedVersion) {
+                return;
+            }
+            shown[0] = exposedVersion;
+            group.removeAllConfigurators();
+            boolean any = fillOverrideRows(group);
+            if (any && !attached[0]) {
+                father.addConfigurator(group);
+                attached[0] = true;
+            } else if (!any && attached[0]) {
+                // a blueprint that exposes nothing shows no heading at all, rather than an empty one
+                father.removeConfigurator(group);
+                attached[0] = false;
+            }
+        };
+        sync.run();
+        // ⚠️ On the FATHER, because the group is not in the tree while the blueprint exposes nothing
+        // — and "nothing, then something" is exactly the transition this exists for.
+        father.addEventListener(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.TICK,
+                event -> sync.run());
+    }
+
+    /** @return whether any variable produced a row — a type with no editor produces none. */
+    private boolean fillOverrideRows(ConfiguratorGroup group) {
         boolean any = false;
-        for (VariableDeclarationModelBase declaration : exposed) {
+        for (VariableDeclarationModelBase declaration : exposedVariables()) {
             String name = declaration.getName();
             ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
             var row = ScriptVariableKinds.row(kind, name,
@@ -2342,62 +2369,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 any = true;
             }
         }
-        if (any) {
-            father.addConfigurator(group);
-        }
-    }
-
-    private void buildParameterRows(ConfiguratorGroup father) {
-        AnimGraphInstance inst = instance();
-        if (inst == null) {
-            return;
-        }
-        ParameterTable params = inst.binding().graph().params();
-        if (params.variableCount() == 0) {
-            return;   // no heading for nothing: a blueprint may declare no variables at all
-        }
-        ConfiguratorGroup variables = new ConfiguratorGroup("es.abp.variables", true);
-        father.addConfigurator(variables);
-        father = variables;
-        for (int i = 0; i < params.variableCount(); i++) {
-            final int slot = params.slotOf(i);
-            String label = params.name(i);
-            // Rows come from the type itself, so a variable of a type this class has never
-            // heard of still gets an editable row.
-            VarTypeRows.build(father, label, params.type(i),
-                    new VarTypeRows.Access() {
-                        @Override
-                        public float get(int component) {
-                            return paramOr(slot + component, 0f);
-                        }
-
-                        @Override
-                        public void set(int component, float value) {
-                            withInstance(inst2 -> inst2.setFloat(slot + component, value));
-                        }
-                    },
-                    defaultsOf(params, i), true);
-        }
-    }
-
-    private static float[] defaultsOf(ParameterTable params, int variableIndex) {
-        float[] defaults = new float[params.width(variableIndex)];
-        for (int c = 0; c < defaults.length; c++) {
-            defaults[c] = params.defaultValue(variableIndex, c);
-        }
-        return defaults;
-    }
-
-    private void withInstance(Consumer<AnimGraphInstance> action) {
-        AnimGraphInstance inst = instance();
-        if (inst != null) {
-            action.accept(inst);
-        }
-    }
-
-    private float paramOr(int slot, float fallback) {
-        AnimGraphInstance inst = instance();
-        return inst == null ? fallback : inst.getParam(slot);
+        return any;
     }
 
     @Override

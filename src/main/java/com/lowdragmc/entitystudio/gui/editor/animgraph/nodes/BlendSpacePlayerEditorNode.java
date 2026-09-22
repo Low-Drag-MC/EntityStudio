@@ -37,19 +37,25 @@ public class BlendSpacePlayerEditorNode extends AnimEditorNode {
         // row would otherwise show "blendSpace" next to "Blend Space"
         context.addOption("blendSpace", TypeHandles.STRING).withDisplayName(Component.empty())
                 .withDefaultValue("")
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
+                .withConfigurable((value, type) -> PinnableOptions.withPin(this, "blendSpace",
+                        IConfigurable.create(group ->
                         group.addConfigurator(new AssetRefConfigurator<>(
                                 "es.node.option.blend_space",
                                 () -> value.getValue() instanceof String s ? s : "",
                                 value::setValue,
                                 BlendSpaceResource.INSTANCE, BlendSpace.class,
-                                ref -> Icons.NODE))))
+                                ref -> Icons.NODE)))))
                 .build();
+        PinnableOptions.definePin(context, "blendSpace");
         SyncOptions.define(context);
     }
 
     @Override
     public void onDefinePorts(IPortDefinitionContext context) {
+        PinnableOptions.definePort(context, this, "blendSpace",
+                com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.BLEND_SPACE), "",
+                Component.translatable("es.node.option.blend_space"));
         context.addInputPort("x", TypeHandles.FLOAT)
                 .withDisplayName(Component.translatable("es.node.port.blend_x"))
                 .withDefaultValue(0f)

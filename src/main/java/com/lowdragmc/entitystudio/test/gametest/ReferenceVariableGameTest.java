@@ -214,19 +214,24 @@ public final class ReferenceVariableGameTest {
     }
 
     /**
-     * Dragging a reference variable onto a pose graph gives you <b>nothing</b>, not a Float getter.
+     * A reference variable's getter is <b>its own node</b>, in either kind of graph.
      *
-     * <p>The getter is chosen by shape — width 3 is a vector, BOOLEAN is a checkbox, everything else
-     * is a float — and width zero falls through that chain to "everything else". So the obvious
-     * gesture would have produced a node that looks entirely reasonable, wires into a blend alpha,
-     * and reads whichever variable happens to be laid out where the reference is not. The compiler
-     * refuses that graph, but by then the author has drawn it; refusing the drop is where the answer
-     * is cheap. In an Event Graph the same drag has to work, and produce the node that can carry an
-     * object rather than the pose graph's float getter.
+     * <p>⚠️⚠️⚠️ <b>This test asserted the opposite until doc 39 §8.</b> The drop was refused in a
+     * pose graph, and the reasoning was sound at the time: the getter is chosen by SHAPE — width 3
+     * is a vector, BOOLEAN is a checkbox, everything else is a float — so a width-zero reference
+     * fell through to "everything else" and produced a Float getter that looks entirely reasonable,
+     * wires into a blend alpha, and reads whichever variable happens to be laid out where the
+     * reference is not. Refusing was cheaper than letting the compiler say so later.
+     *
+     * <p>What changed is that {@link AbpVariableNodes#getterFor} now answers a reference BEFORE it
+     * asks about width, so the wrong-node trap is gone — and a pose graph now has both somewhere to
+     * keep an object (the instance's reference lane) and something to plug one into (a node setting
+     * promoted to an asset-typed port). The refusal's only remaining effect was an author dragging a
+     * Clip variable onto the canvas and watching nothing happen.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aReferenceCannotBeDroppedIntoAPoseGraph(GameTestHelper helper) {
+    public static void aReferenceGetsItsOwnGetterInEitherGraph(GameTestHelper helper) {
         AnimGraph pose = new AnimGraph(true);
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(pose);
         var mover = blueprint.addVariable(EsVarTypes.MOVEMENT);
@@ -234,9 +239,16 @@ public final class ReferenceVariableGameTest {
         var speed = blueprint.addVariable(VarType.FLOAT);
         blueprint.renameVariable(speed, "Speed");
 
-        assertTrue(helper, "a reference has no getter in a pose graph",
-                AbpVariableNodes.create(pose.graphModel, mover, new Vector2f(0, 0), false) == null);
-        // and the ordinary case is untouched — the refusal must be about the type, not about drops
+        NodeModel inPose = AbpVariableNodes.create(pose.graphModel, mover, new Vector2f(0, 0), false);
+        assertTrue(helper, "a reference gets a getter in a pose graph now", inPose != null);
+        // ⚠️ The node CLASS, not just "a node". The whole reason the drop used to be refused was
+        // that the shape-based chain handed back a Float getter, and a test that only counted nodes
+        // would score that identically.
+        assertTrue(helper, "and it is the reference getter, never the float one",
+                inPose instanceof ICustomNodeModel poseCustom
+                        && poseCustom.getNode() instanceof com.lowdragmc.entitystudio.gui.editor
+                                .animgraph.nodes.GetVariableEditorNodes.GetRef);
+        // and the ordinary case is untouched — the choice must be about the type, not about drops
         assertTrue(helper, "a float still gets its getter there",
                 AbpVariableNodes.create(pose.graphModel, speed, new Vector2f(0, 40), false) != null);
 

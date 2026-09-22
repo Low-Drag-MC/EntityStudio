@@ -63,6 +63,137 @@ public final class AnimGraphGameTest {
     private AnimGraphGameTest() {
     }
 
+    /**
+     * <b>A setting an author pins becomes an input port of that setting's type</b> — Unreal's
+     * {@code Pin} dropdown (design doc 39 §8).
+     *
+     * <p>⚠️⚠️ The port's type is the ASSET KIND's, not the String the option is stored as. That is
+     * the whole point of pinning this one: a Clip variable's getter has to be connectable to it, and
+     * a String pin would accept any text box in the graph and reject the variable.
+     *
+     * <p>⚠️ Both directions. A pin switch that only ever added a port would pass the first half and
+     * leave the node with a port the author had just turned off.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void pinningASettingGivesTheNodeAPortOfItsType(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var player = addNode(graph.graphModel, SequencePlayerEditorNode.class);
+
+        assertTrue(helper, "unpinned, the clip is a setting and nothing else",
+                inputPort(player, "clip") == null);
+
+        ESGameTestHelpers.setOption(player,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions.pinId("clip"),
+                true);
+        player.defineNode();
+
+        var port = inputPort(player, "clip");
+        assertTrue(helper, "pinned, the node grew a clip port", port != null);
+        assertEq(helper, "and it carries the Clip asset kind's own type",
+                com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP),
+                port.getDataTypeHandle());
+
+        ESGameTestHelpers.setOption(player,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions.pinId("clip"),
+                false);
+        player.defineNode();
+        assertTrue(helper, "and turning it off takes the port away again",
+                inputPort(player, "clip") == null);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A pinned setting's PORT value is what compiles</b> — design doc 39 §8.
+     *
+     * <p>⚠️⚠️ This is the half that makes pinning more than a picture. Once the setting is a port,
+     * the Details row is gone and the port's default is the only place an author can type — so if
+     * the translation kept reading the option, the value they typed would go nowhere and the node
+     * would play whatever it played before, silently.
+     *
+     * <p>⚠️ The two values are deliberately DIFFERENT. Seeding the port from the option is correct
+     * behaviour (see PinnableOptions), so a test that left them equal would pass whichever one the
+     * translation actually read.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPinnedSettingCompilesFromItsPort(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var player = addNode(graph.graphModel, SequencePlayerEditorNode.class);
+        setOption(player, "clip", "from_the_option");
+        setOption(player, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                .PinnableOptions.pinId("clip"), true);
+        player.defineNode();
+        setInputConstant(player, "clip", "from_the_port");
+
+        var ir = AnimGraphFrontend.translate(blueprint(graph));
+        String compiled = null;
+        for (var node : ir.nodes()) {
+            if ("anim.sequence_player".equals(node.typeId())) {
+                compiled = String.valueOf(node.options().get("clip"));
+            }
+        }
+        assertEq(helper, "the port's value is what reached the IR", "from_the_port", compiled);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A Clip variable's getter drops into a POSE graph and its pin matches the pinned port</b>
+     * — design doc 39 §8, and the three bug reports that were all this one gap.
+     *
+     * <p>⚠️⚠️⚠️ Both halves, because either alone is a trap. Creating the node was refused outright
+     * ("I dragged a Clip variable onto the graph and nothing happened"); and when it was allowed,
+     * the pin came up {@code STRING} — an asset reference IS a string underneath — which connects
+     * to every text box in the graph and to the Sequence Player's clip port not at all.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReferenceVariableGetsAGetterInAPoseGraph(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = blueprint(main);
+        var clipHandle = com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP);
+        var walk = blueprint.addVariable(clipHandle);
+        blueprint.renameVariable(walk, "Walk");
+        blueprint.refreshVariableTypedNodes();
+
+        var getter = com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes
+                .create(main.graphModel, walk, new Vector2f(0, 0), false);
+        assertTrue(helper, "the drop made a getter rather than doing nothing", getter != null);
+
+        com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle out = null;
+        for (var port : getter.getOutputPorts()) {
+            if ("out".equals(port.getPortId())) {
+                out = port.getDataTypeHandle();
+            }
+        }
+        assertEq(helper, "and its pin is the Clip asset kind's, not a String", clipHandle, out);
+
+        // the other end: a pinned Sequence Player's clip port, which must be the same handle or
+        // nothing an author drags will ever connect
+        var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
+        setOption(player, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                .PinnableOptions.pinId("clip"), true);
+        player.defineNode();
+        var port = inputPort(player, "clip");
+        assertTrue(helper, "the pinned player has a clip port", port != null);
+        assertEq(helper, "and the two ends agree on the type",
+                out, port.getDataTypeHandle());
+        helper.succeed();
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel inputPort(
+            NodeModel node, String id) {
+        for (var port : node.getInputPorts()) {
+            if (id.equals(port.getPortId())) {
+                return port;
+            }
+        }
+        return null;
+    }
+
     // ---- registration & fixed nodes
 
     @GameTest(template = "empty")
