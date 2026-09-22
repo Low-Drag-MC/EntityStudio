@@ -117,6 +117,20 @@ public final class CombatNodesGameTest {
         NodeModel window = set(model, "window", any, "name", 300, 400);
         GraphAuthoring.wire(model, any, "next", window, "trigger");
 
+        // ⚠️ Turns the attacker's OWN attack volume off — the target pin unwired means the script's
+        // owner, and ScriptTargets looks below it, which is where the es:attack collider is. What a
+        // disarm, a broken weapon or a parried swing is.
+        NodeModel disarmEvent = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class,
+                new Vector2f(0, 1300));
+        GraphAuthoring.setOption(disarmEvent, "name", "disarm");
+        NodeModel disarm = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes.SetCollisionEnabled.class,
+                new Vector2f(300, 1300));
+        GraphAuthoring.setInputConstant(disarm, "enabled", false);
+        GraphAuthoring.wire(model, disarmEvent, "next", disarm, "trigger");
+        NodeModel disarmed = set(model, "disarmFound", disarm, "found", 600, 1300);
+        GraphAuthoring.wire(model, disarm, "next", disarmed, "trigger");
+
         NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomEvent.class, new Vector2f(0, 700));
         GraphAuthoring.setOption(event, "name", "smash");
         NodeModel smash = GraphAuthoring.addNode(model, EsCombatNodes.AttackOverlap.class, new Vector2f(300, 700));
@@ -296,6 +310,49 @@ public final class CombatNodesGameTest {
      * target cannot tell them apart — which is how a build where both did the same thing would look
      * perfectly fine.
      */
+    /**
+     * ⭐⭐ <b>A graph can take its own attack volume out of the world</b> — Unreal's
+     * {@code SetCollisionEnabled}, reached from a script.
+     *
+     * <p>⚠️⚠️ <b>The same swing, twice, is the assertion.</b> The first one has to land or the
+     * second proves nothing: "found nobody" is also what a broken fixture, a missing volume and a
+     * pig that wandered off all look like. One hit, then the switch, then no hits — with nothing
+     * else changed between them.
+     *
+     * <p>⚠️ And it is the node under test, not the component: {@code found} says the pin resolved to
+     * a collider at all, which is the half that would be silently false if the target ladder stopped
+     * looking below the owner.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptCanSwitchItsOwnAttackVolumeOff(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        Fight fight = fight(helper);
+        EsScriptRunner runner = fight.script().runner();
+
+        assertTrue(helper, "the overlap runs", fight.script().callEvent("smash"));
+        for (int i = 0; i < 2; i++) {
+            frameThenTick(fight.attacker());
+        }
+        assertEq(helper, "and lands, which is what makes the reading below mean something",
+                1, runner.variable("smashHits"));
+
+        assertTrue(helper, "the disarm runs", fight.script().callEvent("disarm"));
+        frameThenTick(fight.attacker());
+        assertEq(helper, "the node found a volume to switch", true, runner.variable("disarmFound"));
+
+        assertTrue(helper, "the same overlap runs again", fight.script().callEvent("smash"));
+        for (int i = 0; i < 2; i++) {
+            frameThenTick(fight.attacker());
+        }
+        assertEq(helper, "⚠️ and now reaches nobody — the volume is not in the world",
+                0, runner.variable("smashHits"));
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aScriptCanSweepTheAttackBetweenTwoPointsItChose(GameTestHelper helper) {

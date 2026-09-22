@@ -135,6 +135,78 @@ public final class ColliderGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A collider that is switched off is not there</b> — Unreal's {@code SetCollisionEnabled},
+     * and the difference between "this volume is gone" and "this volume answers nothing".
+     *
+     * <p>⚠️⚠️ <b>The reading is a QUERY, not the flag.</b> Asserting {@code isCollisionEnabled()}
+     * after setting it would pass with the whole mechanism deleted — the field would still hold what
+     * it was handed. Only a ray that used to find the volume and now does not says the switch
+     * reaches the world.
+     *
+     * <p>⚠️ And it comes back. A switch that could only turn things off would be indistinguishable
+     * from one that destroys the volume, which is a different feature with the same first symptom.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aColliderThatIsSwitchedOffIsNotFound(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        ColliderComponent collider = mounted(helper, pig, c -> {
+        });
+        ESGameTestHelpers.tick(pig);
+        ESGameTestHelpers.tick(pig);
+        assertTrue(helper, "it is found to begin with", rayAt(pig, 1.0, ANY, hurt()) != null);
+
+        collider.setCollisionEnabled(false);
+        // ⚠️ No tick between the call and the reading, on purpose: turning one off has to be
+        // immediate or an attack already sweeping this tick still finds a volume the graph just
+        // took away. Turning it ON is the other way round — it needs a transform, so it waits.
+        assertTrue(helper, "off at once, without waiting for a tick",
+                rayAt(pig, 1.0, ANY, hurt()) == null);
+
+        collider.setCollisionEnabled(true);
+        ESGameTestHelpers.tick(pig);
+        assertTrue(helper, "and on again after the tick that places it",
+                rayAt(pig, 1.0, ANY, hurt()) != null);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>Off survives the thing that would put it back.</b> A collider is re-placed every tick,
+     * and the enabled bit is written in the same call as the transform — so the obvious way to build
+     * this is also the way that quietly switches every off volume back on at the next sync.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSwitchedOffColliderStaysOffAcrossTicks(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        ColliderComponent collider = mounted(helper, pig, c -> {
+        });
+        ESGameTestHelpers.tick(pig);
+        collider.setCollisionEnabled(false);
+
+        for (int i = 0; i < 5; i++) {
+            ESGameTestHelpers.tick(pig);
+            collider.syncNow();
+        }
+
+        assertTrue(helper, "still nothing there five ticks later",
+                rayAt(pig, 1.0, ANY, hurt()) == null);
+        assertTrue(helper, "and it says so", !collider.isCollisionEnabled());
+        assertTrue(helper, "and it knows it is out of the world", !collider.isInWorld());
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐⭐ <b>The volume is where the body is to within a millimetre</b>, eleven million blocks from
      * spawn.
      *

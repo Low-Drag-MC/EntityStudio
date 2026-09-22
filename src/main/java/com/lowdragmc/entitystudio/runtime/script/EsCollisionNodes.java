@@ -10,6 +10,7 @@ import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
@@ -93,6 +94,75 @@ public final class EsCollisionNodes {
     }
 
     private static final Quaternionf UPRIGHT = new Quaternionf();
+
+    // ---- the switch ----
+
+    /**
+     * <b>Turns a collider on or off</b> — Unreal's {@code SetCollisionEnabled}.
+     *
+     * <p>A volume that is off is invisible to attacks, traces and overlaps alike. That is what makes
+     * a shield that only blocks while raised, a hurt box that opens on a boss's weak point, and a
+     * trigger that arms itself once.
+     *
+     * <p>⚠️⚠️ <b>Two states, not Unreal's four.</b> {@code ECollisionEnabled}'s {@code PhysicsOnly}
+     * and {@code QueryAndPhysics} name simulation — a body that pushes and is pushed — and this
+     * layer has none of that by construction. On is Unreal's {@code QueryOnly}; off is
+     * {@code NoCollision}.
+     *
+     * <p>⚠️ <b>Authority's to decide.</b> The flag replicates, so a client that switches one on its
+     * own would have it overwritten by the next update — and in between would have predicted a hit
+     * the server refuses. Gate the graph on Has Authority.
+     */
+    @NodeAttribute(name = "es_set_collision_enabled", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetCollisionEnabled extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Which volume: a collider, or an object to find one at or below; unwired, the owner. */
+        @InputPort
+        public ESTarget target;
+        @InputPort
+        public boolean enabled = true;
+        /** False when there was no collider to switch. */
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            ColliderComponent volume = colliderOf(ctx, context, "Set Collision Enabled");
+            if (volume != null) {
+                volume.setCollisionEnabled(flag(ctx, "enabled"));
+            }
+            ctx.setOutput("found", volume != null);
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>Whether a collider is switched on</b> — the reading half of {@link SetCollisionEnabled}. */
+    @NodeAttribute(name = "es_is_collision_enabled", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsCollisionEnabled extends AnnotatedNode {
+        /** Which volume. See {@link SetCollisionEnabled#target}. */
+        @InputPort
+        public ESTarget target;
+        @OutputPort
+        public boolean enabled;
+        /**
+         * ⚠️ Told apart from {@code enabled} on purpose: a collider that is not there reads as off,
+         * and "off" and "not found" are different problems with the same symptom.
+         */
+        @OutputPort
+        public boolean found;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ColliderComponent volume = ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx),
+                    "Is Collision Enabled", ColliderComponent.class);
+            ctx.setOutput("enabled", volume != null && volume.isCollisionEnabled());
+            ctx.setOutput("found", volume != null);
+        }
+    }
 
     // ---- the two questions ----
 

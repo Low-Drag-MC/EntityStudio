@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.collision.ChannelRule;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -64,6 +66,27 @@ public class ColliderComponent extends ESComponent {
 
     @Configurable(name = "es.collider.shape", tips = "es.collider.shape.tips", subConfigurable = true)
     protected final EsShape shape = new EsShape();
+
+    /**
+     * <b>Whether this volume is in the world at all</b> — Unreal's {@code SetCollisionEnabled}.
+     *
+     * <h2>⚠️⚠️ Two values, not Unreal's four, and that is on purpose</h2>
+     *
+     * <p>{@code ECollisionEnabled} has {@code NoCollision}, {@code QueryOnly}, {@code PhysicsOnly}
+     * and {@code QueryAndPhysics}. The last two name <b>simulation</b> — a body that pushes and is
+     * pushed — and this layer has none: a collider is query-only by construction, which is the split
+     * this class's own header has said since it was written. Offering the other two would be two
+     * settings that read like features and control nothing, which is worse than not having them.
+     *
+     * <p>So: on is {@code QueryOnly}, off is {@code NoCollision}.
+     *
+     * <p>⚠️ <b>On by default</b>, because that is what every collider did before this field existed
+     * and an author who has just placed one expects it to be found. A volume that is off is invisible
+     * to attacks, traces and overlaps alike — which looks exactly like a collider that is broken, so
+     * it has to be something somebody asked for.
+     */
+    @Configurable(name = "es.collider.collision_enabled", tips = "es.collider.collision_enabled.tips")
+    protected boolean collisionEnabled = true;
 
     /**
      * What this volume <b>is</b> — one channel, the way an Unreal object has one {@code ObjectType}.
@@ -236,6 +259,53 @@ public class ColliderComponent extends ESComponent {
             }
         }
         return mask;
+    }
+
+    /**
+     * ⚠️⚠️ <b>Replicated, and it has to be.</b> An attack window sweeps on <b>both</b> sides — the
+     * client predicts the swing and the authority decides it — so a volume the server has switched
+     * off and the client has not is a hit the client shows and the server refuses, which reads as
+     * lag rather than as a rule.
+     *
+     * <p>NET only: nothing here is saved. Whatever turned a collider off is gameplay that will run
+     * again, and a prefab that loaded with a volume mysteriously off would be unexplainable.
+     */
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(ColliderComponent.class)
+                .bool("collisionEnabled", ESStateField.NET,
+                        collider -> collider.collisionEnabled,
+                        ColliderComponent::setCollisionEnabled);
+    }
+
+    /** Whether the author has this volume switched on — see {@link #collisionEnabled}. */
+    public boolean isCollisionEnabled() {
+        return collisionEnabled;
+    }
+
+    /**
+     * Turns this volume on or off — Unreal's {@code SetCollisionEnabled}.
+     *
+     * <p>⚠️ Takes effect on the next sync rather than reaching into the native volume here: the
+     * transform and the enabled bit are written together by {@link #writeTransform}, and setting one
+     * of them from outside that would leave a volume enabled at a position nobody recomputed.
+     * Callers that need it to be true <i>now</i> — a query about to run — already call
+     * {@link #syncNow()}, which is the same pull the queries do for the position.
+     */
+    public void setCollisionEnabled(boolean value) {
+        if (collisionEnabled == value) {
+            return;
+        }
+        collisionEnabled = value;
+        markStateDirty();
+        if (volume != null && !value) {
+            // ⚠️ Off takes effect at once, on does not. Turning it off has to be immediate or an
+            // attack already sweeping this tick still finds it; turning it on needs a transform,
+            // which only writeTransform can work out.
+            volume.setEnabled(false);
+            inWorld = false;
+        }
     }
 
     /** The shape itself, to be edited in place — the component owns it and never swaps it. */
@@ -491,6 +561,15 @@ public class ColliderComponent extends ESComponent {
     /** Computes this collider's place and writes it, or takes the volume out of the world. */
     private void writeTransform(float partialTicks) {
         if (volume == null) {
+            inWorld = false;
+            return;
+        }
+        // ⚠️ The author's switch is asked FIRST and separately from every reason below it. "Turned
+        // off" and "has nowhere honest to be this tick" are different facts about the same volume,
+        // and folding them into one flag would mean a collider that came back into a pose silently
+        // turning itself on again.
+        if (!collisionEnabled) {
+            volume.setEnabled(false);
             inWorld = false;
             return;
         }

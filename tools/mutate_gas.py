@@ -62,6 +62,7 @@ ATTR_BRIDGE = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/VanillaA
 PLAIN_TARGET = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyTarget.java"
 PLAIN_EFFECTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyEffects.java"
 COLLISION_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionNodes.java"
+COLLIDER = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java"
 ASSETS = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/GameplayAssets.java"
 BUILTIN = "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/RegistryBuiltinProvider.java"
 
@@ -1349,6 +1350,29 @@ GAMETEST_MUTATIONS = [
      NODES,
      "                            .withStacks(ctx.getInput(\"stacks\", Integer.class, 1)),",
      "                            .withStacks(1),"),
+    # ---- a collider can be switched off (doc 33 §33): Unreal's SetCollisionEnabled ----
+    # ⭐⭐ The switch reaching the world. Surviving would mean the flag is stored and read by nothing,
+    # which is the "a checkbox that decorates the editor" shape this line keeps producing.
+    ("a collider that is switched off is in the world anyway",
+     COLLIDER,
+     "        if (!collisionEnabled) {\n"
+     "            volume.setEnabled(false);\n            inWorld = false;\n            return;\n        }",
+     "        { }"),
+    # ⚠️ Off has to be immediate: an attack already sweeping this tick would otherwise still find a
+    # volume the graph just took away. Only the no-tick-in-between reading sees this.
+    ("switching a collider off waits for the next tick, so a swing in flight still finds it",
+     COLLIDER,
+     "        if (volume != null && !value) {\n"
+     "            // ⚠️ Off takes effect at once, on does not. Turning it off has to be immediate or an\n"
+     "            // attack already sweeping this tick still finds it; turning it on needs a transform,\n"
+     "            // which only writeTransform can work out.\n"
+     "            volume.setEnabled(false);\n            inWorld = false;\n        }",
+     "        { }"),
+    # ⚠️ The node. The component tests above prove the switch works; this proves a graph can reach it.
+    ("the Set Collision Enabled node never switches anything",
+     COLLISION_NODES,
+     "                volume.setCollisionEnabled(flag(ctx, \"enabled\"));",
+     "                { }"),
     # ---- lasting effects on bodies with no ability system (doc 33 §30) ----
     # ⭐⭐⭐ The whole feature. For one round this branch refused the spec and warned, which meant a
     # damage-over-time authored here worked on authored characters and did nothing to any mob.
