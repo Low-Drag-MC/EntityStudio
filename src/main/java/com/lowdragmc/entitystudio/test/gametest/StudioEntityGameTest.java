@@ -328,17 +328,19 @@ public final class StudioEntityGameTest {
         probe.value = "after";
         probe.clearStateDirty();
 
-        // Real ticks, because the audit is staggered against the game time and a loop inside one
-        // tick asks the same question two hundred times.
+        // ⚠️⚠️⚠️ <b>Waited for, not timed.</b> This was a fixed delay — first 140 ticks, then 400 —
+        // and it went red about once every four suite runs, always as "expected 0, got 1". That is
+        // not a bug in the audit and it never was: the audit fires on the ticks where
+        // `(entityId + gameTime) % 64 == 0`, the entity id depends on how many entities the rest of
+        // the suite happened to spawn first, and a fixed delay is therefore a bet on an arithmetic
+        // nobody controls. Adding a test anywhere else in the suite re-rolls that bet, which is why
+        // this kept coming back after being "fixed" twice by waiting longer.
         //
-        // ⚠️ Six rounds of AUDIT_PERIOD (64), not two. The audit fires on the ticks where
-        // `(entityId + gameTime) % 64 == 0`, so two rounds is two chances — and a chance is only
-        // taken on a tick this entity is actually ticked on. This test failed about twice in
-        // eleven suite runs at 140 ticks, always with "expected 0, got 1", which is what losing
-        // both of two chances looks like from the outside. Nothing about the audit is per-round,
-        // so more rounds costs nothing and asserts the same thing.
-        helper.runAfterDelay(400, () -> {
-            // capturing now reports nothing new only if something already published it — and the one
+        // What is being asserted is "the audit finds it EVENTUALLY", which is a waits-for. So wait
+        // for it: `succeedWhen` re-runs this every tick until it passes or the test times out, and
+        // the timeout is the only number left to get wrong.
+        helper.succeedWhen(() -> {
+            // capturing reports nothing new only if something already published it — and the one
             // thing that could have is the audit, because nobody declared this change
             var schema = probe.stateSchema();
             long unpublished = schema.capture(probe, schema.netMask(), probe.stateShadow(schema),
@@ -349,7 +351,6 @@ public final class StudioEntityGameTest {
             assertTrue(helper, "the probe's tree was not rebuilt under it",
                     ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT) == tree);
             assertEq(helper, "the audit found and published it", 0L, unpublished);
-            helper.succeed();
         });
     }
 
