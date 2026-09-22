@@ -74,6 +74,28 @@ public final class VanillaDamageBridge {
      * their piece before the author's formula sees it. The author's formula is the last word on what
      * a hit is worth, which is the whole point of owning it.
      */
+    /**
+     * <b>Tells the receiving body's graphs before it happens, and lets them refuse.</b>
+     *
+     * <p>⚠️⚠️ A separate handler from {@link #onIncomingDamage}, at <b>NORMAL</b> priority, so the
+     * refusal is decided before the LOW-priority one spends any effort mitigating a hit that is
+     * about to be cancelled — and so a body with no ability system is still told. Tying "react to
+     * being hit" to the ability system would have made it a GAS feature, which it is not: a
+     * character can want a hit reaction without a single attribute on it.
+     */
+    @SubscribeEvent
+    public static void onIncomingDamageEvents(LivingIncomingDamageEvent event) {
+        var info = new com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Info(
+                event.getEntity(), event.getSource().getEntity(), event.getAmount(),
+                com.lowdragmc.entitystudio.runtime.combat.HitContext.originNow(),
+                com.lowdragmc.entitystudio.runtime.combat.HitContext.hitNow(),
+                event.getSource());
+        var incoming = new com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Incoming(info);
+        if (com.lowdragmc.entitystudio.runtime.combat.DamageEvents.publishIncoming(incoming)) {
+            event.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
         DamageContainer container = event.getContainer();
@@ -130,6 +152,18 @@ public final class VanillaDamageBridge {
         if (system != null && system.isAuthority()) {
             system.mirrorVanillaHealthNow();
         }
+        // ⚠️ AFTER the mirror, so a graph asking this body's health reads the number the player can
+        // see rather than the one it had a line ago. The ordering is the whole reason the mirror is
+        // in this handler at all.
+        //
+        // ⚠️ getNewDamage(), not the original: what a hit reaction is scaled against is what got
+        // through the armour, not what was swung.
+        com.lowdragmc.entitystudio.runtime.combat.DamageEvents.publishDamaged(
+                new com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Info(
+                        event.getEntity(), event.getSource().getEntity(), event.getNewDamage(),
+                        com.lowdragmc.entitystudio.runtime.combat.HitContext.originNow(),
+                        com.lowdragmc.entitystudio.runtime.combat.HitContext.hitNow(),
+                        event.getSource()));
     }
 
     /**

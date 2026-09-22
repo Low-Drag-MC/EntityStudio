@@ -91,6 +91,7 @@ public class ScriptComponent extends ESComponent
         implements MontageListener, LatentHost,
         com.lowdragmc.entitystudio.runtime.combat.HitReceiver,
         com.lowdragmc.entitystudio.runtime.movement.ImpactReceiver,
+        com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Receiver,
         com.lowdragmc.entitystudio.runtime.collision.CollisionEvents.OverlapReceiver {
 
     public static final String TYPE = "script";
@@ -149,6 +150,8 @@ public class ScriptComponent extends ESComponent
     private List<NodeModel> onImpact = List.of();
     private List<NodeModel> onOverlapBegin = List.of();
     private List<NodeModel> onOverlapEnd = List.of();
+    private List<NodeModel> onDamaged = List.of();
+    private List<NodeModel> onDamageIncoming = List.of();
     /** The player this component listens to, once it found one on its tree. */
     @Nullable
     private MontagePlayer montagesListenedTo;
@@ -1262,6 +1265,32 @@ public class ScriptComponent extends ESComponent
         }
     }
 
+    /**
+     * <b>This body is about to be damaged</b>, and the graph may refuse it.
+     *
+     * <p>⚠️ Server only, because damage is — {@code DamageEvents} says so at length. There is no
+     * {@code authority} pin on these entries for that reason: if one fires, it is real.
+     */
+    @Override
+    public void onDamageIncoming(com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Incoming incoming) {
+        runEntries(onDamageIncoming, incoming);
+    }
+
+    @Override
+    public void onDamaged(com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Info info) {
+        runEntries(onDamaged, info);
+    }
+
+    /** Runs a set of entries with {@code extra} as the run's payload. */
+    private void runEntries(List<NodeModel> entries, Object extra) {
+        EsScriptRunner active = runner();
+        if (active == null || entries.isEmpty() || !isActive()) {
+            return;
+        }
+        // a copy per event, for the reason onHit states: answering one may produce another
+        active.execute(context(0f, extra), new ArrayList<>(entries));
+    }
+
     /** Only from {@link #updateTick}, which has already asked {@link #runsHere}. */
     private void beginIfDue() {
         if (begun) {
@@ -1481,6 +1510,8 @@ public class ScriptComponent extends ESComponent
             onImpact = List.of();
             onOverlapBegin = List.of();
             onOverlapEnd = List.of();
+            onDamaged = List.of();
+            onDamageIncoming = List.of();
             onTagChanged = List.of();
             tagListenEpoch = -1;
             onWarp = List.of();
@@ -1509,6 +1540,8 @@ public class ScriptComponent extends ESComponent
         onImpact = graph.entriesOf(EsMovementNodes.OnMovementImpact.class);
         onOverlapBegin = graph.entriesOf(EsCollisionNodes.OnOverlapBegin.class);
         onOverlapEnd = graph.entriesOf(EsCollisionNodes.OnOverlapEnd.class);
+        onDamaged = graph.entriesOf(EsCombatNodes.OnDamaged.class);
+        onDamageIncoming = graph.entriesOf(EsCombatNodes.OnDamageIncoming.class);
         onTagChanged = graph.entriesOf(EsTagNodes.OnTagChanged.class);
         // same memo, same reason as listenEpoch below: re-indexing is not a shape change
         tagListenEpoch = -1;

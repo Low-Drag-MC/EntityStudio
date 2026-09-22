@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsCollisionNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsEffectNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -217,6 +218,196 @@ public class EffectNodesGameTest {
         NodeModel setStacks = setFrom(model, "stacks", count, "stacks", 400, 300);
         wire(model, tick, "next", setStacks, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    // ---- being hit (doc 33 §35): the half only the attacker had -------------------------------
+
+    /**
+     * {@code On Damaged → hurts / lastAmount / lastOrigin}, and an
+     * {@code On Damage Incoming → (if guarding) Cancel Damage}.
+     *
+     * <p>The guard is a graph variable so a test can turn it on between two identical hits, which is
+     * the only way to tell "the refusal worked" from "nothing was hit".
+     */
+    private static CompoundTag damageScript(boolean guarding) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        NodeModel damaged = addNode(model, EsCombatNodes.OnDamaged.class, new Vector2f(0, 0));
+        NodeModel amount = setFrom(model, "lastAmount", damaged, "amount", 300, 0);
+        wire(model, damaged, "next", amount, "trigger");
+        NodeModel origin = setFrom(model, "lastOrigin", damaged, "origin", 600, 0);
+        wire(model, amount, "next", origin, "trigger");
+        NodeModel attacker = setFrom(model, "lastAttacker", damaged, "attacker", 900, 0);
+        wire(model, origin, "next", attacker, "trigger");
+
+        NodeModel incoming = addNode(model, EsCombatNodes.OnDamageIncoming.class, new Vector2f(0, 500));
+        NodeModel offered = setFrom(model, "offered", incoming, "amount", 300, 500);
+        wire(model, incoming, "next", offered, "trigger");
+        if (guarding) {
+            NodeModel cancel = addNode(model, EsCombatNodes.CancelDamage.class, new Vector2f(600, 500));
+            wire(model, offered, "next", cancel, "trigger");
+        }
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A body is told when the WORLD hits it</b> — Unreal's {@code OnTakeAnyDamage}, and the
+     * event this project had no equivalent of at all.
+     *
+     * <p>⚠️⚠️ The damage here is dealt <b>by plain {@code hurt()}</b>, exactly as a zombie or a fall
+     * would: nothing about this hit goes through an attack window, an effect or a node. That is the
+     * whole point — {@code On Hit} fired only for our own windows and only on the attacker, so this
+     * arrival used to reach no graph anywhere in the world.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyIsToldWhenTheWorldDamagesIt(GameTestHelper helper) {
+        Fixture f = fixture(helper, damageScript(false));
+        ticks(f.pig, 2);
+
+        hurtBy(f, f.pig.level().damageSources().cactus(), 3f, null);
+
+        assertTrue(helper, "the graph heard it",
+                f.script.runner().variable("lastAmount") != null);
+        assertEq(helper, "and was told the world did it",
+                "VANILLA", f.script.runner().variable("lastOrigin"));
+        assertTrue(helper, "with nobody to blame",
+                f.script.runner().variable("lastAttacker") == null);
+        assertTrue(helper, "and the before-moment ran too",
+                f.script.runner().variable("offered") != null);
+        helper.succeed();
+    }
+
+    /** One hit, delivered as the world's or as one of ours, with the graph given two ticks to hear it. */
+    private static void hurtBy(Fixture f, net.minecraft.world.damagesource.DamageSource source,
+                               float amount,
+                               @org.jetbrains.annotations.Nullable
+                               com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin as) {
+        f.pig.invulnerableTime = 0;
+        if (as == null) {
+            ((net.minecraft.world.entity.LivingEntity) f.pig).hurt(source, amount);
+        } else {
+            try (var scope = com.lowdragmc.entitystudio.runtime.combat.HitContext.enter(as, null)) {
+                ((net.minecraft.world.entity.LivingEntity) f.pig).hurt(source, amount);
+            }
+        }
+        ticks(f.pig, 2);
+    }
+
+    /**
+     * ⭐⭐ <b>And it can tell our own damage apart from the world's</b> — the thing
+     * {@code DamageSources.of} makes impossible without {@code HitContext}, because our hits are
+     * spelled as {@code playerAttack} / {@code mobAttack} exactly like everybody else's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyCanTellAnAuthoredHitFromTheWorlds(GameTestHelper helper) {
+        Fixture f = fixture(helper, damageScript(false));
+        ticks(f.pig, 2);
+
+        // ⚠️ The SAME damage source both times. That is the point: our hits go out as playerAttack /
+        // mobAttack / generic, so nothing on the wire tells them apart and only the context does.
+        var cactus = f.pig.level().damageSources().cactus();
+        hurtBy(f, cactus, 1f, null);
+        assertEq(helper, "the world's", "VANILLA", f.script.runner().variable("lastOrigin"));
+
+        hurtBy(f, cactus, 1f, com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.EFFECT);
+        assertEq(helper, "ours", "EFFECT", f.script.runner().variable("lastOrigin"));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ And the context does not leak past the hit it was opened for: the third one is the world's
+     * again. A scope that cleared instead of restoring, or one a throw escaped, would make every
+     * later hit in the game look like ours.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theOriginDoesNotOutliveTheHit(GameTestHelper helper) {
+        Fixture f = fixture(helper, damageScript(false));
+        ticks(f.pig, 2);
+        var cactus = f.pig.level().damageSources().cactus();
+
+        hurtBy(f, cactus, 1f, com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.ATTACK_WINDOW);
+        assertEq(helper, "ours", "ATTACK_WINDOW", f.script.runner().variable("lastOrigin"));
+
+        hurtBy(f, cactus, 1f, null);
+        assertEq(helper, "and the next one is the world's again",
+                "VANILLA", f.script.runner().variable("lastOrigin"));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>"Already computed" is about ONE hit, not about a moment in time.</b>
+     *
+     * <p>A formula that has read this body's own armour hands Minecraft a final number, and the
+     * incoming pipeline must let that one through untouched or the mitigations come off twice
+     * (measured: nine damage against three armour arrived as 5.856 instead of 6). But other damage
+     * can happen <b>inside</b> that {@code hurt()} — vanilla's own thorns reflects onto the attacker
+     * from in there, and a graph answering {@code On Damage Incoming} can hit a third body — and
+     * none of that has been computed by anybody.
+     *
+     * <p>⚠️⚠️ So the check is against the <b>identity of the source being delivered</b>, not merely
+     * "a computed context is open". Found by a surviving mutant: nothing here covered a second hit
+     * during one of ours, and with the identity comparison dropped every suite still passed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void onlyTheHitWeComputedCountsAsComputed(GameTestHelper helper) {
+        Fixture f = fixture(helper, damageScript(false));
+        var ours = f.pig.level().damageSources().generic();
+        var somebodyElses = f.pig.level().damageSources().cactus();
+
+        try (var scope = com.lowdragmc.entitystudio.runtime.combat.HitContext.enter(
+                com.lowdragmc.entitystudio.runtime.combat.HitContext.Origin.EFFECT,
+                ours, null, null, true)) {
+            assertTrue(helper, "the hit we worked out is let through untouched",
+                    com.lowdragmc.entitystudio.runtime.combat.HitContext.isComputed(ours));
+            assertTrue(helper, "⚠️ and a different hit arriving inside it is NOT — thorns, a riposte",
+                    !com.lowdragmc.entitystudio.runtime.combat.HitContext.isComputed(somebodyElses));
+        }
+        assertTrue(helper, "and nothing is computed once it is over",
+                !com.lowdragmc.entitystudio.runtime.combat.HitContext.isComputed(ours));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐⭐ <b>A graph can refuse the damage it is offered.</b>
+     *
+     * <p>⚠️⚠️ <b>Two bodies, one hit each, and only the graph differs</b> — the same script with and
+     * without a {@code Cancel Damage} wired to it. Asserting the refused one alone would pass with
+     * the whole feature deleted: "no damage" is also what a broken fixture, a wrong damage source
+     * and an invulnerable pig all look like. The one that is <i>not</i> guarded is what makes the
+     * other reading mean anything.
+     *
+     * <p>⚠️ And {@code On Damaged} must not have fired on the guarded one: a refusal that still ran
+     * the after-the-fact reaction would play a hit animation for a hit that did not happen.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGraphCanRefuseTheDamageItIsOffered(GameTestHelper helper) {
+        Fixture open = fixture(helper, damageScript(false));
+        Fixture guarded = fixture(helper, damageScript(true));
+        ticks(open.pig, 2);
+        ticks(guarded.pig, 2);
+        float openBefore = ((net.minecraft.world.entity.LivingEntity) open.pig).getHealth();
+        float guardedBefore = ((net.minecraft.world.entity.LivingEntity) guarded.pig).getHealth();
+
+        hurtBy(open, open.pig.level().damageSources().cactus(), 3f, null);
+        hurtBy(guarded, guarded.pig.level().damageSources().cactus(), 3f, null);
+
+        float openAfter = ((net.minecraft.world.entity.LivingEntity) open.pig).getHealth();
+        assertTrue(helper, "the unguarded one took it: " + openBefore + " -> " + openAfter,
+                openAfter < openBefore - 0.01f);
+        assertEq(helper, "the guarded one did not", guardedBefore,
+                ((net.minecraft.world.entity.LivingEntity) guarded.pig).getHealth(), 0.001f);
+
+        assertTrue(helper, "and its On Damaged never ran — the hit did not happen",
+                guarded.script.runner().variable("lastAmount") == null);
+        assertTrue(helper, "though its On Damage Incoming did, or nothing could have refused",
+                guarded.script.runner().variable("offered") != null);
+        helper.succeed();
     }
 
     /**

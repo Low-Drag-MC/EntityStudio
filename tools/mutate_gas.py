@@ -63,6 +63,7 @@ PLAIN_TARGET = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBod
 PLAIN_EFFECTS = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/PlainBodyEffects.java"
 COLLISION_NODES = "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionNodes.java"
 COLLIDER = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java"
+HIT_CONTEXT = "src/main/java/com/lowdragmc/entitystudio/runtime/combat/HitContext.java"
 ASSETS = "src/main/java/com/lowdragmc/entitystudio/runtime/ability/GameplayAssets.java"
 BUILTIN = "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/RegistryBuiltinProvider.java"
 
@@ -1350,6 +1351,39 @@ GAMETEST_MUTATIONS = [
      NODES,
      "                            .withStacks(ctx.getInput(\"stacks\", Integer.class, 1)),",
      "                            .withStacks(1),"),
+    # ---- being hit (doc 33 §35): Unreal's OnTakeAnyDamage, which this project had nothing like ----
+    # ⭐⭐⭐ The whole event. On Hit only ever fired for OUR windows and only on the attacker, so a
+    # zombie hitting an authored character reached no graph anywhere in the world.
+    ("a body is never told it was damaged, so only the attacker ever hears about a hit",
+     BRIDGE,
+     "        com.lowdragmc.entitystudio.runtime.combat.DamageEvents.publishDamaged(",
+     "        if (system != null) return;\n"
+     "        com.lowdragmc.entitystudio.runtime.combat.DamageEvents.publishDamaged("),
+    ("a graph cannot refuse damage, so Cancel Damage does nothing",
+     BRIDGE,
+     "        if (com.lowdragmc.entitystudio.runtime.combat.DamageEvents.publishIncoming(incoming)) {\n"
+     "            event.setCanceled(true);\n        }",
+     "        com.lowdragmc.entitystudio.runtime.combat.DamageEvents.publishIncoming(incoming);"),
+    # ⭐⭐ The origin. Without it a parry answers a creeper and fall damage, because our own hits go
+    # out spelled exactly like the world's (playerAttack / mobAttack / generic).
+    ("every hit reads as the world's, so nothing can tell an authored attack apart",
+     HIT_CONTEXT,
+     "        return now == null ? Origin.VANILLA : now.origin;",
+     "        return Origin.VANILLA;"),
+    # ⚠️ The restore. Clearing instead would end the OUTER context too, so the rest of a swing — and
+    # then every later hit in the game — would look like the world's.
+    ("a hit's origin outlives the hit, so everything after it reads as ours",
+     HIT_CONTEXT,
+     "        return () -> current = previous;",
+     "        return () -> current = current;"),
+    # ⚠️ The identity check. A graph answering a hit may damage somebody else from inside the same
+    # window, and that second hit is a fresh one nobody has computed — letting it through untouched
+    # takes the armour off twice.
+    ("any hit during one of ours counts as already computed, so its armour is skipped",
+     HIT_CONTEXT,
+     "        return now != null && now.computed && now.source != null && now.source == against;",
+     "        return now != null && now.computed;"),
+
     # ---- overlap as a pair (doc 33 §34): Unreal's OnComponentBegin/EndOverlap ----
     # ⭐⭐⭐ THE half that is easy to leave out, and Unreal writes a comment on the line that does it.
     # A volume switched off, unposed or released has to end what it was holding; without it a graph
