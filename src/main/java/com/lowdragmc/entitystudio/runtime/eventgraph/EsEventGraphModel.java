@@ -41,60 +41,13 @@ public class EsEventGraphModel extends KGGraphModel {
     @Override
     public java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle>
             getVariableSupportTypes() {
-        var types = new java.util.ArrayList<com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle>();
-        for (var type : super.getVariableSupportTypes()) {
-            if (declarable(type)) {
-                types.add(type);
-            }
-        }
+        var types = new java.util.ArrayList<>(super.getVariableSupportTypes());
         for (var asset : com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.all()) {
             if (!types.contains(asset)) {
                 types.add(asset);
             }
         }
         return types;
-    }
-
-    /**
-     * Whether a type is something an author may declare a blackboard variable of.
-     *
-     * <p>⚠️⚠️⚠️ <b>The list this filters is the whole graph toolkit's, and most of it is plumbing.</b>
-     * Opening the variable type up to "everything the Event Graph carries" was right for a mod's own
-     * types and for asset kinds — and it also put {@code EXECUTION_FLOW}, {@code NODE_REF},
-     * {@code UNKNOWN}, {@code ModularUI}, {@code Stylesheet}, {@code RPCEmitter} and a dozen other
-     * UI and wiring types in a picker an animator reads. Measured: 56 offered, 24 of which no
-     * Details row could be built for. A type nobody can give a value to is not a variable; offering
-     * it is offering a dead end that looks like a feature.
-     *
-     * <p>⚠️ What is deliberately KEPT is the runtime-only reference — {@code MovementView},
-     * {@code Entity}, {@code Level}. Those have no authored value either, and that is correct: they
-     * are filled by whoever decides what the graph is about, which is the whole point of a reference
-     * variable. The rule is "can this name a thing", not "can this be typed in".
-     */
-    private static boolean declarable(
-            com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle type) {
-        if (type == null || !type.isValid()) {
-            return false;
-        }
-        var toolkit = com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.class;
-        // the graph's own wiring, not data: an execution wire, a reference to another node, and the
-        // placeholder a broken type resolves to
-        if (type == com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.EXECUTION_FLOW
-                || type == com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.UNKNOWN) {
-            return false;
-        }
-        String id = type.getIdentification();
-        if ("NODE_REF".equals(id) || "MAP".equals(id) || "UNKNOWN".equals(id)
-                || "EXECUTION_FLOW".equals(id)) {
-            return false;
-        }
-        java.lang.reflect.Type resolved = type.resolve();
-        String name = resolved == null ? id : resolved.getTypeName();
-        // ⚠️ By package, because the set is open — LDLib2's UI and sync layers keep growing, and a
-        // list of class names here would go stale silently, which is the failure this whole filter
-        // exists to stop.
-        return !name.startsWith("com.lowdragmc.lowdraglib2.gui.")
-                && !Object.class.getName().equals(name);
     }
 
     /**

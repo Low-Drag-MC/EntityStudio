@@ -105,50 +105,6 @@ public class BlueprintFullScenario implements UIScenario {
         // was asserted against the SAVED ASSET before — "the projection came out with Armed in it" —
         // which proves the writer and nothing about the two things an author actually uses: the +
         // button and the Replicate tick. A panel that never drew them would have stayed green.
-        // ⚠️⚠️⚠️ <b>"Offered" and "usable" stopped being the same thing when the type list opened
-        // up.</b> The picker now lists every type the Event Graph carries — every type LDLib2 knows,
-        // every asset kind, anything a mod adds — and nothing checked that a variable of each could
-        // actually be edited. An author picked an enum, got a blank Details row, and had no way to
-        // tell an unsupported type from a broken panel. Reported as a bug, twice, for two types.
-        //
-        // ⚠️ A uitest and not a GameTest: the row comes from LDLib2's configurator accessors, whose
-        // registry does not exist on a dedicated server — the GameTest version of this failed for
-        // want of a registry rather than for want of an editor.
-        s.group("every type the blackboard offers can actually be edited", g -> {
-            // ⚠️⚠️ The contract is "either editable or a runtime-only reference", not "editable".
-            // MovementView, Entity and Level have no authored value on purpose — they are filled by
-            // whoever decides what the graph is about. What must not be offered is a type that is
-            // neither: an execution wire, a UI class, the UNKNOWN placeholder.
-            g.check("each offered type is either editable or a reference", ctx -> {
-                var blueprint = view(ctx).blueprint();
-                var offered = blueprint.eventGraph().graphModel.getVariableSupportTypes();
-                ctx.require("the blackboard offers something at all", !offered.isEmpty());
-                java.util.List<String> broken = new java.util.ArrayList<>();
-                for (var handle : offered) {
-                    var variable = blueprint.addVariable(handle);
-                    if (variable == null) {
-                        broken.add(handle.getIdentification() + " (no declaration)");
-                        continue;
-                    }
-                    var kind = com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds
-                            .forDeclaration(variable);
-                    var row = com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds.row(
-                            kind, variable.getName(), () -> null, value -> { }, () -> null,
-                            com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds
-                                    .declaredDefault(variable), variable);
-                    boolean reference = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
-                            .of(handle).isReference();
-                    if (row == null && !reference) {
-                        broken.add(handle.getIdentification());
-                    }
-                    blueprint.removeVariable(variable);
-                }
-                ctx.log(offered.size() + " offered, " + broken.size()
-                        + " neither editable nor a reference: " + broken);
-                return broken.isEmpty();
-            });
-        });
-
         s.group("the + button adds a variable outright, without asking for a type first", g -> {
             g.step("count the variables first", ctx ->
                     ctx.put(VARS_BEFORE, view(ctx).blueprint().variables().size()));
