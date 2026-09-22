@@ -432,6 +432,12 @@ public final class AnimGraphBinding {
                 if (!(node instanceof BlendSpaceNode blendSpace)) {
                     return;
                 }
+                // ⚠️ A driven player's setting is not its asset — the variable is. Resolving the
+                // name it happens to still hold reported "blend space not found" for an asset the
+                // graph will never ask for, which reads as a broken node and is not one.
+                if (blendSpace.isAssetDriven()) {
+                    return;
+                }
                 String name = blendSpace.blendSpaceName();
                 if (name == null || name.isEmpty() || bound.containsKey(name)) {
                     return;

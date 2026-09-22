@@ -136,6 +136,11 @@ public final class TestGraphs {
             vars.add(IRVariable.reference(name, varType));
         }
 
+        /** The same, pointing at an asset the author picked — see {@code IRVariable}. */
+        void varRef(String name, VarType varType, String assetRef) {
+            vars.add(IRVariable.reference(name, varType, assetRef));
+        }
+
         void nest(String key, IRGraph graph) {
             nested.put(key, graph);
         }

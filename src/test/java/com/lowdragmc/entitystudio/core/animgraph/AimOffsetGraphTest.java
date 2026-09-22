@@ -105,6 +105,64 @@ class AimOffsetGraphTest {
         assertEquals(0f, degrees(middle), 0.5f, "halfway between two opposite offsets is no offset");
     }
 
+    /**
+     * <b>An Aim Offset's blend space can be driven by a variable too</b> — design doc 39 §8.
+     *
+     * <p>⚠️ Its own test, because an Aim Offset is <b>two</b> compiled nodes: a blend space player
+     * inside an Apply Mesh Space Additive. The Blend Space Player's own driven case says nothing
+     * about the one built here, and "compiles" says nothing about what the arm does.
+     *
+     * <p>The declared default is what drives it — no {@code setRef} anywhere — and the two spaces
+     * turn the arm by different amounts, so a wire that were ignored could not pass.
+     */
+    @Test
+    void anAimOffsetsBlendSpaceCanComeFromAVariable() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.var("Aim", VarType.FLOAT, 0f);
+        g.varRef("Which", SPACE, "wide");
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode aim = g.add(NodeTypeIds.AIM_OFFSET, opts("blendSpace", "never_used"));
+        IRNode stand = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "stand"));
+        IRNode value = g.add(NodeTypeIds.VAR_GET, opts("var", "Aim"));
+        IRNode which = g.add(NodeTypeIds.VAR_GET, opts("var", "Which"));
+        g.wire(stand, "pose", aim, "base");
+        g.wire(value, "out", aim, "x");
+        g.wire(which, "out", aim, "blendSpace");
+        g.wire(aim, "pose", out, "result");
+
+        BlendSpace wide = new BlendSpace("wide", new BlendSpace.Axis("Aim", -1f, 1f, 0f), null,
+                List.of(new BlendSpace.Sample("wide_left", -1f, 0f),
+                        new BlendSpace.Sample("wide_right", 1f, 0f)));
+        Map<String, BlendSpace> spaces = Map.of("wide", wide, "aim", aimSpace());
+        AnimGraphBinding binding = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
+                name -> switch (name) {
+                    case "stand" -> constX("stand", "spine", 0f, 1f, true);
+                    case "wide_left" -> aimSample("wide_left", -70f);
+                    case "wide_right" -> aimSample("wide_right", 70f);
+                    case "aim_left" -> aimSample("aim_left", -40f);
+                    case "aim_right" -> aimSample("aim_right", 40f);
+                    default -> null;
+                }, spaces::get);
+        assertTrue(binding.diagnostics().isEmpty(), () -> "binding: " + binding.diagnostics());
+
+        assertEquals(70f, degrees(armAt(binding, 1f)), 0.1f,
+                "the variable's own default picked the wide space, not the node's setting");
+
+        // and moving the variable moves the arm, without rebuilding anything
+        AnimGraphInstance instance = binding.newInstance();
+        instance.setRef(instance.refIndex("Which"), "aim");
+        instance.setFloat(instance.paramIndex("Aim"), 1f);
+        instance.update(0.1f);
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        assertEquals(40f, degrees(pose.getRotation(ARM, new Quaternionf())), 0.1f,
+                "pointing it at the other space turns the arm by that space's amount");
+    }
+
+    /** A blend space reference, the way an asset variable is declared (doc 39 §4.1). */
+    private static final VarType SPACE =
+            VarType.reference("test:blend_space", "Blend Space", String.class, 0xFFD9A55B);
+
     /** ⚠️ The base pose has to survive: an aim offset adds to the animation, it does not replace it. */
     @Test
     void theBasePoseIsStillThereUnderTheOffset() {
