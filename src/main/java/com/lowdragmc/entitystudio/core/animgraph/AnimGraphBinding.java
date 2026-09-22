@@ -67,12 +67,52 @@ public final class AnimGraphBinding {
 
     private static final int[] NO_CURVE_SLOTS = new int[0];
 
+    /**
+     * Kept past bind time <b>only</b> for a Sequence Player whose clip is driven by a wire — see
+     * {@link #dynamicClip(String)}. Everything else resolves once, here, and never asks again.
+     */
+    private final ClipResolver resolver;
+    /**
+     * Clips named by a variable at run time, bound on first use. Value is a {@link BoundClip} or
+     * {@link #UNRESOLVED}, so a name that resolves to nothing is not looked up again every frame.
+     *
+     * <p>⚠️ Concurrent because a binding is shared by a whole crowd and the graph updates in
+     * parallel (doc 23 §4). Bounded and cleared wholesale rather than evicted one at a time, the
+     * same rule and the same number as a Slot node's own clip cache — the cap is there so a
+     * variable driven from a list of a thousand clips cannot grow this without limit, and the
+     * wholesale clear is there because anything cleverer needs ordering this has no use for.
+     */
+    private final java.util.concurrent.ConcurrentHashMap<String, Object> dynamicClips =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /** The same, for a Blend Space Player whose asset pin is driven — see {@link #dynamicBlendSpace}. */
+    private final java.util.concurrent.ConcurrentHashMap<String, Object> dynamicSpaces =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final BlendSpaceResolver blendSpaceResolver;
+    private static final Object UNRESOLVED = new Object();
+    private static final int MAX_DYNAMIC_CLIPS = 16;
+
+    /**
+     * A clip the graph did not know about at bind time, bound to this skeleton.
+     *
+     * <p>⚠️ {@code curveSlots} maps onto the table this binding already has, and a curve name that
+     * is not in it gets {@code -1}: the table is sized at bind time and every instance's curve
+     * array with it, so a clip chosen at run time can raise a curve the graph already knows and
+     * cannot invent a new one. A player skips the {@code -1}s.
+     */
+    public record BoundClip(Clip clip, ClipBinding binding,
+                            @org.jetbrains.annotations.Nullable AdditiveSampler additive,
+                            int[] curveSlots) {
+    }
+
     private AnimGraphBinding(CompiledAnimGraph graph, Skeleton skeleton, Clip[] clips,
                              ClipBinding[] clipBindings, AdditiveSampler[] additiveSamplers,
                              float[][] profileWeights,
                              BlendProfileMode[] profileModes,
                              Map<String, BlendSpaceBinding> blendSpaces, List<String> diagnostics,
-                             String[] curveNames, java.util.IdentityHashMap<Clip, int[]> curveSlots) {
+                             String[] curveNames, java.util.IdentityHashMap<Clip, int[]> curveSlots,
+                             ClipResolver resolver, BlendSpaceResolver blendSpaceResolver) {
+        this.resolver = resolver;
+        this.blendSpaceResolver = blendSpaceResolver;
         this.graph = graph;
         this.skeleton = skeleton;
         this.clips = clips;
@@ -157,7 +197,86 @@ public final class AnimGraphBinding {
         }
         checkAdditiveSources(graph, clips, samplers, blendSpaces, diagnostics);
         return new AnimGraphBinding(graph, skeleton, clips, bindings, samplers, profileWeights, profileModes,
-                blendSpaces, diagnostics, curveNames.toArray(new String[0]), curveSlots);
+                blendSpaces, diagnostics, curveNames.toArray(new String[0]), curveSlots, resolver,
+                blendSpaceResolver);
+    }
+
+    /**
+     * Binds a clip named at <b>run time</b> — a Sequence Player whose clip pin is driven by a Clip
+     * variable (design doc 39 §8).
+     *
+     * <p>Everything else about a graph's clips is settled at bind time and shared by the crowd; this
+     * is the one thing that cannot be, because the name only exists once the graph is running. The
+     * result is shared all the same: the binding, the additive sampler and the curve map are
+     * immutable, so a hundred entities pointing the same variable at the same clip bind it once. The
+     * per-player {@code SampleCursors} are not here for exactly that reason — they are state.
+     *
+     * @return the bound clip, or {@code null} for a blank name or one that resolves to nothing
+     */
+    @org.jetbrains.annotations.Nullable
+    public BoundClip dynamicClip(@org.jetbrains.annotations.Nullable String ref) {
+        if (ref == null || ref.isEmpty()) {
+            return null;
+        }
+        Object cached = dynamicClips.get(ref);
+        if (cached != null) {
+            return cached == UNRESOLVED ? null : (BoundClip) cached;
+        }
+        Clip clip = resolver.resolve(ref);
+        if (clip == null) {
+            // remembered as a miss: a variable holding a deleted reference must not re-run the
+            // library lookup on every frame of every entity
+            store(ref, UNRESOLVED);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-clip:" + ref,
+                    "a graph variable names a clip that does not resolve: {}", ref);
+            return null;
+        }
+        ClipBinding clipBinding = ClipBinding.bind(clip, skeleton);
+        AdditiveSampler additive = null;
+        if (clip.additive().isAdditive()) {
+            Clip base = clip.additive().baseClipRef().isEmpty() ? null
+                    : resolver.resolve(clip.additive().baseClipRef());
+            additive = AdditiveSampler.of(clip, clipBinding, skeleton, base);
+            if (additive != null && !additive.issue().isEmpty()) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-additive:" + ref,
+                        "{}", additive.issue());
+            }
+        }
+        BoundClip bound = new BoundClip(clip, clipBinding, additive, mapCurvesOntoTable(clip));
+        store(ref, bound);
+        return bound;
+    }
+
+    private void store(String ref, Object value) {
+        if (dynamicClips.size() >= MAX_DYNAMIC_CLIPS) {
+            dynamicClips.clear();
+        }
+        dynamicClips.put(ref, value);
+    }
+
+    /**
+     * A run-time clip's own curve order mapped onto this binding's fixed table, {@code -1} where the
+     * graph has no such curve. Zero-length when none of them land, so the hot path can skip early.
+     */
+    private int[] mapCurvesOntoTable(Clip clip) {
+        int n = clip.curveCount();
+        if (n == 0) {
+            return NO_CURVE_SLOTS;
+        }
+        int[] map = new int[n];
+        boolean any = false;
+        for (int i = 0; i < n; i++) {
+            map[i] = -1;
+            String name = clip.curve(i).name();
+            for (int at = 0; at < curveNames.length; at++) {
+                if (curveNames[at].equals(name)) {
+                    map[i] = at;
+                    any = true;
+                    break;
+                }
+            }
+        }
+        return any ? map : NO_CURVE_SLOTS;
     }
 
     /**
@@ -181,6 +300,11 @@ public final class AnimGraphBinding {
                 boolean wantsMeshSpace = apply.meshSpaceRotation();
                 apply.visitAdditiveSources(source -> {
                     if (source instanceof SequencePlayerNode player) {
+                        // a player whose clip comes from a variable has no slot to look at, and
+                        // what it will be handed is not knowable until the graph is running
+                        if (player.isClipDriven()) {
+                            return;
+                        }
                         checkAdditiveClip(clips[player.clipSlot()], wantsMeshSpace, diagnostics);
                     } else if (source instanceof BlendSpaceNode space) {
                         BlendSpaceBinding bound = blendSpaces.get(space.blendSpaceName());
@@ -326,6 +450,60 @@ public final class AnimGraphBinding {
     /** @return the bound blend space for that asset name, or null (node degrades to bind pose). */
     public BlendSpaceBinding blendSpace(String name) {
         return blendSpaces.get(name);
+    }
+
+    /**
+     * The same for a name that only exists once the graph is running — a Blend Space Player whose
+     * asset pin is driven by a Blend Space variable (design doc 39 §8).
+     *
+     * <p>A name the graph already referenced comes straight out of the bind-time table; anything
+     * else is bound on first use under the same cap and the same wholesale-clear rule as
+     * {@link #dynamicClip(String)}. Curves behave the same way too: a sample's curve that the
+     * graph's table has no column for is skipped.
+     */
+    @org.jetbrains.annotations.Nullable
+    public BlendSpaceBinding dynamicBlendSpace(@org.jetbrains.annotations.Nullable String ref) {
+        if (ref == null || ref.isEmpty()) {
+            return null;
+        }
+        BlendSpaceBinding known = blendSpaces.get(ref);
+        if (known != null) {
+            return known;
+        }
+        Object cached = dynamicSpaces.get(ref);
+        if (cached != null) {
+            return cached == UNRESOLVED ? null : (BlendSpaceBinding) cached;
+        }
+        BlendSpace space = blendSpaceResolver.resolve(ref);
+        if (space == null) {
+            storeSpace(ref, UNRESOLVED);
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-space:" + ref,
+                    "a graph variable names a blend space that does not resolve: {}", ref);
+            return null;
+        }
+        BlendSpaceBinding binding = BlendSpaceBinding.bind(space, skeleton, resolver::resolve);
+        storeSpace(ref, binding);
+        return binding;
+    }
+
+    private void storeSpace(String ref, Object value) {
+        if (dynamicSpaces.size() >= MAX_DYNAMIC_CLIPS) {
+            dynamicSpaces.clear();
+        }
+        dynamicSpaces.put(ref, value);
+    }
+
+    /**
+     * A sample clip's curve order mapped onto this binding's fixed table, for a blend space bound at
+     * run time. Public because the node caches it per sample, the same as it does for a bind-time
+     * one — where {@link #curveSlotsFor(Clip)} already knows the answer.
+     */
+    public int[] runtimeCurveSlotsFor(@org.jetbrains.annotations.Nullable Clip clip) {
+        if (clip == null) {
+            return NO_CURVE_SLOTS;
+        }
+        int[] known = curveSlots.get(clip);
+        return known != null ? known : mapCurvesOntoTable(clip);
     }
 
     public CompiledAnimGraph graph() {

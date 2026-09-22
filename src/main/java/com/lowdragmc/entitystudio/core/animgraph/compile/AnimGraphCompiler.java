@@ -359,8 +359,10 @@ public final class AnimGraphCompiler {
                 yield new MakeDynamicAdditiveNode(base, source, node.boolOption("meshSpace", false));
             }
             case NodeTypeIds.AIM_OFFSET -> {
+                int assetRef = assetReferenceLane(index, node, "blendSpace",
+                        "an Aim Offset's Blend Space pin");
                 String asset = node.stringOption("blendSpace", "");
-                if (asset.isEmpty()) {
+                if (assetRef < 0 && asset.isEmpty()) {
                     report.error(node.id(), "Aim Offset has no blend space assigned");
                     yield new BindPoseNode();
                 }
@@ -375,13 +377,15 @@ public final class AnimGraphCompiler {
                 // ⚠️ Rate 1 and no pin for it: an aim offset's samples are poses at angles rather
                 // than cycles, so "play it faster" has nothing to mean. Unreal's own node exposes
                 // no play rate either.
-                AnimNode samples = new BlendSpaceNode(asset, xPin, yPin, ValuePin.constant(1f),
-                        syncGroupOf(node), syncRoleOf(node), nextStateSlot());
+                AnimNode samples = new BlendSpaceNode(asset, assetRef, xPin, yPin,
+                        ValuePin.constant(1f), syncGroupOf(node), syncRoleOf(node), nextStateSlot());
                 yield new ApplyAdditiveNode(base, samples, alpha, true, nextStateSlot());
             }
             case NodeTypeIds.BLEND_SPACE -> {
+                int assetRef = assetReferenceLane(index, node, "blendSpace",
+                        "a Blend Space Player's Blend Space pin");
                 String asset = node.stringOption("blendSpace", "");
-                if (asset.isEmpty()) {
+                if (assetRef < 0 && asset.isEmpty()) {
                     report.error(node.id(), "Blend Space has no asset assigned");
                     yield new BindPoseNode();
                 }
@@ -391,7 +395,7 @@ public final class AnimGraphCompiler {
                 ValuePin xPin = valuePin(index, node, "x", 0f, visited);
                 ValuePin yPin = valuePin(index, node, "y", 0f, visited);
                 ValuePin ratePin = valuePin(index, node, "playRate", 1f, visited);
-                yield new BlendSpaceNode(asset, xPin, yPin, ratePin, syncGroupOf(node),
+                yield new BlendSpaceNode(asset, assetRef, xPin, yPin, ratePin, syncGroupOf(node),
                         syncRoleOf(node), nextStateSlot());
             }
             case NodeTypeIds.SLOT -> {
@@ -561,17 +565,74 @@ public final class AnimGraphCompiler {
     }
 
     private AnimNode compileSequencePlayer(GraphIndex index, IRNode node, Set<UUID> visited) {
-        String clip = node.stringOption("clip", "");
-        if (clip.isEmpty()) {
-            report.error(node.id(), "Sequence Player has no clip assigned");
-            return new BindPoseNode();
+        int clipRef = assetReferenceLane(index, node, "clip", "a Sequence Player's Clip pin");
+        int slot = -1;
+        if (clipRef < 0) {
+            String clip = node.stringOption("clip", "");
+            if (clip.isEmpty()) {
+                report.error(node.id(), "Sequence Player has no clip assigned");
+                return new BindPoseNode();
+            }
+            slot = builder.clipSlot(clip);
         }
-        int slot = builder.clipSlot(clip);
         ValuePin playRate = valuePin(index, node, "playRate", 1f, visited);
         LoopMode loop = LoopMode.parse(node.stringOption("loop", "UseClip"), LoopMode.USE_CLIP);
         float startPosition = node.floatOption("startPosition", 0f);
-        return new SequencePlayerNode(slot, playRate, loop, startPosition,
+        return new SequencePlayerNode(slot, clipRef, playRate, loop, startPosition,
                 syncGroupOf(node), syncRoleOf(node), nextStateSlot());
+    }
+
+    /**
+     * The reference lane a wired asset pin reads from, or {@code -1} when the pin is not wired —
+     * the ordinary case, where the node's own setting names the asset (design doc 39 §8).
+     *
+     * <p>⚠️⚠️ <b>Only a variable's getter can drive one, and that is forced rather than chosen.</b>
+     * Every other pin on a pose node compiles to an {@code ExprProgram}, a register machine over
+     * floats — there is no register that can hold an asset, so an expression cannot carry one at all
+     * (see {@code ExprCompiler#compileVarGet}). A variable's getter is the one shape whose value can
+     * be reached without the machine: it is a lane on the instance, and the lane index is a
+     * compile-time constant. Anything else wired here is said so, loudly, rather than compiled into
+     * a player that silently keeps playing whatever its setting used to name.
+     *
+     * <p>⚠️ Which <i>kind</i> of asset is not checked here and does not need to be: the pin carries
+     * the kind's own {@code TypeHandle}, so the editor refuses a wire from a variable of another
+     * kind before it is drawn. Core knows nothing about asset kinds and is not about to start.
+     *
+     * @param what how to name this pin in an error, e.g. {@code "a Sequence Player's Clip pin"}
+     */
+    private int assetReferenceLane(GraphIndex index, IRNode node, String port, String what) {
+        IRWire wire = index.singleIncoming(node.id(), port, report);
+        if (wire == null) {
+            return -1;
+        }
+        IRNode source = index.byId.get(wire.fromNode());
+        if (source == null) {
+            report.error(node.id(), "the wire into '" + port + "' comes from a missing node");
+            return -1;
+        }
+        if (!"var.get".equals(source.typeId())) {
+            report.error(node.id(), what + " can only be driven by a variable of that asset type —"
+                    + " unwire it and set the asset in the Details panel, or drag the variable in"
+                    + " from the blackboard");
+            return -1;
+        }
+        String name = source.stringOption("var", "");
+        int variable = params.indexOf(name);
+        if (variable < 0) {
+            report.error(source.id(), "unknown variable: '" + name + "'");
+            return -1;
+        }
+        if (!params.type(variable).isReference()) {
+            report.error(node.id(), "'" + name + "' is a " + params.type(variable).displayName()
+                    + ", and " + what + " needs an asset variable");
+            return -1;
+        }
+        int lane = params.refIndexOf(name);
+        if (lane < 0) {
+            report.error(node.id(), "'" + name + "' has no reference lane on the instance");
+            return -1;
+        }
+        return lane;
     }
 
     /** Players naming the same group share a phase (design doc 06 §7); blank = unsynced. */

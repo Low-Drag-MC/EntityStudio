@@ -43,6 +43,12 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
      * fast the character <i>travels</i>, which slides the feet rather than moving them.
      */
     private final ValuePin playRate;
+    /**
+     * The instance reference lane this player takes its asset from, or {@code -1} for the ordinary
+     * kind named at compile time — the twin of {@link SequencePlayerNode}'s clip lane, and there
+     * for the same reason: an asset cannot travel through a float register machine.
+     */
+    private final int spaceRefIndex;
     private final int syncGroup;
     private final SyncRole syncRole;
 
@@ -52,8 +58,14 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
 
     public BlendSpaceNode(String blendSpaceName, ValuePin x, ValuePin y, ValuePin playRate,
                           int syncGroup, SyncRole syncRole, int stateSlot) {
+        this(blendSpaceName, -1, x, y, playRate, syncGroup, syncRole, stateSlot);
+    }
+
+    public BlendSpaceNode(String blendSpaceName, int spaceRefIndex, ValuePin x, ValuePin y,
+                          ValuePin playRate, int syncGroup, SyncRole syncRole, int stateSlot) {
         super(stateSlot);
         this.blendSpaceName = blendSpaceName;
+        this.spaceRefIndex = spaceRefIndex;
         this.x = x;
         this.y = y;
         this.playRate = playRate;
@@ -65,8 +77,15 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         return blendSpaceName;
     }
 
+    /** Whether this player's asset is named by a variable rather than settled at bind time. */
+    public boolean isAssetDriven() {
+        return spaceRefIndex >= 0;
+    }
+
     static final class State {
         BlendSpaceBinding binding;      // null when the asset did not resolve
+        /** The reference this state's blend space was resolved from, for the driven kind. */
+        String boundRef = "";
         float[] weights;
         SampleCursors[] cursors;
         float phase;                    // normalized [0, 1)
@@ -82,20 +101,48 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     @Override
     protected Object createState(AnimGraphBinding binding) {
         State s = new State();
-        s.binding = binding.blendSpace(blendSpaceName);
-        int samples = s.binding == null ? 0 : s.binding.sampleCount();
+        // A driven player has nothing to resolve yet — the variable is only readable once the
+        // instance is running, so the first update binds it.
+        bindTo(s, binding, spaceRefIndex < 0 ? binding.blendSpace(blendSpaceName) : null);
+        resetState(s);
+        return s;
+    }
+
+    /** (Re)sizes the per-sample arrays for whichever blend space this player is now playing. */
+    private static void bindTo(State s, AnimGraphBinding binding, BlendSpaceBinding space) {
+        s.binding = space;
+        int samples = space == null ? 0 : space.sampleCount();
         s.weights = new float[samples];
         s.cursors = new SampleCursors[samples];
         s.curveSlots = new int[samples][];
         for (int i = 0; i < samples; i++) {
-            Clip clip = s.binding.clip(i);
-            s.curveSlots[i] = binding.curveSlotsFor(clip);
+            Clip clip = space.clip(i);
+            // runtimeCurveSlotsFor, not curveSlotsFor: a space bound at run time has clips the
+            // bind-time table never saw, and the ones it has no column for come back as -1
+            s.curveSlots[i] = binding.runtimeCurveSlotsFor(clip);
             if (clip != null) {
                 s.cursors[i] = new SampleCursors(clip);
             }
         }
+    }
+
+    /**
+     * Re-resolves the asset when the variable driving it has moved — see
+     * {@code SequencePlayerNode#clipOf}, which this mirrors, including re-seeding the phase: a
+     * blend space swapped under a running phase would come in part-way through its own cycle.
+     */
+    private void refreshDrivenAsset(AnimGraphInstance instance, State s) {
+        if (spaceRefIndex < 0) {
+            return;
+        }
+        Object ref = instance.getRef(spaceRefIndex);
+        String name = ref instanceof String text ? text : "";
+        if (name.equals(s.boundRef)) {
+            return;
+        }
+        s.boundRef = name;
+        bindTo(s, instance.binding(), instance.binding().dynamicBlendSpace(name));
         resetState(s);
-        return s;
     }
 
     private void resetState(State s) {
@@ -123,6 +170,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     @Override
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         State s = state(instance);
+        refreshDrivenAsset(instance, s);
         s.lastWeight = weight;
         if (s.binding == null || s.weights.length == 0) {
             return;

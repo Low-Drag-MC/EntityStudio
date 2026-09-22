@@ -20,6 +20,16 @@ import org.joml.Vector3f;
  */
 public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     private final int clipSlot;
+    /**
+     * The instance reference lane this player takes its clip from, or {@code -1} for the ordinary
+     * kind whose clip is settled at bind time — design doc 39 §8.
+     *
+     * <p>⚠️ A <b>reference</b> lane and not a parameter slot, and that is not an implementation
+     * detail: {@code ExprProgram} is a register machine over floats, so a clip cannot travel
+     * through a pin expression at all. The compiler recognises the one shape that can — a Clip
+     * variable's getter wired straight in — and hands its lane index here.
+     */
+    private final int clipRefIndex;
     private final ValuePin playRate;
     private final LoopMode loopMode;
     private final float startPosition;
@@ -32,8 +42,14 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
 
     public SequencePlayerNode(int clipSlot, ValuePin playRate, LoopMode loopMode, float startPosition,
                               int syncGroup, SyncRole syncRole, int stateSlot) {
+        this(clipSlot, -1, playRate, loopMode, startPosition, syncGroup, syncRole, stateSlot);
+    }
+
+    public SequencePlayerNode(int clipSlot, int clipRefIndex, ValuePin playRate, LoopMode loopMode,
+                              float startPosition, int syncGroup, SyncRole syncRole, int stateSlot) {
         super(stateSlot);
         this.clipSlot = clipSlot;
+        this.clipRefIndex = clipRefIndex;
         this.playRate = playRate;
         this.loopMode = loopMode;
         this.startPosition = startPosition;
@@ -41,9 +57,18 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         this.syncRole = syncRole;
     }
 
-    /** Which of the binding's clip slots this plays — what a binding-time check needs to look it up. */
+    /**
+     * Which of the binding's clip slots this plays, or {@code -1} when the clip comes from a
+     * variable — what a binding-time check needs to look it up, and what tells it there is nothing
+     * to look up.
+     */
     public int clipSlot() {
         return clipSlot;
+    }
+
+    /** Whether this player's clip is named by a variable rather than settled at bind time. */
+    public boolean isClipDriven() {
+        return clipRefIndex >= 0;
     }
 
     @Override
@@ -58,7 +83,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
 
     @Override
     public float naturalDuration(AnimGraphInstance instance) {
-        Clip clip = instance.binding().clip(clipSlot);
+        Clip clip = clipOf(instance);
         return clip == null ? 0f : clip.duration() / Math.max(1e-4f, playRate.eval(instance));
     }
 
@@ -67,9 +92,14 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         float raw;
         float lastWeight;
         boolean justReset;
+        Clip clip;             // null when the clip is unresolved
+        ClipBinding clipBinding;
+        AdditiveSampler additive;
         SampleCursors cursors; // null when the clip is unresolved
         /** This clip's curve order → the instance's table. Resolved once; shared across the crowd. */
         int[] curveSlots = NO_CURVES;
+        /** The reference this state's clip was resolved from, for the driven kind. */
+        String boundRef = "";
     }
 
     private static final int[] NO_CURVES = new int[0];
@@ -77,13 +107,54 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     @Override
     protected Object createState(AnimGraphBinding binding) {
         State s = new State();
-        Clip clip = binding.clip(clipSlot);
-        if (clip != null) {
-            s.cursors = new SampleCursors(clip);
-            s.curveSlots = binding.curveSlotsFor(clip);
+        // A driven player has nothing to resolve yet — the variable is only readable once the
+        // instance is running, so the first update binds it.
+        if (clipRefIndex < 0) {
+            bindTo(s, binding.clip(clipSlot), binding.clipBinding(clipSlot),
+                    binding.additiveSampler(clipSlot), binding.curveSlotsFor(binding.clip(clipSlot)));
         }
         resetState(s);
         return s;
+    }
+
+    private static void bindTo(State s, Clip clip, ClipBinding clipBinding, AdditiveSampler additive,
+                               int[] curveSlots) {
+        s.clip = clip;
+        s.clipBinding = clipBinding;
+        s.additive = additive;
+        s.curveSlots = curveSlots == null ? NO_CURVES : curveSlots;
+        s.cursors = clip == null ? null : new SampleCursors(clip);
+    }
+
+    /**
+     * This player's clip <b>right now</b>: the one bound to its slot, or the one the variable
+     * driving it names.
+     *
+     * <p>⚠️ Changing the variable re-seeds the playhead. A clip swapped underneath a running
+     * playhead would otherwise carry on at whatever second the old one had reached — halfway
+     * through a two-second walk becomes halfway through a half-second stab, which reads as the
+     * animation starting in the middle. Unreal's pinned Sequence reinitialises the same way.
+     */
+    @org.jetbrains.annotations.Nullable
+    private Clip clipOf(AnimGraphInstance instance) {
+        State s = state(instance);
+        if (clipRefIndex < 0) {
+            return s.clip;
+        }
+        Object ref = instance.getRef(clipRefIndex);
+        String name = ref instanceof String text ? text : "";
+        if (name.equals(s.boundRef)) {
+            return s.clip;
+        }
+        s.boundRef = name;
+        AnimGraphBinding.BoundClip bound = instance.binding().dynamicClip(name);
+        if (bound == null) {
+            bindTo(s, null, null, null, NO_CURVES);
+        } else {
+            bindTo(s, bound.clip(), bound.binding(), bound.additive(), bound.curveSlots());
+        }
+        resetState(s);
+        return s.clip;
     }
 
     private void resetState(State s) {
@@ -107,9 +178,9 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
 
     @Override
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
+        Clip clip = clipOf(instance);
         State s = state(instance);
         s.lastWeight = weight;
-        Clip clip = instance.binding().clip(clipSlot);
         if (clip == null) {
             return;
         }
@@ -146,8 +217,14 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             return;
         }
         float t = sampleTime(clip, s.raw);
-        AdditiveSampler additive = instance.binding().additiveSampler(clipSlot);
+        AdditiveSampler additive = s.additive;
         for (int i = 0; i < n; i++) {
+            // ⚠️ -1 is a curve this clip carries and the graph's table has no column for, which only
+            // a clip chosen at run time can produce: the table is sized at bind time, along with
+            // every instance's curve array. See AnimGraphBinding#dynamicClip.
+            if (s.curveSlots[i] < 0) {
+                continue;
+            }
             // an additive clip's curves are deltas too — Unreal subtracts them alongside the pose
             // (AnimSequence.cpp:1922), or a curve on an additive clip would carry its base's value
             float value = additive != null
@@ -253,13 +330,13 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     public void evaluate(AnimGraphInstance instance, LocalPose out) {
         AnimGraphBinding binding = instance.binding();
         binding.skeleton().copyBindPoseTo(out);
-        Clip clip = binding.clip(clipSlot);
+        Clip clip = clipOf(instance);
         if (clip == null) {
             return;
         }
         State s = state(instance);
-        ClipBinding clipBinding = binding.clipBinding(clipSlot);
-        AdditiveSampler additive = binding.additiveSampler(clipSlot);
+        ClipBinding clipBinding = s.clipBinding;
+        AdditiveSampler additive = s.additive;
         if (additive != null) {
             // An additive clip's poses are deltas, so this player outputs a delta — which only
             // means anything under an Apply Additive (doc 30 §3.3). Root motion is deliberately not
@@ -345,7 +422,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     /** Normalized playback position: wrapped to [0,1) when looping, clamped to [0,1] otherwise. */
     @Override
     public float playbackRatio(AnimGraphInstance instance) {
-        Clip clip = instance.binding().clip(clipSlot);
+        Clip clip = clipOf(instance);
         if (clip == null) {
             return 0f;
         }
@@ -358,7 +435,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      */
     @Override
     public boolean crossedExitTime(AnimGraphInstance instance, float exitNorm) {
-        Clip clip = instance.binding().clip(clipSlot);
+        Clip clip = clipOf(instance);
         if (clip == null) {
             return false;
         }
