@@ -324,6 +324,17 @@ public class InspectorComponentScenario implements UIScenario {
                                 .AnimationBlueprint>get(OVERRIDE_BLUEPRINT);
                         blueprint.variable("Alpha").setScope(com.lowdragmc.lowdraglib2
                                 .nodegraphtookit.model.variable.VariableScope.EXPOSED);
+                        // ⚠️⚠️ And an ENUM one beside it. An override row is built straight from the
+                        // configurator accessor — there is no TypeHandle fallback on this path, the
+                        // way there is for a node option — and an enum has no Java field behind it,
+                        // so the accessor could not name its constants and returned a bare row: the
+                        // variable's name with nothing to pick with. Reported twice.
+                        var enumType = enumVariableType(blueprint);
+                        ctx.require("the blackboard offers an enum type at all", enumType != null);
+                        var mode = blueprint.addVariable(enumType);
+                        blueprint.renameVariable(mode, "Mode");
+                        mode.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable
+                                .VariableScope.EXPOSED);
                         var provider = EsUiTest.fileProvider(com.lowdragmc.entitystudio.gui.editor
                                 .resource.AnimationBlueprintResource.INSTANCE);
                         provider.addResource(ctx.get(OVERRIDE_PATH), com.lowdragmc.entitystudio.gui
@@ -351,10 +362,26 @@ public class InspectorComponentScenario implements UIScenario {
                         ctx.log("override rows: " + names);
                         return names.stream().anyMatch("Alpha"::equalsIgnoreCase);
                     })
+                    .check("and the enum one can actually be picked, not just named", ctx -> {
+                        List<com.lowdragmc.lowdraglib2.configurator.ui.Configurator> rows =
+                                new java.util.ArrayList<>();
+                        collect(overridesGroup(ctx),
+                                com.lowdragmc.lowdraglib2.configurator.ui.Configurator.class, rows);
+                        var row = rows.stream()
+                                .filter(r -> "Mode".equalsIgnoreCase(r.getLabel().getString()))
+                                .findFirst().orElse(null);
+                        ctx.log("the Mode row is a " + (row == null ? null
+                                : row.getClass().getSimpleName()));
+                        return row instanceof com.lowdragmc.lowdraglib2.configurator.ui
+                                .SelectorConfigurator<?> selector
+                                && !selector.selector.getCandidates().isEmpty();
+                    })
                     .step("narrow it back to local and save again", ctx -> {
                         var blueprint = ctx.<com.lowdragmc.entitystudio.gui.editor.animgraph.abp
                                 .AnimationBlueprint>get(OVERRIDE_BLUEPRINT);
                         blueprint.variable("Alpha").setScope(com.lowdragmc.lowdraglib2
+                                .nodegraphtookit.model.variable.VariableScope.LOCAL);
+                        blueprint.variable("Mode").setScope(com.lowdragmc.lowdraglib2
                                 .nodegraphtookit.model.variable.VariableScope.LOCAL);
                         var provider = EsUiTest.fileProvider(com.lowdragmc.entitystudio.gui.editor
                                 .resource.AnimationBlueprintResource.INSTANCE);
@@ -754,6 +781,23 @@ public class InspectorComponentScenario implements UIScenario {
     private static final String OVERRIDE_BLUEPRINT = "override_blueprint";
     private static final String OVERRIDE_PATH = "override_path";
     private static final String OVERRIDE_PROBE = "override_probe";
+
+    /**
+     * The first enum type the blackboard offers, or null.
+     *
+     * <p>Found rather than named: the list is whatever the Event Graph carries, so hard-coding one
+     * would make this test a statement about that type rather than about enums.
+     */
+    @org.jetbrains.annotations.Nullable
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle enumVariableType(
+            com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint blueprint) {
+        for (var handle : blueprint.eventGraph().graphModel.getVariableSupportTypes()) {
+            if (handle.resolve() instanceof Class<?> clazz && clazz.isEnum()) {
+                return handle;
+            }
+        }
+        return null;
+    }
 
     /** The Inspector's Blueprint Overrides group, or null when the blueprint exposes nothing. */
     @Nullable

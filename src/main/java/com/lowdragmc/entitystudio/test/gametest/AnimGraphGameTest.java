@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNod
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleContextEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -225,6 +226,132 @@ public final class AnimGraphGameTest {
         instance.setRef(lane, "gone");
         assertEq(helper, "a name that resolves to nothing falls back to the bind pose",
                 0f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A wired numeric pin is read, and an unpinned setting still is</b> — both halves, because
+     * this is exactly where the clip pin went wrong.
+     *
+     * <p>⚠️⚠️ A setting that can be promoted to a pin has to be <b>read</b> as one. {@code
+     * startPosition} was promotable for a whole round while the compiler still read
+     * {@code floatOption}, so an author who pinned it and connected a variable got the number the
+     * Details row used to hold and no indication that the wire did nothing.
+     *
+     * <p>⚠️ The unpinned half is not padding: the fallback of an ordinary value pin is the caller's
+     * literal, so routing a pinnable setting through one carelessly makes every node that never
+     * touched the switch compile as if the author had left it at zero.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWiredStartPositionIsWhereThePlayheadStarts(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = blueprint(main);
+        var startVar = blueprint.addVariable(VarType.FLOAT);
+        blueprint.renameVariable(startVar, "Start");
+        // ⚠️ The DEFAULT, not a value written afterwards: a start position is read when the player
+        // initialises, exactly as Unreal's is, so a number set after the instance exists cannot
+        // move a playhead that has already come in. 3 of the clip's 4 seconds, and the setting
+        // below holds 0.1 — the two cannot be confused for one another.
+        EsVariableDefaults.set(startVar, 3f);
+        blueprint.refreshVariableTypedNodes();
+
+        var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
+        setOption(player, "clip", "a");
+        setOption(player, "startPosition", new com.lowdragmc.entitystudio.runtime.script
+                .PinnableValue<>(true, 0.1f));
+        player.defineNode();
+        NodeModel start = addNode(main.graphModel, GetVariableEditorNodes.GetFloat.class,
+                new Vector2f(-200, 0));
+        setOption(start, "var", "Start");
+        wire(main.graphModel, start, "out", player, "startPosition");
+        wire(main.graphModel, player, "pose",
+                findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint, "wired start position");
+        var instance = instantiate(compiled, constX("a", "spine", 1f, 4f, false));
+        instance.update(0f);
+        assertEq(helper, "the wire decided where the playhead came in",
+                0.75f, playerOf(compiled).playbackRatio(instance), 1e-3f);
+
+        // and with nothing pinned, the Details row is still what counts
+        AnimGraph plain = new AnimGraph(true);
+        AnimationBlueprint plainBlueprint = blueprint(plain);
+        var plainPlayer = addNode(plain.graphModel, SequencePlayerEditorNode.class);
+        setOption(plainPlayer, "clip", "a");
+        setOption(plainPlayer, "startPosition", 2f);
+        wire(plain.graphModel, plainPlayer, "pose",
+                findCustom(plain.graphModel, OutputPoseEditorNode.class), "result");
+        CompiledAnimGraph unpinned = compile(helper, plainBlueprint, "unpinned start position");
+        var plainInstance = instantiate(unpinned, constX("a", "spine", 1f, 4f, false));
+        plainInstance.update(0f);
+        assertEq(helper, "an unpinned setting is still honoured",
+                0.5f, playerOf(unpinned).playbackRatio(plainInstance), 1e-3f);
+        helper.succeed();
+    }
+
+    /** The one Sequence Player in a compiled graph — for the playhead queries. */
+    private static SequencePlayerNode playerOf(CompiledAnimGraph graph) {
+        SequencePlayerNode[] found = new SequencePlayerNode[1];
+        graph.mainRoot().visitSubtree(node -> {
+            if (node instanceof SequencePlayerNode player) {
+                found[0] = player;
+            }
+        });
+        if (found[0] == null) {
+            throw new IllegalStateException("no Sequence Player in this graph");
+        }
+        return found[0];
+    }
+
+    /**
+     * <b>The clip an author picks for a Clip variable is the clip the graph plays</b> — with
+     * nothing writing the reference lane by hand.
+     *
+     * <p>⚠️⚠️⚠️ <b>This is the test the previous round did not have, and the bug it did not
+     * catch.</b> {@code aClipVariableDrivesThePlayerAtRuntime} calls {@code instance.setRef} itself,
+     * which proves the player reads the lane and says nothing whatsoever about anything <i>filling</i>
+     * it. Nothing did: {@code IRVariable} carried no default for a reference, on a rule written when
+     * the only references were {@code Entity} and {@code Level}. So an author set the variable,
+     * wired it in, and got the bind pose — in the preview and in the world. Reported as "完全不工作".
+     *
+     * <p>The path here is the authored one end to end: blackboard default → front-end → IR →
+     * compile → bind → a posed joint. No {@code setRef} anywhere.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theClipAVariableWasDeclaredWithIsTheClipThatPlays(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = blueprint(main);
+        var walk = blueprint.addVariable(
+                com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP));
+        blueprint.renameVariable(walk, "Walk");
+        // exactly what the blackboard's asset picker writes — the declaration's own constant
+        walk.getInitializationModel().setValue("b");
+        blueprint.refreshVariableTypedNodes();
+
+        var player = addNode(main.graphModel, SequencePlayerEditorNode.class);
+        setOption(player, "clip", new com.lowdragmc.entitystudio.runtime.script
+                .PinnableValue<>(true, "never_played"));
+        player.defineNode();
+        var getter = com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes
+                .create(main.graphModel, walk, new Vector2f(-200, 0), false);
+        wire(main.graphModel, getter, "out", player, "clip");
+        wire(main.graphModel, player, "pose",
+                findCustom(main.graphModel, OutputPoseEditorNode.class), "result");
+
+        // ⚠️ Through the SAVED asset, not straight off the document: the world loads a baked ir
+        // segment, and a default that lived only in the editor's model would pass here and fail
+        // there — which is half of what was reported ("保存后，在世界中 mount prefab 也没动画").
+        var ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.read(
+                com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
+                        AnimGraphFrontend.translate(blueprint)));
+        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(ir);
+        assertTrue(helper, "it compiles: " + result.report().errors(), result.success());
+        var instance = instantiate(result.graph(),
+                constX("a", "spine", 1f, 1f, true), constX("b", "spine", 7f, 1f, true));
+        assertEq(helper, "the declared clip is what poses the rig", 7f, spineX(instance, 0f), EPS);
         helper.succeed();
     }
 
