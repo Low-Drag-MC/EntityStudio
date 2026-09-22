@@ -130,6 +130,24 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         ).show(getModularUI());
     }
 
+    /**
+     * ⚠️⚠️ <b>A drop this row took is a drop nothing behind it should also act on.</b> LDLib2's
+     * {@code ValueConfigurator} lets the event keep bubbling, which was harmless while these rows
+     * only ever sat in a panel — and stopped being so the moment a node could have an asset PORT:
+     * dropping a clip on a Sequence Player's pinned Clip pin set the pin <i>and</i> left a stray
+     * Sequence Player behind, because the canvas underneath handled the same gesture.
+     */
+    @Override
+    protected void onDragPerform(UIEvent event) {
+        boolean mine = event.dragHandler.draggingObject != null
+                && canDropObject(event.dragHandler.draggingObject)
+                && event.dragHandler.dragSource != this;
+        super.onDragPerform(event);
+        if (mine) {
+            event.stopPropagation();
+        }
+    }
+
     @Override
     protected void onDropObject(@Nullable Object object) {
         if (object instanceof GraphResourceProviderContainer.DraggingGraph dragging) {
