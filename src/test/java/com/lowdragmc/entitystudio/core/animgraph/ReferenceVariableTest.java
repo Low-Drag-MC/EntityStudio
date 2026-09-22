@@ -284,6 +284,56 @@ class ReferenceVariableTest {
      * the document loads, and every variable declared after the missing one reads its neighbour's
      * value. Which is worse than the reference being unavailable, and much harder to attribute.
      */
+    /**
+     * <b>Design doc 39's own V3 gate: one graph, two instances, different clips, different poses.</b>
+     *
+     * <p>⚠️⚠️ Everything else about the driven pin is asserted on a single instance, which cannot
+     * see the thing most likely to be wrong here: a binding is <b>shared by the whole crowd</b>, and
+     * the clips a variable names are bound and cached on it. Only the immutable half may live there
+     * — the binding, the sampler, the curve map. Put the playhead or the sample cursors there too
+     * and two entities pointing one variable at two clips would read each other's state, which no
+     * single-instance test can catch and which looks like an intermittent animation glitch.
+     */
+    @Test
+    void twoInstancesOfOneGraphPlayWhicheverClipTheirOwnVariableNames() {
+        VarType clipType = VarType.reference("test:clip", "Clip", String.class, 0);
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.varRef("Which", clipType, "a");
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode player = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "never_played"));
+        IRNode which = g.add(NodeTypeIds.VAR_GET, opts("var", "Which"));
+        g.wire(which, "out", player, "clip");
+        g.wire(player, "pose", out, "result");
+
+        AnimGraphBinding binding = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
+                resolver(TestGraphs.constX("a", "spine", 1f, 1f, true),
+                        TestGraphs.constX("b", "spine", 7f, 1f, true)));
+
+        AnimGraphInstance first = binding.newInstance();
+        AnimGraphInstance second = binding.newInstance();
+        // the declared default reaches both, with nobody writing the lane
+        assertEquals(1f, spineX(first), EPS, "the first takes the declared default");
+        assertEquals(1f, spineX(second), EPS, "and so does the second");
+
+        second.setRef(second.refIndex("Which"), "b");
+        assertEquals(7f, spineX(second), EPS, "the second follows its own variable");
+        assertEquals(1f, spineX(first), EPS, "and the first is untouched by it");
+
+        // ...and back, so a shared cache cannot pass by having simply stuck on the first answer
+        second.setRef(second.refIndex("Which"), "a");
+        first.setRef(first.refIndex("Which"), "b");
+        assertEquals(1f, spineX(second), EPS, "the second went back");
+        assertEquals(7f, spineX(first), EPS, "the first moved on");
+    }
+
+    private static float spineX(AnimGraphInstance instance) {
+        instance.update(0f);
+        com.lowdragmc.entitystudio.core.skeleton.LocalPose pose =
+                new com.lowdragmc.entitystudio.core.skeleton.LocalPose(3);
+        instance.evaluate(pose);
+        return pose.tx(1);
+    }
+
     @Test
     void aPlaceholderForAnAbsentReferenceTypeTakesNoSlotEither() {
         // The shape EsVarTypes.recorded() hands back for an id this build cannot resolve at a
