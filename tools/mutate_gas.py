@@ -1379,6 +1379,23 @@ GAMETEST_MUTATIONS = [
      "    protected boolean generateOverlapEvents = false;",
      "    protected boolean generateOverlapEvents = true;"),
 
+    # ⚠️⚠️ The decision NOT to replicate, as a guard. Unreal replicates none of this either
+    # (UPrimitiveComponent has no DOREPLIFETIME at all) because collision state is derived, and a
+    # script here runs on every copy of the entity. One NET field added later — for a reason that
+    # will look good at the time — puts the project's most numerous component into the per-entity
+    # slot list, the per-tick dirty scan and the periodic audit, and nothing would fail.
+    ("a collider starts replicating, so the commonest component takes a slot on every body",
+     COLLIDER,
+     "    protected boolean collisionEnabled = true;",
+     "    protected boolean collisionEnabled = true;\n\n"
+     "    @Override\n"
+     "    protected void defineState("
+     "com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<ESComponent> builder) {\n"
+     "        super.defineState(builder);\n"
+     "        builder.as(ColliderComponent.class).bool(\"collisionEnabled\",\n"
+     "                com.lowdragmc.entitystudio.core.state.ESStateField.NET,\n"
+     "                c -> c.collisionEnabled, ColliderComponent::setCollisionEnabled);\n"
+     "    }"),
     # ---- a collider can be switched off (doc 33 §33): Unreal's SetCollisionEnabled ----
     # ⭐⭐ The switch reaching the world. Surviving would mean the flag is stored and read by nothing,
     # which is the "a checkbox that decorates the editor" shape this line keeps producing.

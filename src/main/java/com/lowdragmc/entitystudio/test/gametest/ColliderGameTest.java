@@ -548,6 +548,30 @@ public final class ColliderGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐⭐ <b>A collider costs no replication slot</b>, and that is a decision rather than an
+     * accident.
+     *
+     * <p>Unreal replicates none of this — {@code UPrimitiveComponent} has no {@code DOREPLIFETIME}
+     * at all — because collision state is <b>derived</b>: a montage notify, an ability or a script
+     * flips it, and all of those already happen on every machine. The same holds here, because a
+     * script graph runs on every copy of the entity.
+     *
+     * <p>⚠️⚠️ <b>The guard is worth the four lines.</b> A collider is the component this project has
+     * the most instances of, and one {@code ESStateField.NET} added to it later — for a reason that
+     * will look perfectly good at the time — puts every one of them into the per-entity slot list,
+     * into the per-tick dirty scan and into the periodic audit. Nothing would fail; a body with a
+     * dozen volumes would simply start costing a dozen more slots than it did, and this is the line
+     * that says somebody chose otherwise.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aColliderTakesNoReplicationSlot(GameTestHelper helper) {
+        assertTrue(helper, "a collider replicates nothing — see the note",
+                !new ColliderComponent().replicatesState());
+        helper.succeed();
+    }
+
     // ---- overlap, as a pair (doc 33 §34): Unreal's OnComponentBegin/EndOverlap ----
 
     /** Every overlap the world reported, in order, as {@code "+id"} / {@code "-id"}. */

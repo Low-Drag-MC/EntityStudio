@@ -6,8 +6,6 @@ import com.lowdragmc.entitystudio.core.collision.ChannelRule;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import com.lowdragmc.entitystudio.core.state.ESStateField;
-import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -84,6 +82,28 @@ public class ColliderComponent extends ESComponent {
      * and an author who has just placed one expects it to be found. A volume that is off is invisible
      * to attacks, traces and overlaps alike — which looks exactly like a collider that is broken, so
      * it has to be something somebody asked for.
+     *
+     * <h2>⚠️⚠️⚠️ Not replicated, and Unreal's is not either</h2>
+     *
+     * <p>{@code UPrimitiveComponent} has <b>no {@code DOREPLIFETIME} at all</b> — neither
+     * {@code ECollisionEnabled} nor {@code bGenerateOverlapEvents} travels. Collision state there is
+     * <b>derived, not authoritative</b>: what flips it is a montage notify, an ability, a blueprint
+     * — all of which happen on every machine anyway, so both sides reach the same answer without
+     * anybody sending it.
+     *
+     * <p>The same holds here, and by the same mechanism: a script graph runs on <b>every</b> copy of
+     * the entity ({@code ScriptComponent.runsHere} — "the server's, the driver's and every
+     * watcher's"), and a montage plays on all of them. So {@code Set Collision Enabled} in an
+     * ordinary graph path is already double-ended.
+     *
+     * <p>⚠️ <b>Which makes an authority gate around it an author's mistake, not a safety measure.</b>
+     * Putting this call behind {@code Switch Has Authority} is the one way to make the two sides
+     * disagree, and the symptom is a client that shows hits the server refuses — which reads as lag
+     * rather than as a bug. It is the same trap Unreal has and for the same reason.
+     *
+     * <p>⚠️ A replicated flag was tried and taken back out: it works, and it costs every collider a
+     * replication slot — in the component this project has the most instances of — to buy back a
+     * guarantee the double-ended call site already gives.
      */
     @Configurable(name = "es.collider.collision_enabled", tips = "es.collider.collision_enabled.tips")
     protected boolean collisionEnabled = true;
@@ -302,24 +322,6 @@ public class ColliderComponent extends ESComponent {
         return mask;
     }
 
-    /**
-     * ⚠️⚠️ <b>Replicated, and it has to be.</b> An attack window sweeps on <b>both</b> sides — the
-     * client predicts the swing and the authority decides it — so a volume the server has switched
-     * off and the client has not is a hit the client shows and the server refuses, which reads as
-     * lag rather than as a rule.
-     *
-     * <p>NET only: nothing here is saved. Whatever turned a collider off is gameplay that will run
-     * again, and a prefab that loaded with a volume mysteriously off would be unexplainable.
-     */
-    @Override
-    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
-        super.defineState(builder);
-        builder.as(ColliderComponent.class)
-                .bool("collisionEnabled", ESStateField.NET,
-                        collider -> collider.collisionEnabled,
-                        ColliderComponent::setCollisionEnabled);
-    }
-
     /** Whether this volume reports what walks in and out — see {@link #generateOverlapEvents}. */
     public boolean isGeneratingOverlapEvents() {
         return generateOverlapEvents;
@@ -366,7 +368,6 @@ public class ColliderComponent extends ESComponent {
             return;
         }
         collisionEnabled = value;
-        markStateDirty();
         if (volume != null && !value) {
             // ⚠️ Off takes effect at once, on does not. Turning it off has to be immediate or an
             // attack already sweeping this tick still finds it; turning it on needs a transform,

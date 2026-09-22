@@ -231,9 +231,12 @@ public final class EsCollisionNodes {
      * layer has none of that by construction. On is Unreal's {@code QueryOnly}; off is
      * {@code NoCollision}.
      *
-     * <p>⚠️ <b>Authority's to decide.</b> The flag replicates, so a client that switches one on its
-     * own would have it overwritten by the next update — and in between would have predicted a hit
-     * the server refuses. Gate the graph on Has Authority.
+     * <p>⚠️⚠️⚠️ <b>Do NOT gate this on authority.</b> The flag is not replicated — Unreal's is not
+     * either ({@code UPrimitiveComponent} has no {@code DOREPLIFETIME} at all) — because a script
+     * runs on <b>every</b> copy of the entity and a montage plays on all of them, so an ordinary
+     * graph path already switches both sides. Putting this behind {@code Switch Has Authority} is
+     * the one way to make them disagree, and the symptom is a client showing hits the server
+     * refuses, which reads as lag rather than as a bug.
      */
     @NodeAttribute(name = "es_set_collision_enabled", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetCollisionEnabled extends AnnotatedNode {
