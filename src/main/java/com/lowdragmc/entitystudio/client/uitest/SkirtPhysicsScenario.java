@@ -943,14 +943,20 @@ public class SkirtPhysicsScenario implements UIScenario {
                 // while nothing about the recipe changed, so a bar on 0.011 would have gone red on a
                 // demo that was working.
                 //
-                // ⚠️⚠️⚠️ <b>Raised from 0.018 after it read 0.025, and the share is what carries the
-                // meaning.</b> 0.018 was twice the worst then known and it still turned out to be
-                // inside the spread: back-to-back runs of the same build measured 0.025 and 0.006.
-                // That is the same lesson the stretch check below was already rewritten for — a
-                // single worst frame is not a measurement — and the reason this keeps BOTH bounds.
-                // The share is the honest one: it reads 0.3% and 0.5% against a bar of 20%, so a
-                // garment that really started cutting through legs fails on that long before this.
-                return worst != null && past < 0.04f && share < 0.2f;
+                // ⚠️⚠️⚠️ <b>The worst frame is logged and NOT bounded, and that is the conclusion of
+                // three attempts at bounding it.</b> Across runs of identical code it measured
+                // 0.000, 0.006, 0.008, 0.009, 0.025 and 0.053 — the last of those is most of a
+                // ball's radius. A bar was set at 0.018, then 0.040, and the spread walked through
+                // both. This is the same lesson the stretch check below was already rewritten for,
+                // stated one check too late: a single worst frame out of a thousand is not a
+                // measurement, and tuning against one reads as progress that is not there.
+                //
+                // ⚠️ The share is the measurement, and it is tightened to 5% now that it is carrying
+                // the check alone — it reads 0.2%–0.6%, so there is still more than eight times the
+                // room. Nothing is lost by dropping the ceiling: a garment that really started
+                // cutting through legs is not one frame, it is every frame, and that is a share of
+                // a hundred percent long before any single frame is interesting.
+                return worst != null && share < 0.05f;
             });
             // ⚠️⚠️⚠️ The one no shape assertion can stand in for — see recordStretch: a skirt stretched
             // to five times its length is still a skirt shape.

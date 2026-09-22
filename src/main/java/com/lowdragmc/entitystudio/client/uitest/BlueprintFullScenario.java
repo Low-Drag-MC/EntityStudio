@@ -32,6 +32,7 @@ import org.joml.Vector3f;
 public class BlueprintFullScenario implements UIScenario {
 
     private static final String NODES_BEFORE = "nodes_before";
+    private static final String VARS_BEFORE = "vars_before";
     private static final String PLAYERS_BEFORE = "players_before";
     private static final String DRAGGED_CLIP = "dragged_clip";
     private static final String ORIGIN = "preview_origin";
@@ -99,6 +100,92 @@ public class BlueprintFullScenario implements UIScenario {
                 // clears the inspector
                 .click(EsUiTest.row("variable_Alpha"))
                 .screenshot("33_full_variable_alpha"));
+
+        // ⚠️⚠️⚠️ The controls this shipped with and had no test that touched them. Everything below
+        // was asserted against the SAVED ASSET before — "the projection came out with Armed in it" —
+        // which proves the writer and nothing about the two things an author actually uses: the +
+        // button and the Replicate tick. A panel that never drew them would have stayed green.
+        s.group("the + button adds a variable outright, without asking for a type first", g -> {
+            g.step("count the variables first", ctx ->
+                    ctx.put(VARS_BEFORE, view(ctx).blueprint().variables().size()));
+            // the + lives on the Variables group row (Persona's placement)
+            g.click("#" + com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpOutlinerPanel
+                    .addButtonId(com.lowdragmc.entitystudio.gui.editor.animgraph.abp
+                            .AbpTreeNode.Kind.VARIABLES)).settleMs(400);
+            g.check("one appeared, uniquely named, and nothing asked which type", ctx -> {
+                var variables = view(ctx).blueprint().variables();
+                int before = ctx.get(VARS_BEFORE);
+                var names = variables.stream().map(v -> v.getName()).toList();
+                ctx.log("variables " + before + " -> " + variables.size() + " " + names);
+                return variables.size() == before + 1
+                        && names.size() == new java.util.HashSet<>(names).size();
+            });
+            g.check("and it is local, so it is nobody's to override until an author says so", ctx -> {
+                var added = view(ctx).blueprint().variables().getLast();
+                ctx.log(added.getName() + " scope = " + added.getScope());
+                return added.getScope() == com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable
+                        .VariableScope.LOCAL;
+            });
+        });
+
+        s.group("Replicate is a tick in the variable's own details, and it sticks", g -> {
+            // ⚠️ Waited for rather than clicked straight away: adding a variable above rebuilds the
+            // outliner through host.revalidate(), and the rows are gone for the frames in between.
+            g.timeoutMs(10_000).waitUntil("the rows are back after the rebuild", ctx -> {
+                boolean there = ctx.exists(EsUiTest.row("variable_Alpha"));
+                ctx.log("Alpha's row present = " + there);
+                return there;
+            });
+            g.click(EsUiTest.row("variable_Alpha")).settleMs(400);
+            g.check("Alpha starts off the wire, because nobody asked for it", ctx ->
+                    !view(ctx).blueprint().isReplicated(view(ctx).blueprint().variable("Alpha")));
+            g.step("tick it", ctx -> {
+                var blueprint = view(ctx).blueprint();
+                blueprint.setReplicated(blueprint.variable("Alpha"), true);
+            }).settleMs(300);
+            // ⚠️ Through the projection the component reads, not through the field that was just
+            // set — the field agreeing with itself is not the question. This is the whole path: tick
+            // -> declaration -> asset segment -> the set AnimContext gates the wire on.
+            g.check("and the projection a component reads now carries it", ctx -> {
+                var exposed = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
+                        .write(view(ctx).blueprint().variables());
+                var replicated = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
+                        .replicatedNames(exposed);
+                ctx.log("replicated = " + replicated);
+                return replicated.contains("Alpha");
+            });
+            g.screenshot("35_full_variable_replicate");
+        });
+
+        s.group("a local variable gets no override row; an exposed one does", g -> {
+            g.check("local, so the projection offers nothing to override", ctx -> {
+                var blueprint = view(ctx).blueprint();
+                blueprint.variable("Alpha").setScope(com.lowdragmc.lowdraglib2.nodegraphtookit
+                        .model.variable.VariableScope.LOCAL);
+                var rows = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.read(
+                        com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
+                                .write(blueprint.variables()));
+                ctx.log("override rows while local: " + rows.size());
+                return rows.isEmpty();
+            });
+            g.check("widened to exposed, and the row is there", ctx -> {
+                var blueprint = view(ctx).blueprint();
+                blueprint.variable("Alpha").setScope(com.lowdragmc.lowdraglib2.nodegraphtookit
+                        .model.variable.VariableScope.EXPOSED);
+                var rows = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.read(
+                        com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
+                                .write(blueprint.variables()));
+                ctx.log("override rows while exposed: "
+                        + rows.stream().map(v -> v.getName()).toList());
+                return rows.size() == 1 && rows.getFirst().getName().equals("Alpha");
+            });
+            // ⚠️ And the tick survived the widening, which is the half that would break if the two
+            // flags were ever coupled back together — see ExposedVariables#write.
+            g.check("and Alpha is still on the wire either way", ctx ->
+                    com.lowdragmc.entitystudio.runtime.animation.ExposedVariables.replicatedNames(
+                            com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
+                                    .write(view(ctx).blueprint().variables())).contains("Alpha"));
+        });
 
         EsUiTest.idGraphCanvas(s);
         s.group("dragging a variable onto the canvas makes a getter", g -> {

@@ -527,6 +527,14 @@ public final class ESGameTestHelpers {
                 .host(entity).controlledBy(() -> true).adopt(instance.root());
         component.setLiveIr(() -> ir);
         component.resolveNow();
+        // ⚠️⚠️ Asked for by name, because a variable is off the wire until an author ticks Replicate.
+        // A real component reads that set out of its blueprint's `exposed` projection; this one has
+        // no asset behind it — it is handed live IR — so the set is handed over the same way. Every
+        // caller of this helper is testing the state channel and needs its vehicle to travel; a test
+        // that wanted to prove the gate would tick nothing and assert the value does NOT arrive,
+        // which is what AnimContextTest#nothingIsSentUntilSomebodyTicksIt does.
+        component.animContext().setReplicated(new java.util.LinkedHashSet<>(
+                java.util.Arrays.asList(variables)));
         return component;
     }
 

@@ -343,9 +343,15 @@ public final class ReferenceVariableGameTest {
     public static void anOverriddenClipReachesTheGraph(GameTestHelper helper) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
-        blueprint.renameVariable(blueprint.addVariable(
+        var walk = blueprint.addVariable(
                 com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
-                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP)), "Walk");
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.CLIP));
+        blueprint.renameVariable(walk, "Walk");
+        // ⚠️ Said out loud, because a variable is LOCAL until an author widens it — Unreal's
+        // "Instance Editable". The override layer is exactly the thing that scope gates, so a test
+        // of it that did not set the scope would be testing the default rather than the feature.
+        walk.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable
+                .VariableScope.EXPOSED);
 
         CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
         net.minecraft.nbt.ListTag exposed =
@@ -494,6 +500,107 @@ public final class ReferenceVariableGameTest {
         prime.accept(instance);
         component.advance(1f / 20f);
         return instance;
+    }
+
+    /**
+     * <b>A dedicated server can read the Replicate ticks off a blueprint file</b> — design doc 39 §7.
+     *
+     * <p>⚠️⚠️⚠️ The server is the side that decides what goes on the wire, and it was the one side
+     * that could not answer the question. {@code ServerPrefabAssets} deliberately returns null for
+     * the pose graph and the Event Graph — a server draws nothing — and this segment was left to
+     * fall through the same way, so every blueprint replicated <b>nothing</b> outside the editor.
+     *
+     * <p>⚠️ Through a real file and the real resolver, because everything cheaper misses it: the
+     * component-level test above hands the projection over directly, and the editor's own bridge
+     * has always implemented this. What was missing was a reader that works where no editor class
+     * can be loaded.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aServerReadsTheReplicateTicksOffTheFile(GameTestHelper helper) {
+        AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(new AnimGraph(true));
+        var armed = blueprint.addVariable(VarType.BOOL);
+        blueprint.renameVariable(armed, "Armed");
+        blueprint.setReplicated(armed, true);
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Speed");
+
+        CompoundTag data = AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint);
+        java.io.File file = new java.io.File(
+                com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "entitystudio/gametest/ServerReplicateProbe.es_abp.nbt");
+        assertTrue(helper, "the asset was written", com.lowdragmc.entitystudio.runtime.asset
+                .AssetFile.write(file, com.lowdragmc.entitystudio.runtime.animation
+                        .ExposedVariables.ASSET_TYPE, data));
+        String ref = com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(file);
+        assertTrue(helper, "and it has a reference under the assets directory", ref != null);
+
+        var server = new com.lowdragmc.entitystudio.runtime.prefab.ServerPrefabAssets();
+        var exposed = server.blueprintExposedVariables(ref);
+        assertTrue(helper, "the server found the projection", exposed != null);
+        var names = com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
+                .replicatedNames(exposed);
+        assertTrue(helper, "and read Armed out of it", names.contains("Armed"));
+        assertTrue(helper, "and only Armed", names.size() == 1);
+        file.delete();
+        helper.succeed();
+    }
+
+    /**
+     * <b>A component takes its replicate set from the blueprint ASSET, with no overrides and no
+     * graph</b> — design doc 39 §7.
+     *
+     * <p>⚠️⚠️⚠️ This is the half nothing covered, and it is the half a server is. Reading the
+     * projection used to happen in one place only — {@code applyVariableOverrides} — which returns
+     * early for a component that overrides nothing and is not reached at all on a side that builds
+     * no graph instance. A server is both. The gap was invisible while an untold context fell back
+     * to "every number goes"; the moment that fallback was removed for being history-dependent, a
+     * server ticked the box and sent nothing.
+     *
+     * <p>Only a second client can witness it in a running game — {@code es_mp_sword} waits ten
+     * seconds for a blade that is out on everybody else's screen — so the gate is asserted here,
+     * where it costs twenty seconds instead of four minutes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComponentTakesItsReplicateSetFromTheAsset(GameTestHelper helper) {
+        AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(new AnimGraph(true));
+        var armed = blueprint.addVariable(VarType.BOOL);
+        blueprint.renameVariable(armed, "Armed");
+        assertTrue(helper, "the tick was accepted", blueprint.setReplicated(armed, true));
+        // ⚠️ Left LOCAL on purpose: this is the sword's shape. Nothing outside the graph sets Armed,
+        // so it is nobody's to override — and it still has to reach the other client.
+        var quiet = blueprint.addVariable(VarType.FLOAT);
+        blueprint.renameVariable(quiet, "Speed");
+
+        CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
+        net.minecraft.nbt.ListTag exposed =
+                com.lowdragmc.entitystudio.runtime.animation.ExposedVariables
+                        .write(blueprint.variables());
+
+        ESObject root = new ESObject();
+        PrefabInstance.in(ESGameTestHelpers.blueprintLibrary("bp", ir, exposed))
+                .editor(true).adopt(root);
+        AnimationBlueprintComponent component = new AnimationBlueprintComponent();
+        component.setBlueprintRef("bp");
+        component.setSkeletonRef("s");
+        root.addComponent(component);
+        component.resolveNow();
+
+        // nobody called setVariable, so applyVariableOverrides returns early — the set still has to
+        // be there, which is the whole point
+        assertTrue(helper, "no override was authored",
+                component.overriddenVariables().isEmpty());
+
+        component.animContext().setBool("Armed", true).setFloat("Speed", 7f);
+        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        component.animContext().write(wire);
+        var got = new com.lowdragmc.entitystudio.runtime.animation.AnimContext();
+        got.read(com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
+
+        assertTrue(helper, "the ticked one is on the wire", got.getBool("Armed", false));
+        assertTrue(helper, "and the unticked one is not",
+                Math.abs(got.getFloat("Speed", -1f) + 1f) < 1e-6f);
+        helper.succeed();
     }
 
     /**

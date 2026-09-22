@@ -183,9 +183,12 @@ public class EventGraphScenario implements UIScenario {
                 // reverse entry, so the equality held unconditionally and never touched the graph:
                 // pinTypeFor could have regressed to Float for every variable and it stayed green.
                 .check("and the editor gave its getter a width-4 pin, not a Float one", ctx -> {
-                    var expected = com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles
-                            .forVarType(com.lowdragmc.entitystudio.core.animgraph.ir.VarType
-                                    .get("estest:vector4"));
+                    // ⚠️ The handle the fixture declared the variable with, asked for the same way it
+                    // asks — types ARE handles now, and the old `VarType.get("estest:vector4")` went
+                    // through a registry that no longer holds anything but the four built-ins, so it
+                    // answered null and this check died before it could measure anything.
+                    var expected = com.lowdragmc.entitystudio.runtime.animation.EsVarTypes
+                            .handleFor(org.joml.Vector4f.class);
                     var handle = getterPinOf(ctx, "Custom4");
                     ctx.log("Get(Custom4) pin = " + (handle == null ? "none" : handle.getIdentification())
                             + ", expected " + expected.getIdentification());
