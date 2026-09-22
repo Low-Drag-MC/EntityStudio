@@ -365,7 +365,7 @@ public final class AnimGraphCompiler {
             }
             case NodeTypeIds.AIM_OFFSET -> {
                 int assetRef = assetReferenceLane(index, node, "blendSpace",
-                        "an Aim Offset's Blend Space pin");
+                        "an Aim Offset's Blend Space pin", visited);
                 String asset = node.stringOption("blendSpace", "");
                 if (assetRef < 0 && asset.isEmpty()) {
                     report.error(node.id(), "Aim Offset has no blend space assigned");
@@ -388,7 +388,7 @@ public final class AnimGraphCompiler {
             }
             case NodeTypeIds.BLEND_SPACE -> {
                 int assetRef = assetReferenceLane(index, node, "blendSpace",
-                        "a Blend Space Player's Blend Space pin");
+                        "a Blend Space Player's Blend Space pin", visited);
                 String asset = node.stringOption("blendSpace", "");
                 if (assetRef < 0 && asset.isEmpty()) {
                     report.error(node.id(), "Blend Space has no asset assigned");
@@ -572,7 +572,7 @@ public final class AnimGraphCompiler {
     }
 
     private AnimNode compileSequencePlayer(GraphIndex index, IRNode node, Set<UUID> visited) {
-        int clipRef = assetReferenceLane(index, node, "clip", "a Sequence Player's Clip pin");
+        int clipRef = assetReferenceLane(index, node, "clip", "a Sequence Player's Clip pin", visited);
         int slot = -1;
         if (clipRef < 0) {
             String clip = node.stringOption("clip", "");
@@ -584,13 +584,32 @@ public final class AnimGraphCompiler {
         }
         ValuePin playRate = valuePin(index, node, "playRate", 1f, visited);
         LoopMode loop = LoopMode.parse(node.stringOption("loop", "UseClip"), LoopMode.USE_CLIP);
+        ValuePin loopPin = loopPin(index, node, loop, visited);
         // ⚠️ valuePin, not floatOption. A setting the author may promote to a pin has to be READ as
         // a pin, or promoting it produces a port whose wire the compiler never looks at — which is
         // precisely the bug the clip pin had. valuePin falls back to the port's own constant, and
         // that constant is seeded from the setting, so an unpinned node is unchanged.
         ValuePin startPosition = pinnableValuePin(index, node, "startPosition", 0f, visited);
-        return new SequencePlayerNode(slot, clipRef, playRate, loop, startPosition,
+        return new SequencePlayerNode(slot, clipRef, playRate, loop, loopPin, startPosition,
                 syncGroupOf(node), syncRoleOf(node), nextStateSlot());
+    }
+
+    /**
+     * The Sequence Player's Loop, when the author promoted it — Unreal's {@code bLoopAnimation},
+     * a pin there too. {@code null} while it is an ordinary setting.
+     *
+     * <p>⚠️ Its own case because the pin's type is not the setting's: three ways to answer it as a
+     * setting ("follow the clip" is one), two as a wire. So the setting keeps its string and the
+     * pin's value is read from {@code pin.loop} rather than through it.
+     */
+    @Nullable
+    private ValuePin loopPin(GraphIndex index, IRNode node, LoopMode authored, Set<UUID> visited) {
+        float authoredAsPin = authored == LoopMode.LOOP ? 1f : 0f;
+        if (index.singleIncoming(node.id(), "loop", report) != null) {
+            return valuePin(index, node, "loop", authoredAsPin, visited);
+        }
+        Object unwired = node.options().get("pin.loop");
+        return unwired instanceof Boolean forced ? ValuePin.constant(forced ? 1f : 0f) : null;
     }
 
     /**
@@ -617,21 +636,20 @@ public final class AnimGraphCompiler {
      * The reference lane a wired asset pin reads from, or {@code -1} when the pin is not wired —
      * the ordinary case, where the node's own setting names the asset (design doc 39 §8).
      *
-     * <p>⚠️⚠️ <b>Only a variable's getter can drive one, and that is forced rather than chosen.</b>
-     * Every other pin on a pose node compiles to an {@code ExprProgram}, a register machine over
-     * floats — there is no register that can hold an asset, so an expression cannot carry one at all
-     * (see {@code ExprCompiler#compileVarGet}). A variable's getter is the one shape whose value can
-     * be reached without the machine: it is a lane on the instance, and the lane index is a
-     * compile-time constant. Anything else wired here is said so, loudly, rather than compiled into
-     * a player that silently keeps playing whatever its setting used to name.
+     * <p>⚠️⚠️ <b>Only a variable's getter can drive one — forced, not chosen.</b> Every other pin on
+     * a pose node compiles to an {@code ExprProgram}, a register machine over floats, and no
+     * register can hold an asset ({@code ExprCompiler#compileVarGet}). A getter's value is a lane on
+     * the instance and its index is a compile-time constant, so it is the one shape that works.
+     * Anything else is reported rather than compiled into a player that keeps its old asset.
      *
-     * <p>⚠️ Which <i>kind</i> of asset is not checked here and does not need to be: the pin carries
-     * the kind's own {@code TypeHandle}, so the editor refuses a wire from a variable of another
-     * kind before it is drawn. Core knows nothing about asset kinds and is not about to start.
+     * <p>⚠️ Which <i>kind</i> of asset is not checked here: the pin carries the kind's own
+     * {@code TypeHandle}, so the editor refuses a mismatched wire before it is drawn. Core knows
+     * nothing about asset kinds.
      *
      * @param what how to name this pin in an error, e.g. {@code "a Sequence Player's Clip pin"}
      */
-    private int assetReferenceLane(GraphIndex index, IRNode node, String port, String what) {
+    private int assetReferenceLane(GraphIndex index, IRNode node, String port, String what,
+                                   Set<UUID> visited) {
         IRWire wire = index.singleIncoming(node.id(), port, report);
         if (wire == null) {
             return -1;
@@ -647,6 +665,10 @@ public final class AnimGraphCompiler {
                     + " from the blackboard");
             return -1;
         }
+        // ⚠️ Reached, and that has to be recorded here: every other pin marks its source inside the
+        // expression compiler, which this path does not go through — so the getter compiled
+        // correctly and was then reported as an unreachable node.
+        visited.add(source.id());
         String name = source.stringOption("var", "");
         int variable = params.indexOf(name);
         if (variable < 0) {
