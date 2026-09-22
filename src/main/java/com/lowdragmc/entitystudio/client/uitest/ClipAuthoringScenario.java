@@ -1810,6 +1810,19 @@ public class ClipAuthoringScenario implements UIScenario {
             // (a short bone is selected instead) and its blue pixels counted, then selected and its
             // white pixels counted. A magic number would have been a number for one window size, and
             // this suite runs at two.
+            //
+            // ⚠️⚠️⚠️ A ratio is invariant to the window size but NOT to how densely the rig is drawn,
+            // and the bound below has to be read with that in mind. The widths are 3 and 6, so the
+            // arithmetic says 2 — but BOTH terms are deltas against a reference state, and the joint
+            // that state focuses is the root, whose marker alone costs more ink than the longest bone
+            // clears: measured on wither_queen, white goes 594 -> 973 and blue 3848 -> 3607, so a
+            // 973-against-487 comparison is reported as 379 against 241. Subtracting a reference that
+            // large magnifies everything left over — the hairline the 6px line covers as it crosses
+            // its neighbours, the blue that 118 joints inside eighty pixels overlap away — and turns
+            // a 2 into a 1.57. How far under 2 therefore depends on which clip the library makes
+            // liveliest, which is not this scenario's choice. A bound of 1.6 was one library away
+            // from red and got there. Anything clear of 1 still catches the regression this is here
+            // for: drop the second pass, or give it the same width, and the ratio measures 1.
             g.step("select a short bone, so the long one is drawn like the rest of the rig", ctx ->
                             view(ctx).state().setFocusedJoint(ctx.get(TREE_JOINT)))
                     .settleMs(500)
@@ -1830,9 +1843,11 @@ public class ClipAuthoringScenario implements UIScenario {
                         int thick = white - ctx.<Integer>get(WHITE_BEFORE);
                         int thin = ctx.<Integer>get(BLUE_WITH_LONG_THIN) - blue;
                         ctx.log("'" + view(ctx).state().focusedJoint() + "' drawn thin = " + thin
-                                + " blue px, drawn selected = " + thick + " white px");
+                                + " blue px, drawn selected = " + thick + " white px"
+                                + " (white " + ctx.<Integer>get(WHITE_BEFORE) + " -> " + white
+                                + ", blue " + ctx.<Integer>get(BLUE_WITH_LONG_THIN) + " -> " + blue + ")");
                         // the floor keeps the ratio honest: two handfuls of noise also divide nicely
-                        return thin > 40 && thick > thin * 1.6f;
+                        return thin > 40 && thick > thin * 1.3f;
                     });
             // ⚠️ The filter box WITH a bone still selected — the guard that says "clicking into the
             // search box is not letting go of a bone" is only reachable when there is one to let go of.
