@@ -96,7 +96,7 @@ public class FlyingMode implements MovementMode {
 
     /** Taking off refreshes the jump budget — the same reason entering water does. */
     @Override
-    public void onEnter(MoveState state, String from) {
+    public void onEnter(MoveState state, String from, MoveEnv env) {
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         if (legs != null) {
             legs.jumpCount = 0;

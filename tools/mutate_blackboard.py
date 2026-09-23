@@ -94,8 +94,22 @@ MUTATIONS = [
     (CORE_TESTS,
      "a change of mode is not recorded",
      SOLVER,
-     "        recordModeChange(env.rollbackBlackboard, next, previous, tick);\n",
+     "        recordModeChange(env.rollbackBlackboard, state.modeId, from, tick);\n",
      ""),
+
+    (CORE_TESTS,
+     "the change is recorded only after the mode is entered, so it cannot read what brought it",
+     SOLVER,
+     "        recordModeChange(env.rollbackBlackboard, state.modeId, from, tick);\n"
+     "        MovementMode entering = modes.get(state.modeId);\n"
+     "        if (entering != null) {\n"
+     "            entering.onEnter(state, from, env);\n"
+     "        }\n",
+     "        MovementMode entering = modes.get(state.modeId);\n"
+     "        if (entering != null) {\n"
+     "            entering.onEnter(state, from, env);\n"
+     "        }\n"
+     "        recordModeChange(env.rollbackBlackboard, state.modeId, from, tick);\n"),
 
     (CORE_TESTS,
      "the record has the two modes the wrong way round",
@@ -234,10 +248,22 @@ MUTATIONS = [
      ""),
 
     (MOVER_TESTS,
-     "a mode an effect set is not recorded",
+     "a mode an effect set is neither entered nor recorded",
      MOVER,
-     "            MoveSolver.recordModeChange(env.rollbackBlackboard, state.modeId, wasMode, input.tick);\n",
+     "        MoveSolver.enterModeAfterWrite(state, modes(), wasMode, reenterModeRequested, env, input.tick);\n",
      ""),
+
+    (MOVER_TESTS,
+     "a mode added to a running mover declares its entries on a board that is not the mover's",
+     MOVER,
+     "        mode.onRegistered(id, env);\n",
+     "        mode.onRegistered(id, new com.lowdragmc.entitystudio.core.movement.MoveEnv());\n"),
+
+    (MOVER_TESTS,
+     "a mode the table was built with declares its entries on a board that is not the mover's",
+     MOVER,
+     "                modes.get(id).onRegistered(id, env);",
+     "                modes.get(id).onRegistered(id, new com.lowdragmc.entitystudio.core.movement.MoveEnv());"),
 
     (MOVER_TESTS,
      "the rollback board is stamped a frame late",

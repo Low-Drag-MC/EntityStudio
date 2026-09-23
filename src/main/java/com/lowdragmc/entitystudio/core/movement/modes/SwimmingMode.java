@@ -83,7 +83,7 @@ public class SwimmingMode implements MovementMode {
      * several seconds in the past.
      */
     @Override
-    public void onEnter(MoveState state, String from) {
+    public void onEnter(MoveState state, String from, MoveEnv env) {
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         if (legs != null) {
             legs.jumpCount = 0;

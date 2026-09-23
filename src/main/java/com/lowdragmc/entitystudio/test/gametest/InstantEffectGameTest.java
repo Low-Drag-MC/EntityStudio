@@ -298,14 +298,14 @@ public final class InstantEffectGameTest {
 
             @Override
             public void onEnter(com.lowdragmc.entitystudio.core.movement.MoveState state,
-                                String from) {
+                                String from, com.lowdragmc.entitystudio.core.movement.MoveEnv env) {
                 ENTERED.setLength(0);
                 ENTERED.append(id);
             }
 
             @Override
             public void onExit(com.lowdragmc.entitystudio.core.movement.MoveState state,
-                               String to) {
+                               String to, com.lowdragmc.entitystudio.core.movement.MoveEnv env) {
                 EXITED.setLength(0);
                 EXITED.append(id);
             }

@@ -89,7 +89,13 @@ class MoverBlackboardTest {
     }
 
     /** Writes down whether there was a floor on the board when it was asked to move. */
-    private record Reader(List<Boolean> sawFloor) implements MovementMode {
+    private static class Reader implements MovementMode {
+        final List<Boolean> sawFloor;
+
+        Reader(List<Boolean> sawFloor) {
+            this.sawFloor = sawFloor;
+        }
+
         @Override
         public String id() {
             return "test:reader";
@@ -227,6 +233,88 @@ class MoverBlackboardTest {
                 CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class));
         assertTrue(mover.rollbackBlackboard().hasEntry(CommonBlackboard.LAST_MODE_CHANGE_RECORD),
                 "the entry is still declared, so the next change can be recorded");
+    }
+
+    /** Declares an entry of its own when registered, and says when it is taken off. */
+    private static final class Declares extends Reader {
+        static final String KEY = "es:test/declared";
+        final List<String> events;
+
+        Declares(List<String> events) {
+            super(new ArrayList<>());
+            this.events = events;
+        }
+
+        @Override
+        public void onRegistered(String modeId, MoveEnv env) {
+            events.add("registered, entry " + env.rollbackBlackboard.createEntry(KEY, Integer.class,
+                    com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.EntrySettings.event(2)));
+        }
+
+        @Override
+        public void onUnregistered(MoveEnv env) {
+            events.add("unregistered, entry still " + env.rollbackBlackboard.hasEntry(KEY));
+        }
+    }
+
+    /**
+     * ⭐ A mode declares its entries on the mover's rollback blackboard when it is registered —
+     * Unreal hands {@code OnRegistered} the simulation context for exactly that
+     * ({@code SimpleWalkingMode.cpp:14-22}) — and the board is this mover's.
+     */
+    @Test
+    void aModeDeclaresItsEntriesWhenRegistered() {
+        List<String> events = new ArrayList<>();
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.addMovementMode(new Declares(events));
+        assertTrue(mover.rollbackBlackboard().hasEntry(Declares.KEY));
+        assertFalse(new CharacterMovementComponent().rollbackBlackboard().hasEntry(Declares.KEY),
+                "another mover's board is its own");
+
+        mover.removeMovementMode("test:reader");
+        assertEquals(List.of("registered, entry true", "unregistered, entry still true"), events);
+
+        DeclaringMover built = new DeclaringMover();
+        built.findMode("test:reader");   // the table is built, and its modes registered, on first use
+        assertTrue(built.rollbackBlackboard().hasEntry(Declares.KEY), "a mode the table was built with too");
+    }
+
+    /** A mover whose table is built with a mode that declares an entry. */
+    private static final class DeclaringMover extends MovementComponent {
+
+        @Override
+        public String type() {
+            return "test_declaring_mover";
+        }
+
+        @Override
+        protected com.lowdragmc.entitystudio.core.movement.ModeTable buildModes(
+                com.lowdragmc.entitystudio.core.movement.ModeTable table) {
+            return table.put(new Declares(new ArrayList<>())).starting("test:reader");
+        }
+    }
+
+    /**
+     * And a mode an effect sends the body into can read what brought it there, as one a transition
+     * sends it into can — the change is recorded before the mode is entered.
+     */
+    @Test
+    void aModeEnteredByAnEffectReadsTheChange() {
+        ModeChangeRecord[] seen = new ModeChangeRecord[1];
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.addMovementMode(new Reader(new ArrayList<>()) {
+            @Override
+            public void onEnter(MoveState state, String from, MoveEnv env) {
+                seen[0] = env.rollbackBlackboard.tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD,
+                        ModeChangeRecord.class);
+            }
+        });
+        mover.state().modeId = MovementModes.FALLING;
+        mover.queueNextMode("test:reader");
+
+        mover.solve(tick(9), new Target());
+
+        assertEquals(new ModeChangeRecord("test:reader", MovementModes.FALLING, 9), seen[0]);
     }
 
     /** ⭐ Copied out, as Unreal's out-parameter is — a caller writing to it changes nothing. */

@@ -142,7 +142,7 @@ public class GlidingMode implements MovementMode {
     }
 
     @Override
-    public void onEnter(MoveState state, String from) {
+    public void onEnter(MoveState state, String from, MoveEnv env) {
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         if (legs != null) {
             legs.grounded = false;
@@ -160,7 +160,7 @@ public class GlidingMode implements MovementMode {
      * should inherit the cleanup rather than discover the need for it.
      */
     @Override
-    public void onExit(MoveState state, String to) {
+    public void onExit(MoveState state, String to, MoveEnv env) {
         state.pitch = 0f;
         state.roll = 0f;
     }

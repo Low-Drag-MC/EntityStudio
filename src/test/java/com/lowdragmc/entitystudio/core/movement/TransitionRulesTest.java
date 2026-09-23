@@ -46,12 +46,12 @@ class TransitionRulesTest {
         }
 
         @Override
-        public void onEnter(MoveState state, String from) {
+        public void onEnter(MoveState state, String from, MoveEnv env) {
             events.add("enter " + id + " from " + from);
         }
 
         @Override
-        public void onExit(MoveState state, String to) {
+        public void onExit(MoveState state, String to, MoveEnv env) {
             events.add("exit " + id + " to " + to);
         }
     }

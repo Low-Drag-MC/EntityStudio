@@ -607,20 +607,25 @@ public final class MovementBackendGameTest {
      * the state that is about to be thrown away; told later, it spent the replay reacting to ticks
      * that were — from where it sits — a correction still in progress.
      *
-     * <p>Pinned by having the mode record the velocity it is shown and comparing it against the
-     * snapshot's, which differs from both the pre-rollback and the post-replay velocity. Driven by a
-     * hand-built mover rather than one on a prefab, because the table has to contain a mode that
-     * reports back, and a mode table is built by a mover subclass rather than chosen per instance.
+     * <p>Pinned by a watcher on the mover's tree recording the velocity it is shown and comparing it
+     * against the snapshot's, which differs from both the pre-rollback and the post-replay velocity.
+     * Driven by a hand-built mover on a bare tree rather than one on a prefab, so that nothing but
+     * the watcher is listening.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theAnnouncementLandsBetweenTheRestoreAndTheReplay(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        RecordingMover mover = new RecordingMover();
+        WalkingMover mover = new WalkingMover();
         mover.setTarget(new EntityMovementTarget(entity));
         ReplayBackend backend = new ReplayBackend(64);
         mover.setBackend(backend);
+        com.lowdragmc.entitystudio.runtime.prefab.ESObject tree =
+                new com.lowdragmc.entitystudio.runtime.prefab.ESObject("root");
+        tree.addComponent(mover);
+        VelocityWatcher watcher = new VelocityWatcher(mover);
+        tree.addComponent(watcher);
 
         for (int i = 0; i < WARMUP; i++) {
             mover.addInputVector(0f, 0f, 1f);
@@ -641,37 +646,45 @@ public final class MovementBackendGameTest {
 
         assertTrue(helper, "rolled back", backend.replayFrom(mover, entity, mark));
 
-        assertEq(helper, "the mode was shown the restored state, not the one being discarded",
-                atMark, mover.mode.sawVelocityZ, 1e-6f);
+        assertEq(helper, "the watcher was shown the restored state, not the one being discarded",
+                atMark, watcher.sawVelocityZ, 1e-6f);
         assertTrue(helper, "and not the replayed one either, which is "
                         + mover.state().velocity.z,
-                Math.abs(mover.mode.sawVelocityZ - mover.state().velocity.z) > 0.01f);
+                Math.abs(watcher.sawVelocityZ - mover.state().velocity.z) > 0.01f);
         helper.succeed();
     }
 
-    /** A mover whose single mode reports what it was shown when told of a rollback. */
-    private static final class RecordingMover extends MovementComponent {
-        final RecordingMode mode = new RecordingMode();
+    /** A mover that only walks. */
+    private static final class WalkingMover extends MovementComponent {
 
         @Override
         public String type() {
-            return "test_recording_mover";
+            return "test_walking_mover";
         }
 
         @Override
         protected ModeTable buildModes(ModeTable table) {
-            return table.put(mode).starting(RecordingMode.ID);
+            return table.put(new WalkingMode()).starting(MovementModes.WALKING);
         }
     }
 
-    /** Walking, plus a note of the state it was handed on rollback. */
-    private static final class RecordingMode extends WalkingMode {
-        static final String ID = MovementModes.WALKING;
+    /** A component on the mover's tree that notes the velocity it is shown when told of a rollback. */
+    private static final class VelocityWatcher extends com.lowdragmc.entitystudio.runtime.prefab.ESComponent {
+        private final MovementComponent mover;
         float sawVelocityZ = Float.NaN;
 
+        VelocityWatcher(MovementComponent mover) {
+            this.mover = mover;
+        }
+
         @Override
-        public void onSimulationRollback(MoveState state) {
-            sawVelocityZ = state.velocity.z;
+        public String type() {
+            return "test_velocity_watcher";
+        }
+
+        @Override
+        public void onSimulationRollback() {
+            sawVelocityZ = mover.state().velocity.z;
         }
     }
 

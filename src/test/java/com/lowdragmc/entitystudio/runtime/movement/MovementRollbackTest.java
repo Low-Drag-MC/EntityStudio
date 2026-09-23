@@ -15,33 +15,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * <b>Who gets told when the simulation is corrected.</b>
+ * <b>Who gets told when the simulation is corrected</b> — Unreal's {@code OnPostSimulationRollback}
+ * broadcast, which here reaches every component on the mover's prefab tree.
  *
  * <p>Here rather than in a GameTest because the interesting part is the fan-out, and that needs a
- * mode table and a prefab tree built to be counted — neither of which a spawned entity lets a test
- * choose. What needs a real world is only that the count comes out right after a real replay, which
+ * prefab tree built to be counted — which a spawned entity does not let a test choose. What needs a
+ * real world is only that the count comes out right after a real replay, which
  * {@code MovementBackendGameTest} covers.
+ *
+ * <p>The modes are not told, as Unreal's are not: what a mode derives lives on the blackboards,
+ * which a correction clears and winds back by itself ({@code MoverBlackboardTest}).
  */
 class MovementRollbackTest {
 
-    /** A mover whose table is one counting mode, so the fan-out has something to reach. */
-    private static final class CountingMover extends MovementComponent {
-        final CountingMode mode = new CountingMode();
+    /** A mover whose table is one mode that does nothing — enough to be a mover. */
+    private static final class BareMover extends MovementComponent {
 
         @Override
         public String type() {
-            return "test_counting_mover";
+            return "test_bare_mover";
         }
 
         @Override
         protected ModeTable buildModes(ModeTable table) {
-            return table.put(mode).starting(CountingMode.ID);
+            return table.put(new StillMode()).starting(StillMode.ID);
         }
     }
 
-    private static final class CountingMode implements MovementMode {
-        static final String ID = "test:counting";
-        int rollbacks;
+    private static final class StillMode implements MovementMode {
+        static final String ID = "test:still";
 
         @Override
         public String id() {
@@ -57,11 +59,6 @@ class MovementRollbackTest {
         public void simulate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings,
                              ProposedMove proposed, MoveExecutor executor,
                              MoveExecutor.SweepResult scratch) {
-        }
-
-        @Override
-        public void onSimulationRollback(MoveState state) {
-            rollbacks++;
         }
     }
 
@@ -81,15 +78,13 @@ class MovementRollbackTest {
     }
 
     @Test
-    void theModesAreTold() {
-        CountingMover mover = new CountingMover();
+    void eachCorrectionIsCounted() {
+        BareMover mover = new BareMover();
         mover.notifySimulationRollback(0);
-        assertEquals(1, mover.mode.rollbacks);
         assertEquals(1, mover.rollbackEpoch());
 
         mover.notifySimulationRollback(0);
-        assertEquals(2, mover.mode.rollbacks, "once per correction");
-        assertEquals(2, mover.rollbackEpoch());
+        assertEquals(2, mover.rollbackEpoch(), "once per correction");
     }
 
     /**
@@ -107,7 +102,7 @@ class MovementRollbackTest {
         root.addChild(child);
         child.addChild(grandchild);
 
-        CountingMover mover = new CountingMover();
+        BareMover mover = new BareMover();
         CountingWatcher beside = new CountingWatcher();
         CountingWatcher below = new CountingWatcher();
         child.addComponent(mover);
@@ -118,7 +113,6 @@ class MovementRollbackTest {
 
         assertEquals(1, beside.rollbacks, "the sibling was told");
         assertEquals(1, below.rollbacks, "and so was the one further down");
-        assertEquals(1, mover.mode.rollbacks);
     }
 
     /**
@@ -131,19 +125,18 @@ class MovementRollbackTest {
     @Test
     void announcingIsNotTheSameAsBeingTold() {
         ESObject root = new ESObject("root");
-        CountingMover mover = new CountingMover();
+        BareMover mover = new BareMover();
         root.addComponent(mover);
 
         mover.notifySimulationRollback(0);   // would not return at all if the two were one method
 
         assertEquals(1, mover.rollbackEpoch(), "announced once");
-        assertEquals(1, mover.mode.rollbacks);
     }
 
     /** A mover with no tree has no watchers, and saying so must not be an error. */
     @Test
     void aMoverWithNoTreeAnnouncesToNobody() {
-        CountingMover mover = new CountingMover();
+        BareMover mover = new BareMover();
         mover.notifySimulationRollback(0);
         assertEquals(1, mover.rollbackEpoch());
     }

@@ -119,8 +119,7 @@ public final class MoveSolver {
                 if (forced.equals(state.modeId)) {
                     // a rule that allows re-entry, naming the mode that runs: out and back in, so
                     // the mode is told to start over — see MoveTransition.allowModeReentry
-                    enterModeAfterWrite(state, modes, null, true);
-                    recordModeChange(env.rollbackBlackboard, state.modeId, state.modeId, input.tick);
+                    enterModeAfterWrite(state, modes, state.modeId, true, env, input.tick);
                 } else {
                     switchMode(state, modes, forced, env, input.tick);
                 }
@@ -426,38 +425,35 @@ public final class MoveSolver {
      * matches the machine's and calls {@code SetModeImmediately}.
      *
      * <p>{@code state.modeId} is expected to already hold the <i>new</i> id; {@code from} is what
-     * it held before. Does nothing when they are the same.
+     * it held before. Does nothing when they are the same, unless {@code reenter} — then the mode
+     * is left and entered again, which is the whole content of a re-entry.
+     *
+     * <p>In Unreal's order ({@code MovementModeStateMachine.cpp:858-890}): the id is already the new
+     * one when the old mode is told, and the change is recorded between the old mode's
+     * {@code Deactivate} and the new one's {@code Activate}, so the mode being entered can read what
+     * brought it there.
      */
     public static void enterModeAfterWrite(MoveState state, ModeTable modes, String from,
-                                           boolean reenter) {
-        if (!reenter && (from == null || from.equals(state.modeId))) {
+                                           boolean reenter, MoveEnv env, int tick) {
+        if (!reenter && from.equals(state.modeId)) {
             return;
         }
-        // a re-entry leaves and enters the same mode, which is the whole content of one
-        String left = from == null ? state.modeId : from;
-        MovementMode leaving = modes.get(left);
+        MovementMode leaving = modes.get(from);
         if (leaving != null) {
-            leaving.onExit(state, state.modeId);
+            leaving.onExit(state, state.modeId, env);
         }
+        recordModeChange(env.rollbackBlackboard, state.modeId, from, tick);
         MovementMode entering = modes.get(state.modeId);
         if (entering != null) {
-            entering.onEnter(state, left);
+            entering.onEnter(state, from, env);
         }
     }
 
     private static void switchMode(MoveState state, ModeTable modes, String next, MoveEnv env,
                                    int tick) {
-        MovementMode from = modes.get(state.modeId);
-        MovementMode to = modes.get(next);
-        if (from != null) {
-            from.onExit(state, next);
-        }
         String previous = state.modeId;
         state.modeId = next;
-        if (to != null) {
-            to.onEnter(state, previous);
-        }
-        recordModeChange(env.rollbackBlackboard, next, previous, tick);
+        enterModeAfterWrite(state, modes, previous, false, env, tick);
     }
 
     /**

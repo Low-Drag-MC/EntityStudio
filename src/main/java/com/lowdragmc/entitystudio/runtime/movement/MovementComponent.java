@@ -703,9 +703,10 @@ public abstract class MovementComponent extends ESComponent
             // the same places for the same reason.
             refreshSharedSettings();
             // and every mode and rule told it is on a mover — Unreal's OnRegistered, which its
-            // modes are handed as the state machine takes them
+            // modes are handed as the state machine takes them, with the context they declare
+            // their blackboard entries in
             for (String id : modes.ids()) {
-                modes.get(id).onRegistered(id);
+                modes.get(id).onRegistered(id, env);
             }
             for (MoveTransition rule : modes.allTransitions()) {
                 rule.onRegistered();
@@ -767,7 +768,7 @@ public abstract class MovementComponent extends ESComponent
         boolean current = old != null && id.equals(state.modeId);
         if (old != null) {
             if (current) {
-                old.onExit(state, id);
+                old.onExit(state, id, env);
             }
             unregister(table, id, old);
         }
@@ -776,7 +777,7 @@ public abstract class MovementComponent extends ESComponent
         for (MovementSettingsType<?> type : mode.sharedSettingsClasses()) {
             settings.install(type);
         }
-        mode.onRegistered(id);
+        mode.onRegistered(id, env);
         for (MoveTransition rule : table.transitionsOf(id)) {
             if (alreadyRunning.contains(rule)) {
                 continue;   // also on another mode, and registered there
@@ -787,7 +788,7 @@ public abstract class MovementComponent extends ESComponent
             rule.onRegistered();
         }
         if (current) {
-            mode.onEnter(state, id);
+            mode.onEnter(state, id, env);
             markStateDirty();
         }
         return true;
@@ -814,12 +815,12 @@ public abstract class MovementComponent extends ESComponent
         if (current) {
             // where the body goes is decided without the mode, so it cannot be sent back into it
             String to = startingModeWithout(table, modeId);
-            removing.onExit(state, to);
+            removing.onExit(state, to, env);
             unregister(table, modeId, removing);
             state.modeId = to;
             MovementMode entering = table.get(to);
             if (entering != null) {
-                entering.onEnter(state, modeId);
+                entering.onEnter(state, modeId, env);
             }
             markStateDirty();
         } else {
@@ -922,7 +923,7 @@ public abstract class MovementComponent extends ESComponent
      * the table for the next mode under it, and is registered again when one arrives; a rule also
      * put on another mode still runs there, and is not told it has left.
      */
-    private static void unregister(ModeTable table, String modeId, MovementMode mode) {
+    private void unregister(ModeTable table, String modeId, MovementMode mode) {
         java.util.List<MoveTransition> itsRules = java.util.List.copyOf(table.transitionsOf(modeId));
         table.remove(modeId);
         java.util.List<MoveTransition> stillRunning = table.allTransitions();
@@ -931,7 +932,7 @@ public abstract class MovementComponent extends ESComponent
                 rule.onUnregistered();
             }
         }
-        mode.onUnregistered();
+        mode.onUnregistered(env);
     }
 
     /**
@@ -1335,11 +1336,7 @@ public abstract class MovementComponent extends ESComponent
         }
         // ⚠️ A re-entry is asked for explicitly because the before/after comparison cannot see it.
         boolean modeSet = reenterModeRequested || !wasMode.equals(state.modeId);
-        MoveSolver.enterModeAfterWrite(state, modes(),
-                reenterModeRequested ? null : wasMode, reenterModeRequested);
-        if (modeSet) {
-            MoveSolver.recordModeChange(env.rollbackBlackboard, state.modeId, wasMode, input.tick);
-        }
+        MoveSolver.enterModeAfterWrite(state, modes(), wasMode, reenterModeRequested, env, input.tick);
         reenterModeRequested = false;
         markStateDirty();
         return modeSet;
@@ -1891,9 +1888,11 @@ public abstract class MovementComponent extends ESComponent
      * per correction, however many ticks are about to be re-run: what a watcher has to do is
      * resynchronise, and telling it fifteen times would have it do that fifteen times.
      *
-     * <p>Reaches the modes (Mover does the same) and, when this mover is on a prefab tree, every
-     * component on it. A mover held directly by an entity has no tree and no watchers, which is the
-     * ordinary server case.
+     * <p>Clears the blackboard and winds the rollback blackboard back, then — when this mover is on
+     * a prefab tree — tells every component on it: Unreal's {@code OnPostSimulationRollback}
+     * broadcast. A mover held directly by an entity has no tree and no watchers, which is the
+     * ordinary server case. The modes are not told, as Unreal's are not: what they derive lives on
+     * the two blackboards, which is what those are for.
      *
      * <p><b>Not</b> {@link #onSimulationRollback()}, which this class inherits from
      * {@link ESComponent} and deliberately leaves as a no-op. That one means "you were watching a
@@ -1906,17 +1905,14 @@ public abstract class MovementComponent extends ESComponent
         // Unreal invalidates its board here too (KinematicActorSimulation.cpp:144)
         env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard
                 .InvalidationReason.ROLLBACK);
-        // ...and winds the rollback board back to the frame about to be run again, around the rest
-        // of the rollback — Unreal's order (KinematicActorSimulation.cpp:144-149)
+        // ...and winds the rollback board back to the frame about to be run again — Unreal's
+        // order (KinematicActorSimulation.cpp:144-149). Nothing runs inside the rollback here:
+        // what Unreal's state machine does there is re-activate a mode the restore changed and roll
+        // back its queues, and ours needs neither — a mode's hooks may only touch the state, which
+        // the restore has already put back whole, and on a copy that can be corrected everything
+        // queued is in the state (moves, modifiers) or in the recorded request (instant effects)
         env.rollbackBlackboard.beginRollback(newPendingFrame);
-        try {
-            ModeTable table = modes();
-            for (MovementMode mode : table.all()) {
-                mode.onSimulationRollback(state);
-            }
-        } finally {
-            env.rollbackBlackboard.endRollback();
-        }
+        env.rollbackBlackboard.endRollback();
         if (owner() != null) {
             owner().rollbackSubtree();
         }

@@ -104,22 +104,22 @@ class RuntimeModesTest {
         }
 
         @Override
-        public void onRegistered(String modeId) {
+        public void onRegistered(String modeId, MoveEnv env) {
             events.add(this + " registered as " + modeId);
         }
 
         @Override
-        public void onUnregistered() {
+        public void onUnregistered(MoveEnv env) {
             events.add(this + " unregistered");
         }
 
         @Override
-        public void onEnter(MoveState state, String from) {
+        public void onEnter(MoveState state, String from, MoveEnv env) {
             events.add(this + " entered from " + from);
         }
 
         @Override
-        public void onExit(MoveState state, String to) {
+        public void onExit(MoveState state, String to, MoveEnv env) {
             events.add(this + " exited to " + to);
         }
 

@@ -771,9 +771,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * <p>Called at most once per correction, not once per replayed tick — a component reacting to it
      * should treat it as "resynchronise", not as "step backwards N times".
      *
-     * <p>Unreal's {@code UMoverComponent::OnSimulationRollback}, which exists for exactly this and
-     * whose first act is to invalidate its blackboard. Ours has no blackboard to invalidate
-     * ({@code MoveEnv} is re-sampled every tick), so what is left is telling the watchers.
+     * <p>Unreal's {@code OnPostSimulationRollback} broadcast ({@code MoverComponent.cpp:1139-1151}),
+     * which exists for exactly this. The mover's blackboards are not a watcher's business: by the
+     * time this is called the mover has cleared the one and wound the other back.
      */
     public void onSimulationRollback() {
     }

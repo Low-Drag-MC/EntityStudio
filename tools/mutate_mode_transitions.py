@@ -98,7 +98,7 @@ MUTATIONS = [
     (RULES,
      "a re-entry is not left and entered, so the mode is never told to start over",
      SOLVER,
-     "                    enterModeAfterWrite(state, modes, null, true);",
+     "                    enterModeAfterWrite(state, modes, state.modeId, true, env, input.tick);",
      ""),
 
     (RULES,
@@ -211,13 +211,13 @@ MUTATIONS = [
      "a mode replacing the running one is never entered",
      MOVER,
      "        if (current) {\n"
-     "            mode.onEnter(state, id);",
+     "            mode.onEnter(state, id, env);",
      "        if (current) {"),
 
     (RUNTIME,
      "the running mode being replaced is never left",
      MOVER,
-     "                old.onExit(state, id);",
+     "                old.onExit(state, id, env);",
      ""),
 
     (RUNTIME,
@@ -235,7 +235,7 @@ MUTATIONS = [
     (RUNTIME,
      "an added mode is never registered",
      MOVER,
-     "        mode.onRegistered(id);\n",
+     "        mode.onRegistered(id, env);\n",
      ""),
 
     (RUNTIME,
@@ -244,8 +244,8 @@ MUTATIONS = [
      "        for (MovementSettingsType<?> type : mode.sharedSettingsClasses()) {\n"
      "            settings.install(type);\n"
      "        }\n"
-     "        mode.onRegistered(id);",
-     "        mode.onRegistered(id);"),
+     "        mode.onRegistered(id, env);",
+     "        mode.onRegistered(id, env);"),
 
     (RUNTIME,
      "a rule an added mode shares with a running one is registered again",
@@ -264,7 +264,7 @@ MUTATIONS = [
     (RUNTIME,
      "the built modes are never registered",
      MOVER,
-     "                modes.get(id).onRegistered(id);",
+     "                modes.get(id).onRegistered(id, env);",
      ""),
 
     (RUNTIME,

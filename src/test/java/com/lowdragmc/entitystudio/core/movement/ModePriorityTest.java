@@ -84,23 +84,23 @@ class ModePriorityTest {
         ModeTable table = Worlds.characterTable()
                 .put(new com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode() {
                     @Override
-                    public void onEnter(MoveState state, String from) {
+                    public void onEnter(MoveState state, String from, MoveEnv env) {
                         entered.add(id());
-                        super.onEnter(state, from);
+                        super.onEnter(state, from, env);
                     }
                 })
                 .put(new com.lowdragmc.entitystudio.core.movement.modes.GlidingMode() {
                     @Override
-                    public void onEnter(MoveState state, String from) {
+                    public void onEnter(MoveState state, String from, MoveEnv env) {
                         entered.add(id());
-                        super.onEnter(state, from);
+                        super.onEnter(state, from, env);
                     }
                 })
                 .put(new ClimbingMode() {
                     @Override
-                    public void onEnter(MoveState state, String from) {
+                    public void onEnter(MoveState state, String from, MoveEnv env) {
                         entered.add(id());
-                        super.onEnter(state, from);
+                        super.onEnter(state, from, env);
                     }
                 });
         MoveState state = Worlds.in(MovementModes.WALKING);

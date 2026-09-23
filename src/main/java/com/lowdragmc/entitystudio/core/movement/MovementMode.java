@@ -173,17 +173,25 @@ public interface MovementMode {
     }
 
     /**
-     * Entering this mode.
+     * Entering this mode — Unreal's {@code Activate} ({@code MovementMode.h:51}), with the mover's
+     * context as Unreal hands its modes the {@code FMoverSimContext}.
      *
      * <p><b>Runs again on every replay</b>, because switching modes is part of the simulation. It
-     * may therefore touch {@link MoveState} and nothing else: a sound played here would play once
-     * per correction, and a counter incremented outside the state would drift by one each time.
+     * may therefore touch {@link MoveState} and the blackboards on {@code env} and nothing else: a
+     * sound played here would play once per correction, and a counter incremented outside the state
+     * would drift by one each time. Whether this is a replay is {@link MoveEnv#resimulating}, and
+     * the change that brought the body here — with the tick it happened on — is already on the
+     * rollback blackboard ({@link CommonBlackboard#LAST_MODE_CHANGE_RECORD}), as Unreal writes it
+     * between the old mode's {@code Deactivate} and this one's {@code Activate}.
      */
-    default void onEnter(MoveState state, String from) {
+    default void onEnter(MoveState state, String from, MoveEnv env) {
     }
 
-    /** Leaving this mode. Replayed, with the same restriction as {@link #onEnter}. */
-    default void onExit(MoveState state, String to) {
+    /**
+     * Leaving this mode — Unreal's {@code Deactivate}. Replayed, with the same restriction as
+     * {@link #onEnter}.
+     */
+    default void onExit(MoveState state, String to, MoveEnv env) {
     }
 
     /**
@@ -201,26 +209,21 @@ public interface MovementMode {
     }
 
     /**
-     * This mode was put on a mover under {@code modeId} — Unreal's {@code OnRegistered}. Once per
-     * mover, when its table is built or the mode is added to a running one.
-     */
-    default void onRegistered(String modeId) {
-    }
-
-    /** This mode was taken off a mover — Unreal's {@code OnUnregistered}. */
-    default void onUnregistered() {
-    }
-
-    /**
-     * The simulation was rolled back to {@code state}, before anything is replayed.
+     * This mode was put on a mover under {@code modeId} — Unreal's
+     * {@code OnRegistered(ModeName, SimContext)} ({@code MovementMode.h:47}). Once per mover, when
+     * its table is built or the mode is added to a running one.
      *
-     * <p>Unreal's {@code UBaseMovementMode::OnSimulationRollback}. There is deliberately nothing to
-     * do here by default and nothing this project's own modes do with it: everything they remember
-     * is in a {@link MoveStateBlock}, which the restore has already put back. It exists because the
-     * guard that makes that true only covers <i>this</i> repository's modes — a third-party mode
-     * that caches something derived needs a place to be told, and finding out there is no such place
-     * only after shipping is how a mode ends up caching in a static.
+     * <p>⭐ Where a mode declares the rollback blackboard entries it keeps, as Unreal's do
+     * ({@code SimpleWalkingMode.cpp:14-22}): {@code env.rollbackBlackboard.createEntry(...)}.
+     *
+     * <p>⚠️ There is no mode-level "the simulation was rolled back" — Unreal has none either. What a
+     * mode derives and must forget on a correction goes on {@link MoveEnv#blackboard}, which a
+     * correction clears; what it must wind back goes on {@link MoveEnv#rollbackBlackboard}.
      */
-    default void onSimulationRollback(MoveState state) {
+    default void onRegistered(String modeId, MoveEnv env) {
+    }
+
+    /** This mode was taken off a mover — Unreal's {@code OnUnregistered(SimContext)}. */
+    default void onUnregistered(MoveEnv env) {
     }
 }

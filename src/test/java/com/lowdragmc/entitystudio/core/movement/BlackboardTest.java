@@ -193,6 +193,35 @@ class BlackboardTest {
     }
 
     /**
+     * ⭐ The mode being entered can read what brought it there — Unreal records the change between
+     * the old mode's {@code Deactivate} and the new one's {@code Activate}.
+     */
+    @Test
+    void theModeEnteredReadsTheChangeThatBroughtItThere() {
+        ModeChangeRecord[] seen = new ModeChangeRecord[1];
+        ModeTable table = Worlds.characterTable()
+                .put(new com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode() {
+                    @Override
+                    public void onEnter(MoveState state, String from, MoveEnv env) {
+                        seen[0] = env.rollbackBlackboard.tryGet(
+                                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+                        super.onEnter(state, from, env);
+                    }
+                });
+        MoveState state = Worlds.in(MovementModes.WALKING);
+        MoveEnv env = Worlds.deepWater();
+        MoveInput input = tick();
+        input.tick = 17;
+
+        env.rollbackBlackboard.beginSimulationFrame(17);
+        MoveSolver.step(state, input, env, SharedSettings.defaults(), table, Worlds.FLOOR,
+                new MoveSolver.Scratch());
+        env.rollbackBlackboard.endSimulationFrame();
+
+        assertEquals(new ModeChangeRecord(MovementModes.SWIMMING, MovementModes.WALKING, 17), seen[0]);
+    }
+
+    /**
      * ⚠️ A prediction writes into a board of its own. Predicting a walk with no world under it
      * falls, and a falling mode forgets the floor — which the live mover, still standing on it,
      * must not. And the fall's change of mode goes into the rollback board's prediction slot,
