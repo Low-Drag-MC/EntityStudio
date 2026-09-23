@@ -86,19 +86,29 @@ public final class MovePredictor {
         scratch.env.copyFrom(env);
         scratch.env.blackboard.invalidateAll();
 
-        // ⚠️ NOT capped against the trajectory's capacity here. It was, and that made the capacity
-        // check inside `add` unreachable — a guard no test could kill, and two copies of one rule
-        // that could disagree. The loop stops when the trajectory says it is full, which is the
-        // only place that knows.
-        for (int i = 0; i < samples; i++) {
-            MoveSolver.step(scratch.state, scratch.input, scratch.env, scratch.derived, modes,
-                    scratch.executor, scratch.solver);
-            scratch.taken.add(scratch.executor.moved);
-            scratch.executor.moved.zero();
-            if (!out.add(dt * (i + 1), scratch.taken, scratch.state.velocity, scratch.state.yaw,
-                    scratch.state.modeId)) {
-                return;
+        // ⚠️ The ROLLBACK board, by contrast, is the live one — shared by copyFrom — and is told a
+        // prediction is running, so the predicted steps read the live values and write into its
+        // prediction slots, which endPrediction throws away. Unreal's prediction wrapper over the
+        // same board (MoverComponent.cpp:2349, 2415, 2475).
+        RollbackBlackboard board = scratch.env.rollbackBlackboard;
+        try {
+            // ⚠️ NOT capped against the trajectory's capacity here. It was, and that made the
+            // capacity check inside `add` unreachable — a guard no test could kill, and two copies of
+            // one rule that could disagree. The loop stops when the trajectory says it is full,
+            // which is the only place that knows.
+            for (int i = 0; i < samples; i++) {
+                board.beginPredictionFrame();
+                MoveSolver.step(scratch.state, scratch.input, scratch.env, scratch.derived, modes,
+                        scratch.executor, scratch.solver);
+                scratch.taken.add(scratch.executor.moved);
+                scratch.executor.moved.zero();
+                if (!out.add(dt * (i + 1), scratch.taken, scratch.state.velocity, scratch.state.yaw,
+                        scratch.state.modeId)) {
+                    return;
+                }
             }
+        } finally {
+            board.endPrediction();   // samples > 0 here, so the loop began one
         }
     }
 

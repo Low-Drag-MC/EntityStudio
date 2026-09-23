@@ -83,11 +83,11 @@ class MovementRollbackTest {
     @Test
     void theModesAreTold() {
         CountingMover mover = new CountingMover();
-        mover.notifySimulationRollback();
+        mover.notifySimulationRollback(0);
         assertEquals(1, mover.mode.rollbacks);
         assertEquals(1, mover.rollbackEpoch());
 
-        mover.notifySimulationRollback();
+        mover.notifySimulationRollback(0);
         assertEquals(2, mover.mode.rollbacks, "once per correction");
         assertEquals(2, mover.rollbackEpoch());
     }
@@ -114,7 +114,7 @@ class MovementRollbackTest {
         child.addComponent(beside);
         grandchild.addComponent(below);
 
-        mover.notifySimulationRollback();
+        mover.notifySimulationRollback(0);
 
         assertEquals(1, beside.rollbacks, "the sibling was told");
         assertEquals(1, below.rollbacks, "and so was the one further down");
@@ -134,7 +134,7 @@ class MovementRollbackTest {
         CountingMover mover = new CountingMover();
         root.addComponent(mover);
 
-        mover.notifySimulationRollback();   // would not return at all if the two were one method
+        mover.notifySimulationRollback(0);   // would not return at all if the two were one method
 
         assertEquals(1, mover.rollbackEpoch(), "announced once");
         assertEquals(1, mover.mode.rollbacks);
@@ -144,7 +144,7 @@ class MovementRollbackTest {
     @Test
     void aMoverWithNoTreeAnnouncesToNobody() {
         CountingMover mover = new CountingMover();
-        mover.notifySimulationRollback();
+        mover.notifySimulationRollback(0);
         assertEquals(1, mover.rollbackEpoch());
     }
 }

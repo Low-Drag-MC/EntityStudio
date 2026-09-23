@@ -120,7 +120,7 @@ public final class MoveSolver {
                     // a rule that allows re-entry, naming the mode that runs: out and back in, so
                     // the mode is told to start over — see MoveTransition.allowModeReentry
                     enterModeAfterWrite(state, modes, null, true);
-                    recordModeChange(env.blackboard, state.modeId, state.modeId, input.tick);
+                    recordModeChange(env.rollbackBlackboard, state.modeId, state.modeId, input.tick);
                 } else {
                     switchMode(state, modes, forced, env, input.tick);
                 }
@@ -457,17 +457,16 @@ public final class MoveSolver {
         if (to != null) {
             to.onEnter(state, previous);
         }
-        recordModeChange(env.blackboard, next, previous, tick);
+        recordModeChange(env.rollbackBlackboard, next, previous, tick);
     }
 
     /**
-     * Leaves the change on the blackboard — Unreal's state machine writes its
-     * {@code LastModeChangeRecord} as it switches ({@code MovementModeStateMachine.cpp:867-877}).
+     * Leaves the change on the rollback blackboard — Unreal's state machine writes its
+     * {@code LastModeChangeRecord} there as it switches ({@code MovementModeStateMachine.cpp:867-877}).
      * Public for the other place a mode changes: an instant effect, applied before the step.
      */
-    public static void recordModeChange(MoverBlackboard board, String to, String from, int tick) {
-        board.getOrAdd(CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class,
-                ModeChangeRecord::new).set(to, from, tick);
+    public static void recordModeChange(RollbackBlackboard board, String to, String from, int tick) {
+        board.trySet(CommonBlackboard.LAST_MODE_CHANGE_RECORD, new ModeChangeRecord(to, from, tick));
     }
 
     /**

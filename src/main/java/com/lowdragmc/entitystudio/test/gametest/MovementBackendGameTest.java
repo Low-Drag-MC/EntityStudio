@@ -676,6 +676,93 @@ public final class MovementBackendGameTest {
     }
 
     /**
+     * ⭐ <b>The rollback blackboard is wound back to the first move run again</b> — the one a replay
+     * names, and the one <i>after</i> the one a correction names.
+     *
+     * <p>Pinned by a mode that, every frame, reads the stamp the frame before it left on the board
+     * and then leaves its own. The first frame run again must find the stamp of the frame before
+     * it: wound one frame too far and that stamp is gone, one frame too few and the frame finds its
+     * own, left by the timeline being thrown away.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theRollbackBoardIsWoundBackToTheFirstMoveRunAgain(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        StampingMover mover = new StampingMover();
+        mover.setTarget(new EntityMovementTarget(entity));
+        ReplayBackend backend = new ReplayBackend(64);
+        mover.setBackend(backend);
+
+        for (int i = 0; i < WARMUP + AFTER; i++) {
+            mover.tickMovement();
+        }
+        int mark = backend.latestTick() - 3;
+        assertEq(helper, "every frame found the one before it", mark - 2,
+                mover.mode.foundIn(mark - 1));
+
+        mover.mode.found.clear();
+        assertTrue(helper, "replayed", backend.replayFrom(mover, entity, mark));
+        assertEq(helper, "a replay from " + mark + " runs " + mark + " first", mark,
+                mover.mode.found.get(0)[0]);
+        assertEq(helper, "which finds " + (mark - 1) + "'s stamp", mark - 1, mover.mode.foundIn(mark));
+
+        mover.mode.found.clear();
+        MoveSnapshot afterTheOneBefore = backend.snapshotAt(mark);
+        assertTrue(helper, "corrected",
+                backend.correctAfter(mover, entity, mark - 1, afterTheOneBefore));
+        assertEq(helper, "a correction after " + (mark - 1) + " runs " + mark + " first", mark,
+                mover.mode.found.get(0)[0]);
+        assertEq(helper, "which finds " + (mark - 1) + "'s stamp", mark - 1, mover.mode.foundIn(mark));
+        helper.succeed();
+    }
+
+    /** A mover whose single mode stamps the rollback blackboard. */
+    private static final class StampingMover extends MovementComponent {
+        final StampingMode mode = new StampingMode();
+
+        @Override
+        public String type() {
+            return "test_stamping_mover";
+        }
+
+        @Override
+        protected ModeTable buildModes(ModeTable table) {
+            return table.put(mode).starting(MovementModes.WALKING);
+        }
+    }
+
+    /** Walking, plus: each frame reads the last stamp on the rollback board, then leaves its own. */
+    private static final class StampingMode extends WalkingMode {
+        static final String KEY = "es_test:stamp";
+        /** Each frame run and the stamp it found — -1 for none — in the order they ran. */
+        final java.util.List<int[]> found = new java.util.ArrayList<>();
+
+        int foundIn(int frame) {
+            for (int[] entry : found) {
+                if (entry[0] == frame) {
+                    return entry[1];
+                }
+            }
+            return Integer.MIN_VALUE;
+        }
+
+        @Override
+        public void generateMove(MoveState state, com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                                 com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                                 com.lowdragmc.entitystudio.core.movement.SharedSettings settings,
+                                 com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+            var board = env.rollbackBlackboard;
+            board.createEntry(KEY, Integer.class,
+                    com.lowdragmc.entitystudio.core.movement.RollbackBlackboard.EntrySettings.event(16));
+            Integer stamp = board.tryGet(KEY, Integer.class);
+            found.add(new int[]{input.tick, stamp == null ? -1 : stamp});
+            board.trySet(KEY, input.tick);
+            super.generateMove(state, input, env, settings, out);
+        }
+    }
+
+    /**
      * The history is a ring, and a correction older than it is refused rather than misapplied.
      *
      * <p>Refused and <b>inert</b>: returning false while having already restored something would be

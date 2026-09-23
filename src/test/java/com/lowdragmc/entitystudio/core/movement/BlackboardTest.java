@@ -169,7 +169,10 @@ class BlackboardTest {
 
     // ---- the last change of mode ----
 
-    /** ⭐ A change of mode is left on the board, from where to where and on which tick. */
+    /**
+     * ⭐ A change of mode is left on the rollback board, from where to where and on which tick —
+     * inside a simulation frame, as the mover runs every step.
+     */
     @Test
     void aChangeOfModeIsRecorded() {
         MoveState state = Worlds.in(MovementModes.WALKING);
@@ -177,26 +180,31 @@ class BlackboardTest {
         MoveInput input = tick();
         input.tick = 17;
 
+        env.rollbackBlackboard.beginSimulationFrame(17);
         step(state, input, env, Worlds.FLOOR);
+        env.rollbackBlackboard.endSimulationFrame();
 
-        ModeChangeRecord record = env.blackboard.tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD,
-                ModeChangeRecord.class);
+        ModeChangeRecord record = env.rollbackBlackboard.tryGet(
+                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
         assertNotNull(record);
-        assertEquals(MovementModes.SWIMMING, record.mode);
-        assertEquals(MovementModes.WALKING, record.previousMode);
-        assertEquals(17, record.tick);
+        assertEquals(MovementModes.SWIMMING, record.mode());
+        assertEquals(MovementModes.WALKING, record.previousMode());
+        assertEquals(17, record.tick());
     }
 
     /**
      * ⚠️ A prediction writes into a board of its own. Predicting a walk with no world under it
      * falls, and a falling mode forgets the floor — which the live mover, still standing on it,
-     * must not.
+     * must not. And the fall's change of mode goes into the rollback board's prediction slot,
+     * which is thrown away with the prediction.
      */
     @Test
     void aPredictionDoesNotWriteIntoTheLiveBoard() {
         MoveState state = Worlds.in(MovementModes.WALKING);
         MoveEnv env = new MoveEnv();
+        env.rollbackBlackboard.beginSimulationFrame(1);
         step(state, tick(), env, Worlds.FLOOR);
+        env.rollbackBlackboard.endSimulationFrame();
         FloorCheckResult live = floorOn(env);
         assertNotNull(live);
 
@@ -204,7 +212,7 @@ class BlackboardTest {
                 Worlds.characterTable(), DT, 10, new MovePredictor.Scratch(), new MoveTrajectory(16));
 
         assertSame(live, floorOn(env), "still there, untouched");
-        assertFalse(env.blackboard.contains(CommonBlackboard.LAST_MODE_CHANGE_RECORD),
-                "and the predicted fall changed no mode on it");
+        assertNull(env.rollbackBlackboard.tryGet(CommonBlackboard.LAST_MODE_CHANGE_RECORD,
+                ModeChangeRecord.class), "and the predicted fall changed no mode on it");
     }
 }

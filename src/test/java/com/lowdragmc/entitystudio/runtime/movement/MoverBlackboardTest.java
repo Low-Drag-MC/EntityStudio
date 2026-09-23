@@ -23,12 +23,14 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>The blackboard as the mover keeps it</b> — {@code simBlackboard()}, forgotten on a correction,
- * the floor forgotten on a teleport, a mode set by an effect recorded, and
- * {@code tryGetFloorCheckHitResult}.
+ * <b>The blackboards as the mover keeps them</b> — {@code simBlackboard()}, forgotten on a
+ * correction, the floor forgotten on a teleport, {@code tryGetFloorCheckHitResult}; and
+ * {@code rollbackBlackboard()}, with a mode set by an effect recorded on it, wound back by a
+ * correction and started again by a new backend.
  */
 class MoverBlackboardTest {
 
@@ -125,7 +127,7 @@ class MoverBlackboardTest {
         seedFloor(mover);
         mover.simBlackboard().set("es:test/mine", "kept?");
 
-        mover.notifySimulationRollback();
+        mover.notifySimulationRollback(0);
 
         assertFalse(mover.simBlackboard().contains(CommonBlackboard.LAST_FLOOR_RESULT));
         assertFalse(mover.simBlackboard().contains("es:test/mine"));
@@ -163,12 +165,68 @@ class MoverBlackboardTest {
 
         mover.solve(tick(9), new Target());
 
-        ModeChangeRecord record = mover.simBlackboard().tryGet(
+        ModeChangeRecord record = mover.rollbackBlackboard().tryGet(
                 CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
         assertNotNull(record);
-        assertEquals("test:reader", record.mode);
-        assertEquals(MovementModes.FALLING, record.previousMode);
-        assertEquals(9, record.tick);
+        assertEquals("test:reader", record.mode());
+        assertEquals(MovementModes.FALLING, record.previousMode());
+        assertEquals(9, record.tick());
+    }
+
+    /**
+     * ⭐⭐ <b>A correction winds the rollback board back, instead of forgetting it</b> — the reason
+     * Unreal keeps the change record there. A change made on frame 3 survives a rollback to frame 4,
+     * where it was already the last change; a rollback to frame 3 erases it, since frame 3 is about
+     * to be run again and will write it again if it happens again.
+     *
+     * <p>Frame by frame, so this also pins that the board is stamped with the tick being run: one
+     * frame off either way and one of the two answers flips.
+     */
+    @Test
+    void aCorrectionWindsTheRecordBackToTheFrameItRewindsTo() {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.addMovementMode(new Reader(new ArrayList<>()));
+        mover.state().modeId = MovementModes.FALLING;
+        Target target = new Target();
+        mover.solve(tick(1), target);
+        mover.solve(tick(2), target);
+        mover.queueNextMode("test:reader");
+        mover.solve(tick(3), target);
+        mover.solve(tick(4), target);
+        mover.solve(tick(5), target);
+
+        mover.notifySimulationRollback(4);
+        ModeChangeRecord kept = mover.rollbackBlackboard().tryGet(
+                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class);
+        assertNotNull(kept, "the change on frame 3 was before the rewind");
+        assertEquals(3, kept.tick());
+
+        mover.notifySimulationRollback(3);
+        assertNull(mover.rollbackBlackboard().tryGet(
+                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class),
+                "frame 3 is being run again, so what it wrote is gone until it writes it again");
+    }
+
+    /**
+     * ⭐ A new backend starts the board again: its frames are the backend's numbering, and a fresh
+     * {@link ReplayBackend} counts from zero where the one before counted game ticks.
+     */
+    @Test
+    void aNewBackendStartsTheBoardAgain() {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.addMovementMode(new Reader(new ArrayList<>()));
+        mover.state().modeId = MovementModes.FALLING;
+        mover.queueNextMode("test:reader");
+        mover.solve(tick(5000), new Target());
+        assertNotNull(mover.rollbackBlackboard().tryGet(
+                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class));
+
+        mover.setBackend(new ReplayBackend());
+
+        assertNull(mover.rollbackBlackboard().tryGet(
+                CommonBlackboard.LAST_MODE_CHANGE_RECORD, ModeChangeRecord.class));
+        assertTrue(mover.rollbackBlackboard().hasEntry(CommonBlackboard.LAST_MODE_CHANGE_RECORD),
+                "the entry is still declared, so the next change can be recorded");
     }
 
     /** ⭐ Copied out, as Unreal's out-parameter is — a caller writing to it changes nothing. */

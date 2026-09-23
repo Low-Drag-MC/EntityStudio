@@ -45,10 +45,10 @@ MUTATIONS = [
     ("*MovePredictorTest*",
      "each sample is the step rather than the total, so the path collapses to one stride",
      PREDICTOR,
-     "            scratch.taken.add(scratch.executor.moved);\n"
-     "            scratch.executor.moved.zero();",
-     "            scratch.taken.set(scratch.executor.moved);\n"
-     "            scratch.executor.moved.zero();"),
+     "                scratch.taken.add(scratch.executor.moved);\n"
+     "                scratch.executor.moved.zero();",
+     "                scratch.taken.set(scratch.executor.moved);\n"
+     "                scratch.executor.moved.zero();"),
 
     ("*MovePredictorTest*",
      "the running total is never cleared between calls, so the second answer starts where the first ended",

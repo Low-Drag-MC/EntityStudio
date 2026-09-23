@@ -449,9 +449,14 @@ public abstract class MovementComponent extends ESComponent
      * <p>A backend's accumulated history lives on the backend, so replacing one replaces the other:
      * a mover handed from prediction back to authority does not keep a ring it will never be asked
      * to replay, and does not need to be told to drop it.
+     *
+     * <p>⚠️ And the rollback blackboard's history goes with it, because its frames are the backend's
+     * numbering: a fresh {@link ReplayBackend} counts from zero where the one before counted game
+     * ticks. See {@link com.lowdragmc.entitystudio.core.movement.RollbackBlackboard#restart}.
      */
     public void setBackend(MoveBackend backend) {
         this.backend = Objects.requireNonNull(backend, "backend");
+        env.rollbackBlackboard.restart();
     }
 
     /**
@@ -1333,7 +1338,7 @@ public abstract class MovementComponent extends ESComponent
         MoveSolver.enterModeAfterWrite(state, modes(),
                 reenterModeRequested ? null : wasMode, reenterModeRequested);
         if (modeSet) {
-            MoveSolver.recordModeChange(env.blackboard, state.modeId, wasMode, input.tick);
+            MoveSolver.recordModeChange(env.rollbackBlackboard, state.modeId, wasMode, input.tick);
         }
         reenterModeRequested = false;
         markStateDirty();
@@ -1895,19 +1900,36 @@ public abstract class MovementComponent extends ESComponent
      * mover that got corrected"; this one means "you are the mover, announce it". Naming them the
      * same made the subtree walk call back into the mover that started it.
      */
-    void notifySimulationRollback() {
+    void notifySimulationRollback(int newPendingFrame) {
         rollbackEpoch++;
         // what the pieces left each other describes a timeline that has just been thrown away —
         // Unreal invalidates its board here too (KinematicActorSimulation.cpp:144)
         env.blackboard.invalidate(com.lowdragmc.entitystudio.core.movement.MoverBlackboard
                 .InvalidationReason.ROLLBACK);
-        ModeTable table = modes();
-        for (MovementMode mode : table.all()) {
-            mode.onSimulationRollback(state);
+        // ...and winds the rollback board back to the frame about to be run again, around the rest
+        // of the rollback — Unreal's order (KinematicActorSimulation.cpp:144-149)
+        env.rollbackBlackboard.beginRollback(newPendingFrame);
+        try {
+            ModeTable table = modes();
+            for (MovementMode mode : table.all()) {
+                mode.onSimulationRollback(state);
+            }
+        } finally {
+            env.rollbackBlackboard.endRollback();
         }
         if (owner() != null) {
             owner().rollbackSubtree();
         }
+    }
+
+    /**
+     * <b>This mover's rollback blackboard</b>, as the rest of the world reads it — Unreal's
+     * {@code GetRollbackBlackboardExternal} ({@code MoverComponent.h:599}). Outside a simulation
+     * frame it answers with the values of the last frame that finished; see
+     * {@link com.lowdragmc.entitystudio.core.movement.RollbackBlackboard}.
+     */
+    public final com.lowdragmc.entitystudio.core.movement.RollbackBlackboard rollbackBlackboard() {
+        return env.rollbackBlackboard;
     }
 
     /**
@@ -3151,6 +3173,19 @@ public abstract class MovementComponent extends ESComponent
      * caller that passes something else is a test with no entity to turn.
      */
     void solve(MoveInput input, MoveExecutor executor) {
+        // ⭐ One frame of the rollback blackboard around all of it — Unreal bookends its simulation
+        // tick with BeginSimulationFrame/EndSimulationFrame (KinematicActorSimulation.cpp:391, 409),
+        // which is what stamps a value with the frame it was written on, and what keeps the rest of
+        // the world reading last frame's values until this one has finished.
+        env.rollbackBlackboard.beginSimulationFrame(input.tick);
+        try {
+            solveFrame(input, executor);
+        } finally {
+            env.rollbackBlackboard.endSimulationFrame();
+        }
+    }
+
+    private void solveFrame(MoveInput input, MoveExecutor executor) {
         applyMontageRequest(input);
         // ⚠️ BEFORE the solver, which is Unreal's order too (MovementModeStateMachine applies
         // instant effects and only then reads the mode). An effect may force the mode, and the

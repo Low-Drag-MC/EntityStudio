@@ -259,6 +259,16 @@ public final class MoveEnv {
      */
     public final MoverBlackboard blackboard = new MoverBlackboard();
 
+    /**
+     * <b>This mover's rollback blackboard</b> — Unreal's {@code URollbackBlackboard}, handed to its
+     * modes through the simulation context. See {@link RollbackBlackboard}.
+     *
+     * <p>⚠️ Unlike {@link #blackboard}, <b>shared</b> by {@link #copyFrom}: a prediction reads the live
+     * mover's values and writes into the board's own prediction slots, which the board throws away
+     * when the prediction ends — Unreal's prediction wrapper over the same board.
+     */
+    public RollbackBlackboard rollbackBlackboard = CommonBlackboard.newRollbackBlackboard();
+
     public void reset() {
         baseCarry.zero();
         baseCarryYaw = 0f;
@@ -300,6 +310,7 @@ public final class MoveEnv {
         assets = other.assets;
         montages = other.montages;
         moveGraphs = other.moveGraphs;
+        rollbackBlackboard = other.rollbackBlackboard;
         resimulating = other.resimulating;
         gravity = other.gravity;
         descentGravity = other.descentGravity;

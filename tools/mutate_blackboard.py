@@ -25,8 +25,12 @@ MODES = CORE + "modes/"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 CHARACTER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/CharacterMovementComponent.java"
 
+ROLLBACK = CORE + "RollbackBlackboard.java"
+REPLAY = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/ReplayBackend.java"
+
 CORE_TESTS = "*BlackboardTest*"
 MOVER_TESTS = "*MoverBlackboardTest*"
+ROLLBACK_TESTS = "*RollbackBlackboardTest*"
 
 FORGET = "        env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);\n"
 
@@ -90,14 +94,123 @@ MUTATIONS = [
     (CORE_TESTS,
      "a change of mode is not recorded",
      SOLVER,
-     "        recordModeChange(env.blackboard, next, previous, tick);\n",
+     "        recordModeChange(env.rollbackBlackboard, next, previous, tick);\n",
      ""),
 
     (CORE_TESTS,
      "the record has the two modes the wrong way round",
      SOLVER,
-     "                ModeChangeRecord::new).set(to, from, tick);",
-     "                ModeChangeRecord::new).set(from, to, tick);"),
+     "new ModeChangeRecord(to, from, tick)",
+     "new ModeChangeRecord(from, to, tick)"),
+
+    # ---- the rollback blackboard (R8b) ----
+    (ROLLBACK_TESTS,
+     "a reader in the past sees a value from its future",
+     ROLLBACK,
+     "                case FOREVER -> readerFrame >= entryFrame;",
+     "                case FOREVER -> true;"),
+
+    (ROLLBACK_TESTS,
+     "through-next-frame lasts forever",
+     ROLLBACK,
+     "case THROUGH_NEXT_FRAME -> readerFrame == entryFrame || readerFrame == entryFrame + 1;",
+     "case THROUGH_NEXT_FRAME -> readerFrame >= entryFrame;"),
+
+    (ROLLBACK_TESTS,
+     "through-next-frame is gone the next frame",
+     ROLLBACK,
+     "case THROUGH_NEXT_FRAME -> readerFrame == entryFrame || readerFrame == entryFrame + 1;",
+     "case THROUGH_NEXT_FRAME -> readerFrame == entryFrame;"),
+
+    (ROLLBACK_TESTS,
+     "current-frame-only lasts forever",
+     ROLLBACK,
+     "case CURRENT_FRAME_ONLY -> readerFrame == entryFrame;",
+     "case CURRENT_FRAME_ONLY -> readerFrame >= entryFrame;"),
+
+    (ROLLBACK_TESTS,
+     "a rollback keeps what the frame it rewinds to wrote",
+     ROLLBACK,
+     "frame != NO_FRAME && frame < newPendingFrame",
+     "frame != NO_FRAME && frame <= newPendingFrame"),
+
+    (ROLLBACK_TESTS,
+     "a rollback past the history leaves the newest value standing",
+     ROLLBACK,
+     "            frames[externalIdx & mask] = NO_FRAME;   // the stamp only, as Unreal's: that is what reads ask\n",
+     ""),
+
+    (ROLLBACK_TESTS,
+     "an entry that ignores rollbacks is rolled back anyway",
+     ROLLBACK,
+     "            if (settings.rollback == RollbackPolicy.IGNORE_ROLLBACK) {\n                return;",
+     "            if (settings.rollback == RollbackPolicy.IGNORE_ROLLBACK) {\n                ;"),
+
+    (ROLLBACK_TESTS,
+     "a frame's writes never become visible",
+     ROLLBACK,
+     "            entry.externalIdx = entry.internalIdx;\n",
+     ""),
+
+    (ROLLBACK_TESTS,
+     "a frame writes over the committed value, so there is no history",
+     ROLLBACK,
+     "            entry.internalIdx = entry.externalIdx + 1;",
+     "            entry.internalIdx = entry.externalIdx;"),
+
+    (ROLLBACK_TESTS,
+     "the world goes on reading as of no frame at all",
+     ROLLBACK,
+     "        currentFrame = inProgressFrame;\n",
+     ""),
+
+    (ROLLBACK_TESTS,
+     "after a rollback the world still reads as of the frame it rewound from",
+     ROLLBACK,
+     "        currentFrame = inProgressFrame = newPendingFrame;\n",
+     "        inProgressFrame = newPendingFrame;\n"),
+
+    (ROLLBACK_TESTS,
+     "a prediction writes into the committed value",
+     ROLLBACK,
+     "            entry.predictiveValue = value;\n            entry.predictiveFrame = inProgressFrame;",
+     "            entry.write(entry.externalIdx, value, currentFrame);"),
+
+    (ROLLBACK_TESTS,
+     "a prediction reads the committed value over its own",
+     ROLLBACK,
+     "            if (entry.predictiveFrame != NO_FRAME) {",
+     "            if (false) {"),
+
+    (ROLLBACK_TESTS,
+     "a prediction's value outlives it",
+     ROLLBACK,
+     "            entry.clearPrediction();\n",
+     ""),
+
+    (ROLLBACK_TESTS,
+     "a restart keeps the values",
+     ROLLBACK,
+     "            entry.clear();\n",
+     ""),
+
+    (ROLLBACK_TESTS,
+     "a buffer is not rounded to a power of two",
+     ROLLBACK,
+     "            return Integer.highestOneBit(size - 1) << 1;",
+     "            return size;"),
+
+    (ROLLBACK_TESTS,
+     "the rolling preset keeps Unreal's thirty frames",
+     ROLLBACK,
+     "SizingPolicy.FIXED_DECLARED_SIZE, 30,",
+     "SizingPolicy.FIXED_DECLARED_SIZE, 16,"),
+
+    (CORE_TESTS,
+     "a prediction writes into the live rollback board",
+     PREDICTOR,
+     "                board.beginPredictionFrame();\n",
+     ""),
 
     (CORE_TESTS,
      "a prediction writes into the live board",
@@ -123,8 +236,27 @@ MUTATIONS = [
     (MOVER_TESTS,
      "a mode an effect set is not recorded",
      MOVER,
-     "            MoveSolver.recordModeChange(env.blackboard, state.modeId, wasMode, input.tick);\n",
+     "            MoveSolver.recordModeChange(env.rollbackBlackboard, state.modeId, wasMode, input.tick);\n",
      ""),
+
+    (MOVER_TESTS,
+     "the rollback board is stamped a frame late",
+     MOVER,
+     "        env.rollbackBlackboard.beginSimulationFrame(input.tick);",
+     "        env.rollbackBlackboard.beginSimulationFrame(input.tick + 1);"),
+
+    (MOVER_TESTS,
+     "a correction does not wind the rollback board back",
+     MOVER,
+     "        env.rollbackBlackboard.beginRollback(newPendingFrame);",
+     "        env.rollbackBlackboard.beginRollback(Integer.MAX_VALUE);"),
+
+    (MOVER_TESTS,
+     "a new backend keeps values stamped in the old numbering",
+     MOVER,
+     "        this.backend = Objects.requireNonNull(backend, \"backend\");\n"
+     "        env.rollbackBlackboard.restart();\n",
+     "        this.backend = Objects.requireNonNull(backend, \"backend\");\n"),
 
     (MOVER_TESTS,
      "the floor is never copied out",
@@ -147,6 +279,16 @@ GAMETEST_MUTATIONS = [
      MODES + "FallingMode.java",
      FORGET,
      ""),
+
+    ("a replay winds the rollback board back one frame too few",
+     REPLAY,
+     "        mover.notifySimulationRollback(tick);\n",
+     "        mover.notifySimulationRollback(tick + 1);\n"),
+
+    ("a correction winds the rollback board back one frame too far",
+     REPLAY,
+     "        mover.notifySimulationRollback(tick + 1);",
+     "        mover.notifySimulationRollback(tick);"),
 ]
 
 main = _mod.main
