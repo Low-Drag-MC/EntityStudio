@@ -1731,8 +1731,8 @@ UITEST_MUTATIONS = [
     ("es_withered_gas",
      "the sphere finds only bodies with volumes of ours, so no ordinary mob is ever in an area attack",
      QUERY_NODES,
-     "                    self(ctx), flag(ctx, \"ignoreSelf\", true)).world(false).multi(found);",
-     "                    self(ctx), flag(ctx, \"ignoreSelf\", true)).world(false).bodies(false).multi(found);"),
+     "                    .world(false).multi(found);",
+     "                    .world(false).bodies(false).multi(found);"),
 ]
 
 

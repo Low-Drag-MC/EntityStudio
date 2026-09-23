@@ -3,6 +3,7 @@
     python tools/mutate_collision.py             # the JUnit table  (core/collision, seconds each)
     python tools/mutate_collision.py --gametest  # the GameTest table (one full run per entry, ~25 s)
     python tools/mutate_collision.py --mp        # the multi-process table (~90 s per entry)
+    python tools/mutate_collision.py --uitest    # the scenario table (one client each, ~60 s)
 
 Same runner as tools/mutate_notify.py; only the tables and the MP verdict-reading are ours.
 
@@ -36,6 +37,16 @@ QUERY = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionQue
 TRACE = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/TraceQuery.java"
 COLLISION = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/Collision.java"
 BODY = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/Body.java"
+#: doc 41 §3.6 — project collision settings.
+CHANNELS = "src/main/java/com/lowdragmc/entitystudio/core/collision/CollisionChannels.java"
+SETTINGS = "src/main/java/com/lowdragmc/entitystudio/core/collision/CollisionSettings.java"
+TABLES = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionSettingsTables.java"
+SETTINGS_DOC = "src/main/java/com/lowdragmc/entitystudio/gui/editor/collision/CollisionSettingsDocument.java"
+COLLIDER = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/ColliderComponent.java"
+#: doc 41 §13.3 — debug drawing.
+DEBUG_DRAW = "src/main/java/com/lowdragmc/entitystudio/runtime/debug/DebugDraw.java"
+COLLISION_DEBUG = "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionDebug.java"
+DEBUG_RENDERER = "src/main/java/com/lowdragmc/entitystudio/client/render/DebugDrawRenderer.java"
 
 # (suites, label, path, old, new)
 MUTATIONS = [
@@ -48,7 +59,7 @@ MUTATIONS = [
     ("*CollisionChannelsTest*",
      "a new channel does not renumber the ones already registered",
      "src/main/java/com/lowdragmc/entitystudio/core/collision/CollisionChannels.java",
-     "                    : new Channel(each, old.kind, old.defaultResponse, 1L << i));",
+     "                    : new Channel(each, old.kind, old.defaultResponse, 1L << i, old.source));",
      "                    : old);"),
 
     ("*CollisionChannelsTest*",
@@ -135,6 +146,83 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/core/collision/ChannelRule.java",
      "            return new ChannelRule(text, ChannelResponse.OVERLAP);",
      "            return new ChannelRule(text, ChannelResponse.BLOCK);"),
+
+    # ---- doc 41 §3.6: collision settings tables ----
+    ("*CollisionSettingsTablesTest*",
+     "a table read again keeps the profile it dropped",
+     SETTINGS,
+     "        if (replacing) {\n            CollisionProfiles.retainSource(source, ids, profileNames);\n        }",
+     "        if (false) {\n            CollisionProfiles.retainSource(source, ids, profileNames);\n        }"),
+    ("*CollisionSettingsTablesTest*",
+     "a table read again keeps the channel redirect it dropped",
+     SETTINGS,
+     "        if (replacing) {\n            CollisionChannels.retainRedirects(source, channelNames);\n        }",
+     "        if (false) {\n            CollisionChannels.retainRedirects(source, channelNames);\n        }"),
+    ("*CollisionSettingsTablesTest*",
+     "taking a source back leaves its profile redirects, so a dropped rename still redirects",
+     "src/main/java/com/lowdragmc/entitystudio/core/collision/CollisionProfiles.java",
+     "                kept.removeIf(redirection -> redirection.source.equals(source));",
+     "                kept.size();"),
+    ("*CollisionSettingsTablesTest*",
+     "the Java table lists every redirect in effect, a table's included",
+     SETTINGS,
+     "                redirects(CollisionProfiles.javaRedirects()));",
+     "                redirects(CollisionProfiles.redirects()));"),
+    ("*CollisionSettingsTablesTest*",
+     "adding replaces, so the editor saving one table takes another's profiles away",
+     SETTINGS,
+     "    public void addTo(String source) {\n        declare(source, false);",
+     "    public void addTo(String source) {\n        declare(source, true);"),
+    ("*CollisionSettingsTablesTest*",
+     "a table's channels are never claimed, so the profile blocking one resolves to nothing",
+     SETTINGS,
+     "            CollisionChannels.register(channel.id(), channel.kind(), channel.defaultResponse(), source);",
+     "            CollisionChannels.channel(channel.id());"),
+    ("*CollisionSettingsTablesTest*",
+     "a table may re-declare a channel Java claimed, so a project turns es:attack into a trace",
+     CHANNELS,
+     "            if (!JAVA.equals(existing.source) && !JAVA.equals(source)",
+     "            if (!JAVA.equals(source)"),
+    ("*CollisionSettingsTablesTest*",
+     "a table's channel keeps its first default, so an edited default waits for a restart",
+     CHANNELS,
+     "                    && (existing.kind != kind || existing.defaultResponse != defaultResponse)) {",
+     "                    && false) {"),
+    ("*CollisionSettingsTablesTest*",
+     "a moved default does not bump the version, so a cached mask keeps the old one",
+     CHANNELS,
+     "                snapshot = new Snapshot(Map.copyOf(byId), now.ids, now.redirects, now.version + 1);",
+     "                snapshot = new Snapshot(Map.copyOf(byId), now.ids, now.redirects, now.version);"),
+    ("*CollisionSettingsTablesTest*",
+     "a table deleted from disk keeps its profiles through every later read",
+     TABLES,
+     "                CollisionProfiles.removeSource(gone);",
+     "                CollisionProfiles.get(gone);"),
+    ("*CollisionSettingsTablesTest*",
+     "tables are read in reverse path order, so which of two wins depends on the walk",
+     TABLES,
+     "        TreeMap<String, File> byPath = new TreeMap<>();",
+     "        TreeMap<String, File> byPath = new TreeMap<>(java.util.Comparator.reverseOrder());"),
+    ("*CollisionSettingsTablesTest*",
+     "a reload keeps what the editor declared, so a deleted row outlives the save",
+     TABLES,
+     "        load();\n        CollisionProfiles.removeSource(EDITOR);",
+     "        load();"),
+    ("*CollisionSettingsTablesTest*",
+     "a reload keeps the editor's channel redirects, so a deleted one outlives the save",
+     TABLES,
+     "        CollisionChannels.removeRedirects(EDITOR);",
+     "        CollisionChannels.redirects();"),
+    ("*CollisionSettingsTablesTest*",
+     "the Java table lists only what is in effect, so a project's override hides Java's preset",
+     "src/main/java/com/lowdragmc/entitystudio/core/collision/CollisionProfiles.java",
+     "                if (JAVA.equals(entry.source)) {",
+     "                if (JAVA.equals(entry.source) && entry == entries.get(entries.size() - 1)) {"),
+    ("*CollisionSettingsTablesTest*",
+     "a channel's kind is not written, so a trace channel comes back an object channel",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/CollisionSettingsCodec.java",
+     "                each.putString(\"kind\", channel.kind().name());",
+     "                each.putString(\"kind\", \"OBJECT\");"),
 ]
 
 # (label, path, old, new)
@@ -302,6 +390,38 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/combat/AttackWindow.java",
      "            leases.get(i).close();",
      "            leases.get(i).isOpen();"),
+
+    # ---- doc 41 §13.3: a query drawing itself ----
+    ("a persistent line runs out like any other",
+     DEBUG_DRAW,
+     "                if (each.persistent) {\n                    return false;\n                }",
+     "                if (false) {\n                    return false;\n                }"),
+    ("a line outlives its frame, so a query asked every tick piles up",
+     DEBUG_DRAW,
+     "                if (each.remaining <= 0f) {\n                    return true;\n                }",
+     "                if (false) {\n                    return true;\n                }"),
+    ("a blocked trace is drawn in one colour, so what blocked it cannot be told",
+     COLLISION_DEBUG,
+     "                DebugDraw.line(level, blocker.impactPoint(), end, traceHitColor, persistent, life);",
+     "                DebugDraw.line(level, blocker.impactPoint(), end, traceColor, persistent, life);"),
+    ("a multi trace marks an overlap as it marks a block",
+     COLLISION_DEBUG,
+     "                        hit.blocking() ? traceColor : traceHitColor, persistent, life);",
+     "                        traceColor, persistent, life);"),
+    ("any tag switched on draws every tagged query",
+     COLLISION_DEBUG,
+     "        return traceTagAll || (!wanted.isEmpty() && wanted.equals(tag));",
+     "        return traceTagAll || (!wanted.isEmpty() && tag != null);"),
+    ("an overlap asked to draw draws nothing",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/OverlapQuery.java",
+     "            if (debugType != DrawDebugTrace.NONE) {\n                CollisionDebug.drawOverlap(",
+     "            if (false) {\n                CollisionDebug.drawOverlap("),
+    ("a trace node's debug pins never reach its query",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionQueryNodes.java",
+     "            debugged(filtered(query, by, ctx.getInput(\"filter\", String.class, \"\"), self(ctx),\n"
+     "                    flag(ctx, \"ignoreSelf\", true)), ctx, node).multi(hits);",
+     "            filtered(query, by, ctx.getInput(\"filter\", String.class, \"\"), self(ctx),\n"
+     "                    flag(ctx, \"ignoreSelf\", true)).multi(hits);"),
 ]
 
 # Mutations only the MULTI-PROCESS suite can judge: they are about a decision taken on one machine
@@ -342,6 +462,132 @@ MP_MUTATIONS = [
 #
 # So the placement checks are a net under a *future* one-sided change rather than something today's
 # code can be made to fail. Kept, and said plainly, instead of being dressed up as coverage.
+
+
+# Mutations only a SCENARIO can judge: the editor's side of doc 41 §3.6 — what a tab, a grid and a
+# dropdown do while they are open — which no JUnit or GameTest has a pane for. One client each.
+#
+#     python tools/mutate_collision.py --uitest
+#
+# (scenario, label, path, old, new)
+UITEST_MUTATIONS = [
+    ("es_collision_settings_editor",
+     "an open dropdown never takes new choices, so a saved profile is missing until the object is picked again",
+     COLLIDER,
+     "                row.selector.setCandidates(now);",
+     "                row.selector.getValue();"),
+    ("es_collision_settings_editor",
+     "a grid never grows a row, so a channel typed into the tab has no cells until the tab is reopened",
+     COLLIDER,
+     "            if (!now.equals(built)) {\n                rebuild(now);\n            }",
+     "            if (!now.equals(built)) {\n                built = List.copyOf(now);\n            }"),
+    ("es_collision_settings_editor",
+     "a cell reads the registry's default, so a channel typed a moment ago shows Ignore until the save",
+     SETTINGS_DOC,
+     "        if (registered == null || !CollisionChannels.JAVA.equals(registered.source())) {",
+     "        if (false) {"),
+    ("es_collision_settings_editor",
+     "a Save does not take the editor's declarations back, so a deleted profile is offered until a restart",
+     SETTINGS_DOC,
+     "        CollisionSettingsTables.reload();",
+     "        CollisionSettingsTables.load();"),
+    ("es_collision_settings_editor",
+     "a project's profile is labelled by a lang key nobody wrote",
+     "src/main/java/com/lowdragmc/entitystudio/core/collision/ProfileName.java",
+     "        return id.startsWith(\"es:\") ? \"es.collision.preset.\" + id.substring(3) : id;",
+     "        return \"es.collision.preset.\" + id.substring(id.indexOf(':') + 1);"),
+    ("es_collision_settings_editor",
+     "the Java table is listed once, so a profile a mod registers later never shows in it",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/RegistryBuiltinProvider.java",
+     "        if (!java.util.Objects.equals(nowVersion, publishedVersion)) {",
+     "        if (false) {"),
+    ("es_collision_settings_editor",
+     "a pressed cell of a profile's grid writes nothing",
+     SETTINGS_DOC,
+     "                    get.get().responses.put(channel, value);\n                    set.accept(get.get());\n"
+     "                }, RESPONSE_ID));",
+     "                    set.accept(get.get());\n                }, RESPONSE_ID));"),
+    ("es_collision_settings_editor",
+     "a profile's type choices are fixed when its row is built, so a channel added to the table is no type",
+     SETTINGS_DOC,
+     "        row.addConfigurators(ColliderComponent.liveChoices(type, () -> objectTypes(get.get().objectType)));",
+     "        row.addConfigurators(type);"),
+    ("es_collision_debug_draw",
+     "the hosted server's lines are never drawn, so a server script's debug is invisible to the host",
+     DEBUG_RENDERER,
+     "                marks.addAll(DebugDraw.marks(hosted));",
+     "                DebugDraw.marks(hosted);"),
+    # ⚠️ "Debug lines are drawn through walls" was tried here — RenderSystem.disableDepthTest() around the
+    # final endBatch — and SURVIVED, correctly: RenderType.lines() carries the default LEQUAL depth-test
+    # shard, whose setup switches the test back on as the batch is drawn, so the mutant is the same
+    # program. The check behind it (a wall between the camera and the line) stays in the scenario, for
+    # the change that would matter: drawing with a render type that has no depth test.
+    ("es_collision_debug_draw",
+     "the console's flush flushes nothing",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionDebugCommands.java",
+     "                            DebugDraw.flushPersistent();",
+     "                            context.getSource();"),
+    ("es_collision_debug_draw",
+     "tracetagall switches nothing",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/collision/CollisionDebugCommands.java",
+     "                            CollisionDebug.setTraceTagAll(all);",
+     "                            CollisionDebug.traceTagAll();"),
+    ("es_collision_query_pins",
+     "a trace colour pin is a number box, not a colour picker",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsCollisionQueryNodes.java",
+     "        @InputPort\n        @ConfigColor\n        public int traceColor = DebugDraw.RED;",
+     "        @InputPort\n        public int traceColor = DebugDraw.RED;"),
+    ("es_collider_outline",
+     "F3+B outlines are depth-tested, so a volume inside its body is hidden by it",
+     "src/main/java/com/lowdragmc/entitystudio/client/render/ColliderOutlines.java",
+     "        VertexConsumer buffer = bufferSource.getBuffer(ESRenderTypes.xrayLines());",
+     "        VertexConsumer buffer = bufferSource.getBuffer(RenderType.lines());"),
+    ("es_collider_inspector",
+     "a pressed cell of a collider's grid writes nothing",
+     COLLIDER,
+     "        group.addConfigurator(responseGrid(ColliderComponent::registeredChannels, this::responseTo,\n"
+     "                this::setResponse, \"es_collider_response_\"));",
+     "        group.addConfigurator(responseGrid(ColliderComponent::registeredChannels, this::responseTo,\n"
+     "                (channel, value) -> { }, \"es_collider_response_\"));"),
+]
+
+
+def run_uitest(scenario):
+    """One run of a scenario, through the parallel runner the suite is verified with.
+
+    ⚠️ ``LDLIB2_TEST_EARLY_WINDOW=false`` in the environment — the client sub-builds do not inherit
+    Gradle properties, and without it a machine with a display opens a real window and the run
+    stalls until the watchdog kills it (see tools/mutate_gas.py, which this mirrors).
+    """
+    environment = dict(os.environ)
+    environment["LDLIB2_TEST_EARLY_WINDOW"] = "false"
+    proc = subprocess.run(_mod.launcher()
+                          + ["runParTest", "verifyParTest", "-PldTest=" + scenario,
+                             "-PldTestJobs=1", "-PldTestHeadless", "-PldTestWindow=3840x2160",
+                             "--console=plain"],
+                          capture_output=True, timeout=1800, env=environment, **_mod.DECODE)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if _mod.compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    if proc.returncode == 0 and "parallel test: PASS" in text:
+        return None
+    fails = [line.strip() for line in text.splitlines()
+             if "parallel test:" in line or "[ASSERT]" in line or "ERROR -" in line]
+    return fails[:5] or ["(build failed for another reason — read the output)"]
+
+
+def main_uitest(only=None):
+    table = _mod.select(UITEST_MUTATIONS, only, 1)
+    if not table:
+        print("no scenario mutation label contains", repr(only))
+        return
+    for scenario in sorted({entry[0] for entry in table}):
+        fails = run_uitest(scenario)
+        if fails:
+            print("ABORTED:", scenario, "does not pass unmutated:", *fails[:5], sep="\n  ")
+            return
+        print("baseline   green  " + scenario)
+    _mod.sweep(table, lambda entry: run_uitest(entry[0]), lambda entry: entry[1:])
 
 
 def run_mp(scenario):
@@ -435,5 +681,7 @@ if __name__ == "__main__":
         main_gametest(only)
     elif "--mp" in sys.argv:
         main_mp(only)
+    elif "--uitest" in sys.argv:
+        main_uitest(only)
     else:
         main(only)
