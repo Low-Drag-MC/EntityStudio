@@ -120,12 +120,15 @@ class PrefabEditingTest {
     // ---- an in-memory library that writes the way the loader's does ----
 
     private final Map<ResourceLocation, CompoundTag> files = new HashMap<>();
+    /** Prefabs that are there and cannot be read — damaged, or from a newer build. */
+    private final java.util.Set<ResourceLocation> unreadable = new java.util.HashSet<>();
     private PrefabTemplates templates;
     private PrefabUtility.Library library;
 
     @BeforeEach
     void library() {
         files.clear();
+        unreadable.clear();
         templates = new PrefabTemplates(new PrefabTemplates.Source() {
             @Nullable
             @Override
@@ -158,6 +161,13 @@ class PrefabEditingTest {
                 files.put(id, file.copy());
                 templates.invalidate(id);
                 return true;
+            }
+
+            @Override
+            public java.util.Collection<ResourceLocation> list() {
+                java.util.Set<ResourceLocation> all = new java.util.LinkedHashSet<>(files.keySet());
+                all.addAll(unreadable);
+                return all;
             }
         };
     }
@@ -606,6 +616,73 @@ class PrefabEditingTest {
         assertEquals("Excalibur", result.root().name());
     }
 
+    /**
+     * The occurrence took the import's clip component off and put a blueprint in its place — an object
+     * takes one animation source. Applying everything takes the clip off the prefab before the blueprint
+     * goes on; the other way round, the prefab refuses the blueprint, and the Apply with it.
+     */
+    @Test
+    void applyingEverythingTakesOffWhatWasTakenOffBeforeAddingWhatTookItsPlace() {
+        PrefabConversionTest.register();
+        ESObject fox = new ESObject("fox");
+        fox.addComponent(new PrefabConversionTest.Clip()).said = "walk";
+        save(SWORD, fox);
+        ESObject placed = PrefabUtility.instantiatePrefab(new ESObject("knight"), SWORD, library);
+        placed.removeComponent(placed.getComponent(PrefabConversionTest.Clip.class));
+        placed.addComponent(new PrefabConversionTest.Blueprint()).said = "locomotion";
+
+        PrefabUtility.ApplyResult result = PrefabUtility.applyPrefabInstance(placed, library);
+
+        assertTrue(result.applied(), result.refused());
+        ESObject file = open(SWORD);
+        assertNull(file.getComponent(PrefabConversionTest.Clip.class));
+        assertEquals("locomotion", file.getComponent(PrefabConversionTest.Blueprint.class).said);
+    }
+
+    /** A component the prefab cannot take is refused with the object's own reason, not a guess at one. */
+    @Test
+    void aComponentThePrefabCannotTakeIsRefusedWithItsReason() {
+        PrefabConversionTest.register();
+        ESObject fox = new ESObject("fox");
+        save(SWORD, fox);
+        ESObject placed = PrefabUtility.instantiatePrefab(new ESObject("knight"), SWORD, library);
+        ESComponent blueprint = placed.addComponent(new PrefabConversionTest.Blueprint());
+        fox.addComponent(new PrefabConversionTest.Clip());
+        save(SWORD, fox);   // since it was placed, the fox has an animation source of its own
+        CompoundTag before = files.get(SWORD).copy();
+
+        PrefabUtility.ApplyResult result = PrefabUtility.applyAddedComponent(blueprint, 0, library);
+
+        assertFalse(result.applied());
+        assertTrue(result.refused().contains("already has an animation source"), result.refused());
+        assertEquals(before, files.get(SWORD), "nothing written");
+    }
+
+    /**
+     * An object added to the sword holds a prefab that holds the sword: applying it would make the sword
+     * hold itself. Refused, as a drop of that prefab onto the sword would be.
+     */
+    @Test
+    void anAddedObjectHoldingAPrefabThatHoldsTheTargetIsNotApplied() {
+        ESObject knight = knightWithSword();
+        ResourceLocation holder = id("holder");
+        ESObject holding = new ESObject("holder");
+        assertNotNull(PrefabUtility.instantiatePrefab(holding, SWORD, library));
+        save(holder, holding);
+        ESObject charm = new ESObject("charm");
+        sword(knight).findByName("blade").addChild(charm);
+        assertNotNull(PrefabUtility.instantiatePrefab(charm, holder, library));
+        CompoundTag before = files.get(SWORD).copy();
+
+        PrefabUtility.ApplyResult one = PrefabUtility.applyAddedGameObject(charm, 0, library);
+        PrefabUtility.ApplyResult all = PrefabUtility.applyPrefabInstance(sword(knight), library);
+
+        assertFalse(one.applied());
+        assertTrue(one.refused().contains("contain itself"), one.refused());
+        assertFalse(all.applied(), "nor with everything else");
+        assertEquals(before, files.get(SWORD), "nothing written");
+    }
+
     /** The same prefab twice: applying from one reaches the other, whose own overrides it leaves alone. */
     @Test
     void anApplyReachesTheOtherOccurrencesOfThatPrefab() {
@@ -945,6 +1022,16 @@ class PrefabEditingTest {
 
     @Test
     void aVariantOfNothingIsNotWritten() {
+        assertFalse(PrefabUtility.createVariant(SWORD, VARIANT, library));
+        assertNull(files.get(VARIANT));
+    }
+
+    /** A prefab that cannot be read is still somebody's file: a variant is not written over it. */
+    @Test
+    void aVariantIsNotWrittenOverAPrefabThatCannotBeRead() {
+        saveSword();
+        unreadable.add(VARIANT);
+
         assertFalse(PrefabUtility.createVariant(SWORD, VARIANT, library));
         assertNull(files.get(VARIANT));
     }

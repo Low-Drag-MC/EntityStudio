@@ -89,8 +89,8 @@ public class HierarchyView extends View {
         // drop a Source Model on empty space -> instantiate under the prefab root; a prefab from the
         // asset browser -> an occurrence of it under the root (doc 42 §6.1)
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
-            if (root == null) {
-                return;
+            if (root == null || isStandIn(root)) {
+                return;   // a variant whose base could not be read: nothing added to it would be saved
             }
             if (e.dragHandler.getDraggingObject() instanceof SourceModel source) {
                 instantiate(root, source);
@@ -208,15 +208,22 @@ public class HierarchyView extends View {
                     // drop a Source Model on a row -> instantiate under that object; a prefab ->
                     // an occurrence of it under that object
                     nodeUI.addEventListener(UIEvents.DRAG_PERFORM, e -> {
-                        ResourceLocation single = e.isCtrlDown() ? singlePrefab(e.dragHandler.getDraggingObject()) : null;
-                        if (e.dragHandler.getDraggingObject() instanceof SourceModel source) {
+                        Object payload = e.dragHandler.getDraggingObject();
+                        if (isStandIn(node.getKey()) && (payload instanceof SourceModel || carriesPrefab(payload))) {
+                            // a nested prefab that could not be read saves what it read and nothing more —
+                            // and a drop refused here is not the empty space's to take either
+                            e.stopPropagation();
+                            return;
+                        }
+                        ResourceLocation single = e.isCtrlDown() ? singlePrefab(payload) : null;
+                        if (payload instanceof SourceModel source) {
                             instantiate(node.getKey(), source);
                             e.stopPropagation();
-                        } else if (single != null && !isStandIn(node.getKey())) {
+                        } else if (single != null) {
                             // Ctrl: Unity's drop menu — replace the row with it, or add it as a child
                             openDropMenu(node.getKey(), single, e);
                             e.stopPropagation();
-                        } else if (!isStandIn(node.getKey()) && dropPrefabs(node.getKey(), e.dragHandler.getDraggingObject())) {
+                        } else if (dropPrefabs(node.getKey(), payload)) {
                             e.stopPropagation();
                         }
                     });
@@ -273,6 +280,18 @@ public class HierarchyView extends View {
             }
         }
         return found;
+    }
+
+    /** Whether a drag from the asset browser carries any prefab. */
+    private static boolean carriesPrefab(@Nullable Object payload) {
+        if (payload instanceof AssetBrowser.DraggedAssets assets) {
+            for (java.io.File file : assets.files()) {
+                if (PrefabLoader.idFor(file) != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -419,7 +438,8 @@ public class HierarchyView extends View {
         String base = PrefabLoader.nameFrom(ModelImporter.baseName(source.fileName()));
         if (editor != null && base != null) {
             ResourceLocation model = SourceCache.modelPrefabId(base);
-            if (PrefabLoader.fileFor(model).isFile()) {
+            // a source imported before there were model prefabs has none until it is made
+            if (PrefabLoader.fileFor(model).isFile() || SourceCache.ensureModelPrefab(source)) {
                 editor.prefabs.instantiate(parent, model);
                 return;
             }
@@ -570,7 +590,7 @@ public class HierarchyView extends View {
             menu.crossLine();
             menu.branch(ESIcons.PREFAB, "entitystudio.prefab.menu", sub -> {
                 if (model) {
-                    sub.leaf("entitystudio.prefab.open_model", () -> NestedPrefabEditing.openModel(prefab));
+                    sub.leaf("entitystudio.prefab.open_model", () -> owner.prefabs.openModelOf(prefab));
                 } else {
                     sub.leaf(Component.translatable("entitystudio.prefab.open", prefab.toString()),
                             () -> owner.openPrefab(prefab));

@@ -122,6 +122,45 @@ class ImportedIdsTest {
                 "the sibling after it keeps its id: a name path, not a position");
     }
 
+    /** A name is one step of the path whatever it holds: a bone called "a#0/b" is not "b" under "a". */
+    @Test
+    void aNameThatLooksLikeAPathIsNotThatPath() {
+        ESObject flat = new ESObject("root");
+        flat.addChild(new ESObject("a#0/b"));
+        ESObject nested = new ESObject("root");
+        ESObject a = new ESObject("a");
+        nested.addChild(a);
+        a.addChild(new ESObject("b"));
+
+        assertNotEquals(ImportedIds.assign(flat, SOURCE).findByName("a#0/b").uuid(),
+                ImportedIds.assign(nested, SOURCE).findByName("b").uuid());
+    }
+
+    /**
+     * A copy keeps its components' ids, so two objects can each hold a component with one id. A reference
+     * to each goes to its own — a component id is only unique on its object.
+     */
+    @Test
+    void aComponentReferenceFollowsTheObjectItNames() {
+        ESObject fox = new ESObject("fox");
+        ESObject left = new ESObject("left");
+        ESObject right = new ESObject("right");
+        fox.addChild(left);
+        fox.addChild(right);
+        Rig leftRig = left.addComponent(new Rig());
+        ESComponent rightRig = right.addComponent(ESObject.readComponent(ESObject.writeComponent(leftRig), right.uuid(), 0));
+        assertEquals(leftRig.id(), rightRig.id(), "one id, on two objects");
+        fox.addComponent(new Rig()).other.set(leftRig);
+        fox.addComponent(new Rig()).other.set(rightRig);
+
+        ESObject assigned = ImportedIds.assign(fox, SOURCE);
+
+        List<ESComponent> pointers = assigned.components();
+        assertSame(assigned.findByName("left").getComponent(Rig.class), ((Rig) pointers.get(0)).other.resolve(assigned));
+        assertSame(assigned.findByName("right").getComponent(Rig.class), ((Rig) pointers.get(1)).other.resolve(assigned),
+                "each to its own: one id cannot say both");
+    }
+
     @Test
     void siblingsOfOneNameAreToldApartByOrder() {
         ESObject root = new ESObject("root");

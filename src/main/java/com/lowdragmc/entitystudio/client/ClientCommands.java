@@ -149,8 +149,9 @@ public class ClientCommands {
      * variants of its model prefab</b> (doc 42 §8, {@code DefaultPrefabVariants}).
      *
      * <p>On its own it is a dry run: each prefab converted on a copy, saved, read back and compared,
-     * and the matching report written beside the game's log — nothing of anybody's is written. With
-     * {@code convert} it writes the ones whose dry run read back the same, and names the rest.
+     * and the matching report written beside the game's log — no prefab is written, not even a model
+     * prefab. With {@code convert} it writes the ones whose dry run read back the same and that no other
+     * prefab says anything about, and names the rest.
      */
     @SuppressWarnings("unchecked")
     private static LiteralArgumentBuilder<CommandSourceStack> prefabVariantsCommand() {
@@ -178,12 +179,12 @@ public class ClientCommands {
         } catch (Exception e) {
             source.sendFailure(Component.literal("[es] could not write " + report + ": " + e.getMessage()));
         }
-        long same = plans.stream().filter(DefaultPrefabVariants.Plan::readsBackTheSame).count();
+        long convertible = plans.stream().filter(DefaultPrefabVariants.Plan::convertible).count();
         source.sendSystemMessage(Component.literal("[es] " + plans.size() + " prefab(s) are a copy of a model; "
-                + same + " read back the same as its variant. The matching report: " + report));
+                + convertible + " would be converted. The matching report: " + report));
         if (!convert) {
             source.sendSystemMessage(Component.literal("[es] nothing was written. /entitystudio_prefab_variants convert "
-                    + "writes the ones that read back the same"));
+                    + "writes those " + convertible));
             return plans.size();
         }
         int written = 0;

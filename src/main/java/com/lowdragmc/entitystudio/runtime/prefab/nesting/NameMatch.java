@@ -135,18 +135,36 @@ final class NameMatch {
     }
 
     /**
-     * {@code from}'s components paired with {@code to}'s: by kind, the n-th of a kind with the n-th
-     * of that kind — the components of an object are not named, and a kind that allows only one is the
-     * usual case, where this is exact.
+     * {@code from}'s components paired with {@code to}'s. First by id, where one of the tree's still
+     * has the prefab's id — an object unpacked from it, or copied out of it, keeps its components' ids,
+     * and pairing those by place could pair a second one of a kind with the first. Then the rest by
+     * kind, the n-th left of a kind with the n-th left of that kind: the components of an object are
+     * not named, and a kind that allows only one is the usual case, where this is exact.
      */
     static Map<ESComponent, ESComponent> components(ESObject from, ESObject to) {
+        Map<ESComponent, ESComponent> pairs = new IdentityHashMap<>();
+        java.util.Set<ESComponent> taken = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        for (ESComponent component : from.components()) {
+            for (ESComponent candidate : to.components()) {
+                if (!taken.contains(candidate) && candidate.id().equals(component.id())
+                        && candidate.type().equals(component.type())) {
+                    pairs.put(component, candidate);
+                    taken.add(candidate);
+                    break;
+                }
+            }
+        }
         Map<String, List<ESComponent>> theirs = new LinkedHashMap<>();
         for (ESComponent component : to.components()) {
-            theirs.computeIfAbsent(component.type(), type -> new ArrayList<>()).add(component);
+            if (!taken.contains(component)) {
+                theirs.computeIfAbsent(component.type(), type -> new ArrayList<>()).add(component);
+            }
         }
-        Map<ESComponent, ESComponent> pairs = new IdentityHashMap<>();
         Map<String, Integer> seen = new LinkedHashMap<>();
         for (ESComponent component : from.components()) {
+            if (pairs.containsKey(component)) {
+                continue;
+            }
             int index = seen.merge(component.type(), 1, Integer::sum) - 1;
             List<ESComponent> there = theirs.getOrDefault(component.type(), List.of());
             if (index < there.size()) {

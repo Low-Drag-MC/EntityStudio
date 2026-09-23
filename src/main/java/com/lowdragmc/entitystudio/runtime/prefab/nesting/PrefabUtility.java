@@ -54,11 +54,11 @@ public final class PrefabUtility {
      * nothing — Unity's Create &gt; Prefab Variant (doc 42 §8). What the variant goes on to change is
      * its own; everything else follows {@code base}.
      *
-     * @return false, having written nothing, when {@code id} is a prefab already or {@code base}
-     *         cannot be read
+     * @return false, having written nothing, when there is a prefab at {@code id} already — even one
+     *         that cannot be read — or {@code base} cannot be read
      */
     public static boolean createVariant(ResourceLocation base, ResourceLocation id, Library library) {
-        if (library.read(id) != null) {
+        if (library.exists(id)) {
             return false;
         }
         ESObject root = new PrefabBaker(library).place(PrefabInstanceRecord.of(base, UUID.randomUUID()));
@@ -68,8 +68,8 @@ public final class PrefabUtility {
     /**
      * Makes {@code plain} — objects of a tree's own, with what is under them — an occurrence of
      * {@code prefab}: Unity's {@code ConvertToPrefabInstance} (doc 42 §8). With
-     * {@link ConvertToPrefabInstanceSettings#RECONNECT}, how a prefab that was once a copy of a model
-     * becomes a variant of it without changing.
+     * {@link ConvertToPrefabInstanceSettings#RECONNECT} and what the tree lacks left out, how a prefab
+     * that was once a copy of a model becomes a variant of it without changing.
      *
      * <p>{@code plain}'s top is the prefab's root, and its objects are found in the prefab as
      * {@code settings} says ({@link ObjectMatchMode}); components pair by kind and place among their
@@ -77,6 +77,11 @@ public final class PrefabUtility {
      * is the settings' to say. Every reference to one of {@code plain}'s objects — inside it or anywhere
      * else in the document — is re-pointed at its pair. The occurrence is put where {@code plain} was,
      * which is left whole, out of the tree.
+     *
+     * <p>A prefab's root converted and saved is that prefab made a variant, and every one of its
+     * objects answers to a new id: what other prefabs say about them — where an occurrence of it
+     * stands, first of all — no longer finds them. Unity refuses it in Prefab Mode for that reason, and
+     * so does the editor; {@link #dependentsNaming} says which prefabs it would break.
      *
      * @param templates where {@code prefab} and every prefab nested in {@code plain} are read from
      */
@@ -121,6 +126,87 @@ public final class PrefabUtility {
      */
     public static boolean isModelPrefab(ResourceLocation id, Library library) {
         return PrefabFile.isModel(library.read(id));
+    }
+
+    /**
+     * <b>The prefabs that would lose what they say about {@code prefab}'s objects</b> once the ids in
+     * {@code gone} are not theirs any more — {@code prefab}'s root converted and saved (see
+     * {@link #convertToPrefabInstance}), or an import writing it again with other ids. Every prefab
+     * whose overrides of an occurrence of {@code prefab}, or of a prefab holding one at any depth, name
+     * one of those objects — which is almost any occurrence, since where it stands is an override of
+     * the root — or whose references point at one. Those overrides would wait unused, and those
+     * references would point at nothing. An occurrence that changes nothing names nothing.
+     *
+     * @param gone the ids {@code prefab}'s objects answer to now and would not any more
+     */
+    public static List<ResourceLocation> dependentsNaming(ResourceLocation prefab, java.util.Set<UUID> gone, Library library) {
+        Map<ResourceLocation, CompoundTag> files = new java.util.LinkedHashMap<>();
+        Map<ResourceLocation, List<PrefabInstanceRecord>> records = new java.util.HashMap<>();
+        for (ResourceLocation id : library.list()) {
+            CompoundTag file = id.equals(prefab) ? null : library.read(id);
+            if (file != null) {
+                files.put(id, file);
+                List<PrefabInstanceRecord> found = new ArrayList<>();
+                recordsIn(file.getCompound("root"), found);
+                records.put(id, found);
+            }
+        }
+        Map<ResourceLocation, java.util.Set<UUID>> lost = new java.util.HashMap<>();
+        lost.put(prefab, java.util.Set.copyOf(gone));
+        List<ResourceLocation> naming = new ArrayList<>();
+        files.forEach((id, file) -> {
+            // what the file names: its own objects that came from one of those, and, in the records it
+            // holds, the objects of the prefab each is an occurrence of
+            java.util.Set<UUID> named = new java.util.HashSet<>(lost(id, records, lost, new java.util.HashSet<>()));
+            for (PrefabInstanceRecord record : records.get(id)) {
+                named.addAll(lost(record.prefab(), records, lost, new java.util.HashSet<>()));
+            }
+            if (!named.isEmpty() && !ESReferences.mentions(file, named).isEmpty()) {
+                naming.add(id);
+            }
+        });
+        return naming;
+    }
+
+    /**
+     * The ids of {@code id}'s template that would go: each occurrence it holds places the objects of
+     * its prefab as its instance XOR theirs, so what that prefab loses, it loses as that.
+     */
+    private static java.util.Set<UUID> lost(ResourceLocation id, Map<ResourceLocation, List<PrefabInstanceRecord>> records,
+                                            Map<ResourceLocation, java.util.Set<UUID>> lost, java.util.Set<ResourceLocation> visiting) {
+        java.util.Set<UUID> known = lost.get(id);
+        if (known != null) {
+            return known;
+        }
+        if (!visiting.add(id)) {
+            return java.util.Set.of();   // contains itself: it is never placed, so nothing of it is named
+        }
+        java.util.Set<UUID> out = new java.util.HashSet<>();
+        for (PrefabInstanceRecord record : records.getOrDefault(id, List.of())) {
+            for (UUID inner : lost(record.prefab(), records, lost, visiting)) {
+                out.add(PrefabBaker.xor(record.instance(), inner));
+            }
+        }
+        visiting.remove(id);
+        lost.put(id, out);
+        return out;
+    }
+
+    /** Every record a saved entry holds: itself, the children of an object, and what a record adds, at any depth. */
+    private static void recordsIn(CompoundTag entry, List<PrefabInstanceRecord> into) {
+        if (PrefabInstanceRecord.isRecord(entry)) {
+            PrefabInstanceRecord record = PrefabInstanceRecord.read(entry);
+            if (record != null) {
+                into.add(record);
+                for (PrefabInstanceRecord.AddedObject added : record.addedObjects()) {
+                    recordsIn(added.object(), into);
+                }
+            }
+            return;
+        }
+        for (CompoundTag child : ESObject.childEntries(entry)) {
+            recordsIn(child, into);
+        }
     }
 
     /** Whether a nested prefab placed {@code object} — Unity's {@code IsPartOfPrefabInstance}. */
@@ -415,9 +501,17 @@ public final class PrefabUtility {
     /** Where prefabs are read from and, for an Apply, written back to — a side's library. */
     public interface Library extends PrefabBaker.Templates {
 
-        /** The prefab as it is saved, or null when there is none. */
+        /** The prefab as it is saved, or null when there is none — or it cannot be read. */
         @Nullable
         CompoundTag read(ResourceLocation id);
+
+        /** Every prefab there is — for what has to find the prefabs that hold another ({@link #dependentsNaming}). */
+        java.util.Collection<ResourceLocation> list();
+
+        /** Whether there is a prefab at {@code id}, readable or not — what must not be written over. */
+        default boolean exists(ResourceLocation id) {
+            return list().contains(id);
+        }
 
         /**
          * Saves a prefab. From then on {@link #template} answers the new one — for it and for every
@@ -518,21 +612,23 @@ public final class PrefabUtility {
             for (ESObject object : changed) {
                 ok &= applyObject(target, object);
             }
+            // what was taken away goes first: a component added in place of one taken off — a blueprint
+            // where the import put an animation component — is refused while the other is still there
             for (ESObject object : changed) {
+                for (UUID removed : overrides.removedComponents(object)) {
+                    ok &= target.removeComponent(object, removed);
+                }
                 for (ESComponent component : object.components()) {
                     if (overrides.isAdded(component)) {
                         ok &= target.addComponent(component);
                     }
                 }
-                for (UUID removed : overrides.removedComponents(object)) {
-                    ok &= target.removeComponent(object, removed);
-                }
-            }
-            for (ESObject added : overrides.addedObjects()) {
-                ok &= target.addObject(added);
             }
             for (UUID removed : overrides.removedObjects()) {
                 ok &= target.removeObject(removed);
+            }
+            for (ESObject added : overrides.addedObjects()) {
+                ok &= target.addObject(added);
             }
             return ok;
         });

@@ -29,12 +29,13 @@ import java.util.Map;
  *
  * <p>First the dry run, exactly as {@code /entitystudio_prefab_variants} runs it, with the matching
  * report written to {@code logs/entitystudio-prefab-variants.txt} in the shard — the report a person
- * reads before anything of theirs is converted. Then every prefab that read back the same is converted
+ * reads before anything of theirs is converted. Then every prefab the plan would convert is converted
  * for real, in the copy, and read back from its file.
  *
  * <p>What it holds the conversion to: a prefab the report calls exact reads back the same; planning
- * writes none of the prefabs it plans; a converted prefab is a variant on disk and reads back as the
- * prefab it was, object for object and value for value, ids aside.
+ * writes nothing at all — no prefab, and no model prefab a source imported before them lacks; a
+ * converted prefab is a variant on disk and reads back as the prefab it was, object for object and
+ * value for value, ids aside.
  */
 @LDLRegisterClient(name = "es_prefab_variant_report", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -57,11 +58,13 @@ public class PrefabVariantReportScenario implements UIScenario {
         s.timeoutMs(300_000).step("plan every prefab that is a copy of a model, and write the report", ctx -> {
             var library = NestedPrefabEditing.library();
             ctx.require("the editor's library is installed", library != null);
-            Map<ResourceLocation, byte[]> bytes = new HashMap<>();
+            Map<File, byte[]> bytes = new HashMap<>();
             Map<ResourceLocation, CompoundTag> before = new HashMap<>();
             var candidates = DefaultPrefabVariants.candidates(library);
+            ctx.log(candidates.size() + " prefab(s) are a copy of a model");
+            ctx.require("the library this shard was seeded from has prefabs that are a copy of a model", !candidates.isEmpty());
+            snapshot(PrefabLoader.assetsRoot(), bytes);
             for (var candidate : candidates) {
-                bytes.put(candidate.prefab(), readBytes(PrefabLoader.fileFor(candidate.prefab())));
                 ESObject read = PrefabFile.fromTag(library.read(candidate.prefab()), library);
                 if (read != null) {
                     before.put(candidate.prefab(), canonical(read));
@@ -96,24 +99,30 @@ public class PrefabVariantReportScenario implements UIScenario {
                 }
             }
             return true;
-        }).check("planning wrote none of the prefabs it planned", ctx -> {
-            List<DefaultPrefabVariants.Plan> plans = ctx.get(PLANS);
-            Map<ResourceLocation, byte[]> bytes = ctx.get(BYTES);
-            for (var plan : plans) {
-                ResourceLocation id = plan.candidate().prefab();
-                if (!plan.madeByTheImport() && !java.util.Arrays.equals(bytes.get(id), readBytes(PrefabLoader.fileFor(id)))) {
-                    ctx.log("written while planning: " + id);
+        }).check("planning wrote nothing: no prefab, no model prefab", ctx -> {
+            Map<File, byte[]> bytes = ctx.get(BYTES);
+            Map<File, byte[]> now = new HashMap<>();
+            snapshot(PrefabLoader.assetsRoot(), now);
+            for (File file : now.keySet()) {
+                if (!bytes.containsKey(file)) {
+                    ctx.log("written while planning: " + file);
+                    return false;
+                }
+            }
+            for (var entry : bytes.entrySet()) {
+                if (!java.util.Arrays.equals(entry.getValue(), now.get(entry.getKey()))) {
+                    ctx.log("changed while planning: " + entry.getKey());
                     return false;
                 }
             }
             return true;
         });
 
-        s.step("convert, in this copy of the library, every prefab that read back the same", ctx -> {
+        s.step("convert, in this copy of the library, every prefab the plan would convert", ctx -> {
             var library = NestedPrefabEditing.library();
             List<DefaultPrefabVariants.Plan> plans = ctx.get(PLANS);
             for (var plan : plans) {
-                if (plan.readsBackTheSame() && !plan.madeByTheImport()) {
+                if (plan.convertible()) {
                     ctx.require(plan.candidate().prefab() + " was written", DefaultPrefabVariants.convert(plan, library));
                 }
             }
@@ -122,7 +131,7 @@ public class PrefabVariantReportScenario implements UIScenario {
             List<DefaultPrefabVariants.Plan> plans = ctx.get(PLANS);
             Map<ResourceLocation, CompoundTag> before = ctx.get(BEFORE);
             for (var plan : plans) {
-                if (!plan.readsBackTheSame() || plan.madeByTheImport()) {
+                if (!plan.convertible()) {
                     continue;
                 }
                 ResourceLocation id = plan.candidate().prefab();
@@ -145,6 +154,18 @@ public class PrefabVariantReportScenario implements UIScenario {
     /** A tree's saved form with every id replaced by where the thing is: "the same tree, whatever its ids". */
     private static CompoundTag canonical(ESObject tree) {
         return ImportedIds.assign(tree, "canonical").serialize();
+    }
+
+    /** Every prefab file under {@code dir}, as it is now. */
+    private static void snapshot(File dir, Map<File, byte[]> into) {
+        File[] entries = dir.listFiles();
+        for (File entry : entries == null ? new File[0] : entries) {
+            if (entry.isDirectory()) {
+                snapshot(entry, into);
+            } else if (entry.getName().endsWith(PrefabFile.EXTENSION)) {
+                into.put(entry, readBytes(entry));
+            }
+        }
     }
 
     private static byte[] readBytes(File file) {

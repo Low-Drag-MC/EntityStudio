@@ -242,9 +242,7 @@ public class ESObjectInspector implements IConfigurable {
         menu.crossLine();
         menu.leaf(Icons.REPLAY, Component.translatable("entitystudio.prefab.revert"), revert);
         for (int level = 0; level < levels.size(); level++) {
-            int at = level;
-            menu.leaf(com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(levels, level),
-                    () -> apply.accept(at));
+            addApplyLeaf(menu, levels, level, com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(levels, level), apply);
         }
     }
 
@@ -252,14 +250,23 @@ public class ESObjectInspector implements IConfigurable {
         List<net.minecraft.resources.ResourceLocation> levels = PrefabUtility.applyTargets(object);
         menu.crossLine();
         for (int level = 0; level < levels.size(); level++) {
-            int at = level;
-            menu.leaf(com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(
+            addApplyLeaf(menu, levels, level, com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(
                             "entitystudio.prefab.apply_added_component", "entitystudio.prefab.apply_added_component.override",
                             levels, level),
-                    () -> editor.prefabs.applyAddedComponent(component, at));
+                    at -> editor.prefabs.applyAddedComponent(component, at));
         }
         menu.leaf(Icons.REPLAY, Component.translatable("entitystudio.prefab.revert_added_component"),
                 () -> editor.prefabs.revertAddedComponent(component));
+    }
+
+    /** An Apply entry for one level — a model prefab's shown and off, as Unity draws it. */
+    private static void addApplyLeaf(TreeBuilder.Menu menu, List<net.minecraft.resources.ResourceLocation> levels, int level,
+                                     Component label, java.util.function.IntConsumer apply) {
+        if (NestedPrefabEditing.isModel(levels.get(level))) {
+            menu.disabledLeaf(label);
+        } else {
+            menu.leaf(label, () -> apply.accept(level));
+        }
     }
 
     /**
@@ -296,13 +303,7 @@ public class ESObjectInspector implements IConfigurable {
         List<net.minecraft.resources.ResourceLocation> levels = PrefabUtility.applyTargets(object);
         var menu = TreeBuilder.Menu.start();
         for (int level = 0; level < levels.size(); level++) {
-            int at = level;
-            Component label = com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(levels, level);
-            if (NestedPrefabEditing.isModel(levels.get(level))) {
-                menu.disabledLeaf(label);
-            } else {
-                menu.leaf(label, () -> apply.accept(at));
-            }
+            addApplyLeaf(menu, levels, level, com.lowdragmc.entitystudio.gui.editor.view.HierarchyView.applyLabel(levels, level), apply);
         }
         return menu;
     }
@@ -322,7 +323,11 @@ public class ESObjectInspector implements IConfigurable {
         open.setId("es_prefab_open");
         if (model) {
             // Unity's Open on a model prefab's occurrence: the model, in the program that opens it
-            open.setOnClick(e -> NestedPrefabEditing.openModel(handle.prefab()));
+            open.setOnClick(e -> {
+                if (editor != null) {
+                    editor.prefabs.openModelOf(handle.prefab());
+                }
+            });
             open.style(style -> style.tooltips(Component.translatable("entitystudio.prefab.open_model.tip")));
         } else {
             open.setOnClick(e -> editor.openPrefab(handle.prefab()));
@@ -766,35 +771,49 @@ public class ESObjectInspector implements IConfigurable {
      * one and pour the recorded NBT back into it — which is also what Unity does. The snapshot is
      * taken at the moment of removal, not of the click, so a component that was edited and then
      * removed comes back with those edits.
+     *
+     * <p>⚠️ The snapshot is the object's <b>envelope</b> of it, not its data alone: the envelope carries
+     * its id, which a reference to it and a nested prefab's record name it by. Brought back under a new
+     * id it was another component — every reference to it pointed at nothing, and an occurrence read
+     * one of its prefab's components taken off and one of the kind added.
      */
     private void addComponent(AddComponentLibrary.Pick pick) {
         ESComponentType type = pick.type();
         ESComponent[] live = {null};
-        CompoundTag[] snapshot = {null};
+        CompoundTag[] envelope = {null};
         // ⚠️ Whichever companions were MISSING at the moment of the click, so undo takes back exactly
         // what the click added. Recomputing them on redo would drop one the author had since deleted.
         List<String> companions = missingCompanions(type);
         List<ESComponent> brought = new ArrayList<>(companions.size());
+        List<CompoundTag> broughtEnvelopes = new ArrayList<>(companions.size());
         pushEdit("entitystudio.inspector.history.add", EditAction.of(
                 () -> {
-                    // the way it was picked makes it — a preset's starting values — and a redo pours the
-                    // recorded state over that
-                    ESComponent created = pick.factory().get();
+                    // the way it was picked makes it — a preset's starting values; a redo reads back the
+                    // envelope the undo recorded, id included
+                    ESComponent created = envelope[0] != null ? ESObject.readComponent(envelope[0], object.uuid(), 0)
+                            : pick.factory().get();
                     if (created == null) {
                         return;
-                    }
-                    if (snapshot[0] != null) {
-                        created.deserialize(snapshot[0]);
                     }
                     object.addComponent(created);
                     live[0] = created.owner() == object ? created : null;
                     brought.clear();
-                    for (String companionId : companions) {
-                        ESComponent companion = ESComponents.create(companionId);
-                        if (companion != null) {
+                    if (envelope[0] != null) {
+                        for (CompoundTag companionEnvelope : broughtEnvelopes) {
+                            ESComponent companion = ESObject.readComponent(companionEnvelope, object.uuid(), 0);
                             object.addComponent(companion);
                             if (companion.owner() == object) {
                                 brought.add(companion);
+                            }
+                        }
+                    } else {
+                        for (String companionId : companions) {
+                            ESComponent companion = ESComponents.create(companionId);
+                            if (companion != null) {
+                                object.addComponent(companion);
+                                if (companion.owner() == object) {
+                                    brought.add(companion);
+                                }
                             }
                         }
                     }
@@ -802,12 +821,14 @@ public class ESObjectInspector implements IConfigurable {
                 },
                 () -> {
                     // companions first, so the thing that asked for them is still there while they go
+                    broughtEnvelopes.clear();
                     for (ESComponent companion : brought) {
+                        broughtEnvelopes.add(ESObject.writeComponent(companion));
                         object.removeComponent(companion);
                     }
                     brought.clear();
                     if (live[0] != null) {
-                        snapshot[0] = live[0].serialize();
+                        envelope[0] = ESObject.writeComponent(live[0]);
                         object.removeComponent(live[0]);
                         live[0] = null;
                     }
@@ -837,25 +858,21 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     private void removeComponent(ESComponent component) {
-        String typeId = component.type();
         int index = object.components().indexOf(component);
         ESComponent[] live = {component};
-        CompoundTag[] snapshot = {component.serialize()};
+        // its envelope, id and all: see addComponent
+        CompoundTag[] envelope = {ESObject.writeComponent(component)};
         pushEdit("entitystudio.inspector.history.remove", EditAction.of(
                 () -> {
                     if (live[0] != null) {
-                        snapshot[0] = live[0].serialize();
+                        envelope[0] = ESObject.writeComponent(live[0]);
                         object.removeComponent(live[0]);
                         live[0] = null;
                         InspectorRefresh.request();
                     }
                 },
                 () -> {
-                    ESComponent restored = ESComponents.create(typeId);
-                    if (restored == null) {
-                        return;
-                    }
-                    restored.deserialize(snapshot[0]);
+                    ESComponent restored = ESObject.readComponent(envelope[0], object.uuid(), 0);
                     object.addComponent(restored);
                     object.setComponentIndex(restored, index);
                     live[0] = restored.owner() == object ? restored : null;

@@ -153,6 +153,9 @@ public class ESPrefabProject implements IProject {
             // edit after it went to a tree Save no longer wrote
             ESObject root = PrefabFile.fromTag(nbt, library::prefabTemplate);
             openIn.swapDocumentRoot(root == null ? new ESObject("Root") : root);
+            // every entry after this one acts on objects the document no longer holds: redoing one
+            // would change nothing on screen, and nothing Save writes
+            openIn.historyView.clearRedo();
             return;
         }
         ESObject root = PrefabFile.fromTag(nbt, library::prefabTemplate);
@@ -217,7 +220,11 @@ public class ESPrefabProject implements IProject {
         public void openProject(com.lowdragmc.lowdraglib2.editor.ui.Editor editor, File file) throws Exception {
             ResourceLocation id = PrefabLoader.idFor(file);
             if (id != null && com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.isModel(id)) {
-                com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.openModel(id);
+                if (editor instanceof ESEditor es) {
+                    es.prefabs.openModelOf(id);
+                } else {
+                    com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.openModel(id);
+                }
                 return;
             }
             super.openProject(editor, file);

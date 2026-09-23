@@ -1322,6 +1322,16 @@ public class ESObject implements ESTarget {
         return deserialize(entry, parent, index, ESObject::deserializePlain);
     }
 
+    /** A saved object's child entries, as {@link #serialize(ChildWriter)} writes them — for walking a file without reading it. */
+    public static List<CompoundTag> childEntries(CompoundTag tag) {
+        ListTag childrenTag = tag.getList("children", Tag.TAG_COMPOUND);
+        List<CompoundTag> entries = new ArrayList<>(childrenTag.size());
+        for (int i = 0; i < childrenTag.size(); i++) {
+            entries.add(childrenTag.getCompound(i));
+        }
+        return entries;
+    }
+
     /**
      * An object's saved uuid, or a stable one for an object saved without it (a hand-written file):
      * derived from where it sits, never random. A random one would give the same file different ids

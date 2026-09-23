@@ -143,7 +143,8 @@ public class ESEditor extends Editor {
     /**
      * Makes {@code newRoot} the document's root, in place of the one there — a variant's root placed
      * again (doc 42 §8), and undoing that. The old root is kept whole for the undo; the Hierarchy and
-     * the viewport are built again, which is what they do for any other document.
+     * the viewport are built again, which is what they do for any other document. What was on show
+     * about the old tree is found again in the new one by id: the selection, and the eye toggles.
      */
     public void swapDocumentRoot(ESObject newRoot) {
         if (!(getCurrentProject() instanceof ESPrefabProject prefab) || documentTree == null
@@ -153,14 +154,22 @@ public class ESEditor extends Editor {
         ESObject old = prefab.getPrefabRoot();
         prefab.setPrefabRoot(newRoot);
         documentTree.swapRoot(newRoot);
-        if (lastSelected != null && (lastSelected == old || lastSelected.isDescendantOf(old))) {
-            // whoever swapped it finds the selection again in the new one; until then, nothing is
-            // shown that belongs to a tree the document no longer holds
-            lastSelected = null;
-            inspectorView.clear();
-        }
+        old.forEachInSubtree(object -> {
+            ESObject now = EditorVisibility.isHidden(object) ? newRoot.findByUuid(object.uuid()) : null;
+            if (now != null) {
+                EditorVisibility.setHidden(now, true);
+            }
+        });
+        // the old tree is only kept for an undo, which carries the toggles back the same way
+        EditorVisibility.forget(old);
+        ESObject selected = lastSelected != null && (lastSelected == old || lastSelected.isDescendantOf(old))
+                ? lastSelected : null;
         sceneView.showPrefab(documentTree);
         hierarchyView.showPrefab(newRoot);
+        if (selected != null) {
+            ESObject now = newRoot.findByUuid(selected.uuid());
+            hierarchyView.select(now != null ? now : newRoot);
+        }
     }
 
     public ESEditor() {
@@ -230,7 +239,7 @@ public class ESEditor extends Editor {
         }
         if (com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.isModel(prefab)) {
             // Unity's Open Model: never a document — see ESPrefabProject's project type
-            com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing.openModel(prefab);
+            prefabs.openModelOf(prefab);
             return;
         }
         try {

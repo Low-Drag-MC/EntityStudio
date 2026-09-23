@@ -56,6 +56,7 @@ public class NestedPrefabScenario implements UIScenario {
     private static final String BLADE = "es.nested.blade";
     private static final String GEM = "es.nested.gem";
     private static final String SWORD_TOP = "es.nested.sword_top";
+    private static final String RENDERER_ID = "es.nested.renderer_id";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -158,6 +159,28 @@ public class NestedPrefabScenario implements UIScenario {
                 .waitUntil("and the knight's override with it", ctx -> overrides(ctx).isOverridden(swordTop(ctx), false));
         s.key(GLFW.GLFW_KEY_Y, Keys.MOD_CONTROL)
                 .waitUntil("Ctrl+Y applies it again", ctx -> !renderer(swordFile(ctx)).allowsInstancing());
+
+        // ---- 3b. the renderer taken off from its bar's menu and put back by Ctrl+Z: the very component,
+        // its id with it — or the occurrence reads one of the sword's taken off and one of the kind added
+        s.step("remember the renderer's id", ctx -> ctx.put(RENDERER_ID, renderer(swordTop(ctx)).id()));
+        EsUiTest.clickPoint(s, "open the renderer's menu", EsUiTest.at("#es_component_menu_mesh_renderer"));
+        s.settleMs(300).awaitElement("#es_menu_remove_component");
+        EsUiTest.clickPoint(s, "take the renderer off", EsUiTest.at("#es_menu_remove_component"));
+        s.waitUntil("the sword has no renderer", ctx -> renderer(swordTop(ctx)) == null)
+                .check("and the occurrence says it took the sword's off", ctx ->
+                        overrides(ctx).removedComponents(swordTop(ctx)).size() == 1);
+        s.blur();
+        s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                .waitUntil("Ctrl+Z puts it back", ctx -> renderer(swordTop(ctx)) != null)
+                .check("the very component: its id with it", ctx -> renderer(swordTop(ctx)).id().equals(ctx.get(RENDERER_ID)))
+                .check("so the occurrence took nothing off and added nothing", ctx ->
+                        overrides(ctx).removedComponents(swordTop(ctx)).isEmpty()
+                                && !overrides(ctx).isAdded(renderer(swordTop(ctx))));
+        s.key(GLFW.GLFW_KEY_Y, Keys.MOD_CONTROL)
+                .waitUntil("Ctrl+Y takes it off again", ctx -> renderer(swordTop(ctx)) == null);
+        s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                .waitUntil("and Ctrl+Z brings it back once more, still itself", ctx -> renderer(swordTop(ctx)) != null
+                        && renderer(swordTop(ctx)).id().equals(ctx.get(RENDERER_ID)));
 
         // ---- 4. structure from the Hierarchy's own menu: an object added under the blade, the gem left out
         s.step("put the blade's row on screen", ctx -> EsUiTest.editor(ctx).hierarchyView.select(blade(ctx)));

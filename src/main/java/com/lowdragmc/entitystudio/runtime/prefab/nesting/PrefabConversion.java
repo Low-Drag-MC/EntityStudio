@@ -27,8 +27,8 @@ import java.util.function.Predicate;
  * <p>Both go the same way: a fresh occurrence of the prefab is placed, its objects are paired with
  * the tree's ({@link NameMatch}), and what the settings keep is carried onto the pairs. Whatever then
  * differs from the prefab is an override, worked out by {@link PrefabWriter} as for any occurrence —
- * nothing here decides what an override is. Every reference to one of the tree's objects, inside the
- * tree or anywhere else in the document, is re-pointed at its pair.
+ * nothing here decides what an override is. Every reference to one of the tree's objects, inside what
+ * is carried over or anywhere else in the document, is re-pointed at its pair.
  *
  * <p>The tree itself is not touched: the work is done on a copy, and the caller swaps the new
  * occurrence in — and can swap the old tree back.
@@ -40,6 +40,16 @@ final class PrefabConversion {
     private final ESObject placed;
     /** the copy of the tree being carried over; paths in the report are named from its top */
     private final ESObject from;
+    /**
+     * Whether everything in the new occurrence is re-pointed at the end, or only what was carried over
+     * from the tree. A converted tree's ids are its own, which the prefab's data never names; a replaced
+     * occurrence's ids are derived from the old prefab's, and the new prefab may share some of those
+     * (one saved as a copy of the other) — its own data must not be read as naming the old one's.
+     */
+    private final boolean repointEverything;
+    /** what was carried over and still names the tree's objects, when not everything is re-pointed */
+    private final List<ESComponent> carriedComponents = new ArrayList<>();
+    private final List<ESObject> carriedObjects = new ArrayList<>();
     /** an object of the tree's → the id of its pair */
     private final Map<UUID, UUID> ids = new HashMap<>();
     /** per object of the tree's (by its id), its components' ids → their pairs' */
@@ -50,14 +60,16 @@ final class PrefabConversion {
     private final List<String> removed = new ArrayList<>();
     private final List<String> addedComponents = new ArrayList<>();
     private final List<String> removedComponents = new ArrayList<>();
+    private final List<String> appeared = new ArrayList<>();
     private final List<String> ambiguous = new ArrayList<>();
     private final List<String> orderNotKept = new ArrayList<>();
     private final List<String> notKept = new ArrayList<>();
 
-    private PrefabConversion(ResourceLocation prefab, ESObject placed, ESObject from) {
+    private PrefabConversion(ResourceLocation prefab, ESObject placed, ESObject from, boolean repointEverything) {
         this.prefab = prefab;
         this.placed = placed;
         this.from = from;
+        this.repointEverything = repointEverything;
     }
 
     // ---- ConvertToPrefabInstance ----
@@ -78,7 +90,7 @@ final class PrefabConversion {
         // an object of a prefab nested in the tree is not the tree's to pair: it goes over with its
         // occurrence, which keeps its link (Unity unpacks it first instead — see doc 42 §10)
         NameMatch match = NameMatch.of(from, placed, settings.objectMatchMode(), object -> object.prefabLink() == null);
-        PrefabConversion conversion = new PrefabConversion(prefab, placed, from);
+        PrefabConversion conversion = new PrefabConversion(prefab, placed, from, true);
         conversion.noteAmbiguities(match);
 
         Map<ESObject, Map<ESComponent, ESComponent>> components = new IdentityHashMap<>();
@@ -90,25 +102,38 @@ final class PrefabConversion {
         String assetName = placed.name();
         boolean keepValues = settings.recordPropertyOverridesOfMatches();
         match.pairs.forEach((ours, theirs) -> {
+            Map<ESComponent, ESComponent> pairs = components.get(ours);
             if (keepValues) {
                 theirs.applyOwnProperties(ours.ownProperties());
-            } else if (ours == from) {
-                // the prefab's values — but where the tree stood is its own, as in Unity
-                theirs.transform().localPosition().set(ours.transform().localPosition());
-                theirs.transform().localRotation().set(ours.transform().localRotation());
-                theirs.transform().localScale().set(ours.transform().localScale());
+            } else {
+                conversion.sayValuesNotKept(ours, theirs, pairs);
+                if (ours == from) {
+                    // the prefab's values — but where the tree stood is its own, as in Unity
+                    theirs.transform().localPosition().set(ours.transform().localPosition());
+                    theirs.transform().localRotation().set(ours.transform().localRotation());
+                    theirs.transform().localScale().set(ours.transform().localScale());
+                }
             }
-            Map<ESComponent, ESComponent> pairs = components.get(ours);
             conversion.carryComponents(ours, theirs, pairs, mine -> keepValues ? null : List.of(), mine -> false,
                     settings.componentsNotMatchedBecomesOverride(),
                     its -> settings.prefabObjectsNotMatchedBecomesOverride() && !pairs.containsValue(its), true);
+            if (!settings.prefabObjectsNotMatchedBecomesOverride()) {
+                for (ESComponent its : theirs.components()) {
+                    if (!pairs.containsValue(its) && !conversion.isCarried(its)) {
+                        conversion.appeared.add(conversion.pathOf(ours) + ": " + its.type());
+                    }
+                }
+            }
             conversion.checkChildOrder(ours, match.pairs);
+            conversion.checkPlace(ours, theirs, match.pairs);
         });
         placed.setName(settings.changeRootNameToAssetName() ? assetName : from.name());
         conversion.moveExtras(match, settings.objectsNotMatchedBecomesOverride());
         for (ESObject missing : match.toOnly) {
             if (!settings.prefabObjectsNotMatchedBecomesOverride()) {
-                continue;   // Unity: what the tree did not have appears
+                // Unity: what the tree did not have appears
+                conversion.appeared.add(conversion.pathOf(missing));
+                continue;
             }
             if (conversion.holdsAPair(missing, match)) {
                 conversion.notKept.add(conversion.pathOf(missing) + " — the tree has no such object, but it holds "
@@ -119,6 +144,23 @@ final class PrefabConversion {
             missing.setParent(null, false);
         }
         return conversion.finish(plain, settings.logInfo());
+    }
+
+    /** With the prefab's values taken, each of the tree's that differs is not kept — said, value by value. */
+    private void sayValuesNotKept(ESObject ours, ESObject theirs, Map<ESComponent, ESComponent> pairs) {
+        for (NbtPatch.Change change : NbtPatch.diff(theirs.ownProperties(), ours.ownProperties())) {
+            boolean placement = ours == from && !change.path().isEmpty()
+                    && List.of("t", "r", "s", "name").contains(change.path().getFirst());
+            if (!placement) {
+                notKept.add(pathOf(ours) + ": object · " + change.describePath() + " — the prefab's value is taken");
+            }
+        }
+        pairs.forEach((mine, its) -> {
+            CompoundTag wanted = ESReferences.remap(mine.serialize(), ids, componentIds);
+            for (NbtPatch.Change change : NbtPatch.diff(its.serialize(), wanted)) {
+                notKept.add(pathOf(ours) + ": " + mine.type() + " · " + change.describePath() + " — the prefab's value is taken");
+            }
+        });
     }
 
     // ---- ReplacePrefabAssetOfPrefabInstance ----
@@ -136,7 +178,7 @@ final class PrefabConversion {
                     + "which is a variant of " + occurrence.handle.prefab() + "; what it is a variant of is not replaced");
         }
         if (occurrence.handle.prefab().equals(prefab)) {
-            return new ConversionResult(instanceRoot, null, null, Map.of());   // Unity: the same asset changes nothing
+            return new ConversionResult(instanceRoot, null, null, List.of());   // Unity: the same asset changes nothing
         }
         UUID instance = occurrence.handle.instance();
         PrefabBaker baker = new PrefabBaker(templates);
@@ -151,7 +193,7 @@ final class PrefabConversion {
         if (old == null) {
             return ConversionResult.refusal(occurrence.handle.prefab() + " cannot be read");
         }
-        PrefabConversion conversion = new PrefabConversion(prefab, placed, from);
+        PrefabConversion conversion = new PrefabConversion(prefab, placed, from, false);
         // the two prefabs' objects paired by the names they have there: an occurrence renaming one of
         // them does not make it another object
         NameMatch match = NameMatch.of(old.template, target, settings.objectMatchMode(), object -> true);
@@ -196,11 +238,25 @@ final class PrefabConversion {
             // only what the occurrence changes: everything else is the new prefab's to say
             List<List<String>> own = new ArrayList<>();
             for (NbtPatch.Change change : NbtPatch.diff(source.ownProperties(), ours.ownProperties())) {
-                boolean isDefault = ours == from && !change.path().isEmpty()
-                        && PrefabUtility.DEFAULT_OVERRIDE_KEYS.contains(change.path().getFirst());
-                boolean isName = ours == from && change.path().equals(List.of("name"));
-                if ((keepValues || isDefault) && !(isName && settings.changeRootNameToAssetName())) {
+                if (keepValues && ours != from) {
                     own.add(change.path());
+                }
+            }
+            if (ours == from) {
+                // the top's place and name are every occurrence's own (Unity's default overrides): where it
+                // stood it stays, whether or not that differed from the old prefab's root
+                own.add(List.of("t"));
+                own.add(List.of("r"));
+                if (!settings.changeRootNameToAssetName()) {
+                    own.add(List.of("name"));
+                }
+                if (keepValues) {
+                    for (NbtPatch.Change change : NbtPatch.diff(source.ownProperties(), ours.ownProperties())) {
+                        String key = change.path().isEmpty() ? "" : change.path().getFirst();
+                        if (!PrefabUtility.DEFAULT_OVERRIDE_KEYS.contains(key)) {
+                            own.add(change.path());
+                        }
+                    }
                 }
             }
             if (!own.isEmpty()) {
@@ -215,8 +271,24 @@ final class PrefabConversion {
                     mine -> Occurrence.component(source, mine.id()) != null,
                     !settings.clears(PrefabOverridesOption.CLEAR_ADDED_COMPONENTS), removedThere::contains, false);
         });
+        // an object of the old prefab's the new one has no pair for: what the occurrence added to it goes
+        // with it, and is said to
+        for (ESObject gone : match.fromOnly) {
+            gone.forEachInSubtree(source -> {
+                ESObject ours = old.liveOf(source.uuid());
+                if (ours == null) {
+                    return;
+                }
+                for (ESComponent mine : ours.components()) {
+                    if (Occurrence.component(source, mine.id()) == null) {
+                        conversion.notKept.add(conversion.pathOf(ours) + ": " + mine.type() + " — added by the occurrence, and "
+                                + prefab + " has no '" + source.name() + "' to put it on");
+                    }
+                }
+            });
+        }
         // what the occurrence changed about something the new prefab does not have stays, unused — Unity
-        // deletes no property override from what is saved; what it added there is lost
+        // deletes no property override from what is saved
         if (keepValues) {
             conversion.keepUnused(old, match, live, placed);
         }
@@ -227,26 +299,37 @@ final class PrefabConversion {
     }
 
     /**
-     * The old occurrence's changes to things the new prefab has no pair for, kept on the new
-     * occurrence as unused ones — named by their old source ids, which the new prefab does not have —
-     * with whatever the old occurrence could not apply either.
+     * On the new occurrence, kept as unused — named by their old source ids, which the new prefab does
+     * not have: everything the old occurrence could not apply already, of every kind, and each of its
+     * changes to something the new prefab has no pair for.
      */
     private void keepUnused(Occurrence old, NameMatch match, Map<ESObject, ESObject> live, ESObject newTop) {
         PrefabInstanceHandle handle = newTop.prefabLink().instance();
+        PrefabInstanceHandle.Unused already = old.handle.unused();
+        already.modified().forEach(handle::addUnused);
+        already.removedObjects().forEach(handle::addUnusedRemovedObject);
+        already.removedComponents().forEach(handle::addUnusedRemovedComponent);
+        already.addedComponents().forEach(handle::addUnused);
+        already.addedObjects().forEach(handle::addUnused);
+        int kept = already.modified().size() + already.removedObjects().size() + already.removedComponents().size()
+                + already.addedComponents().size() + already.addedObjects().size();
+        if (kept > 0) {
+            notKept.add(kept + " override(s) the old occurrence could not apply either — kept as unused");
+        }
         Set<UUID> pairedSources = new java.util.HashSet<>();
         match.pairs.keySet().forEach(source -> pairedSources.add(source.uuid()));
         for (PrefabInstanceRecord.Modification modification : PrefabWriter.recordOf(old.handle).modified()) {
+            if (already.modified().contains(modification)) {
+                continue;
+            }
             UUID target = modification.target();
             boolean onAPair = pairedSources.contains(target);
             if (onAPair && modification.component() != null) {
                 ESObject ours = old.liveOf(target);
                 ESComponent mine = ours == null ? null : Occurrence.component(ours, modification.component());
                 ESObject theirs = ours == null ? null : live.get(ours);
-                onAPair = mine != null && theirs != null;
-                if (onAPair) {
-                    Map<UUID, UUID> byId = componentIds.getOrDefault(ours.uuid(), Map.of());
-                    onAPair = byId.containsKey(mine.id());
-                }
+                onAPair = mine != null && theirs != null
+                        && componentIds.getOrDefault(ours.uuid(), Map.of()).containsKey(mine.id());
             }
             if (!onAPair) {
                 handle.addUnused(modification);
@@ -274,6 +357,7 @@ final class PrefabConversion {
             ESObject parent = theirs != null ? theirs : placed;
             top.setParent(null, false);
             parent.addChild(top);
+            carriedObjects.add(top);
         }
     }
 
@@ -361,19 +445,38 @@ final class PrefabConversion {
                         + "components are not kept");
                 continue;
             }
-            ESComponent copy = ESObject.readComponent(ESObject.writeComponent(mine), theirs.uuid(), 0);
-            theirs.addComponent(copy);
-            if (copy.owner() != theirs) {
-                notKept.add(pathOf(ours) + ": " + mine.type() + " — the prefab's object cannot take another of its kind");
+            CompoundTag envelope = ESObject.writeComponent(mine);
+            if (Occurrence.component(theirs, mine.id()) != null) {
+                // a component id is only unique on its object, and the prefab's already has this one: the
+                // added one answers to another, and references to it follow
+                UUID fresh = UUID.randomUUID();
+                envelope.putString("id", fresh.toString());
+                componentIds.computeIfAbsent(ours.uuid(), key -> new HashMap<>()).put(mine.id(), fresh);
+            }
+            ESComponent copy = ESObject.readComponent(envelope, theirs.uuid(), 0);
+            String refusal = theirs.addRefusalReason(copy);
+            if (refusal != null) {
+                notKept.add(pathOf(ours) + ": " + mine.type() + " — the prefab's object cannot take it: " + refusal);
                 continue;
             }
+            theirs.addComponent(copy);
             theirs.setComponentIndex(copy, anchor == null ? 0 : theirs.components().indexOf(anchor) + 1);
             anchor = copy;
+            carriedComponents.add(copy);
             addedComponents.add(pathOf(ours) + ": " + mine.type());
         }
         if (checkOrder && !inOrder) {
             orderNotKept.add(pathOf(ours) + " (components)");
         }
+    }
+
+    private boolean isCarried(ESComponent component) {
+        for (ESComponent carried : carriedComponents) {
+            if (carried == component) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void checkChildOrder(ESObject ours, Map<ESObject, ESObject> pairs) {
@@ -389,6 +492,21 @@ final class PrefabConversion {
                 return;
             }
             last = its.siblingIndex();
+        }
+    }
+
+    /**
+     * An object found under another parent than the one the prefab has it under — only matching by
+     * name finds one — is where the prefab has it now: an occurrence cannot move its prefab's objects.
+     */
+    private void checkPlace(ESObject ours, ESObject theirs, Map<ESObject, ESObject> pairs) {
+        if (ours == from || ours.parent() == null) {
+            return;
+        }
+        ESObject parentThere = pairs.get(ours.parent());
+        if (parentThere != theirs.parent()) {
+            orderNotKept.add(pathOf(ours) + " — the prefab has it under '"
+                    + (theirs.parent() == null ? "?" : theirs.parent().name()) + "', so that is where it is");
         }
     }
 
@@ -433,6 +551,7 @@ final class PrefabConversion {
                 theirs.addChild(child);
                 child.setSiblingIndex(anchor == null ? 0 : anchor.siblingIndex() + 1);
                 anchor = child;
+                carriedObjects.add(child);
             }
         }
     }
@@ -447,12 +566,18 @@ final class PrefabConversion {
     }
 
     /**
-     * Every reference to one of the tree's objects re-pointed at its pair — in the new occurrence,
-     * and in the rest of the document around the tree — and the occurrence put where the tree was.
+     * Every reference to one of the tree's objects re-pointed at its pair — in what the new occurrence
+     * took from the tree, and in the rest of the document around the tree — and the occurrence put
+     * where the tree was.
      */
     private ConversionResult finish(ESObject original, boolean log) {
-        placed.forEachInSubtree(object -> repoint(object, null));
-        Map<ESComponent, CompoundTag> repointed = new IdentityHashMap<>();
+        if (repointEverything) {
+            placed.forEachInSubtree(object -> repoint(object.components(), null));
+        } else {
+            repoint(carriedComponents, null);
+            carriedObjects.forEach(top -> top.forEachInSubtree(object -> repoint(object.components(), null)));
+        }
+        List<ConversionResult.Repointed> repointed = new ArrayList<>();
         ESObject document = original;
         while (document.parent() != null) {
             document = document.parent();
@@ -460,7 +585,7 @@ final class PrefabConversion {
         if (document != original) {
             document.forEachInSubtree(object -> {
                 if (object != original && !object.isDescendantOf(original)) {
-                    repoint(object, repointed);
+                    repoint(object.components(), repointed);
                 }
             });
             ESObject parent = original.parent();
@@ -482,20 +607,20 @@ final class PrefabConversion {
                     + " · " + modification.change().describePath());
         }
         ConversionReport report = new ConversionReport(prefab, paired, overridden.size(), overridden, added, removed,
-                addedComponents, removedComponents, ambiguous, orderNotKept, notKept);
+                addedComponents, removedComponents, appeared, ambiguous, orderNotKept, notKept);
         if (log) {
             EntityStudio.LOGGER.info("[es] '{}' is {}", original.name(), report.describe());
         }
-        return new ConversionResult(placed, null, report, repointed);
+        return new ConversionResult(placed, null, report, List.copyOf(repointed));
     }
 
-    private void repoint(ESObject object, @Nullable Map<ESComponent, CompoundTag> before) {
-        for (ESComponent component : object.components()) {
+    private void repoint(List<ESComponent> components, @Nullable List<ConversionResult.Repointed> before) {
+        for (ESComponent component : List.copyOf(components)) {
             CompoundTag data = component.serialize();
             CompoundTag remapped = ESReferences.remap(data, ids, componentIds);
             if (!remapped.equals(data)) {
-                if (before != null) {
-                    before.put(component, data);
+                if (before != null && component.owner() != null) {
+                    before.add(new ConversionResult.Repointed(component.owner(), component.id(), data, remapped));
                 }
                 component.deserialize(remapped);
             }

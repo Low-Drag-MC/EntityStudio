@@ -62,6 +62,8 @@ public class InspectorComponentScenario implements UIScenario {
     /** What {@link #PRODUCER} brings along. */
     private static final String COMPANION = "input_context";
     /** The live speed row, its raw text and the override before typing — see the loop that types into it. */
+    private static final String REMOVED_ID = "es.inspector.removed_id";
+    private static final String ADDED_IDS = "es.inspector.added_ids";
     private static final String SPEED_ROW = "es.inspector.speed_row";
     private static final String SPEED_TEXT = "es.inspector.speed_text";
     private static final String SPEED_OVERRIDE = "es.inspector.speed_override";
@@ -211,6 +213,7 @@ public class InspectorComponentScenario implements UIScenario {
 
         // ---- the ... menu removes, and that is undoable too ----
         s.group("the ... menu is where remove lives now", g -> {
+            g.step("remember the component's id", ctx -> ctx.put(REMOVED_ID, component(ctx, PRESENT).id()));
             EsUiTest.clickPoint(g, "open the component menu",
                     EsUiTest.at("#es_component_menu_" + PRESENT));
             g.settleMs(300).awaitElement("#es_menu_remove_component");
@@ -226,6 +229,9 @@ public class InspectorComponentScenario implements UIScenario {
                 // ⚠️ a fresh instance carrying the recorded NBT, not the one that was removed —
                 // removing ends a component, so undo cannot hand the same object back
                 .check("undo brought it back", ctx -> find(ctx, PRESENT) != null)
+                // ⚠️ under its own id: a reference to it, and a nested prefab's record, name it by that —
+                // brought back under a new one, it was another component to both
+                .check("as itself, by its id", ctx -> component(ctx, PRESENT).id().equals(ctx.get(REMOVED_ID)))
                 // ⚠️ the middle, on purpose: putting it back at the end would look identical if the
                 // component under test happened to be the last one
                 .check("in the middle, where it was taken from", ctx -> {
@@ -261,6 +267,8 @@ public class InspectorComponentScenario implements UIScenario {
                             ctx.log("context ref = '" + context.contextRef() + "'");
                             return !context.contextRef().isEmpty();
                         })
+                .step("remember their ids", ctx -> ctx.put(ADDED_IDS,
+                        List.of(component(ctx, PRODUCER).id(), component(ctx, COMPANION).id())))
                 // one click, one undo: a companion that survived would be a row the author never
                 // added and cannot explain
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
@@ -270,7 +278,9 @@ public class InspectorComponentScenario implements UIScenario {
                 .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
                 .settleMs(400)
                 .check("and redo brings back both", ctx ->
-                        find(ctx, PRODUCER) != null && find(ctx, COMPANION) != null);
+                        find(ctx, PRODUCER) != null && find(ctx, COMPANION) != null)
+                .check("the very ones, by their ids", ctx -> ctx.get(ADDED_IDS).equals(
+                        List.of(component(ctx, PRODUCER).id(), component(ctx, COMPANION).id())));
         });
 
         // ⚠️⚠️⚠️ <b>The rows describe ANOTHER document, and an author edits that one somewhere

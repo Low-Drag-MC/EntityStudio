@@ -15,13 +15,14 @@ package com.lowdragmc.entitystudio.runtime.prefab.nesting;
  *                                            The top's position, rotation and scale are its own either way
  * @param changeRootNameToAssetName           the top takes the prefab's root's name
  * @param logInfo                             the report is written to the log as well
- * @param prefabObjectsNotMatchedBecomesOverride <b>ours, not Unity's</b>: an object or component of the
- *                                            prefab's that the tree does not have is left out, as a
- *                                            removal; otherwise it appears. Unity has no such setting —
- *                                            its conversion always lets them appear — so a tree converted
- *                                            there can gain what its author took out. This is what makes a
- *                                            prefab that was a copy of a model read back the same once it
- *                                            is a variant of it
+ * @param prefabObjectsNotMatchedBecomesOverride <b>ours, not Unity's</b>, and off in every preset here:
+ *                                            an object or component of the prefab's that the tree does not
+ *                                            have is left out, as a removal; otherwise it appears. Unity
+ *                                            has no such setting — its conversion always lets them appear —
+ *                                            so a tree converted there can gain what its author took out.
+ *                                            Turning it on is what makes a prefab that was a copy of a model
+ *                                            read back the same once it is a variant of it, which is what
+ *                                            the tool that does that turns it on for
  */
 public record ConvertToPrefabInstanceSettings(ObjectMatchMode objectMatchMode,
                                               boolean componentsNotMatchedBecomesOverride,
@@ -41,12 +42,11 @@ public record ConvertToPrefabInstanceSettings(ObjectMatchMode objectMatchMode,
 
     /**
      * Unity's "Reconnect Prefab…" ({@code GetConvertToPrefabInstanceSettingsForUI(true)}): everything the
-     * tree says is kept — differing values as overrides, what the prefab lacks as added — and, ours,
-     * what the tree lacks as removed. How a prefab that was a copy of a model becomes a variant of it
-     * without changing.
+     * tree says is kept — differing values as overrides, what the prefab lacks as added. What the tree
+     * lacks appears, as it does there.
      */
     public static final ConvertToPrefabInstanceSettings RECONNECT =
-            new ConvertToPrefabInstanceSettings(ObjectMatchMode.BY_HIERARCHY, true, true, true, true, false, true);
+            new ConvertToPrefabInstanceSettings(ObjectMatchMode.BY_HIERARCHY, true, true, true, true, false, false);
 
     public ConvertToPrefabInstanceSettings withObjectMatchMode(ObjectMatchMode mode) {
         return new ConvertToPrefabInstanceSettings(mode, componentsNotMatchedBecomesOverride, objectsNotMatchedBecomesOverride,
@@ -61,5 +61,10 @@ public record ConvertToPrefabInstanceSettings(ObjectMatchMode objectMatchMode,
     public ConvertToPrefabInstanceSettings withLogInfo(boolean log) {
         return new ConvertToPrefabInstanceSettings(objectMatchMode, componentsNotMatchedBecomesOverride, objectsNotMatchedBecomesOverride,
                 recordPropertyOverridesOfMatches, changeRootNameToAssetName, log, prefabObjectsNotMatchedBecomesOverride);
+    }
+
+    public ConvertToPrefabInstanceSettings withPrefabObjectsNotMatchedBecomesOverride(boolean leaveOut) {
+        return new ConvertToPrefabInstanceSettings(objectMatchMode, componentsNotMatchedBecomesOverride, objectsNotMatchedBecomesOverride,
+                recordPropertyOverridesOfMatches, changeRootNameToAssetName, logInfo, leaveOut);
     }
 }

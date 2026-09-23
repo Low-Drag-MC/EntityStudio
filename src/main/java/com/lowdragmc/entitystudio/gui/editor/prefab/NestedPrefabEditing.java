@@ -421,11 +421,17 @@ public final class NestedPrefabEditing {
     /**
      * Replace… (Unity's defaults) or Reconnect Prefab… on an object of the document's own: it, as an
      * occurrence of {@code prefab} — the prefab's values and nothing it lacks, or everything the object
-     * says kept as overrides.
+     * says kept as overrides. Refused on the document's root, as Unity refuses it in Prefab Mode: the
+     * prefab would become a variant whose every object answers to a new id, and each occurrence of it
+     * elsewhere would lose what it overrides — where it stands first of all.
      */
     public void convert(ESObject plain, ResourceLocation prefab, ConvertToPrefabInstanceSettings settings) {
         PrefabUtility.Library library = library();
         if (library == null || refusedAsCycle(prefab, library)) {
+            return;
+        }
+        if (plain == editor.prefabRoot()) {
+            tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.prefab.convert.root_refused"));
             return;
         }
         conversion(plain, PrefabUtility.convertToPrefabInstance(plain, prefab, settings, library),
@@ -443,25 +449,34 @@ public final class NestedPrefabEditing {
         if (placed == null || placed == original) {
             return;   // the same prefab: nothing changed
         }
-        if (original == editor.prefabRoot()) {
-            editor.swapDocumentRoot(placed);
-        }
-        Map<ESComponent, CompoundTag> before = result.repointed();
-        Map<ESComponent, CompoundTag> after = new IdentityHashMap<>();
-        before.keySet().forEach(component -> after.put(component, component.serialize()));
+        // never the document's root: converting it is refused here, and replacing it is refused by the
+        // replacement itself (a variant's base is not replaced from inside it)
+        List<ConversionResult.Repointed> repointed = result.repointed();
         Map<ESObject, ESObject> replaced = Map.of(original, placed);
         EditAction swaps = swaps(replaced);
         push(nameKey, EditAction.of(
                 () -> {
                     swaps.execute();
-                    after.forEach(ESComponent::deserialize);
+                    repointed.forEach(one -> restore(one, one.after()));
                 },
                 () -> {
                     swaps.undo();
-                    before.forEach(ESComponent::deserialize);
+                    repointed.forEach(one -> restore(one, one.before()));
                 }), false);
         afterSwap(replaced);
         InspectorRefresh.request();
+    }
+
+    /**
+     * A re-pointed component's data put back — into whichever component answers to its id on its object
+     * now: undoing an edit in between (a removed component brought back) may have put another instance
+     * in its place.
+     */
+    private static void restore(ConversionResult.Repointed repointed, CompoundTag data) {
+        ESComponent live = componentWithId(repointed.owner(), repointed.component());
+        if (live != null) {
+            live.deserialize(data.copy());
+        }
     }
 
     /** Refused, with Unity's reason, when {@code prefab} would make the document contain itself. */
@@ -500,6 +515,14 @@ public final class NestedPrefabEditing {
         }
         modelOpener.accept(file);
         return true;
+    }
+
+    /** Open Model, and the author told when there is no model file to open. */
+    public void openModelOf(ResourceLocation modelPrefab) {
+        if (!openModel(modelPrefab)) {
+            tell("entitystudio.prefab.open_model", Component.translatable("entitystudio.prefab.open_model.missing",
+                    modelPrefab.toString()));
+        }
     }
 
     private static final java.util.function.Consumer<java.io.File> SYSTEM_OPENER =
@@ -662,7 +685,8 @@ public final class NestedPrefabEditing {
 
     /**
      * What was on show about a swapped-out subtree is found again in the one swapped in, by id: the
-     * selection, and the session's eye toggles (which are kept by object, not by id).
+     * selection, and the session's eye toggles (which are kept by object, not by id) — moved, not
+     * copied, so the subtree kept for an undo neither holds on to them nor brings back stale ones.
      */
     private void afterSwap(Map<ESObject, ESObject> outToIn) {
         ESObject selected = editor.selectedObject();
@@ -677,6 +701,7 @@ public final class NestedPrefabEditing {
                     }
                 }
             });
+            EditorVisibility.forget(out);
             if (selected != null && (selected == out || selected.isDescendantOf(out))) {
                 ESObject now = in.findByUuid(selected.uuid());
                 select(now != null ? now : in);

@@ -18,17 +18,19 @@ import java.util.List;
  * @param removed           objects of the prefab the tree did not have, left out by the occurrence now
  * @param addedComponents   {@code path: kind} of each component the prefab's object does not have
  * @param removedComponents {@code path: kind} of each component of the prefab's the object did not have
+ * @param appeared          objects and {@code path: kind} components of the prefab's the tree did not have,
+ *                          there now because the settings do not leave them out — as Unity's Reconnect does
  * @param ambiguous         names more than one sibling carries, on one side or both — paired in order,
  *                          which is right unless those very siblings were reordered
  * @param orderNotKept      objects whose children or components were in an order other than the
- *                          prefab's; an occurrence cannot reorder its prefab's things, so the prefab's
- *                          order is what it has
+ *                          prefab's, or under another parent; an occurrence cannot reorder or move its
+ *                          prefab's things, so the prefab's order and place is what it has
  * @param notKept           what could not be carried over, and why — an override of something the new
- *                          prefab does not have
+ *                          prefab does not have, a value of the tree's the settings take the prefab's for
  */
 public record ConversionReport(ResourceLocation prefab, int paired, int overrides, List<String> overridden,
                                List<String> added, List<String> removed,
-                               List<String> addedComponents, List<String> removedComponents,
+                               List<String> addedComponents, List<String> removedComponents, List<String> appeared,
                                List<String> ambiguous, List<String> orderNotKept, List<String> notKept) {
 
     public ConversionReport {
@@ -37,15 +39,16 @@ public record ConversionReport(ResourceLocation prefab, int paired, int override
         removed = List.copyOf(removed);
         addedComponents = List.copyOf(addedComponents);
         removedComponents = List.copyOf(removedComponents);
+        appeared = List.copyOf(appeared);
         ambiguous = List.copyOf(ambiguous);
         orderNotKept = List.copyOf(orderNotKept);
         notKept = List.copyOf(notKept);
     }
 
-    /** Whether everything was found where the prefab has it: nothing added, left out, guessed at or lost. */
+    /** Whether everything was found where the prefab has it: nothing added, left out, new, guessed at or lost. */
     public boolean isExact() {
         return added.isEmpty() && removed.isEmpty() && addedComponents.isEmpty() && removedComponents.isEmpty()
-                && ambiguous.isEmpty() && orderNotKept.isEmpty() && notKept.isEmpty();
+                && appeared.isEmpty() && ambiguous.isEmpty() && orderNotKept.isEmpty() && notKept.isEmpty();
     }
 
     /** The report as lines of text, one heading per kind of finding that has any. */
@@ -58,6 +61,7 @@ public record ConversionReport(ResourceLocation prefab, int paired, int override
         section(out, "left out (the prefab has them, the tree did not)", removed);
         section(out, "components added", addedComponents);
         section(out, "components left out", removedComponents);
+        section(out, "the prefab's, which the tree did not have — there now", appeared);
         section(out, "names more than one sibling has — paired in order", ambiguous);
         section(out, "order the prefab's cannot express — the prefab's is kept", orderNotKept);
         section(out, "not carried over", notKept);

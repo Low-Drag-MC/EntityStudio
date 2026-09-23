@@ -90,7 +90,11 @@ public record PrefabFile(File file) {
 
     /** Whether an import wrote this file and nobody has saved it since. See {@link #GENERATED_KEY}. */
     public boolean isGenerated() {
-        CompoundTag tag = readQuietly();
+        return isGenerated(readQuietly());
+    }
+
+    /** Whether a saved prefab's tag is an import's output that nobody has saved since. */
+    public static boolean isGenerated(@Nullable CompoundTag tag) {
         return tag != null && tag.getBoolean(GENERATED_KEY);
     }
 

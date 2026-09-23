@@ -34,17 +34,20 @@ public final class ImportedIds {
      */
     public static ESObject assign(ESObject tree, String source) {
         Map<ESObject, UUID> objects = new IdentityHashMap<>();
-        name(tree, "import|" + source + "|", objects);
+        name(tree, "import|" + segment(source), objects);
         Map<UUID, UUID> remap = new HashMap<>();
+        // per object, as a reference to a component names it: a component id is only unique on its object
+        Map<UUID, Map<UUID, UUID>> componentRemap = new HashMap<>();
         Map<ESComponent, UUID> components = new IdentityHashMap<>();
         objects.forEach((object, id) -> {
             remap.put(object.uuid(), id);
+            Map<UUID, UUID> own = componentRemap.computeIfAbsent(object.uuid(), key -> new HashMap<>());
             Map<String, Integer> seen = new HashMap<>();
             for (ESComponent component : object.components()) {
                 int index = seen.merge(component.type(), 1, Integer::sum) - 1;
-                UUID componentId = nameUuid(id + "|" + component.type() + "|" + index);
+                UUID componentId = nameUuid(id + "|" + segment(component.type()) + "#" + index);
                 components.put(component, componentId);
-                remap.put(component.id(), componentId);
+                own.put(component.id(), componentId);
             }
         });
         ESObject copy = tree.copy(new ESObject.CopyPlan() {
@@ -55,7 +58,7 @@ public final class ImportedIds {
 
             @Override
             public CompoundTag componentData(ESObject original, ESComponent component, CompoundTag data) {
-                return ESReferences.remap(data, remap);
+                return ESReferences.remap(data, remap, componentRemap);
             }
 
             @Override
@@ -75,8 +78,16 @@ public final class ImportedIds {
         List<ESObject> children = object.childObjects();
         for (ESObject child : children) {
             int index = seen.merge(child.name(), 1, Integer::sum) - 1;
-            name(child, path + "/" + child.name() + "#" + index, into);
+            name(child, path + "/" + segment(child.name()) + "#" + index, into);
         }
+    }
+
+    /**
+     * A name as one step of a path, told apart from any other path whatever it holds: a bone called
+     * {@code a#0/b} is not {@code b} under {@code a}.
+     */
+    private static String segment(String name) {
+        return name.length() + ":" + name;
     }
 
     private static UUID nameUuid(String text) {

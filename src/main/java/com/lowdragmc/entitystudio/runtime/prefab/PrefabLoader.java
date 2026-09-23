@@ -150,6 +150,16 @@ public final class PrefabLoader {
             return written;
         }
 
+        @Override
+        public java.util.Collection<ResourceLocation> list() {
+            return PrefabLoader.list();
+        }
+
+        @Override
+        public boolean exists(ResourceLocation id) {
+            return fileFor(id).isFile();
+        }
+
         /** Drops everything. For a server shutting down, so one world does not feed the next. */
         public void clear() {
             templates.clear();

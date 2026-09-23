@@ -229,10 +229,11 @@ final class ApplyTarget {
         CompoundTag envelope = ESObject.writeComponent(component);
         envelope.put("data", data);
         ESComponent copy = ESObject.readComponent(envelope, target.uuid(), 0);
-        target.addComponent(copy);
-        if (copy.owner() != target) {
-            return refuse("'" + target.name() + "' in " + prefab + " already has a '" + component.type() + "'");
+        String refusal = target.addRefusalReason(copy);
+        if (refusal != null) {
+            return refuse("'" + target.name() + "' in " + prefab + " cannot take '" + component.type() + "': " + refusal);
         }
+        target.addComponent(copy);
         // after the nearest component before it that the target has too
         List<ESComponent> components = live.components();
         int index = 0;
@@ -267,6 +268,20 @@ final class ApplyTarget {
         ESObject target = parent == null ? null : counterpart(parent);
         if (target == null) {
             return refuse("'" + added.name() + "' does not hang off an object of " + prefab);
+        }
+        // a nested prefab in it that holds the target would make the target hold itself
+        List<ResourceLocation> held = new ArrayList<>();
+        added.forEachInSubtree(object -> {
+            PrefabLink link = object.prefabLink();
+            if (link != null && link.isRootOf(object)) {
+                held.add(link.instance().prefab());
+            }
+        });
+        for (ResourceLocation inside : held) {
+            if (PrefabUtility.wouldNest(prefab, inside, library)) {
+                return refuse("'" + added.name() + "' holds " + inside + ", which is or holds " + prefab
+                        + " — it would contain itself");
+            }
         }
         Tag entry = toTarget(new PrefabWriter().write(added));
         if (!(entry instanceof CompoundTag saved)) {
