@@ -186,7 +186,9 @@ MUTATIONS = [
      "a shorter list is not truncated",
      NESTING + "NbtPatch.java",
      "            while (list.size() > size) {",
-     "            while (false) {"),
+     # not `while (false)`: javac rejects the body as unreachable, and a mutation that does not
+     # compile kills nothing
+     "            while (list.size() > size && size < 0) {"),
 
     ("*NbtPatchTest*",
      "a removed key is not recorded",
@@ -351,6 +353,12 @@ GAMETEST_MUTATIONS = [
      NESTING + "PrefabTemplates.java",
      "        if (into != null) {\n            into.putAll(stamps);",
      "        if (into != null) {\n            into.hashCode();"),
+
+    # ---- P2: the composition, on a tree that still has its links (an editor document's) ----
+    ("the search up stops at the top of a nested prefab again, so a nested model's graph reads no mover",
+     PREFAB + "ESObject.java",
+     "        for (ESObject object = this; object != null; object = object.parent) {",
+     "        for (ESObject object = this; object != null; object = object.prefabLink() != null && object.prefabLink().isRootOf(object) ? null : object.parent) {"),
 
     # ⚠️ No entry for the Animation Blueprint override bug (ReferenceVariableGameTest
     # .anObjectOverrideReachesTheGraphOfEveryInstance): it needs "new ids AND a component that does

@@ -225,4 +225,36 @@ public final class VanillaHitGameTest {
                 !VanillaHits.anyColliderWithinReach(player, target, 1.0));
         helper.succeed();
     }
+
+    /**
+     * <b>A volume inside a nested prefab is within reach too</b> (doc 42 §7.1) — a dragon whose wing
+     * is a prefab of its own. The reach check gathers the body's colliders by walking its trees, and
+     * that walk used to stop at a nested prefab: the wing was in the level and took arrows, and a
+     * player standing at it could not strike it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aVolumeInsideANestedPrefabIsWithinReachToo(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        CollisionChannels.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig target = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        ColliderGameTest.mountedInANestedPrefab(helper, target, c -> {
+            c.shape().radius = 0.6f;
+            c.offset().set(0f, 6f, 0f);   // out of reach of the body, as in the scene above
+        });
+        ESGameTestHelpers.tick(target);
+        ESGameTestHelpers.tick(target);
+        var player = helper.makeMockServerPlayerInLevel();
+        player.setPos(target.getX() + 1.0, target.getY() + 6.0, target.getZ());
+
+        assertTrue(helper, "vanilla's own check fails from here — the body is six blocks below",
+                !player.canInteractWithEntity(target.getBoundingBox(), 1.0));
+        assertTrue(helper, "but the nested volume is within reach",
+                VanillaHits.anyColliderWithinReach(player, target, 1.0));
+        helper.succeed();
+    }
 }

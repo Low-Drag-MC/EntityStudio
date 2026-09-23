@@ -7,8 +7,10 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.entitystudio.runtime.script.EsMorphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -20,6 +22,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Matrix4f;
@@ -156,6 +159,39 @@ public final class MorphNodesGameTest {
         assertEq(helper, "the shape no curve names stayed at zero",
                 0f, renderer.morphWeight(OTHER_SHAPE), 1e-4f);
         assertTrue(helper, "and nothing claims to be driving it", !renderer.isCurveDriven(OTHER_SHAPE));
+        helper.succeed();
+    }
+
+    /**
+     * <b>A curve drives a face nested in the prefab</b> (doc 42 §7.1): the blueprint on the
+     * character, the face a nested model — the composition nesting is for. The blueprint hands its
+     * curves to the renderers under it, and the search that finds them used to stop at the top of a
+     * nested prefab, which left a nested face that no curve could ever move.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCurveDrivesAFaceNestedInThePrefab(GameTestHelper helper) {
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        ESObject face = new ESObject("face");
+        var authored = new SkinnedMeshRendererComponent();
+        authored.setMeshName(MESH_REF);
+        face.addComponent(authored);
+        var blueprint = giveBlueprint(pig, clipBlueprint("a"),
+                meshLibrary(ref -> clipWithCurve(), ref -> faceMesh()),
+                root -> PrefabUtility.instantiatePrefab(root,
+                        ResourceLocation.fromNamespaceAndPath("estest", "morph_face"), ref -> face));
+        ESObject nested = blueprint.owner().findByName("face");
+        assertTrue(helper, "the face was placed in the prefab, beneath the blueprint", nested != null);
+        MeshRendererBase renderer = nested.getComponent(SkinnedMeshRendererComponent.class);
+
+        // a sixtieth of a second a frame, so twenty of them are a third of the way up the ramp
+        for (int i = 0; i < 20; i++) {
+            frameThenTick(pig);
+        }
+
+        assertTrue(helper, "the blueprint's curve is driving the nested face", renderer.isCurveDriven(SHAPE));
+        assertTrue(helper, "and has moved it: " + renderer.morphWeight(SHAPE), renderer.morphWeight(SHAPE) > 0.2f);
         helper.succeed();
     }
 

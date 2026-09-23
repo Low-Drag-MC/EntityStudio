@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import net.minecraft.core.BlockPos;
@@ -23,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.movement.IMovementTarget;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
@@ -258,6 +260,26 @@ public final class MovementNodesGameTest {
         ESObject child = new ESObject();
         child.setParent(root, false);
         assertEq(helper, "a mover above the graph counts", 2.5f, runOnTree(helper, child), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>And past the top of a nested prefab</b> (doc 42 §7.1): a graph inside a nested model reads
+     * the mover of the character the model is nested in — the composition nesting is for, a
+     * character that owns the mover with its model nested inside. The search used to stop at the
+     * model's top, and the graph read nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGraphInANestedModelFindsTheCharactersMover(GameTestHelper helper) {
+        ESObject character = new ESObject("character");
+        character.addComponent(moverAt(3.5f));
+        ESObject model = PrefabUtility.instantiatePrefab(character,
+                ResourceLocation.fromNamespaceAndPath("estest", "movement_nested_model"),
+                ref -> new ESObject("model"));
+        assertTrue(helper, "the model was placed as a nested prefab",
+                model != null && PrefabUtility.isPartOfPrefabInstance(model));
+        assertEq(helper, "a graph inside it reads the character's mover", 3.5f, runOnTree(helper, model), EPS);
         helper.succeed();
     }
 

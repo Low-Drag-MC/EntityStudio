@@ -12,9 +12,11 @@ import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -64,6 +66,21 @@ public final class ColliderGameTest {
      */
     static ColliderComponent mounted(GameTestHelper helper, Pig pig,
                                      Consumer<ColliderComponent> setup) {
+        return mounted(helper, pig, setup, false);
+    }
+
+    /**
+     * The same collider, in a prefab of its own nested in the body — a dragon whose wing is a
+     * prefab — placed the way reading a prefab places one (doc 42 §4), so anything that gathers the
+     * body's colliders by walking its tree has to go into the nested one to find it.
+     */
+    static ColliderComponent mountedInANestedPrefab(GameTestHelper helper, Pig pig,
+                                                    Consumer<ColliderComponent> setup) {
+        return mounted(helper, pig, setup, true);
+    }
+
+    private static ColliderComponent mounted(GameTestHelper helper, Pig pig,
+                                             Consumer<ColliderComponent> setup, boolean nested) {
         var tree = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("body");
             ESObject carrier = new ESObject("HurtBox");
@@ -73,7 +90,14 @@ public final class ColliderGameTest {
             collider.offset().set(0f, 1f, 0f);
             setup.accept(collider);
             carrier.addComponent(collider);
-            root.addChild(carrier);
+            if (nested) {
+                ESObject part = new ESObject("part");
+                part.addChild(carrier);
+                PrefabUtility.instantiatePrefab(root,
+                        ResourceLocation.fromNamespaceAndPath("estest", "collider_part"), ref -> part);
+            } else {
+                root.addChild(carrier);
+            }
             return root;
         });
         assertTrue(helper, "the tree built", tree != null);
