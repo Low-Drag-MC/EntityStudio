@@ -166,6 +166,32 @@ class ImpactRecorderTest {
                 "the lesser bump does not overwrite the one that mattered");
     }
 
+    /**
+     * ⭐ A body standing on the +x wall (doc 43): its floor is along its up, so what the wall it stands
+     * on stops is the along-up part — not news, as a floor is not — and what stops it across its up
+     * is reported with the normal as the world sees it.
+     */
+    @Test
+    void aBodyOnAWallMeasuresItsFloorAlongItsUp() {
+        Vector3f up = new Vector3f(1f, 0f, 0f);
+        ImpactRecorder recorder = new ImpactRecorder();
+        // pressed into its floor (along -x) and walking along +z into something: both stopped
+        MoveExecutor stopped = recorder.begin(allowing(new Vector3f(), true, true), state(), DT, true);
+        stopped.sweep(new Vector3f(-0.08f, 0f, 0.2f), up, new MoveExecutor.SweepResult());
+
+        assertTrue(recorder.hasImpact());
+        MovementImpact impact = recorder.impact();
+        assertEquals(-1f, impact.normal().z, 1e-4f, "the face that stopped it points back along -z");
+        assertEquals(0f, impact.normal().x, 1e-4f, "and its floor does not tilt it off the wall");
+        assertEquals(0.2f / DT, impact.lostSpeed(), 1e-3f, "nor count toward what it cost");
+        assertEquals(0.2f, impact.attempted().z, 1e-6f, "what was asked, in the world");
+
+        // and standing on it, only pressed in, is nothing
+        recorder.begin(allowing(new Vector3f(), false, true), state(), DT, true)
+                .sweep(new Vector3f(-0.08f, 0f, 0f), up, new MoveExecutor.SweepResult());
+        assertFalse(recorder.hasImpact(), "the wall it stands on is not news");
+    }
+
     /** Re-arming forgets the last tick, or a body would go on reporting a wall it has left. */
     @Test
     void beginForgetsTheTickBefore() {

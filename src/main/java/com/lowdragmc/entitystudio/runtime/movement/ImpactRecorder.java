@@ -105,10 +105,44 @@ public final class ImpactRecorder implements MoveExecutor {
             return;
         }
         delegate.sweep(delta, out);
-        if (!out.horizontalCollision && !out.verticalCollision) {
+        record(delta, out.moved, out);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Recorded in the body's frame (doc 43): its floor is along its up, so "the vertical loss of a
+     * body that was already standing" is the loss along that up. What a script is handed is turned
+     * back into the world.
+     */
+    @Override
+    public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
+        if (delegate == null) {
+            out.reset();
             return;
         }
-        lost.set(delta).sub(out.moved);
+        delegate.sweep(delta, up, out);
+        if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {
+            record(delta, out.moved, out);
+            return;
+        }
+        Vector3f localDelta = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
+                new Vector3f(delta));
+        Vector3f localMoved = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
+                new Vector3f(out.moved));
+        if (record(localDelta, localMoved, out)) {
+            com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, normal);
+            attempted.set(delta);
+            achieved.set(out.moved);
+        }
+    }
+
+    /** @return whether this sweep is the tick's worst impact so far, and was kept */
+    private boolean record(Vector3f delta, Vector3f moved, SweepResult out) {
+        if (!out.horizontalCollision && !out.verticalCollision) {
+            return false;
+        }
+        lost.set(delta).sub(moved);
         // ⚠️ The vertical loss of a body that was already standing is gravity meeting the floor,
         // which happens every tick and is not an event. Dropped before the speed is measured, so a
         // standing body pressed against a wall still reports the wall.
@@ -118,25 +152,26 @@ public final class ImpactRecorder implements MoveExecutor {
         }
         float speed = lost.length() / dt;
         if (speed < MIN_LOST_SPEED || speed <= lostSpeed) {
-            return;   // nothing worth saying, or a lesser bump than one already recorded this tick
+            return false;   // nothing worth saying, or a lesser bump than one already recorded this tick
         }
         hit = true;
         lostSpeed = speed;
         landing = !grounded && out.verticalCollision && delta.y < 0f;
         modeId = state == null ? "" : state.modeId;
         attempted.set(delta);
-        achieved.set(out.moved);
+        achieved.set(moved);
         // ⚠️ The vertical axis is left out for a grounded body for the same reason its loss was:
         // otherwise every wall a walking body touches would report a normal tilted upwards by the
         // floor it is standing on.
-        normal.set(pushBack(delta.x, out.moved.x),
-                grounded ? 0f : pushBack(delta.y, out.moved.y),
-                pushBack(delta.z, out.moved.z));
+        normal.set(pushBack(delta.x, moved.x),
+                grounded ? 0f : pushBack(delta.y, moved.y),
+                pushBack(delta.z, moved.z));
         if (normal.lengthSquared() > 1e-8f) {
             normal.normalize();
         } else {
             normal.set(0f, 1f, 0f);   // flagged but axis-less: the least wrong answer is "upward"
         }
+        return true;
     }
 
     /** −1, +1 or 0: which way the face that stopped {@code asked} is pointing. */

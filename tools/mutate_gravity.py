@@ -187,8 +187,8 @@ MUTATIONS = [
     (TESTS,
      "the sweep takes the body's frame for the world",
      SOLVER,
-     "            inner.sweep(MovementUtils.localToWorld(up, world.set(delta)), out);",
-     "            inner.sweep(world.set(delta), out);"),
+     "            inner.sweep(MovementUtils.localToWorld(up, world.set(delta)), up, out);",
+     "            inner.sweep(world.set(delta), up, out);"),
 
     (TESTS,
      "what moved is left in the world",

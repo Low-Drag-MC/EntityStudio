@@ -89,6 +89,30 @@ public abstract class LocalPlayerMixin {
     }
 
     /**
+     * <b>A turned body is not nudged out of blocks by vanilla's upright rule</b> (doc 43, R9.4).
+     *
+     * <p>{@code LocalPlayer.aiStep} pushes a player whose feet are inside a block toward the nearest
+     * open side — measured at the feet, round the world's up, from the corners of an upright box. A
+     * body standing on a wall has its feet against the wall's face and its width across the wall, so
+     * one of those corners is always in the wall: every tick it was shoved off, on this client only,
+     * and the server — which does no such thing — corrected it back. Measured: six corrections
+     * in a second of walking along a wall, and a body that kept falling off it. The turned sweep
+     * resolves its own overlaps ({@code OrientedMover}), as Unreal's does.
+     */
+    @WrapOperation(method = "aiStep",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/player/LocalPlayer;moveTowardsClosestSpace(DD)V"))
+    private void entitystudio$notNudgedWhenTurned(LocalPlayer self, double x, double z,
+                                                  Operation<Void> original) {
+        var frame = com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(self).esBodyFrame();
+        if (frame != null && !com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(
+                frame.upDirection(new org.joml.Vector3f()))) {
+            return;
+        }
+        original.call(self, x, z);
+    }
+
+    /**
      * <b>"Is it sneaking" is the mover's answer, not the shift key's.</b>
      *
      * <p>⚠️ <b>{@code LocalPlayer} overrides this to read the key directly</b> — {@code input.shiftKeyDown},

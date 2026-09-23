@@ -25,6 +25,21 @@ public interface MoveExecutor {
      */
     void sweep(Vector3f delta, SweepResult out);
 
+    /**
+     * <b>The same, for a body whose up is {@code up}</b> (doc 43): the contact flags are then about
+     * that up — {@code verticalCollision} along it, {@code onGround} for a move down it that was
+     * stopped, {@code horizontalCollision} across it.
+     *
+     * <p>An executor that knows nothing of turned bodies answers against the world's up, which is
+     * what this does unless overridden; the one that moves real entities overrides it, since
+     * {@code Entity.move} can only stand a body the world's way up.
+     *
+     * @param delta world space, as for {@link #sweep(Vector3f, SweepResult)}
+     */
+    default void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
+        sweep(delta, out);
+    }
+
     /** What a {@link #sweep} did — the world's answer, not the request. */
     final class SweepResult {
         /** What actually moved. Differs from the request when something was in the way. */

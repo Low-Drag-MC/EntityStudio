@@ -66,8 +66,8 @@ MUTATIONS = [
     ("*ImpactRecorderTest*",
      "the floor tilts a wall's normal upwards for a body standing on it",
      RECORDER,
-     "                grounded ? 0f : pushBack(delta.y, out.moved.y),",
-     "                pushBack(delta.y, out.moved.y),"),
+     "                grounded ? 0f : pushBack(delta.y, moved.y),",
+     "                pushBack(delta.y, moved.y),"),
 
     ("*ImpactRecorderTest*",
      "arming forgets nothing, so a body goes on reporting a wall it has left",

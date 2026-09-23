@@ -516,12 +516,9 @@ public final class MoveSolver {
 
     /**
      * <b>Sweeps a delta given in a body's frame</b> (doc 43): turns it into the world, has the real
-     * executor move it there, and turns what moved back.
-     *
-     * <p>⏳ The contact flags pass through as the real executor reports them — which, for
-     * {@code Entity.move}, is against the world's up. A body whose up is not the world's needs an
-     * executor that finds its floor along -up; that is doc 43's R9.4, and until then such a body is
-     * swept correctly and told about its floor wrongly.
+     * executor move it there — told which way is up, so the contact flags come back about the
+     * body's up ({@link MoveExecutor#sweep(Vector3f, org.joml.Vector3fc, SweepResult)}) — and turns
+     * what moved back.
      */
     static final class FrameExecutor implements MoveExecutor {
         private MoveExecutor inner;
@@ -536,7 +533,7 @@ public final class MoveSolver {
 
         @Override
         public void sweep(Vector3f delta, SweepResult out) {
-            inner.sweep(MovementUtils.localToWorld(up, world.set(delta)), out);
+            inner.sweep(MovementUtils.localToWorld(up, world.set(delta)), up, out);
             MovementUtils.worldToLocal(up, out.moved);
         }
     }

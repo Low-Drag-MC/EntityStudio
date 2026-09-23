@@ -1,0 +1,235 @@
+package com.lowdragmc.entitystudio.core.movement.sweep;
+
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * <b>A turned body moved through the blocks</b> (doc 43, R9.4) — {@code Entity.move}'s answers, against
+ * the body's up.
+ *
+ * <p>⭐ Every case is written standing the world's way up and then run again in each of the six
+ * frames a quarter turn apart — the world turned with it, which for blocks is still blocks. A body
+ * standing on a wall has to do exactly what a body standing on a floor does, turned: that one
+ * property covers the floor, the four walls and the ceiling at once.
+ */
+class OrientedMoverTest {
+
+    private static final double EPS = 1e-6;
+    /** Every up a block world can be turned to without leaving the grid. */
+    private static final Vector3f[] UPS = {new Vector3f(0, 1, 0), new Vector3f(1, 0, 0), new Vector3f(-1, 0, 0),
+            new Vector3f(0, 0, 1), new Vector3f(0, 0, -1), new Vector3f(0, -1, 0)};
+
+    /** A world written standing up, and what moving through it says. */
+    private record Case(double[][] boxes, double dx, double dy, double dz, double step, boolean onGround) {
+    }
+
+    /** The answer, in the world's-up frame the case was written in. */
+    private record Answer(double mx, double my, double mz, boolean horizontal, boolean vertical,
+                          boolean onGround, boolean stepped) {
+    }
+
+    /** Runs {@code c} with the whole world turned so that up is {@code up}, and turns the answer back. */
+    private static Answer run(Case c, Vector3f up) {
+        int[][] r = rotation(up);
+        BoxList world = new BoxList();
+        for (double[] b : c.boxes) {
+            double[] lo = turn(r, b[0], b[1], b[2]);
+            double[] hi = turn(r, b[3], b[4], b[5]);
+            world.add(Math.min(lo[0], hi[0]), Math.min(lo[1], hi[1]), Math.min(lo[2], hi[2]),
+                    Math.max(lo[0], hi[0]), Math.max(lo[1], hi[1]), Math.max(lo[2], hi[2]));
+        }
+        Quaternionf frame = MovementUtils.worldToGravity(up, new Quaternionf());
+        OrientedBox box = new OrientedBox().standing(0, 0, 0, frame, 0.3, 0.9);
+        double[] d = turn(r, c.dx, c.dy, c.dz);
+        OrientedMover.Result result = new OrientedMover.Result();
+        OrientedMover.move(box, world, d[0], d[1], d[2], c.step, c.onGround, result);
+        double[] back = turnBack(r, result.mx, result.my, result.mz);
+        return new Answer(back[0], back[1], back[2], result.horizontalCollision, result.verticalCollision,
+                result.onGround, result.steppedUp);
+    }
+
+    /** The frame as a matrix of whole numbers: a quarter turn in floats is a hair off, a block is not. */
+    private static int[][] rotation(Vector3f up) {
+        Quaternionf frame = MovementUtils.worldToGravity(up, new Quaternionf());
+        int[][] r = new int[3][3];
+        for (int column = 0; column < 3; column++) {
+            Vector3f axis = frame.transform(new Vector3f(column == 0 ? 1 : 0, column == 1 ? 1 : 0, column == 2 ? 1 : 0));
+            r[0][column] = Math.round(axis.x);
+            r[1][column] = Math.round(axis.y);
+            r[2][column] = Math.round(axis.z);
+        }
+        return r;
+    }
+
+    private static double[] turn(int[][] r, double x, double y, double z) {
+        return new double[]{r[0][0] * x + r[0][1] * y + r[0][2] * z,
+                r[1][0] * x + r[1][1] * y + r[1][2] * z,
+                r[2][0] * x + r[2][1] * y + r[2][2] * z};
+    }
+
+    private static double[] turnBack(int[][] r, double x, double y, double z) {
+        return new double[]{r[0][0] * x + r[1][0] * y + r[2][0] * z,
+                r[0][1] * x + r[1][1] * y + r[2][1] * z,
+                r[0][2] * x + r[1][2] * y + r[2][2] * z};
+    }
+
+    /** The case in every frame, each answer checked by {@code check}. */
+    private static void everyWayUp(Case c, java.util.function.BiConsumer<String, Answer> check) {
+        for (Vector3f up : UPS) {
+            check.accept("up " + up, run(c, up));
+        }
+    }
+
+    /** A floor under the feet: the top of the block the body stands on is y = 0. */
+    private static final double[] FLOOR = {-8, -1, -8, 8, 0, 8};
+
+    /** ⭐ Walking along the floor, pressing into it as the walking mode does: all of it made, and on the ground. */
+    @Test
+    void walkingAlongTheFloor() {
+        everyWayUp(new Case(new double[][]{FLOOR}, 0.2, -0.005, 0.1, 0.6, true), (up, a) -> {
+            assertEquals(0.2, a.mx, EPS, up);
+            assertEquals(0.1, a.mz, EPS, up);
+            assertEquals(0.0, a.my, EPS, up + ": stays on the floor");
+            assertTrue(a.onGround, up + ": on the ground");
+            assertTrue(a.vertical, up);
+            assertFalse(a.horizontal, up);
+            assertFalse(a.stepped, up);
+        });
+    }
+
+    /** Into a wall: stopped at it, across blocked, still on the ground. */
+    @Test
+    void walkingIntoAWall() {
+        double[] wall = {1.0, 0, -8, 2, 3, 8};
+        everyWayUp(new Case(new double[][]{FLOOR, wall}, 1.0, -0.005, 0, 0.6, true), (up, a) -> {
+            assertEquals(0.7, a.mx, EPS, up + ": stopped with its side on the wall");
+            assertTrue(a.horizontal, up);
+            assertTrue(a.onGround, up);
+        });
+    }
+
+    /** ⭐ A half-block step: climbed, and stood on. */
+    @Test
+    void steppingUpAHalfBlock() {
+        double[] step = {0.5, 0, -8, 3, 0.5, 8};
+        everyWayUp(new Case(new double[][]{FLOOR, step}, 0.4, -0.005, 0, 0.6, true), (up, a) -> {
+            assertTrue(a.stepped, up);
+            assertEquals(0.5, a.my, EPS, up + ": on top of it");
+            assertEquals(0.4, a.mx, EPS, up + ": and the whole way across");
+            assertTrue(a.onGround, up);
+            assertFalse(a.horizontal, up);
+        });
+    }
+
+    /** A whole block is higher than the step: blocked. */
+    @Test
+    void aWholeBlockIsNoStep() {
+        double[] block = {0.5, 0, -8, 3, 1.0, 8};
+        everyWayUp(new Case(new double[][]{FLOOR, block}, 0.4, -0.005, 0, 0.6, true), (up, a) -> {
+            assertFalse(a.stepped, up);
+            assertEquals(0.2, a.mx, EPS, up + ": up against it");
+            assertTrue(a.horizontal, up);
+        });
+    }
+
+    /** Not on the ground and not landing: no step, as vanilla — a ledge in mid-air stops the body. */
+    @Test
+    void noStepInTheAir() {
+        double[] ledge = {0.5, -0.25, -8, 3, 0.25, 8};   // a quarter of a block over the feet, no floor
+        everyWayUp(new Case(new double[][]{ledge}, 0.4, 0.0, 0, 0.6, false), (up, a) -> {
+            assertFalse(a.stepped, up);
+            assertEquals(0.2, a.mx, EPS, up + ": up against it");
+            assertTrue(a.horizontal, up);
+        });
+        // and a ledge level with the feet is no obstacle at all: touching is not overlapping
+        double[] level = {0.5, -0.5, -8, 3, 0.0, 8};
+        everyWayUp(new Case(new double[][]{level}, 0.4, 0.0, 0, 0.6, false), (up, a) ->
+                assertEquals(0.4, a.mx, EPS, up + ": over it"));
+    }
+
+    /**
+     * ⭐ A body leaning off the grid finds a block's top too steep to stand on: stood up 50° from the
+     * world's, a block top tips at 50° under it, past Unreal's 44.8° — so no step lands there.
+     */
+    @Test
+    void aBlockTopTooSteepIsNoStep() {
+        Vector3f up = new Vector3f((float) Math.sin(Math.toRadians(50)), (float) Math.cos(Math.toRadians(50)), 0f);
+        Quaternionf frame = MovementUtils.worldToGravity(up, new Quaternionf());
+        OrientedBox box = new OrientedBox().standing(0, 0, 0, frame, 0.3, 0.9);
+        BoxList world = new BoxList();
+        // a low block in the body's way across its up, its top well under the step height
+        world.add(-8, -3, -8, 8, box.y - box.reach(1) - 0.05, 8);
+        world.add(box.x + box.reach(0) + 0.05, -3, -8, 6, box.y - box.reach(1) + 0.3, 8);
+        OrientedMover.Result result = new OrientedMover.Result();
+        // across the body's up toward +x, pressing along -up
+        Vector3f across = frame.transform(new Vector3f(1, 0, 0)).mul(0.4f);
+        Vector3f down = new Vector3f(up).mul(-0.005f);
+        OrientedMover.move(box, world, across.x + down.x, across.y + down.y, across.z + down.z, 0.6, true, result);
+        assertFalse(result.steppedUp, "no step onto a top too steep to stand on");
+    }
+
+    /** Off a ledge: nothing presses back, so not on the ground. */
+    @Test
+    void walkingOffALedge() {
+        double[] ledge = {-8, -1, -8, -0.5, 0, 8};   // ends half a block behind the body's back
+        everyWayUp(new Case(new double[][]{ledge}, 0.2, -0.005, 0, 0.6, true), (up, a) -> {
+            assertFalse(a.onGround, up);
+            assertFalse(a.vertical, up);
+            assertEquals(-0.005, a.my, EPS, up + ": the press went into the air");
+        });
+    }
+
+    /** Falling onto the floor: stopped on it, on the ground. */
+    @Test
+    void landing() {
+        double[] floor = {-8, -2, -8, 8, -0.5, 8};
+        everyWayUp(new Case(new double[][]{floor}, 0.1, -1.0, 0, 0.6, false), (up, a) -> {
+            assertEquals(-0.5, a.my, EPS, up + ": down to it");
+            assertEquals(0.1, a.mx, EPS, up + ": and across, sliding along it");
+            assertTrue(a.onGround, up);
+        });
+    }
+
+    /** A head against the ceiling: stopped along up, not on the ground. */
+    @Test
+    void aCeiling() {
+        double[] ceiling = {-8, 2.0, -8, 8, 3, 8};
+        everyWayUp(new Case(new double[][]{FLOOR, ceiling}, 0, 0.5, 0, 0.6, true), (up, a) -> {
+            assertEquals(0.2, a.my, EPS, up + ": up until the head touches");
+            assertTrue(a.vertical, up);
+            assertFalse(a.onGround, up);
+        });
+    }
+
+    /** Diagonally into a wall: slides along it, keeping the part along the wall. */
+    @Test
+    void slidingAlongAWall() {
+        double[] wall = {0.5, 0, -8, 2, 3, 8};
+        everyWayUp(new Case(new double[][]{FLOOR, wall}, 0.4, -0.005, 0.4, 0.6, true), (up, a) -> {
+            assertEquals(0.2, a.mx, EPS, up + ": up to the wall");
+            assertEquals(0.4, a.mz, EPS, up + ": and all of the part along it");
+            assertTrue(a.horizontal, up);
+            assertTrue(a.onGround, up);
+            // ⚠️ by sliding, not by a step: a step up that finds nothing to climb slides along the
+            // wall on its own way across, gets further than a slide that stopped at the crease, and
+            // would pass everything above having hidden the crease being lost
+            assertFalse(a.stepped, up + ": along the crease, not over anything");
+        });
+    }
+
+    /** Started a tenth of a block into the floor: pushed out first, then moved. */
+    @Test
+    void startingInTheFloor() {
+        double[] floor = {-8, -1, -8, 8, 0.1, 8};
+        everyWayUp(new Case(new double[][]{floor}, 0.2, -0.005, 0, 0.6, true), (up, a) -> {
+            assertTrue(a.my > 0.099, up + ": out of the floor: " + a.my);
+            assertEquals(0.2, a.mx, 1e-4, up + ": and on with the move");
+        });
+    }
+}

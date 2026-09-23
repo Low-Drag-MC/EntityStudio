@@ -207,6 +207,34 @@ public abstract class EntityMixin implements IESEntity {
         callback.setReturnValue(new net.minecraft.world.phys.Vec3(world.x, world.y, world.z));
     }
 
+    /**
+     * <b>The box stands along the body's up</b> (doc 43, R9.4): a body on a wall is as tall as it is
+     * along the wall's normal, and everything that asks the entity for its box — another entity
+     * walking into it, an arrow, a sword, whether it fits somewhere — should find the body where it
+     * is drawn and swept. The box a turned body is swept with is turned ({@code OrientedMover}); this
+     * is the world box around it, which for a body on any of the six faces of a block is that same
+     * box exactly.
+     *
+     * <p>⚠️ {@code Entity}'s constructor calls this before anything could have turned the body, which
+     * is why the frame is read from a field that is simply null then.
+     */
+    @Inject(method = "makeBoundingBox", at = @At("RETURN"), cancellable = true)
+    private void entitystudio$boxAlongTheBodysUp(
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.world.phys.AABB> callback) {
+        org.joml.Vector3f up = entitystudio$turnedUp();
+        if (up == null) {
+            return;
+        }
+        Entity self = (Entity) (Object) this;
+        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox().standing(
+                self.getX(), self.getY(), self.getZ(),
+                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up, new org.joml.Quaternionf()),
+                self.getBbWidth() * 0.5, self.getBbHeight() * 0.5);
+        callback.setReturnValue(new net.minecraft.world.phys.AABB(
+                box.x - box.reach(0), box.y - box.reach(1), box.z - box.reach(2),
+                box.x + box.reach(0), box.y + box.reach(1), box.z + box.reach(2)));
+    }
+
     @Inject(method = "checkInsideBlocks", at = @At("TAIL"))
     private void entitystudio$absorbWhatTheBlocksDid(CallbackInfo callback) {
         net.minecraft.world.phys.Vec3 before = entitystudio$beforeBlocksTouched;

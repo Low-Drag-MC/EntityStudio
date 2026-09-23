@@ -1980,7 +1980,8 @@ public abstract class MovementComponent extends ESComponent
      */
     private void followDrawnFrame(Entity entity) {
         Vector3f up = state.up(new Vector3f());
-        if (!drawnFrame.isPlaced() || !up.equals(drawnFrame.up())) {
+        boolean turned = !drawnFrame.isPlaced() || !up.equals(drawnFrame.up());
+        if (turned) {
             float twist = com.lowdragmc.entitystudio.core.movement.MovementUtils.twistDegrees(
                     drawnFrame.up(), up, renderYawO);
             float blendTicks = entity.level().isClientSide ? upBlendTime * 20f : 1f;
@@ -1992,6 +1993,11 @@ public abstract class MovementComponent extends ESComponent
             }
         }
         publishFrame(entity);
+        if (turned && ownsTarget) {
+            // the box stands along the up (EntityMixin.makeBoundingBox), and a box is only made
+            // again when the body is put somewhere — so put it where it is
+            entity.setPos(entity.getX(), entity.getY(), entity.getZ());
+        }
     }
 
     /**

@@ -32,4 +32,10 @@ final class LocationTracker implements MoveExecutor {
         delegate.sweep(delta, out);
         state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);
     }
+
+    @Override
+    public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
+        delegate.sweep(delta, up, out);
+        state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);
+    }
 }

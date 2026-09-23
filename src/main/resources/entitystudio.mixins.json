@@ -4,6 +4,7 @@
   "package": "com.lowdragmc.entitystudio.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "EntityInvoker",
     "EntityMixin",
     "EntityTypeAccessor",
     "LivingEntityMixin",

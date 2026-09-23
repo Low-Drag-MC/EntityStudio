@@ -69,6 +69,150 @@ public final class EntityMovementTarget implements IMovementTarget {
         out.onGround = entity.onGround();
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p><b>The world's up is {@code Entity.move}, unchanged</b>; any other up is swept here, with the
+     * body's box stood along it ({@code OrientedMover}, doc 43 R9.4), against the same things
+     * {@code Entity.move} collides with — the blocks' collision shapes as the body sees them, the
+     * entities vanilla lets a body stand on, the world border — and answers in the same shape,
+     * about the body's up.
+     *
+     * <p>And what {@code Entity.move} does besides colliding, against the body's up (doc 43, R9.5):
+     * the slowdown a cobweb or a berry bush leaves for the next move, applied per axis of the body's
+     * frame; fall distance counted along -up and spent on landing ({@code checkFallDamage} →
+     * {@code fallOn}); the block under the feet along -up stepped on; and every block the body is in
+     * given its touch ({@code checkInsideBlocks} — honey, bubble columns, pressure plates, portals).
+     * ⏳ Not yet: a slime block's or a bed's bounce ({@code updateEntityAfterFallOn} writes the world's
+     * y), footsteps and their vibrations, the fire checks.
+     */
+    @Override
+    public void sweep(Vector3f delta, org.joml.Vector3fc up, SweepResult out) {
+        if (com.lowdragmc.entitystudio.core.movement.MovementUtils.isWorldUp(up)) {
+            sweep(delta, out);
+            return;
+        }
+        out.reset();
+        double x0 = entity.getX();
+        double y0 = entity.getY();
+        double z0 = entity.getZ();
+        entity.setDeltaMovement(delta.x, delta.y, delta.z);
+        if (entity.noPhysics) {
+            entity.setPos(x0 + delta.x, y0 + delta.y, z0 + delta.z);
+            out.moved.set(delta);
+            return;
+        }
+        var vanilla = (com.lowdragmc.entitystudio.mixin.EntityInvoker) entity;
+        Vector3f asked = stuck(vanilla, delta, up);
+        var frame = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToGravity(up,
+                new org.joml.Quaternionf());
+        var box = new com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox().standing(0, 0, 0, frame,
+                entity.getBbWidth() * 0.5, entity.getBbHeight() * 0.5);
+        double stepHeight = entity.maxUpStep();
+        collectObstacles(box, asked, stepHeight, x0, y0, z0);
+        var result = RESULT.get();
+        com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.move(box, OBSTACLES.get(),
+                asked.x, asked.y, asked.z, stepHeight, entity.onGround(), result);
+
+        entity.setPos(x0 + result.mx, y0 + result.my, z0 + result.mz);
+        entity.horizontalCollision = result.horizontalCollision;
+        entity.verticalCollision = result.verticalCollision;
+        entity.verticalCollisionBelow = result.onGround;
+        entity.minorHorizontalCollision = false;
+        entity.setOnGround(result.onGround);
+        out.moved.set((float) result.mx, (float) result.my, (float) result.mz);
+        out.horizontalCollision = result.horizontalCollision;
+        out.verticalCollision = result.verticalCollision;
+        out.onGround = result.onGround;
+
+        touchWhatItStandsIn(vanilla, up, result);
+    }
+
+    /**
+     * What a cobweb, a berry bush or powder snow left for this move: vanilla scales the next move
+     * by it per world axis and then forgets it ({@code Entity.move}), and the slow axis is the
+     * vertical one — which for a turned body is its up, so it is applied in the body's frame.
+     */
+    private Vector3f stuck(com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla, Vector3f delta,
+                           org.joml.Vector3fc up) {
+        net.minecraft.world.phys.Vec3 stuck = vanilla.entitystudio$stuckSpeedMultiplier();
+        if (stuck.lengthSqr() <= 1.0E-7) {
+            return delta;
+        }
+        Vector3f local = com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(up,
+                new Vector3f(delta));
+        local.mul((float) stuck.x, (float) stuck.y, (float) stuck.z);
+        vanilla.entitystudio$setStuckSpeedMultiplier(Vec3.ZERO);
+        entity.setDeltaMovement(Vec3.ZERO);
+        return com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up, local);
+    }
+
+    /**
+     * {@code Entity.move}'s aftermath, against the body's up: the fall counted and spent, the block
+     * under the feet stepped on, the blocks the body is in touched.
+     */
+    private void touchWhatItStandsIn(com.lowdragmc.entitystudio.mixin.EntityInvoker vanilla,
+                                     org.joml.Vector3fc up,
+                                     com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result result) {
+        // the block a fifth of a block under the feet along -up — vanilla's getOnPosLegacy, turned
+        net.minecraft.core.BlockPos under = net.minecraft.core.BlockPos.containing(
+                entity.getX() - up.x() * 0.2, entity.getY() - up.y() * 0.2, entity.getZ() - up.z() * 0.2);
+        net.minecraft.world.level.block.state.BlockState state = entity.level().getBlockState(under);
+        double alongUp = result.mx * up.x() + result.my * up.y() + result.mz * up.z();
+        vanilla.entitystudio$checkFallDamage(alongUp, result.onGround, state, under);
+        if (entity.isRemoved()) {
+            return;
+        }
+        if (result.onGround) {
+            state.getBlock().stepOn(entity.level(), under, state, entity);
+        }
+        vanilla.entitystudio$tryCheckInsideBlocks();
+    }
+
+    /**
+     * <b>Everything a turned body could touch this move</b>, relative to where it stands: the region
+     * its box can reach — the box, the move, and a step either way along the move — and in it what
+     * {@code Entity.collide} would collide with: {@code getBlockCollisions} (block shapes as this
+     * entity sees them: scaffolding, powder snow and the rest decide per entity),
+     * {@code getEntityCollisions} (a boat, a shulker) and the world border when it is close.
+     */
+    private void collectObstacles(com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox box,
+                                  Vector3f delta, double stepHeight, double x0, double y0, double z0) {
+        var obstacles = OBSTACLES.get();
+        obstacles.clear();
+        double grow = stepHeight + 1.0E-3;
+        double minX = x0 + box.x - box.reach(0) + Math.min(0, delta.x) - grow;
+        double minY = y0 + box.y - box.reach(1) + Math.min(0, delta.y) - grow;
+        double minZ = z0 + box.z - box.reach(2) + Math.min(0, delta.z) - grow;
+        double maxX = x0 + box.x + box.reach(0) + Math.max(0, delta.x) + grow;
+        double maxY = y0 + box.y + box.reach(1) + Math.max(0, delta.y) + grow;
+        double maxZ = z0 + box.z + box.reach(2) + Math.max(0, delta.z) + grow;
+        net.minecraft.world.phys.AABB region = new net.minecraft.world.phys.AABB(minX, minY, minZ, maxX, maxY, maxZ);
+        net.minecraft.world.level.Level level = entity.level();
+        for (net.minecraft.world.phys.shapes.VoxelShape shape : level.getBlockCollisions(entity, region)) {
+            addShape(shape, x0, y0, z0);
+        }
+        for (net.minecraft.world.phys.shapes.VoxelShape shape : level.getEntityCollisions(entity, region)) {
+            addShape(shape, x0, y0, z0);
+        }
+        var border = level.getWorldBorder();
+        if (border.isInsideCloseToBorder(entity, region)) {
+            addShape(border.getCollisionShape(), x0, y0, z0);
+        }
+    }
+
+    private static void addShape(net.minecraft.world.phys.shapes.VoxelShape shape, double x0, double y0, double z0) {
+        var obstacles = OBSTACLES.get();
+        shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) ->
+                obstacles.add(minX - x0, minY - y0, minZ - z0, maxX - x0, maxY - y0, maxZ - z0));
+    }
+
+    /** Per thread: a server and a client in one process move entities on two. */
+    private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.BoxList> OBSTACLES =
+            ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.BoxList::new);
+    private static final ThreadLocal<com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result> RESULT =
+            ThreadLocal.withInitial(com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover.Result::new);
+
     @Override
     public double x() {
         return entity.getX();
