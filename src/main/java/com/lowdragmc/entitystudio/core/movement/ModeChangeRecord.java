@@ -21,8 +21,10 @@ public final class ModeChangeRecord {
     /** The mode that was left — Unreal's {@code PrevModeName}. */
     public String previousMode = MovementModes.NONE;
     /**
-     * The tick it happened on — {@code MoveInput.tick}, the number a correction refers to. Unreal's
-     * {@code Frame}; its {@code SimTimeMs} is this times the tick length here.
+     * The tick it happened on — {@code MoveInput.tick}, Unreal's {@code Frame}. What that number
+     * counts is the backend's: on a predicting client it is the request's sequence, the number a
+     * correction refers to; elsewhere it is the entity's tick count — so on a server catching up on
+     * several of a client's requests in one tick, they share one.
      */
     public int tick;
 
