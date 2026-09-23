@@ -35,8 +35,12 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
                     .f32("strafe", ESStateField.NET, b -> b.strafe, (b, v) -> b.strafe = v)
                     .f32("yaw", ESStateField.NET, b -> b.yaw, (b, v) -> b.yaw = v)
                     .f32("pitch", ESStateField.NET, b -> b.pitch, (b, v) -> b.pitch = v)
-                    .f32("orientationYaw", ESStateField.NET, b -> b.orientationYaw,
-                            (b, v) -> b.orientationYaw = v)
+                    .f32("orientationX", ESStateField.NET, b -> b.orientationIntent.x,
+                            (b, v) -> b.orientationIntent.x = v)
+                    .f32("orientationY", ESStateField.NET, b -> b.orientationIntent.y,
+                            (b, v) -> b.orientationIntent.y = v)
+                    .f32("orientationZ", ESStateField.NET, b -> b.orientationIntent.z,
+                            (b, v) -> b.orientationIntent.z = v)
                     .varInt("flags", ESStateField.NET, b -> b.flags, (b, v) -> b.flags = v)
                     .build();
 
@@ -73,8 +77,12 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
 
     public float pitch;
 
-    /** Which way the body should try to face, when {@link MoveFlags#ORIENT} is set. */
-    public float orientationYaw;
+    /**
+     * Which way the body should try to face, as a world-space unit direction — <b>zero means "no
+     * intent to change facing"</b>. Unreal's {@code FCharacterDefaultInputs::OrientationIntent}
+     * ({@code MoverDataModelTypes.h:57}), same type, same zero. See {@code MoveInput.orientationIntent}.
+     */
+    public final Vector3f orientationIntent = new Vector3f();
 
     /** {@link MoveFlags}. */
     public int flags;
@@ -124,7 +132,7 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         strafe = clamp(finite(strafe), 1f);
         yaw = wrapDegrees(finite(yaw));
         pitch = clamp(finite(pitch), 90f);
-        orientationYaw = wrapDegrees(finite(orientationYaw));
+        sanitiseDirection(orientationIntent);
         // flags are deliberately not masked: unknown bits are inert, because everything that reads
         // them asks for one bit by name. Masking to the bits this version knows would silently drop
         // the one a third-party movement mode claimed from MoveFlags.CUSTOM_0.
@@ -137,7 +145,7 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         strafe = source.strafe;
         yaw = source.yaw;
         pitch = source.pitch;
-        orientationYaw = source.orientationYaw;
+        orientationIntent.set(source.orientationIntent);
         flags = source.flags;
     }
 
@@ -149,10 +157,9 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
                 && Float.compare(strafe, source.strafe) == 0
                 && Float.compare(yaw, source.yaw) == 0
                 && Float.compare(pitch, source.pitch) == 0
-                // only when it means something: with ORIENT clear the field is leftover, and
-                // comparing it would report two identical requests as different
-                && (!has(MoveFlags.ORIENT)
-                        || Float.compare(orientationYaw, source.orientationYaw) == 0);
+                && Float.compare(orientationIntent.x, source.orientationIntent.x) == 0
+                && Float.compare(orientationIntent.y, source.orientationIntent.y) == 0
+                && Float.compare(orientationIntent.z, source.orientationIntent.z) == 0;
     }
 
     @Override
@@ -161,9 +168,37 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
         strafe = 0f;
         yaw = 0f;
         pitch = 0f;
-        orientationYaw = 0f;
+        orientationIntent.zero();
         flags = MoveFlags.NONE;
     }
+
+    /**
+     * Unit length, or exactly zero.
+     *
+     * <p>⚠️ Normalised rather than trusted, because it arrives from a client: the solver turns its
+     * pitch into an angle with {@code asin}, and a component past 1 is a NaN facing. And
+     * <b>nearly</b> zero is made <b>exactly</b> zero, so that "no intent" is one value and not a
+     * cloud of them — {@link #matches} compares bits, and a request that meant nothing should
+     * compare equal to every other request that meant nothing.
+     *
+     * <p>⚠️⚠️ <b>Idempotent, and it has to be.</b> The client runs this when it builds the request
+     * and the server runs it again on receipt; renormalising a vector that is already unit length
+     * can move its last bit, and a facing one ulp apart on the two ends is a body the server
+     * corrects for nothing. So a length already within {@link #UNIT_SLACK} of one is left exactly as
+     * it came.
+     */
+    public static void sanitiseDirection(Vector3f direction) {
+        direction.set(finite(direction.x), finite(direction.y), finite(direction.z));
+        float lengthSquared = direction.lengthSquared();
+        if (!(lengthSquared >= MoveInput.NO_ORIENTATION_SQUARED)) {
+            direction.zero();
+        } else if (Math.abs(lengthSquared - 1f) > UNIT_SLACK) {
+            direction.mul(1f / (float) Math.sqrt(lengthSquared));
+        }
+    }
+
+    /** How far from one a squared length may be and still count as unit — see above. */
+    private static final float UNIT_SLACK = 1e-5f;
 
     private static float clamp(float value, float limit) {
         return value < -limit ? -limit : Math.min(value, limit);

@@ -125,8 +125,7 @@ public final class Orientation {
     public static Vector3f yawPitchRollOf(Quaternionf rotation, Vector3f dest) {
         Vector3f forward = rotation.transform(dest.set(0f, 0f, 1f));
         float yaw = yawOf(forward.x, forward.z);
-        float pitch = (float) StrictMath.toDegrees(
-                StrictMath.asin(Math.max(-1f, Math.min(1f, -forward.y))));
+        float pitch = pitchOf(forward.y);
         // undo the yaw and the pitch, and whatever is left of the up vector is the roll
         Vector3f up = SCRATCH.get().set(rotation)
                 .premul(toQuaternion(yaw, pitch, 0f, new Quaternionf()).invert())
@@ -145,5 +144,14 @@ public final class Orientation {
      */
     public static float yawOf(float x, float z) {
         return (float) StrictMath.toDegrees(StrictMath.atan2(-x, z));
+    }
+
+    /**
+     * The pitch that points along a <b>unit</b> direction — the inverse of {@link #forward}'s
+     * vertical part, nose-down positive. Clamped, so a direction a rounding error past vertical is
+     * straight up or down rather than a NaN. {@link StrictMath} for {@link #yawOf}'s reason.
+     */
+    public static float pitchOf(float y) {
+        return (float) StrictMath.toDegrees(StrictMath.asin(Math.max(-1f, Math.min(1f, -y))));
     }
 }

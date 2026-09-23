@@ -118,7 +118,7 @@ public final class OrientationGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().characterMovement().turnBody = false;   // so the only thing deciding the angle is this test
+        // nothing asks for a facing, so the only thing deciding the angle is this test
         mover.state().yaw = bodyYaw;
         mover.setControlRotation(lookYaw, 0f);
         ESLevelRuntime.tick(entity);
@@ -146,6 +146,10 @@ public final class OrientationGameTest {
      *
      * <p>So this asks for the tightest leash there is and then checks that a producer with no camera
      * turns anyway.
+     *
+     * <p>⚠️ The producer applies the orientation policy itself — "face the camera" — because that
+     * is where the policy lives (Unreal's example character, {@code OrientationPolicy}); a producer
+     * that asked for no facing would not turn the body at all, which is a different claim.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -164,7 +168,6 @@ public final class OrientationGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().characterMovement().orientToMovement = false;   // face the camera, if there is one
         mover.settings().characterMovement().turningRate = -1f;
         mover.state().yaw = 0f;
 
@@ -176,11 +179,17 @@ public final class OrientationGameTest {
         helper.succeed();
     }
 
-    /** An AI, in miniature: it says where to go and nothing at all about where to look. */
+    /**
+     * An AI, in miniature: it says where to go and nothing at all about where to look — and asks,
+     * through the policy, to face the camera if there is one.
+     */
     public static final class SteeringProducer
             extends com.lowdragmc.entitystudio.runtime.control.InputProducerComponent {
 
         public static final String TYPE = "estest_steering";
+
+        private final com.lowdragmc.entitystudio.core.movement.OrientationPolicy orientation =
+                new com.lowdragmc.entitystudio.core.movement.OrientationPolicy();
 
         @Override
         public String type() {
@@ -191,6 +200,7 @@ public final class OrientationGameTest {
         public void produceInput(int simTick,
                                  com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder out) {
             out.move(0f, 1f);   // hard left of wherever the body is pointing — a 90 degree turn
+            orientation.apply(out, false, false);   // face the camera, if there is one
         }
     }
 
@@ -245,16 +255,15 @@ public final class OrientationGameTest {
      * shoot where its shoulders point instead of where its player is aiming.
      *
      * <p>⚠️ <b>The camera moving is not, on its own, a reason for the body to turn.</b> With
-     * {@code orientToMovement} on and nothing asking the body to move, there is no orientation
-     * intent at all, so the body stays where it is however far the look swings — Unreal's rule,
-     * where a zero {@code OrientationIntent} means "no intent to change facing" and the mode keeps
-     * the current orientation ({@code WalkingMode.cpp:64-68}).
+     * nothing asking the body to face anywhere there is no orientation intent at all, so the body
+     * stays where it is however far the look swings — Unreal's rule, where a zero
+     * {@code OrientationIntent} means "no intent to change facing" and the mode keeps the current
+     * orientation ({@code WalkingMode.cpp:64-68}).
      *
      * <p>⚠️⚠️ This used to assert the <b>leash</b> instead: a camera at 170° pulled the body to
-     * exactly 120°, fifty degrees behind. That mechanism is gone — see
-     * {@link com.lowdragmc.entitystudio.core.movement.SharedSettings#orientToMovement} — but the
-     * milestone it was standing in for is not, so the test keeps the two angles and drops the
-     * arithmetic that used to relate them.
+     * exactly 120°, fifty degrees behind. That is a turn generator's job now
+     * ({@code LeashedTurnGenerator}), picked per mode — but the milestone it was standing in for is
+     * not, so the test keeps the two angles and drops the arithmetic that used to relate them.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -267,7 +276,6 @@ public final class OrientationGameTest {
             return;
         }
         mover.settings().characterMovement().turningRate = -1f;
-        mover.settings().characterMovement().orientToMovement = true;
         mover.setControlRotation(170f, -20f);
 
         ESLevelRuntime.tick(pig);
@@ -314,8 +322,7 @@ public final class OrientationGameTest {
             return;
         }
         mover.settings().characterMovement().turningRate = -1f;
-        mover.settings().characterMovement().orientToMovement = true;
-        mover.setOrientationIntent(-60f, true);
+        mover.setOrientationIntent(Orientation.forward(-60f, 0f, new Vector3f()));
         ESLevelRuntime.tick(driven);
 
         assertEq(helper, "and a driven one answers with its mover", -60f,
@@ -425,8 +432,8 @@ public final class OrientationGameTest {
             return;
         }
         mover.settings().characterMovement().turningRate = -1f;
-        mover.settings().characterMovement().orientToMovement = true;
         mover.addInputVector(1f, 0f, 0f);   // due east
+        mover.setOrientationIntent(new Vector3f(1f, 0f, 0f));   // and asked to face it
         ESLevelRuntime.tick(pig);
 
         assertEq(helper, "it faces east", -90f, mover.yaw(), 1e-3f);
@@ -464,7 +471,7 @@ public final class OrientationGameTest {
             return;
         }
         ESLevelRuntime.tick(pig);   // gives the mover its target
-        mover.settings().characterMovement().turnBody = false;   // so nothing but the restore decides the angle
+        // nothing asks for a facing, so nothing but the restore decides the angle
         mover.setControlRotation(64f, 0f);   // somebody is looking, well away from the body
 
         var snapshot = new com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot();

@@ -27,27 +27,20 @@ public final class MoveFlags {
     public static final int DESCEND = 1 << 3;
 
     /**
-     * "The orientation yaw beside this is meant" — see {@code MoveInput.orientationYaw}.
-     *
-     * <p>A bit rather than a sentinel angle, because every angle is a legal one: Unreal expresses the
-     * same thing as a zero-length {@code OrientationIntent} vector, which it can do because a
-     * direction has a zero and a yaw does not.
-     */
-    public static final int ORIENT = 1 << 4;
-
-    /**
      * "Something is actually looking somewhere" — {@code MoveInput.controlYaw} is a controller's
      * direction rather than a stand-in for the body's own.
      *
      * <p><b>A flag rather than a null, because the field has no empty value.</b> The control
      * rotation falls back to the body's facing when nothing is steering, deliberately — an aim
      * offset computed as {@code controlYaw − bodyYaw} then comes out at zero, which is the truth for
-     * an unsteered mover. But {@link SharedSettings#orientToMovement} has to tell the two cases
-     * apart: "face the camera" on a body whose camera is its own facing would forbid it from
-     * turning at all, so an AI walker with no controller would be pinned wherever it was spawned —
-     * which is why {@code OrientationPolicy} falls back to the direction of travel when this flag
-     * is clear. Every angle is a legal angle, so the only way to say "there isn't one" is a bit
-     * beside it.
+     * an unsteered mover. But "face the camera" has to tell the two cases apart: on a body whose
+     * camera is its own facing it would forbid it from turning at all — which is why
+     * {@code OrientationPolicy} faces the direction of travel when this flag is clear, and why
+     * {@code LeashedTurnGenerator} does not leash. Every angle is a legal angle, so the only way to
+     * say "there isn't one" is a bit beside it.
+     *
+     * <p>(The orientation intent needs no such bit: it is a direction, and Unreal's zero vector is
+     * its "none". It had one here while it was a yaw.)
      *
      * <p>In the input rather than read off the component so that a replay reaches the same answer:
      * whether somebody was steering is a fact about the tick being replayed, not about now.

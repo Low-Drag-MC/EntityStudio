@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.input.ESInputRuntime;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -261,7 +262,7 @@ public class PlayerScenario implements UIScenario {
         // Holding W proves nothing about them: forward is measured in the camera's frame, so the
         // direction of travel and the look direction are the same number and every arrangement of
         // the two agrees. Holding A is where they come apart, and it is the whole of what
-        // SharedSettings.orientToMovement decides.
+        // PlayerInputComponent.orientRotationToMovement decides.
 
         strafe(s, "welded to the camera", false, "92_player_strafing", g -> {
             g.check("the body stayed on the camera", ctx -> {
@@ -277,7 +278,7 @@ public class PlayerScenario implements UIScenario {
             // and the angle between the two, which is the strafe axis a 2D locomotion blend space is
             // driven by. With the body pinned to its travel direction this is always zero and the
             // sideways half of every blend space in the project is unreachable — which is not a
-            // rendering detail, it is the reason orientToMovement is a setting at all.
+            // rendering detail, it is the reason orientRotationToMovement is a field at all.
             g.check("so the travel is a right angle away from the facing, which is the strafe axis",
                     ctx -> {
                         float direction = ctx.get(TRAVEL_DIRECTION);
@@ -543,14 +544,14 @@ public class PlayerScenario implements UIScenario {
      * One strafe run under one orientation policy, with the checks every one of them shares.
      *
      * <p>Written as a helper because the two runs differ in exactly one flag and everything else
-     * about them is setup: {@code orientToMovement} is the single knob — Unreal's
+     * about them is setup: {@code orientRotationToMovement} is the single knob — Unreal's
      * {@code bOrientRotationToMovement} — and a test that spelled both runs out in full would be
      * inviting somebody to change one and not the other.
      *
-     * <p><b>The flag is set on both ends.</b> It is authored data, so in production it arrives with
-     * the prefab and the two agree by construction; changing it at runtime on one side only would be
-     * a client predicting a different rule from the one the server applies, and the symptom would be
-     * a correction every tick rather than anything about orientation.
+     * <p><b>The flag is set on this client only, and that is the claim.</b> It is the input
+     * component's, and what it decides travels in the request as an orientation intent; the server
+     * replays the intent and never reads the flag. It used to be a setting both ends applied, and
+     * this helper had to set it on the server as well or the two would predict different rules.
      *
      * <p>What is measured is the <b>velocity</b>, not a displacement. A displacement says nothing
      * when the ground happens to slope or something is in the way, and the quantity under test is a
@@ -567,8 +568,10 @@ public class PlayerScenario implements UIScenario {
                     HeldKeys.release(player);
                 }
                 MovementComponent mover = clientMover(ctx);
-                if (mover != null && mover.settings().characterMovement() != null) {
-                    mover.settings().characterMovement().orientToMovement = orientToMovement;
+                PlayerInputComponent input = mover == null || mover.owner() == null ? null
+                        : mover.owner().getComponentInChildren(PlayerInputComponent.class);
+                if (input != null) {
+                    input.setOrientRotationToMovement(orientToMovement);
                 }
                 // and get behind the body, or the screenshot below is a picture of grass. The
                 // subject here is the player's own model, which the first-person camera does not
@@ -576,11 +579,7 @@ public class PlayerScenario implements UIScenario {
                 // the report looking like evidence.
                 ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
             });
-            g.server("and on the server, or the two would predict different rules", sc -> {
-                MovementComponent mover = serverMover(sc);
-                if (mover != null && mover.settings().characterMovement() != null) {
-                    mover.settings().characterMovement().orientToMovement = orientToMovement;
-                }
+            g.server("square the player up on the server", sc -> {
                 // square on, facing +Z, so the numbers below are readable rather than merely relative
                 ServerPlayer player = sc.player();
                 player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);

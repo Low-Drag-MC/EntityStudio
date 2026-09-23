@@ -165,7 +165,8 @@ public class FollowCameraComponent extends ESComponent {
      *
      * <p>⚠️ This used to cite {@code SharedSettings.bodyLookLeash} as the same reasoning — one angle
      * collapsing Unreal's two orientation bools. That collapse has since been undone: Unreal has no
-     * leash, and {@code orientToMovement} is its flag, kept as a flag. The argument above stands on
+     * leash, and {@code bOrientRotationToMovement} is a flag on its input producer, kept as a flag
+     * on ours ({@code PlayerInputComponent}). The argument above stands on
      * its own; the precedent it claimed does not.
      *
      * <p>The catch-up is exponential, so how far it gets in a given time is

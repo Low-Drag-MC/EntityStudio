@@ -957,7 +957,6 @@ public final class SwordCharacterExample {
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().characterMovement().orientToMovement = orientToMovement;
         // ⭐⭐⭐ The turn generator slot, filled — Unreal's UWalkingMode::TurnGenerator, and this is
         // the example that shows what it is for. A body that faces where it is going turns a lot,
         // and the default rule turns it at a flat rate and stops dead on arrival; an exact damped
@@ -976,7 +975,9 @@ public final class SwordCharacterExample {
             walking.setTurnGenerator(easing);
         }
         root.addComponent(mover);
-        root.addComponent(new PlayerInputComponent());
+        PlayerInputComponent playerInput = new PlayerInputComponent();
+        playerInput.setOrientRotationToMovement(orientToMovement);
+        root.addComponent(playerInput);
         // Unreal's AController: what a Look action turns, and what a cutscene locks.
         root.addComponent(
                 new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());

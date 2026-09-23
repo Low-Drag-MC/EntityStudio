@@ -81,8 +81,8 @@ class MoveGraphContextTest {
     @Test
     void theCharacterIntentBlocksFieldsAreAllReadable() {
         Set<String> readings = MoveGraphContext.readings();
-        for (String field : new String[]{"forward", "strafe", "yaw", "pitch", "orientationYaw",
-                "flags"}) {
+        for (String field : new String[]{"forward", "strafe", "yaw", "pitch", "orientationX",
+                "orientationY", "orientationZ", "flags"}) {
             assertTrue(readings.contains("intent.es:character." + field),
                     () -> "intent.es:character." + field + " should be a reading; there are " + readings);
         }
@@ -144,15 +144,22 @@ class MoveGraphContextTest {
                 "reading the frame must not create the block");
     }
 
-    /** The three MoveInput fields that had no slot at all — every turning move needs them. */
+    /** The MoveInput fields that had no slot at all — every turning move needs them. */
     @Test
     void theControlAnglesAreReadable() {
         input.controlYaw = 45f;
         input.controlPitch = -20f;
-        input.orientationYaw = 90f;
+        input.orientationIntent.set(0.6f, 0f, -0.8f);
         assertEquals(45f, read("control_yaw"));
         assertEquals(-20f, read("control_pitch"));
-        assertEquals(90f, read("orientation_yaw"));
+        // a direction, three consecutive slots, each component where it belongs — a swapped pair
+        // would still read as "a unit vector"
+        int slot = MoveGraphContext.slotOf("orientation_intent");
+        assertNotEquals(-1, slot);
+        float[] frame = frame();
+        assertEquals(0.6f, frame[slot]);
+        assertEquals(0f, frame[slot + 1]);
+        assertEquals(-0.8f, frame[slot + 2]);
     }
 
     /**

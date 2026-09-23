@@ -159,10 +159,11 @@ class GlidingModeTest {
         state.yaw = 90f;
         MoveInput drifting = new MoveInput();
         drifting.intent.set(0f, 0f, 1f);   // asking to travel along +Z, which is yaw 0
+        drifting.orientationIntent.set(0f, 0f, 1f);   // and to face it — nothing turns unasked
 
         Worlds.run(state, drifting, gliding(), Worlds.characterTable(), Worlds.NOWHERE, 20);
 
         assertEquals(0f, state.yaw, 1f,
-                "should have turned toward the direction it was asked to travel, got " + state.yaw);
+                "should have turned toward the direction it was asked to face, got " + state.yaw);
     }
 }

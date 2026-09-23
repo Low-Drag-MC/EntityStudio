@@ -39,12 +39,14 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * <p>Defaults are vanilla Minecraft's own, converted from per-tick to per-second, so an entity using
  * this out of the box moves like a Minecraft entity rather than like a placeholder.
  *
- * <h2>⚠️ Fields here that are leaving</h2>
+ * <h2>⚠️ Fields that left, and one that is leaving</h2>
  *
  * <ul>
- *   <li>{@link #turnBody}, {@link #orientToMovement}, {@link #maintainLastOrientation} — a policy
- *       for which way to face, which Unreal keeps on the <b>input</b>
- *       ({@code FCharacterDefaultInputs::OrientationIntent}), not in any settings. R3.</li>
+ *   <li><b>{@code turnBody}, {@code orientToMovement}, {@code maintainLastOrientation} — gone.</b>
+ *       A policy for which way to face, which Unreal keeps on the <b>input</b>
+ *       ({@code FCharacterDefaultInputs::OrientationIntent}) and decides in the producer. The two
+ *       flags are {@code PlayerInputComponent}'s now; "movement does not turn the body" is a zero
+ *       intent, which is what a producer that does not ask for a facing sends.</li>
  *   <li>{@link #allowTurnDuringRootMotion} — a rule of the mixer that combines layered moves with a
  *       mode's own proposal, read for every mode alike. It goes with the mixer when the mixer
  *       becomes an object of its own. R7.</li>
@@ -67,8 +69,6 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *   <li><b>{@code TurningBoost}</b> — Unreal speeds direction changes while turning to reduce
  *       sliding. Not done, and honestly because nothing has asked for it; it would be a field on
  *       this class and a multiply in {@code MovementUtils.accelerateHorizontal}.</li>
- *   <li><b>{@code bShouldRemainVertical}</b> — keeps an actor upright against gravity. Our bodies
- *       have no capsule to tilt and nothing writes a body pitch, so it would decide nothing.</li>
  *   <li><b>{@code bUseAccelerationForVelocityMove}</b> — belongs with the velocity-style input it
  *       names, which is R4's {@code MoveInputType}. It arrives with that.</li>
  * </ul>
@@ -78,6 +78,27 @@ public class CharacterMovementSettings implements MovementSettings {
     public static final MovementSettingsType<CharacterMovementSettings> TYPE =
             MovementSettingsTypes.register("es:character_movement",
                     CharacterMovementSettings.class, CharacterMovementSettings::new);
+
+    // ---- general ----
+
+    /**
+     * <b>Whether the body stays upright</b> — Unreal's {@code bShouldRemainVertical}, default and all
+     * ({@code CommonLegacyMovementSettings.h:24}).
+     *
+     * <p>On, the facing a mode turns toward has its pitch and roll zeroed before the turn is worked
+     * out ({@code UMovementUtils::ApplyGravityToOrientationIntent}, {@code MovementUtils.cpp:214}):
+     * a direction asked for with a pitch in it is levelled, and a body something tipped is turned
+     * back upright at the turn rate. Off, a body turns its nose to whatever it is asked to face — a
+     * flier following the camera.
+     *
+     * <p>⚠️ Against world up, not against gravity: there is no gravity direction yet (R9). Only the
+     * solver's default turn reads it, as only the modes' own code reads it there; a turn generator
+     * is handed the levelled target and a mode that decides its own pitch — gliding does — is its
+     * own business.
+     */
+    @Configurable(name = "es.movement.should_remain_vertical",
+            tips = "es.movement.should_remain_vertical.tips")
+    public boolean shouldRemainVertical = true;
 
     // ---- which mode is which ----
     //
@@ -154,48 +175,12 @@ public class CharacterMovementSettings implements MovementSettings {
     // ---- turning ----
 
     /**
-     * Whether movement turns the body at all. Off means something else owns the facing — a turret,
-     * a command, a cutscene.
+     * How fast the body may turn toward the facing it is asked for, degrees per second.
+     * <b>Negative snaps</b> — Unreal's {@code TurningRate}, sign convention and default (500)
+     * included.
      *
-     * <p>Ours. ⏳ It goes away when the orientation moves back to the input side, where Unreal keeps
-     * it: a zero {@code OrientationIntent} means "no intent to change facing", which is this flag
-     * expressed by the producer that actually knows.
-     */
-    @Configurable(name = "es.movement.turn_body", tips = "es.movement.turn_body.tips")
-    public boolean turnBody = true;
-
-    /**
-     * <b>Whether the body faces where it is going, or where the controller is looking.</b>
-     *
-     * <p>⚠️⚠️⚠️ Ours, and <b>lifted from an example</b>: {@code bOrientRotationToMovement} appears
-     * exactly once in the whole Mover plugin, as a local {@code const bool} in
-     * {@code MoverPoseSearchTrajectoryPredictor.cpp:136}. The field we named it after is on
-     * {@code MoverExamplesCharacter}, a sample actor. In Unreal proper this is not a setting at all
-     * — facing is an <b>input</b> ({@code FCharacterDefaultInputs::OrientationIntent}), decided by
-     * whatever is producing input, zero meaning "do not change it".
-     *
-     * <p>⏳ So this goes away with {@link #turnBody} and {@link #maintainLastOrientation} when the
-     * orientation moves back to the input side. Kept for now because deleting all three at once
-     * would mix two changes in one step.
-     */
-    @Configurable(name = "es.movement.orient_to_movement",
-            tips = "es.movement.orient_to_movement.tip")
-    public boolean orientToMovement = true;
-
-    /**
-     * Whether releasing the stick mid-turn lets the body finish turning. Unreal's
-     * {@code bMaintainLastInputOrientation} — which is a field on the same example character.
-     *
-     * <p>Default on, because off is a bug that presents as an animation fault: turn to run the other
-     * way, let go before the turn completes, and the body stops at whatever angle it had reached.
-     */
-    @Configurable(name = "es.movement.maintain_last_orientation",
-            tips = "es.movement.maintain_last_orientation.tips")
-    public boolean maintainLastOrientation = true;
-
-    /**
-     * How fast it may turn to get there, degrees per second. <b>Negative snaps</b> — Unreal's
-     * {@code TurningRate}, sign convention and default (500) included.
+     * <p>A limit on the <b>whole</b> angular velocity, all three axes together, as
+     * {@code UMovementUtils::ComputeAngularVelocityDegrees} clamps it ({@code MovementUtils.cpp:619}).
      *
      * <p><b>Only when the mode has no turn generator of its own.</b> A generator replaces this rule
      * outright rather than being bounded by it, which is Unreal's arrangement exactly
@@ -250,6 +235,7 @@ public class CharacterMovementSettings implements MovementSettings {
     @Override
     public void copyFrom(MovementSettings other) {
         CharacterMovementSettings from = (CharacterMovementSettings) other;
+        shouldRemainVertical = from.shouldRemainVertical;
         groundMovementMode = from.groundMovementMode;
         airMovementMode = from.airMovementMode;
         swimmingMovementMode = from.swimmingMovementMode;
@@ -259,9 +245,6 @@ public class CharacterMovementSettings implements MovementSettings {
         stopThreshold = from.stopThreshold;
         jumpUpwardsSpeed = from.jumpUpwardsSpeed;
         maxJumps = from.maxJumps;
-        turnBody = from.turnBody;
-        orientToMovement = from.orientToMovement;
-        maintainLastOrientation = from.maintainLastOrientation;
         turningRate = from.turningRate;
         allowTurnDuringRootMotion = from.allowTurnDuringRootMotion;
         ignoreBaseRotation = from.ignoreBaseRotation;

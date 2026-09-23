@@ -423,16 +423,45 @@ class TurnGeneratorTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>"Movement Turns The Body" off means no turn, generator or not.</b>
-     *
-     * <p>The setting used to be enforced by {@code desiredYaw} answering "face where you already
-     * are", which is zero turn <i>for a rate</i> and nothing at all for a rule that looks at
-     * something else: the leash sees a target of its own facing, produces the zero, and then drags
-     * the body to the edge of the leash regardless. A turret, a cutscene or a command that owns the
-     * facing would have been quietly overruled by an Inspector dropdown three rows down.
+     * <b>A generator is handed the levelled target</b>, as Unreal's is — the modes apply
+     * {@code ApplyGravityToOrientationIntent} before {@code GetTurn} sees it
+     * ({@code WalkingMode.cpp:74, 119}). So a tipped body under a generator that snaps pitch and
+     * roll is put upright, and one that was handed its own pitch would stay tipped for ever.
      */
     @Test
-    void aBodyWhoseMovementMayNotTurnItIsNotTurnedByItsGeneratorEither() {
+    void aGeneratorIsHandedTheLevelledTarget() {
+        WalkingMode walking = new WalkingMode();
+        walking.setTurnGenerator(new LinearTurnGenerator());   // pitch and roll snap by default
+        ModeTable modes = new ModeTable().put(walking).starting(MovementModes.WALKING);
+
+        MoveState state = new MoveState();
+        state.modeId = MovementModes.WALKING;
+        state.yaw = 30f;
+        state.pitch = 20f;
+        state.roll = -10f;
+        MoveInput nothing = new MoveInput();
+        nothing.dt = DT;
+
+        MoveSolver.step(state, nothing, env, SharedSettings.defaults(), modes, new OpenAir(),
+                new MoveSolver.Scratch());
+        assertEquals(30f, state.yaw, EPS, "no intent: the heading is kept");
+        assertEquals(0f, state.pitch, EPS, "and the body is stood up");
+        assertEquals(0f, state.roll, EPS);
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>A generator is asked whether or not a facing was asked for</b> — Unreal has no gate
+     * in front of {@code GetTurn} ({@code WalkingMode.cpp:117}), and hands it the current facing as
+     * the target when the intent is zero.
+     *
+     * <p>There was a gate here: a settings flag ("Movement Turns The Body") that stopped the solver
+     * asking the generator at all, because a leash handed its own facing as the target still drags
+     * the body after the camera. That is the leash working — vanilla drags a standing body after its
+     * head too — and the flag was ours. So a body with no facing asked for and a leash of zero is
+     * pinned to the camera, standing still.
+     */
+    @Test
+    void aGeneratorIsAskedEvenWhenNoFacingIsAskedFor() {
         LeashedTurnGenerator leashed = new LeashedTurnGenerator();
         leashed.leashDegrees = 0f;       // "pin me to the camera", the most insistent setting there is
         WalkingMode walking = new WalkingMode();
@@ -441,26 +470,22 @@ class TurnGeneratorTest {
 
         MoveState state = new MoveState();
         state.modeId = MovementModes.WALKING;
-        MoveInput asked = new MoveInput();
+        MoveInput asked = new MoveInput();   // no orientation intent, no push
         asked.dt = DT;
         asked.controlYaw = 90f;
         asked.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.LOOK;
 
-        SharedSettings held = SharedSettings.defaults();
-        held.characterMovement().turnBody = false;
-        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
-        for (int tick = 0; tick < 4; tick++) {
-            MoveSolver.step(state, asked, env, held, modes, new OpenAir(), scratch);
-        }
-        assertEquals(0f, state.yaw, EPS, "nothing owns the facing but whatever set turnBody off");
+        MoveSolver.step(state, asked, env, SharedSettings.defaults(), modes, new OpenAir(),
+                new MoveSolver.Scratch());
+        assertEquals(90f, state.yaw, EPS, "dragged onto the camera by the leash alone");
 
-        // ⚠️ and the control: with it back on, the same setup really does drag the body
-        MoveState free = new MoveState();
-        free.modeId = MovementModes.WALKING;
-        SharedSettings turning = SharedSettings.defaults();
-        MoveSolver.Scratch other = new MoveSolver.Scratch();
-        MoveSolver.step(free, asked, env, turning, modes, new OpenAir(), other);
-        assertNotEquals(0f, free.yaw, "or this proves nothing");
+        // ⚠️ and the control: without the generator, the same request turns nothing
+        MoveState plain = new MoveState();
+        plain.modeId = MovementModes.WALKING;
+        ModeTable bare = new ModeTable().put(new WalkingMode()).starting(MovementModes.WALKING);
+        MoveSolver.step(plain, asked, env, SharedSettings.defaults(), bare, new OpenAir(),
+                new MoveSolver.Scratch());
+        assertEquals(0f, plain.yaw, EPS, "or this proves nothing");
     }
 
     /** Nothing in the way: the turn is all these cases are about. */

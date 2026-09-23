@@ -554,11 +554,12 @@ public final class EsMpFixtures {
     private static void write(ResourceLocation id, boolean orientToMovement) {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().characterMovement().orientToMovement = orientToMovement;
         root.addComponent(mover);
 
         var input = clientInputAssets();
-        root.addComponent(new PlayerInputComponent());
+        PlayerInputComponent playerInput = new PlayerInputComponent();
+        playerInput.setOrientRotationToMovement(orientToMovement);
+        root.addComponent(playerInput);
         root.addComponent(
                 new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();

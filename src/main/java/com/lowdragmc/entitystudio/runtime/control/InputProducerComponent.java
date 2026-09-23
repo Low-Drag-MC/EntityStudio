@@ -25,7 +25,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
  * <blockquote><b>A producer may remember whatever it likes across ticks. What it emits must be
  * self-contained.</b></blockquote>
  *
- * <p>Both halves are load-bearing. The first is why {@code OrientationPolicy} can hold a last
+ * <p>Both halves are load-bearing. The first is why {@code PlayerInputComponent} can hold a last
  * affirmative direction and why a producer can debounce a key: a rollback replays the
  * {@code MoveIntent}s the client saved and <b>never re-runs this method</b>, so nothing in here is
  * on the replay path.
@@ -47,11 +47,11 @@ public abstract class InputProducerComponent extends ESComponent {
      * {@link MoveIntentBuilder} for how contributions combine. The builder arrives pre-seeded with
      * the body's own facing, so a producer that only wants "forward" need not say where forward is.
      *
-     * <p>The <b>orientation is not this method's job</b> by default: the mover applies
-     * {@code SharedSettings}' orientation policy to whatever was gathered, after every producer has run. A
-     * producer that genuinely wants to override the facing — an AI turning to look at its target —
-     * calls {@link MoveIntentBuilder#orientTo} and that survives, because the policy only fills in
-     * what nothing decided.
+     * <p>⚠️ <b>The orientation is this method's job</b>, as it is Unreal's producer's
+     * ({@code OrientationIntent}): a request that says nothing about facing leaves the body facing
+     * where it faces, whatever it is pushed toward. {@code PlayerInputComponent} fills it in from its
+     * two flags with {@code OrientationPolicy}; any other producer that wants the body to turn says
+     * so with {@link MoveIntentBuilder#orientTo}.
      *
      * @param simTick the sequence number this request will be recorded under, for a producer that
      *                wants to rate-limit or to stamp something. Never used to look anything up

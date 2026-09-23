@@ -90,8 +90,7 @@ class TurnGeneratorSlotTest {
     private static MoveInput facing(float orientationYaw) {
         MoveInput input = new MoveInput();
         input.intent.set(0f, 0f, 1f);
-        input.orientationYaw = orientationYaw;
-        input.flags |= MoveFlags.ORIENT;
+        Orientation.forward(orientationYaw, 0f, input.orientationIntent);
         return input;
     }
 

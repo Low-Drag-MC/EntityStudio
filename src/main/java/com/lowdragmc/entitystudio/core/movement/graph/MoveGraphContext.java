@@ -100,8 +100,11 @@ public final class MoveGraphContext {
     /** Where the controller is looking, which is not where the body faces. */
     public static final int CONTROL_YAW = 11;
     public static final int CONTROL_PITCH = 12;
-    /** Where the body is being asked to turn to — see {@code Orientation}. */
-    public static final int ORIENTATION_YAW = 13;
+    /**
+     * Where the body is being asked to face — {@code MoveInput.orientationIntent}, three slots, a
+     * world direction or zero for "no intent to change facing".
+     */
+    public static final int ORIENTATION_X = 13;
     /**
      * {@code MoveInput.flags} as a float — a bit set, tested by a native function rather than by an
      * instruction.
@@ -110,44 +113,44 @@ public final class MoveGraphContext {
      * a name claim a bit, so a layout with a slot per flag would be a layout that changes when a
      * mod adds one. Exact to 2^24, which is far past the bit budget.
      */
-    public static final int FLAGS = 14;
+    public static final int FLAGS = 16;
 
     // ---- the world, already sampled: the only way it gets in ----
 
-    public static final int GRAVITY = 15;
-    public static final int GROUND_FRICTION = 16;
+    public static final int GRAVITY = 17;
+    public static final int GROUND_FRICTION = 18;
     /** 1 when the body is in water or lava, else 0. */
-    public static final int IN_FLUID = 17;
-    public static final int FLUID_HEIGHT = 18;
-    public static final int STEP_HEIGHT = 19;
-    public static final int SPEED_FACTOR = 20;
+    public static final int IN_FLUID = 19;
+    public static final int FLUID_HEIGHT = 20;
+    public static final int STEP_HEIGHT = 21;
+    public static final int SPEED_FACTOR = 22;
 
     // ---- the profile the mover was authored with ----
 
-    public static final int MAX_WALK_SPEED = 21;
-    public static final int ACCELERATION = 22;
-    public static final int BRAKING = 23;
-    public static final int JUMP_VELOCITY = 24;
-    public static final int MAX_JUMPS = 25;
-    public static final int TURN_RATE = 26;
+    public static final int MAX_WALK_SPEED = 23;
+    public static final int ACCELERATION = 24;
+    public static final int BRAKING = 25;
+    public static final int JUMP_VELOCITY = 26;
+    public static final int MAX_JUMPS = 27;
+    public static final int TURN_RATE = 28;
 
     /**
      * <b>Where the body has been asked to face</b>, for a graph acting as a
      * {@link com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator} — Unreal hands its own
      * {@code GetTurn} a {@code TargetOrientation} and this is that argument.
      *
-     * <p>⚠️ Not the same as {@link #ORIENTATION_YAW}, which is the raw intent the producer wrote.
-     * This is what the solver <b>resolved</b> it to, including the fallback to the direction of
-     * travel for a mover nobody is steering. A generator reading the raw one would turn a mob
-     * towards due south.
+     * <p>⚠️ Not the same as {@link #ORIENTATION_X}, which is the raw intent the producer wrote.
+     * This is what the solver <b>resolved</b> it to: the body's own facing when there is no intent,
+     * and levelled when the body stays upright ({@code MovementUtils.intendedOrientation}). A
+     * generator reading the raw one would turn a body with no intent toward due south.
      *
      * <p>⚠️ Zero for every other kind of graph, which is why it is patched in beside the move's own
      * three ({@link #patchTurn}) rather than filled by {@code fillFrame}: a layered move has no
      * target orientation and reading these there would be reading last caller's.
      */
-    public static final int TARGET_YAW = 27;
-    public static final int TARGET_PITCH = 28;
-    public static final int TARGET_ROLL = 29;
+    public static final int TARGET_YAW = 29;
+    public static final int TARGET_PITCH = 30;
+    public static final int TARGET_ROLL = 31;
 
     // ⚠️⚠️⚠️ There is no `yaw` / `pitch` / `roll` here, and there was for one commit. A graph can
     // already read all three — they are ORDINARY MoveState FIELDS, so the schema walk below puts
@@ -162,7 +165,7 @@ public final class MoveGraphContext {
     // costs a slot.
 
     /** Where the derived half starts. Everything below is hand-written; everything above is walked. */
-    private static final int HEAD_SIZE = 30;
+    private static final int HEAD_SIZE = 32;
 
     /** What tells an intent block's reading from a state block's — see where it is applied. */
     private static final String INTENT_PREFIX = "intent.";
@@ -181,7 +184,7 @@ public final class MoveGraphContext {
         head.put("intent", new int[]{INTENT_X, 3});
         head.put("control_yaw", new int[]{CONTROL_YAW, 1});
         head.put("control_pitch", new int[]{CONTROL_PITCH, 1});
-        head.put("orientation_yaw", new int[]{ORIENTATION_YAW, 1});
+        head.put("orientation_intent", new int[]{ORIENTATION_X, 3});
         head.put("flags", new int[]{FLAGS, 1});
         head.put("gravity", new int[]{GRAVITY, 1});
         head.put("ground_friction", new int[]{GROUND_FRICTION, 1});
@@ -392,7 +395,9 @@ public final class MoveGraphContext {
         ctx[INTENT_X + 2] = input.intent.z;
         ctx[CONTROL_YAW] = input.controlYaw;
         ctx[CONTROL_PITCH] = input.controlPitch;
-        ctx[ORIENTATION_YAW] = input.orientationYaw;
+        ctx[ORIENTATION_X] = input.orientationIntent.x;
+        ctx[ORIENTATION_X + 1] = input.orientationIntent.y;
+        ctx[ORIENTATION_X + 2] = input.orientationIntent.z;
         ctx[FLAGS] = input.flags;
 
         ctx[GRAVITY] = env.gravityFor(state.velocity.y);

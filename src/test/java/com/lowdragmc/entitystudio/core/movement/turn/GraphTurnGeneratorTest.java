@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.movement.turn;
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
@@ -194,8 +193,8 @@ class GraphTurnGeneratorTest {
 
         state.modeId = MovementModes.WALKING;
         input.intent.set(0f, 0f, 1f);
-        input.orientationYaw = 90f;
-        input.flags |= MoveFlags.ORIENT;
+        com.lowdragmc.entitystudio.core.movement.Orientation.forward(90f, 0f,
+                input.orientationIntent);
 
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         MoveSolver.step(state, input, env, settings, modes, new Nowhere(), scratch);

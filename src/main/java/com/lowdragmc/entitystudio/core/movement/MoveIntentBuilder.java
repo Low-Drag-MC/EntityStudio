@@ -17,7 +17,7 @@ package com.lowdragmc.entitystudio.core.movement;
  *       {@code MovementComponent.addInputVector}: two systems each pushing half means half, two
  *       each pushing fully means full and not double</td></tr>
  *   <tr><td>flags</td><td><b>or</b></td><td>"anything wants to jump" is a jump</td></tr>
- *   <tr><td>{@code yaw} / {@code pitch} / {@code orientationYaw}</td><td><b>last writer wins</b>
+ *   <tr><td>{@code yaw} / {@code pitch} / {@code orientationIntent}</td><td><b>last writer wins</b>
  *       </td><td>an angle has no addition that means anything. Two producers with an opinion about
  *       where to look is an authoring mistake, not a case to blend</td></tr>
  *   <tr><td>anything in a {@linkplain #block custom block}</td><td><b>last writer wins</b></td>
@@ -51,9 +51,10 @@ public final class MoveIntentBuilder {
      * Whether a producer said anything about the facing, either way.
      *
      * <p>Three states, not two: "turn to face this", "deliberately do not turn", and "no opinion,
-     * apply the prefab's policy". Collapsing the last two would make an AI that wants to keep facing
-     * its target indistinguishable from one that never thought about it, and the policy would
-     * silently turn the body away.
+     * let the producer's policy decide" — {@code PlayerInputComponent}'s orientation settings, which
+     * it applies after its script has run. Collapsing the last two would make a script that wants
+     * the body to hold still indistinguishable from one that never thought about it, and the policy
+     * would silently turn the body away. The request itself only has two: a direction or zero.
      */
     private boolean orientationDecided;
 
@@ -143,18 +144,32 @@ public final class MoveIntentBuilder {
         return this;
     }
 
-    /** Which way the body should try to face. See {@code MoveInput.orientationYaw}. */
-    public MoveIntentBuilder orientTo(float yaw) {
+    /**
+     * Which way the body should try to face — a world-space direction, normalised here. See
+     * {@code MoveInput.orientationIntent}. A zero direction is {@link #orientToNothing()}.
+     */
+    public MoveIntentBuilder orientTo(float x, float y, float z) {
         CharacterIntentBlock block = character();
-        block.orientationYaw = yaw;
-        block.flags |= MoveFlags.ORIENT;
+        block.orientationIntent.set(x, y, z);
+        // here and not only on receipt, so what the client simulates is bit-for-bit what the server
+        // will: see sanitiseDirection for why running it twice is safe
+        CharacterIntentBlock.sanitiseDirection(block.orientationIntent);
         orientationDecided = true;
         return this;
     }
 
-    /** Deliberately do not turn the body this tick, whatever the settings say. */
+    /** {@link #orientTo(float, float, float)} for a direction given as a heading — level, no pitch. */
+    public MoveIntentBuilder orientToYaw(float yaw) {
+        CharacterIntentBlock block = character();
+        Orientation.forward(yaw, 0f, block.orientationIntent);
+        CharacterIntentBlock.sanitiseDirection(block.orientationIntent);
+        orientationDecided = true;
+        return this;
+    }
+
+    /** Deliberately do not turn the body this tick, whatever the producer's policy would say. */
     public MoveIntentBuilder orientToNothing() {
-        character().flags &= ~MoveFlags.ORIENT;
+        character().orientationIntent.zero();
         orientationDecided = true;
         return this;
     }
@@ -212,8 +227,8 @@ public final class MoveIntentBuilder {
      * <p>For a producer that <b>accumulates into one of these across frames</b> and hands the result
      * to the request builder at simulation time — see {@code PlayerInputComponent}. The readers above
      * cover one field each and that caller needs all of them together, including the two
-     * ({@code orientationYaw}, and the flags that qualify it) that have no reader because nothing
-     * else has ever needed to read them back.
+     * ({@code orientationIntent}, and the flags) that have no reader because nothing else has ever
+     * needed to read them back.
      *
      * <p>⚠️ {@link #peek}, not {@link #character()}: minting the block is a contribution, so asking
      * must not be able to turn {@link #touched()} true.

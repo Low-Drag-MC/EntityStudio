@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -48,7 +50,7 @@ public class MovementSettingsScenario implements UIScenario {
     private static final String MOVER = "character_movement";
 
     /** The group titles, as {@code MovementSettings.displayName()} resolves them. */
-    private static final String CHARACTER = "Character Movement";
+    private static final String CHARACTER = "Character Movement Settings";
     private static final String STANCE = "Stance Settings";
     private static final String PLANE = "Planar Constraint";
     private static final String SWIMMING = "Swimming Settings";
@@ -56,6 +58,12 @@ public class MovementSettingsScenario implements UIScenario {
 
     /** What the walk speed row reads before anything is typed into it. */
     private static final String SPEED_TEXT = "es.movesettings.speed_text";
+
+    /** The input component's type, and its group's title — see {@code en_us.json}. */
+    private static final String PLAYER_INPUT_TYPE = "player_input";
+    private static final String PLAYER_INPUT = "Player Input";
+    /** The orient flag before the press. */
+    private static final String ORIENT_WAS = "es.movesettings.orient_was";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -97,7 +105,17 @@ public class MovementSettingsScenario implements UIScenario {
                 .check("and the single struct they replaced is not", ctx -> {
                     List<String> titles = groupTitles(ctx);
                     return !titles.contains("Shared Settings");
-                }));
+                })
+                // ⚠️ The bundle was titled "Character Movement" for one commit — the same words as
+                // the component it sits inside, so the Inspector showed a group of that name within
+                // a group of that name, and every lookup by title here found the component first
+                // and passed without ever touching the bundle.
+                .check("and no two groups share a title, the component's and its bundle's included",
+                        ctx -> {
+                            List<String> titles = groupTitles(ctx).stream()
+                                    .filter(title -> !title.isEmpty()).toList();
+                            return titles.size() == new java.util.HashSet<>(titles).size();
+                        }));
 
         // ⚠️⚠️⚠️ The modes that had their numbers taken away have <b>no group at all</b> now, and
         // that is what makes the "not under the mode" half of this scenario mean something: a
@@ -190,6 +208,72 @@ public class MovementSettingsScenario implements UIScenario {
                                 + (mover == null ? "<no mover>" : mover.settings().characterMovement().maxSpeed));
                         return mover != null
                                 && Math.abs(mover.settings().characterMovement().maxSpeed - 9f) < 1e-4f;
+                    });
+        });
+
+        // ---- R3: which way to face is the input component's, not the mover's ----
+        //
+        // ⚠️ Checked while Character Movement is still OPEN from the typing above, or "the three
+        // rows are gone" would be true of a folded group whatever it held.
+        s.group("facing left the mover's settings", g -> g
+                .check("the character bundle is open, so what follows is about its rows", ctx -> {
+                    ConfiguratorGroup character = groupTitled(ctx, CHARACTER);
+                    return character != null && !character.isCollapse();
+                })
+                .check("it has the one facing setting Unreal keeps there", ctx ->
+                        rowIn(ctx, CHARACTER, "Remain Vertical") != null)
+                .check("and none of the three that were a producer's decision", ctx -> {
+                    List<String> rows = rowLabels(ctx, CHARACTER);
+                    ctx.log("character rows: " + rows);
+                    return rows.stream().noneMatch(label -> label.equalsIgnoreCase("Orient To Movement")
+                            || label.equalsIgnoreCase("Finish Turns")
+                            || label.equalsIgnoreCase("Movement Turns The Body"));
+                }));
+        fold(s, CHARACTER);
+
+        s.step("give the object the player's input component", ctx -> {
+            MovementComponent mover = mover(ctx);
+            ctx.require("the mover is still selected", mover != null && mover.owner() != null);
+            ESComponent input = ESComponents.create(PLAYER_INPUT_TYPE);
+            ctx.require("the component '" + PLAYER_INPUT_TYPE + "' exists", input != null);
+            ESObject subject = mover.owner();
+            subject.addComponent(input);
+            EsUiTest.editor(ctx).onObjectSelected(subject);
+        }).settleMs(700);
+        unfold(s, PLAYER_INPUT);
+        s.group("where Unreal keeps them: on the thing producing input", g -> {
+            g.check("both flags are rows on it", ctx -> {
+                ctx.log("player input rows: " + rowLabels(ctx, PLAYER_INPUT));
+                return rowIn(ctx, PLAYER_INPUT, "Orient To Movement") instanceof BooleanConfigurator
+                        && rowIn(ctx, PLAYER_INPUT, "Finish Turns") instanceof BooleanConfigurator;
+            }).check("showing what the component holds", ctx -> {
+                PlayerInputComponent input = playerInput(ctx);
+                BooleanConfigurator row = (BooleanConfigurator) rowIn(ctx, PLAYER_INPUT,
+                        "Orient To Movement");
+                return input != null && row != null
+                        && row.toggle.isOn() == input.orientRotationToMovement();
+            }).step("press Orient To Movement", ctx -> {
+                BooleanConfigurator row = (BooleanConfigurator) rowIn(ctx, PLAYER_INPUT,
+                        "Orient To Movement");
+                PlayerInputComponent input = playerInput(ctx);
+                ctx.require("the row and the component are there", row != null && input != null);
+                ctx.put(ORIENT_WAS, input.orientRotationToMovement());
+                // ⚠️ The toggle's BUTTON, the square at its left: the Toggle element spans the row,
+                // and its middle is an empty label that takes the click and does nothing
+                float[] at = EsUiTest.clickPointInside(ctx, "the Orient To Movement toggle",
+                        row.toggle.toggleButton, EsUiTest.editor(ctx).inspectorView);
+                ctx.input().mouseDown(at[0], at[1], 0);
+                ctx.input().mouseUp(at[0], at[1], 0);
+            }).settleMs(300)
+                    // ⭐ The claim, and asked a few frames after the press: a row that is pushed
+                    // back to the field's old value on the next refresh would pass a same-frame
+                    // check and change nothing.
+                    .check("the live component took it, and kept it", ctx -> {
+                        PlayerInputComponent input = playerInput(ctx);
+                        boolean was = ctx.get(ORIENT_WAS);
+                        ctx.log("orient to movement: was " + was + ", now "
+                                + (input == null ? "<gone>" : input.orientRotationToMovement()));
+                        return input != null && input.orientRotationToMovement() != was;
                     });
         });
 
@@ -292,6 +376,13 @@ public class MovementSettingsScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    @Nullable
+    private static PlayerInputComponent playerInput(TestContext ctx) {
+        MovementComponent mover = mover(ctx);
+        return mover == null || mover.owner() == null ? null
+                : mover.owner().getComponent(PlayerInputComponent.class);
     }
 
     private static List<String> groupTitles(TestContext ctx) {

@@ -1,80 +1,91 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import org.joml.Vector3f;
+
 /**
- * Turns "what was asked for" into "which way the body should face", once per gather.
+ * Turns "what was asked for" into "which way the body should face" — <b>a producer's code</b>.
  *
- * <p>This is {@code AMoverExamplesCharacter::ProduceInput}'s orientation block:
+ * <p>This is {@code AMoverExamplesCharacter::ProduceInput}'s orientation block
+ * ({@code MoverExamplesCharacter.cpp:221-246}), line for line:
  *
  * <pre>{@code
  * CharacterInputs.OrientationIntent = FVector::ZeroVector;
  * if (bHasAffirmativeMoveInput) {
- *     OrientationIntent = GetMoveInput().GetSafeNormal();
- *     LastAffirmativeMoveInput = OrientationIntent;
+ *     if (bOrientRotationToMovement) OrientationIntent = GetMoveInput().GetSafeNormal();
+ *     else                           OrientationIntent = ControlRotation.Vector().GetSafeNormal();
+ *     LastAffirmativeOrientationIntent = OrientationIntent;
  * } else if (bMaintainLastInputOrientation) {
- *     OrientationIntent = LastAffirmativeMoveInput;
+ *     OrientationIntent = LastAffirmativeOrientationIntent;
  * }
  * }</pre>
  *
- * <p>⚠️⚠️⚠️ <b>Epic's second branch used to be missing from here.</b> It was folded into a leash
- * angle — "face the camera" was {@code bodyLookLeash == 0} — on the argument that keeping both
- * would be two mechanisms deciding one angle. The fold was the mistake: it put a decision that
- * Unreal makes on the <i>producer</i>, where the camera and the keys are, inside the <i>solver</i>,
- * where neither belongs, and it made "turn like this instead" inexpressible because a number has no
- * seam to extend. The branch is back, {@link SharedSettings#orientToMovement} is the flag, and the
- * leash is gone — see that field for what went with it.
+ * <p>⚠️⚠️⚠️ <b>It used to run inside the mover</b>, on whatever every producer had gathered, and read
+ * its two flags off the shared settings. Both halves were ours. In Unreal the flags are fields on the
+ * example <i>character</i> ({@code MoverExamplesCharacter.h:95, 102}) — the thing producing input —
+ * and nothing in the Mover plugin reads them; the mover only ever sees the answer, the
+ * {@code OrientationIntent}. So this is now called by {@code PlayerInputComponent}, which owns the
+ * two flags and the memory, and a mover pushed by anything else faces wherever that thing says.
  *
- * <p>So this class is Epic's block entire, plus the memory it has and a pure function cannot:
- * <b>do not spring back when the stick is released mid-turn</b>.
+ * <p>⚠️ The control rotation's pitch goes into the intent, as it does there: facing the camera means
+ * facing <i>all</i> of it. Whether a body may then leave the vertical is the settings' call
+ * ({@code CharacterMovementSettings.shouldRemainVertical}), applied by the solver — which is how
+ * Unreal splits it too ({@code WalkingMode.cpp:74}).
  *
- * <p><b>Runs on the input side, and its answer is recorded.</b> That is what lets it remember
- * anything: a replay replays saved {@link MoveIntent}s and never re-runs this, so the memory below
- * cannot desynchronise the two ends. Putting the same rule inside the solver would make replay
- * depend on state the snapshot does not carry, and the symptom — a body corrected a few degrees
- * every time anything else caused a rollback — points at the network rather than at here.
+ * <p><b>Its answer is recorded, which is what lets it remember anything.</b> A replay replays saved
+ * {@link MoveIntent}s and never re-runs this, so the memory below cannot desynchronise the two ends.
  */
 public final class OrientationPolicy {
 
     /**
-     * The last direction that was actually asked for, in degrees.
+     * Unreal's {@code RotationMagMin}: a push shorter than this is not "affirmative". Squared.
+     */
+    private static final float AFFIRMATIVE_SQUARED = 1e-3f * 1e-3f;
+
+    /**
+     * The last direction that was actually asked for — {@code LastAffirmativeOrientationIntent}.
+     * Zero until there has been one, which is exactly what maintaining it then asks for.
      *
      * <p>Not restored by a rollback, and that is correct: it belongs to the thing producing input,
      * which lives in the present. A replay is re-running the past through the solver, and the past
      * already has its orientation written into the request being replayed.
      */
-    private float lastAffirmative;
-    private boolean hasLastAffirmative;
+    private final Vector3f lastAffirmative = new Vector3f();
+
+    private final Vector3f scratch = new Vector3f();
 
     /**
-     * Writes the orientation into {@code out}, given what the producers put there.
+     * Writes the orientation into {@code out}, given what has been gathered into it so far.
      *
-     * @param settings the authored policy — {@code CharacterMovementSettings.turnBody} and
-     *                 {@code CharacterMovementSettings.maintainLastOrientation}
+     * <p>Does nothing when something already {@linkplain MoveIntentBuilder#orientationDecided()
+     * decided} — a script that turned the body to watch something, or deliberately held it still,
+     * is the more specific opinion.
+     *
+     * @param orientToMovement Unreal's {@code bOrientRotationToMovement}: face the push, or the
+     *                         control rotation
+     * @param maintainLast     Unreal's {@code bMaintainLastInputOrientation}: keep turning toward the
+     *                         last direction after the push stops
      */
-    public void apply(MoveIntentBuilder out, SharedSettings settings) {
+    public void apply(MoveIntentBuilder out, boolean orientToMovement, boolean maintainLast) {
         if (out.orientationDecided()) {
-            return;   // a producer had a specific opinion; the prefab's policy is the default, not a veto
-        }
-        var character = settings.characterMovement();
-        if (character == null || !character.turnBody) {
-            out.orientToNothing();
             return;
         }
-        if (out.forward() != 0f || out.strafe() != 0f) {
-            // ⭐ Epic's two branches: the direction of travel, or the control rotation — which is
-            // "commonly a player's camera rotation" in FCharacterDefaultInputs' own words.
-            //
-            // ⚠️ With no controller there is nothing to face, so this falls back to the push rather
-            // than asking for a yaw of zero. That is what lets one prefab be a player's body and a
-            // mob's: the mob has no look direction, so it walks where it walks whatever the flag
-            // says. Unreal never has to write this because everything it steers has a controller.
+        CharacterIntentBlock asked = out.peekCharacter();
+        Vector3f push = asked == null ? scratch.zero() : asked.worldPush(scratch);
+        if (push.lengthSquared() >= AFFIRMATIVE_SQUARED) {
+            // ⚠️ With no controller there is no camera to face, so this faces the push whatever the
+            // flag says. That is what lets one prefab be a player's body and a mob's. Unreal never
+            // has to write it: its ControlRotation is a zero rotator without a controller, and its
+            // example character always has one.
             boolean looking = (out.flags() & MoveFlags.LOOK) != 0;
-            lastAffirmative = character.orientToMovement || !looking ? pushYaw(out) : out.yaw();
-            hasLastAffirmative = true;
-            out.orientTo(lastAffirmative);
-        } else if (character.maintainLastOrientation && hasLastAffirmative) {
+            if (!orientToMovement && looking) {
+                Orientation.forward(out.yaw(), out.pitch(), push);
+            }
+            out.orientTo(push.x, push.y, push.z);
+            lastAffirmative.set(asked.orientationIntent);
+        } else if (maintainLast) {
             // the release case: without this a body that was turning when the key came up stops
             // half way round, which reads as an animation fault and is an input one
-            out.orientTo(lastAffirmative);
+            out.orientTo(lastAffirmative.x, lastAffirmative.y, lastAffirmative.z);
         } else {
             out.orientToNothing();
         }
@@ -82,23 +93,6 @@ public final class OrientationPolicy {
 
     /** Forgets the last direction — a driver let go, or the body was placed somewhere new. */
     public void forget() {
-        hasLastAffirmative = false;
-        lastAffirmative = 0f;
-    }
-
-    /**
-     * The world yaw the analogue push points along.
-     *
-     * <p>The same relation {@code MoveIntent.worldPush} builds and {@link Orientation#yawOf}
-     * inverts: Minecraft's yaw 0 looks down +Z, so a direction {@code (x, z)} is
-     * {@code atan2(-x, z)}. {@link StrictMath} for the same reason those two use it.
-     */
-    private static float pushYaw(MoveIntentBuilder out) {
-        float radians = out.yaw() * ((float) StrictMath.PI / 180f);
-        float sin = (float) StrictMath.sin(radians);
-        float cos = (float) StrictMath.cos(radians);
-        float x = out.strafe() * cos - out.forward() * sin;
-        float z = out.forward() * cos + out.strafe() * sin;
-        return Orientation.yawOf(x, z);
+        lastAffirmative.zero();
     }
 }

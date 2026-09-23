@@ -190,28 +190,23 @@ class MovementComponentNbtTest {
     /**
      * The shared block travels as a sub-configurable, with no hand-written copy in between.
      *
-     * <p><b>The leash is checked separately from the speed and on purpose.</b> Its default is 50 and
-     * a strafing character is authored with 0, so a field that silently failed to persist would come
-     * back as the default — which is a plausible, playable, entirely wrong character: the body
-     * refuses to lock to the camera, the strafe axis stays at zero, and the sideways half of the 2D
-     * blend space the same prefab shipped with is never sampled. Nothing would throw, and the bug
-     * report would be about the blend space.
+     * <p><b>A boolean is checked beside the speed and on purpose.</b> A flag set against its
+     * default that silently failed to persist comes back as the default — a plausible, playable,
+     * entirely wrong character, and nothing would throw.
      */
     @Test
     void theSharedSettingsSurviveTheRoundTrip() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
         authored.settings().characterMovement().maxSpeed = 9.5f;
-        authored.settings().characterMovement().orientToMovement = false;
-        authored.settings().characterMovement().turnBody = false;
+        authored.settings().characterMovement().shouldRemainVertical = false;
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(authored.serialize());
 
         assertEquals(9.5f, loaded.settings().characterMovement().maxSpeed, 1e-4f);
-        assertFalse(loaded.settings().characterMovement().orientToMovement,
-                "a strafing character faces its camera, and must still after a round trip — the "
-                        + "default is the other way, so a dropped field is a silent pirouette");
-        assertFalse(loaded.settings().characterMovement().turnBody);
+        assertFalse(loaded.settings().characterMovement().shouldRemainVertical,
+                "a flier that pitches must still after a round trip — the default is the other "
+                        + "way, so a dropped field is a body that silently stays level");
     }
 
     /**

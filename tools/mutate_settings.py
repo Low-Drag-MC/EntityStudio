@@ -356,6 +356,26 @@ UITEST_MUTATIONS = [
      "    @ConfigNumber(range = {0, 20}, wheel = 0.1)\n"
      "    public float swimSpeed = 2.2f;",
      "    public float swimSpeed = 2.2f;"),
+
+    # ---- R3: facing, which moved off the settings and onto the input component ----
+    ("the bundle is titled like the component it sits in, so every lookup finds the component",
+     "src/main/resources/assets/entitystudio/lang/en_us.json",
+     "  \"es.movement.settings.character_movement\": \"Character Movement Settings\",",
+     "  \"es.movement.settings.character_movement\": \"Character Movement\","),
+
+    ("Remain Vertical is not drawn, so a flier can never be allowed to pitch",
+     CHARACTER,
+     "    @Configurable(name = \"es.movement.should_remain_vertical\",\n"
+     "            tips = \"es.movement.should_remain_vertical.tips\")\n"
+     "    public boolean shouldRemainVertical = true;",
+     "    public boolean shouldRemainVertical = true;"),
+
+    ("the input component's orient flag is not drawn, so no author can choose to strafe",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/control/PlayerInputComponent.java",
+     "    @Configurable(name = \"es.player_input.orient_to_movement\",\n"
+     "            tips = \"es.player_input.orient_to_movement.tips\")\n"
+     "    private boolean orientRotationToMovement = true;",
+     "    private boolean orientRotationToMovement = true;"),
 ]
 
 main = _mod.main

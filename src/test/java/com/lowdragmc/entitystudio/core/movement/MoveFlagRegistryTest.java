@@ -74,7 +74,7 @@ class MoveFlagRegistryTest {
     void claimedBitsNeverCollideWithTheBuiltIns() {
         MoveFlags.register("estest:reserved_check");
         int builtIns = MoveFlags.JUMP | MoveFlags.SNEAK | MoveFlags.SPRINT | MoveFlags.DESCEND
-                | MoveFlags.ORIENT | MoveFlags.LOOK;
+                | MoveFlags.LOOK | MoveFlags.TOGGLE_FLY;
         for (String id : MoveFlags.customIds()) {
             int bit = MoveFlags.bit(id);
             assertTrue(bit >= MoveFlags.CUSTOM_0, id + " landed below the reserved boundary");

@@ -42,7 +42,6 @@ import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
-import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -307,7 +306,7 @@ public final class CharacterExample {
      * @param orientToMovement whether the body faces where it is going or where the camera is —
      *                      the decision that makes third-person feel, and an <b>authoring
      *                      decision</b> rather than anything derivable. See
-     *                      {@link SharedSettings#orientToMovement}. It is a parameter and not a rule
+     *                      {@link PlayerInputComponent#orientRotationToMovement}. It is a parameter and not a rule
      *                      about the clip set: what clips exist decides what the blend space
      *                      <i>can</i> be, and the author decides how the character should
      *                      <i>feel</i>. Those are two questions and an earlier version of this
@@ -1216,17 +1215,18 @@ public final class CharacterExample {
         // the prefab because that is the only way anything gets either — there is no field on an
         // entity meaning "can walk" and none meaning "is a player".
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        // Whatever the caller asked for. It is authored data on the prefab from here on — an author
-        // changes it in the Inspector like any other setting, and it is inert on a copy nobody is
-        // steering, so the same file spawned as an NPC faces where it walks whatever this says.
-        mover.settings().characterMovement().orientToMovement = orientToMovement;
         root.addComponent(mover);
         // What a person able to move it looks like: a script that says what the keys mean, and a
         // declaration of which key set is live while this prefab is on somebody. Two components,
         // because they are two decisions — and because that is the split Unreal makes, where the
         // pawn binds actions and the PlayerController owns the mapping contexts. A weapon prefab
         // mounted on a hand contributes a context and no script at all.
-        root.addComponent(new PlayerInputComponent());
+        PlayerInputComponent playerInput = new PlayerInputComponent();
+        // Whatever the caller asked for, on the producer where Unreal keeps it. It is authored data
+        // on the prefab from here on — an author changes it in the Inspector like any other field —
+        // and it is inert on a copy nobody is steering.
+        playerInput.setOrientRotationToMovement(orientToMovement);
+        root.addComponent(playerInput);
         // Unreal's AController, and the reason it is not the component above: that one is
         // UEnhancedInputComponent, whose whole content there is a BindAction table. This owns the
         // control rotation - so a Look action has something to turn - and the two input locks.

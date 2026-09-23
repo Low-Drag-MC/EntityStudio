@@ -20,14 +20,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CharacterIntentBlockTest {
 
+    /** @param orientZ the orientation intent's z, with x and y zero — enough to poison or stretch it */
     private static CharacterIntentBlock block(float forward, float strafe, float yaw, float pitch,
-                                              float orientationYaw, int flags) {
+                                              float orientZ, int flags) {
         CharacterIntentBlock block = new CharacterIntentBlock();
         block.forward = forward;
         block.strafe = strafe;
         block.yaw = yaw;
         block.pitch = pitch;
-        block.orientationYaw = orientationYaw;
+        block.orientationIntent.set(0f, 0f, orientZ);
         block.flags = flags;
         return block;
     }
@@ -141,8 +142,9 @@ class CharacterIntentBlockTest {
         // one that lands on the boundary, which is exactly the input a hostile client would pick
         assertTrue(safe.yaw >= -180f && safe.yaw < 180f, "yaw wraps, got " + safe.yaw);
         assertEquals(90f, safe.pitch, 1e-5f, "pitch cannot exceed straight down");
-        assertEquals(-180f, safe.orientationYaw, 0f,
-                "and so does the orientation — -900 folds onto the closed end of the range");
+        assertEquals(-1f, safe.orientationIntent.z, 0f,
+                "and the orientation is a direction whatever its length: -900 along z is -z");
+        assertEquals(1f, safe.orientationIntent.length(), 1e-6f);
         assertTrue(safe.has(MoveFlags.JUMP), "and the flags survive");
 
         // NaN and infinity are both discarded rather than clamped: neither is a number a stick can
@@ -155,7 +157,8 @@ class CharacterIntentBlockTest {
         assertEquals(0f, poisoned.strafe, 0f);
         assertEquals(0f, poisoned.yaw, 0f);
         assertEquals(0f, poisoned.pitch, 0f);
-        assertEquals(0f, poisoned.orientationYaw, 0f);
+        assertEquals(0f, poisoned.orientationIntent.lengthSquared(), 0f,
+                "a NaN facing is no facing — asin of it would be a NaN body angle for ever");
         assertTrue(poisoned.isIdle(), "a packet of nonsense asks for nothing");
         assertTrue(Float.isFinite(poisoned.worldPush(new Vector3f()).length()),
                 "and nothing NaN may reach a velocity — it never comes back out");
@@ -176,6 +179,38 @@ class CharacterIntentBlockTest {
         assertTrue(custom.has(MoveFlags.CUSTOM_0), "a third-party mode's bit must reach it");
         assertTrue(custom.has(MoveFlags.SPRINT));
         assertFalse(custom.has(MoveFlags.JUMP));
+    }
+
+    /**
+     * <b>"Nearly no facing" is no facing</b>, exactly — Unreal's {@code IsNearlyZero}. A request
+     * that meant nothing has to compare equal to every other one that meant nothing, and a vector
+     * of 1e-6 normalised would be a real direction chosen by rounding.
+     */
+    @Test
+    void aNearlyZeroFacingIsExactlyNone() {
+        CharacterIntentBlock faint = block(0f, 0f, 0f, 0f, 1e-6f, 0);
+        faint.sanitise();
+        assertEquals(0f, faint.orientationIntent.z, 0f);
+        assertTrue(faint.matches(new CharacterIntentBlock()), "and it matches a request with none");
+    }
+
+    /**
+     * ⚠️⚠️ <b>Sanitising a direction that is already unit length changes no bit.</b> The client
+     * sanitises when it builds and the server again on receipt; a renormalise that moved the last
+     * bit would put the two ends a ulp apart in facing, and the server corrects the difference.
+     */
+    @Test
+    void aUnitFacingSurvivesSanitisingBitForBit() {
+        for (float yaw = -180f; yaw < 180f; yaw += 3.7f) {
+            CharacterIntentBlock sent = new CharacterIntentBlock();
+            Orientation.forward(yaw, 23f, sent.orientationIntent);
+            CharacterIntentBlock.sanitiseDirection(sent.orientationIntent);
+            CharacterIntentBlock received = new CharacterIntentBlock();
+            received.copyFrom(sent);
+            received.sanitise();
+            assertTrue(received.matches(sent), "yaw " + yaw + ": " + sent.orientationIntent
+                    + " came back as " + received.orientationIntent);
+        }
     }
 
     @Test

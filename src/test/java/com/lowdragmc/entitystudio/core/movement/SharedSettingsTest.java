@@ -48,9 +48,7 @@ class SharedSettingsTest {
         character.jumpUpwardsSpeed = 14.5f;
         character.maxJumps = 7;
         character.stopThreshold = 0.625f;
-        character.turnBody = false;
-        character.orientToMovement = false;
-        character.maintainLastOrientation = false;
+        character.shouldRemainVertical = false;
         character.turningRate = 123.5f;
         character.allowTurnDuringRootMotion = true;
         character.ignoreBaseRotation = true;

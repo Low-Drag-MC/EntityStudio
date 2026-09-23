@@ -519,8 +519,10 @@ public final class ESCommands {
                     line.append("\n      facing: ").append(String.format(
                             "body %.1f, look %.1f, facing %s",
                             mover.yaw(), mover.controlYaw(),
-                            mover.settings().characterMovement() == null ? "nothing (no shared settings)"
-                                    : mover.settings().characterMovement().orientToMovement ? "the travel"
+                            !(input instanceof com.lowdragmc.entitystudio.runtime.control
+                                    .PlayerInputComponent player)
+                                    ? "whatever its producer asks for"
+                                    : player.orientRotationToMovement() ? "the travel"
                                             : "the camera"));
                 }
                 if (mount.controls() && mover != null) {

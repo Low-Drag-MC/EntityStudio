@@ -388,7 +388,6 @@ public final class MovementGameTest {
     public static void anUnsteeredMoverLooksWhereItFaces(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent movement = entity.movement();
-        movement.settings().characterMovement().turnBody = false;
         movement.state().yaw = 120f;
         ESGameTestHelpers.tick(entity);
 
@@ -565,6 +564,30 @@ public final class MovementGameTest {
     // ---- facing ----
 
     /**
+     * <b>A facing set by hand lasts one tick</b>, like everything else in the intent. Latched, the
+     * last thing that ever asked would be the answer for ever — a body still turning toward a
+     * direction a script stopped asking for minutes ago.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHandSetFacingLastsOneTick(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
+        CharacterMovementComponent mover = entity.movement();
+        mover.settings().characterMovement().turningRate = 100f;   // five degrees a tick
+
+        mover.setOrientationIntent(new Vector3f(1f, 0f, 0f));   // east, ninety degrees away
+        ESGameTestHelpers.tick(entity);
+        float after = mover.state().yaw;
+        assertEq(helper, "it turned for the tick it was asked", -5f, after, 1e-3f);
+
+        for (int i = 0; i < 5; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        assertEq(helper, "and not after", after, mover.state().yaw, 1e-3f);
+        helper.succeed();
+    }
+
+    /**
      * <b>The facing the solver decided on reaches the entity.</b>
      *
      * <p>The seam, end to end: rotation is computed in {@code core} with no world in sight, and this
@@ -580,6 +603,7 @@ public final class MovementGameTest {
         mover.settings().characterMovement().turningRate = -1f;   // snap, so one tick is the whole answer
 
         mover.addInputVector(1f, 0f, 0f);   // due east
+        mover.setOrientationIntent(new Vector3f(1f, 0f, 0f));   // and asked to face it
         ESGameTestHelpers.tick(entity);
 
         assertEq(helper, "the mover decided on a facing", -90f, mover.state().yaw, 1e-3f);

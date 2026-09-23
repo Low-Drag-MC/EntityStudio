@@ -317,15 +317,12 @@ class MovementModifierTest {
     }
 
     /**
-     * ⭐⭐⭐ <b>A facing lock is a gate, a turn rate scale is a number, and only the gate reaches
-     * everything.</b>
-     *
-     * <p>The scale multiplies {@code turnRate}, which a mode with a turn generator does not use and
-     * a mode that snaps expresses as a negative. So the two are not the same knob at different
-     * strengths — which is why the kind carries both rather than one.
+     * <b>A turn rate scale is a number on Unreal's {@code TurningRate}</b>: half turns at half the
+     * rate, and a scale of nothing is a rate of nothing — the whole of what stops a body turning by
+     * rate, now that there is no settings flag for it to reach instead.
      */
     @Test
-    void aFacingLockGatesTurningAndAScaleOnlySlowsARate() {
+    void aTurnScaleScalesTheRateAndZeroStopsIt() {
         MoveState state = new MoveState();
         SharedSettings authored = SharedSettings.defaults();
         SharedSettings derived = SharedSettings.defaults();
@@ -334,11 +331,10 @@ class MovementModifierTest {
         state.modifiers.queue(ScaledTurnModifier.scaled(0.5f, -1f).tagged("heavy"));
         tick(state, authored, derived);
         assertEquals(rate * 0.5f, derived.characterMovement().turningRate, 1e-3f, "half the rate");
-        assertTrue(derived.characterMovement().turnBody, "and the body still turns");
 
-        state.modifiers.queue(ScaledTurnModifier.locked(-1f).tagged("stun"));
+        state.modifiers.queue(ScaledTurnModifier.scaled(0f, -1f).tagged("stun"));
         tick(state, authored, derived);
-        assertFalse(derived.characterMovement().turnBody, "a lock stops it turning at all");
+        assertEquals(0f, derived.characterMovement().turningRate, 0f, "and nothing is nothing");
     }
 
     /** ⚠️ A snap is not a speed, so it has no half — the scale leaves a negative rate alone. */
@@ -396,7 +392,7 @@ class MovementModifierTest {
     @Test
     void theTagSurvivesTheWireForAKindThatWritesNothingElse() {
         MoveState state = new MoveState();
-        state.modifiers.queue(ScaledTurnModifier.locked(-1f).tagged("stun"));
+        state.modifiers.queue(ScaledTurnModifier.scaled(0.25f, -1f).tagged("stun"));
         state.modifiers.flush(DT, contextFor(state));
 
         ESStateBytes wire = new ESStateBytes(32);
@@ -406,7 +402,7 @@ class MovementModifierTest {
 
         assertEquals(1, arrived.activeCount());
         assertEquals("stun", arrived.activeAt(0).tag);
-        assertTrue(((ScaledTurnModifier) arrived.activeAt(0)).lockFacing);
+        assertEquals(0.25f, ((ScaledTurnModifier) arrived.activeAt(0)).turnRateScale, 0f);
         assertTrue(state.modifiers.matches(arrived), "and the two ends agree they are the same");
     }
 

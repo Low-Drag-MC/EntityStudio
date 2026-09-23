@@ -345,13 +345,13 @@ public final class MoveIntent {
             // zero.
             mover.setControlRotation(character.yaw, character.pitch);
         }
-        mover.setOrientationIntent(character.orientationYaw, character.has(MoveFlags.ORIENT));
+        mover.setOrientationIntent(character.orientationIntent);
         // The whole word, absolutely. It used to be four named bits, which meant a flag claimed from
         // MoveFlags.CUSTOM_0 — the one extension point a third party had — could be authored, sent
-        // and recorded, and then silently never reached the solver. LOOK and ORIENT are masked out
-        // because the two calls above are already the authoritative statement of them, and the mover
-        // rebuilds those two bits from what it was told rather than from what it was passed.
-        mover.setIntentFlags(character.flags & ~(MoveFlags.LOOK | MoveFlags.ORIENT));
+        // and recorded, and then silently never reached the solver. LOOK is masked out because the
+        // call above is already the authoritative statement of it, and the mover rebuilds that bit
+        // from what it was told rather than from what it was passed.
+        mover.setIntentFlags(character.flags & ~MoveFlags.LOOK);
 
         if (!character.isIdle()) {
             mover.addInputVector(character.worldPush(new Vector3f()));
@@ -369,8 +369,8 @@ public final class MoveIntent {
     public interface MoveTarget {
         void setControlRotation(float yaw, float pitch);
 
-        /** @param present false = "no opinion this tick"; the mover falls back to its settings */
-        void setOrientationIntent(float yaw, boolean present);
+        /** @param direction world space; zero = "no intent to change facing" this tick */
+        void setOrientationIntent(Vector3fc direction);
 
         /** Assigns this tick's intent flags outright — the producer is authoritative for all of them. */
         void setIntentFlags(int flags);

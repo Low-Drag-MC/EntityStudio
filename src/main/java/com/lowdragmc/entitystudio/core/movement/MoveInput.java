@@ -54,23 +54,37 @@ public final class MoveInput {
     public float controlPitch;
 
     /**
-     * Which way the producer wants the <b>body</b> to face, when {@link MoveFlags#ORIENT} is set.
+     * Which way the producer wants the <b>body</b> to face: a world-space unit direction, or
+     * <b>zero for "no intent to change facing"</b>.
      *
-     * <p>Unreal's {@code FCharacterDefaultInputs::OrientationIntent}, and the reason it is in the
-     * input rather than derived from the settings is the reason Epic put it there: whether a
-     * character faces its movement or faces its camera is a decision the <i>producer</i> makes, and a
-     * producer is allowed to remember things across ticks. {@code bMaintainLastInputOrientation} — do
-     * not spring back when the stick is released mid-turn — is exactly such a memory, and it cannot
-     * be expressed by a pure function of this tick's intent.
+     * <p>Unreal's {@code FCharacterDefaultInputs::OrientationIntent} ({@code MoverDataModelTypes.h:57}),
+     * type and zero included, and it is in the input for the reason Epic put it there: whether a
+     * character faces its movement or its camera is a decision the <i>producer</i> makes
+     * ({@code AMoverExamplesCharacter::ProduceInput}, {@code .cpp:224-246}), and a producer is allowed
+     * to remember things across ticks. {@code bMaintainLastInputOrientation} — do not spring back when
+     * the stick is released mid-turn — is exactly such a memory, and it cannot be expressed by a
+     * pure function of this tick's intent.
      *
      * <p>Recording the <b>answer</b> rather than the memory is what keeps replay honest: a rollback
      * replays the {@code MoveIntent}s it saved, never re-runs the producer, so the producer may hold
      * whatever state it likes as long as what it emits is self-contained.
      *
-     * <p>With the bit clear, {@code MovementUtils.desiredYaw} works the direction out from the
-     * intent itself — which is what every mover with no producer does.
+     * <p>⚠️⚠️ <b>Zero means the body keeps the facing it has</b> — {@code WalkingMode.cpp:64-67},
+     * "if there's no intent from input to change orientation, use the current orientation". There
+     * used to be a fallback here that worked a direction out of {@link #intent} for a mover nobody
+     * had told where to face, and that was ours, not Unreal's: a mover pushed by hand, by a script
+     * or by a test is now told where to face by whatever pushes it, or does not turn.
+     *
+     * <p>A direction and not a yaw, so it can carry a pitch: a body that is allowed to leave the
+     * vertical ({@code CharacterMovementSettings.shouldRemainVertical} off) turns its nose to it.
      */
-    public float orientationYaw;
+    public final Vector3f orientationIntent = new Vector3f();
+
+    /**
+     * Below this squared length the orientation intent counts as zero — Unreal's
+     * {@code IsNearlyZero()} is a per-component 1e-4, and this is the same order of magnitude.
+     */
+    public static final float NO_ORIENTATION_SQUARED = 1e-8f;
 
     /** {@link MoveFlags}. */
     public int flags;
@@ -134,9 +148,16 @@ public final class MoveInput {
         blocks = MoveIntentBlocks.mirror(blocks, intent.blocks());
     }
 
-    /** Whether {@link #orientationYaw} means anything this tick. */
-    public boolean hasOrientation() {
-        return has(MoveFlags.ORIENT);
+    /**
+     * Whether the producer asked for a facing at all — see {@link #orientationIntent}.
+     *
+     * <p>⚠️ Also false for a direction that is not a number, so that whatever put it here — a
+     * request is sanitised, a hand-set one is not — a NaN never becomes a body angle. A NaN angle
+     * is not a tick of nonsense, it is permanent: it fails every comparison that would correct it.
+     */
+    public boolean hasOrientationIntent() {
+        float lengthSquared = orientationIntent.lengthSquared();
+        return lengthSquared >= NO_ORIENTATION_SQUARED && lengthSquared < Float.POSITIVE_INFINITY;
     }
 
     /**
@@ -174,7 +195,7 @@ public final class MoveInput {
         intent.zero();
         controlYaw = 0;
         controlPitch = 0;
-        orientationYaw = 0;
+        orientationIntent.zero();
         flags = 0;
     }
 
@@ -190,7 +211,7 @@ public final class MoveInput {
         intent.set(other.intent);
         controlYaw = other.controlYaw;
         controlPitch = other.controlPitch;
-        orientationYaw = other.orientationYaw;
+        orientationIntent.set(other.orientationIntent);
         flags = other.flags;
         blocks = MoveIntentBlocks.mirror(blocks, other.blocks);
     }

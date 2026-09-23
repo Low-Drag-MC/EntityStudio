@@ -6,14 +6,17 @@ import java.util.List;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 
 /**
@@ -90,6 +93,10 @@ import org.jetbrains.annotations.Nullable;
  * in has to travel with it. <b>Owning</b> that rotation — accumulating asks, clamping the pitch,
  * turning the entity, refusing to when the look is locked — is {@link ControllerComponent}'s, and
  * was this class's until it existed.
+ *
+ * <p>And the second: <b>which way the body is asked to face</b>, from the two flags Unreal keeps on
+ * its example character ({@link #orientRotationToMovement}, {@link #maintainLastInputOrientation}),
+ * applied after the script so a script's own {@code Orient To} wins.
  *
  * <h2>Not persisted, not replicated — except the authoring</h2>
  *
@@ -172,6 +179,14 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             // script asked this body for something since the last tick: that is an opinion too.
             return;
         }
+        if (simTick != lastProducedTick + 1) {
+            // A gap in the ticks this was asked for is steering that was interrupted — a driver who
+            // got off, a prediction session that restarted its numbering. The remembered direction
+            // belongs to the request that ended, and maintaining it would turn the body toward
+            // wherever somebody was heading minutes ago.
+            orientation.forget();
+        }
+        lastProducedTick = simTick;
         out.look(controlYaw(), controlPitch());
         drainInto(out);
         if (external) {
@@ -180,6 +195,61 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             drain(externalCache, true, out);
             externalCache.reset(controlYaw(), controlPitch());
         }
+        // Last, over everything gathered, and only where nothing above already decided: this is
+        // AMoverExamplesCharacter::ProduceInput's orientation block, and it runs after the push it
+        // reads is complete for the same reason it does there.
+        orientation.apply(out, orientRotationToMovement, maintainLastInputOrientation);
+    }
+
+    // ---- facing: Unreal's two flags, on the producer where Unreal has them ----
+
+    /**
+     * <b>Face the way you move</b>, or else face where the camera looks while moving. Unreal's
+     * {@code bOrientRotationToMovement}, which is a field on its example <i>character</i>
+     * ({@code MoverExamplesCharacter.h:95}) — the thing producing input — and nowhere in the Mover
+     * plugin. It was on the shared settings here until the settings were aligned, which put a
+     * producer's decision where only the mover could see it.
+     *
+     * <p>Only decides <i>where</i> the body is asked to face. How fast it gets there is the mode's
+     * turn rate or turn generator, and a {@code LeashedTurnGenerator} is what makes "face the camera"
+     * drag the body round while standing still, as vanilla does.
+     */
+    @Configurable(name = "es.player_input.orient_to_movement",
+            tips = "es.player_input.orient_to_movement.tips")
+    private boolean orientRotationToMovement = true;
+
+    /**
+     * <b>Keep turning toward the last direction after the push stops</b> — "this makes the character
+     * finish orienting after a quick stick flick" ({@code MoverExamplesCharacter.h:98-102}).
+     *
+     * <p>⚠️ <b>On by default, which Unreal's is not</b> ({@code = false}). Off, a body that was half
+     * way through a turn when the key came up stops half way round — reads as an animation fault at
+     * Minecraft's turn rates, and was the behaviour every prefab here was authored against.
+     */
+    @Configurable(name = "es.player_input.maintain_last_orientation",
+            tips = "es.player_input.maintain_last_orientation.tips")
+    private boolean maintainLastInputOrientation = true;
+
+    /** Where the body is asked to face, and the memory that makes releasing a key not spring back. */
+    private final OrientationPolicy orientation = new OrientationPolicy();
+
+    /** The tick {@link #produceInput} last answered for — a gap is interrupted steering. */
+    private int lastProducedTick = Integer.MIN_VALUE;
+
+    public boolean orientRotationToMovement() {
+        return orientRotationToMovement;
+    }
+
+    public void setOrientRotationToMovement(boolean orientRotationToMovement) {
+        this.orientRotationToMovement = orientRotationToMovement;
+    }
+
+    public boolean maintainLastInputOrientation() {
+        return maintainLastInputOrientation;
+    }
+
+    public void setMaintainLastInputOrientation(boolean maintainLastInputOrientation) {
+        this.maintainLastInputOrientation = maintainLastInputOrientation;
     }
 
     /**
@@ -233,13 +303,12 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             out.look(cached.yaw, cached.pitch);
         }
         if (cache.orientationDecided()) {
-            if ((cached.flags & MoveFlags.ORIENT) != 0) {
-                out.orientTo(cached.orientationYaw);
-            } else {
-                out.orientToNothing();
-            }
+            // a script's Orient To, either way round — a zero here is "deliberately do not turn",
+            // which the policy below must not overrule
+            Vector3f facing = cached.orientationIntent;
+            out.orientTo(facing.x, facing.y, facing.z);
         }
-        int edges = cached.flags & ~(MoveFlags.LOOK | MoveFlags.ORIENT);
+        int edges = cached.flags & ~MoveFlags.LOOK;
         if (withEdges && edges != MoveFlags.NONE) {
             out.flag(edges, true);
         }
@@ -295,11 +364,11 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
                 controller.updateRotation();
             }
         }
-        // ⚠️ The edges, taken before the next reset can drop them, and WITHOUT the two bits that
-        // qualify an angle rather than request anything. LOOK and ORIENT are levels — they describe
-        // this frame's reference frame and facing — so carrying them across frames would make one
-        // frame's Orient To stick until the next tick. The same mask MoveIntent.applyTo uses.
-        accumulatedFlags |= frameCache.flags() & ~(MoveFlags.LOOK | MoveFlags.ORIENT);
+        // ⚠️ The edges, taken before the next reset can drop them, and WITHOUT the bit that
+        // qualifies an angle rather than requesting anything. LOOK is a level — it describes this
+        // frame's reference frame — so carrying it across frames would make one frame's Set Move
+        // Reference stick until the next tick. The same mask MoveIntent.applyTo uses.
+        accumulatedFlags |= frameCache.flags() & ~MoveFlags.LOOK;
     }
 
     /**

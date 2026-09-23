@@ -80,8 +80,8 @@ public final class MoveSolver {
         // ⚠️ It is applied to the body's facing rather than proposed as an angular velocity,
         // because it is not something the body did: a turn generator that finds itself pointing
         // somewhere new will turn back toward its target from there, which is exactly right, and
-        // one that has been told not to turn at all (turnBody off) keeps the platform's rotation,
-        // which is also exactly right.
+        // a body that was asked for no facing keeps the platform's rotation — its current facing
+        // is its target — which is also exactly right.
         if (env.baseCarryYaw != 0f) {
             state.yaw = MovementUtils.wrapDegrees(state.yaw + env.baseCarryYaw);
             MovementUtils.rotateYaw(state.velocity, env.baseCarryYaw);
@@ -130,24 +130,25 @@ public final class MoveSolver {
             // (WalkingMode.cpp:116-119). Absent means "use the default", which is why the slot is
             // nullable rather than pre-filled with a linear one.
             //
-            // ⚠️⚠️⚠️ And `turnBody` is asked HERE, as a gate on the whole block, rather than left to
-            // `desiredYaw` answering "face where you already are". That was enough while the only
-            // rule was a rate — turning toward the angle you are already at is zero — and it stopped
-            // being enough the moment a generator could be plugged in: a LeashedTurnGenerator sees a
-            // target of its own facing, produces the zero, and then drags the body to the edge of
-            // the leash anyway. "Something else owns the facing" has to mean the solver proposes no
-            // turn at all, not that it asks for a turn of zero and lets a rule override it.
-            float targetYaw = MovementUtils.desiredYaw(state, scratch.slice, settings);
-            TurnGenerator turning = character != null && character.turnBody ? mode.turnGenerator() : null;
+            // ⚠️⚠️ The generator is asked whenever there is one — Unreal has no gate in front of it.
+            // There was one here (`turnBody`) because a LeashedTurnGenerator handed its own facing as
+            // the target still drags the body to the edge of the leash, so "do not turn" needed more
+            // than a zero intent. That is the leash doing what it is for: vanilla drags a standing
+            // body after its head too. A body that must not turn at all has no generator that turns
+            // it, and asks for no facing.
+            Vector3f target = MovementUtils.intendedOrientation(state, scratch.slice, settings,
+                    scratch.target);
+            TurnGenerator turning = mode.turnGenerator();
             if (turning == null) {
-                scratch.proposed.angularYaw = character == null ? 0f
-                        : MovementUtils.turnToward(state.yaw, targetYaw, character.turningRate,
-                                scratch.slice.dt);
+                if (character != null) {
+                    Vector3f turn = MovementUtils.angularVelocityToward(state, target,
+                            character.turningRate, scratch.slice.dt, scratch.turn);
+                    scratch.proposed.angularPitch = turn.x;
+                    scratch.proposed.angularYaw = turn.y;
+                    scratch.proposed.angularRoll = turn.z;
+                }
             } else {
-                // ⚠️ Pitch and roll targets are the body's own, so a generator that turns all three
-                // axes contributes nothing to the two nobody has an opinion about. Unreal passes a
-                // whole FRotator target for the same reason and the same effect.
-                Vector3f turn = turning.getTurn(targetYaw, state.pitch, state.roll, state,
+                Vector3f turn = turning.getTurn(target.y, target.x, target.z, state,
                         scratch.slice, env, settings, scratch.slice.dt, scratch.proposed,
                         scratch.turn);
                 scratch.proposed.angularPitch = turn.x;
@@ -239,7 +240,7 @@ public final class MoveSolver {
             // ⚠️⚠️⚠️ A second clamp used to sit here — the body/look leash, applied to the RESULT of
             // the turn rather than to its target, on the argument that a player spinning the camera
             // can leave the window faster than any rate could bring them back. It is gone with the
-            // leash itself (SharedSettings.orientToMovement says why), and its absence is the whole
+            // leash itself (LeashedTurnGenerator says why), and its absence is the whole
             // behavioural difference: the facing is now exactly what the turn generator produced,
             // and nothing reaches in afterwards to move it. Unreal has no such step — a turn there
             // is the angular velocity and nothing else.
@@ -481,6 +482,8 @@ public final class MoveSolver {
         public final ProposedMove layered = new ProposedMove();
         /** Handed to a {@link TurnGenerator} to write into, so asking one allocates nothing. */
         final org.joml.Vector3f turn = new org.joml.Vector3f();
+        /** The facing asked for, {@code (pitch, yaw, roll)} — see {@code MovementUtils.intendedOrientation}. */
+        final org.joml.Vector3f target = new org.joml.Vector3f();
         /** Wraps the caller's executor so the state's location keeps up — see {@link LocationTracker}. */
         final LocationTracker tracker = new LocationTracker();
         public final MoveExecutor.SweepResult sweep = new MoveExecutor.SweepResult();

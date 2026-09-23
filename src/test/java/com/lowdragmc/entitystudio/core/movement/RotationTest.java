@@ -22,12 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <h2>What the model is</h2>
  *
- * <p>There is one rule and one knob. The body always aims at the direction it is moving, and
- * {@link SharedSettings#bodyLookLeash} says how far it may get from where the controller is looking.
- * Zero welds it to the camera (strafing), 180 frees it entirely (orient to movement), and vanilla's
- * 50 is in between — which is not a compromise but a transcription: {@code LivingEntity.tickHeadTurn}
- * eases {@code yBodyRot} toward the travel direction and then clamps it to within
- * {@code getMaxHeadRotationRelativeToBody()} of {@code getYRot()}.
+ * <p>Unreal's: the input carries an <b>orientation intent</b> — a direction, zero for "no intent to
+ * change facing" — which a producer decides; the solver turns toward it, or toward the current
+ * facing when there is none, levelled when the body stays upright, no faster than the turn rate
+ * ({@code WalkingMode.cpp:63-74}, {@code UMovementUtils::ComputeAngularVelocityDegrees}). Whether
+ * that direction is the travel or the camera is the producer's business and is tested in
+ * {@code OrientationPolicyTest}; here the input says it outright.
  */
 class RotationTest {
 
@@ -57,9 +57,28 @@ class RotationTest {
         return state;
     }
 
+    /**
+     * Pushed that way <b>and asked to face it</b> — what a producer that orients to movement sends.
+     * Both, because the push alone turns nothing ({@link #aPushWithNoFacingAskedForTurnsNothing}).
+     */
     private static MoveInput intent(float x, float z) {
+        MoveInput input = pushOnly(x, z);
+        if (x != 0f || z != 0f) {
+            input.orientationIntent.set(x, 0f, z).normalize();
+        }
+        return input;
+    }
+
+    /** Pushed that way, and nothing said about facing. */
+    private static MoveInput pushOnly(float x, float z) {
         MoveInput input = new MoveInput();
         input.intent.set(x, 0f, z);
+        return input;
+    }
+
+    /** Asked to face {@code yaw} — level — whatever else the input says. */
+    private static MoveInput facing(MoveInput input, float yaw) {
+        Orientation.forward(yaw, 0f, input.orientationIntent);
         return input;
     }
 
@@ -70,10 +89,9 @@ class RotationTest {
         return input;
     }
 
-    /** The body free to face wherever it is going. */
+    /** Turning at {@code rate}, negative snapping. */
     private static SharedSettings free(float rate) {
         SharedSettings settings = SharedSettings.defaults();
-        settings.characterMovement().orientToMovement = true;
         settings.characterMovement().turningRate = rate;
         return settings;
     }
@@ -169,9 +187,7 @@ class RotationTest {
     void aTurnTakesTheShortWayAcrossTheSeam() {
         MoveState state = grounded(170f);
         // −170 is 20 degrees away going up through 180, and 340 going the other way
-        MoveInput input = new MoveInput();
-        input.orientationYaw = -170f;
-        input.set(MoveFlags.ORIENT, true);
+        MoveInput input = facing(new MoveInput(), -170f);
         run(state, input, free(90f), 1);
 
         // 90 deg/s for a twentieth of a second, upward: 170 + 4.5
@@ -193,7 +209,7 @@ class RotationTest {
     // welds the body to the camera, leash 50 is vanilla's tickHeadTurn arithmetic, the clamp is
     // applied to the RESULT so a spun mouse cannot outrun it, it crosses the seam the short way,
     // and it is inert with nothing looking. All five tested a mechanism this mover no longer has —
-    // see SharedSettings.orientToMovement for why it went and what replaced it.
+    // see LeashedTurnGenerator for why it went and what replaced it.
     //
     // ⭐ What survives is the property they were ultimately protecting, which is the one a 2D
     // locomotion blend space needs: THE BODY CAN FACE SOMEWHERE THE TRAVEL IS NOT. Only its cause
@@ -215,9 +231,7 @@ class RotationTest {
     @Test
     void theBodyFacesWhatItWasAskedToWhileTravellingElsewhere() {
         MoveState state = grounded(0f);
-        MoveInput input = looking(intent(1f, 0f), 45f);
-        input.orientationYaw = 45f;
-        input.set(MoveFlags.ORIENT, true);
+        MoveInput input = facing(looking(pushOnly(1f, 0f), 45f), 45f);
         run(state, input, free(-1f), 1);
 
         assertEquals(45f, state.yaw, 1e-4f, "the body must be on the direction it was asked for");
@@ -227,10 +241,6 @@ class RotationTest {
     /**
      * <b>No orientation intent means no turn at all</b> — Unreal's zero {@code OrientationIntent},
      * which {@code WalkingMode} answers by keeping the current orientation.
-     *
-     * <p>⚠️ Only with nothing pushing, which is the difference from the movement-direction fallback
-     * below it: a mover nobody is producing input for still faces where it walks, and that is what
-     * lets one prefab be a player's body and a mob's.
      */
     @Test
     void withNothingAskedForAndNothingPushingTheFacingIsLeftAlone() {
@@ -240,15 +250,117 @@ class RotationTest {
         assertEquals(12f, state.yaw, 1e-4f, "a camera turning is not a reason for the body to");
     }
 
-    /** And a mover whose facing something else owns is not touched. */
+    /**
+     * ⚠️⚠️ <b>A push with no facing asked for turns nothing</b>, however hard and however long.
+     *
+     * <p>There used to be a fallback that faced the push when nothing had said where to face —
+     * "the answer for every mover nobody is producing input for". It was ours: in Unreal facing the
+     * way you walk is {@code bOrientRotationToMovement}, a producer's decision, and a mover handed
+     * a move input with a zero {@code OrientationIntent} walks without turning. This is also what
+     * "something else owns the facing" is now — it used to be a settings flag.
+     */
     @Test
-    void aBodyWhoseFacingSomethingElseOwnsIsNotTouched() {
-        SharedSettings settings = free(500f);
-        settings.characterMovement().turnBody = false;
-
+    void aPushWithNoFacingAskedForTurnsNothing() {
         MoveState state = grounded(12f);
-        run(state, looking(intent(1f, 0f), 90f), settings, 10);
+        run(state, looking(pushOnly(1f, 0f), 90f), free(500f), 10);
         assertEquals(12f, state.yaw, 1e-4f);
+        assertTrue(state.velocity.x > 0.1f, "while it does walk east, or this proves nothing");
+    }
+
+    // ---- staying upright ----
+
+    /**
+     * <b>A facing asked for with a pitch in it is levelled first</b> — Unreal's
+     * {@code bShouldRemainVertical}, on by default: {@code ApplyGravityToOrientationIntent} zeroes
+     * the pitch and roll before the turn is worked out.
+     */
+    @Test
+    void anUprightBodyTurnsOnlyAboutTheUpAxis() {
+        MoveState state = grounded(0f);
+        MoveInput input = new MoveInput();
+        Orientation.forward(90f, -40f, input.orientationIntent);   // west, and up
+        run(state, input, free(-1f), 1);
+        assertEquals(90f, state.yaw, 1e-3f, "it faces west");
+        assertEquals(0f, state.pitch, 1e-6f, "and does not tip its nose up to do it");
+    }
+
+    /** Off, it turns its nose to wherever it is asked — a flier following the camera. */
+    @Test
+    void aBodyThatNeedNotStayUprightPitchesToTheFacing() {
+        MoveState state = grounded(0f);
+        MoveInput input = new MoveInput();
+        Orientation.forward(90f, -40f, input.orientationIntent);
+        SharedSettings settings = free(-1f);
+        settings.characterMovement().shouldRemainVertical = false;
+        run(state, input, settings, 1);
+        assertEquals(90f, state.yaw, 1e-3f);
+        assertEquals(-40f, state.pitch, 1e-3f, "the nose went up with the facing");
+    }
+
+    /**
+     * <b>A tipped body with nothing asked of it is turned back upright</b>, at the turn rate — which
+     * is what makes the flag mean "remains" vertical rather than "is only ever asked to be".
+     * Whatever tipped it (a glide that forgot to level it on the way out, a replicated state from
+     * a mode this copy does not have) is corrected by the ordinary turn, not by a special case.
+     */
+    @Test
+    void aTippedBodyIsTurnedBackUpright() {
+        MoveState state = grounded(30f);
+        state.pitch = 20f;
+        state.roll = -10f;
+        run(state, new MoveInput(), free(-1f), 1);
+        assertEquals(30f, state.yaw, 1e-4f, "its heading is left alone");
+        assertEquals(0f, state.pitch, 1e-4f);
+        assertEquals(0f, state.roll, 1e-4f);
+    }
+
+    /**
+     * ⚠️ A facing that is not a number is no facing. A request's is sanitised on arrival; one set by
+     * hand on the server is not, and the reader is what has to hold: a NaN body angle fails every
+     * comparison that would correct it, so it is for ever rather than for a tick.
+     */
+    @Test
+    void aFacingThatIsNotANumberTurnsNothing() {
+        MoveState state = grounded(12f);
+        MoveInput input = new MoveInput();
+        input.orientationIntent.set(0f, Float.POSITIVE_INFINITY, 1f);
+        SharedSettings settings = free(-1f);
+        settings.characterMovement().shouldRemainVertical = false;   // or the pitch is zeroed anyway
+        run(state, input, settings, 1);
+        assertEquals(12f, state.yaw, 0f);
+        assertEquals(0f, state.pitch, 0f, "and above all not NaN");
+    }
+
+    /** A hand-set facing of any length means its direction — the pitch is the one that cares. */
+    @Test
+    void aFacingOfAnyLengthMeansItsDirection() {
+        MoveState state = grounded(0f);
+        MoveInput input = new MoveInput();
+        input.orientationIntent.set(0f, 5f, 5f);   // up and forward, forty-five degrees, length 7
+        SharedSettings settings = free(-1f);
+        settings.characterMovement().shouldRemainVertical = false;
+        run(state, input, settings, 1);
+        assertEquals(-45f, state.pitch, 1e-3f);
+    }
+
+    /**
+     * ⭐ <b>The rate bounds the whole turn, not each axis</b> — {@code ComputeAngularVelocityDegrees}
+     * clamps the vector ({@code GetClampedToMaxSize}). A turn that is part heading and part pitch
+     * shares one budget; per-axis it would turn a diagonal faster than the rate the author typed.
+     */
+    @Test
+    void theRateBoundsTheWholeTurnNotEachAxis() {
+        MoveState state = grounded(0f);
+        MoveInput input = new MoveInput();
+        Orientation.forward(90f, -60f, input.orientationIntent);
+        SharedSettings settings = free(100f);
+        settings.characterMovement().shouldRemainVertical = false;
+        run(state, input, settings, 1);
+
+        float turned = (float) Math.hypot(state.yaw, state.pitch);
+        assertEquals(5f, turned, 1e-3f, "100 degrees a second for a twentieth of a second, in all");
+        assertEquals(90f / 60f, state.yaw / -state.pitch, 1e-3f,
+                "shared in proportion, so it heads straight for the facing");
     }
 
     /**

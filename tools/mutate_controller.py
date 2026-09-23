@@ -120,12 +120,9 @@ MUTATIONS = [
      "        CompiledMoveGraph resolved = assets.graph(graphRef);",
      "        CompiledMoveGraph resolved = bound != null ? bound : assets.graph(graphRef);"),
 
-    ("*TurnGeneratorTest*",
-     "a generator overrules 'movement turns the body' being off",
-     SOLVER,
-     "            TurnGenerator turning = character != null && character.turnBody"
-     " ? mode.turnGenerator() : null;",
-     "            TurnGenerator turning = mode.turnGenerator();"),
+    # ⚠️ RETIRED: "a generator overrules 'movement turns the body' being off". The flag is gone
+    # (R3) — Unreal has no gate in front of GetTurn — and its replacement is in mutate_orientation.py:
+    # "a generator is only asked when a facing was asked for".
 
     ("*TurnGeneratorTest*",
      "a negative leash pins the body to the far side of the camera",

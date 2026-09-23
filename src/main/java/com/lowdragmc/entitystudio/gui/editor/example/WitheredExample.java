@@ -109,8 +109,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * <h2>⚠️ The body is locked to the camera, and that is what the second axis is for</h2>
  *
- * <p>{@code orientToMovement = false} — Unreal's {@code bUseControllerRotationYaw}, which is the
- * branch its {@code bOrientRotationToMovement} falls to. The body faces exactly where the view
+ * <p>{@code player_input}'s {@code orientRotationToMovement = false} — the branch Unreal's
+ * {@code bOrientRotationToMovement} falls to, which asks for the control rotation. The body faces exactly where the view
  * faces, so the angle between facing and travel becomes a full strafe axis, and {@code Direction}
  * sweeps the whole −180…180 of the blend space. Every other example in this project orients to
  * movement because none of them had sideways clips; this one does, so it can hold the camera and
@@ -971,7 +971,6 @@ public final class WitheredExample {
         root.addComponent(graph);
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.settings().characterMovement().orientToMovement = orientToMovement;
         // The ring the blend space is laid out at IS the cap, so "moving" is the walk pose — see
         // WALK_SPEED. It is vanilla's own number, so this line changes nothing today and is here
         // because the two have to be the same number and one of them is in an asset.
@@ -988,7 +987,9 @@ public final class WitheredExample {
         mover.settings().characterMovement().allowTurnDuringRootMotion = true;
         root.addComponent(mover);
 
-        root.addComponent(new PlayerInputComponent());
+        PlayerInputComponent playerInput = new PlayerInputComponent();
+        playerInput.setOrientRotationToMovement(orientToMovement);
+        root.addComponent(playerInput);
         // Unreal's AController: what a Look action turns, and what a cutscene locks.
         root.addComponent(
                 new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());

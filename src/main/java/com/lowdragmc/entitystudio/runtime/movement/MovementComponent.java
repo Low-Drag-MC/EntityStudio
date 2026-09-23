@@ -30,7 +30,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
-import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
@@ -171,8 +171,7 @@ public abstract class MovementComponent extends ESComponent
     private float controlYaw;
     private float controlPitch;
     private boolean controlRotationSet;
-    private float pendingOrientationYaw;
-    private boolean pendingHasOrientation;
+    private final Vector3f pendingOrientation = new Vector3f();
 
     private int rollbackEpoch;
 
@@ -1390,16 +1389,22 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * Which way whatever is steering wants the <b>body</b> to face this tick.
+     * Which way whatever is steering wants the <b>body</b> to face this tick — a world-space
+     * direction, zero for "keep facing where it faces". Unreal's {@code OrientationIntent}; see
+     * {@code MoveInput.orientationIntent}.
+     *
+     * <p>⚠️ <b>Nothing turns the body unless something calls this.</b> A mover pushed with
+     * {@link #addInputVector} alone walks without turning, as it does in Unreal: facing the way you
+     * walk is a producer's decision ({@code PlayerInputComponent}'s orientation settings), not a
+     * property of walking.
      *
      * <p>Cleared on consumption like the rest of the intent, so "nothing said anything" is a state
      * this can return to. Latching it would make the last driver's facing the answer for ever, which
      * is the fault {@link #clearControlRotation} exists to undo for the control rotation.
      */
     @Override
-    public void setOrientationIntent(float yaw, boolean present) {
-        pendingOrientationYaw = yaw;
-        pendingHasOrientation = present;
+    public void setOrientationIntent(Vector3fc direction) {
+        pendingOrientation.set(direction);
     }
 
     /**
@@ -1489,8 +1494,7 @@ public abstract class MovementComponent extends ESComponent
         // solver cannot tell from the number — every angle is a legal look direction — and the
         // difference decides whether the body-to-look leash applies at all. See MoveFlags.LOOK.
         input.set(MoveFlags.LOOK, controlRotationSet);
-        input.orientationYaw = pendingOrientationYaw;
-        input.set(MoveFlags.ORIENT, pendingHasOrientation);
+        input.orientationIntent.set(pendingOrientation);
         // ⚠️ Whatever the last request's own features asked for, and this call is not optional:
         // clear() above deliberately leaves the block slots holding last tick's objects so they can
         // be reused, and this is what assigns every one of them. Skipping it would leave the solver
@@ -1498,7 +1502,7 @@ public abstract class MovementComponent extends ESComponent
         input.copyIntentBlocksFrom(pendingIntent);
 
         pendingInput.zero();
-        pendingHasOrientation = false;
+        pendingOrientation.zero();
         // flags are held state, not edges: the solver turns "jump is down" into "jump was pressed".
         // Clearing them here would make a key held across a tick boundary read as a new press.
         return input;
@@ -1783,15 +1787,15 @@ public abstract class MovementComponent extends ESComponent
         // returns null on an untouched builder, which is what the old `touched()` guard was for:
         // calling `move` created the block, and an all-zero request applied absolutely cleared a
         // JUMP something had set by hand.
-        com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock asked =
-                intentBuilder.peekCharacter();
+        CharacterIntentBlock asked = intentBuilder.peekCharacter();
         if (asked != null && isMoveInputIgnored()) {
             asked.forward = 0f;
             asked.strafe = 0f;
         }
-        if (intentBuilder.touched()) {
-            orientation.apply(intentBuilder, settings);
-        }
+        // ⚠️ No orientation policy here any more. There was one — "face the travel, or the camera,
+        // and remember the last direction" applied to whatever every producer had gathered — and it
+        // is Unreal's AMoverExamplesCharacter::ProduceInput, i.e. a PRODUCER's code, sitting in the
+        // mover. It is PlayerInputComponent's now, with the two flags that were on the settings.
         return intentBuilder.build(nextSeq++);
     }
 
@@ -1823,9 +1827,6 @@ public abstract class MovementComponent extends ESComponent
 
     /** Reused across ticks: one gather per driven mover per tick is not worth allocating for. */
     private final MoveIntentBuilder intentBuilder = new MoveIntentBuilder();
-
-    /** Where the body tries to face, and the memory that makes releasing a key not spring back. */
-    private final OrientationPolicy orientation = new OrientationPolicy();
 
     /**
      * The number the <b>next</b> gather is stamped with, for producers that want to know.
@@ -2305,10 +2306,9 @@ public abstract class MovementComponent extends ESComponent
             // body faces and where the driver looks; left latched, this mover reports an ex-driver's
             // last look direction for the rest of its life and the documented fallback — the body's
             // own facing — becomes unreachable. The symptom is an upper body twisted toward wherever
-            // somebody was standing minutes ago. The orientation memory is the same fault in the
-            // other angle: it would keep turning the body toward a request that ended.
+            // somebody was standing minutes ago. (The orientation memory has the same fault in the
+            // other angle, and PlayerInputComponent forgets it when its body stops being steered.)
             clearControlRotation();
-            orientation.forget();
         }
         setRole(role);
         if (role == MovementRole.AUTONOMOUS) {

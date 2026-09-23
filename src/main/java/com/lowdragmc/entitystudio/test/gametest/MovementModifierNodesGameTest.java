@@ -24,6 +24,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -141,7 +142,6 @@ public final class MovementModifierNodesGameTest {
         assertTrue(helper, "changing the kind changes the pins with it, got "
                         + queue.getInputsById().keySet(),
                 queue.getInputsById().containsKey("turnRateScale")
-                        && queue.getInputsById().containsKey("lockFacing")
                         && !queue.getInputsById().containsKey("speedScale"));
 
         // and no shipped kind is unreachable: a kind with no pins is a kind nothing can configure
@@ -232,7 +232,7 @@ public final class MovementModifierNodesGameTest {
         StudioEntity entity = body(helper);
         MovementComponent mover = entity.movement();
         mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged("mud"));
-        mover.queueModifier(ScaledTurnModifier.locked(-1f).tagged("stun"));
+        mover.queueModifier(ScaledTurnModifier.scaled(0f, -1f).tagged("stun"));
         ESGameTestHelpers.tick(entity);
         assertEq(helper, "both are running", 2, mover.state().modifiers.activeCount());
 
@@ -254,28 +254,34 @@ public final class MovementModifierNodesGameTest {
     }
 
     /**
-     * <b>A facing lock holds the body pointing where it was</b> while it goes on moving — the thing
-     * a montage that decides where you end up facing needs, and the reason this kind exists at all.
+     * <b>A turn rate scaled to nothing holds the body pointing where it was</b> while it goes on
+     * moving — and while it is being <i>asked</i> to face somewhere else, which is the case that
+     * matters: a heavy swing or a stun, with the player still steering.
+     *
+     * <p>⚠️ Asked, explicitly: nothing turns a body its producer did not ask to turn, so a test that
+     * only pushed would pass with or without the modifier.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
-    public static void aFacingLockHoldsTheBodyWhileItKeepsMoving(GameTestHelper helper) {
+    public static void aTurnRateOfNothingHoldsTheBodyWhileItKeepsMoving(GameTestHelper helper) {
         StudioEntity entity = body(helper);
         MovementComponent mover = entity.movement();
         for (int i = 0; i < 4; i++) {
             mover.addInputVector(0f, 0f, 1f);
+            mover.setOrientationIntent(new Vector3f(0f, 0f, 1f));
             ESGameTestHelpers.tick(entity);
         }
         float facing = mover.state().yaw;
 
-        mover.queueModifier(ScaledTurnModifier.locked(-1f).tagged("attack"));
+        mover.queueModifier(ScaledTurnModifier.scaled(0f, -1f).tagged("attack"));
         ESGameTestHelpers.tick(entity);
         for (int i = 0; i < 10; i++) {
-            mover.addInputVector(1f, 0f, 0f);   // hard left: a free body would turn 90 degrees
+            mover.addInputVector(1f, 0f, 0f);   // hard left, and asked to face it: a free body
+            mover.setOrientationIntent(new Vector3f(1f, 0f, 0f));   // would turn 90 degrees
             ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "the body is held where it was", facing, mover.state().yaw, 0.5f);
-        assertTrue(helper, "and is still moving, so this is a facing lock and not a freeze",
+        assertTrue(helper, "and is still moving, so this holds the facing and not the body",
                 mover.horizontalSpeed() > 0.1f);
         helper.succeed();
     }

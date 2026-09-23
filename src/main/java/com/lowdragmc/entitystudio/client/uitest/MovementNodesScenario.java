@@ -162,8 +162,7 @@ public class MovementNodesScenario implements UIScenario {
                 .check("the turn dials arrived and the speed scales went", ctx -> {
                     var inputs = queueModel(ctx).getInputsById().keySet();
                     ctx.log("inputs = " + inputs);
-                    return inputs.contains("turnRateScale") && inputs.contains("lockFacing")
-                            && !inputs.contains("speedScale");
+                    return inputs.contains("turnRateScale") && !inputs.contains("speedScale");
                 })
                 // the tag is declared on the base class, so it survives the swap — which is the
                 // whole reason the reflection walks superclasses

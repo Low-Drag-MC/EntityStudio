@@ -691,8 +691,8 @@ class MontageRootMotionMoveTest {
     private static MoveInput facing(float yaw) {
         MoveInput input = new MoveInput();
         input.intent.set(0f, 0f, 1f);
-        input.orientationYaw = yaw;
-        input.flags |= com.lowdragmc.entitystudio.core.movement.MoveFlags.ORIENT;
+        com.lowdragmc.entitystudio.core.movement.Orientation.forward(yaw, 0f,
+                input.orientationIntent);
         return input;
     }
 }

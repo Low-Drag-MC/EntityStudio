@@ -85,11 +85,13 @@ MUTATIONS = [
      "            character.turningRate *= Math.max(0f, turnRateScale);\n        }",
      "        character.turningRate *= Math.max(0f, turnRateScale);"),
 
+    # ⚠️ RETIRED: "the facing lock is a turn rate of zero rather than a gate". The lock is gone with
+    # the flag it switched (R3); a scale of nothing is the rate of nothing, killed below.
     ("*MovementModifierTest*",
-     "the facing lock is a turn rate of zero rather than a gate, so a turn generator still turns",
+     "a scale of zero is floored to something, so a stun still lets the body turn",
      TURN,
-     "        if (lockFacing) {\n            character.turnBody = false;\n        }",
-     "        if (lockFacing) {\n            character.turningRate = 0f;\n        }"),
+     "            character.turningRate *= Math.max(0f, turnRateScale);",
+     "            character.turningRate *= Math.max(0.1f, turnRateScale);"),
 
     # ---- the completeness guard that this registry did not have ----
     ("*MovementModifiersBootstrapTest*",

@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
+import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 
@@ -195,6 +196,26 @@ public final class InputProducerGameTest {
             return this;
         }
 
+        /**
+         * Also asks for a facing, the way a real producer does — {@code OrientationPolicy} with
+         * Unreal's two flags. Off by default, and that default is the claim of its own: a producer
+         * that asks for no facing turns nothing, whatever it pushes.
+         */
+        public ScriptedProducer orienting(boolean toMovement, boolean maintainLast) {
+            this.orients = true;
+            this.orientToMovement = toMovement;
+            this.maintainLast = maintainLast;
+            return this;
+        }
+
+        @Persisted
+        private boolean orients;
+        @Persisted
+        private boolean orientToMovement;
+        @Persisted
+        private boolean maintainLast;
+        private final OrientationPolicy orientation = new OrientationPolicy();
+
         @Override
         public String type() {
             return TYPE;
@@ -212,6 +233,9 @@ public final class InputProducerGameTest {
                 ParryIntentBlock parry = out.block(ParryIntentBlock.TYPE);
                 parry.held = true;
                 parry.charge = parryCharge;
+            }
+            if (orients) {
+                orientation.apply(out, orientToMovement, maintainLast);
             }
         }
     }
@@ -278,9 +302,9 @@ public final class InputProducerGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        // the facing must not follow the push, or the two contributions rotate into each other and
-        // the axis test below stops distinguishing them
-        mover.settings().characterMovement().turnBody = false;
+        // ⚠️ The facing must not follow the push, or the two contributions rotate into each other and
+        // the axis test below stops distinguishing them — and it does not, because neither producer
+        // asks for a facing. That used to take a settings flag switched off here.
 
         // after the attach, which ticks the tree once to build it — those calls are real and
         // counting them here would measure the fixture rather than the tick under test
@@ -418,9 +442,8 @@ public final class InputProducerGameTest {
             return;
         }
         // face where it is going rather than where it is looking, so this measures the release rule
-        // and nothing else
-        mover.settings().characterMovement().orientToMovement = true;
-        mover.settings().characterMovement().maintainLastOrientation = true;
+        // and nothing else — the producer's decision, as it is Unreal's
+        keys.orienting(true, true);
         mover.settings().characterMovement().turningRate = 200f;   // slow enough that a 180 takes eighteen ticks
         mover.state().yaw = 0f;
         entity.setYRot(0f);
@@ -445,6 +468,132 @@ public final class InputProducerGameTest {
         assertEq(helper, "the body finished the turn it had started",
                 180f, Math.abs(mover.state().yaw), 1f);
         helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>The player's input component decides the facing, from its own two flags</b> — where
+     * Unreal keeps them, on the producer ({@code MoverExamplesCharacter.h:95, 102}). They were
+     * settings the mover applied until R3, and every other test of the policy is arithmetic over a
+     * builder: this is the one that says the component actually runs it, over what it gathered, and
+     * that the answer reaches the body.
+     *
+     * <p>Driven through {@code externalIntent()} — what another object's script writes into — so it
+     * needs neither a client nor a keyboard, and goes through the same drain a key does.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void thePlayerInputComponentDecidesTheFacingFromItsOwnFlags(GameTestHelper helper) {
+        StudioEntity entity = spawnWithPlayerInput(helper);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+        if (mover == null || input == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
+        mover.settings().characterMovement().turningRate = -1f;   // snap: one tick is the answer
+
+        input.setOrientRotationToMovement(true);
+        input.externalIntent().look(0f, 0f).move(0f, 1f);   // strafing left, looking along +Z
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "facing the travel: left of +Z is +X", -90f, mover.state().yaw, 1e-3f);
+
+        input.setOrientRotationToMovement(false);
+        input.externalIntent().look(30f, 0f).move(0f, 1f);  // the same push, looking elsewhere
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "facing the camera, whatever the push", 30f, mover.state().yaw, 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>Interrupted steering forgets the direction it was holding.</b> The memory that makes
+     * "Finish Turns" work belongs to the steering that set it; when the steering stops — a tick
+     * with no request at all — the next one must not turn the body toward wherever somebody was
+     * heading before. It used to be the mover's to forget, on a role change, back when the policy
+     * lived there.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGapInTheSteeringForgetsTheHeldDirection(GameTestHelper helper) {
+        StudioEntity entity = spawnWithPlayerInput(helper);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+        if (mover == null || input == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
+        mover.settings().characterMovement().turningRate = 200f;   // a 180 takes eighteen ticks
+        input.setOrientRotationToMovement(true);
+        input.setMaintainLastInputOrientation(true);
+
+        for (int i = 0; i < 2; i++) {
+            input.externalIntent().look(0f, 0f).move(-1f, 0f);   // straight backwards
+            ESGameTestHelpers.tick(entity);
+        }
+        float partWay = Math.abs(mover.state().yaw);
+        assertTrue(helper, "the turn is under way, at " + partWay, partWay > 5f && partWay < 170f);
+
+        ESGameTestHelpers.tick(entity);   // nobody steering at all for a tick
+        for (int i = 0; i < 30; i++) {
+            input.externalIntent().look(0f, 0f);   // steering again, asking for nothing
+            ESGameTestHelpers.tick(entity);
+        }
+        assertEq(helper, "the half-finished turn was not resumed", partWay,
+                Math.abs(mover.state().yaw), 1e-3f);
+
+        // ⚠️ and the control, without the gap: the same release does finish the turn
+        for (int i = 0; i < 2; i++) {
+            input.externalIntent().look(0f, 0f).move(-1f, 0f);
+            ESGameTestHelpers.tick(entity);
+        }
+        for (int i = 0; i < 30; i++) {
+            input.externalIntent().look(0f, 0f);
+            ESGameTestHelpers.tick(entity);
+        }
+        assertEq(helper, "or this proves nothing: an unbroken release finishes", 180f,
+                Math.abs(mover.state().yaw), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A script's {@code Orient To} beats the component's flags</b>, both ways round: a direction
+     * is faced whatever the push, and a zero direction — "deliberately do not turn" — holds the body
+     * where the flags would have turned it. The second is the one a drain that dropped the zero
+     * would lose, because a zero in the request is also what "nobody decided" looks like.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aScriptsOrientToBeatsTheComponentsFlags(GameTestHelper helper) {
+        StudioEntity entity = spawnWithPlayerInput(helper);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+        if (mover == null || input == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
+        mover.settings().characterMovement().turningRate = -1f;
+        input.setOrientRotationToMovement(true);
+
+        input.externalIntent().look(0f, 0f).move(0f, 1f).orientToYaw(135f);
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "the script's facing, not the push's", 135f, mover.state().yaw, 1e-3f);
+
+        input.externalIntent().look(0f, 0f).move(0f, 1f).orientToNothing();
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "and held where it was, though the flag says face the push", 135f,
+                mover.state().yaw, 1e-3f);
+        helper.succeed();
+    }
+
+    /** A body with a mover and the real player input component, and nothing else. */
+    private static StudioEntity spawnWithPlayerInput(GameTestHelper helper) {
+        StudioEntity entity = spawn(helper);
+        MoverPrefabs.giveBody(entity, () -> {
+            ESObject root = new ESObject("Root");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new PlayerInputComponent());
+            return root;
+        });
+        return entity;
     }
 
     /**

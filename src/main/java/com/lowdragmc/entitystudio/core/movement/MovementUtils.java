@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /** The arithmetic walking and falling both need, in one place so it cannot drift apart. */
 public final class MovementUtils {
@@ -119,38 +120,80 @@ public final class MovementUtils {
     // ---- facing ----
 
     /**
-     * Which way the body is trying to face, given the settings — or its current facing when the
-     * answer is "no opinion".
+     * <b>The facing the body is being asked for</b>, as {@code (pitch, yaw, roll)} — the axis order
+     * a turn is proposed in. The block every one of Unreal's modes opens its {@code GenerateMove}
+     * with ({@code WalkingMode.cpp:63-74}, and the same lines in Falling, Flying, Swimming):
      *
-     * <p>Returning the current yaw rather than a sentinel is deliberate: it makes "nothing to turn
-     * toward" and "already facing it" the same case, so every caller has one code path and none of
-     * them can forget to check.
+     * <pre>{@code
+     * if (!CharacterInputs || CharacterInputs->OrientationIntent.IsNearlyZero())
+     *     IntendedOrientation = StartingSyncState->GetOrientation_WorldSpace();
+     * else
+     *     IntendedOrientation = CharacterInputs->GetOrientationIntentDir_WorldSpace().ToOrientationRotator();
+     * IntendedOrientation = ApplyGravityToOrientationIntent(IntendedOrientation, ..., bShouldRemainVertical);
+     * }</pre>
      *
-     * <p>The direction the intent points is {@link Orientation#yawOf}, which is the inverse of the
-     * relation {@code MoveIntent.worldPush} applies at the other end and is written in
-     * {@link StrictMath} for the reason recorded there.
+     * <p>⭐ <b>No intent is the current facing</b>, not a sentinel, which makes "nothing to turn
+     * toward" and "already facing it" the same case — and it is where the turn a generator is
+     * handed comes from, so a {@code LeashedTurnGenerator} standing still sees its own facing as
+     * the target and only the leash moves it.
+     *
+     * <p>⚠️⚠️ There used to be a third branch: no intent, but a push, faced the push. That was ours —
+     * "the answer for every mover nobody is producing input for" — and it made facing the way you
+     * walk a property of walking rather than a decision somebody made. It is gone; see
+     * {@code MoveInput.orientationIntent}.
+     *
+     * <p>Levelled — pitch and roll zeroed — when the character bundle says the body stays upright.
+     * Without the bundle nobody has said so, and the facing is passed through as asked.
      */
-    public static float desiredYaw(MoveState state, MoveInput input, SharedSettings settings) {
-        var character = settings.characterMovement();
-        if (character == null || !character.turnBody) {
-            return state.yaw;   // something else owns the facing, or nothing does
-        }
-        // What the producer asked for beats what the mover would work out for itself, and this
-        // ordering is the whole of Mover's model: OrientationIntent is an INPUT, so a producer that
-        // wants to hold the last affirmative direction through a key release
-        // (bMaintainLastInputOrientation) can, and the memory that makes that possible stays outside
-        // the solver where a replay cannot see it. The fallback below is the answer for every mover
-        // nobody is producing input for — an AI walker, an editor preview, a test pushing a vector
-        // in by hand.
-        float target;
-        if (input.hasOrientation()) {
-            target = input.orientationYaw;
-        } else if (input.intent.x != 0f || input.intent.z != 0f) {
-            target = Orientation.yawOf(input.intent.x, input.intent.z);
+    public static Vector3f intendedOrientation(MoveState state, MoveInput input,
+                                               SharedSettings settings, Vector3f dest) {
+        if (input.hasOrientationIntent()) {
+            // any length: a request's is unit already, a hand-set one need not be, and the yaw
+            // does not care while the pitch does
+            Vector3f direction = input.orientationIntent;
+            dest.set(Orientation.pitchOf(direction.y / direction.length()),
+                    Orientation.yawOf(direction.x, direction.z), 0f);
         } else {
-            target = state.yaw;   // standing still: keep facing wherever it ended up
+            dest.set(state.pitch, state.yaw, state.roll);
         }
-        return target;
+        var character = settings.characterMovement();
+        if (character != null && character.shouldRemainVertical) {
+            dest.x = 0f;
+            dest.z = 0f;
+        }
+        return dest;
+    }
+
+    /**
+     * <b>The angular velocity that turns the body from where it points to {@code target} in one
+     * slice, no faster than {@code rate}</b>, as {@code (pitch, yaw, roll)} degrees per second.
+     * Unreal's {@code UMovementUtils::ComputeAngularVelocityDegrees} ({@code MovementUtils.cpp:608}):
+     * the whole difference over the step, then the <b>vector</b> clamped to the rate — so a turn
+     * that is part heading, part pitch shares one budget rather than getting the rate on each axis.
+     *
+     * <p>A negative {@code rate} snaps, Unreal's convention. Short of the clamp the answer lands
+     * exactly on the target this slice, which is what stops a body shivering either side of the
+     * facing it wants.
+     *
+     * <p>⚠️ Per-axis differences of Euler angles rather than Unreal's quaternion difference: the
+     * state is three angles here ({@link Orientation}) and a turn is proposed as three rates, so the
+     * rate that brings each angle to its target is the one that has to come out. For the only turn
+     * anybody makes on the ground — heading alone — the two are the same number.
+     */
+    public static Vector3f angularVelocityToward(MoveState state, Vector3fc target, float rate,
+                                                 float dt, Vector3f dest) {
+        if (dt <= 0f) {
+            return dest.zero();
+        }
+        dest.set(wrapDegrees(target.x() - state.pitch), wrapDegrees(target.y() - state.yaw),
+                wrapDegrees(target.z() - state.roll)).div(dt);
+        if (rate >= 0f) {
+            float length = dest.length();
+            if (length > rate) {
+                dest.mul(rate / length);
+            }
+        }
+        return dest;
     }
 
     /**

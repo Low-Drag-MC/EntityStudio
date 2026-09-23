@@ -177,8 +177,8 @@ class MoveIntentTest {
      *
      * <p>{@link MoveIntent#applyTo} used to set four named flags, so a bit claimed from
      * {@link MoveFlags#CUSTOM_0} could be authored, recorded and sent and then silently stop at the
-     * mover's door. {@code LOOK} and {@code ORIENT} are the deliberate exceptions — the two calls
-     * above them are the authoritative statement of those.
+     * mover's door. {@code LOOK} is the deliberate exception — the call above it is the
+     * authoritative statement of that.
      */
     @Test
     void applyingHandsOverEveryFlagAndEveryBlock() {
@@ -200,6 +200,27 @@ class MoveIntentTest {
         assertEquals(90f, target.controlYaw, 1e-5f);
         assertNotNull(target.received, "and the blocks have to arrive");
         assertTrue(target.received.peek(ParryBlock.TYPE).held);
+    }
+
+    /**
+     * <b>The facing a producer decided crosses the wire and reaches the mover</b> — the whole of
+     * how an orientation intent gets from the client's producer to the server's solver, which never
+     * sees the producer or its flags.
+     */
+    @Test
+    void theOrientationIntentSurvivesTheWireAndReachesTheMover() {
+        MoveIntentBuilder builder = new MoveIntentBuilder();
+        builder.reset(0f, 0f);
+        builder.orientTo(0.6f, 0f, -0.8f);
+        MoveIntent received = roundTrip(builder.build(4));
+
+        RecordingTarget target = new RecordingTarget();
+        received.applyTo(target);
+
+        assertNotNull(target.orientation, "the facing was handed over");
+        assertEquals(0.6f, target.orientation.x, 1e-6f);
+        assertEquals(0f, target.orientation.y, 1e-6f);
+        assertEquals(-0.8f, target.orientation.z, 1e-6f);
     }
 
     /** A request with no character block is a lift or a cutscene rig, not a broken one. */
@@ -246,8 +267,11 @@ class MoveIntentTest {
         }
 
         @Override
-        public void setOrientationIntent(float yaw, boolean present) {
+        public void setOrientationIntent(Vector3fc direction) {
+            orientation = new org.joml.Vector3f(direction);
         }
+
+        private org.joml.Vector3f orientation;
 
         @Override
         public void setIntentFlags(int flags) {

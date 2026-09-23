@@ -786,11 +786,16 @@ public final class EsInputNodes {
     }
 
     /**
-     * Asks the body to face a direction, overriding the prefab's orientation settings for this tick.
+     * Sets this tick's orientation intent — Unreal's {@code FCharacterDefaultInputs::OrientationIntent},
+     * written by a script, overriding the input component's orientation flags for this tick.
      *
-     * <p>Most scripts should not: the settings already turn the body toward its movement, leashed to
-     * the look direction, which is what vanilla does. This is for the cases that are genuinely
-     * different — an AI turning to watch something, a strafing lock-on.
+     * <p>A <b>direction</b>, as Unreal's is, and a <b>zero direction is "deliberately do not turn"</b>
+     * — the same zero the request uses. There was an {@code enabled} pin for that, beside a yaw,
+     * because a yaw has no zero; a direction does, so the pin said nothing the value could not.
+     *
+     * <p>Most scripts should not need this: the input component already turns the body toward its
+     * movement or its camera. It is for the cases that are genuinely different — an AI turning to
+     * watch something, a strafing lock-on.
      */
     @NodeAttribute(name = "es_orient_to", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class OrientTo extends AnnotatedNode {
@@ -803,20 +808,17 @@ public final class EsInputNodes {
         @InputPort
         public ESTarget target;
         @InputPort
-        public float yaw;
-
-        /** Off means "deliberately do not turn", which is a third state — see the builder. */
-        @InputPort
-        public boolean enabled;
+        public Vector3f direction;
 
         @Override
         public void execute(ExecContext ctx) {
             MoveIntentBuilder intent = intentOf(ctx, "Orient To");
             if (intent != null) {
-                if (ctx.getInput("enabled", Boolean.class, true)) {
-                    intent.orientTo(ctx.getInput("yaw", Float.class, 0f));
-                } else {
+                Vector3f direction = ctx.getInput("direction", Vector3f.class, null);
+                if (direction == null) {
                     intent.orientToNothing();
+                } else {
+                    intent.orientTo(direction.x, direction.y, direction.z);
                 }
             }
             ctx.flow("next");
