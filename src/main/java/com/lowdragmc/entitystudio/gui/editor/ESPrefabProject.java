@@ -86,6 +86,7 @@ public class ESPrefabProject implements IProject {
                 InputContextResource.INSTANCE,
                 ScriptResource.INSTANCE,
                 TagTableResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.resource.CollisionSettingsResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.resource.EffectResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource.INSTANCE,
                 com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource.INSTANCE,

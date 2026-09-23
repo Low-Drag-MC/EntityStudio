@@ -25,10 +25,17 @@ public record ProfileName(String id) {
         return new ProfileName(id);
     }
 
-    /** The lang key an editor shows for a profile: {@code es.collision.preset.<path>}. */
+    /**
+     * What an editor shows for a profile: a shipped one and Custom through the lang file
+     * ({@code es.collision.preset.<path>}), anyone else's as its id — as a channel is
+     * ({@code ColliderComponent.channelLabel}). A project's profile has no lang entry to find, and
+     * keying it by its path alone would give every namespace's {@code ward} the one label.
+     */
     public static String labelKey(String id) {
-        int colon = id.indexOf(':');
-        return "es.collision.preset." + (colon < 0 ? id : id.substring(colon + 1));
+        if (CollisionProfiles.CUSTOM.equals(id)) {
+            return "es.collision.preset.custom";
+        }
+        return id.startsWith("es:") ? "es.collision.preset." + id.substring(3) : id;
     }
 
     @Override

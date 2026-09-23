@@ -4,8 +4,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * <b>What a volume is, and what a query is asking</b> — Unreal's collision channels (doc 41 §3.1).
@@ -40,15 +42,37 @@ public final class CollisionChannels {
      *
      * @param defaultResponse what a response table that does not mention this channel answers —
      *                        Unreal's per-channel {@code DefaultResponse}
+     * @param source          who claimed it: {@link #JAVA}, or the collision settings table that did
      */
-    public record Channel(String id, Kind kind, ChannelResponse defaultResponse, long bit) {
+    public record Channel(String id, Kind kind, ChannelResponse defaultResponse, long bit, String source) {
     }
 
-    private record Snapshot(Map<String, Channel> byId, List<String> ids, Map<String, String> redirects,
-                            int version) {
+    /** The source of a channel claimed from Java. */
+    public static final String JAVA = "java";
+
+    private record Snapshot(Map<String, Channel> byId, List<String> ids, Redirects redirects, int version) {
     }
 
-    private static volatile Snapshot snapshot = new Snapshot(Map.of(), List.of(), Map.of(), 0);
+    /**
+     * Per redirected name, every source's word on it, the latest last — so a table read again can take
+     * back a redirect it no longer has — and the redirects in effect, derived, because {@link #canonical}
+     * is asked on every lookup.
+     */
+    private record Redirects(Map<String, List<Redirection>> byName, Map<String, String> effective) {
+
+        static final Redirects NONE = new Redirects(Map.of(), Map.of());
+
+        static Redirects of(Map<String, List<Redirection>> byName) {
+            Map<String, String> effective = new HashMap<>();
+            byName.forEach((from, said) -> effective.put(from, said.getLast().to));
+            return new Redirects(Map.copyOf(byName), Map.copyOf(effective));
+        }
+    }
+
+    private record Redirection(String to, String source) {
+    }
+
+    private static volatile Snapshot snapshot = new Snapshot(Map.of(), List.of(), Redirects.NONE, 0);
 
     private CollisionChannels() {
     }
@@ -59,16 +83,36 @@ public final class CollisionChannels {
     }
 
     /**
-     * Claims the bit for {@code id}, or hands back the one it already has.
+     * Claims the bit for {@code id} from Java, or hands back the one it already has.
      *
-     * <p>Idempotent, and the first registration decides the kind and the default. Safe to call from
+     * <p>Idempotent, and the first registration decides the kind and the default (only a settings
+     * table re-declaring a table's channel moves them — see the four-argument form). Safe to call from
      * a static initialiser — which is where a channel should be claimed, so that it exists before
      * any packet or asset can name it.
      */
-    public static synchronized long register(String id, Kind kind, ChannelResponse defaultResponse) {
+    public static long register(String id, Kind kind, ChannelResponse defaultResponse) {
+        return register(id, kind, defaultResponse, JAVA);
+    }
+
+    /**
+     * As {@link #register(String, Kind, ChannelResponse)}, claimed by {@code source} — a settings table.
+     *
+     * <p>A table may declare again what a table declared — the same table read after an edit — and the
+     * kind and default follow the latest word, keeping the bit (bits follow the set of ids, which has
+     * not changed). What Java claimed stays Java's: a project re-declaring {@code es:attack} is not
+     * how an engine channel changes, in Unreal either.
+     */
+    public static synchronized long register(String id, Kind kind, ChannelResponse defaultResponse, String source) {
         Snapshot now = snapshot;
         Channel existing = now.byId.get(id);
         if (existing != null) {
+            if (!JAVA.equals(existing.source) && !JAVA.equals(source)
+                    && (existing.kind != kind || existing.defaultResponse != defaultResponse)) {
+                Map<String, Channel> byId = new HashMap<>(now.byId);
+                byId.put(id, new Channel(id, kind, defaultResponse, existing.bit, source));
+                // bumped: a cached mask read the old default for every table that does not mention it
+                snapshot = new Snapshot(Map.copyOf(byId), now.ids, now.redirects, now.version + 1);
+            }
             return existing.bit;
         }
         if (now.byId.size() >= MAX) {
@@ -82,27 +126,81 @@ public final class CollisionChannels {
             String each = ids.get(i);
             Channel old = now.byId.get(each);
             byId.put(each, old == null
-                    ? new Channel(each, kind, defaultResponse, 1L << i)
-                    : new Channel(each, old.kind, old.defaultResponse, 1L << i));
+                    ? new Channel(each, kind, defaultResponse, 1L << i, source)
+                    : new Channel(each, old.kind, old.defaultResponse, 1L << i, old.source));
         }
         snapshot = new Snapshot(Map.copyOf(byId), List.copyOf(ids), now.redirects, now.version + 1);
         return byId.get(id).bit;
     }
 
+    /** Every channel redirect in effect, {@code from → to}. */
+    public static Map<String, String> redirects() {
+        return snapshot.redirects.effective;
+    }
+
+    /** The redirects Java said, whatever a table has said over them since — the library's built-in table. */
+    public static Map<String, String> javaRedirects() {
+        Map<String, String> out = new HashMap<>();
+        snapshot.redirects.byName.forEach((from, said) -> {
+            for (Redirection redirection : said) {
+                if (JAVA.equals(redirection.source)) {
+                    out.put(from, redirection.to);
+                }
+            }
+        });
+        return out;
+    }
+
     /**
-     * {@code from} now means {@code to} — Unreal's {@code +CollisionChannelRedirects}, so a renamed
-     * channel keeps every asset that still names it by its old id.
+     * {@code from} now means {@code to}, said by Java — Unreal's {@code +CollisionChannelRedirects}, so
+     * a renamed channel keeps every asset that still names it by its old id.
      */
-    public static synchronized void redirect(String from, String to) {
+    public static void redirect(String from, String to) {
+        redirect(from, to, JAVA);
+    }
+
+    /** As {@link #redirect(String, String)}, said by {@code source}; the latest word on a name is the one in effect. */
+    public static synchronized void redirect(String from, String to, String source) {
         Snapshot now = snapshot;
-        Map<String, String> redirects = new HashMap<>(now.redirects);
-        redirects.put(from, to);
-        snapshot = new Snapshot(now.byId, now.ids, Map.copyOf(redirects), now.version + 1);
+        Map<String, List<Redirection>> byName = new LinkedHashMap<>(now.redirects.byName);
+        List<Redirection> said = new ArrayList<>(byName.getOrDefault(from, List.of()));
+        said.removeIf(redirection -> redirection.source.equals(source));
+        said.add(new Redirection(to, source));
+        byName.put(from, List.copyOf(said));
+        // bumped: a table resolved its names — through the redirects — into the masks it cached
+        snapshot = new Snapshot(now.byId, now.ids, Redirects.of(byName), now.version + 1);
+    }
+
+    /** Takes back every redirect {@code source} said. Channels themselves stay: see {@link #register}. */
+    public static void removeRedirects(String source) {
+        retainRedirects(source, Set.of());
+    }
+
+    /**
+     * Takes back the redirects {@code source} said <b>except</b> those of the names in {@code names}, in
+     * one step — a table read again, whose surviving redirects were said afresh just before this.
+     */
+    public static synchronized void retainRedirects(String source, Set<String> names) {
+        Snapshot now = snapshot;
+        Map<String, List<Redirection>> byName = new LinkedHashMap<>();
+        boolean changed = false;
+        for (Map.Entry<String, List<Redirection>> entry : now.redirects.byName.entrySet()) {
+            List<Redirection> kept = new ArrayList<>(entry.getValue());
+            if (!names.contains(entry.getKey())) {
+                changed |= kept.removeIf(redirection -> redirection.source.equals(source));
+            }
+            if (!kept.isEmpty()) {
+                byName.put(entry.getKey(), List.copyOf(kept));
+            }
+        }
+        if (changed) {
+            snapshot = new Snapshot(now.byId, now.ids, Redirects.of(byName), now.version + 1);
+        }
     }
 
     /** The id {@code id} stands for after redirects. */
     public static String canonical(String id) {
-        Map<String, String> redirects = snapshot.redirects;
+        Map<String, String> redirects = snapshot.redirects.effective;
         String current = id;
         // bounded, so a redirect cycle an author typed cannot hang a query
         for (int i = 0; i < 8; i++) {

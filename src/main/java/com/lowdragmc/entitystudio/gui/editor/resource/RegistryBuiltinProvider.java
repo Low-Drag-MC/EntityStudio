@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,13 +33,28 @@ import java.util.function.Supplier;
 public class RegistryBuiltinProvider<T> extends BuiltinResourceProvider<T> {
 
     private final Supplier<Map<String, T>> entries;
+    private final Supplier<?> version;
     /** The ids last published, so that "nothing changed" costs one set comparison. */
     private java.util.Set<String> published = java.util.Set.of();
+    @Nullable
+    private Object publishedVersion;
 
     public RegistryBuiltinProvider(String name, ResourceInstance<T> instance,
                                    Supplier<Map<String, T>> entries) {
+        this(name, instance, entries, () -> null);
+    }
+
+    /**
+     * As above, and published again, whole, whenever {@code version} answers something unequal to what
+     * it answered last — for entries whose ids stay put while their contents move: the one table of
+     * everything Java declared, which a mod adds to at any point.
+     */
+    public RegistryBuiltinProvider(String name, ResourceInstance<T> instance,
+                                   Supplier<Map<String, T>> entries, Supplier<?> version) {
         super(name, instance);
         this.entries = entries;
+        this.version = version;
+        this.publishedVersion = version.get();
         sync();
     }
 
@@ -49,6 +65,14 @@ public class RegistryBuiltinProvider<T> extends BuiltinResourceProvider<T> {
 
     /** @return whether anything moved */
     private boolean sync() {
+        Object nowVersion = version.get();
+        if (!java.util.Objects.equals(nowVersion, publishedVersion)) {
+            publishedVersion = nowVersion;
+            for (String stale : published) {
+                removeResource(createSubPath(stale));
+            }
+            published = java.util.Set.of();
+        }
         Map<String, T> now = entries.get();
         if (now.keySet().equals(published)) {
             return false;

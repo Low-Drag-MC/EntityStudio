@@ -73,4 +73,20 @@ public final class ChannelRule {
     public ChannelRule copy() {
         return new ChannelRule(channel, response);
     }
+
+    /** By value — two rows saying the same thing are the same row, which a settings table compares by. */
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof ChannelRule rule && rule.channel.equals(channel) && rule.response == response;
+    }
+
+    @Override
+    public int hashCode() {
+        return channel.hashCode() * 31 + response.hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return write(this);
+    }
 }

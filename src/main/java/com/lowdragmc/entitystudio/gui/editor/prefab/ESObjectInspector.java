@@ -196,6 +196,8 @@ public class ESObjectInspector implements IConfigurable {
         group.label.layout(layout -> layout.flex(1));
         group.label.setOverflowVisible(false);
         group.label.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
+        // addressable, so a scenario unfolds a group by pressing its name as an author does
+        group.label.setId("es_component_label_" + idKey);
         // the bar is also where a component reference is dragged from: onto an ESComponent row of
         // another component, or an exposed ESComponent variable of a script — the way a Hierarchy
         // row is dragged onto an ESObject row. Press, then leave the bar with the button held, the

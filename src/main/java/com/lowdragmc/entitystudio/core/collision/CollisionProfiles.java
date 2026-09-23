@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static com.lowdragmc.entitystudio.core.collision.ChannelResponse.BLOCK;
 import static com.lowdragmc.entitystudio.core.collision.ChannelResponse.IGNORE;
@@ -60,10 +61,19 @@ public final class CollisionProfiles {
     private record Entry(CollisionProfile profile, String source) {
     }
 
-    private record Snapshot(Map<String, List<Entry>> byId, Map<String, String> redirects) {
+    /**
+     * Per id, every source's registration, the latest last; per redirected name, every source's
+     * redirect, the same way; and the redirects in effect, derived, because {@link #canonical} is asked
+     * on every lookup.
+     */
+    private record Snapshot(Map<String, List<Entry>> byId, Map<String, List<Redirection>> redirectsByName,
+                            Map<String, String> redirects) {
     }
 
-    private static volatile Snapshot snapshot = new Snapshot(Map.of(), Map.of());
+    private record Redirection(String to, String source) {
+    }
+
+    private static volatile Snapshot snapshot = new Snapshot(Map.of(), Map.of(), Map.of());
 
     private CollisionProfiles() {
     }
@@ -85,29 +95,86 @@ public final class CollisionProfiles {
         entries.removeIf(entry -> entry.source.equals(source));
         entries.add(new Entry(profile, source));
         byId.put(profile.id(), List.copyOf(entries));
-        snapshot = new Snapshot(copy(byId), now.redirects);
+        snapshot = new Snapshot(copy(byId), now.redirectsByName, now.redirects);
     }
 
-    /** Takes back everything {@code source} registered — a settings table being read again. */
-    public static synchronized void removeSource(String source) {
+    /**
+     * Takes back everything {@code source} registered — profiles and redirects both — so whatever it
+     * had overridden is in effect again. A table that is gone.
+     */
+    public static void removeSource(String source) {
+        retainSource(source, Set.of(), Set.of());
+    }
+
+    /**
+     * Takes back what {@code source} registered <b>except</b> the profiles in {@code ids} and the
+     * redirects of the names in {@code redirected}, in one step — a table read again after an edit,
+     * whose surviving rows were registered afresh just before this, so a reader on another thread
+     * never finds one of them missing in between.
+     */
+    public static synchronized void retainSource(String source, Set<String> ids, Set<String> redirected) {
         Snapshot now = snapshot;
         Map<String, List<Entry>> byId = new LinkedHashMap<>();
         now.byId.forEach((id, entries) -> {
             List<Entry> kept = new ArrayList<>(entries);
-            kept.removeIf(entry -> entry.source.equals(source));
+            if (!ids.contains(id)) {
+                kept.removeIf(entry -> entry.source.equals(source));
+            }
             if (!kept.isEmpty()) {
                 byId.put(id, List.copyOf(kept));
             }
         });
-        snapshot = new Snapshot(copy(byId), now.redirects);
+        Map<String, List<Redirection>> redirectsByName = new LinkedHashMap<>();
+        now.redirectsByName.forEach((from, redirections) -> {
+            List<Redirection> kept = new ArrayList<>(redirections);
+            if (!redirected.contains(from)) {
+                kept.removeIf(redirection -> redirection.source.equals(source));
+            }
+            if (!kept.isEmpty()) {
+                redirectsByName.put(from, List.copyOf(kept));
+            }
+        });
+        snapshot = new Snapshot(copy(byId), Map.copyOf(redirectsByName), effective(redirectsByName));
     }
 
-    /** {@code from} now means {@code to} — Unreal's {@code +ProfileRedirects}. */
-    public static synchronized void redirect(String from, String to) {
+    /** {@code from} now means {@code to}, said by Java — Unreal's {@code +ProfileRedirects}. */
+    public static void redirect(String from, String to) {
+        redirect(from, to, JAVA);
+    }
+
+    /** {@code from} now means {@code to}, said by {@code source}; the latest word on a name is the one in effect. */
+    public static synchronized void redirect(String from, String to, String source) {
         Snapshot now = snapshot;
-        Map<String, String> redirects = new HashMap<>(now.redirects);
-        redirects.put(from, to);
-        snapshot = new Snapshot(now.byId, Map.copyOf(redirects));
+        Map<String, List<Redirection>> redirectsByName = new LinkedHashMap<>(now.redirectsByName);
+        List<Redirection> redirections = new ArrayList<>(redirectsByName.getOrDefault(from, List.of()));
+        redirections.removeIf(redirection -> redirection.source.equals(source));
+        redirections.add(new Redirection(to, source));
+        redirectsByName.put(from, List.copyOf(redirections));
+        snapshot = new Snapshot(now.byId, Map.copyOf(redirectsByName), effective(redirectsByName));
+    }
+
+    private static Map<String, String> effective(Map<String, List<Redirection>> redirectsByName) {
+        Map<String, String> redirects = new HashMap<>();
+        redirectsByName.forEach((from, redirections) -> redirects.put(from, redirections.getLast().to));
+        return Map.copyOf(redirects);
+    }
+
+    /** Every profile redirect in effect, {@code from → to}. */
+    public static Map<String, String> redirects() {
+        return snapshot.redirects;
+    }
+
+    /** The redirects Java said, whatever a table has said over them since — the library's built-in table. */
+    public static Map<String, String> javaRedirects() {
+        Map<String, String> out = new HashMap<>();
+        snapshot.redirectsByName.forEach((from, redirections) -> {
+            for (Redirection redirection : redirections) {
+                if (JAVA.equals(redirection.source)) {
+                    out.put(from, redirection.to);
+                }
+            }
+        });
+        return out;
     }
 
     /** The id {@code id} stands for after redirects. */
@@ -138,6 +205,23 @@ public final class CollisionProfiles {
     public static boolean isJavaDefined(String id) {
         List<Entry> entries = snapshot.byId.get(canonical(id));
         return entries != null && !entries.isEmpty() && JAVA.equals(entries.get(entries.size() - 1).source);
+    }
+
+    /**
+     * What Java registered, in registration order — <b>including</b> a profile a table has since
+     * registered the same id over (the table's is the one in effect; this is what Java said). The
+     * library's built-in table.
+     */
+    public static List<CollisionProfile> javaDefined() {
+        List<CollisionProfile> out = new ArrayList<>();
+        for (List<Entry> entries : snapshot.byId.values()) {
+            for (Entry entry : entries) {
+                if (JAVA.equals(entry.source)) {
+                    out.add(entry.profile);
+                }
+            }
+        }
+        return out;
     }
 
     /** Every profile in effect, in registration order. */

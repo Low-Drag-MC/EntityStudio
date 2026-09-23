@@ -23,6 +23,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ToggleSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
@@ -37,6 +39,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * <b>One query volume on a body</b> — a hurt box, a shield, a blade, a trigger (doc 41 §4).
@@ -469,17 +475,14 @@ public class ColliderComponent extends ESComponent {
      * The collision fold, in Unreal's order: preset, switch, object type, overlap events, then the
      * response grid — one row per registered channel, three toggles each. Every row polls, so picking a
      * preset redraws the grid and editing a cell turns the preset row to Custom.
+     *
+     * <p>The choices poll too: a profile or channel a settings table declares while this panel is open
+     * (saved in another tab) is offered here on the next tick, not the next time the object is picked.
      */
     private Configurator collisionRows() {
         ConfiguratorGroup group = new ConfiguratorGroup("es.collider.collision", false);
         group.setTips("es.collider.collision.tips");
 
-        List<String> profiles = new ArrayList<>(CollisionProfiles.ids());
-        profiles.remove(CollisionProfiles.WORLD);
-        profiles.add(CollisionProfiles.CUSTOM);
-        if (!profiles.contains(profile.id())) {
-            profiles.add(profile.id());
-        }
         SelectorConfigurator<String> profileRow = new SelectorConfigurator<>("es.collider.preset",
                 this::profile, chosen -> {
                     if (!CollisionProfiles.CUSTOM.equals(chosen)) {
@@ -487,50 +490,166 @@ public class ColliderComponent extends ESComponent {
                     } else {
                         becomeCustom();
                     }
-                }, profile.id(), true, profiles, ProfileName::labelKey);
+                }, profile.id(), true, presetChoices(), ProfileName::labelKey);
         profileRow.setTips("es.collider.preset.tips");
         profileRow.setId("es_collider_preset");
-        group.addConfigurator(profileRow);
+        group.addConfigurator(liveChoices(profileRow, this::presetChoices));
 
         BooleanConfigurator enabledRow = new BooleanConfigurator("es.collider.collision_enabled",
                 () -> collisionEnabled, this::setCollisionEnabled, true, true);
         enabledRow.setTips("es.collider.collision_enabled.tips");
+        enabledRow.setId("es_collider_enabled");
         group.addConfigurator(enabledRow);
 
-        List<String> types = new ArrayList<>(CollisionChannels.ids(CollisionChannels.Kind.OBJECT));
-        if (!types.contains(objectType())) {
-            types.add(objectType());
-        }
         SelectorConfigurator<String> typeRow = new SelectorConfigurator<>("es.collider.object_type",
-                this::objectType, this::setObjectType, objectType(), true, types, ColliderComponent::channelLabel);
+                this::objectType, this::setObjectType, objectType(), true, objectTypeChoices(),
+                ColliderComponent::channelLabel);
         typeRow.setTips("es.collider.object_type.tips");
-        group.addConfigurator(typeRow);
+        group.addConfigurator(liveChoices(typeRow, this::objectTypeChoices));
 
         BooleanConfigurator eventsRow = new BooleanConfigurator("es.collider.overlap_events",
                 () -> generateOverlapEvents, this::setGenerateOverlapEvents, false, true);
         eventsRow.setTips("es.collider.overlap_events.tips");
         group.addConfigurator(eventsRow);
 
-        ConfiguratorGroup grid = new ConfiguratorGroup("es.collider.responses", false);
-        grid.setTips("es.collider.responses.tips");
-        List<String> channels = new ArrayList<>(CollisionChannels.ids(CollisionChannels.Kind.OBJECT));
-        channels.addAll(CollisionChannels.ids(CollisionChannels.Kind.TRACE));
-        List<ChannelResponse> choices = List.of(ChannelResponse.values());
-        for (String each : channels) {
-            ToggleSelectorConfigurator<ChannelResponse> row = new ToggleSelectorConfigurator<>(
-                    channelLabel(each), () -> responseTo(each), value -> setResponse(each, value),
-                    ChannelResponse.OVERLAP, true, choices,
-                    value -> "es.collision.response." + value.name().toLowerCase(Locale.ROOT),
-                    value -> new TextTexture("es.collision.response." + value.name().toLowerCase(Locale.ROOT) + ".short"));
-            grid.addConfigurator(row);
-        }
-        group.addConfigurator(grid);
+        group.addConfigurator(responseGrid(ColliderComponent::registeredChannels, this::responseTo,
+                this::setResponse, "es_collider_response_"));
         return group;
     }
+
+    /** Every registered profile a volume may be on, then Custom — and the one it is on, registered or not. */
+    private List<String> presetChoices() {
+        List<String> profiles = new ArrayList<>(CollisionProfiles.ids());
+        profiles.remove(CollisionProfiles.WORLD);
+        profiles.add(CollisionProfiles.CUSTOM);
+        if (!profiles.contains(profile.id())) {
+            profiles.add(profile.id());
+        }
+        return profiles;
+    }
+
+    private List<String> objectTypeChoices() {
+        List<String> types = new ArrayList<>(CollisionChannels.ids(CollisionChannels.Kind.OBJECT));
+        if (!types.contains(objectType())) {
+            types.add(objectType());
+        }
+        return types;
+    }
+
+    /** The grid's rows: object channels first, then trace channels, each in id order (the order of the bits). */
+    public static List<String> registeredChannels() {
+        List<String> channels = new ArrayList<>(CollisionChannels.ids(CollisionChannels.Kind.OBJECT));
+        channels.addAll(CollisionChannels.ids(CollisionChannels.Kind.TRACE));
+        return channels;
+    }
+
+    /**
+     * Keeps a dropdown's choices in step with {@code choices}, compared each tick: what a settings table
+     * declares while the panel is open is offered without building the panel again.
+     */
+    public static <T> SelectorConfigurator<T> liveChoices(SelectorConfigurator<T> row, Supplier<List<T>> choices) {
+        AtomicReference<List<T>> shown = new AtomicReference<>(List.copyOf(choices.get()));
+        row.addEventListener(UIEvents.TICK, event -> {
+            List<T> now = choices.get();
+            if (!now.equals(shown.get())) {
+                shown.set(List.copyOf(now));
+                row.selector.setCandidates(now);
+            }
+        });
+        return row;
+    }
+
+    /**
+     * <b>The response grid</b> — one row per channel, three toggles each, every name at one width so the
+     * toggles form columns as Unreal's do. Shared by a collider's fold and a profile's row in the
+     * collision settings tab, so a profile is written exactly the way a volume on it is read.
+     *
+     * <p>The rows follow {@code channels}, compared each tick: a channel declared while the grid is open
+     * gets its row then, rather than when the panel is next built.
+     *
+     * @param idPrefix every row is addressable — {@code es_collider_response_attack}, its toggles
+     *                 {@code ..._ignore}, {@code ..._overlap}, {@code ..._block} — so a scenario presses
+     *                 the actual toggle rather than calling what it is wired to
+     */
+    public static ConfiguratorGroup responseGrid(Supplier<List<String>> channels,
+                                                 Function<String, ChannelResponse> get,
+                                                 BiConsumer<String, ChannelResponse> set, String idPrefix) {
+        return new ResponseGrid(channels, get, set, idPrefix);
+    }
+
+    private static final class ResponseGrid extends ConfiguratorGroup {
+
+        private static final List<ChannelResponse> CHOICES = List.of(ChannelResponse.values());
+
+        private final Supplier<List<String>> channels;
+        private final Function<String, ChannelResponse> get;
+        private final BiConsumer<String, ChannelResponse> set;
+        private final String idPrefix;
+        private List<String> built = List.of();
+
+        ResponseGrid(Supplier<List<String>> channels, Function<String, ChannelResponse> get,
+                     BiConsumer<String, ChannelResponse> set, String idPrefix) {
+            super("es.collider.responses", false);
+            this.channels = channels;
+            this.get = get;
+            this.set = set;
+            this.idPrefix = idPrefix;
+            setTips("es.collider.responses.tips");
+            rebuild(channels.get());
+        }
+
+        @Override
+        public void screenTick() {
+            super.screenTick();
+            List<String> now = channels.get();
+            if (!now.equals(built)) {
+                rebuild(now);
+            }
+        }
+
+        private void rebuild(List<String> now) {
+            removeAllConfigurators();
+            for (String each : now) {
+                addConfigurator(row(each));
+            }
+            built = List.copyOf(now);
+        }
+
+        private Configurator row(String channel) {
+            ToggleSelectorConfigurator<ChannelResponse> row = new ToggleSelectorConfigurator<>(
+                    channelLabel(channel), () -> get.apply(channel), value -> set.accept(channel, value),
+                    ChannelResponse.OVERLAP, true, CHOICES,
+                    value -> "es.collision.response." + value.name().toLowerCase(Locale.ROOT),
+                    value -> new TextTexture("es.collision.response." + value.name().toLowerCase(Locale.ROOT) + ".short"));
+            // a longer name rolls on hover rather than pushing its row's toggles out of line (a
+            // configurator's label sizes itself to its text — adaptive width — which wins over any
+            // width set on it, so that is turned off first)
+            row.label.textStyle(style -> {
+                style.adaptiveWidth(false);
+                style.textWrap(TextWrap.HOVER_ROLL);
+            });
+            row.label.layout(layout -> layout.width(RESPONSE_LABEL_WIDTH));
+            row.label.setOverflowVisible(false);
+            String rowId = idPrefix + channelPath(channel);
+            row.setId(rowId);
+            for (int i = 0; i < CHOICES.size(); i++) {
+                row.toggles.get(i).setId(rowId + "_" + CHOICES.get(i).name().toLowerCase(Locale.ROOT));
+            }
+            return row;
+        }
+    }
+
+    /** How wide every channel's name is in the response grid, so the toggles form columns. */
+    private static final float RESPONSE_LABEL_WIDTH = 64f;
 
     /** A shipped channel's name through the lang file; a mod's channel as its id. */
     public static String channelLabel(String channel) {
         return channel.startsWith("es:") ? "es.collision.channel." + channel.substring(3) : channel;
+    }
+
+    /** A channel as a piece of an element id: {@code attack} for a shipped one, {@code mymod_magic} otherwise. */
+    public static String channelPath(String channel) {
+        return channel.startsWith("es:") ? channel.substring(3) : channel.replace(':', '_');
     }
 
     // ---- being in a world ----
