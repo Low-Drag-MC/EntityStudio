@@ -33,14 +33,16 @@ MUTATIONS = [
     ("*PrefabFileTest*",
      "an old file is regenerated whoever saved it (the path decides again)",
      PREFAB + "PrefabFile.java",
-     "        return tag != null && tag.getBoolean(GENERATED_KEY) && tag.getInt(VERSION_KEY) < VERSION;",
-     "        return tag != null && tag.getInt(VERSION_KEY) < VERSION;"),
+     # re-anchored: import generations (doc 42 §8) joined the version in the same condition
+     "        return tag != null && tag.getBoolean(GENERATED_KEY)\n                && (",
+     "        return tag != null\n                && ("),
 
     ("*PrefabFileTest*",
      "the import's output is written without its import mark",
      PREFAB + "PrefabFile.java",
-     "        tag.putBoolean(GENERATED_KEY, true);\n        return writeTag(tag);",
-     "        return writeTag(tag);"),
+     # re-anchored: the import's generation is written beside the mark
+     "        tag.putBoolean(GENERATED_KEY, true);\n        tag.putInt(IMPORT_GENERATION_KEY, IMPORT_GENERATION);",
+     "        tag.putInt(IMPORT_GENERATION_KEY, IMPORT_GENERATION);"),
 
     ("*PrefabFileTest*",
      "a person's save keeps the import mark",
@@ -89,7 +91,8 @@ MUTATIONS = [
     ("*ESComponentIdTest*",
      "a copy mints its components new ids",
      PREFAB + "ESObject.java",
-     "            clone.setId(component.id());\n            copy.addComponent(clone);",
+     # re-anchored: the id now comes from the copy plan, which an import re-identifies through
+     "            clone.setId(plan.componentIdOf(this, component));\n            copy.addComponent(clone);",
      "            copy.addComponent(clone);"),
 
     ("*ESComponentIdTest*",
@@ -469,6 +472,73 @@ MUTATIONS = [
      NESTING + "PrefabUtility.java",
      "            ids.put(member.uuid(), instance != null ? PrefabBaker.xor(instance, link.source()) : UUID.randomUUID());",
      "            ids.put(member.uuid(), instance != null ? PrefabBaker.xor(instance, link.source()) : member.uuid());"),
+
+    # ---- P4: variants, model prefabs, what an import writes (doc 42 §8) -------------------------
+    ("*PrefabFileTest*",
+     "an import of an earlier generation is left as the copy of the model it was",
+     PREFAB + "PrefabFile.java",
+     " || tag.getInt(IMPORT_GENERATION_KEY) < IMPORT_GENERATION);",
+     ");"),
+
+    ("*PrefabFileTest*",
+     "the import's output is written without its generation, so it is written again every time",
+     PREFAB + "PrefabFile.java",
+     "        tag.putInt(IMPORT_GENERATION_KEY, IMPORT_GENERATION);\n",
+     ""),
+
+    ("*PrefabFileTest*",
+     "a model prefab is not marked as one",
+     PREFAB + "PrefabFile.java",
+     "        tag.putBoolean(MODEL_KEY, true);\n",
+     ""),
+
+    ("*ImportedIdsTest*",
+     "an import rolls its objects' ids at random again",
+     PREFAB + "ImportedIds.java",
+     "        into.put(object, nameUuid(path));",
+     "        into.put(object, UUID.randomUUID());"),
+
+    ("*ImportedIdsTest*",
+     "siblings of one name answer to one id",
+     PREFAB + "ImportedIds.java",
+     "            int index = seen.merge(child.name(), 1, Integer::sum) - 1;",
+     "            int index = 0;"),
+
+    ("*ImportedIdsTest*",
+     "an object's id is its place among its siblings, so a bone added before it renames it",
+     PREFAB + "ImportedIds.java",
+     "            name(child, path + \"/\" + child.name() + \"#\" + index, into);",
+     "            name(child, path + \"/#\" + children.indexOf(child), into);"),
+
+    ("*ImportedIdsTest*",
+     "a component keeps the random id it was built with",
+     PREFAB + "ImportedIds.java",
+     "                return components.get(component);",
+     "                return component.id();"),
+
+    ("*ImportedIdsTest*",
+     "references inside the import keep naming the ids it was built with",
+     PREFAB + "ImportedIds.java",
+     "                return ESReferences.remap(data, remap);",
+     "                return data;"),
+
+    ("*PrefabEditingTest*",
+     "a variant is written over the prefab already at its name",
+     NESTING + "PrefabUtility.java",
+     "        if (library.read(id) != null) {\n            return false;\n        }\n        ESObject root = new PrefabBaker(library).place(PrefabInstanceRecord.of(base, UUID.randomUUID()));",
+     "        ESObject root = new PrefabBaker(library).place(PrefabInstanceRecord.of(base, UUID.randomUUID()));"),
+
+    ("*PrefabEditingTest*",
+     "a variant whose base changed has the occurrences of the tree it replaced placed again too",
+     NESTING + "PrefabUtility.java",
+     "                if (top == root) {\n",
+     "                if (false) {\n"),
+
+    ("*PrefabEditingTest*",
+     "an Apply from a variant's root refreshes the tree it replaced, placing the root a second time",
+     NESTING + "PrefabUtility.java",
+     "refreshInstances(document == occurrence.root && placed != null ? placed : document, library)",
+     "refreshInstances(document, library)"),
 ]
 
 # (label, path, old, new)

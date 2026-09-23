@@ -902,4 +902,108 @@ class PrefabEditingTest {
         assertTrue(overrides.hasUnused());
         assertFalse(overrides.isOverridden(sword.findByName("blade"), true), "the blade is exactly the sword's");
     }
+
+    // ---- a variant: a prefab whose root is an occurrence (doc 42 §8) ----
+
+    private static final ResourceLocation VARIANT = id("sword_variant");
+
+    /** A variant of the sword, open for editing, with a gem of its own added under the blade. */
+    private ESObject swordVariantWithAGem() {
+        gemTemplate = new ESObject("gemstone");
+        gemTemplate.addComponent(new Stats()).speed = 1;
+        save(GEM, gemTemplate);
+        saveSword();
+        assertTrue(PrefabUtility.createVariant(SWORD, VARIANT, library));
+        ESObject variant = open(VARIANT);
+        assertNotNull(PrefabUtility.instantiatePrefab(variant.findByName("blade"), GEM, library));
+        return variant;
+    }
+
+    @Test
+    void aVariantIsAnOccurrenceOfItsBaseAndNothingElse() {
+        saveSword();
+        assertTrue(PrefabUtility.createVariant(SWORD, VARIANT, library));
+
+        CompoundTag root = files.get(VARIANT).getCompound("root");
+        assertTrue(PrefabInstanceRecord.isRecord(root), "its root is a record: " + root);
+        PrefabInstanceRecord record = PrefabInstanceRecord.read(root);
+        assertEquals(SWORD, record.prefab());
+        assertTrue(record.isPristine(), "that changes nothing");
+        ESObject variant = open(VARIANT);
+        assertTrue(PrefabUtility.isOutermostInstanceRoot(variant));
+        assertEquals(5f, stats(variant.findByName("blade")).speed, "so it reads as the sword does");
+    }
+
+    @Test
+    void aVariantIsNeverWrittenOverAPrefab() {
+        saveSword();
+        save(VARIANT, new ESObject("mine"));
+        assertFalse(PrefabUtility.createVariant(SWORD, VARIANT, library));
+        assertEquals("mine", open(VARIANT).name());
+        assertFalse(PrefabUtility.createVariant(SWORD, SWORD, library), "nor over its own base");
+    }
+
+    @Test
+    void aVariantOfNothingIsNotWritten() {
+        assertFalse(PrefabUtility.createVariant(SWORD, VARIANT, library));
+        assertNull(files.get(VARIANT));
+    }
+
+    /**
+     * The base and a prefab nested in the variant both changed: the variant's root is placed again —
+     * everything under it with it — and that is the only thing placed. The old tree is left as it
+     * was, for an undo to put back.
+     */
+    @Test
+    void aVariantWhoseBaseChangedHasItsRootPlacedAgainAndNothingElse() {
+        ESObject variant = swordVariantWithAGem();
+        stats(swordBlade).speed = 8;
+        save(SWORD, swordRoot);
+        stats(gemTemplate).speed = 6;
+        save(GEM, gemTemplate);
+
+        Map<ESObject, ESObject> replaced = PrefabUtility.refreshInstances(variant, library);
+
+        assertEquals(List.of(variant), new ArrayList<>(replaced.keySet()));
+        ESObject placed = replaced.get(variant);
+        assertNull(placed.parent(), "a root, for the caller to put where the document's was");
+        assertEquals(8f, stats(placed.findByName("blade")).speed, "the base's new value");
+        ESObject gem = placed.findByName("gemstone");
+        assertEquals(6f, stats(gem).speed, "and the gem's, which came with it");
+        assertTrue(PrefabUtility.isOutermostInstanceRoot(gem), "still an occurrence of its own");
+        assertEquals(1f, stats(variant.findByName("gemstone")).speed, "the old tree untouched");
+        assertTrue(PrefabUtility.refreshInstances(placed, library).isEmpty(), "and nothing in the new one stale");
+    }
+
+    /** Apply All from a variant's root: the base gets it, and the document's root is placed again — once. */
+    @Test
+    void applyingAVariantsRootPlacesTheDocumentAgainOnce() {
+        ESObject variant = swordVariantWithAGem();
+        stats(variant.findByName("blade")).speed = 7;
+
+        PrefabUtility.ApplyResult result = PrefabUtility.applyPrefabInstance(variant, library);
+
+        assertTrue(result.applied(), result.refused());
+        assertEquals(Map.of(variant, result.root()), result.replaced(), "one swap: the root");
+        assertNull(result.root().parent());
+        ESObject sword = open(SWORD);
+        assertEquals(7f, stats(sword.findByName("blade")).speed);
+        assertNotNull(sword.findByName("gemstone"), "what the variant added is the base's now");
+        assertFalse(PrefabOverrides.of(result.root()).hasAnyOverrides(false), "and the variant overrides nothing");
+    }
+
+    @Test
+    void revertingAVariantsRootKeepsItsName() {
+        ESObject variant = swordVariantWithAGem();
+        variant.setName("Longsword");
+        stats(variant.findByName("blade")).speed = 7;
+
+        ESObject placed = PrefabUtility.revertPrefabInstance(variant);
+
+        assertNotNull(placed);
+        assertNull(placed.parent());
+        assertEquals("Longsword", placed.name(), "a default override");
+        assertEquals(5f, stats(placed.findByName("blade")).speed);
+        assertNull(placed.findByName("gemstone"), "what it added is gone");
+    }
 }

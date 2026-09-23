@@ -310,10 +310,16 @@ public final class NestedPrefabEditing {
         select(restored);
     }
 
-    /** Revert All: everything back but where the occurrence is. */
+    /** Revert All: everything back but where the occurrence is — for a variant's root, the document's root placed again. */
     public void revertAll(ESObject instanceRoot) {
+        boolean documentRoot = instanceRoot == editor.prefabRoot();
         ESObject placed = PrefabUtility.revertPrefabInstance(instanceRoot);
-        if (placed == null || placed.parent() == null) {
+        if (placed == null) {
+            return;
+        }
+        if (documentRoot) {
+            editor.swapDocumentRoot(placed);
+        } else if (placed.parent() == null) {
             return;
         }
         Map<ESObject, ESObject> replaced = Map.of(instanceRoot, placed);
@@ -371,6 +377,10 @@ public final class NestedPrefabEditing {
         }
         CompoundTag after = library.read(target);
         Map<ESObject, ESObject> replaced = result.replaced();
+        ESObject newRoot = replaced.get(editor.prefabRoot());
+        if (newRoot != null) {
+            editor.swapDocumentRoot(newRoot);   // a variant's root, placed again on what it applied to
+        }
         EditAction swaps = swaps(replaced);
         push("entitystudio.prefab.history.apply", EditAction.of(
                 () -> {
@@ -429,9 +439,12 @@ public final class NestedPrefabEditing {
             return false;
         }
         Map<ESObject, ESObject> replaced = PrefabUtility.refreshInstances(root, library);
-        replaced.entrySet().removeIf(entry -> entry.getKey() == root);   // a variant's root: P4
         if (replaced.isEmpty()) {
             return false;
+        }
+        ESObject newRoot = replaced.get(root);
+        if (newRoot != null) {
+            editor.swapDocumentRoot(newRoot);   // a variant whose source changed: its root, placed again
         }
         push("entitystudio.prefab.history.refresh", swaps(replaced), false);
         afterSwap(replaced);
@@ -491,6 +504,10 @@ public final class NestedPrefabEditing {
         for (Map.Entry<ESObject, ESObject> entry : outToIn.entrySet()) {
             ESObject out = entry.getKey();
             ESObject in = entry.getValue();
+            if (out == editor.prefabRoot()) {
+                editor.swapDocumentRoot(in);   // a variant's root: the document's, not a child's
+                continue;
+            }
             ESObject parent = out.parent();
             if (parent == null) {
                 continue;   // not in the document any more — its own swap brought it

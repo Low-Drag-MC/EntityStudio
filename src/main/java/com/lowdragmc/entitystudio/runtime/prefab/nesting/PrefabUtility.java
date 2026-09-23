@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESReferences;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
@@ -46,6 +47,22 @@ public final class PrefabUtility {
             parent.addChild(root);
         }
         return root;
+    }
+
+    /**
+     * Writes a new prefab at {@code id} whose root is an occurrence of {@code base} that changes
+     * nothing — Unity's Create &gt; Prefab Variant (doc 42 §8). What the variant goes on to change is
+     * its own; everything else follows {@code base}.
+     *
+     * @return false, having written nothing, when {@code id} is a prefab already or {@code base}
+     *         cannot be read
+     */
+    public static boolean createVariant(ResourceLocation base, ResourceLocation id, Library library) {
+        if (library.read(id) != null) {
+            return false;
+        }
+        ESObject root = new PrefabBaker(library).place(PrefabInstanceRecord.of(base, UUID.randomUUID()));
+        return root != null && library.write(id, PrefabFile.toTag(root));
     }
 
     /** Whether a nested prefab placed {@code object} — Unity's {@code IsPartOfPrefabInstance}. */
@@ -533,7 +550,8 @@ public final class PrefabUtility {
             replaced.put(occurrence.root, placed);
         }
         // and every other occurrence whose source that changed, as any edit to a source reaches them
-        replaced.putAll(refreshInstances(document, library));
+        // — in the tree the document is now, which for a variant's root is the one just placed
+        replaced.putAll(refreshInstances(document == occurrence.root && placed != null ? placed : document, library));
         return new ApplyResult(placed != null ? placed : occurrence.root, null, java.util.Collections.unmodifiableMap(replaced));
     }
 
@@ -685,6 +703,11 @@ public final class PrefabUtility {
             ESObject placed = replace(handle, PrefabWriter.recordOf(handle), id -> id.equals(handle.prefab()) ? now : templates.template(id));
             if (placed != null) {
                 replaced.put(top, placed);
+                if (top == root) {
+                    // a variant's root, placed again: every occurrence under it came with it, from
+                    // the sources as they are now — the ones left are in the tree it replaced
+                    break;
+                }
             }
         }
         return replaced;

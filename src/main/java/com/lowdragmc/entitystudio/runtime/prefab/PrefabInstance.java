@@ -64,7 +64,8 @@ public final class PrefabInstance {
      */
     @Nullable
     private final ResourceLocation prefabRef;
-    private final ESObject root;
+    /** Swapped only for a document being edited ({@link #swapRoot}); a tree in the world keeps its root. */
+    private ESObject root;
 
     // ---- environment: fixed at construction, because a tree does not move between hosts ----
 
@@ -247,6 +248,30 @@ public final class PrefabInstance {
 
     public ESObject root() {
         return root;
+    }
+
+    /**
+     * Puts {@code newRoot} where this document's root is — a variant's root, placed again by a Revert
+     * All, an Apply or its source changing (doc 42 §8). The old root leaves the tree the way a
+     * removed child does: its components are told they stopped, and nothing is destroyed, so an undo
+     * can swap it straight back.
+     *
+     * @throws IllegalStateException for a tree that is not a document being edited — a tree in the
+     *         world is rebuilt when its prefab changes, never re-rooted
+     */
+    public void swapRoot(ESObject newRoot) {
+        if (!beingEdited || destroyed) {
+            throw new IllegalStateException("only a document being edited has its root swapped");
+        }
+        if (newRoot == root) {
+            return;
+        }
+        root.attachToTree(null);
+        root = newRoot;
+        // the lists were collected from the old root, and the new one's epoch may happen to match
+        ticking.clear();
+        framing.clear();
+        newRoot.attachToTree(this);
     }
 
     /** How tall this prefab is in blocks, or 0 when the asset did not record a height. */

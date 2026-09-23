@@ -140,6 +140,29 @@ public class ESEditor extends Editor {
         return getCurrentProject() instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
     }
 
+    /**
+     * Makes {@code newRoot} the document's root, in place of the one there — a variant's root placed
+     * again (doc 42 §8), and undoing that. The old root is kept whole for the undo; the Hierarchy and
+     * the viewport are built again, which is what they do for any other document.
+     */
+    public void swapDocumentRoot(ESObject newRoot) {
+        if (!(getCurrentProject() instanceof ESPrefabProject prefab) || documentTree == null
+                || prefab.getPrefabRoot() == newRoot) {
+            return;
+        }
+        ESObject old = prefab.getPrefabRoot();
+        prefab.setPrefabRoot(newRoot);
+        documentTree.swapRoot(newRoot);
+        if (lastSelected != null && (lastSelected == old || lastSelected.isDescendantOf(old))) {
+            // whoever swapped it finds the selection again in the new one; until then, nothing is
+            // shown that belongs to a tree the document no longer holds
+            lastSelected = null;
+            inspectorView.clear();
+        }
+        sceneView.showPrefab(documentTree);
+        hierarchyView.showPrefab(newRoot);
+    }
+
     public ESEditor() {
         OPEN.add(new java.lang.ref.WeakReference<>(this));
         // Configurators that change the inspector's SHAPE (mesh slots, component add/remove) ask for a
