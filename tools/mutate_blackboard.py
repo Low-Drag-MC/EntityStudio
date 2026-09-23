@@ -280,8 +280,14 @@ MUTATIONS = [
     (MOVER_TESTS,
      "a new backend keeps values stamped in the old numbering",
      MOVER,
-     "        this.backend = Objects.requireNonNull(backend, \"backend\");\n"
      "        env.rollbackBlackboard.restart();\n",
+     ""),
+
+    (MOVER_TESTS,
+     "a new backend keeps everything counted in the old numbering",
+     MOVER,
+     "        this.backend = Objects.requireNonNull(backend, \"backend\");\n"
+     "        restartFrames();\n",
      "        this.backend = Objects.requireNonNull(backend, \"backend\");\n"),
 
     (MOVER_TESTS,

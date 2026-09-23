@@ -40,6 +40,38 @@ public final class MoveNetwork {
                 MoveNetwork::input);
         registrar.playToClient(MovePayloads.Correction.TYPE, MovePayloads.Correction.STREAM_CODEC,
                 MoveNetwork::correction);
+        registrar.playToClient(MovePayloads.Scheduled.TYPE, MovePayloads.Scheduled.STREAM_CODEC,
+                MoveNetwork::scheduled);
+    }
+
+    /**
+     * The server scheduling something for one of this client's own frames. Handed to the mover and
+     * put in place on its next predicted tick, as a correction is.
+     */
+    private static void scheduled(MovePayloads.Scheduled payload, IPayloadContext context) {
+        MovementComponent mover = drivingMover(context.player());
+        if (mover == null) {
+            return;
+        }
+        ESStateBytes in = ESStateBytes.reading(payload.message());
+        long origin = in.varLong();
+        int frame = in.i32();
+        Object item = com.lowdragmc.entitystudio.core.movement.ScheduledIntentBlock.readItem(in);
+        if (item != null) {
+            mover.receiveScheduled(origin, frame, item);
+        }
+    }
+
+    /** Tells the client driving a body what the server scheduled for which of its frames. */
+    static void sendScheduled(ServerPlayer player, long origin, int frame,
+                              @Nullable com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect effect,
+                              @Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+        ESStateBytes out = new ESStateBytes(64);
+        out.varLong(origin);
+        out.i32(frame);
+        com.lowdragmc.entitystudio.core.movement.ScheduledIntentBlock.writeItem(out, effect, move);
+        com.lowdragmc.entitystudio.runtime.entity.ESPackets.sendTo(player,
+                new MovePayloads.Scheduled(out.toByteArray()));
     }
 
     /**

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.InstantEffectIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.ScheduledIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
 import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
@@ -450,13 +451,13 @@ public abstract class MovementComponent extends ESComponent
      * a mover handed from prediction back to authority does not keep a ring it will never be asked
      * to replay, and does not need to be told to drop it.
      *
-     * <p>⚠️ And the rollback blackboard's history goes with it, because its frames are the backend's
-     * numbering: a fresh {@link ReplayBackend} counts from zero where the one before counted game
-     * ticks. See {@link com.lowdragmc.entitystudio.core.movement.RollbackBlackboard#restart}.
+     * <p>⚠️ And everything kept against frame numbers goes with it — the rollback blackboard's history,
+     * what is scheduled — because the numbering is the backend's: a fresh {@link ReplayBackend}
+     * counts from zero where the one before counted game ticks. See {@link #restartFrames}.
      */
     public void setBackend(MoveBackend backend) {
         this.backend = Objects.requireNonNull(backend, "backend");
-        env.rollbackBlackboard.restart();
+        restartFrames();
     }
 
     /**
@@ -583,6 +584,16 @@ public abstract class MovementComponent extends ESComponent
             prediction = new ServerPrediction();
         }
         return prediction;
+    }
+
+    /**
+     * From this tick on, this body's frames are the driving client's request numbers — see
+     * {@link #simulateAsFrame} — so whatever was kept against game ticks starts again. Called by
+     * {@link ServerPrediction} on the server thread, on its first tick: {@link #prediction()} is
+     * reached from the network thread, where nothing may touch the simulation.
+     */
+    void startNumberingByRequests() {
+        restartFrames();
     }
 
     /** The queue, or null when nothing is driving this mover. */
@@ -1131,6 +1142,224 @@ public abstract class MovementComponent extends ESComponent
         return pendingInstantEffects.add(effect);
     }
 
+    // ---- scheduled for a later frame ----
+
+    /**
+     * <b>Schedules an instant effect for a few frames from now, to run on the same frame on every
+     * copy that simulates this body</b> — Unreal's {@code ScheduleInstantMovementEffect}
+     * ({@code MoverComponent.h:393-402}): "applied as early as possible while ensuring it gets
+     * executed on the same frame on all networked end points".
+     *
+     * <p>What it is for is an effect the predicting owner cannot see coming — a server's launch, a
+     * knockback, a teleport — which {@link #queueInstantEffect} applies at once on the server and the
+     * owner then learns of by being corrected. Scheduled {@link #eventSchedulingMinDelay} ahead, the
+     * owner hears of it before it happens and applies it on the same frame; one that arrives late
+     * is put in its place by a replay on the owner, still without a correction. The cost is the
+     * delay, which Unreal's documentation says to hide with an anticipation animation.
+     *
+     * <h2>Three routes, and the caller does not choose</h2>
+     *
+     * <ul>
+     *   <li><b>The predicting owner</b>: it rides the next request, as {@link #queueInstantEffect}
+     *       does, and both ends schedule it for that request's number plus the delay — see
+     *       {@link ScheduledIntentBlock}.</li>
+     *   <li><b>A server with a client driving the body</b>: scheduled for the request that many
+     *       after the last one run, and sent to that client, who schedules it for the same
+     *       request.</li>
+     *   <li><b>An authority nobody drives</b>: a delayed queue, as Unreal's base mover has it.</li>
+     * </ul>
+     *
+     * <p>⚠️ Not the same frame on a watching client: a proxy does not simulate on a clock shared with
+     * the server — it is shown the server's state as it arrives — so it sees the effect when the
+     * state that has it does. Unreal's Chaos mover can put a proxy on the same frame; ours cannot.
+     *
+     * @return false for a proxy, which does not simulate, and when the queue is full
+     */
+    public boolean scheduleInstantEffect(InstantMoveEffect effect) {
+        return effect != null && schedule(effect, null);
+    }
+
+    /**
+     * <b>Schedules a layered move</b> the same way — Unreal's {@code ScheduleLayeredMove}
+     * ({@code MoverComponent.h:314-334}): "everybody executes on the same frame … Cons: delay in
+     * execution". See {@link #scheduleInstantEffect}.
+     */
+    public boolean scheduleLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+        return move != null && schedule(null, move);
+    }
+
+    private boolean schedule(@Nullable InstantMoveEffect effect,
+                             @Nullable com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+        if (role == MovementRole.SIMULATED) {
+            return false;
+        }
+        int delay = schedulingDelayFrames();
+        if (role == MovementRole.AUTONOMOUS && !producers().isEmpty()) {
+            return effect != null ? scheduledRequest.add(delay, effect) : scheduledRequest.add(delay, move);
+        }
+        long origin = nextLocalOrigin--;
+        if (lastSimFrame == NO_FRAME_YET) {
+            // no frame to count from yet: pinned by the first one. Nobody can be told which frame
+            // that is, so a client driving this body learns of it by the ordinary correction
+            return effect != null ? scheduled.scheduleAfter(origin, delay, effect)
+                    : scheduled.scheduleAfter(origin, delay, move);
+        }
+        // Unreal's GetScheduledNetworkTime: the current frame — the last one run — plus the delay
+        int frame = lastSimFrame + delay;
+        boolean added = effect != null ? scheduled.schedule(origin, frame, effect)
+                : scheduled.schedule(origin, frame, move);
+        if (added && prediction != null
+                && hostEntity() instanceof net.minecraft.server.level.ServerPlayer driver) {
+            MoveNetwork.sendScheduled(driver, origin, frame, effect, move);
+        }
+        return added;
+    }
+
+    /**
+     * <b>How far ahead a scheduled effect or move is put</b>, in seconds — Unreal's
+     * {@code GetEventSchedulingMinDelaySeconds} ({@code MoverBackendLiaison.h:38}, 0.3 by default):
+     * "should be greater than the RTT to ensure the event will be executed on all end points at the
+     * same frame". Shorter and the owner hears of it too late and puts it in place by a replay;
+     * longer and it simply waits longer.
+     *
+     * <p>On the mover rather than the backend, where Unreal keeps it: our backends are shared by
+     * every mover, and Unreal tunes it per actor all the same (its {@code NetworkPhysicsSettingsComponent}).
+     */
+    @Configurable(name = "es.movement.event_scheduling_min_delay",
+            tips = "es.movement.event_scheduling_min_delay.tips")
+    @com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber(range = {0, 5})
+    protected float eventSchedulingMinDelay = 0.3f;
+
+    public float eventSchedulingMinDelay() {
+        return eventSchedulingMinDelay;
+    }
+
+    public void setEventSchedulingMinDelay(float seconds) {
+        this.eventSchedulingMinDelay = Math.max(0f, seconds);
+    }
+
+    /**
+     * The delay in frames — rounded up, so it is never shorter than asked for, and at least one: the
+     * soonest anything can run is the next frame, which is what {@link #queueInstantEffect} is for.
+     */
+    private int schedulingDelayFrames() {
+        return Math.max(1, (int) Math.ceil(eventSchedulingMinDelay * 20f - 1e-4f));
+    }
+
+    /** What is scheduled for a later frame. */
+    private final com.lowdragmc.entitystudio.core.movement.ScheduledMovementQueue scheduled =
+            new com.lowdragmc.entitystudio.core.movement.ScheduledMovementQueue();
+    /** What the predicting owner scheduled, until a gather takes it onto a request. */
+    private final ScheduledIntentBlock scheduledRequest = new ScheduledIntentBlock();
+    /** Origins for what this copy schedules itself — negative, so they never meet a request's. */
+    private long nextLocalOrigin = -1L;
+    /** Reused lists for what comes due on a frame. */
+    private final List<InstantMoveEffect> dueEffects = new ArrayList<>(2);
+    private final List<com.lowdragmc.entitystudio.core.movement.layered.LayeredMove> dueMoves =
+            new ArrayList<>(2);
+
+    /**
+     * Schedules what the tick's request carries, and puts in what comes due on it. Before the
+     * instant effects, which is Unreal's order: a sub-step flushes its queued moves and then applies
+     * its instant effects ({@code MovementModeStateMachine.cpp:264, 283}).
+     */
+    private void runScheduled(MoveInput input) {
+        dueEffects.clear();
+        dueMoves.clear();
+        ScheduledIntentBlock carried = input.peekIntentBlock(ScheduledIntentBlock.TYPE);
+        if (carried != null) {
+            List<ScheduledIntentBlock.Entry> entries = carried.entries();
+            for (int i = 0; i < entries.size(); i++) {
+                ScheduledIntentBlock.Entry entry = entries.get(i);
+                // the request's number and the entry's place on it: the same on the owner, on the
+                // server and on every replay of the request, so hearing of it again changes nothing
+                long origin = ((long) input.tick << 8) | i;
+                // asked for before this request ran, when the last frame run was the one before it
+                int frame = input.tick - 1 + entry.delay();
+                if (entry.effect() != null) {
+                    scheduled.schedule(origin, frame, entry.effect());
+                } else if (entry.move() != null) {
+                    scheduled.schedule(origin, frame, entry.move());
+                }
+            }
+        }
+        if (scheduled.isEmpty()) {
+            return;
+        }
+        scheduled.due(input.tick, dueEffects, dueMoves);
+        for (int i = 0; i < dueMoves.size(); i++) {
+            state.layered.add(dueMoves.get(i));
+        }
+        if (!dueMoves.isEmpty()) {
+            markStateDirty();
+        }
+    }
+
+    /** Scheduled by a server for this client's own frames, and not yet put in the queue. */
+    private final java.util.concurrent.ConcurrentLinkedQueue<ReceivedSchedule> receivedScheduled =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    private record ReceivedSchedule(long origin, int frame, Object item) {
+    }
+
+    /**
+     * Called from the network: the server scheduled {@code item} for this body's frame
+     * {@code frame}. Put in place on this mover's next predicted tick, not here — see
+     * {@link #receiveCorrection}.
+     */
+    public void receiveScheduled(long origin, int frame, Object item) {
+        if (item instanceof InstantMoveEffect || item instanceof com.lowdragmc.entitystudio.core.movement.layered.LayeredMove) {
+            receivedScheduled.add(new ReceivedSchedule(origin, frame, item));
+        }
+    }
+
+    /**
+     * Schedules what the server sent, and — for anything whose frame this copy has already run —
+     * replays from the earliest such frame so it happens where it belongs. A correction waiting to
+     * be applied does that instead: it rewinds anyway, and its state already has whatever the server
+     * ran before the move it names.
+     */
+    private void applyReceivedScheduled() {
+        int earliestLate = Integer.MAX_VALUE;
+        ReceivedSchedule received;
+        while ((received = receivedScheduled.poll()) != null) {
+            boolean added = received.item() instanceof InstantMoveEffect effect
+                    ? scheduled.schedule(received.origin(), received.frame(), effect)
+                    : scheduled.schedule(received.origin(), received.frame(),
+                    (com.lowdragmc.entitystudio.core.movement.layered.LayeredMove) received.item());
+            if (added && lastSimFrame != NO_FRAME_YET && received.frame() <= lastSimFrame) {
+                earliestLate = Math.min(earliestLate, received.frame());
+            }
+        }
+        if (earliestLate == Integer.MAX_VALUE || pendingCorrection != null) {
+            return;
+        }
+        Entity entity = hostEntity();
+        if (entity == null || !(backend instanceof ReplayBackend replay)) {
+            return;
+        }
+        double wasX = entity.getX();
+        double wasY = entity.getY();
+        double wasZ = entity.getZ();
+        // aged out of the ring: nothing to replay onto, and it runs on the next frame instead —
+        // late, and the server's correction settles the difference
+        if (replay.replayFrom(this, entity, earliestLate)) {
+            noteVisualDisplacement(entity, wasX, wasY, wasZ);
+            scheduledReplays++;
+        }
+    }
+
+    /**
+     * How many times this copy replayed to put a scheduled effect that arrived late in its place.
+     * Diagnostics, as {@link #correctionsApplied} is: a late arrival handled well has no other
+     * symptom — which is the point of it, and why a test cannot otherwise tell it happened.
+     */
+    public int scheduledReplays() {
+        return scheduledReplays;
+    }
+
+    private int scheduledReplays;
+
     /**
      * <b>Queues a movement modifier</b> — Unreal's {@code QueueMovementModifier}. It becomes
      * active at the start of the next tick and lasts for its duration.
@@ -1308,7 +1537,7 @@ public abstract class MovementComponent extends ESComponent
         InstantEffectIntentBlock carried = input.peekIntentBlock(InstantEffectIntentBlock.TYPE);
         boolean any = carried != null && !carried.isEmpty();
         boolean suggested = !input.suggestedMovementMode.isEmpty();
-        if (!any && pendingInstantEffects.isEmpty() && !suggested) {
+        if (!any && pendingInstantEffects.isEmpty() && !suggested && dueEffects.isEmpty()) {
             return false;
         }
         // ⚠️ Remembered so the hooks can be fired below: an effect changes the mode by WRITING
@@ -1333,6 +1562,11 @@ public abstract class MovementComponent extends ESComponent
         }
         if (!pendingInstantEffects.isEmpty()) {
             pendingInstantEffects.applyAll(state, context);
+        }
+        // and what was scheduled for this frame, after what was queued for it (each a copy, so a
+        // replay of this frame applies it afresh — see ScheduledMovementQueue.due)
+        for (int i = 0; i < dueEffects.size(); i++) {
+            dueEffects.get(i).apply(state, context);
         }
         // ⚠️ A re-entry is asked for explicitly because the before/after comparison cannot see it.
         boolean modeSet = reenterModeRequested || !wasMode.equals(state.modeId);
@@ -2011,6 +2245,7 @@ public abstract class MovementComponent extends ESComponent
      * what happened the one time it did.
      */
     private void tickPredicted() {
+        applyReceivedScheduled();   // before the correction, whose replay may be the one that places it
         applyPendingCorrection();
         MoveIntent intent = gatherAndApply();
         tickMovement();
@@ -2160,6 +2395,10 @@ public abstract class MovementComponent extends ESComponent
             // not carry one is a tick in which nothing was asked for
             drainInstantEffectRequest(intentBuilder.block(InstantEffectIntentBlock.TYPE));
         }
+        if (!scheduledRequest.isEmpty()) {
+            // and so is scheduling one: said on this request, scheduled for its number plus the delay
+            intentBuilder.block(ScheduledIntentBlock.TYPE).drainFrom(scheduledRequest);
+        }
         // ⚠️ AFTER the producers rather than instead of them, which is not the same as Unreal's
         // placement and is deliberate: APawn::AddMovementInput is the one funnel every source goes
         // through there, and ours are components with their own bookkeeping — a producer skipped
@@ -2299,6 +2538,7 @@ public abstract class MovementComponent extends ESComponent
         double wasZ = entity.getZ();
         absorbExternalPush(entity);
         backend.tick(this, entity);
+        frameOverride = NO_FRAME_YET;   // this tick's, taken or not — never the next one's
         rememberOurOwnVelocity(entity);
         applyOrientation();
         if (ownsTarget) {
@@ -2560,6 +2800,19 @@ public abstract class MovementComponent extends ESComponent
         float perpX = (float) now.x - k * ourX;
         float perpZ = (float) now.z - k * ourZ;
         return perpX * perpX + perpZ * perpZ < PUSH_EPSILON * PUSH_EPSILON;
+    }
+
+    /**
+     * A backend has just replayed this mover outside {@link #tickMovement} — a correction, or a
+     * scheduled effect that arrived for a frame already run.
+     *
+     * <p>⚠️ The body's velocity is now the replay's, and the replay is this mover's own simulation,
+     * so it is what the next tick compares against. Left at what the tick before the replay wrote,
+     * the next {@link #absorbExternalPush} reads the difference the replay made as a shove from
+     * outside and applies it a second time, as an additive move the server never made.
+     */
+    void afterReplay(Entity entity) {
+        rememberOurOwnVelocity(entity);
     }
 
     /** The other half of {@link #absorbExternalPush}: what we leave is what we compare against. */
@@ -3174,6 +3427,7 @@ public abstract class MovementComponent extends ESComponent
         // which is what stamps a value with the frame it was written on, and what keeps the rest of
         // the world reading last frame's values until this one has finished.
         env.rollbackBlackboard.beginSimulationFrame(input.tick);
+        lastSimFrame = input.tick;
         try {
             solveFrame(input, executor);
         } finally {
@@ -3181,8 +3435,48 @@ public abstract class MovementComponent extends ESComponent
         }
     }
 
+    /**
+     * The frame this mover last simulated — what a schedule counts from, as Unreal's counts from its
+     * current frame. What it counts is the backend's: a predicting owner's request numbers, the same
+     * request numbers on a server running that owner's requests, and game ticks for everything else.
+     */
+    private int lastSimFrame = NO_FRAME_YET;
+
+    private static final int NO_FRAME_YET = Integer.MIN_VALUE;
+
+    /**
+     * The next tick this mover simulates is frame {@code frame} — the request a server is running
+     * for the client driving this body, so that both ends number that tick the same and a scheduled
+     * effect lands on it on both. Taken once, by {@link StandaloneBackend}.
+     */
+    void simulateAsFrame(int frame) {
+        frameOverride = frame;
+    }
+
+    /** The frame {@link #simulateAsFrame} named, once, or {@code fallback}. */
+    int takeFrame(int fallback) {
+        int frame = frameOverride;
+        frameOverride = NO_FRAME_YET;
+        return frame == NO_FRAME_YET ? fallback : frame;
+    }
+
+    private int frameOverride = NO_FRAME_YET;
+
+    /**
+     * The frame numbering is starting again — a new backend, or a server that has started running a
+     * client's requests, numbered by the client. Everything kept against the old numbers is started
+     * again with it.
+     */
+    private void restartFrames() {
+        scheduled.restart(lastSimFrame == NO_FRAME_YET ? 0 : lastSimFrame + 1);
+        lastSimFrame = NO_FRAME_YET;
+        frameOverride = NO_FRAME_YET;
+        env.rollbackBlackboard.restart();
+    }
+
     private void solveFrame(MoveInput input, MoveExecutor executor) {
         applyMontageRequest(input);
+        runScheduled(input);
         // ⚠️ BEFORE the solver, which is Unreal's order too (MovementModeStateMachine applies
         // instant effects and only then reads the mode). An effect may force the mode, and the
         // transition rules run inside the step — so applying afterwards would run a whole tick in

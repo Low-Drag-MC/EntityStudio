@@ -12,17 +12,17 @@ import org.joml.Vector3f;
  * That is what makes {@link MoveSolver#step} replayable, and replay is the whole of client
  * prediction — so this shape is fixed now even though nothing predicts yet.
  *
- * <p><b>{@link #tick} is what a correction refers to.</b> {@code ReplayBackend} stamps each recorded
- * frame with it so "you were wrong from here" has something to name, and {@code StandaloneBackend}
- * fills it from the entity's own counter. It was written down as "unused today and present anyway"
- * when the shape was first fixed, and stayed that way for two rounds after it acquired readers.
+ * <p><b>{@link #tick} is the frame</b> — what a correction refers to, what the rollback blackboard
+ * stamps, what a scheduled effect waits for. {@code ReplayBackend} numbers a predicting owner's
+ * frames with its requests; a server running that owner's requests numbers them the same, so "frame
+ * N" is the same move on both ends; everything else counts game ticks ({@code StandaloneBackend}).
  *
  * <p>Mutable and reused: this is consumed once per entity per tick, and allocating one per entity
  * per tick is the kind of garbage that only shows up at a thousand entities.
  */
 public final class MoveInput {
 
-    /** Sequence number. Unused in v1; the index a prediction correction would refer to. */
+    /** The frame — see the class note for what counts it. */
     public int tick;
 
     /**

@@ -135,6 +135,7 @@ public final class ReplayBackend implements MoveBackend {
             mover.sampleEnv(entity, true);
             mover.solve(frames[at].input, target);
         }
+        mover.afterReplay(entity);
         return true;
     }
 
@@ -184,6 +185,7 @@ public final class ReplayBackend implements MoveBackend {
             mover.sampleEnv(entity, true);
             mover.solve(frames[at].input, target);
         }
+        mover.afterReplay(entity);
         return true;
     }
 

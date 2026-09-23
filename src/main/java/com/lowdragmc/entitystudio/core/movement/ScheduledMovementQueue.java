@@ -1,0 +1,187 @@
+package com.lowdragmc.entitystudio.core.movement;
+
+import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
+import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>Instant effects and layered moves waiting for a frame</b> — what Unreal's state machine keeps as
+ * {@code QueuedInstantEffects} and {@code QueuedLayeredMoves}, each a {@code FScheduledInstantMovementEffect}
+ * or {@code FScheduledLayeredMove} carrying the frame it was issued on and the frame it is to run on
+ * ({@code MoverSimulationTypes.h:81-180}).
+ *
+ * <p>What {@code ScheduleInstantMovementEffect} and {@code ScheduleLayeredMove} put things into: an
+ * effect or a move to happen a little in the future, on the <b>same frame</b> on every copy that
+ * simulates the body, so that the owner predicting it and the server simulating the owner's request
+ * both run it on that frame and neither has to be corrected.
+ *
+ * <h2>⭐ A correction needs nothing from here</h2>
+ *
+ * <p>Each entry remembers the frame it actually ran on, and stays until that frame can no longer be
+ * replayed. A frame asks {@link #due} for what is due, and the answer is the same whether the frame
+ * is being run for the first time or replayed: what ran on it before, plus what is waiting and has
+ * come due. So a replay runs every entry again on exactly the frame it ran on, and a correction has
+ * nothing to put back.
+ *
+ * <p>⚠️ Unreal's does it differently, and loses things: its state machine removes an entry from the
+ * queue when it runs, and a rollback to before that frame restores a state without it — so an
+ * effect the game thread scheduled is simply gone after a correction that reaches back past it
+ * ({@code MovementModeStateMachine.cpp:582-600, 895-925}). Its rollback also drops every entry
+ * issued at or after the frame rewound to, because an entry the simulation itself issued will be
+ * issued again by the replay; here the same is done by making entries idempotent instead — see
+ * {@link #schedule}.
+ *
+ * <h2>Frames that have not been numbered yet</h2>
+ *
+ * <p>An entry can be scheduled by delay alone, before the frame it counts from is known — a mover
+ * that has never simulated, or one whose frame numbering is starting again ({@link #restart}). It is
+ * pinned to a frame by the first {@link #due} after.
+ */
+public final class ScheduledMovementQueue {
+
+    /** More than this waiting at once is a bug or a hostile packet — the queue is fed from the wire. */
+    public static final int MAX_ENTRIES = 32;
+
+    /**
+     * How many frames an entry is kept for after it ran, so a replay can run it again. The longest
+     * history a predicting mover keeps is shorter than this.
+     */
+    public static final int REPLAY_WINDOW = 128;
+
+    private static final int NOT_YET = Integer.MIN_VALUE;
+
+    private static final class Entry {
+        final long origin;
+        @Nullable
+        final InstantMoveEffect effect;
+        @Nullable
+        final LayeredMove move;
+        /** The frame to run on, or {@link #NOT_YET} while it is still counted by {@link #delay}. */
+        int executeFrame;
+        /** While unpinned: which frame to ask it runs on — 1 is the first. */
+        int delay;
+        /** The frame it ran on, or {@link #NOT_YET}. */
+        int ranOn = NOT_YET;
+
+        Entry(long origin, @Nullable InstantMoveEffect effect, @Nullable LayeredMove move,
+              int executeFrame, int delay) {
+            this.origin = origin;
+            this.effect = effect;
+            this.move = move;
+            this.executeFrame = executeFrame;
+            this.delay = delay;
+        }
+    }
+
+    private final List<Entry> entries = new ArrayList<>();
+
+    /**
+     * Schedules an effect for {@code executeFrame}.
+     *
+     * @param origin what identifies this scheduling, so hearing of it twice schedules it once: a
+     *               replay re-runs the frame that issued it, and the network may deliver it twice
+     * @return false when it was already scheduled or the queue is full
+     */
+    public boolean schedule(long origin, int executeFrame, InstantMoveEffect effect) {
+        return add(new Entry(origin, effect.copy(), null, executeFrame, 0));
+    }
+
+    /** The same for a layered move. */
+    public boolean schedule(long origin, int executeFrame, LayeredMove move) {
+        return add(new Entry(origin, null, move.copy(), executeFrame, 0));
+    }
+
+    /**
+     * Schedules an effect for the {@code frames}-th frame to ask from now — 1 is the next one — for
+     * when the frame it counts from is not known yet; see the class note.
+     */
+    public boolean scheduleAfter(long origin, int frames, InstantMoveEffect effect) {
+        return add(new Entry(origin, effect.copy(), null, NOT_YET, Math.max(1, frames)));
+    }
+
+    /** The same for a layered move. */
+    public boolean scheduleAfter(long origin, int frames, LayeredMove move) {
+        return add(new Entry(origin, null, move.copy(), NOT_YET, Math.max(1, frames)));
+    }
+
+    private boolean add(Entry entry) {
+        if (entries.size() >= MAX_ENTRIES || has(entry.origin)) {
+            return false;
+        }
+        entries.add(entry);
+        return true;
+    }
+
+    /** Whether something with this origin is scheduled, waiting or run. */
+    public boolean has(long origin) {
+        for (int i = 0; i < entries.size(); i++) {
+            if (entries.get(i).origin == origin) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isEmpty() {
+        return entries.isEmpty();
+    }
+
+    /**
+     * What runs on {@code frame}, in the order it was scheduled: what ran on it before — a replay —
+     * and what is waiting and has come due, which is marked as having run on it. Copies, so what a
+     * frame does to them cannot reach a replay of the same frame.
+     *
+     * <p>"Come due" is Unreal's {@code ShouldExecuteAtFrame}: the execution frame has been reached,
+     * so an entry that arrived too late for its frame runs on the first frame after it rather than
+     * never.
+     */
+    public void due(int frame, List<InstantMoveEffect> effects, List<LayeredMove> moves) {
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            if (entry.executeFrame == NOT_YET) {
+                entry.executeFrame = frame + entry.delay - 1;
+            }
+            boolean runs = entry.ranOn == frame
+                    || (entry.ranOn == NOT_YET && frame >= entry.executeFrame);
+            if (!runs) {
+                continue;
+            }
+            entry.ranOn = frame;
+            if (entry.effect != null) {
+                effects.add(entry.effect.copy());
+            } else if (entry.move != null) {
+                moves.add(entry.move.copy());
+            }
+        }
+        forgetBefore(frame - REPLAY_WINDOW);
+    }
+
+    private void forgetBefore(int frame) {
+        entries.removeIf(entry -> entry.ranOn != NOT_YET && entry.ranOn < frame);
+    }
+
+    /**
+     * The frame numbering is starting again — the mover changed backend, or a server started
+     * running a client's requests. What has run is forgotten, as it can no longer be replayed; what
+     * is waiting keeps the wait it had left and is pinned again by the next {@link #due}.
+     *
+     * @param nextFrame the frame that would have come next in the old numbering
+     */
+    public void restart(int nextFrame) {
+        entries.removeIf(entry -> entry.ranOn != NOT_YET);
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            if (entry.executeFrame != NOT_YET) {
+                entry.delay = Math.max(1, entry.executeFrame - nextFrame + 1);
+                entry.executeFrame = NOT_YET;
+            }
+        }
+    }
+
+    public void clear() {
+        entries.clear();
+    }
+}

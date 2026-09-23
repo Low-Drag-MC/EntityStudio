@@ -7,7 +7,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The two movement messages, and the reason neither one names an entity.
+ * The movement messages, and the reason none of them names an entity.
  *
  * <p>Upstream carries what a client asked for; downstream carries "you were wrong, here is where you
  * actually were". Both are about <b>the sender's own player</b> and nothing else, because that is
@@ -62,6 +62,26 @@ public final class MovePayloads {
         public static final StreamCodec<RegistryFriendlyByteBuf, Correction> STREAM_CODEC =
                 StreamCodec.of((buf, payload) -> writeMessage(buf, payload.message),
                         buf -> new Correction(readMessage(buf, "movement correction")));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Server to the driving client: an instant effect or a layered move scheduled for one of that
+     * client's own frames — see {@code MovementComponent.scheduleInstantEffect}. Like the other two,
+     * about the receiver's own body and nothing else.
+     */
+    public record Scheduled(byte[] message) implements CustomPacketPayload {
+
+        public static final Type<Scheduled> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_scheduled"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, Scheduled> STREAM_CODEC =
+                StreamCodec.of((buf, payload) -> writeMessage(buf, payload.message),
+                        buf -> new Scheduled(readMessage(buf, "scheduled movement")));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

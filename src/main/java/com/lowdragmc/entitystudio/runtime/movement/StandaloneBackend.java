@@ -33,7 +33,8 @@ public final class StandaloneBackend implements MoveBackend {
         }
         mover.sampleEnv(entity, false);
         MoveInput input = mover.consumeInput();
-        input.tick = entity.tickCount;
+        // the game tick — or, on a server running a client's request, that request's number
+        input.tick = mover.takeFrame(entity.tickCount);
         mover.solve(input, target);
     }
 }

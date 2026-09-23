@@ -429,6 +429,57 @@ public final class MovementBackendGameTest {
     }
 
     /**
+     * ⚠️⚠️ <b>A correction is not read as a shove on the tick after it.</b>
+     *
+     * <p>A replay runs outside the tick, so the velocity it leaves on the body is not the one the
+     * tick before it wrote — and that is what the next tick's push detector compares against. Left
+     * alone, the difference the correction made reads as somebody shoving the body, and is applied a
+     * second time as an additive move the server never made: the next divergence, and the next
+     * correction.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCorrectionIsNotReadAsAShove(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = entity.movement();
+        ReplayBackend backend = new ReplayBackend(64);
+        mover.setBackend(backend);
+        for (int i = 0; i < WARMUP; i++) {
+            driveTick(mover, i);
+            ESGameTestHelpers.tick(entity);
+        }
+        int mark = backend.latestTick();
+        for (int i = WARMUP; i < WARMUP + 2; i++) {
+            driveTick(mover, i);
+            ESGameTestHelpers.tick(entity);
+        }
+        double x = entity.getX();
+        double y = entity.getY();
+        double z = entity.getZ();
+        MoveState uncorrected = mover.state().copy();
+
+        // the server says: at the end of that move the body was on its way up — which leaves it with
+        // a velocity after the replay nothing like the one the tick before wrote
+        MoveSnapshot afterMark = backend.snapshotAt(mark + 1);
+        entity.setPos(afterMark.x(), afterMark.y(), afterMark.z());
+        mover.state().copyFrom(afterMark.state());
+        mover.state().modeId = MovementModes.FALLING;
+        mover.state().velocity.y = 8f;
+        MoveSnapshot correction = new MoveSnapshot();
+        correction.capture(mover, entity);
+        entity.setPos(x, y, z);
+        mover.state().copyFrom(uncorrected);
+
+        assertTrue(helper, "the correction applied", backend.correctAfter(mover, entity, mark, correction));
+        driveTick(mover, WARMUP + 2);
+        ESGameTestHelpers.tick(entity);
+
+        assertTrue(helper, "and nothing was taken for a shove: " + mover.state().layered.moves(),
+                mover.state().layered.isEmpty());
+        helper.succeed();
+    }
+
+    /**
      * <b>A correction the client already agrees with must move it nowhere at all.</b>
      *
      * <p>The sharpest statement of what "after move N" means, and the one that catches the mistake

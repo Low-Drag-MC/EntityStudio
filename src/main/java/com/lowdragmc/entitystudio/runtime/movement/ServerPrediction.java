@@ -283,6 +283,10 @@ public final class ServerPrediction {
      * covered.
      */
     public void tick(MovementComponent mover) {
+        if (!numbering) {
+            numbering = true;
+            mover.startNumberingByRequests();
+        }
         if (++quiet > SILENCE_TICKS) {
             if (!stopped) {
                 stopped = true;
@@ -290,6 +294,9 @@ public final class ServerPrediction {
                 mover.consumeInput();
                 credit = 0;   // these ticks are being spent below, not banked
             }
+            // no request, so no new number: the body is simulated as the last request again, which
+            // keeps what is scheduled for the client's frames waiting for the client
+            mover.simulateAsFrame(lastAppliedSeq);
             mover.tickMovement();
             return;
         }
@@ -310,9 +317,15 @@ public final class ServerPrediction {
         MoveDebug.drained(due);
         for (MoveIntent move : due) {
             move.applyTo(mover);
+            // ⭐ numbered as the client numbered it, so a frame means the same move on both ends —
+            // what an effect scheduled for "frame N" needs to land on the same tick on each
+            mover.simulateAsFrame(move.seq());
             mover.tickMovement();
         }
     }
+
+    /** Whether the mover has been told its frames are this stream's request numbers. */
+    private boolean numbering;
 
     /**
      * Whether the server and the client disagree about where {@code entity} ended up, and the

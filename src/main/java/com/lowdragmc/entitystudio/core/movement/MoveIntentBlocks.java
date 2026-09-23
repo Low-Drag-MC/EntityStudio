@@ -143,6 +143,7 @@ public final class MoveIntentBlocks {
         touch(CharacterIntentBlock.TYPE);
         touch(MontageMoveIntentBlock.TYPE);
         touch(InstantEffectIntentBlock.TYPE);
+        touch(ScheduledIntentBlock.TYPE);
     }
 
     /** Forces a type's declaring class to initialise, which is what registers it. */

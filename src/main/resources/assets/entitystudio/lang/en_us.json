@@ -918,6 +918,8 @@
   "es.collider.half_height.tips": "Half the capsule's straight middle section, in blocks, measured from its centre. The round caps sit on top of that, so a capsule is 2 x (half height + radius) long overall.",
   "es.movement.pushed_by_the_world": "Pushed By The World",
   "es.movement.pushed_by_the_world.tips": "Whether knockback, explosions, fireworks, currents, bubble columns and other entities can shove this body. On, because a mover nobody has configured should behave like a Minecraft entity. Turn it off for something that is not a physical object in the world's sense: a lift, a cutscene rig, a boss that decides for itself where it stands. How MUCH a body is pushed already has an owner - vanilla's knockback-resistance attributes, applied before the push ever reaches us.",
+  "es.movement.event_scheduling_min_delay": "Event Scheduling Min Delay",
+  "es.movement.event_scheduling_min_delay.tips": "Seconds ahead that a scheduled instant effect or layered move is put, so that the player predicting this body hears of it before it happens and runs it on the same frame as the server. Longer than the round trip avoids even a local replay; shorter is put in place by one. Unreal's EventSchedulingMinDelaySeconds, 0.3 by default.",
   "es.clip.view": "Animation Clip",
   "es.clip.pane.basic": "Basic Settings",
   "es.clip.pane.skeleton": "Skeleton Tree",

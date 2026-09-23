@@ -12,11 +12,9 @@ package com.lowdragmc.entitystudio.core.movement;
  *
  * @param mode         the mode that was entered — Unreal's {@code ModeName}
  * @param previousMode the mode that was left — Unreal's {@code PrevModeName}
- * @param tick         the tick it happened on — {@code MoveInput.tick}, Unreal's {@code Frame}. What
- *                     that number counts is the backend's: on a predicting client it is the
- *                     request's sequence, the number a correction refers to; elsewhere it is the
- *                     entity's tick count — so on a server catching up on several of a client's
- *                     requests in one tick, they share one
+ * @param tick         the frame it happened on — {@code MoveInput.tick}, Unreal's {@code Frame}: for a
+ *                     body a client drives, that client's request number, the same on the client and
+ *                     on the server running its requests; for anything else, the game tick
  */
 public record ModeChangeRecord(String mode, String previousMode, int tick) {
 }
