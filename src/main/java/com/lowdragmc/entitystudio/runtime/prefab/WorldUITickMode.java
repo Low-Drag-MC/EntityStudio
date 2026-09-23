@@ -12,6 +12,11 @@ import net.minecraft.util.StringRepresentable;
  *
  * <p>How often the picture is redrawn while running is {@code redrawInterval} and
  * {@code manuallyRedraw}; neither slows the interface's own tick, which stays one per client tick.
+ *
+ * <p>⚠️ "Kept" below is about a world. In an editor's document or preview every mode is let go of a
+ * few seconds after it was last on screen and rebuilt when it is back: nothing there is a readout
+ * anybody relies on while it is out of view, and an editor's trees can be abandoned without being
+ * destroyed (closing the editor does not destroy its document).
  */
 public enum WorldUITickMode implements StringRepresentable {
 

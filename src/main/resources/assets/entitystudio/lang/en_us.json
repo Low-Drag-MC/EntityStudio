@@ -235,7 +235,7 @@
   "es.ui.draw_at_desired_size": "Draw At Desired Size",
   "es.ui.draw_at_desired_size.tips": "Size the canvas to what the interface measures, every time it is drawn, instead of to Draw Width and Draw Height - so a plate grows with a longer name. Needs a root that sizes itself: one sized in percent of the canvas measures as the canvas and nothing changes.",
   "es.ui.tick_mode": "Tick Mode",
-  "es.ui.tick_mode.tips": "When the interface runs - ticks its own logic and redraws its picture. 'automatic' runs only while something is drawing it, which already accounts for the frustum, for Max Draw Distance and for the entity being tracked, and is let go of after a few seconds unseen. 'enabled' always runs. 'disabled' never does - the last picture keeps being shown. This is the knob to reach for before Redraw Interval.",
+  "es.ui.tick_mode.tips": "When the interface runs - ticks its own logic and redraws its picture. 'automatic' runs only while something is drawing it, which already accounts for the frustum, for Max Draw Distance and for the entity being tracked, and is let go of after a few seconds unseen. 'enabled' always runs. 'disabled' never does - the last picture keeps being shown. In an editor's document or preview every mode is let go of after a few seconds unseen, and rebuilt when it is next on screen. This is the knob to reach for before Redraw Interval.",
   "es.ui.manually_redraw": "Manually Redraw",
   "es.ui.manually_redraw.tips": "Redraw only when something asks, through the component's requestRedraw(). Stronger than a long Redraw Interval: a readout that changes twice a minute then costs nothing in between rather than a little.",
   "es.ui.blend_mode": "Blend Mode",

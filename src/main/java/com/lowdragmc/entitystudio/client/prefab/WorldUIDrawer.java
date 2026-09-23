@@ -75,7 +75,10 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
     @Override
     public void draw(WorldUIComponent component, PrefabRenderContext context) {
         var owner = component.owner();
-        if (owner == null || component.template().isEmpty()) {
+        // ⚠️ Not a component that has stopped. The walk draws by the switches alone, and a stopped
+        // one reaching seen() would be given an interface and a framebuffer that the next frame
+        // takes back — and again, every frame it was drawn.
+        if (owner == null || !component.isActive() || component.template().isEmpty()) {
             return;
         }
         // Not into a shader pack's shadow map. The pass re-runs entity rendering from the sun, so

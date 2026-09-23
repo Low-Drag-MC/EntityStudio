@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
@@ -39,10 +40,25 @@ import java.util.Map;
  * <h2>Why the state is here and not on the component</h2>
  *
  * <p>Because {@code ArchitectureGuardTest} forbids {@code runtime} from naming
- * {@code net.minecraft.client} or {@code blaze3d} — a dedicated server loads every component class
- * — and because this is the arrangement {@code PhotonFxPlayerComponent} already uses for live
- * effects. Keyed by <b>instance</b>, so two entities from one prefab get two interfaces, which is
- * the whole point: they show different numbers.
+ * {@code net.minecraft.client} or {@code blaze3d} — a dedicated server loads every component class.
+ * Keyed by <b>instance</b>, so two entities from one prefab get two interfaces, which is the whole
+ * point: they show different numbers.
+ *
+ * <h2>⚠️ How an interface is let go of — the component cannot say so</h2>
+ *
+ * <p>{@code PhotonFxPlayerComponent} frees its live effect in its own {@code onDisable}, and can,
+ * because it is a client-only component. This one is common, so its {@code onDisable} cannot reach
+ * anything in here; instead {@link #renderFrame} looks every frame, the way {@code DeformPool} ages
+ * out its slots. Two rules, and between them nothing is kept that nothing can draw:
+ *
+ * <ul>
+ *   <li><b>The component has stopped</b> — {@code isActive()} is false. Every way a component ends
+ *       pushes that synchronously: the entity removed, a chunk unloading, the level unloading, the
+ *       mount removed or repointed, the component or its object taken off, a document destroyed.</li>
+ *   <li><b>Nobody has drawn it for {@link #UNSEEN_NANOS_BEFORE_RELEASE}</b>, when it has not promised
+ *       to keep its picture — see {@link Live#sleepsWhenUnseen()}. That is also what catches a tree
+ *       whose owner went away <i>without</i> destroying it, which the first rule cannot see.</li>
+ * </ul>
  *
  * <h2>Why the redraw is a frame hook rather than part of the draw</h2>
  *
@@ -83,11 +99,12 @@ public final class WorldUIs {
      * seventh at 144 — so glancing away and back rebuilt every interface behind you and lost whatever
      * state its elements held.
      *
-     * <p>⚠️ <b>And only {@code AUTOMATIC}.</b> The other two modes are promises about the picture
-     * that tearing it down would break: {@code ENABLED} keeps redrawing whether or not anyone looks,
-     * and {@code DISABLED} (or a manually redrawn one) keeps showing the picture it has. Rebuilt on
-     * the next sighting, a frozen readout would come back with fresh numbers. Those are released only
-     * when their component stops.
+     * <p>⚠️ <b>And only {@code AUTOMATIC} — in a world.</b> The other two modes are promises about the
+     * picture that tearing it down would break: {@code ENABLED} keeps redrawing whether or not anyone
+     * looks, and {@code DISABLED} (or a manually redrawn one) keeps showing the picture it has. Rebuilt
+     * on the next sighting, a frozen readout would come back with fresh numbers. In a world those are
+     * released only when their component stops. An editor's tree is let go of on this timer whatever
+     * its mode — see {@link Live#sleepsWhenUnseen()}.
      */
     private static final long UNSEEN_NANOS_BEFORE_RELEASE = 3_000_000_000L;
 
@@ -156,7 +173,12 @@ public final class WorldUIs {
      */
     public static void tick() {
         for (Live live : LIVE.values()) {
-            live.tick();
+            // A component that stopped during this tick is let go of at the top of the next frame;
+            // until then its interface is not run. Its tree may already be destroyed, and a binding
+            // asked for its host now gets whatever a tree with no entity answers.
+            if (!live.gone()) {
+                live.tick();
+            }
         }
     }
 
@@ -171,17 +193,12 @@ public final class WorldUIs {
             return;
         }
         long now = System.nanoTime();
-        Iterator<Map.Entry<WorldUIComponent, Live>> it = LIVE.entrySet().iterator();
+        Iterator<Live> it = LIVE.values().iterator();
         while (it.hasNext()) {
-            Map.Entry<WorldUIComponent, Live> entry = it.next();
-            WorldUIComponent component = entry.getKey();
-            Live live = entry.getValue();
-            // ⚠️ The active check is what frees the framebuffer when an entity dies: the component is
-            // told it stopped (onDisable is pushed down the subtree) but it cannot tell us, because
-            // it may not name a client type.
-            boolean gone = component.owner() == null || !component.isActive();
+            Live live = it.next();
+            // The two release rules — see the class note.
             boolean forgotten = live.sleepsWhenUnseen() && now - live.lastSeenNanos > UNSEEN_NANOS_BEFORE_RELEASE;
-            if (gone || forgotten) {
+            if (live.gone() || forgotten) {
                 live.release();
                 it.remove();
                 continue;
@@ -190,7 +207,12 @@ public final class WorldUIs {
         }
     }
 
-    /** Drops everything — a level change, a resource reload, leaving the world. */
+    /**
+     * Drops everything — called for every frame there is no level, which is leaving the world.
+     *
+     * <p>A dimension change needs nothing of its own: the old level unloading destroys its trees, and
+     * their components stopping is the first release rule.
+     */
     public static void releaseAll() {
         for (Live live : LIVE.values()) {
             live.release();
@@ -297,9 +319,35 @@ public final class WorldUIs {
             return canvasHeight;
         }
 
-        /** Whether this interface is let go of when nobody has looked at it for a while. */
+        /**
+         * Whether this interface is let go of when nobody has looked at it for a while.
+         *
+         * <p>In a world, only an {@code AUTOMATIC} one: the other modes promise to keep their picture
+         * (see {@link #UNSEEN_NANOS_BEFORE_RELEASE}).
+         *
+         * <p>⚠️ <b>In an editor, every one</b>, whatever its mode. Keeping a picture while nobody looks
+         * is a promise to a running world — a readout frozen over a mob — and a document or a preview
+         * is not one: rebuilt when it is next on screen, it has lost nothing anybody could see. And an
+         * editor's trees are the ones that can be abandoned whole. Closing the editor does not destroy
+         * its document, and a preview panel goes with the editor without destroying its rig, so their
+         * components never stop; before this, a {@code DISABLED} panel in a closed editor kept its
+         * framebuffer, its interface and the whole document alive for the rest of the session
+         * ({@code es_world_ui_editor} closes the editor with one in it).
+         */
         private boolean sleepsWhenUnseen() {
+            PrefabInstance tree = component.owner() == null ? null : component.owner().tree();
+            if (tree != null && tree.isEditor()) {
+                return true;
+            }
             return component.tickMode() == WorldUITickMode.AUTOMATIC && !component.manuallyRedraw();
+        }
+
+        /**
+         * Whether the component has stopped — the first release rule. Every way a component ends
+         * pushes this synchronously ({@code ESComponent.isActive}), so it is one field read.
+         */
+        private boolean gone() {
+            return component.owner() == null || !component.isActive();
         }
 
         /**

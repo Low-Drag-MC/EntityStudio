@@ -3,11 +3,13 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.BuiltInWorldUIs;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIProviders;
+import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
 import com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
@@ -47,6 +49,7 @@ public class WorldUIEditorScenario implements UIScenario {
     private static final String PREVIEW_OBJECT = "es.world_ui_editor.object";
     private static final String FACING_GAME = "es.world_ui_editor.facing_game";
     private static final String GAME_HEADING = "es.world_ui_editor.game_heading";
+    private static final String LIVE_WITH_EDITOR = "es.world_ui_editor.live_with_editor";
     private static final int TOLERANCE = 24;
 
     /**
@@ -142,6 +145,24 @@ public class WorldUIEditorScenario implements UIScenario {
                     double ratio = before == 0 ? 0 : (double) after / before;
                     return ratio > 0.9 && ratio < 1.1;
                 });
+
+        // ---- and closing the editor lets go of the framebuffer
+        // ⚠️ Closed with the object still in the document: taking it out first would stop the
+        // component and free it that way, which is the path es_world_ui already covers. Closing the
+        // editor does not destroy its document, so nothing stops this component — it is exactly the
+        // case where an interface outlives everything that could draw it. And DISABLED, the mode that
+        // keeps its picture however long nobody looks, so no timer meant for the world frees it.
+        s.step("keep the panel however long nobody looks at it", ctx -> {
+                    ESObject anchor = ctx.get(PREVIEW_OBJECT);
+                    WorldUIComponent ui = anchor == null ? null : anchor.getComponent(WorldUIComponent.class);
+                    ctx.require("the preview object still carries its world UI", ui != null);
+                    ui.setTickMode(WorldUITickMode.DISABLED);
+                    ctx.put(LIVE_WITH_EDITOR, WorldUIs.liveCount());
+                })
+                .step("close the editor with the panel still in the document", ctx -> ctx.mc().setScreen(null))
+                .timeoutMs(8_000)
+                .waitUntil("the panel's interface is released once nothing can draw it", ctx ->
+                        WorldUIs.liveCount() < ctx.<Integer>get(LIVE_WITH_EDITOR));
 
         s.teardown("take the preview object back out", ctx -> {
             ESObject anchor = ctx.get(PREVIEW_OBJECT);

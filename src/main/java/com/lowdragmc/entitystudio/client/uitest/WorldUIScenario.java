@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUITickMode;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -29,6 +31,8 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
  *       mistake the first draft of doc 40 made in prose.</li>
  *   <li><b>It is not drawn when it is behind you.</b> Turning round has to take it off the screen
  *       rather than leave it smeared at an edge.</li>
+ *   <li><b>It is let go of with its entity.</b> Every interface holds a framebuffer, so one that
+ *       outlives the mob it was over is a leak that nothing on screen shows.</li>
  * </ul>
  *
  * <p>⚠️ A <b>villager</b>, and both halves of that matter. Not a zombie, because the test world is
@@ -112,8 +116,19 @@ public class WorldUIScenario implements UIScenario {
                     return behind == 0;
                 });
 
+        // ---- and it lets go of the framebuffer when the entity goes
+        // ⚠️ DISABLED first, so the component stopping is the only thing that can free it. Left
+        // AUTOMATIC, it would be let go three seconds after the camera turned away whatever became of
+        // the entity, and a release that never happened would pass on that timer alone.
+        s.step("keep it however long nobody looks at it", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    ctx.require("the client's copy of the component was found", ui != null);
+                    ui.setTickMode(WorldUITickMode.DISABLED);
+                })
+                .server("remove the villager", sc -> WorldUIFixture.run(sc, "kill @e[type=minecraft:villager]"))
+                .timeoutMs(5_000)
+                .waitUntil("the interface is released with its entity", ctx -> WorldUIs.liveCount() == 0);
+
         WorldUIFixture.cleanUp(s);
     }
-
-
 }
